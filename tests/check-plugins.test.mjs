@@ -145,6 +145,35 @@ test('a plugin folder spelled like skills/ in another case fails', () => {
   assertFails(dir, /plugins\/fixture-plugin\/Skills\/ in the plugin is skills\/ in another case/);
 });
 
+test('a plugin manifest spelled in another case fails', () => {
+  const dir = tree();
+  const base = fixturePlugin(dir);
+  // Renamed through a temporary name, so a disk that folds case takes the new
+  // spelling and holds one file.
+  const manifest = pluginManifest(base);
+  const temp = join(base, '.claude-plugin', 'manifest.tmp');
+  copyFileSync(manifest, temp);
+  rmSync(manifest);
+  copyFileSync(temp, join(base, '.claude-plugin', 'Plugin.json'));
+  rmSync(temp);
+  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/Plugin\.json is \.claude-plugin\/plugin\.json in another case/);
+});
+
+test('a plugin manifest spelled in another case beside the real one fails, in a second, unlisted plugin too', () => {
+  const dir = tree();
+  fixturePlugin(dir);
+  // Sorted after the first and taken off the marketplace: every plugin folder
+  // on disk is read, listed or not.
+  const base = fixturePlugin(dir, 'unlisted-plugin');
+  const m = readJson(market(dir));
+  m.plugins = m.plugins.filter(p => p.name !== 'unlisted-plugin');
+  writeJson(market(dir), m);
+  // The long s upper-cases to S, so the twin sits beside plugin.json on a disk
+  // that folds case too.
+  writeFileSync(join(base, '.claude-plugin', 'plugin.j\u{17F}on'), '{}\n');
+  assertFails(dir, /plugins\/unlisted-plugin\/\.claude-plugin\/plugin\.j\u{17F}on is \.claude-plugin\/plugin\.json in another case/u);
+});
+
 test('plugins/ at the root spelled in another case fails', () => {
   const dir = tree();
   rmSync(join(dir, 'plugins'), { recursive: true, force: true });
