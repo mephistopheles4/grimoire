@@ -294,8 +294,8 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
   for (const options of [{ parentAlive: () => false }, { ppid: () => 999 }]) {
     let alive = true;
     let checks = 0; // the poll calls ppid first, once per check, and nothing else does
-    const ppid = options.ppid ? () => (alive ? 1234 : 999) : () => 1234;
-    const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: () => (checks++, ppid()) });
+    const parentId = options.ppid ? () => (alive ? 1234 : 999) : () => 1234;
+    const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: () => (checks++, parentId()) });
     const l = await r.start();
     assert.match(await wait(r.home), /^ready /m);
     const pending = wait(r.home); // a waiter connected, the queue empty
@@ -305,6 +305,7 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
     r.push(3163, 15); // a second turn, still in the gate when the parent ends
     const waiting = wait(r.home);
     await tick(50);
+    assert.ok(checks >= 1, 'the parent is already polled at the rig interval');
     checks = 0; alive = false;
     assert.equal(await within(l.done, 5000, 'late'), 'ended'); // a backstop against a hang
     assert.equal(checks, 1, 'it ends on the first check that sees the parent gone');

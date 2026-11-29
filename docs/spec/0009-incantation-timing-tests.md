@@ -24,13 +24,15 @@ as S5's stop rule says.
 
 ## S1. Objective and driver
 
-Two Incantation tests bound a wall-clock time: they pass or fail on how busy
-the machine is, not on what the code does. The owner asked that each test
-"measures what it means to ... without a bound that sits on the edge of normal
-run time, e.g. a margin, or a fake clock", and to fix both in one change.
+The owner reported two Incantation tests that bound a wall-clock time, so they
+pass or fail on how busy the machine is, not on what the code does. One has
+since been removed, and nothing now tests the deadline path it covered (S2).
+The owner asked that a test "measures what it means to ... without a bound
+that sits on the edge of normal run time, e.g. a margin, or a fake clock", and
+to fix both in one change.
 
-After this change, neither test reads the wall clock to decide a pass. Each
-checks the event it means: the listener ends on its first parent check after
+After this change, neither the listener test nor the new guard test reads the
+wall clock to decide a pass. Each checks the event it means: the listener ends on its first parent check after
 the parent goes, and the guard gives its fixed `late` line when its deadline
 passes with a check still hung.
 
@@ -40,7 +42,7 @@ cheaper to reverse: test files only, no shipped code.
 ## S2. What the code does now
 
 - **The guard test is gone.** "it finishes within 2 s with every port timing
-  out" probed TCP ports. GRIM-78 (#700, spec 0003 C4) removed the guard's TCP
+  out" probed TCP ports. #700 (spec 0003 C4) removed the guard's TCP
   reach check and that test with it, so its flake cannot recur. The guard
   still races its checks against a 2,000 ms deadline (`DEADLINE_MS` and
   `LINES.late` in `skills/incantation/scripts/guard.mjs`), and no test now
@@ -72,7 +74,7 @@ cheaper to reverse: test files only, no shipped code.
 
 Rewrite only this one test in `tests/incantation-listen.test.mjs`. Keep its
 name, its two cases (`parentAlive` false; `ppid` changed) and every other
-assertion. Replace the wall-clock assertion with three:
+assertion. Replace the wall-clock assertion with four:
 
 1. **It ends on the first check that sees the parent gone.** Wrap the `ppid`
    function the test passes to `rig` so it counts its calls, and set the
@@ -89,6 +91,11 @@ assertion. Replace the wall-clock assertion with three:
    `../skills/incantation/scripts/gate.mjs` and assert
    `KNOBS.parentPollMs <= 500`, with the message "the listener ends within
    1 s of its parent; the poll is at most half of that".
+4. **The poll runs at the rig's interval.** Just before the count is reset,
+   assert it is at least 1. The rig polls every 20 ms and the test has waited
+   over 100 ms by then, so a listener that polls on a far longer interval
+   gives 0, which the other three assertions would pass. A stalled machine
+   cannot fail it: the poll's timer is due before the test's own waits end.
 
 Remove `began` and its `Date.now()` line. No other test in the file changes.
 
@@ -130,7 +137,7 @@ no result: for the check (S5.6), follow `AGENTS.md`'s host fallback and say
 so on the PR; for the repeat runs (C5), skip them and say so on the PR. A
 sha512 mismatch in the image build stops the build; tell the owner.
 
-1. **Bring the spec in.** Take this file and its README line from the GRIM-27
+1. **Bring the spec in.** Take this file and its README line from the work's
    item (or the branch it names) and commit both before running anything.
    The line, at the top of "All specs" in `docs/spec/README.md`:
 
@@ -179,8 +186,9 @@ sha512 mismatch in the image build stops the build; tell the owner.
   `Date.now()`, `performance.now()` or `process.hrtime`. Other tests in the
   two files are untouched (S9).
 - **C2.** The listener test asserts exactly one parent check after the
-  parent goes, in both cases, plus the 5 s backstop and
-  `KNOBS.parentPollMs <= 500` (S3); its other assertions are unchanged.
+  parent goes, in both cases, plus at least one check before it goes, the
+  5 s backstop and `KNOBS.parentPollMs <= 500` (S3); its other assertions are
+  unchanged.
 - **C3.** The guard test gets `LINES.late` at the deadline and nothing one
   millisecond before it, on the fake clock (S4).
 - **C4.** Each new assertion can fail, and the fix survives the stall the
@@ -192,8 +200,9 @@ sha512 mismatch in the image build stops the build; tell the owner.
   - the listener's poll calling `finish` only once it has seen the parent
     gone twice fails C2's count;
   - `parentPollMs: 1500` in `KNOBS` fails the knob assertion;
-  - `DEADLINE_MS = 1000` fails C3's step 3, and a `runGuard` that awaits
-    `check(options)` with no race fails C3's step 4 on the `settled` flag.
+  - the listener's poll armed at 2,000 ms fails S3's fourth assertion;
+  - `DEADLINE_MS = 1000` fails S4's step 3, and a `runGuard` that awaits
+    `check(options)` with no race fails S4's step 4 on the `settled` flag.
 - **C5.** In athanor: the `listener` command (30 runs) passes; the `guard`
   command passes; `athanor run fast` passes 3 of 3. This is a smoke check:
   the base passed it too, so C4's stall is the evidence.
@@ -206,8 +215,10 @@ Rollback: revert the PR.
 
 - **Fidelity against steadiness.** A wall-clock bound measures the promise
   as a user feels it; a poll count measures the mechanism. The count wins,
-  driven by the owner's ask: the 1 s promise is kept by S3.3's knob check
-  plus the count, not by timing a loaded test machine.
+  driven by the owner's ask: when the end is noticed is held by S3's knob
+  check, the count and the earlier check, not by timing a loaded test
+  machine. How long the shutdown then takes is bounded only by the 5 s
+  backstop.
 - **Scope.** The guard test S4 adds goes past "fix the flaky test", since that
   test no longer exists. It is in because the owner wanted the timeout path
   measured, and nothing measures it today. It is cheap to drop (S8).
@@ -217,12 +228,12 @@ Rollback: revert the PR.
 
 ## S8. Needs a human
 
-The owner decides each of these at spec sign-off, before either builder
-starts, so both build the same scope, except the merge:
+The owner decides the tier and S4 at spec sign-off, before the build starts,
+and the merge after the PR review:
 
 - **The tier.** Standard is the session's pick: the work needed a short
-  spec, which is the owner's table's line for Standard. It is test files
-  only and cheap to revert, so Quick is the alternative.
+  spec. It is test files only and cheap to revert, so Quick is the
+  alternative.
 - **S4 in or out.** The session's pick is in (S7). Out means deleting S4, C3
   and C4's last bullet before the build.
 - **The merge,** after the PR review. Nothing here is hard to undo.
