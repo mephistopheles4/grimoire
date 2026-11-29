@@ -78,7 +78,10 @@ Pull requests view says "PR details unavailable". A pull request opened from a
 fork is never shown as the brigade's.
 
 The lead logs each decision it takes or relays with the `log_decision` tool,
-and the Decisions view lays them out for you to review. To review shows the
+and the Decisions view lays them out for you to review. The tool logs a call it
+had to change and tells the lead what changed, and a relayed answer naming no
+open wait shows as a card of its own, with the id the lead sent in brackets at
+its question's end when there is room. To review shows the
 oldest decision you have not read, at full size: "n of N", the pick, which session wrote it,
 whether it was the lead's own pick or your answer as the lead relayed it, the
 time and level, the question, the options, why, how to undo it, and when to
