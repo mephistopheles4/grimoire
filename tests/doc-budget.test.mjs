@@ -23,7 +23,7 @@ const BUDGET = {
   'CONTRIBUTING.md': 6300,
   'docs/agents/issue-tracker.md': 1300,
   'docs/layout.md': 117,
-  'docs/security/brigade.md': 36460, // raised from 35,500 for Incantation's relay and nudge rows (GRIM-40 says why), and by 7 words for GRIM-43's row 16 checkpoint line
+  'docs/security/brigade.md': 36493, // raised from 35,500 for Incantation's relay and nudge rows (GRIM-40 says why), by 7 words for GRIM-43's row 16 checkpoint line, and by 33 for GRIM-89's fetch residual (the lead's pick on the owner's relayed remark, pending the owner's yes at the merge)
   'docs/security/checks.md': 7200,
   'docs/security/scanners.md': 5900,
   'docs/security/rendering.md': 2400,
