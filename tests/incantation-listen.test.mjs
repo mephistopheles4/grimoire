@@ -11,6 +11,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, fakeEngine, fakePlayer, fakeRecorder, rig, wait, tick, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
@@ -292,24 +293,34 @@ test('stop reaches the listener only through the channel; its recorder has exite
 test('it ends within 1 s of the parent ending, or of its ppid changing, with a waiter connected, and drops its queue', async t => {
   for (const options of [{ parentAlive: () => false }, { ppid: () => 999 }]) {
     let alive = true;
-    const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: options.ppid ? (() => (alive ? 1234 : 999)) : () => 1234 });
+    // ppid comes first in the listener's parent check, so it counts the polls.
+    let checks = 0;
+    const ppid = options.ppid ? (() => (alive ? 1234 : 999)) : () => 1234;
+    const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: () => (checks++, ppid()) });
     const l = await r.start();
-    assert.match(await wait(r.home), /^ready /m);
-    const pending = wait(r.home); // a waiter connected, the queue empty
-    await tick(50);
-    r.turn(); // delivered to the waiter at once
-    assert.match(await pending, /^Heard/m);
-    r.push(3163, 15); // a second turn, still in the gate when the parent ends
-    const waiting = wait(r.home);
-    await tick(50);
-    const began = Date.now();
-    alive = false;
-    assert.equal(await l.done, 'ended');
-    assert.ok(Date.now() - began < 1000);
-    assert.equal(await waiting, 'listener error ended\n');
-    assert.equal(readChannel(r.home), null, 'nothing is left to deliver');
-    r.cleanup();
+    // A failed check stops the listener too, or the test file never exits.
+    try {
+      assert.match(await wait(r.home), /^ready /m);
+      const pending = wait(r.home); // a waiter connected, the queue empty
+      await tick(50);
+      r.turn(); // delivered to the waiter at once
+      assert.match(await pending, /^Heard/m);
+      r.push(3163, 15); // a second turn, still in the gate when the parent ends
+      const waiting = wait(r.home);
+      await tick(50);
+      assert.ok(checks >= 1, 'it polls the parent on its knob');
+      alive = false; checks = 0;
+      // A backstop against a hang, about 80 times the normal span, not a bound.
+      assert.equal(await within(l.done, 5000, 'late'), 'ended');
+      assert.equal(checks, 1, 'it ends on the first parent check after the parent goes');
+      assert.equal(await waiting, 'listener error ended\n');
+      assert.equal(readChannel(r.home), null, 'nothing is left to deliver');
+    } finally {
+      await l.stop();
+      r.cleanup();
+    }
   }
+  assert.ok(KNOBS.parentPollMs <= 500, 'the listener ends within 1 s of its parent; the poll is at most half of that');
 });
 
 test('it ends with no waiter for the no-waiter time, and after the idle time with no turn', async t => {
