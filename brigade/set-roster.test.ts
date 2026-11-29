@@ -23,7 +23,7 @@ import type { On } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
 import { DESCRIPTION as START_DESCRIPTION, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED } from './start.ts'
-import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, STOP_KINDS, sha256Hex } from './decisions.ts'
+import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
 const TOOL = 'mcp__grimoire__set_roster'
@@ -7799,6 +7799,124 @@ test("618 C5: each of the skill's own wait forms, logged at level 3, is accepted
   expect(entryCount(w)).toBe(forms.length + 1 + STOP_KINDS.length)
 })
 
+// --- GRIM-25: log_decision says what it changed, driven as the model calls it ----------
+// Each test names the claim of spec 0011 (S8) it backs.
+
+const CHANGED_END = "If the entry does not say what you decided, log it again before you act, naming this entry's id in its question."
+const FIELDS = 'This tool takes source, waiting, work, question, options, pick, why, undo, revisit, answers, flag, ask and stop.'
+const UNPAIRED_NONE = "It answers no open waiting entry in this session's log, so it was logged unpaired: it answers none and shows as a card of its own."
+const UNPAIRED_ANSWERED = "The wait it names was already answered, so it was logged unpaired: it answers none, shows as a card of its own, and the log keeps the earlier entry as that wait's answer. If the two answers differ, tell the owner before you act."
+const ID_SENT = ' Its question ends with the id you sent.'
+const ID_LEFT_OFF = " Its question was too long to hold the id you sent; name it in a new entry's question."
+const ID_RULE = " Ids count from 1 in each log: an answer to a wait in another session's log, your own earlier session's included, takes no answers, and names that wait's writer and id in its question."
+const baseAnswer = (w: World, id: number) => `Logged decision ${id} at ${new Date(w.clock.now()).toISOString()}, at level 1 (Manual).`
+const logging = async (on: On, $: any) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  return w
+}
+const openWaits = (w: World) => {
+  const es = parsed(w, LOG).entries
+  return es.filter((e: any) => e.waiting && !es.some((a: any) => a.answers === e.id)).map((e: any) => e.id)
+}
+
+test("GRIM-25 claim 1: a clean call with the engine's requestMeta and tool_use_id beside it is logged and answered as before", async ($, on) => {
+  const w = await logging(on, $)
+  const beside = { requestMeta: { progressToken: 1 }, tool_use_id: 'toolu_01' }
+  expect(await decide($, { ...ENTRY, ...beside })).toEqual({ ok: true, text: baseAnswer(w, 1) })
+  expect(await decide($, { ...WAIT, ...beside })).toEqual({ ok: true, text: baseAnswer(w, 2) })
+  expect(await decide($, { ...ENTRY, source: 'relayed', answers: '2', ...beside })).toEqual({ ok: true, text: baseAnswer(w, 3) })
+  expect(parsed(w, LOG).entries[2].answers).toBe('2')
+  expect(parsed(w, LOG).entries[0].question).toBe(ENTRY.question)
+})
+
+test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick is logged as lead with "not given", and the answer says so', async ($, on) => {
+  const w = await logging(on, $)
+  const { pick: _, ...noPick } = ENTRY
+  const r = await decide($, { ...noPick, decision: 'merge', id: '7', source: 'owner' })
+  const notes = [MAP_NOTES.unused(2), MAP_NOTES.source, MAP_NOTES.pick, MAP_NOTES.joined].join('; ')
+  expect(r).toEqual({ ok: true, text: `${baseAnswer(w, 1)} The mod changed the call: ${notes}. ${CHANGED_END} ${FIELDS}` })
+  const e = parsed(w, LOG).entries[0]
+  expect([e.id, e.source, e.pick, e.options]).toEqual(['1', 'lead', 'not given', ['Thorough', 'Standard', 'not given']])
+})
+
+test("GRIM-25 claim 5: no answer holds any text from the call, in a field, in an unused key's name or in its value", async ($, on) => {
+  const w = await logging(on, $)
+  const m = 'MARKER'
+  // ask and stop are left out: the gate refuses a marker there in its own fixed words.
+  const waits = {
+    source: `other${m}`, waiting: true, work: `w${m}\u{200B}`, question: '', options: [`o${m}`, `O${m}`], pick: `p${m}`,
+    why: `y${m}`, undo: `u${m}`, revisit: `r${m}`, answers: `a${m}`, flag: `f${m}`, [`k${m}`]: `v${m}`,
+  }
+  const plain = {
+    source: 'lead', waiting: `soon${m}`, work: `w${m}`, question: `q${m}`, options: [`o${m}`], why: `y${m}`,
+    undo: `u${m}`, revisit: `r${m}`, [`k${m}`]: `v${m}`,
+  }
+  for (const [i, sent] of [waits, plain].entries()) {
+    const r = await decide($, sent)
+    expect(r.ok).toBe(true)
+    expect(r.text.startsWith(`${baseAnswer(w, i + 1)} The mod changed the call: `)).toBe(true)
+    expect(r.text).not.toContain(m)
+  }
+})
+
+test('GRIM-25 claim 6: an answer to a missing id, an entry that does not wait or an answered wait is logged unpaired, and closes no wait', async ($, on) => {
+  const w = await logging(on, $)
+  const answer = (answers: string, over: Record<string, unknown> = {}) => decide($, { ...ENTRY, source: 'relayed', answers, ...over })
+  await decide($, WAIT)
+  await answer('1')
+  await decide($)
+  await decide($, WAIT)
+  let id = 4
+  for (const [named, what] of [['99', UNPAIRED_NONE], ['3', UNPAIRED_NONE], ['1', UNPAIRED_ANSWERED]] as const) {
+    const before = openWaits(w)
+    const r = await answer(named)
+    id += 1
+    expect(r).toEqual({ ok: true, text: `${baseAnswer(w, id)} ${what}${ID_SENT}${ID_RULE}` })
+    const e = parsed(w, LOG).entries.at(-1)
+    expect([e.answers, e.question]).toEqual(['', `${ENTRY.question} [named entry ${named}, which is no open wait in this log]`])
+    expect(openWaits(w)).toEqual(before)
+  }
+  const long = 'q'.repeat(1000)
+  expect((await answer('99', { question: long })).text).toBe(`${baseAnswer(w, 8)} ${UNPAIRED_NONE}${ID_LEFT_OFF}${ID_RULE}`)
+  expect(parsed(w, LOG).entries.at(-1).question).toBe(long)
+  expect(openWaits(w)).toEqual(['4'])
+})
+
+test('GRIM-25 claim 8: a log with no id left is refused with act at level 1, and only a field over its limit or too many options ends with the shape tail', async ($, on) => {
+  const w = await logging(on, $)
+  for (const over of [{ work: 'x'.repeat(301) }, { options: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], pick: 'a' }]) {
+    expect((await decide($, { ...ENTRY, ...over })).text.endsWith(SHAPE_TAIL)).toBe(true)
+  }
+  w.dirs(DECISIONS)
+  seed(w, LOG, logText([], Number.MAX_SAFE_INTEGER))
+  expect(await decide($)).toEqual({ ok: false, text: 'log_decision refused: the decision log has no id left. The decision log is unchanged; act at level 1.' })
+})
+
+test('GRIM-25 claim 8: a clock that gives no whole number is refused with act at level 1', async ($, on) => {
+  const w = await logging(on, $)
+  await w.clock.advance(0.5)
+  expect(await decide($)).toEqual({ ok: false, text: 'log_decision refused: clock: the engine clock gave no whole number of milliseconds. The decision log is unchanged; act at level 1.' })
+  expect(w.text(LOG)).toBeUndefined()
+})
+
+test('GRIM-25 claim 10: a lead resumed under a new session id logs as lead, and an answer to the earlier wait is logged unpaired', async ($, on) => {
+  const w = await logging(on, $)
+  await decide($, WAIT)
+  const old = w.text(LOG)
+  await switchTo($, w, NEW_SID, 'resume')
+  const NEW_LOG = `${DECISIONS}${SEP}${NEW_SID}.json`
+  expect(w.registered.filter(n => n === 'log_decision').length).toBe(2)
+  expect(await decide($)).toEqual({ ok: true, text: baseAnswer(w, 1) })
+  const { source: _, ...noSource } = ENTRY
+  expect((await decide($, noSource)).text).toBe(`${baseAnswer(w, 2)} The mod changed the call: ${MAP_NOTES.source}. ${CHANGED_END} ${FIELDS}`)
+  expect(await decide($, { ...ENTRY, source: 'relayed' })).toEqual({ ok: true, text: baseAnswer(w, 3) })
+  expect((await decide($, { ...ENTRY, source: 'relayed', answers: '1' })).text).toBe(`${baseAnswer(w, 4)} ${UNPAIRED_NONE}${ID_SENT}${ID_RULE}`)
+  expect(parsed(w, NEW_LOG).entries.map((e: any) => [e.source, e.answers])).toEqual([['lead', ''], ['lead', ''], ['relayed', ''], ['relayed', '']])
+  expect(w.text(LOG)).toBe(old)
+})
+
 // --- 618 C4: to-dos at level 3 start from an open waiting entry ------------------------
 
 const TODO_REFUSAL = 'set_roster refused: At level 3 a new or changed to-do needs the id w<n> of an open waiting entry; log the wait first. The roster file is unchanged.'
@@ -9413,7 +9531,7 @@ test("C13: read_autonomy's description names both ways a 3 is set and the owner'
 
 // The whole description, as the tool must carry it (601 C1, C3).
 const LOG_DESCRIPTION =
-  "Logs one decision to this lead session's decision log, which the owner reviews in the Brigade pane's Decisions tab. Call it once per decision, before you act on it. Send `source` (`lead` for your own pick, `relayed` for the owner's answer as you relay it), `work` (the issue or pull request), `question`, `options` (1 to 6, distinct), `pick` (exactly one of the options), `why`, `undo`, and `revisit` if there is a time to come back to it. At level 1 for a decision the owner keeps, at level 2 and at level 3 outside the goal for a call the rule in `read_autonomy`'s description says waits at level 2, and at level 3 for a call it says waits at level 3, send `waiting: true` and an empty `pick`; when the owner answers, log a `relayed` entry whose `answers` is the waiting entry's id. When you are unsure of your own pick, send `flag` with a one-line reason: the entry goes to the owner's Flagged to revisit instead of To review, and blocks nothing, so act on your pick. Never flag a call that waits under those words, an unsure one included: log it with `waiting: true`. At level 2 and at level 3 outside the goal, for a checkpoint that rule makes your own pick, and at level 3, inside the goal, for an owner-kept call that rule lets you decide, send your own pick with a `flag` that opens \"Owner's call:\" (or \"Owner's call: unsure,\" when you are also unsure of your pick) and names the kind of call in your own words, with no `waiting` and no to-do, and act on it. At level 3 a wait also needs `ask` (`question` or `review`; a `notify` never waits), one of this tool's `stop` kinds and a one-line question, and a `stop` goes only on a wait; otherwise the mod answers in fixed words that say what to fix, and the step stays held. Never send `id`, `at` or `level`: the pane stamps them. Plain text only, with no error text. A field over its limit, or more than 6 options, is refused in fixed words, and the step stays held. Any other refusal names the rule that failed, and means act at level 1, except the gate's form and no-stop answers."
+  "Logs one decision to this lead session's decision log, which the owner reviews in the Brigade pane's Decisions tab. Call it once per decision, before you act on it. Send `source` (`lead` for your own pick, `relayed` for the owner's answer as you relay it), `work` (the issue or pull request), `question`, `options` (1 to 6, distinct), `pick` (exactly one of the options), `why`, `undo`, and `revisit` if there is a time to come back to it. At level 1 for a decision the owner keeps, at level 2 and at level 3 outside the goal for a call the rule in `read_autonomy`'s description says waits at level 2, and at level 3 for a call it says waits at level 3, send `waiting: true` and an empty `pick`; when the owner answers, log a `relayed` entry whose `answers` is the waiting entry's id. When you are unsure of your own pick, send `flag` with a one-line reason: the entry goes to the owner's Flagged to revisit instead of To review, and blocks nothing, so act on your pick. Never flag a call that waits under those words, an unsure one included: log it with `waiting: true`. At level 2 and at level 3 outside the goal, for a checkpoint that rule makes your own pick, and at level 3, inside the goal, for an owner-kept call that rule lets you decide, send your own pick with a `flag` that opens \"Owner's call:\" (or \"Owner's call: unsure,\" when you are also unsure of your pick) and names the kind of call in your own words, with no `waiting` and no to-do, and act on it. At level 3 a wait also needs `ask` (`question` or `review`; a `notify` never waits), one of this tool's `stop` kinds and a one-line question, and a `stop` goes only on a wait; otherwise the mod answers in fixed words that say what to fix, and the step stays held. Never send `id`, `at` or `level`: the pane stamps them. Plain text only, with no error text. A field over its limit, or more than 6 options, is refused in fixed words, and the step stays held. A call the mod has to change is still logged, and the answer says what changed and the fields this tool takes; a missing pick is logged as not given. `answers` names only a waiting entry this session logged: ids count from 1 in each log, so relay an answer to an earlier session's wait with no `answers`, naming that wait's writer and id in its question. An `answers` that names no open waiting entry here is logged unpaired, and the answer says so. Any other refusal names the rule that failed, and means act at level 1, except the gate's form and no-stop answers."
 
 test("601 C1, C3, C4: log_decision's description keeps both waiting sentences from their second word and says what level 3 logs; read_autonomy keeps the file rule's opening", async ($, on) => {
   const w = await decisionsPane(on, $)
