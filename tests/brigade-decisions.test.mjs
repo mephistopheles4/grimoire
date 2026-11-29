@@ -146,11 +146,18 @@ test('claim 10: answers names a waiting entry in the same log that no entry answ
   const answer = input({ source: 'relayed', answers: '1' });
   const ok = appendEntry(asked, answer, { at: NOW + 1, level: 1, read: new Map() });
   assert.ok('value' in ok);
-  assert.match(appendEntry(ok.value.log, answer, { at: NOW + 2, level: 1, read: new Map() }).error, /answers a waiting entry already answered/);
-  assert.match(appendEntry(asked, input({ source: 'relayed', answers: '9' }), { at: NOW + 1, level: 1, read: new Map() }).error, /answers no waiting entry/);
+  assert.equal(ok.value.entry.answers, '1');
+  assert.equal(ok.value.unpaired, undefined);
+  // GRIM-25 S5: an answer to no open wait is written unpaired, not refused.
+  const again = appendEntry(ok.value.log, answer, { at: NOW + 2, level: 1, read: new Map() });
+  assert.equal(again.value.unpaired, 'answered');
+  assert.equal(again.value.entry.answers, '');
+  const missing = appendEntry(asked, input({ source: 'relayed', answers: '9' }), { at: NOW + 1, level: 1, read: new Map() });
+  assert.equal(missing.value.unpaired, 'none');
+  assert.equal(missing.value.entry.answers, '');
   assert.match(checkInput(input({ answers: '1' })).error, /only a relayed entry/);
   const plain = logOf(1);
-  assert.match(appendEntry(plain, answer, { at: NOW + 1, level: 1, read: new Map() }).error, /answers no waiting entry/);
+  assert.equal(appendEntry(plain, answer, { at: NOW + 1, level: 1, read: new Map() }).value.unpaired, 'none');
 });
 
 // --- claim 4: the caps and the drop rule ----------------------------------------------
@@ -1222,8 +1229,8 @@ test('630 C6: missing text becomes "not given"; control and hidden characters go
   assert.deepEqual(mapped({ options: ['Yes', 'yes', 'No'], pick: 'YES' }).value.options, ['Yes', 'No']);
   assert.equal(mapped({ options: ['Yes', 'yes', 'No'], pick: 'YES' }).value.pick, 'Yes');
   assert.deepEqual(mapped({ pick: 'Maybe' }).value.options, ['Thorough', 'Standard', 'Maybe']);
-  assert.equal(mapped({ pick: '' }).value.pick, 'Thorough');
-  assert.deepEqual(mapped({ options: 'Solo', pick: undefined }).value.options, ['Solo']);
+  assert.equal(mapped({ pick: '' }).value.pick, 'not given');
+  assert.deepEqual(mapped({ options: 'Solo', pick: undefined }).value.options, ['Solo', 'not given']);
 });
 
 test('630 C6: the couplings hold by mapping: a waiting entry is a lead entry with an empty pick; answers and flag only where they may be', () => {
@@ -1266,4 +1273,134 @@ test('630 C6b: no option is dropped unread: 100 copies of one option then six mo
   const opts = [...Array.from({ length: 100 }, () => 'A'), 'B', 'C', 'D', 'E', 'F', 'G'];
   assert.match(mapped({ options: opts, pick: 'A' }).error, /^options is not a list of 1 to 6 items/);
   assert.deepEqual(mapped({ options: [...Array.from({ length: 100 }, () => 'A'), 'B'], pick: 'A' }).value.options, ['A', 'B']);
+});
+
+// --- GRIM-25: log_decision says what it changed (spec 0011) ---------------------------
+
+const { MAP_NOTES, KNOWN_KEYS, logAnswer, openWaitIds } = d;
+const notesOf = over => {
+  const notes = [];
+  const v = mapInput({ ...input(), ...over }, notes);
+  return { notes, v };
+};
+const N = MAP_NOTES;
+const BASE = 'Logged decision 1 at 2027-01-15T08:00:00.000Z, at level 1 (Manual).';
+const FIELDS = `This tool takes ${KNOWN_KEYS.slice(0, -1).join(', ')} and ${KNOWN_KEYS.at(-1)}.`;
+const WAITING_CALL = {
+  waiting: true, source: 'relayed', decision: 'x', pick: 'Thorough', options: ['A', 'a'], why: '', work: 'w\u{200B}x', answers: '2', flag: 'f',
+};
+const PLAIN_CALL = { waiting: 'maybe', decision: 'x', pick: '' };
+
+test('GRIM-25 claims 1 and 9: a clean call gets no note and the base answer; no second argument gives the same value', () => {
+  const { notes } = notesOf({ tool_use_id: 't1', requestMeta: { a: 1 } });
+  assert.deepEqual(notes, []);
+  assert.equal(logAnswer(BASE, notes, {}), BASE);
+  for (const over of [{}, WAITING_CALL, PLAIN_CALL, { pick: '' }]) {
+    assert.deepEqual(mapInput({ ...input(), ...over }), mapInput({ ...input(), ...over }, []));
+  }
+});
+
+test('GRIM-25 claim 2: a call with no pick that does not wait logs pick not given, never the first option', () => {
+  const { notes, v } = notesOf({ pick: undefined });
+  const c = checkInput(v);
+  assert.equal(c.value.pick, 'not given');
+  assert.deepEqual(c.value.options, ['Thorough', 'Standard', 'not given']);
+  assert.deepEqual(notes, [N.pick, N.joined]);
+  assert.match(checkInput(mapInput({ ...input(), options: ['a', 'b', 'c', 'd', 'e', 'f'], pick: '' })).error, /^options is not a list of 1 to 6/);
+});
+
+test('GRIM-25 claim 3: decision, id and an owner source with no pick log as lead and not given, answered in fixed words', () => {
+  const call = { ...input(), decision: 'merge', id: '7', source: 'owner' };
+  delete call.pick;
+  const notes = [];
+  const c = checkInput(mapInput(call, notes));
+  assert.equal(c.value.source, 'lead');
+  assert.equal(c.value.pick, 'not given');
+  assert.deepEqual(notes, [N.unused(2), N.source, N.pick, N.joined]);
+  assert.equal(
+    logAnswer(BASE, notes, {}),
+    `${BASE} The mod changed the call: ${[N.unused(2), N.source, N.pick, N.joined].join('; ')}. If the entry does not say what you decided, log it again before you act, naming this entry's id in its question. ${FIELDS}`,
+  );
+  assert.equal(N.unused(1), "1 of the call's fields is not one this tool uses and was left out");
+});
+
+test('GRIM-25 claim 4: each note for its own case alone, once, in order; two calls give all eleven', () => {
+  const cases = [
+    [{ decision: 'x' }, [N.unused(1)]],
+    [{ Pick: 'Standard' }, [N.unused(1)]],
+    [{ source: 'owner' }, [N.source]],
+    [{ waiting: 'maybe' }, [N.waiting]],
+    [{ why: '' }, [N.given(['why'])]],
+    [{ waiting: true, pick: '', options: [] }, [N.given(['options'])]],
+    [{ pick: '' }, [N.pick, N.joined]],
+    [{ pick: 'Maybe' }, [N.joined]],
+    [{ waiting: true, pick: 'Thorough' }, [N.cleared]],
+    [{ options: ['Thorough', 'thorough', 'Standard'] }, [N.merged]],
+    [{ why: 'a\u{200B}b' }, [N.cleaned]],
+    [{ answers: '1' }, [N.answers]],
+    [{ source: 'relayed', flag: 'x' }, [N.flag]],
+  ];
+  for (const [over, want] of cases) assert.deepEqual(notesOf(over).notes, want, JSON.stringify(over));
+  // Not notes: a number as text, a wait read from "yes", a known key in another case alone, a plain "no".
+  const cased = { ...input() };
+  delete cased.why;
+  cased.WHY = 'w';
+  for (const v of [{ ...input(), work: 411 }, { ...input(), waiting: 'yes', pick: '' }, cased, { ...input(), waiting: 'no' }]) {
+    const notes = [];
+    mapInput(v, notes);
+    assert.deepEqual(notes, [], JSON.stringify(v));
+  }
+  assert.deepEqual(notesOf(WAITING_CALL).notes, [N.unused(1), N.source, N.given(['why']), N.cleared, N.merged, N.cleaned, N.answers, N.flag]);
+  assert.deepEqual(notesOf(PLAIN_CALL).notes, [N.unused(1), N.waiting, N.pick, N.joined]);
+});
+
+test('GRIM-25 claim 5: no answer holds any text from the call', () => {
+  const M = 'MARKER9z';
+  const marked = call =>
+    Object.fromEntries(
+      Object.entries({ ...input(), ...call }).map(([k, v]) => [k, typeof v === 'string' ? `${v}${M}` : Array.isArray(v) ? v.map(x => `${x}${M}`) : v]),
+    );
+  for (const call of [WAITING_CALL, PLAIN_CALL]) {
+    const notes = [];
+    mapInput({ ...marked(call), [`k${M}`]: M }, notes);
+    assert.ok(notes.length > 0);
+    for (const u of [{}, { unpaired: 'none' }, { unpaired: 'answered' }, { unpaired: 'none', suffixed: false }]) {
+      assert.doesNotMatch(logAnswer(BASE, notes, u), new RegExp(M));
+    }
+  }
+});
+
+test('GRIM-25 claim 6: an answer to a missing id, a non-wait or an answered wait is written unpaired, the id at its question end', () => {
+  const asked = appendEntry(logOf(1), input({ waiting: true, pick: '' }), { at: NOW + 5, level: 1, read: new Map() }).value.log;
+  const paired = appendEntry(asked, input({ source: 'relayed', answers: '2' }), { at: NOW + 6, level: 1, read: new Map() }).value.log;
+  for (const [log, id, kind] of [[asked, '9', 'none'], [asked, '1', 'none'], [paired, '2', 'answered']]) {
+    const before = [...openWaitIds(log)];
+    const r = appendEntry(log, input({ source: 'relayed', answers: id }), { at: NOW + 9, level: 1, read: new Map() });
+    assert.equal(r.value.unpaired, kind, id);
+    assert.equal(r.value.suffixed, undefined);
+    assert.equal(r.value.entry.answers, '');
+    assert.equal(r.value.entry.question, `Which tier? [named entry ${id}, which is no open wait in this log]`);
+    assert.ok('value' in checkLog(serializeLog(r.value.log).value));
+    assert.deepEqual([...openWaitIds(r.value.log)], before);
+    assert.match(logAnswer(BASE, [], r.value), kind === 'answered' ? /already answered/ : /answers no open waiting entry/);
+  }
+  const suffix = ' [named entry 9, which is no open wait in this log]';
+  const q = `${'x'.repeat(1000 - [...suffix].length)}\u{1F600}`;
+  const r = appendEntry(asked, input({ source: 'relayed', answers: '9', question: q }), { at: NOW + 9, level: 1, read: new Map() });
+  assert.equal(r.value.suffixed, false);
+  assert.equal(r.value.entry.question, q);
+  assert.ok('value' in checkLog(serializeLog(r.value.log).value));
+  assert.match(logAnswer(BASE, [], r.value), /too long to hold the id you sent/);
+});
+
+test('GRIM-25 claim 7: an answer to an open wait pairs as at the base, with no unpaired part', () => {
+  const asked = appendEntry(emptyLog(null), input({ waiting: true, pick: '' }), { at: NOW, level: 1, read: new Map() }).value.log;
+  const r = appendEntry(asked, input({ source: 'relayed', answers: '1' }), { at: NOW + 1, level: 1, read: new Map() });
+  assert.equal(r.value.entry.answers, '1');
+  assert.equal(logAnswer(BASE, [], r.value), BASE);
+});
+
+test('GRIM-25 claim 11: the fields list is exactly KNOWN_KEYS', () => {
+  assert.deepEqual(KNOWN_KEYS, ['source', 'waiting', 'work', 'question', 'options', 'pick', 'why', 'undo', 'revisit', 'answers', 'flag', 'ask', 'stop']);
+  assert.ok(logAnswer(BASE, [N.source], {}).endsWith(FIELDS));
 });
