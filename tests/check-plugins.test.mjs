@@ -145,6 +145,20 @@ test('a plugin folder spelled like skills/ in another case fails', () => {
   assertFails(dir, /plugins\/fixture-plugin\/Skills\/ in the plugin is skills\/ in another case/);
 });
 
+test('a plugin manifest spelled in another case fails', () => {
+  const dir = tree();
+  const base = fixturePlugin(dir);
+  // Renamed through a temporary name, so a disk that folds case takes the new
+  // spelling and holds one file.
+  const manifest = pluginManifest(base);
+  const temp = join(base, '.claude-plugin', 'manifest.tmp');
+  copyFileSync(manifest, temp);
+  rmSync(manifest);
+  copyFileSync(temp, join(base, '.claude-plugin', 'Plugin.json'));
+  rmSync(temp);
+  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/Plugin\.json is \.claude-plugin\/plugin\.json in another case/);
+});
+
 test('plugins/ at the root spelled in another case fails', () => {
   const dir = tree();
   rmSync(join(dir, 'plugins'), { recursive: true, force: true });
