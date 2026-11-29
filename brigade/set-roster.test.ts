@@ -10191,18 +10191,15 @@ test('543 C9: a start that exits non-zero, prints no id, is cut short or rejects
 
 const FAILED_FETCHES: [string, () => unknown][] = [
   ['exits other than 0', () => ({ exitCode: 128, stdout: 'SECRET_TOKEN=abc123', stderr: 'fatal: SECRET_TOKEN=abc123', isStdoutTruncated: false, isStderrTruncated: false })],
-  ['is rejected by the engine', () => 'deny'],
+  ['answers with no exit code', () => ({ deny: 'spawn failed: SECRET_TOKEN=abc123' })],
   ['throws', () => {
     throw new Error('spawn failed: SECRET_TOKEN=abc123')
   }],
 ]
 for (const [label, fetch] of FAILED_FETCHES) {
   test(`0010 C3: a fetch that ${label} says so in a Started answer, and the start still runs`, async ($, on) => {
-    const { w, out, runs } = await startWorld(on, $)
+    const { out, runs } = await startWorld(on, $)
     out.fetch = fetch
-    // A deny is the hook's own answer, not a run's value, so it goes round startWorld's wrapping.
-    const hook = w.procHook!
-    w.procHook = (e: any) => (e.argv[3] === 'fetch' && label === 'is rejected by the engine' ? { deny: 'spawn failed: SECRET_TOKEN=abc123' } : hook(e))
     const r = await startTool($)
     expect(r.ok).toBe(true)
     expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Not fetched: the fetch failed or ran out of time. The member may start behind origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
