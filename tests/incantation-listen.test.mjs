@@ -11,6 +11,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, fakeEngine, fakePlayer, fakeRecorder, rig, wait, tick, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
@@ -292,7 +293,9 @@ test('stop reaches the listener only through the channel; its recorder has exite
 test('it ends within 1 s of the parent ending, or of its ppid changing, with a waiter connected, and drops its queue', async t => {
   for (const options of [{ parentAlive: () => false }, { ppid: () => 999 }]) {
     let alive = true;
-    const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: options.ppid ? (() => (alive ? 1234 : 999)) : () => 1234 });
+    let checks = 0; // the poll calls ppid first, once per check, and nothing else does
+    const ppid = options.ppid ? () => (alive ? 1234 : 999) : () => 1234;
+    const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: () => (checks++, ppid()) });
     const l = await r.start();
     assert.match(await wait(r.home), /^ready /m);
     const pending = wait(r.home); // a waiter connected, the queue empty
@@ -302,10 +305,10 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
     r.push(3163, 15); // a second turn, still in the gate when the parent ends
     const waiting = wait(r.home);
     await tick(50);
-    const began = Date.now();
-    alive = false;
-    assert.equal(await l.done, 'ended');
-    assert.ok(Date.now() - began < 1000);
+    checks = 0; alive = false;
+    assert.equal(await within(l.done, 5000, 'late'), 'ended'); // a backstop against a hang
+    assert.equal(checks, 1, 'it ends on the first check that sees the parent gone');
+    assert.ok(KNOBS.parentPollMs <= 500, 'the listener ends within 1 s of its parent; the poll is at most half of that');
     assert.equal(await waiting, 'listener error ended\n');
     assert.equal(readChannel(r.home), null, 'nothing is left to deliver');
     r.cleanup();
