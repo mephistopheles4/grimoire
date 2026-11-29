@@ -8,6 +8,12 @@
 > Also partly superseded by GRIM-77: another installed plugin, or any other
 > tool on the machine, is now out of scope, so other plugins no longer sit on
 > the install boundary.
+>
+> Also partly superseded by GRIM-40: the word cap is gone, with
+> `tests/threat-model-cap.test.mjs`, and raising it is no longer a spec change.
+> The file stays one file, boundaries first, and what it no longer holds stays
+> out. The owner's words, 2026-11-29, relayed from the lead session's chat:
+> "just nuke the damn cap now".
 
 Accepted, from issue 596 (ticket 3 of the-pact issue 542).
 
