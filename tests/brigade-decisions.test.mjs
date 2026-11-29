@@ -1337,6 +1337,11 @@ test('GRIM-25 claim 4: each note for its own case alone, once, in order; two cal
     [{ waiting: true, pick: 'Thorough' }, [N.cleared]],
     [{ options: ['Thorough', 'thorough', 'Standard'] }, [N.merged]],
     [{ why: 'a\u{200B}b' }, [N.cleaned]],
+    [{ options: ['Thorough', 'Stan\u{200B}dard'] }, [N.cleaned]],
+    [{ pick: 'Thor\u{200B}ough' }, [N.cleaned]],
+    [{ revisit: 'May\u{200B}' }, [N.cleaned]],
+    [{ flag: 'two\nlines' }, [N.cleaned]],
+    [{ waiting: null }, []],
     [{ answers: '1' }, [N.answers]],
     [{ source: 'relayed', flag: 'x' }, [N.flag]],
   ];
@@ -1358,7 +1363,8 @@ test('GRIM-25 claim 5: no answer holds any text from the call', () => {
   const M = 'MARKER9z';
   const marked = call =>
     Object.fromEntries(
-      Object.entries({ ...input(), ...call }).map(([k, v]) => [k, typeof v === 'string' ? `${v}${M}` : Array.isArray(v) ? v.map(x => `${x}${M}`) : v]),
+      // Empty fields stay empty, so the given and pick notes still run under the marker.
+      Object.entries({ ...input(), ...call }).map(([k, v]) => [k, typeof v === 'string' && v !== '' ? `${v}${M}` : Array.isArray(v) ? v.map(x => `${x}${M}`) : v]),
     );
   for (const call of [WAITING_CALL, PLAIN_CALL]) {
     const notes = [];
@@ -1385,6 +1391,13 @@ test('GRIM-25 claim 6: an answer to a missing id, a non-wait or an answered wait
     assert.match(logAnswer(BASE, [], r.value), kind === 'answered' ? /already answered/ : /answers no open waiting entry/);
   }
   const suffix = ' [named entry 9, which is no open wait in this log]';
+  // Exactly room for the text, by code point, ending astral: 1001 UTF-16 units, still written.
+  const fits = `${'x'.repeat(999 - [...suffix].length)}\u{1F600}`;
+  const w = appendEntry(asked, input({ source: 'relayed', answers: '9', question: fits }), { at: NOW + 9, level: 1, read: new Map() });
+  assert.equal(w.value.suffixed, undefined);
+  assert.equal(w.value.entry.question, `${fits}${suffix}`);
+  assert.ok('value' in checkLog(serializeLog(w.value.log).value));
+  // One code point short of the room: left off.
   const q = `${'x'.repeat(1000 - [...suffix].length)}\u{1F600}`;
   const r = appendEntry(asked, input({ source: 'relayed', answers: '9', question: q }), { at: NOW + 9, level: 1, read: new Map() });
   assert.equal(r.value.suffixed, false);

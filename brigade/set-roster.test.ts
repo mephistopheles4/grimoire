@@ -11831,6 +11831,20 @@ test('GRIM-25 claims 6 and 8: an answer to no open wait is logged unpaired with 
   expect(e.question).toBe('Which tier? [named entry 4, which is no open wait in this log]')
 })
 
+test('GRIM-25 claim 8: an append error the lead cannot fix is answered with refuseLog\'s words, not the shape tail', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(DECISIONS)
+    seed(w, LOG, logText([], Number.MAX_SAFE_INTEGER))
+  })
+  await start($)
+  await brigade($)
+  const before = w.text(LOG)
+  const r = await decide($)
+  expect(w.text(LOG)).toBe(before)
+  expect(r.ok).toBe(false)
+  expect(r.text).toBe('log_decision refused: the decision log has no id left. The decision log is unchanged; act at level 1.')
+})
+
 test('GRIM-25 claim 10: after the engine moves to a new session id, the lead logs as lead in the new log, and an earlier wait\'s id is unpaired', async ($, on) => {
   const w = await decisionsPane(on, $)
   const wait = await decide($, { ...ENTRY, waiting: true, pick: '' })
