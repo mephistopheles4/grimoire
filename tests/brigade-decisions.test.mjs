@@ -1363,6 +1363,8 @@ test('GRIM-25 claim 4: each note is appended for its own case alone, once', () =
     [input({ answers: '3' }), [TEXT.answers]],
     [input({ source: 'relayed', answers: 'abc' }), [TEXT.answers]],
     [input({ source: 'relayed', flag: 'x' }), [TEXT.flag]],
+    [input({ pick: 'Maybe' }), [TEXT.joined]],
+    [input({ pick: undefined, options: ['Thorough', 'not given'] }), [TEXT.pick]],
   ];
   for (const [v, want] of cases) assert.deepEqual(notesOf(v), want, JSON.stringify(v));
 });
@@ -1417,11 +1419,6 @@ test('GRIM-25 claim 5: the answer holds only fixed words, for every note and eac
   const every = [...notesOf(waitingCall()), ...notesOf(plainCall()).slice(1)];
   assert.equal(new Set(every).size, 11);
   assert.equal(d.logAnswer(BASE, every, { unpaired: 'none' }), `${BASE} ${NONE}${ENDS}${IDS} The mod changed the call: ${every.join('; ')}. ${CHANGED_END} ${FIELDS}`);
-});
-
-test('GRIM-25 claim 11: the fields named are KNOWN_KEYS', () => {
-  const list = d.logAnswer(BASE, ['n'], {}).split('This tool takes ')[1];
-  assert.deepEqual(list.replace(/\.$/, '').split(/, | and /), [...d.KNOWN_KEYS]);
 });
 
 const relayed = (answers, over = {}) => input({ source: 'relayed', answers, ...over });

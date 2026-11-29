@@ -233,8 +233,6 @@ function plain(v: unknown): string | undefined {
   return v.replace(CONTROL_ALL, ' ').replace(HIDDEN_ALL, '').trim()
 }
 const folded = (s: string) => s.toUpperCase().toLowerCase()
-// Whether `plain` changed a sent string beyond trimming it: what the `cleaned` note reports.
-const altered = (sent: unknown, kept: string) => typeof sent === 'string' && sent.trim() !== kept
 
 /** What `log_decision` does with its input before `checkInput` (issue 630): a known field in any case is
  *  taken; a stamped or unused field is dropped; `source` is `relayed` only when it says so, else `lead`, so
