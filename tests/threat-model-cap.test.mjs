@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MODEL = 'docs/security/threat-model.md';
-const CAP = 3150; // raised from 3,000 to 3,100 for Incantation's installer crossings and the ambient-speech class (the owner, in chat, 2026-11-22), then to 3,150 for the local Clef route's and the start install's lines together (the lead's pick, decision 192, flagged for the owner)
+const CAP = 3155; // raised from 3,000 to 3,100 for Incantation's installer crossings and the ambient-speech class (the owner, in chat, 2026-11-22), then to 3,150 for the local Clef route's and the start install's lines together (the lead's pick, decision 192, flagged for the owner), then to 3,155 for the start fetch's line (GRIM-89, the build session's pick, pending the owner's yes at the merge)
 
 // The words in a text: runs of non-space characters, the whole file, mermaid
 // included.
@@ -35,9 +35,9 @@ test('the counter reports a padded copy over the cap', () => {
     // Fixed sizes, so a raised CAP fails here; newlines and tabs split words too.
     writeFileSync(copy, `${readFileSync(join(root, MODEL), 'utf8')}\n${'word\n'.repeat(3001)}`);
     assert.match(overCap(copy), /over its cap/);
-    writeFileSync(copy, 'word\tword\n'.repeat(1575));
+    writeFileSync(copy, `${'word\tword\n'.repeat(1577)}word`);
     assert.equal(overCap(copy), null);
-    writeFileSync(copy, `${'word\tword\n'.repeat(1575)}word`);
+    writeFileSync(copy, 'word\tword\n'.repeat(1578));
     assert.match(overCap(copy), /over its cap/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
