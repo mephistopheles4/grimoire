@@ -31,10 +31,14 @@ export const NOT_STARTED =
 
 export const ORIGIN_TIMEOUT_MS = 15000
 export const START_TIMEOUT_MS = 60000
+/** Spec 0010 S2: the fetch's limit. */
+export const FETCH_TIMEOUT_MS = 30000
+/** Spec 0010 S3: the base read's limit. */
+export const BASE_TIMEOUT_MS = 5000
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.'
+  'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -218,6 +222,29 @@ export function originArgv(git: string, folder: string): string[] {
   return [git, '-C', folder, 'config', '--local', '--get-all', 'remote.origin.url']
 }
 
+/** Spec 0010 S2: the fetch before the start. git keeps -C, as the origin read does. */
+export function fetchArgv(git: string, folder: string): string[] {
+  return [git, '-C', folder, 'fetch', '--quiet', 'origin']
+}
+
+/** Spec 0010 S2: the pair that stops git's terminal prompt and Git Credential Manager's window, merged over
+ *  the session's environment. They stop prompts; they are not trust checks. */
+export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: FETCH_TIMEOUT_MS }
+
+/** Spec 0010 S4: the fetch's sentence. */
+export const fetchSentence = (fetched: boolean): string =>
+  fetched ? 'Fetched origin.' : 'Not fetched: the fetch failed or ran out of time. The member may start behind origin.'
+
+/** Spec 0010 S3: the base from a `rev-parse --verify HEAD` run: its first 12 hex digits, or undefined when not read. */
+export function baseOf(ran: unknown): string | undefined {
+  if (!isRecord(ran) || ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
+  const out = ran.stdout.replace(/\r?\n$/, '')
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(out) ? out.slice(0, 12) : undefined
+}
+
+/** Spec 0010 S4: the base's sentence. */
+export const baseSentence = (base: string | undefined): string => (base === undefined ? 'Base: not read.' : `Base: ${base}.`)
+
 // --- the folder (S4) ------------------------------------------------------------------
 
 const CONTROL = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/u
@@ -337,14 +364,14 @@ export function resolveProgram(name: string, pathValue: unknown, platform: Platf
 /** The start's answer, in fixed words whatever the run printed: the id comes
  *  from the first line alone, `backgrounded · <8 hex> · <name>`, from a run that
  *  exited 0 with whole output; the folder and branch are the ones `-w` makes. */
-export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'win32', installSentence?: string): string {
+export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'win32', extraText?: string): string {
   if (!isRecord(ran) || ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return NOT_STARTED
   const lines = ran.stdout.split(/\r?\n/)
   if (lines.filter(l => l.startsWith('backgrounded')).length !== 1) return NOT_STARTED
   const m = /^backgrounded · ([0-9a-f]{8}) · (.+)$/.exec(lines[0]!)
   if (m === null || m[2] !== input.name) return NOT_STARTED
-  // Spec 0008 S4: the install's sentence sits before "Write its card"; with none, the answer is as it was.
-  const extra = installSentence === undefined ? '' : ` ${installSentence}`
+  // Specs 0008 S4 and 0010 S4: the extra text (fetch, base, install) sits before "Write its card"; with none, the answer is as it was.
+  const extra = extraText === undefined ? '' : ` ${extraText}`
   return `Started ${input.name}: job ${m[1]}. Folder: ${worktreeFolder(input.folder, input.name, platform)}. Branch: ${worktreeBranch(input.name)}.${extra} Write its card with set_roster; the tool wrote none.`
 }
 
@@ -471,8 +498,17 @@ const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json'
 const SETTINGS_NAMES = ['.npmrc', '.yarnrc'] as const
 const MANAGER_LOCKS: Record<string, string[]> = { pnpm: ['pnpm-lock.yaml'], npm: ['package-lock.json', 'npm-shrinkwrap.json'], yarn: ['yarn.lock'] }
 
-/** Spec 0008 S3.2 to S3.7, in order: the sentence for the S4 answer. It never throws; a throw is reason `install`. */
-export async function installAfterStart(ports: InstallPorts, input: Inputs, platform: Platform): Promise<string> {
+/** Spec 0008 S3.2 to S3.7, in order: the sentence for the S4 answer, and spec 0010 S3's base, read once the
+ *  worktree is ready and before any install step. It never throws; a throw is reason `install`. */
+export async function installAfterStart(ports: InstallPorts, input: Inputs, platform: Platform): Promise<{ base: string | undefined; sentence: string }> {
+  let base: string | undefined
+  const sentence = await installSentence(ports, input, platform, b => {
+    base = b
+  })
+  return { base, sentence }
+}
+
+async function installSentence(ports: InstallPorts, input: Inputs, platform: Platform, setBase: (base: string | undefined) => void): Promise<string> {
   let command = 'the install'
   try {
     // S3.2: abandoned before S3.3 ...
@@ -494,6 +530,8 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       await ports.sleep(1000)
     }
     if (!ready) return notInstalled('worktree')
+    // Spec 0010 S3: the base, read here so the member's own commits cannot move it. A reject is not read.
+    setBase(baseOf(await ports.run([git.value, '-C', worktree, 'rev-parse', '--verify', 'HEAD'], { timeoutMs: BASE_TIMEOUT_MS }).catch(() => undefined)))
     // S3.4: the worktree's files.
     const sep = platform === 'win32' ? '\\' : '/'
     const regular: Record<string, boolean> = {}

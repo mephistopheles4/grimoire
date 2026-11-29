@@ -9882,7 +9882,9 @@ const settleUntil = async (cond: () => boolean) => {
   expect(cond()).toBe(true)
 }
 
-type Out = { origin: unknown; start: (argv: string[]) => unknown; hold?: Promise<void> }
+type Out = { origin: unknown; start: (argv: string[]) => unknown; hold?: Promise<void>; fetch?: unknown }
+// Spec 0010: the base the stand-in worktree's rev-parse answers.
+const BASE_SHA = '0123456789abcdef0123456789abcdef01234567'
 // A world with a main checkout, the two programs on PATH, the lead's own session file, an empty
 // store and a recording git and claude. `planted` is what the store holds under the old startFolders key at load.
 async function startWorld(on: On, $: any, planted: unknown = undefined, offer = true) {
@@ -9918,8 +9920,16 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
   if (!ON_WINDOWS) w.probes = { [LINUX_PROBE]: A_FILE }
   const out: Out = { origin: asRun(ORIGIN_OK), start: argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n  claude agents\n  attach ab12cd34\n`) }
   w.procHook = async (e: any) => {
-    // The install's check of the new worktree (spec 0008 S3.3): a clean tree.
-    if (e.argv[0] === exe('git')) return e.argv[3] === 'status' ? asRun('') : out.origin
+    // The install's check of the new worktree (spec 0008 S3.3): a clean tree; spec 0010's fetch and base read.
+    if (e.argv[0] === exe('git')) {
+      if (e.argv[3] === 'status') return asRun('')
+      if (e.argv[3] === 'fetch') {
+        if (out.fetch === 'throw') throw new Error('fetch: SECRET C:\\secret')
+        return out.fetch ?? asRun('')
+      }
+      if (e.argv[3] === 'rev-parse') return asRun(`${BASE_SHA}\n`)
+      return out.origin
+    }
     if (e.argv[0] === exe('claude')) {
       await out.hold
       const answer = out.start(e.argv) as any
@@ -9939,17 +9949,21 @@ test('543 C1/C4: a start reads the origin once, then runs the fixed start with t
   const { w, sets, runs } = await startWorld(on, $)
   const r = await startTool($)
   expect(r.ok).toBe(true)
-  expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
+  expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
   expect(runs()).toEqual([
     [exe('git'), '-C', REPO_DIR, 'config', '--local', '--get-all', 'remote.origin.url'],
+    [exe('git'), '-C', REPO_DIR, 'fetch', '--quiet', 'origin'],
     [exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high', 'Your work is issue 543 on mephistopheles4/grimoire, in the project\'s tracker. Send your questions and reports to Head chef.'],
     [exe('git'), '-C', wtFolder('delta'), 'status', '--porcelain', '--untracked-files=no'],
+    [exe('git'), '-C', wtFolder('delta'), 'rev-parse', '--verify', 'HEAD'],
   ])
   // The git runs keep -C and take no working folder; the start takes one and adds no variable.
   const inits = w.procs.map((a, i) => [a[0], w.inits[i]]).filter(([p]) => p === exe('git') || p === exe('claude'))
   expect(inits).toEqual([
     [exe('git'), { timeoutMs: 15000 }],
+    [exe('git'), { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: 30000 }],
     [exe('claude'), { cwd: REPO_DIR, timeoutMs: 60000 }],
+    [exe('git'), { timeoutMs: 5000 }],
     [exe('git'), { timeoutMs: 5000 }],
   ])
   expect(w.procs.some(a => a.includes('--permission-mode'))).toBe(false)
@@ -10063,8 +10077,27 @@ test('543 C6: a folder that is not a main checkout, or whose origin is another r
   expect((await startTool($, { name: 'zz' })).text).toBe(refusedStart(NOT_READ))
   out.origin = { ...asRun(ORIGIN_OK), isStdoutTruncated: true }
   expect((await startTool($, { name: 'zy' })).text).toBe(refusedStart(NOT_READ))
-  // Only the origin reads ran: no claude start.
+  // Only the origin reads ran: no fetch (spec 0010 C2) and no claude start.
   expect(runs().every(a => a[0] === exe('git'))).toBe(true)
+  expect(runs().some(a => a[3] === 'fetch')).toBe(false)
+})
+
+test('0010 C3: a fetch that exits other than 0, rejects or throws still starts the member, and the answer says it was not fetched', async ($, on) => {
+  const { out, runs } = await startWorld(on, $)
+  const failed = (name: string) => `Started ${name}: job ab12cd34. Folder: ${wtFolder(name)}. Branch: worktree-${name}. Not fetched: the fetch failed or ran out of time. The member may start behind origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`
+  const cases: [string, unknown][] = [
+    ['fa', { exitCode: 128, stdout: '', stderr: 'fatal: SECRET', isStdoutTruncated: false, isStderrTruncated: false }],
+    ['fb', 'throw'],
+    ['fc', { deny: 'spawn failed: SECRET' }],
+  ]
+  for (const [name, fetch] of cases) {
+    out.fetch = fetch
+    const r = await startTool($, { name })
+    expect(r.text).toBe(failed(name))
+    expect(r.text).not.toContain('SECRET')
+  }
+  expect(runs().filter(a => a[3] === 'fetch').length).toBe(3)
+  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(3)
 })
 
 test('543 C5: a name a card, a live session, an earlier attempt, a worktree folder or a branch already holds is refused, and two same-name starts start one', async ($, on) => {
@@ -10099,8 +10132,8 @@ test('578 C2/C4: a note that passes rides as the last argv element behind the to
   const note = 'The spec is approved; skip to Build.'
   const r = await startTool($, { note })
   expect(r.ok).toBe(true)
-  expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-  expect(runs()[1]).toEqual([
+  expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
+  expect(runs()[2]).toEqual([
     exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high',
     `Your work is issue 543 on mephistopheles4/grimoire, in the project's tracker. Send your questions and reports to Head chef. Head chef, not the owner, adds: ${note}`,
   ])

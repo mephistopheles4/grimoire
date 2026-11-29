@@ -111,7 +111,7 @@ flowchart LR
 
 ### Data off the machine
 
-**Crosses:** the edge audit's send of a box's text to a provider; Remote Control and claude.ai; the pane's `gh` calls under the owner's sign-in; sync and backup of a folder the person names; a path or key in a shipped file, page or post; the start's install requests (spec 0008, pending the owner's words).
+**Crosses:** the edge audit's send of a box's text to a provider; Remote Control and claude.ai; the pane's `gh` calls under the owner's sign-in; sync and backup of a folder the person names; a path or key in a shipped file, page or post; the start's install requests and fetch of origin (specs 0008, 0010, pending the owner's words).
 
 **Controls:**
 

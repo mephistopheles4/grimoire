@@ -378,7 +378,7 @@ test('C7, C9: anything else is the fixed Not started words, whatever the run pri
 test('C11: the description is exactly the spec S2.0 text, as issue 578 S3.4 and spec 0008 S5 amended it, on one line', () => {
   assert.equal(
     S.DESCRIPTION,
-    'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.',
+    'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.',
   );
   assert.ok(!/\n/.test(S.DESCRIPTION));
 });
@@ -550,12 +550,14 @@ const DIR = { found: { kind: 'dir', size: 0, isLink: false, realPath: WT } };
 const CLEAN = { exitCode: 0, stdout: '', isStdoutTruncated: false };
 const TAIL = 'The member starts without its packages.';
 const PNPM = 'pnpm install --frozen-lockfile';
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const HEAD = { exitCode: 0, stdout: `${SHA}\n`, isStdoutTruncated: false };
 
 // Stand-in ports: `files` are the lockfile names present, `over` replaces the answer for a stat by its path
 // below the worktree (or the worktree itself), `aborts[n]` is the n-th answer of aborted(), `texts` the text of a file
 // by name, and the clock moves only when sleep is called.
 function world(opts = {}) {
-  const { files = [], over = {}, status = CLEAN, aborts = [], missingProgram, throws, texts = {} } = opts;
+  const { files = [], over = {}, status = CLEAN, head = HEAD, aborts = [], missingProgram, throws, texts = {} } = opts;
   const code = 'code' in opts ? opts.code : 0;
   const calls = { stat: [], run: [], spawn: [], sleep: [], read: [], program: [], aborted: 0 };
   let clock = 0;
@@ -578,6 +580,10 @@ function world(opts = {}) {
     run: async (argv, init) => {
       boom('run');
       calls.run.push({ argv, init });
+      if (argv[3] === 'rev-parse') {
+        if (head === 'reject') throw new Error('C:\\secret\\path');
+        return head;
+      }
       return status;
     },
     spawn: async (argv, init, cap) => {
@@ -607,12 +613,15 @@ function world(opts = {}) {
   };
   return { ports, calls };
 }
-const after = w => S.installAfterStart(w.ports, GOOD, 'win32');
+const after = async w => (await S.installAfterStart(w.ports, GOOD, 'win32')).sentence;
 
 test('0008 C1: a ready worktree with pnpm-lock.yaml runs git status in it, then spawns the wrapper with pnpm, the worktree as an argument, cwd outside it and a 250 s cap', async () => {
   const w = world({ files: ['pnpm-lock.yaml'] });
   const sentence = await after(w);
-  assert.deepEqual(w.calls.run, [{ argv: ['C:\\bin\\git.exe', '-C', WT, 'status', '--porcelain', '--untracked-files=no'], init: { timeoutMs: 5000 } }]);
+  assert.deepEqual(w.calls.run, [
+    { argv: ['C:\\bin\\git.exe', '-C', WT, 'status', '--porcelain', '--untracked-files=no'], init: { timeoutMs: 5000 } },
+    { argv: ['C:\\bin\\git.exe', '-C', WT, 'rev-parse', '--verify', 'HEAD'], init: { timeoutMs: 5000 } },
+  ]);
   assert.deepEqual(w.calls.spawn, [{ argv: [NODE, '-e', S.INSTALL_WRAPPER, WT, 'C:\\bin\\pnpm.exe', 'install', '--frozen-lockfile'], init: { cwd: 'C:\\bin' }, cap: 250000 }]);
   assert.notEqual(w.calls.spawn[0].init.cwd, WT, 'the wrapper starts outside the worktree');
   assert.equal(sentence, `Installed: ${PNPM}.`);
@@ -830,4 +839,50 @@ test('0008 C9: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// --- spec 0010: the fetch and the base ---------------------------------------------------
+
+test('0010 C1: fetchArgv, FETCH_TIMEOUT_MS and FETCH_INIT are exactly the spec S2 values', () => {
+  assert.deepEqual(S.fetchArgv('G', 'F'), ['G', '-C', 'F', 'fetch', '--quiet', 'origin']);
+  assert.equal(S.FETCH_TIMEOUT_MS, 30000);
+  assert.deepEqual(S.FETCH_INIT, { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: 30000 });
+});
+
+test('0010 C5: a ready worktree gives its base, read before any install step; any other run or case gives none', async () => {
+  const w = world({ files: ['pnpm-lock.yaml'] });
+  assert.deepEqual(await S.installAfterStart(w.ports, GOOD, 'win32'), { base: SHA.slice(0, 12), sentence: `Installed: ${PNPM}.` });
+  const long = 'a'.repeat(64);
+  assert.equal(S.baseOf({ exitCode: 0, stdout: `${long}\r\n`, isStdoutTruncated: false }), long.slice(0, 12));
+  const bad = [
+    { exitCode: 1, stdout: `${SHA}\n`, isStdoutTruncated: false },
+    { exitCode: 0, stdout: `${SHA}\n`, isStdoutTruncated: true },
+    { exitCode: 0, stdout: SHA.toUpperCase(), isStdoutTruncated: false },
+    { exitCode: 0, stdout: `${SHA}\n\n`, isStdoutTruncated: false },
+    { exitCode: 0, stdout: SHA.slice(1), isStdoutTruncated: false },
+    { exitCode: 0, stdout: `${SHA} x`, isStdoutTruncated: false },
+    'reject',
+  ];
+  for (const head of bad) {
+    const r = await S.installAfterStart(world({ files: ['pnpm-lock.yaml'], head }).ports, GOOD, 'win32');
+    assert.deepEqual(r, { base: undefined, sentence: `Installed: ${PNPM}.` }, JSON.stringify(head));
+  }
+  for (const opts of [{ aborts: [true] }, { over: { [WT]: { missing: true } } }, { missingProgram: 'git' }, { throws: 'program' }]) {
+    const w2 = world({ files: ['pnpm-lock.yaml'], ...opts });
+    const r = await S.installAfterStart(w2.ports, GOOD, 'win32');
+    assert.equal(r.base, undefined, JSON.stringify(opts));
+    assert.ok(!w2.calls.run.some(c => c.argv[3] === 'rev-parse'), JSON.stringify(opts));
+  }
+});
+
+test('0010 C6: startAnswer puts the fetch, base and install sentences in that order; none holds a path, error or output', () => {
+  const ran = { exitCode: 0, stdout: 'backgrounded · 0123abcd · build-543', isStdoutTruncated: false };
+  const text = `${S.fetchSentence(true)} ${S.baseSentence(SHA.slice(0, 12))} No install: no lockfile.`;
+  assert.equal(
+    S.startAnswer(ran, GOOD, 'win32', text),
+    `Started build-543: job 0123abcd. Folder: ${WT}. Branch: worktree-build-543. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`,
+  );
+  assert.equal(S.fetchSentence(false), 'Not fetched: the fetch failed or ran out of time. The member may start behind origin.');
+  assert.equal(S.baseSentence(undefined), 'Base: not read.');
+  for (const s of [S.fetchSentence(true), S.fetchSentence(false), S.baseSentence(undefined)]) assert.ok(!/[\\/]/.test(s), s);
 });

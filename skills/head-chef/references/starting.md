@@ -41,7 +41,7 @@ A start whose route the owner's words did not name is a background session with 
    `/brigade` or the Desktop start. Send later updates to the session as
    messages, by its name.
 5. **Keep its id,** its folder and its branch, as the tool's answer gives them
-   ("Started <name>: job <id>. Folder: <folder>. Branch: <branch>.", one sentence on whether it installed the packages, and a note to write its card), in this
+   ("Started <name>: job <id>. Folder: <folder>. Branch: <branch>.", one sentence on whether it fetched origin ("Fetched origin." or "Not fetched: the fetch failed or ran out of time. The member may start behind origin."), one naming the commit the member starts from ("Base: <12 hex>." or "Base: not read."), one sentence on whether it installed the packages, and a note to write its card), in this
    chat only: its card and cleanup use them. The tool writes no card: write it
    in step 7. When the answer begins "Not started", or a refusal says the
    session may or may not have started, a session may exist: see "When a start
