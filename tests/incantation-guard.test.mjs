@@ -76,6 +76,27 @@ test('each check fails with its fixed line and no value, including pre-retiremen
   assert.equal(LINES.reach, undefined);
 });
 
+test('it gives the late line when a check is still running at its deadline', async t => {
+  const f = fixture();
+  t.after(f.remove);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let settled = false;
+  let line;
+  guard(f, { engine: engine({ health: () => new Promise(() => {}) }) }).then(result => {
+    settled = true;
+    line = result;
+  });
+  // 1999 ms and 1 ms more: DEADLINE_MS in guard.mjs is 2000.
+  t.mock.timers.tick(1999);
+  await new Promise(setImmediate);
+  assert.equal(settled, false, 'nothing a millisecond before the deadline');
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  assert.equal(settled, true, 'the line at the deadline');
+  assert.equal(line, LINES.late);
+  noValues(line);
+});
+
 // The real sherpa engine and the real runtime check, on files of the real table
 // laid at their pinned sizes in the fixture home.
 test('with the real sherpa engine, all six runtime parts pass and any missing or short part fails with runtime', async t => {
