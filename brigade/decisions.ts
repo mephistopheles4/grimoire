@@ -3,6 +3,10 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './roster.ts'
 import type { SessionRow } from './roster.ts'
+import {
+  ENVELOPE,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './stop.ts'
 
 // The decision log's rules (spec 402, S5.1 and S5.2): what a log_decision
 // call may carry, what each file kind must hold, how an append is stamped and
@@ -100,6 +104,8 @@ export type EntryInput = Omit<DecisionEntry, 'id' | 'at' | 'level'>
 const INPUT_KEYS = ['source', 'waiting', 'work', 'question', 'options', 'pick', 'why', 'undo', 'revisit', 'answers', 'flag']
 const STAMPED = ['id', 'at', 'level'] as const
 
+const QUESTION_MAX = 1000
+
 // The fields both checks share. `sources` is what this caller may write.
 function fieldsOf(o: Record<string, unknown>, sources: readonly string[], required: boolean): Checked<EntryInput> {
   if (typeof o.source !== 'string' || !sources.includes(o.source)) {
@@ -112,7 +118,7 @@ function fieldsOf(o: Record<string, unknown>, sources: readonly string[], requir
   const out: EntryInput = { source, waiting, work: '', question: '', options: [], pick: '', why: '', undo: '', revisit: '', answers: '' }
   const limits = [
     ['work', 1, 300],
-    ['question', 1, 1000],
+    ['question', 1, QUESTION_MAX],
     ['why', 1, 1000],
     ['undo', 1, 300],
     ['revisit', 0, 300],
@@ -198,7 +204,25 @@ export const SHAPE_TAIL =
   "The decision log is unchanged; shorten it and log it again. The step stays held until it is logged; if you can't log it, say so in chat."
 
 const NOT_GIVEN = 'not given'
-const KNOWN_KEYS: readonly string[] = [...INPUT_KEYS, ...TOOL_ONLY_KEYS]
+/** Every field the tool takes: what `mapInput` reads, and what the answer names. */
+export const KNOWN_KEYS: readonly string[] = [...INPUT_KEYS, ...TOOL_ONLY_KEYS]
+
+/** What the answer says `mapInput` changed: fixed words, a count and fixed field names, never the call's own text (spec 0011 S4). */
+export const MAP_NOTES = {
+  unused: (n: number) =>
+    n === 1 ? "1 of the call's fields is not one this tool uses and was left out" : `${n} of the call's fields are not ones this tool uses and were left out`,
+  source: 'source was taken as lead',
+  waiting: 'waiting was read as false',
+  given: (names: readonly string[]) => `not given: ${names.join(', ')}`,
+  pick: "pick was missing, so the entry's pick is not given",
+  joined: 'the pick was added to the options',
+  cleared: "a waiting entry's pick was cleared",
+  merged: 'empty or repeated options were left out',
+  cleaned: "control or hidden characters were taken out, or a flag's line breaks made spaces",
+  answers: 'answers was left out: only a relayed entry that does not wait answers one, by an entry id',
+  flag: 'flag was left out: only a lead entry that does not wait carries one',
+} as const
+
 const CONTROL_ALL = new RegExp(CONTROL.source, 'gu')
 const HIDDEN_ALL = new RegExp(HIDDEN.source, 'gu')
 
@@ -209,44 +233,71 @@ function plain(v: unknown): string | undefined {
   return v.replace(CONTROL_ALL, ' ').replace(HIDDEN_ALL, '').trim()
 }
 const folded = (s: string) => s.toUpperCase().toLowerCase()
+// Whether `plain` changed a sent string beyond trimming it: what the `cleaned` note reports.
+const altered = (sent: unknown, kept: string) => typeof sent === 'string' && sent.trim() !== kept
 
 /** What `log_decision` does with its input before `checkInput` (issue 630): a known field in any case is
  *  taken; a stamped or unused field is dropped; `source` is `relayed` only when it says so, else `lead`, so
- *  a call never claims the owner's authority; missing text becomes "not given"; a missing pick or options is
- *  filled from the other; repeated options merge; a waiting entry is a lead entry with an empty pick;
- *  `answers` stays only on a relayed entry that does not wait, `flag` only on a lead entry that does not. */
-export function mapInput(v: unknown): Record<string, unknown> {
+ *  a call never claims the owner's authority; missing text becomes "not given", and so does the missing pick
+ *  of an entry that does not wait, never an option the call listed (spec 0011 S3); missing options are
+ *  filled from the pick; repeated options merge; a waiting entry is a lead entry with an empty pick;
+ *  `answers` stays only on a relayed entry that does not wait, `flag` only on a lead entry that does not.
+ *  What it changed is appended to `notes`, each at most once, in S4's order; the engine's own fields are
+ *  never counted as unused. */
+export function mapInput(v: unknown, notes: string[] = []): Record<string, unknown> {
+  const call = isRecord(v) ? v : {}
+  const sent = Object.keys(call).filter(k => !ENVELOPE.includes(k))
   const raw: Record<string, unknown> = {}
-  if (isRecord(v)) {
-    for (const k of Object.keys(v)) {
-      const key = k.trim().toLowerCase()
-      if (KNOWN_KEYS.includes(key) && (!(key in raw) || k === key)) raw[key] = v[k]
-    }
+  for (const k of sent) {
+    const key = k.trim().toLowerCase()
+    if (KNOWN_KEYS.includes(key) && (!(key in raw) || k === key)) raw[key] = call[k]
   }
-  const waiting = raw.waiting === true || ['true', 'yes', '1'].includes(folded(String(raw.waiting).trim()))
-  const source = !waiting && folded(plain(raw.source) ?? '') === 'relayed' ? 'relayed' : 'lead'
+  const waitingText = folded(String(raw.waiting).trim())
+  const waiting = raw.waiting === true || ['true', 'yes', '1'].includes(waitingText)
+  const sentSource = folded(plain(raw.source) ?? '')
+  const source = !waiting && sentSource === 'relayed' ? 'relayed' : 'lead'
+  // Whether any value the entry keeps differs from the one sent by more than trimming.
+  let cleaned = false
+  const keep = (value: unknown, kept: string): string => {
+    if (typeof value === 'string' && value.trim() !== kept) cleaned = true
+    return kept
+  }
+  // The fields that became "not given".
+  const missing = new Set<string>()
   const given = (k: string): string => {
     const t = plain(raw[k])
-    return t === undefined || t === '' ? NOT_GIVEN : t
+    if (t !== undefined && t !== '') return keep(raw[k], t)
+    missing.add(k)
+    return NOT_GIVEN
   }
   const options: string[] = []
   const list = Array.isArray(raw.options) ? raw.options : typeof raw.options === 'string' ? [raw.options] : []
   const seen = new Set<string>()
+  let merged = false
   for (const o of list) {
     const t = plain(o)
-    if (t === undefined || t === '' || seen.has(folded(t))) continue
+    if (t === undefined || t === '' || seen.has(folded(t))) {
+      merged = true
+      continue
+    }
     seen.add(folded(t))
-    options.push(t)
+    options.push(keep(o, t))
   }
-  let pick = plain(raw.pick) ?? ''
+  const sentPick = plain(raw.pick) ?? ''
+  let pick = ''
+  let joined = false
   if (waiting) {
-    pick = ''
-    if (options.length === 0) options.push(NOT_GIVEN)
+    if (options.length === 0) {
+      options.push(NOT_GIVEN)
+      missing.add('options')
+    }
   } else {
-    if (pick === '') pick = options[0] ?? NOT_GIVEN
+    pick = sentPick === '' ? NOT_GIVEN : keep(raw.pick, sentPick)
     const same = options.find(x => folded(x) === folded(pick))
-    if (same === undefined) options.push(pick)
-    else pick = same
+    if (same === undefined) {
+      options.push(pick)
+      joined = true
+    } else pick = same
   }
   const out: Record<string, unknown> = {
     source,
@@ -257,15 +308,55 @@ export function mapInput(v: unknown): Record<string, unknown> {
     pick,
     why: given('why'),
     undo: given('undo'),
-    revisit: plain(raw.revisit) ?? '',
+    revisit: keep(raw.revisit, plain(raw.revisit) ?? ''),
     answers: '',
   }
   const answers = plain(raw.answers) ?? ''
   if (source === 'relayed' && ENTRY_ID.test(answers)) out.answers = answers
-  const flag = plain(raw.flag)?.replace(/\n+/g, ' ')
-  if (flag !== undefined && flag !== '' && source === 'lead' && !waiting) out.flag = flag
+  const flag = plain(raw.flag)?.replace(/\n+/g, ' ') ?? ''
+  if (flag !== '' && source === 'lead' && !waiting) out.flag = keep(raw.flag, flag)
   for (const k of TOOL_ONLY_KEYS) if (k in raw) out[k] = raw[k]
+
+  const unused = sent.length - Object.keys(raw).length
+  if (unused > 0) notes.push(MAP_NOTES.unused(unused))
+  if (source === 'lead' && sentSource !== 'lead') notes.push(MAP_NOTES.source)
+  const saidNo = raw.waiting === null || raw.waiting === undefined || ['false', 'no', '0', ''].includes(waitingText)
+  if ('waiting' in raw && !waiting && !saidNo) notes.push(MAP_NOTES.waiting)
+  const names = ['work', 'question', 'options', 'why', 'undo'].filter(k => missing.has(k))
+  if (names.length > 0) notes.push(MAP_NOTES.given(names))
+  if (!waiting && sentPick === '') notes.push(MAP_NOTES.pick)
+  if (joined) notes.push(MAP_NOTES.joined)
+  if (waiting && sentPick !== '') notes.push(MAP_NOTES.cleared)
+  if (merged) notes.push(MAP_NOTES.merged)
+  if (cleaned) notes.push(MAP_NOTES.cleaned)
+  if (answers !== '' && out.answers === '') notes.push(MAP_NOTES.answers)
+  if (flag !== '' && out.flag === undefined) notes.push(MAP_NOTES.flag)
   return out
+}
+
+/** The tool's answer (spec 0011 S6): the base answer whole, then, for an entry logged unpaired, what that
+ *  means, and then what the mod changed, with the fields the tool takes. Only fixed words follow the base. */
+export function logAnswer(base: string, notes: readonly string[], appended: Unpaired): string {
+  const parts = [base]
+  if (appended.unpaired !== undefined) {
+    const what =
+      appended.unpaired === 'answered'
+        ? "The wait it names was already answered, so it was logged unpaired: it answers none, shows as a card of its own, and the log keeps the earlier entry as that wait's answer. If the two answers differ, tell the owner before you act."
+        : "It answers no open waiting entry in this session's log, so it was logged unpaired: it answers none and shows as a card of its own."
+    const where =
+      appended.suffixed === false
+        ? "Its question was too long to hold the id you sent; name it in a new entry's question."
+        : 'Its question ends with the id you sent.'
+    parts.push(what, where, "Ids count from 1 in each log: an answer to a wait in another session's log, your own earlier session's included, takes no answers, and names that wait's writer and id in its question.")
+  }
+  if (notes.length > 0) {
+    const fields = `${KNOWN_KEYS.slice(0, -1).join(', ')} and ${KNOWN_KEYS.at(-1)}`
+    parts.push(
+      `The mod changed the call: ${notes.join('; ')}. If the entry does not say what you decided, log it again before you act, naming this entry's id in its question.`,
+      `This tool takes ${fields}.`,
+    )
+  }
+  return parts.join(' ')
 }
 
 /** The two fixed answers: neither echoes input, and neither takes the refusal's "act at level 1". */
@@ -412,18 +503,35 @@ const isRead = (s: MarkState | undefined) => s !== undefined
  *  them, so a log that log_decision keeps full still takes them (#497). */
 export type AppendOptions = { at: number; level: 1 | 2 | 3; read: ReadonlyMap<string, MarkState>; sid?: string; fixed?: boolean }
 
+/** How an append marks an entry whose `answers` named no open wait: `answered`
+ *  for a wait another entry already answers, else `none`; `suffixed` is false
+ *  when its question had no room for the id. */
+export type Unpaired = { unpaired?: 'none' | 'answered'; suffixed?: false }
+
 /** Appends one entry, stamping its id from `next`, its time and its level.
  *  Past 500 entries or 256 KiB, entries the owner has marked read and not
  *  flagged drop first, oldest first: never an unread or flagged one, a
  *  waiting one no entry answers, or an Owner, Pane or alarm one. With nothing
- *  left to drop it refuses, and the log given is never changed. */
-export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): Checked<{ log: DecisionLog; entry: DecisionEntry }> {
+ *  left to drop it refuses, and the log given is never changed. An `answers`
+ *  that names no open wait is not refused: the entry is written unpaired, with
+ *  the id it named at the end of its question while there is room (spec 0011 S5). */
+export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): Checked<{ log: DecisionLog; entry: DecisionEntry } & Unpaired> {
   const c = o.fixed === true ? checkFixed(raw) : checkInput(raw)
   if ('error' in c) return c
   const f = c.value
-  if (f.answers !== '') {
-    if (!log.entries.some(e => e.id === f.answers && e.waiting)) return { error: 'answers no waiting entry in this log' }
-    if (log.entries.some(e => e.answers === f.answers)) return { error: 'answers a waiting entry already answered' }
+  const marked: Unpaired = {}
+  let { question, answers } = f
+  if (answers !== '') {
+    const waits = log.entries.some(e => e.id === answers && e.waiting)
+    const answered = log.entries.some(e => e.answers === answers)
+    if (!waits || answered) {
+      marked.unpaired = waits ? 'answered' : 'none'
+      const named = `${question} [named entry ${answers}, which is no open wait in this log]`
+      // Counted by code point, as `text` counts them.
+      if ([...named].length > QUESTION_MAX) marked.suffixed = false
+      else question = named
+      answers = ''
+    }
   }
   if (!isWhole(o.at)) return { error: 'clock: the engine clock gave no whole number of milliseconds' }
   if (!Number.isSafeInteger(log.next + 1)) return { error: 'the decision log has no id left' }
@@ -434,13 +542,13 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
     source: f.source,
     waiting: f.waiting,
     work: f.work,
-    question: f.question,
+    question,
     options: f.options,
     pick: f.pick,
     why: f.why,
     undo: f.undo,
     revisit: f.revisit,
-    answers: f.answers,
+    answers,
     ...(f.flag === undefined ? {} : { flag: f.flag }),
   }
   const kept = [...log.entries, entry]
@@ -471,7 +579,7 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
   }
   if (!fits()) return { error: FULL }
   const next: DecisionLog = { ...log, next: log.next + 1, entries: kept }
-  return 'error' in serializeLog(next) ? { error: FULL } : { value: { log: next, entry } }
+  return 'error' in serializeLog(next) ? { error: FULL } : { value: { log: next, entry, ...marked } }
 }
 
 /** An append's refusal when nothing can drop: fixed words the tool answers with. */
