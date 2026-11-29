@@ -164,13 +164,10 @@ started` and every refusal are unchanged.
   the base read (5 s), and rewords its two sentences "No run is given an
   `env`" and "The mod sets no variable beyond the wrapper's six fixed values"
   to name the fetch's two values; the answer's row names the two sentences.
-  At base the file has 36219 words against its 36460 budget
-  (`tests/doc-budget.test.mjs`): keep the additions within that; a raise
-  needs the owner's yes (S8).
 - `docs/security/threat-model.md`: in "Data off the machine"'s **Crosses:**
-  line, join the fetch to 0008's entry, which keeps the file within its word
-  cap: `the start's install requests and fetch of origin (specs 0008 and 0010,
-  pending the owner's words)`. Nothing else there.
+  line, join the fetch to 0008's entry: `the start's install requests and fetch
+  of origin (specs 0008 and 0010, pending the owner's words)`. Nothing else
+  there.
 - `.claude-plugin/plugin.json`: bump `version`.
 - `docs/spec/0010-start-fetches-origin.md`: this spec, its line at the top of
   "All specs" in `docs/spec/README.md`; run `node scripts/toc.mjs`. The
@@ -247,6 +244,5 @@ Claims 1 (its pure part), 5 and 6 are tested in
 | --- | --- |
 | Accept S1's first trade-off in their own words (relayed words do not count) | At the merge decision, before the merge; with no yes, the merge waits |
 | Take or decline the security pair's one offer at Test | When the diff reaches Test |
-| A `brigade.md` budget raise, only if S5's additions do not fit | Before the merge |
 | The merge | After the above |
 | The plugin update and claim 7's start | On the day of the merge, on the owner's word |
