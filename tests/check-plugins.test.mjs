@@ -161,13 +161,26 @@ test('a skill directory in a plugin with no SKILL.md fails', () => {
 
 // The manifest's own name, across case.
 
-test('a plugin manifest spelled in another case beside the real one fails', () => {
+test('a plugin manifest spelled in another case beside the real one fails, in a second, unlisted plugin too', () => {
   const dir = tree();
-  const base = fixturePlugin(dir);
+  fixturePlugin(dir);
+  // Sorted after the first and taken off the marketplace: every plugin folder
+  // on disk is read, listed or not.
+  const base = fixturePlugin(dir, 'unlisted-plugin');
+  const m = readJson(market(dir));
+  m.plugins = m.plugins.filter(p => p.name !== 'unlisted-plugin');
+  writeJson(market(dir), m);
   // The long s upper-cases to S, so the twin sits beside plugin.json on a disk
   // that folds case too.
   writeFileSync(join(base, '.claude-plugin', 'plugin.j\u{17F}on'), '{}\n');
-  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.j\u{17F}on is plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json in another case/u);
+  assertFails(dir, /plugins\/unlisted-plugin\/\.claude-plugin\/plugin\.j\u{17F}on is plugins\/unlisted-plugin\/\.claude-plugin\/plugin\.json in another case/u);
+});
+
+test('a plugin whose .claude-plugin is a file gets the missing-manifest failure, not a crash', () => {
+  const dir = tree();
+  mkdirSync(join(dir, 'plugins', 'orphan'), { recursive: true });
+  writeFileSync(join(dir, 'plugins', 'orphan', '.claude-plugin'), 'not a folder\n');
+  assertFails(dir, /plugins\/orphan\/\.claude-plugin\/plugin\.json is missing or is not JSON/);
 });
 
 test('a plugin manifest spelled only in another case fails, because a folding checkout reads it as plugin.json', () => {
