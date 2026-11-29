@@ -10088,6 +10088,7 @@ test('0010 C3: a fetch that exits other than 0, rejects or throws still starts t
   const cases: [string, unknown][] = [
     ['fa', { exitCode: 128, stdout: '', stderr: 'fatal: SECRET', isStdoutTruncated: false, isStderrTruncated: false }],
     ['fb', 'throw'],
+    // A resolved answer with no exit code.
     ['fc', { deny: 'spawn failed: SECRET' }],
   ]
   for (const [name, fetch] of cases) {

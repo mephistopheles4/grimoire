@@ -867,6 +867,11 @@ test('0010 C5: a ready worktree gives its base, read before any install step; an
     const r = await S.installAfterStart(world({ files: ['pnpm-lock.yaml'], head }).ports, GOOD, 'win32');
     assert.deepEqual(r, { base: undefined, sentence: `Installed: ${PNPM}.` }, JSON.stringify(head));
   }
+  // Read before any install step: worlds that stop at the worktree's files still give the base.
+  for (const opts of [{ over: { node_modules: DIR } }, { over: { 'yarn.lock': { failed: 'EPERM' } } }, { files: ['pnpm-lock.yaml', 'yarn.lock'] }, { files: [] }]) {
+    const r = await S.installAfterStart(world({ files: ['pnpm-lock.yaml'], ...opts }).ports, GOOD, 'win32');
+    assert.equal(r.base, SHA.slice(0, 12), JSON.stringify(opts));
+  }
   for (const opts of [{ aborts: [true] }, { over: { [WT]: { missing: true } } }, { missingProgram: 'git' }, { throws: 'program' }]) {
     const w2 = world({ files: ['pnpm-lock.yaml'], ...opts });
     const r = await S.installAfterStart(w2.ports, GOOD, 'win32');

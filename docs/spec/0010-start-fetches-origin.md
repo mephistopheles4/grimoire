@@ -167,9 +167,10 @@ started` and every refusal are unchanged.
   At base the file has 36219 words against its 36460 budget
   (`tests/doc-budget.test.mjs`): keep the additions within that; a raise
   needs the owner's yes (S8).
-- `docs/security/threat-model.md`, in the 0008 form: append to "Data off the
-  machine"'s **Crosses:** line `; the start's fetch of origin (spec 0010,
-  pending the owner's words)`. Nothing else there.
+- `docs/security/threat-model.md`: in "Data off the machine"'s **Crosses:**
+  line, spec 0008's clause becomes `the start's install requests and fetch of
+  origin (specs 0008, 0010, pending the owner's words)`. Nothing else there.
+  (Built so: a separate clause put the file over its 3150-word cap.)
 - `.claude-plugin/plugin.json`: bump `version`.
 - `docs/spec/0010-start-fetches-origin.md`: this spec, its line at the top of
   "All specs" in `docs/spec/README.md`; run `node scripts/toc.mjs`. The
