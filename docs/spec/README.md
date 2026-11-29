@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0009-incantation-timing-tests](0009-incantation-timing-tests.md) — a draft: two Incantation timing tests check the event they mean, on a poll count and a fake clock, instead of a wall-clock bound
 - [0011-log-decision-says-what-it-changed](0011-log-decision-says-what-it-changed.md) — a draft: `log_decision` says what it changed, logs a missing pick as not given, and logs an answer to no open wait unpaired
 - [0010-start-fetches-origin](0010-start-fetches-origin.md) — a draft: the background start fetches origin before it starts a member, and its answer names the commit the member starts from
 - [0008-start-installs-from-the-lockfile](0008-start-installs-from-the-lockfile.md) — a draft: the background start installs a member's packages from the lockfile, in locked mode, once the start has succeeded
