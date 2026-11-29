@@ -1085,12 +1085,22 @@ for (const e of readdirSync(root, { withFileTypes: true })) {
 for (const e of existsSync(join(root, 'hooks')) ? readdirSync(join(root, 'hooks')) : []) {
   if (caseTwin(e, 'hooks.json')) fail(`hooks/${shown(e)} is hooks/hooks.json in another case — an install that folds case loads it, and the check reads only hooks/hooks.json. Rename it.`);
 }
-// The same for the two manifests: every rule reads them by their exact names,
-// and a checkout that folds case keeps one of two twins, which may be the one
-// no rule read.
-for (const e of readdirSync(join(root, '.claude-plugin'))) {
-  for (const m of ['plugin.json', 'marketplace.json']) {
-    if (caseTwin(e, m)) fail(`.claude-plugin/${shown(e)} is .claude-plugin/${m} in another case — a checkout that folds case keeps one of the two, and the check reads only .claude-plugin/${m}. Remove it.`);
+// The same for the manifests, the root's two and each plugin folder's own:
+// every rule reads them by their exact names, and a checkout that folds case
+// keeps one of two twins, which may be the one no rule read. A twin alone is
+// read as the manifest where case folds, so it fails too.
+const MANIFEST_DIRS = [
+  { dir: '.claude-plugin', manifests: ['plugin.json', 'marketplace.json'] },
+  ...pluginNames.map(n => ({ dir: `${PLUGINS_DIR}/${n}/.claude-plugin`, manifests: ['plugin.json'] })),
+];
+for (const { dir, manifests } of MANIFEST_DIRS) {
+  const at = join(root, ...dir.split('/'));
+  // A plugin with no such folder has already failed rule 4.
+  if (!statSync(at, { throwIfNoEntry: false })?.isDirectory()) continue;
+  for (const e of readdirSync(at)) {
+    for (const m of manifests) {
+      if (caseTwin(e, m)) fail(`${shown(`${dir}/${e}`)} is ${shown(`${dir}/${m}`)} in another case — a checkout that folds case reads one name for both, and the check reads only ${m}. Remove it, or rename it ${m} if it is the only one.`);
+    }
   }
 }
 

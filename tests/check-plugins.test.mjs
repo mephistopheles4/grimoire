@@ -159,6 +159,26 @@ test('a skill directory in a plugin with no SKILL.md fails', () => {
   assertFails(dir, /plugins\/fixture-plugin\/skills\/empty\/ has no SKILL\.md/);
 });
 
+// The manifest's own name, across case.
+
+test('a plugin manifest spelled in another case beside the real one fails', () => {
+  const dir = tree();
+  const base = fixturePlugin(dir);
+  // The long s upper-cases to S, so the twin sits beside plugin.json on a disk
+  // that folds case too.
+  writeFileSync(join(base, '.claude-plugin', 'plugin.j\u{17F}on'), '{}\n');
+  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.j\u{17F}on is plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json in another case/u);
+});
+
+test('a plugin manifest spelled only in another case fails, because a folding checkout reads it as plugin.json', () => {
+  const dir = tree();
+  const base = fixturePlugin(dir);
+  const text = readFileSync(pluginManifest(base));
+  rmSync(pluginManifest(base));
+  writeFileSync(join(base, '.claude-plugin', 'Plugin.json'), text);
+  assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/Plugin\.json is plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json in another case/);
+});
+
 // Rules 2 and 2c, fixed paths and hidden characters.
 
 test('a fixed home path in a plugin skill fails', () => {
