@@ -306,6 +306,7 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
     r.push(3163, 15); // a second turn, still in the gate when the parent ends
     const waiting = wait(r.home);
     await tick(50);
+    assert.ok(checks >= 1, 'it polls the parent on its knob');
     alive = false; checks = 0;
     // A backstop against a hang, about 80 times the normal span, not a bound.
     assert.equal(await within(l.done, 5000, 'late'), 'ended');
