@@ -1168,6 +1168,12 @@ for (const name of pluginNames) {
     const twin = ['skills', '.claude-plugin'].find(d => caseTwin(e.name, d));
     if (twin) fail(`${at} in the plugin is ${twin}/ in another case — an install that folds case loads it, and the check reads only ${twin}/. Rename it ${twin}/.`);
   }
+  // A plugin's manifest twin, as at the root: the rules read plugin.json by its
+  // exact name, and a checkout that folds case keeps one of the two.
+  const meta = join(root, ...dir.split('/'), '.claude-plugin');
+  for (const e of existsSync(meta) ? readdirSync(meta) : []) {
+    if (caseTwin(e, 'plugin.json')) fail(`${shown(`${dir}/.claude-plugin/${e}`)} is .claude-plugin/plugin.json in another case — a checkout that folds case keeps one of the two, and the check reads only .claude-plugin/plugin.json. Remove it.`);
+  }
 }
 
 // 6d. The settings file holds the guard's entry and nothing else.
