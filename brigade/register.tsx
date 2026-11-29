@@ -73,6 +73,10 @@ import {
 } from './quick.ts'
 import {
   DESCRIPTION as START_DESCRIPTION,
+  baseSentence,
+  FETCH_INIT,
+  fetchArgv,
+  fetchSentence,
   NOT_MAIN,
   NOT_READ,
   NOT_STARTED,
@@ -3077,6 +3081,13 @@ async function startRun($: EngineInterface, i: StartInputs, sessions: Awaited<Re
   const origin = await $.process.run(originArgv(git.value, i.folder), { timeoutMs: ORIGIN_TIMEOUT_MS }).catch(() => undefined)
   const matched = originMatch(origin, i.repository)
   if ('why' in matched) return refuseStart(matched.why)
+  // (6b) the fetch (spec 0010 S2): it never refuses, and nothing of its output is read
+  let fetched = false
+  try {
+    fetched = (await $.process.run(fetchArgv(git.value, i.folder), FETCH_INIT)).exitCode === 0
+  } catch {
+    // A rejected or thrown run is a failed fetch.
+  }
   // (7) the start: held against a second try before it runs, whatever it answers
   if (signal.aborted) return refuseStart('abandoned: the call ran out of time or was interrupted before its run')
   attempted.add(i.name.toLowerCase())
@@ -3085,15 +3096,16 @@ async function startRun($: EngineInterface, i: StartInputs, sessions: Awaited<Re
   const result = startAnswer(ran, i, platform)
   // Spec 0008 S3.1: only a `Started` answer goes on to the install, which startBackground runs after the queue turn.
   if (!result.startsWith('Started')) return { result }
-  return { result, install: { input: i, platform, ran } }
+  return { result, install: { input: i, platform, ran, fetched } }
 }
 
-// Spec 0008 S3 and S4: the install after a start. The answer is `Started` whatever happens here (S3.7):
+// Spec 0008 S3 and S4, spec 0010 S3 and S4: the base read and the install after a start. The answer is `Started` whatever happens here (S3.7):
 // a throw in the ports or the rules leaves the answer with the one fixed `install` sentence.
-async function installAfter($: EngineInterface, start: { input: StartInputs; platform: Platform; ran: unknown }, signal: AbortSignal): Promise<string> {
+async function installAfter($: EngineInterface, start: { input: StartInputs; platform: Platform; ran: unknown; fetched: boolean }, signal: AbortSignal): Promise<string> {
+  let base: string | undefined
   let sentence: string
   try {
-    sentence = await installAfterStart(
+    ;({ base, sentence } = await installAfterStart(
       {
         aborted: () => signal.aborted,
         stat: path => statPath($, path),
@@ -3106,11 +3118,11 @@ async function installAfter($: EngineInterface, start: { input: StartInputs; pla
       },
       start.input,
       start.platform,
-    )
+    ))
   } catch {
     sentence = notInstalled({ install: 'the install' })
   }
-  return startAnswer(start.ran, start.input, start.platform, sentence)
+  return startAnswer(start.ran, start.input, start.platform, [fetchSentence(start.fetched), baseSentence(base), sentence].join(' '))
 }
 
 // end startBackground

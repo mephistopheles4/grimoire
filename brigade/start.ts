@@ -31,10 +31,14 @@ export const NOT_STARTED =
 
 export const ORIGIN_TIMEOUT_MS = 15000
 export const START_TIMEOUT_MS = 60000
+export const FETCH_TIMEOUT_MS = 30000
+/** The fetch's two variables stop git's terminal prompt and Git Credential Manager's window, so a fetch that
+ *  needs one fails. They are not trust checks (spec 0010 S2). */
+export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: FETCH_TIMEOUT_MS }
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.'
+  'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -218,6 +222,11 @@ export function originArgv(git: string, folder: string): string[] {
   return [git, '-C', folder, 'config', '--local', '--get-all', 'remote.origin.url']
 }
 
+/** The fetch before the start (spec 0010 S2): git keeps -C, as the origin read does. */
+export function fetchArgv(git: string, folder: string): string[] {
+  return [git, '-C', folder, 'fetch', '--quiet', 'origin']
+}
+
 // --- the folder (S4) ------------------------------------------------------------------
 
 const CONTROL = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/u
@@ -337,15 +346,28 @@ export function resolveProgram(name: string, pathValue: unknown, platform: Platf
 /** The start's answer, in fixed words whatever the run printed: the id comes
  *  from the first line alone, `backgrounded · <8 hex> · <name>`, from a run that
  *  exited 0 with whole output; the folder and branch are the ones `-w` makes. */
-export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'win32', installSentence?: string): string {
+export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'win32', extraText?: string): string {
   if (!isRecord(ran) || ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return NOT_STARTED
   const lines = ran.stdout.split(/\r?\n/)
   if (lines.filter(l => l.startsWith('backgrounded')).length !== 1) return NOT_STARTED
   const m = /^backgrounded · ([0-9a-f]{8}) · (.+)$/.exec(lines[0]!)
   if (m === null || m[2] !== input.name) return NOT_STARTED
-  // Spec 0008 S4: the install's sentence sits before "Write its card"; with none, the answer is as it was.
-  const extra = installSentence === undefined ? '' : ` ${installSentence}`
+  // Spec 0008 S4 and spec 0010 S4: the fetch, base and install sentences sit before "Write its card".
+  const extra = extraText === undefined ? '' : ` ${extraText}`
   return `Started ${input.name}: job ${m[1]}. Folder: ${worktreeFolder(input.folder, input.name, platform)}. Branch: ${worktreeBranch(input.name)}.${extra} Write its card with set_roster; the tool wrote none.`
+}
+
+/** Spec 0010 S4: fixed words that quote no path, error or output. */
+export const fetchSentence = (fetched: boolean): string =>
+  fetched ? 'Fetched origin.' : 'Not fetched: the fetch failed or ran out of time. The member may start behind origin.'
+export const baseSentence = (base: string | undefined): string => `Base: ${base ?? 'not read'}.`
+
+/** Spec 0010 S3: the commit from a `rev-parse --verify HEAD` run, its first 12 digits, only from a run that
+ *  exited 0 with whole output holding one object id and at most one line ending. */
+export function baseOf(ran: unknown): string | undefined {
+  if (!isRecord(ran) || ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return undefined
+  const id = ran.stdout.replace(/\r?\n$/, '')
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id) ? id.slice(0, 12) : undefined
 }
 
 // --- the install after a start (spec 0008) --------------------------------------------------
@@ -415,6 +437,7 @@ process.exit(typeof r.status === 'number' ? r.status : 124);
 
 const WORKTREE_WAIT_MS = 30000
 const GIT_STATUS_TIMEOUT_MS = 5000
+const BASE_TIMEOUT_MS = 5000
 const HTTP_READ_MAX = 20 * 1024 * 1024
 export const INSTALL_CAP_MS = 250000
 
@@ -471,16 +494,19 @@ const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json'
 const SETTINGS_NAMES = ['.npmrc', '.yarnrc'] as const
 const MANAGER_LOCKS: Record<string, string[]> = { pnpm: ['pnpm-lock.yaml'], npm: ['package-lock.json', 'npm-shrinkwrap.json'], yarn: ['yarn.lock'] }
 
-/** Spec 0008 S3.2 to S3.7, in order: the sentence for the S4 answer. It never throws; a throw is reason `install`. */
-export async function installAfterStart(ports: InstallPorts, input: Inputs, platform: Platform): Promise<string> {
+/** Spec 0008 S3.2 to S3.7, in order: the sentence for the S4 answer, and the commit the worktree starts from
+ *  (spec 0010 S3), read once it is ready and before any install step. It never throws; a throw is reason `install`. */
+export async function installAfterStart(ports: InstallPorts, input: Inputs, platform: Platform): Promise<{ base: string | undefined; sentence: string }> {
   let command = 'the install'
+  let base: string | undefined
+  const answer = (sentence: string) => ({ base, sentence })
   try {
     // S3.2: abandoned before S3.3 ...
-    if (ports.aborted()) return notInstalled('abandoned')
+    if (ports.aborted()) return answer(notInstalled('abandoned'))
     // S3.3: the worktree is ready: a real directory, not a link, and a clean tree.
     const worktree = worktreeFolder(input.folder, input.name, platform)
     const git = await ports.program('git')
-    if ('why' in git) return notInstalled('worktree')
+    if ('why' in git) return answer(notInstalled('worktree'))
     let ready = false
     const began = await ports.now()
     for (;;) {
@@ -493,7 +519,13 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       if (ready || (await ports.now()) - began >= WORKTREE_WAIT_MS) break
       await ports.sleep(1000)
     }
-    if (!ready) return notInstalled('worktree')
+    if (!ready) return answer(notInstalled('worktree'))
+    // Spec 0010 S3: the base, before the install, so nothing the member does can move it. A failed read stops nothing.
+    try {
+      base = baseOf(await ports.run([git.value, '-C', worktree, 'rev-parse', '--verify', 'HEAD'], { timeoutMs: BASE_TIMEOUT_MS }))
+    } catch {
+      base = undefined
+    }
     // S3.4: the worktree's files.
     const sep = platform === 'win32' ? '\\' : '/'
     const regular: Record<string, boolean> = {}
@@ -504,17 +536,17 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       else if ('found' in at && at.found.kind === 'file' && !at.found.isLink) {
         regular[name] = true
         sizes[name] = at.found.size
-      } else return notInstalled('read')
+      } else return answer(notInstalled('read'))
     }
     const modules = await ports.stat(`${worktree}${sep}node_modules`)
-    if ('failed' in modules) return notInstalled('read')
-    if ('found' in modules) return notInstalled('modules')
+    if ('failed' in modules) return answer(notInstalled('read'))
+    if ('found' in modules) return answer(notInstalled('modules'))
     const table = installWords({
       pnpm: regular['pnpm-lock.yaml']!, npm: regular['package-lock.json']!, shrinkwrap: regular['npm-shrinkwrap.json']!,
       yarn: regular['yarn.lock']!, yarnrc: regular['.yarnrc.yml']!,
     })
-    if ('none' in table) return INSTALL_SENTENCES.none
-    if ('reason' in table) return notInstalled('several')
+    if ('none' in table) return answer(INSTALL_SENTENCES.none)
+    if ('reason' in table) return answer(notInstalled('several'))
     const [manager, ...rest] = table.words as [string, ...string[]]
     command = table.words.join(' ')
     // S3.5a: a plain http address in a settings file or the lockfile: install nothing.
@@ -524,36 +556,36 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       const at = await ports.stat(`${worktree}${sep}${name}`)
       if ('missing' in at) continue
       // A link, a folder or a failed stat is a settings file the manager may still read: install nothing.
-      if (!('found' in at) || at.found.kind !== 'file' || at.found.isLink) return notInstalled('read')
+      if (!('found' in at) || at.found.kind !== 'file' || at.found.isLink) return answer(notInstalled('read'))
       toRead.push(name)
       sizes[name] = at.found.size
     }
     for (const name of toRead) {
-      if ((sizes[name] ?? 0) > HTTP_READ_MAX) return notInstalled('http')
+      if ((sizes[name] ?? 0) > HTTP_READ_MAX) return answer(notInstalled('http'))
       let text: string
       try {
         text = await ports.read(`${worktree}${sep}${name}`)
       } catch {
-        return notInstalled('read')
+        return answer(notInstalled('read'))
       }
-      if (text.length > HTTP_READ_MAX || /http:\/\//i.test(text)) return notInstalled('http')
+      if (text.length > HTTP_READ_MAX || /http:\/\//i.test(text)) return answer(notInstalled('http'))
     }
     // S3.5: the programs, by absolute path; the manager is named before node.
     const managerPath = await ports.program(manager)
-    if ('why' in managerPath) return notInstalled({ program: manager })
+    if ('why' in managerPath) return answer(notInstalled({ program: manager }))
     const node = await ports.program('node')
-    if ('why' in node) return notInstalled({ program: 'node' })
+    if ('why' in node) return answer(notInstalled({ program: 'node' }))
     // S3.2 again, then S3.6: the install, through the wrapper.
-    if (ports.aborted()) return notInstalled('abandoned')
+    if (ports.aborted()) return answer(notInstalled('abandoned'))
     // The wrapper starts in the node program's own folder, outside the repository (resolveProgram's rule), so a
     // version-manager shim for node reads nothing of the worktree; the wrapper runs the manager in the worktree.
     const cut = Math.max(node.value.lastIndexOf('\\'),node.value.lastIndexOf('/'))
     let start = node.value.slice(0, cut)
     if (start === '' || /^[A-Za-z]:$/.test(start)) start = node.value.slice(0, cut + 1)
     const code = await ports.spawn([node.value, '-e', INSTALL_WRAPPER, worktree, managerPath.value, ...rest], { cwd: start }, INSTALL_CAP_MS)
-    return code === 0 ? installed(command) : notInstalled({ install: command })
+    return answer(code === 0 ? installed(command) : notInstalled({ install: command }))
   } catch {
     // S3.7: a throw is reason install, and nothing else.
-    return notInstalled({ install: command })
+    return answer(notInstalled({ install: command }))
   }
 }
