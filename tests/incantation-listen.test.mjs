@@ -298,22 +298,27 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
     const ppid = options.ppid ? (() => (alive ? 1234 : 999)) : () => 1234;
     const r = rig({ ...options, parentAlive: options.parentAlive ? () => alive : () => true, ppid: () => (checks++, ppid()) });
     const l = await r.start();
-    assert.match(await wait(r.home), /^ready /m);
-    const pending = wait(r.home); // a waiter connected, the queue empty
-    await tick(50);
-    r.turn(); // delivered to the waiter at once
-    assert.match(await pending, /^Heard/m);
-    r.push(3163, 15); // a second turn, still in the gate when the parent ends
-    const waiting = wait(r.home);
-    await tick(50);
-    assert.ok(checks >= 1, 'it polls the parent on its knob');
-    alive = false; checks = 0;
-    // A backstop against a hang, about 80 times the normal span, not a bound.
-    assert.equal(await within(l.done, 5000, 'late'), 'ended');
-    assert.equal(checks, 1, 'it ends on the first parent check after the parent goes');
-    assert.equal(await waiting, 'listener error ended\n');
-    assert.equal(readChannel(r.home), null, 'nothing is left to deliver');
-    r.cleanup();
+    // A failed check stops the listener too, or the test file never exits.
+    try {
+      assert.match(await wait(r.home), /^ready /m);
+      const pending = wait(r.home); // a waiter connected, the queue empty
+      await tick(50);
+      r.turn(); // delivered to the waiter at once
+      assert.match(await pending, /^Heard/m);
+      r.push(3163, 15); // a second turn, still in the gate when the parent ends
+      const waiting = wait(r.home);
+      await tick(50);
+      assert.ok(checks >= 1, 'it polls the parent on its knob');
+      alive = false; checks = 0;
+      // A backstop against a hang, about 80 times the normal span, not a bound.
+      assert.equal(await within(l.done, 5000, 'late'), 'ended');
+      assert.equal(checks, 1, 'it ends on the first parent check after the parent goes');
+      assert.equal(await waiting, 'listener error ended\n');
+      assert.equal(readChannel(r.home), null, 'nothing is left to deliver');
+    } finally {
+      await l.stop();
+      r.cleanup();
+    }
   }
   assert.ok(KNOBS.parentPollMs <= 500, 'the listener ends within 1 s of its parent; the poll is at most half of that');
 });
