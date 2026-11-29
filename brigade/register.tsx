@@ -113,6 +113,7 @@ import {
   checkInput,
   checkAsk,
   mapInput,
+  logAnswer,
   SHAPE_TAIL,
   changedTodos,
   openWaitIds,
@@ -160,7 +161,7 @@ import {
   writerName,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './decisions.ts'
-import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row } from './decisions.ts'
+import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
   EMPTY_USAGE,
@@ -2096,7 +2097,7 @@ const LOG_TOOL = 'log_decision'
 const LOG_TOOL_NAME = 'mcp__grimoire__log_decision'
 
 const LOG_DESCRIPTION =
-  "Logs one decision to this lead session's decision log, which the owner reviews in the Brigade pane's Decisions tab. Call it once per decision, before you act on it. Send `source` (`lead` for your own pick, `relayed` for the owner's answer as you relay it), `work` (the issue or pull request), `question`, `options` (1 to 6, distinct), `pick` (exactly one of the options), `why`, `undo`, and `revisit` if there is a time to come back to it. At level 1 for a decision the owner keeps, at level 2 and at level 3 outside the goal for a call the rule in `read_autonomy`'s description says waits at level 2, and at level 3 for a call it says waits at level 3, send `waiting: true` and an empty `pick`; when the owner answers, log a `relayed` entry whose `answers` is the waiting entry's id. When you are unsure of your own pick, send `flag` with a one-line reason: the entry goes to the owner's Flagged to revisit instead of To review, and blocks nothing, so act on your pick. Never flag a call that waits under those words, an unsure one included: log it with `waiting: true`. At level 2 and at level 3 outside the goal, for a checkpoint that rule makes your own pick, and at level 3, inside the goal, for an owner-kept call that rule lets you decide, send your own pick with a `flag` that opens \"Owner's call:\" (or \"Owner's call: unsure,\" when you are also unsure of your pick) and names the kind of call in your own words, with no `waiting` and no to-do, and act on it. At level 3 a wait also needs `ask` (`question` or `review`; a `notify` never waits), one of this tool's `stop` kinds and a one-line question, and a `stop` goes only on a wait; otherwise the mod answers in fixed words that say what to fix, and the step stays held. Never send `id`, `at` or `level`: the pane stamps them. Plain text only, with no error text. A field over its limit, or more than 6 options, is refused in fixed words, and the step stays held. Any other refusal names the rule that failed, and means act at level 1, except the gate's form and no-stop answers."
+  "Logs one decision to this lead session's decision log, which the owner reviews in the Brigade pane's Decisions tab. Call it once per decision, before you act on it. Send `source` (`lead` for your own pick, `relayed` for the owner's answer as you relay it), `work` (the issue or pull request), `question`, `options` (1 to 6, distinct), `pick` (exactly one of the options), `why`, `undo`, and `revisit` if there is a time to come back to it. At level 1 for a decision the owner keeps, at level 2 and at level 3 outside the goal for a call the rule in `read_autonomy`'s description says waits at level 2, and at level 3 for a call it says waits at level 3, send `waiting: true` and an empty `pick`; when the owner answers, log a `relayed` entry whose `answers` is the waiting entry's id. When you are unsure of your own pick, send `flag` with a one-line reason: the entry goes to the owner's Flagged to revisit instead of To review, and blocks nothing, so act on your pick. Never flag a call that waits under those words, an unsure one included: log it with `waiting: true`. At level 2 and at level 3 outside the goal, for a checkpoint that rule makes your own pick, and at level 3, inside the goal, for an owner-kept call that rule lets you decide, send your own pick with a `flag` that opens \"Owner's call:\" (or \"Owner's call: unsure,\" when you are also unsure of your pick) and names the kind of call in your own words, with no `waiting` and no to-do, and act on it. At level 3 a wait also needs `ask` (`question` or `review`; a `notify` never waits), one of this tool's `stop` kinds and a one-line question, and a `stop` goes only on a wait; otherwise the mod answers in fixed words that say what to fix, and the step stays held. Never send `id`, `at` or `level`: the pane stamps them. Plain text only, with no error text. A field over its limit, or more than 6 options, is refused in fixed words, and the step stays held. A call the mod has to change is still logged, and the answer says what changed and the fields this tool takes; a missing pick is logged as not given. `answers` names only a waiting entry this session logged: ids count from 1 in each log, so relay an answer to an earlier session\'s wait with no `answers`, naming that wait\'s writer and id in its question. An `answers` that names no open waiting entry here is logged unpaired, and the answer says so. Any other refusal names the rule that failed, and means act at level 1, except the gate's form and no-stop answers."
 
 const LOG_SCHEMA = {
   type: 'object',
@@ -2138,7 +2139,9 @@ async function logDecision($: EngineInterface, e: Record<string, unknown>, signa
     return refuseLog("the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool")
   }
   // The call is a record of what the lead decided: map it, and refuse only a field over its limit (issue 630).
-  const mapped = mapInput(input)
+  // What the mapping changed is noted, for the answer to say.
+  const notes: string[] = []
+  const mapped = mapInput(input, notes)
   const checked = checkInput(mapped)
   if ('error' in checked) return { deny: `log_decision refused: ${checked.error}. ${SHAPE_TAIL}` }
   const at = await where($)
@@ -2154,8 +2157,8 @@ async function logDecision($: EngineInterface, e: Record<string, unknown>, signa
     if (asked !== undefined) return { deny: asked }
     const r = await appendToLog($, at, checked.value, { level: state.level, fixed: false, signal, progress })
     if ('refused' in r) return refuseLog(r.refused)
-    if ('held' in r) return { deny: `log_decision refused: ${r.held}. ${SHAPE_TAIL}` }
-    return { result: `Logged decision ${r.entry.id} at ${new Date(r.entry.at).toISOString()}, at level ${levelWords(state)}.` }
+    const base = `Logged decision ${r.entry.id} at ${new Date(r.entry.at).toISOString()}, at level ${levelWords(state)}.`
+    return { result: logAnswer(base, notes, r) }
   })
 }
 
@@ -2178,7 +2181,7 @@ async function readOwnLog($: EngineInterface, at: Where): Promise<DecisionLog | 
 // which skips the entry cap but never the byte cap: past it, the marks are
 // scanned and read entries drop, as for the tool's entry (#497). A
 // refusal is fixed words for log_decision to answer with.
-type Appended = { entry: DecisionEntry } | { refused: string } | { held: string }
+type Appended = ({ entry: DecisionEntry } & Unpaired) | { refused: string }
 type AppendRun = { level: Level; fixed: boolean; signal?: AbortSignal; progress?: Progress }
 async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: AppendRun): Promise<Appended> {
   const placed = await placeKind($, at, 'decisions', at.id)
@@ -2198,8 +2201,8 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   const opts = { at: now, level: o.level, read: new Map(), sid: at.id, fixed: o.fixed }
   let r = appendEntry(log, raw, opts)
   if ('error' in r && r.error === FULL) r = appendEntry(log, raw, { ...opts, read: await allReadMarks($, at, now) })
-  // What is left to refuse here is a relayed answer to a wait this log does not hold: the step is held, not the level (630).
-  if ('error' in r) return r.error === FULL ? { refused: 'the decision log is full: review the Decisions tab' } : { held: r.error }
+  // Any other error is one the lead cannot fix by sending the call again, such as the clock's.
+  if ('error' in r) return { refused: r.error === FULL ? 'the decision log is full: review the Decisions tab' : r.error }
   const text = serializeLog(r.value.log)
   if ('error' in text) return { refused: 'the decision log is full: review the Decisions tab' }
   if (o.signal?.aborted === true) return { refused: 'abandoned: the call ran out of time or was interrupted before its write' }
@@ -2209,7 +2212,8 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
   held.delete(`decisions ${at.id}`)
   tabRead = { ...tabRead, logs: [...tabRead.logs.filter(l => l.sid !== at.id), { sid: at.id, writer: '', log: r.value.log }] }
   await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-  return { entry: r.value.entry }
+  const { log: _, ...appended } = r.value
+  return appended
 }
 
 // --- the autonomy level (spec 402, S5.1, S5.3 and S5.4) ---------------------------
