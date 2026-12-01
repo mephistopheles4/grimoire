@@ -1,7 +1,7 @@
 # Issue tracker: Linear
 
-Issues live on Linear, in team `Grimoire` (key `GRIM`), project `grimoire`.
-Specs in force live in `docs/spec/`. Pull requests stay on GitHub,
+Issues live on Linear, in team `Grimoire` (key `GRIM`), project `grimoire`
+(`P-GRIM-3`). Specs in force live in `docs/spec/`. Pull requests stay on GitHub,
 `mephistopheles4/grimoire`; pass `-R mephistopheles4/grimoire` to every `gh`
 command that takes it.
 
@@ -9,6 +9,7 @@ command that takes it.
 
 - [A vulnerability goes somewhere else](#a-vulnerability-goes-somewhere-else)
 - [Conventions](#conventions)
+- [Workflow states](#workflow-states)
 - [Claim the item before you work it](#claim-the-item-before-you-work-it)
 - [Pull requests as a triage surface](#pull-requests-as-a-triage-surface)
 - [When a skill says "publish to the issue tracker"](#when-a-skill-says-publish-to-the-issue-tracker)
@@ -39,25 +40,50 @@ boundaries first.
 - **List items** with `list_issues`, team `GRIM`, filtered by `state`,
   `label` or `query`; follow the cursor while `hasNextPage` is true.
 - **Post** through the connector, as its app, Mephisto's Homunculus: new items
-  and comments, never a rewrite of posted text. Without the connector, post
-  nothing to Linear.
+  and comments, never a rewrite of posted text (updating `assignee` or workflow
+  `state` with `save_issue` is fine). Without the connector, post nothing to
+  Linear.
 - **Create an item** with `save_issue`, team `GRIM`, project `grimoire`. Check
   with `list_issues` first that no matching item exists.
 - **Comment** with `save_comment`.
 - **Labels:** `save_issue` with `addLabels` or `removeLabels`; `labels`
   replaces the whole set. The triage and tier labels exist on team `GRIM`.
-- **Close** by setting `state` to `Done` (or `Canceled`), with a comment.
+- **Workflow states:** move states autonomously with `save_issue` as under
+  [Workflow states](#workflow-states) (and add a comment when setting `Done` or
+  `Canceled`).
 - **Names:** an item is `GRIM-<n>`. Its PR is titled `GRIM-<n>: ...`. Public
   text cites the id with no link.
 - **Sign what you post** with your session's short label, such as `build-12`,
   never a path, a session id or a link.
 
+## Workflow states
+
+Sessions move Linear issue workflow states autonomously across the `Grimoire`
+team's workflow with `save_issue` (when the team has that state; skip cleanly
+if not):
+
+- **`Todo`:** when queued for an active run or orchestration (optional; starting
+  from `Backlog` is fine).
+- **`In Progress`:** as soon as a session claims or starts work on the item
+  (alongside assigning the owner, if not already set).
+- **`In Review`:** as soon as the PR is marked Ready for review (waiting on the
+  owner's review and merge).
+- **`Done`:** when the PR merges (or work finishes with no PR), if GitHub–Linear
+  integration has not already moved it (or `Canceled` with a comment when
+  canceling).
+- **Back to `Todo`** (or `Backlog` if it came from there): if work stops before
+  a PR is ready, leaving a note in the record.
+
+Project-specific workflow states or labels can be overridden here in this
+repo's `docs/agents/issue-tracker.md`.
+
 ## Claim the item before you work it
 
 **Before the first edit to a file, set the item's `state` to `In Progress`
-and comment that your session took it, signed.** The connector's app cannot be
-an assignee, so the state and the comment are the claim. This holds for any
-item anybody starts work on, not only a `/wayfinder` ticket.
+(alongside assigning the owner) and comment that your session took it,
+signed.** The connector's app itself cannot be an assignee, so the state and
+the comment are the claim. This holds for any item anybody starts work on, not
+only a `/wayfinder` ticket.
 
 The item is the only place the work is visible. A session that opens a branch
 and starts editing has told nobody, so a second session reads the same open
@@ -72,8 +98,9 @@ claim cannot tell "mine" from "another session's". Two rules follow:
   comment's `createdAt`; inside that hour, ask that session whether it is
   finished rather than inferring from an idle-looking process.
 
-**Release the claim when you stop without finishing**: set the state back and
-comment where you got to. A claim on abandoned work reads as taken forever.
+**Release the claim when you stop without finishing**: move the state back to
+`Todo` (or `Backlog` if it came from there) and comment where you got to. A
+claim on abandoned work reads as taken forever.
 
 ## Pull requests as a triage surface
 
