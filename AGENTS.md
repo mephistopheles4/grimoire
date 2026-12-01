@@ -52,7 +52,7 @@ This repository's threat model is [`docs/security/threat-model.md`](docs/securit
 
 Issues are on Linear (team `GRIM`, project `grimoire`); pull requests stay on GitHub, `mephistopheles4/grimoire`. A bare "issue N" in this repo is an older GitHub issue there. Before you read or post to the tracker, read `docs/agents/issue-tracker.md`.
 
-Before your first edit, claim the item you take, as that file says; if you stop, release it with a comment on where you got to.
+Before your first edit, claim the item you take and move its workflow state to `In Progress`, as that file says; move it to `In Review` when its PR is ready, or back if you stop with a comment on where you got to.
 
 ### Triage labels
 
