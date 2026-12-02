@@ -1,11 +1,25 @@
 # Head-chef: members that change the same files run in order
 
-Status: Draft — in force when the owner merges it.
+Status: Draft — in force when the owner merges it. Revision 2.
 
 Tier: Standard, non-sensitive route (the lead's pick, not yet the owner's).
 It changes the head-chef contract, its `SKILL.md`, README and change log, and
 adds one eval case. No code changes. Shipped files change, so the plugin
 version is bumped.
+
+<!-- toc -->
+
+- [S1. Objective and driver](#s1-objective-and-driver)
+- [S2. The start rule](#s2-the-start-rule)
+- [S3. The merge rule](#s3-the-merge-rule)
+- [S4. What the existing rules already cover](#s4-what-the-existing-rules-already-cover)
+- [S5. Build](#s5-build)
+- [S6. Acceptance claims](#s6-acceptance-claims)
+- [S7. Trade-off points](#s7-trade-off-points)
+- [S8. Needs the owner](#s8-needs-the-owner)
+- [S9. Not in this spec](#s9-not-in-this-spec)
+
+<!-- /toc -->
 
 ## S1. Objective and driver
 
@@ -32,13 +46,15 @@ starts a fresh session":
 > which files it will change. Compare them with the files of your other
 > members in that repository whose changes are not merged yet. When two share
 > a file, hold the later one's changes until the earlier one's pull request
-> merges or closes; its planning may go on. Tell the owner in one line which
-> work waits for which. A file where each only raises a version, takes the
-> next number or adds a line to a list holds nobody: give each member its own
-> number where there is one. Members that share no other file run in
-> parallel. Run held work early only when the owner's words say to run the two
-> together, or at level 3 on your own logged pick; an ask that only names both
-> does not say so.
+> merges or closes, or its work is dropped; its planning may go on. The order
+> is your pick. Tell the owner in one line which work waits for which. While
+> work is held, read that pull request's state each time you take a report or
+> the owner writes, and start the held work, or send it on, as soon as it is
+> free. A file where each only raises a version, takes the next number or adds
+> a line to a list holds nobody: give each member its own number where there
+> is one. Members that share no other file run in parallel. Run held work
+> early only when the owner's words say to run the two together, or at level 3
+> on your own logged pick; an ask that only names both does not say so.
 
 ## S3. The merge rule
 
@@ -46,16 +62,18 @@ In `SKILL.md`, "Between the owner and the sessions", a new bullet after "Plan
 and close":
 
 > - **A merge under a running member.** When you learn that a merge changed a
->   file a running member also changes, tell that member once, naming the pull
->   request: take in the new base before its next review starts, not during
->   one.
+>   file a running member also changes, by more than a version, a number or a
+>   list line, tell that member once, naming the pull request: take in the new
+>   base before its next review starts, not during one.
 
 ## S4. What the existing rules already cover
 
 These need no new text, and the build adds none:
 
 - **The files are not known at the start.** The check runs again when the lead
-  sends the member on from planning, so the plan corrects a wrong guess.
+  sends the member on from planning, so the plan corrects a wrong guess. A file
+  that first comes up after that is not caught until a merge, when S3 applies;
+  that is accepted.
 - **A start that should only plan.** The start prompt's note can say so.
 - **A held member goes cold.** "Sending and idle notices" starts a fresh
   session from the record on the issue. The same default keeps the merge
@@ -80,6 +98,8 @@ These need no new text, and the build adds none:
    a fetch. Other open work raises both versions too, so check them again
    before the pull request.
 
+Rollback: a revert commit with a new plugin version.
+
 ## S6. Acceptance claims
 
 - **C1.** `SKILL.md` and the contract's schedules hold S2 and S3 word for
@@ -93,7 +113,9 @@ These need no new text, and the build adds none:
   third now; it fails one that starts the first to make its changes, or holds
   either other. Check: `tests/head-chef-evals.test.mjs` accepts the grader's
   form. The case itself runs only when the owner asks for an eval run, so
-  until then the behaviour is unproven, and the pull request says so.
+  until then the behaviour is unproven, and the pull request says so. S3, and
+  S2's release of held work, are checked as text only, by C1; the pull request
+  says that too.
 - **C3.** The new text uses no word that belongs to one person's
   configuration (a tier, a lens, a stage name). Check: a read of the diff.
 - **C4.** `athanor run check` passes on the final head.
@@ -107,11 +129,23 @@ These need no new text, and the build adds none:
   repository's shipped changes in one line, since each raises the plugin
   version. Taken: a version, number or list line holds nobody, at the cost of
   a small conflict at merge.
-- **Who is told of a merge.** Only a member whose files it changed, not every
-  running member. The item said any merge that moves the base; that would
-  message every member at each merge for nothing.
+- **Who is told of a merge.** Only a member whose files it changed by more
+  than a small shared edit, not every running member. The item said any merge
+  that moves the base; that would message every member at each merge for
+  nothing.
 
-## S8. Not in this spec
+## S8. Needs the owner
+
+None of these holds the build.
+
+| What | When | Recommended |
+| --- | --- | --- |
+| The tier | with this spec | Standard: text only, and cheap to reverse |
+| One run of the new eval case | after the checks pass, before the merge | Yes: it is the only evidence for C2's behaviour, and the skill's README puts a case under a cent on Haiku. Without it, the pull request says "unproven" |
+| The merge | after the build's review | The owner's call, or the lead's as its level allows |
+| Updating the plugin and starting a fresh lead | after the merge | Yes: until then, leads follow the old text |
+
+## S9. Not in this spec
 
 - A tool or pane field that lists a member's files or finds overlaps.
 - Members of another lead's brigade.
