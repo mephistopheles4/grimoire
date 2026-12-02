@@ -57,9 +57,10 @@ claude plugin install grimoire@mephistopheles4
 
 **Don't open a Claude Code session in the plugin's install folder.** The
 install copies the whole repository, with a hook meant for people working on
-grimoire. A session opened in that folder loads the hook, which starts the first
-`athanor` on your PATH with that session's environment, keys included. Using the
-plugin from any other folder never loads it.
+grimoire. A session opened in that folder loads the hook. It runs before every
+shell command and, when the command is this repository's check or tests, starts
+the first `athanor` on your PATH with that session's environment, keys included.
+Using the plugin from any other folder never loads it.
 
 <details>
 <summary><strong>Other ways to install</strong></summary>
