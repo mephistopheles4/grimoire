@@ -1,6 +1,6 @@
 # Contract: contract
 
-Version: 0.16.2
+Version: 0.16.3
 Kind: skill
 Level: Thorough
 
@@ -410,7 +410,7 @@ change-log row.
 | Add an eval case only for a failure seen in use, and review the suite's size at each amendment | A suite that grows out of control | potential | |
 | Run evals only after a confirmation, each time, capped and not published | Spending the person's usage without asking | potential | fixed |
 | An answer for an action, a stop or the tools (except what it needs to run), drafted from a file or by the skill, needs the person's own words, marked **Decided** | A file or the skill's own draft widening what the built file may do without the person's words | potential | |
-| Refuse a quote or control character in a path before any command | A path that breaks out of its quotes in a shell | potential | fixed |
+| The interview script refuses a single quote mark, straight or curly, or a control character in a path it is given | A path that breaks out of its quotes in a shell | potential | fixed |
 | Ask for Reset before any delete of the hiring page, on every path | Saved answers left in the browser after the page that could clear them is gone | potential | fixed |
 | Use the page unless a named fallback applies; show the whole contract before the go | Terms confirmed from a chat summary, the contract never seen whole | potential | |
 | | Crying wolf: firing until the person dismisses it | potential | |
