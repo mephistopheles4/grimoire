@@ -8,7 +8,7 @@
 > installer makes its own folders 700, and the player's temporary file is 600.
 > Where a section below says otherwise, this holds.
 
-> **[0012](0012-incantation-start-and-status-line.md) replaces two parts.** The
+> **[0013](0013-incantation-start-and-status-line.md) replaces two parts.** The
 > mod no longer refuses a start, and any main-thread start of the listener binds
 > the session (S6.1, claim 14). `statusline.mjs` is gone (S5.6, claim 8).
 
