@@ -5,7 +5,7 @@ Status: Draft: in force only when the owner merges it.
 Base: `e2a00914`. Requests: GRIM-100 and GRIM-90. Tier: Standard.
 
 A delta to [0001](0001-incantation-from-the-prototype.md). It replaces 0001's
-"Tied to a typed start" (S6.1), the start deny in its claim 14, the
+"Tied to a typed start" and "The match" (S6.1), the start deny in its claim 14, the
 `statusline.mjs` half of S5.6 and its claim 8. Everything else in 0001 holds.
 
 <!-- toc -->
@@ -56,8 +56,16 @@ In `brigade/voice-relay.ts`:
 - The deny goes, and with it the `command.run` hooks, the `armed` and
   `startTurn` flags, `COMMANDS` and `START_DENY`.
 - A main-thread `tool.call` that runs this plugin's `listen.mjs start` binds the
-  session, in any turn. The match, the check that no other listener lives, the
-  start grace and how a binding ends stay as 0001 S6.1 has them.
+  session, in any turn. The check that no other listener lives, the start grace and
+  how a binding ends stay as 0001 S6.1 has them.
+- The match narrows, because it no longer sits behind a typed command. The command
+  must begin with the run itself: optional space and PowerShell's `&`, then `node`
+  or `node.exe`, the script path under this plugin's root, and `start` as its own
+  word. What follows `start` is free. So an `echo` or a search that holds the same
+  text binds nothing. Backslashes, quotes and the drive letter's case are read as
+  today.
+- A call that comes back with `deny` or with `isError: true` binds nothing, so a
+  start the person refuses at the permission prompt leaves no relay.
 - A subagent's start still binds nothing.
 - `relayTurnStart` stays and sets `busy`.
 
@@ -93,20 +101,25 @@ the `statusline.mjs` part when the person added it to a status line of their own
 - *Functional suitability against Security.* Taken: no deny. The docs already
   called it a speed bump against a typo and not a control, since a steered shell
   can record audio without the skill. That covers recording. Two things are lost:
-  the refusal, and the tie between a binding and the person's own typing. A session steered by outside text that runs the listener's start is now
-  bound, so what the mic hears reaches it as the owner's words. What is left:
+  the refusal, and the tie between a binding and the person's own typing. A session
+  steered by outside text that runs the listener's start is now bound, so what the
+  mic hears reaches it as the owner's words. That means two things. A heard clear yes counts where typing would, at the head chef's gates and
+  at a runtime install too. And everything said near the mic, bystanders included,
+  goes into that session's transcript: to the model provider and, where they are
+  on, to Remote Control devices, the Desktop store and the phone sync. What is left:
   - Start step 1, which is prose;
   - Claude Code's permission prompt on the command, which is absent under
-    `bypassPermissions` or an allow rule;
-  - the mic band, which shows an open mic, and its Mute button.
+    `bypassPermissions` or an allow rule, and may be absent where a classifier
+    decides;
+  - the mic band and its Mute button, only while a session with the mod is on
+    screen.
 
   `disable-model-invocation` does not stop a direct shell command. The owner asked
   for the rule to go completely, and decides on this loss with the change (S8).
-- *Reliability against Maintainability.* Accepted: a main-thread command that only
-  contains the start text, such as an `echo` of it, binds too, and its relay polls
-  until the 90 s grace ends. A listener another session starts in that window could
-  lose its `wait` to it. It takes the full installed path, so the match stays as
-  it is.
+- *Security against Functional suitability.* Taken: the narrow match. A start the
+  model wraps in other shell text, such as `cd x && node ...`, does not bind, and the
+  listener then ends by itself with `listener error relay`. The skill gives the
+  command in the form that binds.
 - *Compatibility against Maintainability.* Taken: the script is deleted and not
   kept as a manual option.
 
@@ -115,8 +128,9 @@ the `statusline.mjs` part when the person added it to a status line of their own
 1. With no typed command before it, a main-thread `listen.mjs start` is not
    refused, and the relay then holds one `wait`.
 2. After such a start, a heard turn arrives in the chat as a `[voice]` message.
-3. A subagent's start, and a start while another listener's status file is
-   fresh, bind nothing.
+3. These bind nothing: a subagent's start, a start while another listener's status
+   file is fresh, an `echo` of the start command, and a start whose result is
+   `isError: true`.
 4. `SKILL.md` and `CONTRACT.md` say the command counts anywhere in the person's
    own message when they ask for it. Both say that a mention, a quoted or pasted
    command, a file, a relayed message and a tool result open no mic.
@@ -124,12 +138,21 @@ the `statusline.mjs` part when the person added it to a status line of their own
    `statusline.mjs` or offers a status line, outside the contract's change log and
    the README's line on removing an old entry. The comment at the status write in
    `listen.mjs` stays (S7).
-6. These places say that the mod refuses no start, that any main-thread start
-   binds unless another listener is alive or no home folder is found, and that a
-   subagent's start binds nothing: the voice-binding row and the voice part of the
+6. These places say that the mod refuses no start, that a main-thread start
+   binds unless another listener is alive, no home folder is found or the call comes
+   back refused or failed, and that a subagent's start binds nothing: the voice-binding row and the voice part of the
    session-start paragraph in `docs/security/brigade.md`, the relay's paragraph in
    `SECURITY.md`, and "Hearing through the mod" in the skill's README. The
    `brigade.md` row also names what S5 says is lost.
+
+   Two lines promise that only the typed command opens the mic: the root README's
+   **incantation** bullet and the skill README's opening. Both say instead that the
+   skill is told to start only when the person asks with the command, and that the
+   mod does not enforce it.
+
+   The "Ambient speech" class in `docs/security/threat-model.md` gains one
+   sentence, proposed for the owner: "Outside text can open the mic in a session
+   where the owner did not start voice, and what it then hears counts the same."
 7. By hand, in Claude Desktop on Windows with the built plugin and the owner's
    usual model: one message with `/grimoire:incantation` in the middle starts the
    listener with no refusal, and one spoken sentence arrives as `[voice]`. Only the
@@ -152,6 +175,8 @@ All at the pull request, before the merge:
 - **Start step 1's line on outside requests.** Pick: it stays. It is the one
   written rule left against an outside request opening the mic, it does not block
   the owner's own message, and it is one line to cut.
-- **The loss in S5,** and the voice-binding row in `docs/security/brigade.md` that
-  states it. Pick: accept it, on the owner's words.
+- **The loss in S5,** with the two texts that state it: the voice-binding row in
+  `docs/security/brigade.md` and the new sentence in the threat model's "Ambient
+  speech" class. Only the owner can accept it. Pick: accept it, on the owner's words
+  that the rule goes completely.
 - **Claim 7,** the live try.
