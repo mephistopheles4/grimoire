@@ -407,15 +407,17 @@ one on from planning to making its changes, work out from its issue or plan
 which files it will change. Compare them with the files of your other
 members in that repository whose changes are not merged yet. When two share
 a file, hold the later one's changes until the earlier one's pull request
-merges or closes, or its work is dropped; its planning may go on. The order
-is your pick. Tell the owner in one line which work waits for which. While
-work is held, read that pull request's state each time you take a report or
-the owner writes, and start the held work, or send it on, as soon as it is
-free. A file where each only raises a version, takes the next number or adds
-a line to a list holds nobody: give each member its own number where there
-is one. Members that share no other file run in parallel. Run held work
-early only when the owner's words say to run the two together, or at level 3
-on your own logged pick; an ask that only names both does not say so.
+merges or closes, or its work is dropped; its planning may go on. Changes
+already under way go first; between two not yet begun, the order is your
+pick, and at level 1 the owner's. Tell the owner in one line which work waits
+for which. While work is held, read that pull request's state each time you
+take a report or the owner writes, and start the held work, or send it on, as
+soon as it is free. A file where each only raises a version, takes the next
+number in a series, such as a spec number, or adds a line to a list holds
+nobody: give each member its own number where there is one. Members that
+share no other file run in parallel. Run held work early only when the
+owner's words say to run the two together, or at level 3 on your own logged
+pick; an ask that only names both does not say so.
 
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not
@@ -1062,7 +1064,7 @@ Home: `SKILL.md`, the section "Additional resources". Carries out: "Starting a s
 
 ### references/starting.md: Starting a session
 
-Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "The permission warning", "The start prompt and its note".
+Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "Members that change the same files", "The permission warning", "The start prompt and its note".
 *Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3".
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
@@ -1080,7 +1082,7 @@ A start whose route the owner's words did not name is a background session with 
    this name.
 3. **Settle what the tool cannot know.** The tool checks the shapes, the
    owner's rules, the folder, the repository's origin and the name, and
-   refuses in fixed words that name the rule. It cannot know the three
+   refuses in fixed words that name the rule. It cannot know the four
    points below, so settle them before you call it, and start nothing until
    each holds:
    - the owner asked for this work, in any form and anywhere, or a goal
@@ -1092,6 +1094,9 @@ A start whose route the owner's words did not name is a background session with 
    - the owner's words name no permission mode. The tool takes none: say so
      in one line, start nothing in the background, and offer the Desktop
      start.
+   - no other member's unmerged changes hold this work, as "Members that
+     change the same files" in `SKILL.md` says. A start only to plan is not
+     held.
 4. **Start it** by calling the Brigade mod's `start_background_session`,
    loading it first if it is deferred, with `name`, `repository` (one
    `owner/name`), `issue` (a GitHub issue number, digits only, or a Linear

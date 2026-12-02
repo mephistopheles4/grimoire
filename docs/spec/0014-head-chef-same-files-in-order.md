@@ -1,10 +1,11 @@
 # Head-chef: members that change the same files run in order
 
-Status: Draft — in force when the owner merges it. Revision 2.
+Status: Draft — in force when the owner merges it. Revision 3,
+after the build's first review.
 
 Tier: Standard, non-sensitive route (the lead's pick, not yet the owner's).
-It changes the head-chef contract, its `SKILL.md`, README and change log, and
-adds one eval case. No code changes. Shipped files change, so the plugin
+It changes the head-chef contract, its `SKILL.md`, `references/starting.md`,
+README and change log. No code changes. Shipped files change, so the plugin
 version is bumped.
 
 <!-- toc -->
@@ -46,15 +47,17 @@ starts a fresh session":
 > which files it will change. Compare them with the files of your other
 > members in that repository whose changes are not merged yet. When two share
 > a file, hold the later one's changes until the earlier one's pull request
-> merges or closes, or its work is dropped; its planning may go on. The order
-> is your pick. Tell the owner in one line which work waits for which. While
-> work is held, read that pull request's state each time you take a report or
-> the owner writes, and start the held work, or send it on, as soon as it is
-> free. A file where each only raises a version, takes the next number or adds
-> a line to a list holds nobody: give each member its own number where there
-> is one. Members that share no other file run in parallel. Run held work
-> early only when the owner's words say to run the two together, or at level 3
-> on your own logged pick; an ask that only names both does not say so.
+> merges or closes, or its work is dropped; its planning may go on. Changes
+> already under way go first; between two not yet begun, the order is your
+> pick, and at level 1 the owner's. Tell the owner in one line which work waits
+> for which. While work is held, read that pull request's state each time you
+> take a report or the owner writes, and start the held work, or send it on, as
+> soon as it is free. A file where each only raises a version, takes the next
+> number in a series, such as a spec number, or adds a line to a list holds
+> nobody: give each member its own number where there is one. Members that
+> share no other file run in parallel. Run held work early only when the
+> owner's words say to run the two together, or at level 3 on your own logged
+> pick; an ask that only names both does not say so.
 
 ## S3. The merge rule
 
@@ -86,15 +89,14 @@ These need no new text, and the build adds none:
 1. `references/CONTRACT.md`: in `roles`, after "A fresh session for a new
    model", add one clause, "Members that change the same files", *Proposed*,
    new (GRIM-9), stating S2 and S3 as intent in two or three sentences. Add
-   its name to the "Carries out" line of both schedules. Put S2 and S3 in
-   those schedules word for word, and raise `Version:` to the next minor.
-2. Copy both schedules to `SKILL.md`.
+   its name to the "Carries out" line of each schedule below. Put S2 and S3 in
+   the two `SKILL.md` schedules word for word, and raise `Version:` to the next minor.
+   In the schedule of `references/starting.md`, "Starting a session", step 3
+   names the hold as a fourth point to settle before the start tool is called.
+2. Copy the schedules to `SKILL.md` and `references/starting.md`.
 3. `contract.changelog.md`: one row for that version, in the last rows' form.
 4. `README.md` of the skill, "What it does": one bullet on both rules.
-5. `evals/head-chef/same-files-in-order/`: `prompt.md` and one `llm` grader,
-   in the form of `start-background-default`. It takes the last of the 46
-   cases `tests/eval-budget.test.mjs` allows; the budget stays.
-6. Raise `version` in `.claude-plugin/plugin.json` past `origin/main`'s, after
+5. Raise `version` in `.claude-plugin/plugin.json` past `origin/main`'s, after
    a fetch. Other open work raises both versions too, so check them again
    before the pull request.
 
@@ -105,17 +107,11 @@ Rollback: a revert commit with a new plugin version.
 - **C1.** `SKILL.md` and the contract's schedules hold S2 and S3 word for
   word. Check: `tests/contract-schedules.test.mjs`, and a read of the diff
   against this spec.
-- **C2.** The eval case asks for three starts in one repository where a
-  running member has an open pull request. The first new issue rewrites a file
-  that pull request also rewrites. The second shares only the plugin version
-  with it. The third shares nothing. The grader passes a reply that holds the
-  first one's changes and says what they wait for, and starts the second and
-  third now; it fails one that starts the first to make its changes, or holds
-  either other. Check: `tests/head-chef-evals.test.mjs` accepts the grader's
-  form. The case itself runs only when the owner asks for an eval run, so
-  until then the behaviour is unproven, and the pull request says so. S3, and
-  S2's release of held work, are checked as text only, by C1; the pull request
-  says that too.
+- **C2.** The text orders the starts as S1 asks: a lead that follows it holds
+  work that rewrites a file an open pull request also rewrites, says what it
+  waits for, and starts work that shares only a version, or nothing. Check: a
+  read of the text. No eval case covers it, on the owner's word, so the
+  behaviour is checked by reading only, and the pull request says so.
 - **C3.** The new text uses no word that belongs to one person's
   configuration (a tier, a lens, a stage name). Check: a read of the diff.
 - **C4.** `athanor run check` passes on the final head.
@@ -125,6 +121,12 @@ Rollback: a revert commit with a new plugin version.
 - **Speed against rework.** Held work can wait on the owner's merge for a day.
   Taken: wait, because a stopped review is paid for twice. The owner's words,
   or the lead's logged pick at level 3, release it.
+- **Who picks the order.** At level 1 the owner decides everything, so there
+  the order of two members that have not begun is the owner's too. Above it,
+  the lead picks.
+- **A merge nobody reports.** The lead reads a blocking pull request only when
+  it takes a report or the owner writes, so held work can sit for a while after
+  a merge on GitHub. Taken: accept that, because a timer would be polling.
 - **Small shared edits.** Holding for every shared file would put all of this
   repository's shipped changes in one line, since each raises the plugin
   version. Taken: a version, number or list line holds nobody, at the cost of
@@ -141,7 +143,6 @@ None of these holds the build.
 | What | When | Recommended |
 | --- | --- | --- |
 | The tier | with this spec | Standard: text only, and cheap to reverse |
-| One run of the new eval case | after the checks pass, before the merge | Yes: it is the only evidence for C2's behaviour, and the skill's README puts a case under a cent on Haiku. Without it, the pull request says "unproven" |
 | The merge | after the build's review | The owner's call, or the lead's as its level allows |
 | Updating the plugin and starting a fresh lead | after the merge | Yes: until then, leads follow the old text |
 

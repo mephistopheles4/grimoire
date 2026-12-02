@@ -101,15 +101,17 @@ one on from planning to making its changes, work out from its issue or plan
 which files it will change. Compare them with the files of your other
 members in that repository whose changes are not merged yet. When two share
 a file, hold the later one's changes until the earlier one's pull request
-merges or closes, or its work is dropped; its planning may go on. The order
-is your pick. Tell the owner in one line which work waits for which. While
-work is held, read that pull request's state each time you take a report or
-the owner writes, and start the held work, or send it on, as soon as it is
-free. A file where each only raises a version, takes the next number or adds
-a line to a list holds nobody: give each member its own number where there
-is one. Members that share no other file run in parallel. Run held work
-early only when the owner's words say to run the two together, or at level 3
-on your own logged pick; an ask that only names both does not say so.
+merges or closes, or its work is dropped; its planning may go on. Changes
+already under way go first; between two not yet begun, the order is your
+pick, and at level 1 the owner's. Tell the owner in one line which work waits
+for which. While work is held, read that pull request's state each time you
+take a report or the owner writes, and start the held work, or send it on, as
+soon as it is free. A file where each only raises a version, takes the next
+number in a series, such as a spec number, or adds a line to a list holds
+nobody: give each member its own number where there is one. Members that
+share no other file run in parallel. Run held work early only when the
+owner's words say to run the two together, or at level 3 on your own logged
+pick; an ask that only names both does not say so.
 
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not
