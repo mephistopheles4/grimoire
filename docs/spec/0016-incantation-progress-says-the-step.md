@@ -38,10 +38,17 @@ going in the right direction."
 
 The mod speaks by itself when no tool call carried a `progress-due` for 10 s: one
 long call, or a long stretch of thinking. Its main-thread `tool.call` hook already
-sees each call. Measured on Claude Code 2.1.333 with a throwaway plugin: the event
-of a `Bash`, `PowerShell` or `Agent` call holds `description`, the few plain words
-the session writes for the person with each such call ("Print Node.js version").
-`Glob` has none.
+sees each call. Measured on Claude Code 2.1.333 with a throwaway plugin:
+
+- The event of a `Bash`, `PowerShell` or `Agent` call holds `description`, the few
+  plain words the session writes for the person with each such call ("Run the whole
+  test suite"). `Glob` has none.
+- A `Write` event holds its target in `file_path`.
+- A call refused at the permission check comes back with `isError: true` and no
+  `deny`.
+- `$.process.run` passes its `stdin` option to the program.
+- Of 25,842 distinct descriptions in this project's own sessions, 59% pass S3's
+  filter. Digits stop most of the rest.
 
 So the mod speaks that description. The other way, where the session leaves a short
 line at each step, costs a tool call per step and fails whenever the session
@@ -53,41 +60,48 @@ In `brigade/voice-relay.ts`, in a bound session and on the main thread only:
 
 - **The step.** The relay keeps one step in memory: its words, and whether its call
   still runs. A new call replaces it. A call's end marks only its own step as done.
-  The step is cleared at a turn's start, its end or abort, and when the binding ends.
+  A call that is denied, comes back with `isError: true` or throws clears its own
+  step, so a refused act is never spoken as done. The step is cleared at a turn's
+  start, its end or abort, and when the binding ends.
 - **Its words,** by the call's tool:
 
   | Tool | Words |
   |---|---|
-  | `Bash`, `PowerShell`, `Agent` | `description`, when it passes the filter |
+  | `Bash`, `PowerShell` | `description` when it passes the filter, else `run a command` |
+  | `Agent` | `description` when it passes the filter, else `hand work to a helper` |
   | `Edit`, `Write`, `NotebookEdit` | `change a file` |
   | `Read`, `Grep`, `Glob` | `read some files` |
-  | any other, or a description that fails the filter | none: the step is cleared |
+  | `WebFetch`, `WebSearch` | `look something up` |
+  | any other | none: the step is cleared |
 
 - **Incantation's own calls change nothing:** a shell command that holds this
-  plugin's `skills/incantation/scripts/` path, and a `Write` to a `say-` file in the
-  `.grimoire/incantation/observe` folder.
+  plugin's `skills/incantation/scripts/` path, and a `Write` whose `file_path` is a
+  `say-` file in the `.grimoire/incantation/observe` folder. Backslashes are read as `/`.
 - **The filter.** After a trim and the loss of one closing full stop: 3 to 80
   characters, starting with a letter, made only of the letters a to z in either
   case, spaces, commas, apostrophes and hyphens. Each word has at most 20 characters
-  and at most one hyphen, and no capital after a small letter. A path, a number, an
-  id with digits, a flag, code and most keys fail it. The first letter is then made
-  small, unless the second is a capital.
-- **The line.** `speakProgress` runs `nudge.mjs progress now <words>` while the
-  step's call runs, `nudge.mjs progress last <words>` after it ended, and
-  `nudge.mjs progress` with no step. An argument list and no shell, as today.
+  and at most one hyphen. The first word has no capital after a small letter. A later
+  word with a capital is all capitals and at most five letters, so "Run the CI checks"
+  passes and "Find the mail from Maria" does not. A path, a number, an id with digits,
+  a flag, code and most names fail it. The first letter is then made small, unless the
+  second is a capital.
+- **The line.** `speakProgress` runs `nudge.mjs progress now` while the step's call
+  runs, `nudge.mjs progress last` after it ended, and `nudge.mjs progress` with no
+  step. The words go through `stdin`, never in the argument list: the contract says
+  that spoken words never pass through a command line. No shell, as today.
 
 ## S4. The script
 
 `scripts/nudge.mjs progress` speaks one of three lines:
 
-| Arguments | Line |
-|---|---|
-| `progress now <words>` | `Still working. Current step: <words>.` |
-| `progress last <words>` | `Still working. Last step: <words>.` |
-| `progress` | `Still working on it.` |
+| Arguments | Read from stdin | Line |
+|---|---|---|
+| `progress now` | the words | `Still working. Current step: <words>.` |
+| `progress last` | the words | `Still working. Last step: <words>.` |
+| `progress` | nothing | `Still working on it.` |
 
-It checks the words with the same filter itself, and speaks the fixed line when
-they fail. Any other argument list does nothing, as today. The filter's pattern
+It reads at most 200 bytes. It checks the words with the same filter itself, and
+speaks the fixed line when they fail. Any other argument list does nothing, as today. The filter's pattern
 lives once in each file, because the mod imports nothing from a skill; a test holds
 the two to the same answers.
 
@@ -101,21 +115,29 @@ The contract first, then `SKILL.md`:
   when the session can't speak, so write each description in everyday words, with
   no name of a person, id, path, number or secret.
 
-`references/tuning.md` says the same under "The progress beat". The skill's README,
-the nudge's row in `docs/security/brigade.md` and the relay's paragraph in
-`SECURITY.md` say what is now spoken and where it comes from.
+`references/tuning.md` says the same under "The progress beat", and the skill's
+README says what is spoken.
+
+These say what is now read, that one filtered step is kept in memory only, when it is
+cleared, that it is spoken, and that no lead tool reads it: the voice-binding, turn
+and nudge rows in `docs/security/brigade.md`, the relay's paragraph in `SECURITY.md`
+and the header of `brigade/voice-relay.ts`. No voice text says any longer that only a
+flag is kept.
 
 ## S6. Trade-offs
 
 - *Security against Functional suitability.* Taken: a filtered description is
-  spoken. Until now the mod passed no event field on. What the filter cannot stop is
-  a plain word that is private, such as a person's name, or words the session took
-  from outside text. The session can already speak both by its own `say`. The words
-  also sit in the script's argument list while it runs, which only the person's own
-  machine can read. A spoken progress line still counts in `plays`, so a yes to it
-  confirms nothing.
+  spoken. Until now the mod passed no event field on. What still gets through: a
+  name in small letters or as the first word, a secret made only of letters, a short
+  command in plain letters ("run git push"), and words the session took from outside
+  text. The session wrote them for the screen, and the mod speaks them with no further
+  judgement, to the room and to a call's far side. S5's line on descriptions is the
+  only other guard, and it is prose. The owner decides on this (S9). A spoken
+  progress line still counts in `plays`, so a yes to it confirms nothing.
 - *Functional suitability against Maintainability.* Taken: no chat copy of the mod's
   line, as today. The same words already show in chat on the call itself.
+- *Functional suitability against Maintainability.* Taken: one step is kept and not
+  several. When calls run together, a quick one can hide the long one.
 
 ## S7. Claims
 
@@ -123,10 +145,12 @@ the nudge's row in `docs/security/brigade.md` and the relay's paragraph in
    `Still working. Current step: <words>.`
 2. With that call ended and the turn still running, it speaks
    `Still working. Last step: <words>.`
-3. With no call in the turn, after a tool with no words, or with a description that
-   fails the filter, it speaks `Still working on it.`
-4. Descriptions with a path, a digit, an id, a flag, a shell character, camel case or
-   more than 80 characters never reach the script or a say file.
+3. With no call in the turn, after a tool with no words, or after a call that was
+   refused or failed, it speaks `Still working on it.` A description that fails the
+   filter gives its tool's fixed words.
+4. A description with a path, a digit, a flag, a shell character, a capitalised name
+   after the first word, or more than 80 characters never reaches the script or a say
+   file. No words are ever in the argument list.
 5. Incantation's own calls and a subagent's calls never become the step, and no step
    outlives its turn.
 6. `SKILL.md` and `CONTRACT.md` hold S5's two lines.
@@ -140,10 +164,15 @@ the nudge's row in `docs/security/brigade.md` and the relay's paragraph in
 - The 90 s beat and the 10 s wait. The listener's code belongs to GRIM-58.
 - Work in a background agent after the turn has ended: no turn runs, so no progress
   line is due.
-- Spoken words in a language other than English: the filter drops them, and the fixed
-  line is spoken.
+- Words in a language other than English: most fail the filter, and the tool's fixed
+  words are spoken.
 
 ## S9. Needs the owner
 
-At the pull request: the edit to the nudge's row in `docs/security/brigade.md`, which
-now says a filtered event field is passed and spoken, and claim 7.
+All at the pull request, before the merge:
+
+- **What still gets through the filter (S6).** Pick: accept it. The descriptions are
+  short notes on a command, most names and every digit are stopped, and muting the
+  voice stops the line.
+- **The edits to the three rows** in `docs/security/brigade.md`.
+- **Claim 7,** the live try.
