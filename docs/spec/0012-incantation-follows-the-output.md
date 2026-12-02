@@ -76,9 +76,11 @@ A line is *started* from its first sample written until it settles.
 - **A stall**: after the first pull, the waiting audio has grown by 12 KB or
   more over 300 ms or more without falling once. ffplay then counts as gone.
 - **`ended` waits for the output.** A line does not settle `ended` before its
-  ffplay's first pull, nor while the waiting audio is above its last low. The
-  stall rule or the next fall decides it.
-- **ffplay gone**: it exited, stalled or never opened. It is killed if it still
+  ffplay's first pull, nor while the waiting audio is above the reading at its
+  last fall (or at the first pull, with no fall since). The stall rule or the
+  next fall decides it. If neither comes within 3 s of when the line would have
+  ended, ffplay counts as gone.
+- **ffplay gone**: it exited, stalled, never opened or left a line undecided. It is killed if it still
   runs. The started line settles `failed`; if none is started, the line that
   waited for this ffplay to open does. If more lines are queued, a new ffplay
   starts for the next one. Otherwise the next `play()` or `changed()` starts it.
@@ -100,7 +102,9 @@ line is ignored. They send no device name or id.
   now also asks for the default output every 500 ms, and prints the words on
   stderr. It moves its own capture to the new output in the same process, so the
   canceller's reference follows too. While it has no capture, the player's own
-  samples are the reference: it prints `closed` and `open` for that. While the
+  samples are the reference: it prints `closed` and `open` for that. A capture
+  error does not end the script: it prints `closed` and tries again at the next
+  500 ms, so it goes on watching. While the
   player is stale, the player's own samples are the reference too, and the
   capture's are dropped: the line still sounds on the old output.
 - **macOS**: `engines/output-worker.py`, run by the runtime's Python, asks
@@ -140,7 +144,11 @@ tested" note, the README's player and echo paragraphs, and the loopback's
      line starts a new ffplay;
    - a stall in a line's last 200 ms settles it `failed`, not `ended`;
    - a 500 ms line on an ffplay that never pulls settles `failed` at 3 s;
-   - queued audio that still drains, a burst of it included, is not a stall.
+   - a line whose ffplay prints one reading above the last fall and then nothing
+     settles `failed` within 3 s of its due end, and the next line starts a new
+     ffplay;
+   - queued audio that still drains, a burst of it included, is not a stall, and
+     a lasting backlog that rises and falls does not hold a line from `ended`.
 7. When ffplay exits, the line settles `failed` and the next line starts a new
    one. With no line and no change, nothing is started. With no output at all,
    each line settles `failed` once.
