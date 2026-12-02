@@ -32,8 +32,8 @@ import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isFragment, is
 import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, statusPath, voicePath, writeWhole } from './lib.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
-import { RefFeed, isEcho, makeAec, makeLoopback, wavTo16k } from './echo.mjs';
-import { makeSpeech, makeStreamPlayer } from './stream.mjs';
+import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
+import { makeOutput, makeSpeech } from './stream.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
 class Stop extends Error {
@@ -315,24 +315,13 @@ export async function startListener(options = {}) {
     // are what a heard echo is matched against (text kept in memory only).
     const refFeed = new RefFeed();
     const aec = options.aec ?? (own ? { ...off, process: async frame => frame } : makeAec({ home, platform }));
-    // What the speaker really plays, notification sounds included, is the better
-    // reference; while it runs, the player's own samples are not added again.
-    const loopback =
-      options.loopback ??
-      (own
-        ? off
-        : makeLoopback({
-            home,
-            platform,
-            onSamples: s => {
-              refFeed.append(s);
-              refFeed.trim(1600); // 100 ms: the reference stays just ahead of its echo
-            },
-          }));
-    // One ffplay for the session when there is one, so the speaker delay stays put
-    // and the canceller converges once; every sample it is given is the reference.
+    // One ffplay for as long as the output stays the same, so the speaker delay stays
+    // put and the canceller converges once (docs/spec/0012). On Windows what the speaker
+    // really plays, notification sounds included, is the better reference; while it
+    // runs, the player's own samples are not added again.
     const ffplay = own ? null : findPlayer({ platform, recorder: settings.recorder });
-    const stream = ffplay && /ffplay(\.exe)?$/i.test(ffplay.file) ? makeStreamPlayer({ ffplay: ffplay.file, cwd: run, onWrite: s => loopback.active || refFeed.append(s), leadMs: 300, timers: false }) : null;
+    const output = own ? { stream: null, loopback: options.loopback ?? off, close() {} } : makeOutput({ home, platform, cwd: run, refFeed, ffplay: ffplay && /ffplay(\.exe)?$/i.test(ffplay.file) ? ffplay.file : null });
+    const { stream, loopback } = output;
     const speech = options.speech === undefined ? (own ? null : makeSpeech({ home })) : options.speech;
     const turnJudge = options.turnJudge ?? (own ? { ...off, done: () => Promise.resolve(null) } : makeTurnJudge({ home, platform }));
     const spoken = [];
@@ -449,9 +438,8 @@ export async function startListener(options = {}) {
       current?.stop();
       current = null;
       aec.close?.();
-      loopback.close?.();
       turnJudge.close?.();
-      stream?.close();
+      output.close();
       if (child && childExited) await stopRecorder(child, childExited, { platform });
       if (waiter) {
         // A stop the person asked for is no error.
