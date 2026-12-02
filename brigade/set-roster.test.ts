@@ -3027,7 +3027,11 @@ for (const opener of ['menu-0-needtabs', 'set-0-needtabs']) {
       const all = await nodes(m)
       return keys.map(key => {
         const b = all.find(n => n.type === 'Button' && n.props.key === key)
-        return [key, b?.props.variant, b?.props.dimColor, b?.props.plain, b && spoken(b)]
+        // Its own Box too, less what the tooltip needs: a border or padding there would resize the card.
+        const box = all.find(n => n.type === 'Box' && n.children.some((c: any) => c?.props?.key === key))
+        const { position: _, hover: __, ...boxProps } = box?.props ?? {}
+        const held = box?.children.filter((c: any) => c?.props?.position !== 'absolute').length
+        return [key, b?.props.variant, b?.props.dimColor, b?.props.plain, b && spoken(b), boxProps, held]
       })
     }
     // The Boxes that hold a view button directly and an absolute Box beside it.
