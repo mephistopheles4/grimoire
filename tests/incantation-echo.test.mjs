@@ -19,6 +19,7 @@ function fakeChild(onIn = () => {}) {
   const child = new EventEmitter();
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
   child.stdin.on('data', d => onIn(d, child));
   child.kill = () => {};
   child.exitCode = null;
@@ -195,6 +196,173 @@ test('claim 9: a player closed before the mic started never starts ffplay', () =
   player.close();
   player.pump(30);
   assert.equal(spawned.length, 0);
+});
+
+// The player follows the output (docs/spec/0012). Each ffplay started is a fake
+// child that keeps the samples it was given and whether it was killed.
+function outputRig() {
+  const r = { kids: [], ref: 0, t: 0 };
+  r.player = makeStreamPlayer({
+    ffplay: 'ffplay',
+    exists: always,
+    timers: false,
+    leadMs: 300,
+    now: () => r.t,
+    onWrite: s => (r.ref += s.length),
+    spawn: (file, args) => {
+      const kid = fakeChild(d => {
+        for (let i = 0; i < d.length; i += 2) kid.got.push(d.readInt16LE(i));
+      });
+      Object.assign(kid, { args, got: [], killed: false, kill: () => (kid.killed = true) });
+      r.kids.push(kid);
+      return kid;
+    },
+  });
+  r.pump = async ms => {
+    for (let at = 0; at < ms; at += 30) {
+      r.t += 30;
+      r.player.pump(30);
+      await new Promise(done => setImmediate(done));
+    }
+  };
+  r.say = (value, ms = 300) => r.player.play(wav(new Array((OUT_RATE * ms) / 1000).fill(value), OUT_RATE));
+  // What ffplay -stats prints, every 30 ms: its clock and the audio waiting to be played.
+  r.stats = async (kid, kb, clock = '1.00') => {
+    kid.stderr.write(`   ${clock} M-A:  0.000 fd=   0 aq=${String(kb).padStart(5)}KB vq=    0KB sq=    0B \r`);
+    await new Promise(done => setImmediate(done));
+  };
+  r.count = (kid, value) => kid.got.filter(s => s === value).length;
+  return r;
+}
+const settledAs = async line => Promise.race([line.done, new Promise(r => setImmediate(() => r('playing')))]);
+
+test('0012 claims 1, 3 and 4: a change of output starts one new ffplay, with the lead again, and the next lines play there', async () => {
+  const r = outputRig();
+  await r.pump(300);
+  const refBefore = r.ref;
+  r.player.changed();
+  await r.pump(30);
+  assert.equal(r.kids.length, 2, 'the new ffplay starts with no line waiting for it');
+  assert.equal(r.kids[0].killed, true);
+  assert.equal(r.kids[1].got.length, (330 * OUT_RATE) / 1000, 'the frame and the 300 ms lead');
+  for (const value of [5, 6]) {
+    const line = r.say(value);
+    await r.pump(1200);
+    assert.equal(await settledAs(line), 'ended');
+    assert.deepEqual([r.count(r.kids[0], value), r.count(r.kids[1], value)], [0, 7200]);
+  }
+  assert.equal(r.kids.length, 2, 'the lines after a change start no ffplay');
+  assert.equal(r.ref - refBefore, 2430 * 16, 'the reference ran on, sample for sample');
+  r.player.close();
+});
+
+test('0012 claim 2: a line playing when the output changes ends where it is, and the one behind it goes whole to the new ffplay', async () => {
+  const r = outputRig();
+  await r.pump(30);
+  const first = r.say(5, 600);
+  const second = r.say(6);
+  await r.pump(90);
+  r.player.changed();
+  await r.pump(600);
+  assert.equal(r.kids.length, 1, 'the first line is still sounding');
+  await r.pump(1500);
+  assert.equal(await settledAs(first), 'ended');
+  assert.equal(await settledAs(second), 'ended');
+  assert.deepEqual([r.count(r.kids[0], 5), r.count(r.kids[0], 6)], [14400, 0]);
+  assert.deepEqual([r.count(r.kids[1], 5), r.count(r.kids[1], 6)], [0, 7200]);
+  r.player.close();
+});
+
+test('0012 claim 5: a line on an output that is gone settles failed, and the next one plays on a new ffplay', async () => {
+  const r = outputRig();
+  await r.pump(30);
+  const cut = r.say(5, 900);
+  await r.pump(90);
+  r.player.changed();
+  r.player.lost();
+  assert.equal(await settledAs(cut), 'failed');
+  const next = r.say(6);
+  await r.pump(1200);
+  assert.equal(await settledAs(next), 'ended');
+  assert.deepEqual([r.kids.length, r.count(r.kids[1], 5), r.count(r.kids[1], 6)], [2, 0, 7200]);
+  // The word comes late, when the player has moved: the line on the new output goes on.
+  r.player.changed();
+  await r.pump(30);
+  const after = r.say(7, 600);
+  await r.pump(90);
+  r.player.lost();
+  await r.pump(1200);
+  assert.equal(await settledAs(after), 'ended');
+  assert.equal(r.kids.length, 3);
+  r.player.close();
+});
+
+test('0012 claim 6: a line the output stops taking settles failed within a second, and the next one starts a new ffplay', async () => {
+  const r = outputRig();
+  await r.pump(300);
+  assert.ok(r.kids[0].args.includes('-stats'));
+  const line = r.say(5, 3000);
+  // Audio that waits and still drains is no stall: a burst, then a fall with every pull.
+  for (const kb of [0, 30, 28, 30, 27, 29, 26, 28, 25, 27, 24, 26, 23, 25, 0, 0]) {
+    await r.pump(30);
+    await r.stats(r.kids[0], kb);
+  }
+  assert.equal(await settledAs(line), 'playing');
+  let ms = 0;
+  for (; ms < 2000 && (await settledAs(line)) === 'playing'; ms += 30) {
+    await r.pump(30);
+    await r.stats(r.kids[0], Math.floor(ms / 21));
+  }
+  assert.equal(await settledAs(line), 'failed');
+  assert.ok(ms <= 1000, `found after ${ms} ms`);
+  assert.equal(r.kids[0].killed, true);
+  await r.pump(600);
+  assert.equal(r.kids.length, 1, 'nothing starts until a line or a change asks for it');
+  const next = r.say(6);
+  await r.pump(1200);
+  assert.equal(await settledAs(next), 'ended');
+  assert.deepEqual([r.kids.length, r.count(r.kids[1], 6)], [2, 7200]);
+  r.player.close();
+});
+
+test('0012 claim 6: an output that is still opening is given three seconds before it counts as stalled', async () => {
+  const r = outputRig();
+  const line = r.say(5, 6000);
+  const until = async end => {
+    while (r.t < end) {
+      await r.pump(30);
+      await r.stats(r.kids[0], Math.floor(r.t / 21), 'nan');
+    }
+  };
+  await until(2900);
+  assert.equal(await settledAs(line), 'playing');
+  await until(3200);
+  assert.equal(await settledAs(line), 'failed');
+  r.player.close();
+});
+
+test('0012 claim 7: when ffplay exits its line settles failed, and only a line or a change starts another', async () => {
+  const r = outputRig();
+  await r.pump(30);
+  const line = r.say(5);
+  await r.pump(30);
+  r.kids[0].emit('exit', 1);
+  assert.equal(await settledAs(line), 'failed');
+  await r.pump(600);
+  assert.equal(r.kids.length, 1);
+  const next = r.say(6);
+  await r.pump(1200);
+  assert.equal(await settledAs(next), 'ended');
+  assert.equal(r.kids.length, 2);
+  r.kids[1].emit('exit', 1);
+  r.player.changed();
+  await r.pump(30);
+  assert.equal(r.kids.length, 3);
+  r.player.close();
+  r.player.changed();
+  await r.pump(30);
+  assert.equal(r.kids.length, 3, 'a closed player starts nothing');
+  assert.equal(r.say(7), null);
 });
 
 test('claim 9: the speech detector is off with no model, and answers per frame with one', () => {
