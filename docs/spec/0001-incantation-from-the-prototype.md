@@ -8,6 +8,9 @@
 > installer makes its own folders 700, and the player's temporary file is 600.
 > Where a section below says otherwise, this holds.
 
+> **[0016](0016-incantation-progress-says-the-step.md) replaces the fixed progress
+> line** of S6.3, "Progress during one long call", with one that names the step.
+
 Status: Draft: in force only when the owner merges it.
 
 This spec turns the incantation prototype, a dev mod the owner tried live by
