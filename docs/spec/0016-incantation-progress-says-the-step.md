@@ -7,7 +7,8 @@ change (spec 0013), which edits the same hook in `brigade/voice-relay.ts`.
 
 A delta to [0001](0001-incantation-from-the-prototype.md). It replaces the fixed
 line in 0001's S6.3, "Progress during one long call", and widens the progress line
-of S4.4. Everything else in 0001 holds.
+of S4.4. It also replaces what 0001 says the mod keeps and passes on: "only a flag",
+and "the nudge passes no event field". Everything else in 0001 holds.
 
 <!-- toc -->
 
@@ -128,7 +129,7 @@ flag is kept.
 
 - *Security against Functional suitability.* Taken: a filtered description is
   spoken. Until now the mod passed no event field on. What still gets through: a
-  name in small letters or as the first word, a secret made only of letters, a short
+  name in small letters, as the first word or in up to five capitals, a secret made only of letters, a short
   command in plain letters ("run git push"), and words the session took from outside
   text. The session wrote them for the screen, and the mod speaks them with no further
   judgement, to the room and to a call's far side. S5's line on descriptions is the
@@ -173,6 +174,7 @@ All at the pull request, before the merge:
 
 - **What still gets through the filter (S6).** Pick: accept it. The descriptions are
   short notes on a command, most names and every digit are stopped, and muting the
-  voice stops the line.
+  voice stops the line. A yes is recorded in the nudge's row of
+  `docs/security/brigade.md`. A new class in the threat model is the owner's choice.
 - **The edits to the three rows** in `docs/security/brigade.md`.
 - **Claim 7,** the live try.
