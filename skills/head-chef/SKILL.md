@@ -96,6 +96,21 @@ reads `claude agents`, not you. Without the tool
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
 
+**Members that change the same files.** Before you start a member, or send
+one on from planning to making its changes, work out from its issue or plan
+which files it will change. Compare them with the files of your other
+members in that repository whose changes are not merged yet. When two share
+a file, hold the later one's changes until the earlier one's pull request
+merges or closes, or its work is dropped; its planning may go on. The order
+is your pick. Tell the owner in one line which work waits for which. While
+work is held, read that pull request's state each time you take a report or
+the owner writes, and start the held work, or send it on, as soon as it is
+free. A file where each only raises a version, takes the next number or adds
+a line to a list holds nobody: give each member its own number where there
+is one. Members that share no other file run in parallel. Run held work
+early only when the owner's words say to run the two together, or at level 3
+on your own logged pick; an ask that only names both does not say so.
+
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not
 change its model with a setter: start a fresh session from the record on the
@@ -215,6 +230,10 @@ line and the owner sets it in that session.
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
+- **A merge under a running member.** When you learn that a merge changed a
+  file a running member also changes, by more than a version, a number or a
+  list line, tell that member once, naming the pull request: take in the new
+  base before its next review starts, not during one.
 - **A rename.** Before you are renamed, tell each member the new name, and
   tell the owner. A cold member is not told.
 - Say a pending decision once, not every turn.
