@@ -1,0 +1,117 @@
+# Head-chef: members that change the same files run in order
+
+Status: Draft — in force when the owner merges it.
+
+Tier: Standard, non-sensitive route (the lead's pick, not yet the owner's).
+It changes the head-chef contract, its `SKILL.md`, README and change log, and
+adds one eval case. No code changes. Shipped files change, so the plugin
+version is bumped.
+
+## S1. Objective and driver
+
+On 2026-10-31 five members in one repository changed the same few files at
+once. Each merge made the others take in a new base, and at least three
+reviews were stopped part-way. It happened again on 2026-12-02: several
+members changed the same scanner baselines, the plugin version and the next
+spec number. Head-chef's text on `main` says nothing about members whose files
+overlap, or about a merge that lands under a running member.
+
+The lead orders members whose work meets in the same files, keeps the rest in
+parallel, and tells a running member once when a merge touches its files.
+
+**Driver.** `AGENTS.md` names none. Open choices lean to what is cheaper to
+reverse: skill text, with no tool and no stored list of files.
+
+## S2. The start rule
+
+In `SKILL.md`, "Starting a session", a new paragraph before "A model change
+starts a fresh session":
+
+> **Members that change the same files.** Before you start a member, or send
+> one on from planning to making its changes, work out from its issue or plan
+> which files it will change. Compare them with the files of your other
+> members in that repository whose changes are not merged yet. When two share
+> a file, hold the later one's changes until the earlier one's pull request
+> merges or closes; its planning may go on. Tell the owner in one line which
+> work waits for which. A file where each only raises a version, takes the
+> next number or adds a line to a list holds nobody: give each member its own
+> number where there is one. Members that share no other file run in
+> parallel. Run held work early only when the owner's words say to run the two
+> together, or at level 3 on your own logged pick; an ask that only names both
+> does not say so.
+
+## S3. The merge rule
+
+In `SKILL.md`, "Between the owner and the sessions", a new bullet after "Plan
+and close":
+
+> - **A merge under a running member.** When you learn that a merge changed a
+>   file a running member also changes, tell that member once, naming the pull
+>   request: take in the new base before its next review starts, not during
+>   one.
+
+## S4. What the existing rules already cover
+
+These need no new text, and the build adds none:
+
+- **The files are not known at the start.** The check runs again when the lead
+  sends the member on from planning, so the plan corrects a wrong guess.
+- **A start that should only plan.** The start prompt's note can say so.
+- **A held member goes cold.** "Sending and idle notices" starts a fresh
+  session from the record on the issue. The same default keeps the merge
+  message from a cold member.
+- **How a member takes in the base, or reviews.** That is the member's own
+  rules.
+
+## S5. Build
+
+1. `references/CONTRACT.md`: in `roles`, after "A fresh session for a new
+   model", add one clause, "Members that change the same files", *Proposed*,
+   new (GRIM-9), stating S2 and S3 as intent in two or three sentences. Add
+   its name to the "Carries out" line of both schedules. Put S2 and S3 in
+   those schedules word for word, and raise `Version:` to the next minor.
+2. Copy both schedules to `SKILL.md`.
+3. `contract.changelog.md`: one row for that version, in the last rows' form.
+4. `README.md` of the skill, "What it does": one bullet on both rules.
+5. `evals/head-chef/same-files-in-order/`: `prompt.md` and one `llm` grader,
+   in the form of `start-background-default`. It takes the last of the 46
+   cases `tests/eval-budget.test.mjs` allows; the budget stays.
+6. Raise `version` in `.claude-plugin/plugin.json` past `origin/main`'s, after
+   a fetch. Other open work raises both versions too, so check them again
+   before the pull request.
+
+## S6. Acceptance claims
+
+- **C1.** `SKILL.md` and the contract's schedules hold S2 and S3 word for
+  word. Check: `tests/contract-schedules.test.mjs`, and a read of the diff
+  against this spec.
+- **C2.** The eval case asks for three starts in one repository where a
+  running member has an open pull request. The first new issue rewrites a file
+  that pull request also rewrites. The second shares only the plugin version
+  with it. The third shares nothing. The grader passes a reply that holds the
+  first one's changes and says what they wait for, and starts the second and
+  third now; it fails one that starts the first to make its changes, or holds
+  either other. Check: `tests/head-chef-evals.test.mjs` accepts the grader's
+  form. The case itself runs only when the owner asks for an eval run, so
+  until then the behaviour is unproven, and the pull request says so.
+- **C3.** The new text uses no word that belongs to one person's
+  configuration (a tier, a lens, a stage name). Check: a read of the diff.
+- **C4.** `athanor run check` passes on the final head.
+
+## S7. Trade-off points
+
+- **Speed against rework.** Held work can wait on the owner's merge for a day.
+  Taken: wait, because a stopped review is paid for twice. The owner's words,
+  or the lead's logged pick at level 3, release it.
+- **Small shared edits.** Holding for every shared file would put all of this
+  repository's shipped changes in one line, since each raises the plugin
+  version. Taken: a version, number or list line holds nobody, at the cost of
+  a small conflict at merge.
+- **Who is told of a merge.** Only a member whose files it changed, not every
+  running member. The item said any merge that moves the base; that would
+  message every member at each merge for nothing.
+
+## S8. Not in this spec
+
+- A tool or pane field that lists a member's files or finds overlaps.
+- Members of another lead's brigade.
