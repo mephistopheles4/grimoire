@@ -243,8 +243,9 @@ a signed-in `gh`.
 Everything the plugin runs, sends or writes beyond reading and writing the
 files you ask for:
 
-- **incantation**, only after you type `/incantation`, opens your microphone
-  through ffmpeg and processes what it hears locally on your own machine with
+- **incantation** opens your microphone through ffmpeg. The skill is told to
+  start only when you ask with `/incantation`; the mod does not enforce that. It
+  processes what it hears locally on your own machine with
   Parakeet and Phonon (`uv` Python). It keeps its runtime, settings, and state
   under `~/.grimoire/incantation`. Nothing it hears leaves your machine until
   the listener hands transcribed words to Claude.

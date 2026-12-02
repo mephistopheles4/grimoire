@@ -12,17 +12,14 @@ import type { EngineInterface, On } from 'claude-code'
 //   3. The progress fallback speaks one fixed line when a progress beat found no tool call to ride on.
 //
 // All three act only in a bound session: the main thread of the one whose own `tool.call` ran
-// incantation's `listen.mjs start`, inside the turn a typed /incantation opened. No heard text is
-// written anywhere; the only counts kept are three numbers in this module's memory.
+// incantation's `listen.mjs start`, in any turn. No heard text is written anywhere; the only counts
+// kept are three numbers in this module's memory.
 //
 // Only the listener's own grammar passes (`listen.mjs wait` filters its output to it); the relay adds
 // one short tag, a join, and nothing else. Erasable syntax only (no enums, namespaces or parameter
 // properties) and no runtime import from the engine, so Node can load it for the tests.
 
 export const LABEL = '[voice]'
-export const START_DENY = 'Type /incantation to start voice'
-/** The two names a typed /incantation answers to. */
-export const COMMANDS: readonly string[] = ['incantation', 'grimoire:incantation']
 
 const SCRIPT_TAIL = '/skills/incantation/scripts/listen.mjs'
 const NUDGE_TAIL = '/skills/incantation/scripts/nudge.mjs'
@@ -70,16 +67,20 @@ export const onlyProgress = (out: string): boolean => {
 const flat = (s: string): string => s.replace(/\\/g, '/').replace(/["'`]/g, '')
 const fold = (s: string): string => (/^[A-Za-z]:/.test(s) ? s.toLowerCase() : s)
 
-/** Whether a shell command runs this plugin's `listen.mjs` with `start` as the word right after it. */
+/**
+ * Whether a shell command begins by running this plugin's `listen.mjs start`: optional space and
+ * PowerShell's `&`, then node, the script and `start`. Text that only holds the run, such as an
+ * `echo` or a search, is no start, and nor is the whole run inside quotes, which PowerShell prints.
+ */
 export function runsStart(command: unknown, root: unknown): boolean {
   if (typeof command !== 'string' || typeof root !== 'string' || root === '') return false
+  const run = /^\s*(?:&\s*)?node(?:\.exe)?\s+/.exec(command)
+  if (run === null) return false
   const base = flat(root).replace(/\/+$/, '')
   const target = fold(base) + SCRIPT_TAIL
-  const text = /^[A-Za-z]:/.test(base) ? flat(command).toLowerCase() : flat(command)
-  for (let at = text.indexOf(target); at !== -1; at = text.indexOf(target, at + 1)) {
-    if (/^\s+start(?![\w-])/.test(text.slice(at + target.length))) return true
-  }
-  return false
+  const rest = flat(command.slice(run[0].length))
+  const text = /^[A-Za-z]:/.test(base) ? rest.toLowerCase() : rest
+  return text.startsWith(target) && /^\s+start(?![\w-])/.test(text.slice(target.length))
 }
 
 /** The person's home folder from the engine's environment: an absolute path of sane length, else undefined. */
@@ -113,9 +114,6 @@ let stats: RelayStats = { relayed: 0, refused: 0, dropped: 0 }
 // The binding: true while this session owns the listener. `generation` ends a loop left behind.
 let bound = false
 let generation = 0
-// A typed /incantation arms the next main-thread turn; a `listen.mjs start` binds only inside it.
-let armed = false
-let startTurn = false
 // A main-thread turn is running: heard turns ride a tool result as context; otherwise they go as a prompt.
 let busy = false
 // Held deliveries, each with whether it is a `progress-due` the mod may speak for.
@@ -127,13 +125,11 @@ let progressTimer: { cancel: () => void } | undefined
 /** The counts, for the tests. */
 export const relayStats = (): Readonly<RelayStats> => stats
 /** Whether the session is bound and what is held: for the tests. */
-export const relayState = () => ({ bound, busy, startTurn, armed, pending: pending.map(p => p.text) })
+export const relayState = () => ({ bound, busy, pending: pending.map(p => p.text) })
 /** Back to a fresh module: for the tests. */
 export function resetRelay(): void {
   unbind()
   stats = { relayed: 0, refused: 0, dropped: 0 }
-  armed = false
-  startTurn = false
   busy = false
   draining = false
   droppedOwed = 0
@@ -273,53 +269,47 @@ async function relayLoop($: EngineInterface, mine: number): Promise<void> {
   }
 }
 
-/** The lead's turn start (register.tsx's own hook calls it): the turn a typed /incantation opened may start the listener. */
+/** The lead's turn start (register.tsx's own hook calls it): what is heard from here rides a tool result. */
 export function relayTurnStart(e: { agentId?: string }): void {
   if (e.agentId !== undefined) return
   busy = true
-  startTurn = armed
-  armed = false
 }
 
 /** The lead's turn end (the writer's turn-end hook and the abort hook call it): what was heard after the last tool step goes now. */
 export function relayTurnEnd($: EngineInterface, e: { agentId?: string }): void {
   if (e.agentId !== undefined) return
   busy = false
-  startTurn = false
   // What reported on work that is over is dropped; the rest goes as a prompt.
   pending = pending.filter(p => !p.progress)
   void drain($)
 }
 
-type CallPlan = { deny?: string; bind?: boolean }
-
-// Before a main-thread tool call: a `listen.mjs start` outside a typed /incantation turn is denied (a
-// speed bump against a typo, not a control: a steered shell can record audio on its own); inside one it
-// binds, unless another listener is alive. `stop` is never touched.
-async function planCall($: EngineInterface, e: { agentId?: string; tool?: string; command?: unknown }): Promise<CallPlan> {
-  if (e.agentId !== undefined || (e.tool !== 'Bash' && e.tool !== 'PowerShell')) return {}
+// Before a main-thread tool call: whether it is a `listen.mjs start` that will bind this session, which
+// it does in any turn unless another listener is alive. No call is refused.
+async function willBind($: EngineInterface, e: { agentId?: string; tool?: string; command?: unknown }): Promise<boolean> {
+  if (e.agentId !== undefined || (e.tool !== 'Bash' && e.tool !== 'PowerShell')) return false
   // A throw here must not stop the call: the hook has no `.catch`, since a retry would run it twice.
   try {
-    if (!runsStart(e.command, $.plugin.root)) return {}
-    if (!startTurn) return { deny: START_DENY }
+    if (!runsStart(e.command, $.plugin.root)) return false
     const home = homeOf(await $.env.get('USERPROFILE'), await $.env.get('HOME'))
-    if (home === undefined) return {}
+    if (home === undefined) return false
     try {
       const st = await $.fs.stat(statusFile(home))
-      if ((await $.clock.now()) - st.mtimeMs <= STATUS_FRESH_MS) return {}
+      if ((await $.clock.now()) - st.mtimeMs <= STATUS_FRESH_MS) return false
     } catch {
       // no status file: no listener
     }
-    return { bind: true }
+    return true
   } catch {
-    return {}
+    return false
   }
 }
 
-// After the call: a start that went through binds; held deliveries ride the result as context.
-function finishCall($: EngineInterface, plan: CallPlan, r: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+// After the call: a start that went through binds, and one the person refused or that failed does not;
+// held deliveries ride the result as context.
+function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (r === undefined || r.deny) return r
-  if (plan.bind) {
+  if (bind && r.isError !== true) {
     const mine = ++generation
     bound = true
     void relayLoop($, mine)
@@ -349,15 +339,6 @@ export function registerRelay(on: On): void {
     return next(e)
   })
 
-  // A typed /incantation arms the turn it opens. Only the person's own typing counts.
-  for (const command of COMMANDS) {
-    on('command.run', { command }, async ($, e, next) => {
-      const r = await next(e)
-      if (e.origin?.kind === 'composer' && r !== undefined) armed = true
-      return r
-    }).catch(($, e, next) => next(e))
-  }
-
   // The engine takes one unmatched hook per event from a module, and register.tsx's turn start and the
   // writer's turn end are taken: they call relayTurnStart and relayTurnEnd. The abort is ours.
   on('turn.abort', async ($, e, next) => {
@@ -370,10 +351,9 @@ export function registerRelay(on: On): void {
   on('tool.call', async ($, e: { agentId?: string; tool?: string; command?: unknown }, next) => {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
-    const plan = await planCall($, e)
-    if (plan.deny !== undefined) return { deny: plan.deny }
+    const bind = await willBind($, e)
     const r = (await next(e as never)) as Record<string, unknown> | undefined
-    return finishCall($, plan, r) as never
+    return finishCall($, bind, r) as never
   })
 
   on('classic.PermissionRequest', ($, e: { agent_id?: string }, next) => {
