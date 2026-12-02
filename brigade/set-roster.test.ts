@@ -3015,6 +3015,36 @@ test("desktop: the PR pill sits in the view buttons' row when the card has them,
   expect(holds(doneRight, '342')).toBe(true)
 })
 
+// Desktop positions a Box only when it holds an absolute one, and paints a positioned Box over
+// whatever came before it. So while a popover is open each view button stays the Button it was
+// (GRIM-23), and only its tooltip, the absolute Box that would lift it over the popover, goes (608).
+for (const opener of ['menu-0-needtabs', 'set-0-needtabs']) {
+  test(`desktop, GRIM-23 and 608: with ${opener.split('-')[0]} open every card keeps its view buttons, under the popover`, async ($, on) => {
+    await tabbed(on, $)
+    const m = await mountOn($, 'desktop')
+    const keys = [...tabKeys(0, 'needtabs', ['cache', 'burn', 'trend']), ...tabKeys(1, 'workone', ['cache', 'burn'])]
+    const look = async () => {
+      const all = await nodes(m)
+      return keys.map(key => {
+        const b = all.find(n => n.type === 'Button' && n.props.key === key)
+        return [key, b?.props.variant, b?.props.dimColor, b?.props.plain, b && spoken(b)]
+      })
+    }
+    // The Boxes that hold a view button directly and an absolute Box beside it.
+    const lifted = async () =>
+      (await nodes(m)).filter(n => n.type === 'Box' && n.children.some((c: any) => keys.includes(c?.props?.key)) && n.children.some((c: any) => c?.props?.position === 'absolute')).length
+    const before = await look()
+    expect(before.every(([, , , , label]) => label !== undefined)).toBe(true)
+    expect(await lifted()).toBe(keys.length)
+    await m.press({ key: opener })
+    expect(await look()).toEqual(before)
+    expect(await lifted()).toBe(0)
+    await m.press({ key: opener })
+    expect(await look()).toEqual(before)
+    expect(await lifted()).toBe(keys.length)
+  })
+}
+
 for (const surface of SURFACES) {
   test(`${surface}: tabs show only with two or more views, the default selected and marked ●, plain passed only as plain`, async ($, on) => {
     const w = await tabbed(on, $)
