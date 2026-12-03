@@ -59,8 +59,8 @@ Claude Code version, and fails on any field the schema does not recognise in
 either manifest; its check of `skills/` is weaker. It and the `windows` job
 run the Brigade mod's tests, `claude plugin test .`, on Linux and on Windows. They
 put their tools on the runner and never on your machine
-(athanor's image, below, holds the same Claude Code and SkillSpector in the container), so the command above
-stays the only one you need for them. See [`docs/security/scanners.md`](docs/security/scanners.md) for what each one
+(athanor's image, below, holds the same Claude Code and SkillSpector in the container), so you install
+nothing for them. Before you push a change to a skill, also run `athanor run scan`. See [`docs/security/scanners.md`](docs/security/scanners.md) for what each one
 covers, what it suppresses, and why.
 
 It walks what `.gitignore` does not exclude, so a worktree under

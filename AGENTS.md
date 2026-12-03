@@ -19,8 +19,9 @@ pip's, also exits 125; it is not a Docker fault, so stop and tell the owner. Rea
 Before you push a change under `skills/`, or to a file with `skillspector` in its
 path, run `athanor run scan`, and push only when it is clean.
 `athanor run scan -- skills/<name>` scans one skill alone. When athanor cannot run
-it, or you push on a red you put down to drift, say so in your report. CI's `scan`
-stays the evidence. See [Run the check in a
+it, say so in your report. When a red looks like a dependency version that differs
+from CI's, follow [Run it locally](docs/security/scanners.md#run-it-locally) before
+you push, and say so in your report. CI's `scan` stays the evidence. See [Run the check in a
 container](CONTRIBUTING.md#run-the-check-in-a-container).
 
 ## Layout

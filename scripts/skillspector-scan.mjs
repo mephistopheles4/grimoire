@@ -63,7 +63,7 @@ export function main({ args, root, run, log }) {
     run(process.execPath, [join(root, 'scripts', script), ...argv], { cwd: root, stdio: 'inherit' }).status === 0;
 
   // The workflow's last step, "Prove the scanner honours the baseline's file",
-  // which holds the argument for it.
+  // whose comment says why it is needed.
   const probe = () => {
     const copy = join(temp, 'probe', 'eagle-eye');
     cpSync(join(root, 'skills', 'eagle-eye'), copy, { recursive: true });

@@ -55,7 +55,9 @@ ENV PATH="$PATH:/opt/claude/package" \
 # The two RUN steps stay apart on purpose: an installed package can run code
 # whenever Python starts, so the first step only downloads, and nothing is
 # installed until the second, which has no network. Never join them. The second
-# drops the proxy settings Docker may pass, which can hold a password.
+# replaces its shell with one that never had the proxy settings Docker may pass,
+# which can hold a password: after a plain `unset`, a package could still read them
+# from /proc.
 #
 # One link puts `skillspector` on PATH, and not the folder, so no package can put
 # a program of its own there.
@@ -69,11 +71,11 @@ RUN python3 -m venv /opt/skillspector \
  && git init -q /opt/skillspector/source \
  && git -C /opt/skillspector/source fetch -q --depth 1 "${url%@*}" "${pin##*@}" \
  && git -C /opt/skillspector/source checkout -q FETCH_HEAD
-RUN --network=none unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy FTP_PROXY ftp_proxy NO_PROXY no_proxy ALL_PROXY all_proxy \
- && /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
+RUN --network=none exec env -u HTTP_PROXY -u http_proxy -u HTTPS_PROXY -u https_proxy -u FTP_PROXY -u ftp_proxy -u NO_PROXY -u no_proxy -u ALL_PROXY -u all_proxy sh -c '\
+    /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
  && /opt/skillspector/bin/pip install --no-cache-dir --no-index --no-deps --no-build-isolation /opt/skillspector/source \
  && rm -rf /opt/skillspector/wheels /opt/skillspector/source \
- && /opt/skillspector/bin/skillspector --help > /dev/null
+ && /opt/skillspector/bin/skillspector --help > /dev/null'
 
 # The image's own non-root user. athanor copies the snapshot into $HOME/work and
 # runs the commands there, so the user must own its home.

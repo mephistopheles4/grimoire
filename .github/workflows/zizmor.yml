@@ -19,8 +19,8 @@
 #
 # **Dependabot does not watch the zizmor pin.** Its github-actions ecosystem
 # reads `uses:` lines, and the scanner arrives through a `run:` line — the same
-# blind spot skillspector.yml carries, for the same reason, and there is no pip
-# manifest here for the pip ecosystem to read either. So the version below rots
+# blind spot skillspector.yml carries, for the same reason, and no pip
+# manifest here names zizmor. So the version below rots
 # silently and a bump is a reviewed pull request. A new zizmor version can add
 # an audit, and a new audit turns this gate red on workflows nobody changed.
 #

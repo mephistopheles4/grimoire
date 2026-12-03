@@ -1,9 +1,9 @@
 # Scan the skills locally before a push
 
-Status: Draft — in force when the owner merges it. Revision 5. Revision
-4 added the time limit of S4. Revision 5 settles the first Test round: one link on
-`PATH`, no proxy settings in the install step, a tag check for the reviewer, and the
-scanner's output named in S8.
+Status: Draft — in force when the owner merges it. Revision 6. Revision
+4 added the time limit of S4. Revisions 5 and 6 settle the two Test rounds: one link
+on `PATH`, no proxy settings in the install step, a tag check for the reviewer, the
+scanner's output named in S8, and the marks a yes removes.
 
 Base: `e2a00914`. Request: GRIM-28 (GitHub #637).
 
@@ -167,11 +167,11 @@ RUN python3 -m venv /opt/skillspector \
  && git init -q /opt/skillspector/source \
  && git -C /opt/skillspector/source fetch -q --depth 1 "${url%@*}" "${pin##*@}" \
  && git -C /opt/skillspector/source checkout -q FETCH_HEAD
-RUN --network=none unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy FTP_PROXY ftp_proxy NO_PROXY no_proxy ALL_PROXY all_proxy \
- && /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
+RUN --network=none exec env -u HTTP_PROXY -u http_proxy -u HTTPS_PROXY -u https_proxy -u FTP_PROXY -u ftp_proxy -u NO_PROXY -u no_proxy -u ALL_PROXY -u all_proxy sh -c '\
+    /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
  && /opt/skillspector/bin/pip install --no-cache-dir --no-index --no-deps --no-build-isolation /opt/skillspector/source \
  && rm -rf /opt/skillspector/wheels /opt/skillspector/source \
- && /opt/skillspector/bin/skillspector --help > /dev/null
+ && /opt/skillspector/bin/skillspector --help > /dev/null'
 USER node
 ```
 
@@ -262,7 +262,8 @@ as a program. It writes no SARIF and no run summary of its own.
   holds in CI and that the image installs by hash. A short "Run it locally"
   subsection under SkillSpector says what the command runs, and what to do when
   local and CI differ: CI decides, and a dependency version is a likely cause, so
-  regenerate the list with a new cut-off, still seven days back, and scan again.
+  regenerate the list with a new cut-off, still seven days back, and scan again;
+  a list that clears the red goes in a pull request of its own.
   When a local red looks like that drift and stays, push, and say so in the report.
   "What is deliberately
   not installed" names the scanner beside Claude Code in the image.
@@ -340,6 +341,6 @@ by hand, and their output goes in the pull request.
 
 | Step | When |
 | --- | --- |
-| Accept the Debian class widened by Python, and PyPI in the scope's list of third parties, in their own words (relayed words do not count). The recommendation is yes: it is the same archive, in the same build, as git. With a yes, the builder changes nothing. With a no, the merge waits, and the way out is Python from an image pinned by digest | At the merge decision |
+| Accept the Debian class widened by Python, and PyPI in the scope's list of third parties, in their own words (relayed words do not count). The recommendation is yes: it is the same archive, in the same build, as git. With a yes, the marks "pending the owner's words" for this spec come out of `threat-model.md` and `checks.md`, row 20. With a no, the merge waits, and the way out is Python from an image pinned by digest | At the merge decision |
 | Accept that the scanner's output, from SkillSpector and its PyPI packages, is read by the agent that ran the scan. The commit pin, the hashes and the cut-off lower the chance of hostile text; nothing filters it | With the row above |
 | The merge | After the above |

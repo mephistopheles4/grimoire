@@ -110,7 +110,7 @@ athanor run scan
 athanor run scan -- skills/<name>
 ```
 
-The first scans every skill, the second one. Both run
+The first scans every skill; the second scans only the one you name. Both run
 [`scripts/skillspector-scan.mjs`](../../scripts/skillspector-scan.mjs) in athanor's
 container, with no network. Each skill gets the arguments, baseline, gate and
 allowances the workflow gives it, and `eagle-eye` gets the workflow's probe of
@@ -119,7 +119,8 @@ places, so a change to one is a change to both.
 
 **When local and CI differ, CI decides.** A dependency version is a likely cause,
 because CI resolves them fresh and the image does not. Generate the list again
-with a new cut-off, still at least seven days back, and scan again. When a local red looks
+(step 3 below) with a new cut-off, still at least seven days back, and scan again. If that
+clears the red, put the new list in a pull request of its own. When a local red looks
 like that drift and stays, push, and say so in your report.
 
 ### Bumping the scanner
@@ -153,7 +154,8 @@ You need `uv` for this and for nothing else.
 The cut-off keeps out a release hijacked that week. It also lets the reviewer
 generate the same list: nobody can review about 1600 lines of hashes by reading. So **the
 reviewer runs step 1 first, then step 3 with the list's cut-off, and compares**. Step 1
-comes first because a fork's commit regenerates to the same list as the one it came with.
+comes first because comparing cannot expose a fork: a list made from a fork's commit
+matches when you generate it again.
 
 ### The gate
 

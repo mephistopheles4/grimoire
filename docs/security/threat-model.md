@@ -178,7 +178,7 @@ A class covers only what its sentence names; nothing under Open issues is inside
 - R1: what a steered session does, a misleading sheet first, is not covered by the class.
 - R2: the attribute rule is held by review, not by a parse of the page.
 - R3: plain-prose instructions no scanner detects; fifteen scanner dependencies resolve fresh each run in CI.
-- R4: the CI pins are not content pins, and no tarball hash is checked; git in the image is not hash-pinned.
+- R4: the CI pins are not content pins, and no tarball hash is checked; git and Python in the image are not hash-pinned.
 - R5: cleanup's authorization; git config still runs programs in the lead at cleanup; the start's reads run on any well-spelled local folder before the trust gate ([#588](https://github.com/mephistopheles4/grimoire/issues/588)); rerun the version checks when Claude Code changes ([#587](https://github.com/mephistopheles4/grimoire/issues/587)).
 - R6: the `claude://` opener and the Linear page opener inherit the session's environment; the roster's and the usage summary's hard-link gap.
 - Remote Control: how long a member's transcript stays after it stops, and whether a device keeps a copy, are not checked.
