@@ -78,6 +78,9 @@ test('the listener\'s start is the plugin\'s own listen.mjs with start as the wo
   assert.equal(runsStart(`node "${win.replace('C:', 'c:')}" start`, ROOT_WIN), true);
   assert.equal(runsStart(`node ${ROOT_POSIX}/skills/incantation/scripts/listen.mjs start`, ROOT_POSIX), true);
   assert.equal(runsStart(`node ${ROOT_POSIX}/skills/incantation/scripts/listen.mjs   start`, ROOT_POSIX), true);
+  // PowerShell's call operator, node.exe, space in front, and anything after `start`.
+  assert.equal(runsStart(`& node "${win}" start`, ROOT_WIN), true);
+  assert.equal(runsStart(`  node.exe "${win}" start 2>&1`, ROOT_WIN), true);
 });
 
 test('anything else is not a start: stop, wait, say, another script, another folder, start as part of a longer word, no root', () => {
@@ -91,6 +94,13 @@ test('anything else is not a start: stop, wait, say, another script, another fol
     `node ${base}/setup.mjs start`,
     `node /elsewhere/skills/incantation/scripts/listen.mjs start`,
     `node ${ROOT_POSIX}/skills/incantation/scripts/listen.mjs`,
+    // The command must begin with the run itself, so text that only holds it is no start.
+    `echo node ${base}/listen.mjs start`,
+    `grep -r "node ${base}/listen.mjs start" .`,
+    `cd x && node ${base}/listen.mjs start`,
+    `"node ${base}/listen.mjs start"`,
+    `${base}/listen.mjs start`,
+    `node --check ${base}/listen.mjs start`,
     'ls',
     '',
   ]) {

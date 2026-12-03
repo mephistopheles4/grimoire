@@ -14,7 +14,8 @@
 // Each layer is optional: with no runtime, or a worker that fails, frames pass
 // through as they came. Every worker is started with no shell, `-I` for Python,
 // the runtime's own interpreter, stdin and stdout pipes only, stderr discarded,
-// the state folder as its working folder and a named environment.
+// the state folder as its working folder and a named environment. The loopback's
+// stderr is the one that is read, for fixed words alone.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -203,21 +204,38 @@ const LB_MAGIC = 'LBK1';
  *  found on PATH. */
 export const windowsPowerShell = env => join(env.SystemRoot ?? env.SYSTEMROOT ?? env.systemroot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe').replaceAll('/', '\\');
 
+/** Calls `handlers[word]` for each line of `stream` that is one of those words;
+ *  any other line is ignored. */
+export function onWords(stream, handlers) {
+  let text = '';
+  stream.on('data', d => {
+    const parts = (text + d.toString('latin1')).split('\n');
+    text = parts.pop().slice(-1000);
+    for (const part of parts) {
+      const word = part.trim();
+      if (Object.hasOwn(handlers, word)) handlers[word]();
+    }
+  });
+}
+
 /** The speaker's own output, through engines/loopback.ps1, as 16 kHz samples
- *  handed to `onSamples`. Windows only; `active` once the capture runs and
- *  until it ends, so the caller can fall back to the player's samples. */
-export function makeLoopback({ onSamples, home = homedir(), platform = process.platform, env = process.env, script = LOOPBACK_SCRIPT, spawn = nodeSpawn, exists = existsSync } = {}) {
+ *  handed to `onSamples`. Windows only; `active` while the capture runs, so the
+ *  caller can fall back to the player's samples. The script follows the default
+ *  output, and `changed` and `lost` are called as it moves (docs/spec/0012, S4). */
+export function makeLoopback({ onSamples, changed = () => {}, lost = () => {}, home = homedir(), platform = process.platform, env = process.env, script = LOOPBACK_SCRIPT, spawn = nodeSpawn, exists = existsSync } = {}) {
   const off = { active: false, close() {} };
   if (platform !== 'win32' || !exists(script)) return off;
   let child;
   try {
-    child = spawn(windowsPowerShell(env), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { ...workerOptions({ home, env, platform, shellEnv: true }), stdio: ['ignore', 'pipe', 'ignore'] });
+    child = spawn(windowsPowerShell(env), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { ...workerOptions({ home, env, platform, shellEnv: true }), stdio: ['ignore', 'pipe', 'pipe'] });
   } catch {
     return off;
   }
   let up = false;
   let dead = false;
   let buf = Buffer.alloc(0);
+  let closed = false; // the script runs, with no output to capture
+  onWords(child.stderr, { changed, lost, closed: () => (closed = true), open: () => (closed = false) });
   const end = () => {
     dead = true;
     up = false;
@@ -247,7 +265,7 @@ export function makeLoopback({ onSamples, home = homedir(), platform = process.p
   });
   return {
     get active() {
-      return up && !dead;
+      return up && !dead && !closed;
     },
     close() {
       if (dead) return;

@@ -17,8 +17,9 @@ processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port), and only
 transcribed text reaches Claude. Incantation is a skill of the `grimoire`
 plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. If you
-installed the earlier `incantation@mephistopheles4` plugin, uninstall it. Only
-your own typed `/incantation` starts the mic.
+installed the earlier `incantation@mephistopheles4` plugin, uninstall it. The
+skill is told to start the mic only when you ask with `/incantation`, anywhere
+in your message. The mod does not enforce that.
 
 ## How a turn works
 
@@ -100,9 +101,8 @@ messages and are not repeated.
    permission.
 2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
    mod that relays `[voice]` messages into chat and draws the mic band), then
-   type `/incantation install` in a session. Confirm the download plan, pick your
-   mic number and voice ID (`everly`), and optionally enable the terminal status
-   line.
+   type `/incantation install` in a session. Confirm the download plan, then pick your
+   mic number and voice ID (`everly`).
 3. **Start.** Type `/incantation` in any Claude Code session (including a
    brigade lead).
 
@@ -208,8 +208,13 @@ never moved, and neither is a folder when the new one already exists.
   Claude Code. The listener synthesizes each reply locally with Phonon (through
   the runtime's Python worker) and plays it itself so it knows when playback starts
   and ends and can kill it on barge-in. The primary player is one `ffplay` started
-  once the mic is open and kept for the session, fed silence between lines so
-  speaker delay stays constant for AEC3. `ffplay` is resolved
+  once the mic is open and kept while the output stays the same, fed silence
+  between lines so speaker delay stays constant for AEC3. When you pick another
+  output, a line already playing finishes where it is, and the next one plays on
+  the new output. When the output is lost during a line, that line is reported as
+  failed and the next one plays where the sound now goes. On macOS the switch is
+  noticed by a small worker in the runtime's Python, and without it a switch is
+  not followed while the old output goes on working. `ffplay` is resolved
   only beside the pinned `ffmpeg`, never by searching PATH. Without `ffplay`,
   the listener falls back to `afplay` (macOS), `paplay`/`aplay` (Linux), or
   Windows PowerShell's sound player, writing one private temporary file for the
@@ -229,15 +234,22 @@ never moved, and neither is a folder when the new one already exists.
   between your turns as a user-role prompt, or while working on the next tool
   result ending `(heard while you worked)`. The session never runs `listen.mjs
   wait` itself. Without the mod, no waiter connects within `60 s` of `ready` and
-  the listener stops with `listener error relay`. The mod acts only in the
-  session whose own typed `/incantation` started the listener; elsewhere it
-  spawns nothing. A second session gets `listener error busy`.
+  the listener stops with `listener error relay`. The mod refuses no
+  start. A command in the session's main conversation that begins with
+  `node <skill base>/scripts/listen.mjs start` binds that session, unless another listener is alive, no home folder is found, or the call
+  comes back refused or failed. A subagent's start binds nothing, and in a session
+  that is not bound the mod spawns nothing. A start with other shell text
+  in front of it does not bind, so it ends with `listener error relay` too. A
+  second session gets `listener error busy`.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be
   heard as speech. The echo stack runs together:
   WebRTC AEC3 (from `uv`) subtracting speaker playback from the mic; a Windows
-  loopback reference of everything the default speaker plays; the steady
-  `ffplay` stream; Silero VAD (`0.6 MB`) so typing or coughs make no turn;
+  loopback reference of everything the default speaker plays, which follows a
+  change of output; the steady `ffplay` stream (each change of output costs the
+  canceller one new search for the delay, so the first line after it may be
+  heard by the mic and cut itself off); Silero VAD (`0.6 MB`) so typing or coughs
+  make no turn;
   Smart Turn (`9 MB`) holding unfinished-sounding turns up to `2.5 s` more at
   most `3` times (never ending one sooner); and a text guard dropping turns made
   of words the session just spoke (unless it is a stop word).
@@ -270,7 +282,7 @@ never moved, and neither is a folder when the new one already exists.
 </details>
 
 <details>
-<summary><strong>Mic band &amp; terminal status line</strong></summary>
+<summary><strong>Mic band</strong></summary>
 
 **The mic band (Claude Desktop, VS Code, mobile app, terminal).** With the
 grimoire plugin installed, a row above the prompt shows the listener's state
@@ -286,18 +298,10 @@ representing the loudest frame per quarter second — no audio, no text) and
 deletes. Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 
-**Terminal status line.** Claude Desktop does not draw a status line; a terminal
-does. `/incantation install` offers a status line command using
-`skills/incantation/scripts/statusline.mjs` (prints `mic: <state>` plus
-`voice: muted` when voice is muted, and nothing when no listener runs). To add
-it manually to your Claude Code user settings file:
-
-```json
-{ "statusLine": { "type": "command", "command": "node <skill base>/scripts/statusline.mjs", "refreshInterval": 1 } }
-```
-
-If you already have a status line, append the script's output to yours. Plugin
-updates move `<skill base>`, so repeat the path after an update.
+**Remove an old status line entry.** Earlier versions offered a status line
+command that ran `statusline.mjs`, which is gone. If your Claude Code user
+settings file has a `statusLine` entry that runs it, remove the entry, or only
+the `statusline.mjs` part if you added it to a status line of your own.
 
 </details>
 
@@ -349,7 +353,8 @@ settings or eval set without prompting you. Never add an allow rule for
 - **Loopback & Python worker isolation.** On Windows, while the listener runs
   (even muted), speaker output — including calls — is read into RAM for AEC3:
   at most `100 ms` is kept, and none is written or sent. Python workers read
-  audio from pipes only, run from the runtime's own interpreter with no shell,
+  audio from pipes only (the macOS output watcher reads none: it asks only which
+  output is the default and whether the last one is still there), run from the runtime's own interpreter with no shell,
   start in the state folder rather than your repo, and open no network
   connections.
 - **Observe logs.** In `/incantation observe`, candidate

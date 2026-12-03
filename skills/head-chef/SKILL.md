@@ -96,6 +96,23 @@ reads `claude agents`, not you. Without the tool
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
 
+**Members that change the same files.** Before you start a member, or send
+one on to its changes, compare what it will change, from its issue or plan,
+with your other members' unmerged changes in that repository. Hold its
+changes only when both will rewrite the same part of a file, by more than a
+version, a number or a list line, or when it needs the other's result; its
+planning may go on. Everything else runs in parallel, and small conflicts are
+settled when a member takes in the new base. When both rewrite the same part,
+changes already under way go first; between two not yet begun, the order is
+your pick, and at level 1 the owner's. Tell the owner in one line which work
+waits for which. While work is held, read the other's pull request each time
+you take a report or the owner writes. Once it merges or closes, or its work
+is dropped, start the held work, or send it on with the new base taken in; if
+a result it needs never merged, first settle what it does instead, as your
+level says. Run held work early only when the owner's words say to run the
+two together, or at level 3 on your own logged pick; an ask that only names
+both does not say so.
+
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not
 change its model with a setter: start a fresh session from the record on the
@@ -215,6 +232,10 @@ line and the owner sets it in that session.
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
+- **A merge under a running member.** Leave a member on its base while it
+  works and is reviewed. When its own pull request is next to merge, tell it
+  once to take in the new base. Only when a merge breaks what it is building,
+  tell it of that merge at once, naming the pull request.
 - **A rename.** Before you are renamed, tell each member the new name, and
   tell the owner. A cold member is not told.
 - Say a pending decision once, not every turn.
