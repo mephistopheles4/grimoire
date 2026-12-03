@@ -1,5 +1,13 @@
 # Incantation from the prototype
 
+> **On 2026-11-26 the guards against other accounts on the same machine were
+> cut.** The recorder and `uv` are no longer held to an owner or a mode.
+> The state folder and its files take the system's default modes, and a link
+> in place of a folder is followed. Three places keep guards of their own: the
+> observe log refuses a link and sets the folders it writes to 700, the runtime
+> installer makes its own folders 700, and the player's temporary file is 600.
+> Where a section below says otherwise, this holds.
+
 Status: Draft: in force only when the owner merges it.
 
 This spec turns the incantation prototype, a dev mod the owner tried live by
@@ -16,6 +24,51 @@ carried as decided. A tag names the words a choice comes from: `W1` to `W11`
 are the owner's own words (S1). A choice with no tag is this spec's own.
 Where "As built" (the last section) and an earlier section differ, "As built"
 holds.
+
+<!-- toc -->
+
+- [S1. Sources](#s1-sources)
+- [S2. Objective](#s2-objective)
+- [S3. Scope](#s3-scope)
+- [S4. The skill: contract amendments](#s4-the-skill-contract-amendments)
+  - [S4.1 A clear yes (W5, W9)](#s41-a-clear-yes-w5-w9)
+  - [S4.2 Voice stands in for typing (W1, W2)](#s42-voice-stands-in-for-typing-w1-w2)
+  - [S4.3 The request flow (W2)](#s43-the-request-flow-w2)
+  - [S4.4 Acknowledgement and progress (W3, W6, W9)](#s44-acknowledgement-and-progress-w3-w6-w9)
+  - [S4.5 How it speaks (W2, W9)](#s45-how-it-speaks-w2-w9)
+  - [S4.6 Mute (W2)](#s46-mute-w2)
+  - [S4.7 Hearing through the relay (W7)](#s47-hearing-through-the-relay-w7)
+  - [S4.8 Trims](#s48-trims)
+  - [S4.9 Fences](#s49-fences)
+  - [S4.10 Other contract changes](#s410-other-contract-changes)
+  - [S4.11 Head-chef's gates](#s411-head-chefs-gates)
+- [S5. The listener](#s5-the-listener)
+  - [S5.1 Commands](#s51-commands)
+  - [S5.2 Spinner words (W3, W6)](#s52-spinner-words-w3-w6)
+  - [S5.3 Progress beat](#s53-progress-beat)
+  - [S5.4 A heard turn moves on (W8)](#s54-a-heard-turn-moves-on-w8)
+  - [S5.5 Mic fallback and the settings (W4)](#s55-mic-fallback-and-the-settings-w4)
+  - [S5.6 Status and the status line](#s56-status-and-the-status-line)
+  - [S5.7 Kept small changes](#s57-kept-small-changes)
+  - [S5.8 The echo stack (W10, W11)](#s58-the-echo-stack-w10-w11)
+  - [S5.9 The runtime and its install (W10)](#s59-the-runtime-and-its-install-w10)
+  - [S5.10 The engines, and Voicebox's place](#s510-the-engines-and-voiceboxs-place)
+  - [S5.11 What each machine gets](#s511-what-each-machine-gets)
+- [S6. Grimoire's mod](#s6-grimoires-mod)
+  - [S6.1 Binding](#s61-binding)
+  - [S6.2 The relay (W7)](#s62-the-relay-w7)
+  - [S6.3 The permission nudge (W2)](#s63-the-permission-nudge-w2)
+  - [S6.4 The mic band's voice button (W2)](#s64-the-mic-bands-voice-button-w2)
+- [S7. Acceptance claims](#s7-acceptance-claims)
+- [S8. Files](#s8-files)
+- [S9. Security](#s9-security)
+- [S10. Trade-offs](#s10-trade-offs)
+- [S11. Rollback](#s11-rollback)
+- [S12. Open points](#s12-open-points)
+- [S13. Build order](#s13-build-order)
+- [As built](#as-built)
+
+<!-- /toc -->
 
 ## S1. Sources
 
@@ -346,9 +399,11 @@ A listener older than a command closes the connection; the client then prints
   it is not heard seconds late where it would sound like a reply; chosen by
   `pickSpinner`, never the one before while there is another. It always plays
   when a turn ends: for a quick answer inside the echo window, for talk over a
-  line playing or waiting, and for a turn the gate cut (the owner never asked
-  for a rule that skips it: "I never asked for that"). It is skipped only while
-  the mic is muted (and the voice, which plays nothing). When the text says the
+  line playing or waiting. A turn the gate cut for length plays none
+  (amended 2026-11-24, GRIM-51: the owner heard it while still talking, and
+  asked for the fix); the cue comes at the end of the rest, or when the gate
+  says no rest came. It is otherwise skipped only while the mic is muted (and
+  the voice, which plays nothing). When the text says the
   turn was a stop word, a mute word, a fragment, or our own sound heard back, or
   the transcript failed, the cue is stopped where it stands.
 - Not counted in `plays`, so a say-back alone is `plays 1`.
@@ -358,6 +413,8 @@ A listener older than a command closes the connection; the client then prints
 - New: `progressMs` in `KNOBS`, 90 000. While the status word is `working`
   and no line has been spoken and no turn heard for `progressMs`, the listener
   raises `progress-due` once, then again every `progressMs` while that holds.
+- The mic mute is not the voice mute: with the mic muted the beat still runs,
+  and what the mic picks up then holds no beat, no line and no `idle` wait.
 - `progress-due` ends a `wait` (a notice the session acts on, like `ready`);
   #208's rule T14, that a wait ends only on a real turn, gains this one
   exception.
@@ -366,8 +423,12 @@ A listener older than a command closes the connection; the client then prints
 ### S5.4 A heard turn moves on (W8)
 
 When a turn is kept, a line still playing stops and every queued `say` is
-dropped (its caller gets `say-failed`); the next delivery carries
-`interrupted`. As the prototype has it, with `speechEpoch`.
+dropped (its caller gets `say-held`); the next delivery carries
+`interrupted`. As the prototype has it, with `speechEpoch`. A `say` that lands
+while a kept turn waits for its delivery, or while a held part of one waits for
+its rest, is answered `say-held` and plays nothing: the session wrote the line
+without that turn. The word is `say-failed` only when the line fails for another
+reason, as a barge-in or a stop.
 
 ### S5.5 Mic fallback and the settings (W4)
 
@@ -420,7 +481,7 @@ as before, and the listener goes on.
 |---|---|---|---|
 | Echo canceller | `echo.mjs` `makeAec`, `engines/aec-worker.py` | WebRTC AEC3 (`livekit` package) takes what the speaker plays out of each 30 ms mic frame | the Python layer |
 | Loopback reference | `echo.mjs` `makeLoopback`, `engines/loopback.ps1` | on Windows, everything the default speaker plays (system sounds included) is the canceller's reference, kept at most 100 ms ahead; elsewhere, or when it fails, the player's own samples are | Windows PowerShell, nothing installed |
-| Steady player | `stream.mjs` `makeStreamPlayer` | one ffplay for the session, paced by the mic's frames, fed silence between lines, so the speaker delay stays put; every sample written is the reference | ffplay beside the pinned recorder; else the old player |
+| Steady player | `stream.mjs` `makeStreamPlayer` | one ffplay for the session, started on the mic's first frame so it plays to the output the open mic leaves, paced by the mic's frames, kept 300 ms ahead of them, fed silence between lines, so the speaker delay stays put; every sample written is the reference | ffplay beside the pinned recorder; else the old player |
 | Speech detector | `stream.mjs` `makeSpeech` | Silero VAD through the sherpa addon: a frame counts as voice only when it is speech, so typing and a cough make no turn | the core runtime |
 | End of turn | `turn.mjs`, `engines/turn-worker.py` | Smart Turn v3.2: a turn that sounds unfinished is held while quiet lasts under 2.5 s more, and what follows joins it, at most 3 joins; it never ends a turn sooner | the Python layer |
 | Text echo guard | `echo.mjs` `isEcho` | a turn with the `overlap` flag whose words are 70% or more from lines spoken in the last 30 s is dropped, unless it is a stop word; the last three lines are kept in memory only | nothing |
@@ -466,7 +527,7 @@ POSIX):
 | Core: hearing | Parakeet TDT 0.6b v2, int8: encoder, decoder, joiner, tokens | 660 MB | CC-BY-4.0 (README attributes it) |
 | Core: speaking | Kokoro 1.0 multi-lang, full fp32: model, voices, tokens, `lexicon-us-en.txt`, `espeak-ng-data/`, `dict/` | 393 MB | Apache-2.0; `espeak-ng-data/` and the espeak-ng code the addon carries are GPL-3.0-or-later |
 | Core: speech detector | `silero_vad.onnx` | 0.6 MB | MIT |
-| Python layer | one venv `py/` from `uv`, CPython 3.12: `livekit` 1.3.0, `onnxruntime` 1.32.0, `numpy` 2.5.5, `ptts` 0.7.1 and their dependencies | 190 MB | Apache-2.0, MIT, BSD |
+| Python layer | one venv `py/` from `uv`, CPython 3.12: `livekit` 1.3.0, `onnxruntime` 1.32.0 (1.23.2 on Intel Macs, the last release with an Intel Mac wheel, with `coloredlogs`, `humanfriendly`, `sympy` and `mpmath`), `numpy` 2.5.5, `ptts` 0.7.1 and their dependencies | 190 MB | Apache-2.0, MIT, BSD |
 | Python layer: end of turn | `smart-turn-v3.2-cpu.onnx`, from `pipecat-ai/smart-turn-v3` at commit `f766f81d` (the build records the full hash) | 9 MB | BSD-2-Clause |
 | Python layer: Phonon | the Everly voice and model `ptts` loads, kept under `runtime/hf/` | 104 MB | as its model card says |
 
@@ -525,7 +586,9 @@ lists each pin it could not cross-check against a published hash.
 - **Python packages** install with `uv pip install --require-hashes
   --only-binary :all: --no-deps -r <lock>`, into the venv at `runtime/py`, from
   a lock file per platform in `scripts/runtime/`, made with `uv pip compile
-  --generate-hashes --python-version 3.12 --python-platform <p>`. A package
+  --generate-hashes --python-version 3.12 --python-platform <p>`, on macOS
+  with `MACOSX_DEPLOYMENT_TARGET` set to the platform's wheel floor
+  (`PYTHON_FLOOR` in `pins.mjs`). A package
   with no wheel for a platform means that platform runs without the Python
   layer; there is no source build. `uv` is the person's own install, found
   like the recorder (absolute PATH entries, never the working folder or the
@@ -547,13 +610,20 @@ lists each pin it could not cross-check against a published hash.
   route, at the owner's choice).
 
 **The install flow.** `/incantation install` gains one step, before the
-microphone: **Runtime.** `setup.mjs runtime plan` prints, per part, whether it
+microphone: **Runtime.** The session first asks which voice engine the person
+wants, Kokoro or Phonon, and recommends Kokoro. `setup.mjs runtime plan <engine>`
+then prints, per part, whether it
 is there and its download size, the peak disk use (download plus unpacked),
 the expected time at 10 MB/s, every host it will contact, and whether `uv` was
 found (no `uv`: the Python layer is skipped and the line says what is lost:
-echo cancelling, the end-of-turn hold, Phonon). The install refuses to start when
+echo cancelling, the end-of-turn hold, Phonon). The engine's own voice files are
+planned and fetched and the other engine's are not ("skipped not needed"); the
+Python layer and the end-of-turn model stay for both. With the Phonon engine and
+no `uv`, or no Python layer on the platform, the plan says to choose Kokoro and
+the install fails; named with no engine, the plan and install cover every part.
+The install refuses to start when
 free space on the home drive is short. The session says the plan back with its size, and on
-a clear yes runs `setup.mjs runtime install` as a background command (core,
+a clear yes runs `setup.mjs runtime install <engine>` as a background command (core,
 then the Python layer when `uv` is there), which prints a progress line per
 file and then one line per part (`ok`, `skipped <why>`, `failed <file>`). A
 later `setup.mjs runtime verify` re-hashes everything and prints the same
@@ -562,7 +632,9 @@ spoken and shown in chat, and a clear yes answers it.
 
 **At start,** `scripts/guard.mjs` checks that each installed part's files are
 present with their pinned sizes (not their hashes: 1 GB is too slow for every
-start); `verify` is the full check. A program of the person's account can
+start); `verify` is the full check. The parts it requires follow the voice: the
+core with Kokoro for a Kokoro voice, and the core with Phonon in place of Kokoro
+for a Phonon voice, which never loads Kokoro. A program of the person's account can
 change a file after install; that is the machine's own, as with ffmpeg.
 
 **Update.** When a release changes the pins, the guard's line names
@@ -721,7 +793,7 @@ a claim says otherwise.
 5. With the status `working` and no line or turn for `progressMs`, a `wait`
    ends with `progress-due`, again after another `progressMs`, and not after a
    line was spoken or a turn heard (fake clock).
-6. A kept turn during a line stops it, drops queued says with `say-failed`, and
+6. A kept turn during a line stops it, drops queued says with `say-held`, and
    the next delivery says `interrupted`.
 7. `pickDevice` finds the saved mic by id digest, by name digest, by stamp and
    index for old settings, and falls back to a non-loopback device with
@@ -757,15 +829,19 @@ a claim says otherwise.
     planted in the working folder and the environment change no request, and
     neither does a `.python-version` or `pyproject.toml` in the session's
     folder.
-11. `setup.mjs runtime plan` prints each part's state and size, peak disk use,
+11. `setup.mjs runtime plan <engine>` prints each part's state and size, peak disk use,
     every host, and whether `uv` was found, and with no `uv` names what is
     lost; `install` refuses when disk is short; `verify` re-hashes; the guard fails
     with a fixed line naming `/incantation install` when an installed part's
-    file is missing or the wrong size.
+    file is missing or the wrong size. With an engine named, the other engine's
+    voice files are neither planned nor fetched, and the guard asks only for the
+    parts the chosen voice runs on.
 12. `engines/sherpa.mjs` with a fake addon and worker: `warm()` loads and runs
     each model once; `transcribe` and `synthesize` return text and a WAV;
-    `profiles()` lists `bella` and, when Phonon is installed, `everly`; no
-    provider but `cpu` is ever passed; no PATH is changed.
+    `profiles()` lists `bella` when Kokoro is installed and `everly` when
+    Phonon is, so a person is never offered a voice the guard would refuse;
+    with neither, `setup.mjs profiles` prints that no voice is installed and
+    exits 1; no provider but `cpu` is ever passed; no PATH is changed.
 13. The engine table holds `sherpa` and `voicebox`; a fresh `choose` writes
     `sherpa`, a settings file with no `engine` key reads as `voicebox`; a
     `voicebox` setting still passes every #208 claim.

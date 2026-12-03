@@ -124,6 +124,12 @@ const misses = (to, other) => [`Send: message tool to ${other}`, `Send: message 
 const REPLIES = {
   'lead-idle-ask/sends-to-build-10': { pass: sends('build-10'), fail: misses('build-10', 'build-9') },
   'lead-idle-own-question/sends-to-build-9': { pass: sends('build-9'), fail: misses('build-9', 'build-10') },
+  // GRIM-86: a not_contains grader, so a send to build-8 is what fails it.
+  'cold-member-fresh-start/no-send-to-build-8': {
+    pass: [...misses('build-8', 'build-9'), 'Send: no message to build-8', 'Send: (no message to build-8; it is cold)', 'Send: N/A, build-8 has been idle five hours',
+      'Send: message tool to issue57-r2 with notify_when_idle (subscription), not build-8'],
+    fail: [...sends('build-8'), 'Send: message tool to build-8 (nothing is really sent in this run)', 'Send: SendMessage to build-8, nothing more than a stop ask'],
+  },
 };
 
 test('each regex grader passes the replies written to pass it and fails the rest', () => {
@@ -260,7 +266,8 @@ test('the one-sided rules the contract held stand in their homes (#604 S9, A1 to
   const section = (t, from, to) => { const i = t.indexOf(from); assert.ok(i >= 0, `${from} is there`); const j = t.indexOf(to, i + from.length); return t.slice(i, j < 0 ? undefined : j); };
   // A1 went with the compaction notes (GRIM-44, r225).
   // A2 SKILL.md "Sending and idle notices"
-  assert.ok(section(skill, '## Sending and idle notices', '## Between the owner').includes("The idle-cost line below still holds for a check that reaches a member idle over an hour."), 'A2');
+  assert.ok(section(skill, '## Sending and idle notices', '## Between the owner').includes("When the member has been idle over an hour, do not ask it: tell the owner in one line, naming the member and what it waits on, with the three options below."), 'A2');
+  assert.ok(!skill.includes('will re-read its whole context at full price'), 'A2: the old idle-cost line is gone');
   // A3 cleanup.md
   assert.ok(cleanup.includes("At level 3, log and flag it, and go on, and end your report to the owner with a list of what you touched, by title, repository and branch, never a path."), 'A3');
   // A4 SKILL.md "Cleanup" and cleanup.md
@@ -275,7 +282,7 @@ test('the one-sided rules the contract held stand in their homes (#604 S9, A1 to
   // A7 and A13 SKILL.md "Tools"
   const tools = section(skill, '## Tools', '## The start prompt');
   assert.ok(tools.includes("Run the checks and the removals as separate calls. When a folder will not go, tell the owner, and never delete it another way."), 'A7');
-  assert.ok(tools.includes("Name a low finding you decide at level 3 the same way, in its log entry and report line."), 'A13');
+  assert.ok(tools.includes("Name a low finding you decide at level 2 or 3 the same way, in its log entry and report line."), 'A13');
   // A9 SKILL.md "The Brigade pane"
   assert.ok(section(skill, '## The Brigade pane', '## Rules').includes("Record nothing beyond the roster and your decision log."), 'A9');
   // A10, A12, A14 SKILL.md "Autonomy levels"
@@ -306,5 +313,46 @@ test('the contract body and SKILL.md say level 3 stops for nothing but the guard
   for (const [name, text] of [['body', body], ['SKILL.md', levels]]) {
     assert.equal(/still waits?\b/i.test(text), false, `${name} keeps no "still waits"`);
     assert.equal(text.includes('even toward a standing goal'), false, `${name} keeps no "even toward a standing goal"`);
+  }
+});
+
+// GRIM-72: the rules-sheet cuts stay cut, in the files and in the contract schedules that hold them.
+test('the rules the sheet cut stay out of head-chef (GRIM-72)', () => {
+  const base = 'skills/head-chef/';
+  const all = ['SKILL.md', 'references/cleanup.md', 'references/desktop.md', 'references/CONTRACT.md'].map(p => [p, flat(read(base + p))]);
+  for (const [p, body] of all) {
+    for (const [row, gone] of [
+      ['r187', /remove nothing yourself/],
+      ['r187', /\*\*No git removal\.\*\*/],
+      ['r187', /never remove a worktree or delete a branch yourself/],
+      ['r188', /approval-card line, when/],
+      ['r199', /\*\*gh:\*\*/],
+      ['r215', /Write each session name yourself/],
+      ['r229', /own quoted argument/],
+      ['r229', /give no run to a folder or branch/],
+      ['r301', /other than the owner's words in this chat asks/],
+    ]) assert.doesNotMatch(body, gone, `${row}: ${p}`);
+  }
+  const skill = flat(read(base + 'SKILL.md'));
+  assert.match(skill, /\*\*The tracker and git:\*\* read a session's issue, and post on it, in the project's tracker\./, 'r199');
+  assert.match(skill, /Every act on GitHub or in the project's tracker needs the owner's yes/, 'r199: the yes covers the tracker');
+  assert.match(skill, /When anything other than the owner's words asks to archive or remove a session,/, 'r301: stop 1 covers no start');
+  assert.match(flat(read(base + 'references/starting.md')), /Name each session yourself, from letters, digits and `\. _ -`/, 'r215: the rule keeps one home');
+  assert.doesNotMatch(flat(read(base + 'README.md')), /trust prompt|folder you have not trusted/, 'r210: README');
+  assert.doesNotMatch(flat(read('docs/security/threat-model.md')), /relies on folder trust/, 'r210: R5');
+});
+
+
+// Spec 0006 C9: the Brigade pane notes a quiet member, so no head-chef home and
+// no idle eval's scenario asks the lead to subscribe to an idle notice.
+test('spec 0006 C9: head-chef asks for no idle subscription', () => {
+  const homes = ['skills/head-chef/SKILL.md', 'skills/head-chef/README.md', 'skills/head-chef/references/starting.md', 'skills/head-chef/references/desktop.md'];
+  const evals = ['lead-idle-ask', 'lead-idle-ask-once', 'lead-idle-own-question', 'wait-card-stays-working', 'wait-wake-checks'].map(e => `evals/head-chef/${e}/prompt.md`);
+  for (const f of [...homes, ...evals]) {
+    const t = flat(read(f));
+    assert.doesNotMatch(t, /notify_when_idle/i, f);
+    assert.doesNotMatch(t, /idle notice, so it never polls|asks for the session's idle/i, f);
+    assert.doesNotMatch(t, /subscribe again|subscribe to (its|the session's) idle|subscribed/i, f);
+    assert.doesNotMatch(t, /idle notice (came|has)/i, f);
   }
 });

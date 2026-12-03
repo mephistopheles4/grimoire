@@ -1,71 +1,69 @@
-// Tests of guard.mjs (docs/spec/incantation.md, S5.6; claim 3), on a fake
-// engine, a fake recorder file system and a fixture home. No real Voicebox.
+// Tests of guard.mjs (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md),
+// on a fake engine, a fake recorder file system and a fixture home.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { LINES, runGuard } from '../skills/incantation/scripts/guard.mjs';
-import { secureState, settingsPath, writePrivate } from '../skills/incantation/scripts/lib.mjs';
+import { ensureState, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
+import { platformKey, pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
 const RECORDER = win ? win32.join(BIN, 'ffmpeg.exe') : posix.join(BIN, 'ffmpeg');
-const URL_OK = 'http://127.0.0.1:17493/mcp';
 const PLANTED = 'sk-planted-fake-key-0123456789abcdef';
 
 const fakeFs = {
   isFile: p => p === RECORDER,
   realpath: p => p,
-  lstat: () => ({ uid: 0, mode: 0o40755 }),
-  uid: () => 1000,
 };
 
 function fixture({ settings = {}, claude, project } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'incantation-guard-'));
-  secureState(home);
-  writePrivate(settingsPath(home), JSON.stringify({ engine: 'voicebox', port: 17493, profile: 'made-up', device: { index: 0, stamp: '0123456789abcdef' }, recorder: RECORDER, endOfSpeechMs: 1000, ...settings }));
-  const claudeJson = claude ?? { mcpServers: { voicebox: { type: 'http', url: URL_OK } }, projects: {} };
+  ensureState(home);
+  writeWhole(settingsPath(home), JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: RECORDER, endOfSpeechMs: 1000, ...settings }));
+  const claudeJson = claude ?? { mcpServers: {}, projects: {} };
   writeFileSync(join(home, '.claude.json'), typeof claudeJson === 'string' ? claudeJson : JSON.stringify(claudeJson));
   const projectDir = mkdtempSync(join(tmpdir(), 'incantation-project-'));
   if (project) writeFileSync(join(projectDir, '.mcp.json'), JSON.stringify(project));
   return { home, projectDir, remove: () => (rmSync(home, { recursive: true, force: true }), rmSync(projectDir, { recursive: true, force: true })) };
 }
 
-const engine = (over = {}) => ({ health: async () => true, ...over });
+const engine = (over = {}) => ({ name: 'sherpa', health: async () => true, ...over });
 
 const guard = (f, over = {}) =>
-  runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs, engine: engine(), addresses: () => [], ...over });
+  runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs, engine: engine(), checkRuntime: () => ({ damaged: [], ok: true, states: {} }), ...over });
 
 const noValues = line => {
   assert.ok(!/127\.0\.0\.1|17493|fake|[\\/]Users|[\\/]home|sk-/.test(line), line);
   assert.ok(Object.values(LINES).includes(line) || line === 'ok', line);
 };
 
-test('ok with valid settings, a fake engine on 127.0.0.1 and a fake recorder', async t => {
+test('ok with valid settings, a healthy sherpa engine and a fake recorder', async t => {
   const f = fixture();
   t.after(f.remove);
   assert.equal(await guard(f), 'ok');
 });
 
-test('each check fails with its fixed line and no value', async t => {
+test('each check fails with its fixed line and no value, including pre-retirement settings', async t => {
   const cases = [
     [{}, { nodeVersion: '22.11.0' }, 'node'],
     [{}, { nodeVersion: '23.9.0' }, 'node'],
-    [{ settings: { port: 80 } }, {}, 'settings'],
+    [{ settings: { port: 17493 } }, {}, 'settings'],
+    [{ settings: { engine: undefined } }, {}, 'settings'],
+    [{ settings: { profile: 'bella' } }, {}, 'settings'],
+    [{ settings: { engine: 'voicebox' } }, {}, 'engine'],
     [{ settings: { engine: 'elsewhere' } }, {}, 'engine'],
     [{ settings: { engine: '../../evil' } }, {}, 'settings'],
-    [{}, { engine: engine({ health: async () => false }) }, 'health'],
-    [{}, { addresses: () => ['192.0.2.10'], tcpOpen: async () => true }, 'reach'],
     [{ settings: { recorder: win ? 'C:\\elsewhere\\ffmpeg.exe' : '/elsewhere/ffmpeg' } }, {}, 'recorder'],
     [{}, { pathValue: '' }, 'recorder'],
-    // The speech runtime (docs/spec/0001, S5.9, claim 15): an installed part with a
-    // missing or short file fails either engine; the sherpa engine also needs its core.
-    [{}, { checkRuntime: () => ({ damaged: ['hearing'], core: false, states: {} }) }, 'runtime'],
-    [{ settings: { engine: 'sherpa' } }, { engine: engine({ name: 'sherpa', health: async () => false }) }, 'runtime'],
+    [{}, { checkRuntime: () => ({ damaged: ['hearing'], ok: false, states: {} }) }, 'runtime'],
+    [{}, { engine: engine({ health: async () => false }) }, 'runtime'],
   ];
   for (const [fx, over, key] of cases) {
     const f = fixture(fx);
@@ -74,75 +72,87 @@ test('each check fails with its fixed line and no value', async t => {
     assert.equal(line, LINES[key], `${key}: ${line}`);
     noValues(line);
   }
+  assert.equal(LINES.health, undefined);
+  assert.equal(LINES.reach, undefined);
 });
 
-test('the sherpa engine opens no port, so the reach check does not run for it', async t => {
-  const f = fixture({ settings: { engine: 'sherpa' } });
-  t.after(f.remove);
-  const asked = [];
-  const line = await guard(f, { engine: engine({ name: 'sherpa' }), addresses: () => ['192.0.2.10'], tcpOpen: async (...a) => (asked.push(a), true) });
-  assert.equal(line, 'ok');
-  assert.deepEqual(asked, []);
-});
-
-test('the reach check asks every non-loopback address on the settings port', async t => {
+test('it gives the late line when a check is still running at its deadline', async t => {
   const f = fixture();
   t.after(f.remove);
-  const asked = [];
-  await guard(f, { addresses: () => ['192.0.2.10', '2001:db8::1'], tcpOpen: async (a, p) => (asked.push(`${a} ${p}`), false) });
-  assert.deepEqual(asked, ['192.0.2.10 17493', '2001:db8::1 17493']);
-});
-
-test('it finishes within 2 s with every port timing out', async t => {
-  const f = fixture();
-  t.after(f.remove);
-  const began = Date.now();
-  const line = await guard(f, { addresses: () => ['192.0.2.10'], tcpOpen: () => new Promise(() => {}) });
-  assert.ok(Date.now() - began < 2100);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let settled = false;
+  let line;
+  guard(f, { engine: engine({ health: () => new Promise(() => {}) }) }).then(value => {
+    settled = true;
+    line = value;
+  });
+  // 1999 + 1 is DEADLINE_MS in guard.mjs, which is not exported.
+  t.mock.timers.tick(1999);
+  await new Promise(setImmediate);
+  assert.equal(settled, false, 'nothing before the deadline');
+  t.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  assert.equal(settled, true, 'settled at the deadline');
   assert.equal(line, LINES.late);
+  noValues(line);
 });
 
-test('T18: the guard no longer asks for a voicebox MCP registration, and never reads Claude Code\'s own config', async t => {
+// The real sherpa engine and the real runtime check, on files of the real table
+// laid at their pinned sizes in the fixture home.
+test('with the real sherpa engine, all six runtime parts pass and any missing or short part fails with runtime', async t => {
+  const f = fixture();
+  t.after(f.remove);
+  const root = runtimeDir(f.home);
+  const put = (rel, size) => {
+    const p = join(root, ...rel.split('/'));
+    mkdirSync(join(p, '..'), { recursive: true });
+    writeFileSync(p, '');
+    truncateSync(p, size);
+  };
+  const key = platformKey(process.platform, process.arch);
+  for (const a of ARCHIVES.filter(a => a.platform === null || a.platform === key)) for (const [file, size] of a.files) put(`${a.dest}/${file}`, size);
+  for (const g of FILES) for (const [file, size] of g.files) put(`${g.dest}${file}`, size);
+  const python = win ? 'Scripts/python.exe' : 'bin/python';
+  put(`py/${python}`, 0);
+  assert.equal(join(root, 'py', ...python.split('/')), pythonExe(f.home));
+  writeWhole(join(root, 'py.manifest.json'), JSON.stringify({ files: [[python, 0]] }));
+  const run = () => runGuard({ home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs });
+  assert.equal(await run(), 'ok');
+  put(`${FILES[0].dest}${FILES[0].files[0][0]}`, 1);
+  assert.equal(await run(), LINES.runtime, 'a short runtime file fails');
+});
+
+test('never reads Claude Code\'s own config', async t => {
   for (const claude of [{ mcpServers: {} }, 'not json at all ' + PLANTED, { mcpServers: { voicebox: { type: 'stdio', command: '/usr/bin/bridge' } } }]) {
     const f = fixture({ claude });
-    assert.equal(await guard(f), 'ok', 'the session speaks through the listener now, so the MCP entry is not its business');
+    assert.equal(await guard(f), 'ok');
     f.remove();
   }
   assert.equal(LINES.mcp, undefined);
 });
 
-// A link in place of the state folder: a junction on Windows, a symlink elsewhere.
+// A link in place of a folder: a junction on Windows, a symlink elsewhere.
 const linkFolder = (target, path) => symlinkSync(target, path, win ? 'junction' : 'dir');
 
-test('the state check fails closed on a link or junction in place, a real path outside home, and a looser mode', async t => {
+test('the state check follows a link or junction in place of the folder, takes any mode, and still fails on a file in its place', async t => {
   const outside = mkdtempSync(join(tmpdir(), 'incantation-outside-'));
   t.after(() => rmSync(outside, { recursive: true, force: true }));
   const moved = fixture();
+  t.after(moved.remove);
   renameSync(join(moved.home, '.grimoire', 'incantation'), join(outside, 'incantation'));
   linkFolder(join(outside, 'incantation'), join(moved.home, '.grimoire', 'incantation'));
-  assert.equal(await guard(moved), LINES.state, 'a link whose real path is outside home');
-  moved.remove();
-  const inside = fixture();
-  renameSync(join(inside.home, '.grimoire', 'incantation'), join(inside.home, 'kept'));
-  linkFolder(join(inside.home, 'kept'), join(inside.home, '.grimoire', 'incantation'));
-  assert.equal(await guard(inside), LINES.state, 'a link, even to a folder inside home');
-  inside.remove();
+  assert.equal(await guard(moved), 'ok', 'a link to a folder outside home');
   if (!win) {
-    for (const [path, mode] of [[join('.grimoire', 'incantation'), 0o755], [join('.grimoire', 'incantation', 'run'), 0o750], [join('.grimoire', 'incantation', 'settings.json'), 0o644]]) {
-      const f = fixture();
-      chmodSync(join(f.home, path), mode);
-      assert.equal(await guard(f), LINES.state, `${path} at ${mode.toString(8)}`);
-      f.remove();
-    }
+    const f = fixture();
+    t.after(f.remove);
+    for (const [path, mode] of [[join('.grimoire', 'incantation'), 0o755], [join('.grimoire', 'incantation', 'run'), 0o750], [join('.grimoire', 'incantation', 'settings.json'), 0o644]]) chmodSync(join(f.home, path), mode);
+    assert.equal(await guard(f), 'ok', 'looser modes');
   }
-});
-
-test('T2: the guard says ok with the grimoire folder as its owner made it (eagle-eye\'s files beside ours, a looser mode on this platform)', async t => {
-  const f = fixture();
-  t.after(f.remove);
-  mkdirSync(join(f.home, '.grimoire', 'eagle-eye'), { mode: 0o755 });
-  if (!win) chmodSync(join(f.home, '.grimoire'), 0o755);
-  assert.equal(await guard(f), 'ok');
+  const file = fixture();
+  t.after(file.remove);
+  rmSync(join(file.home, '.grimoire', 'incantation', 'run'), { recursive: true });
+  writeFileSync(join(file.home, '.grimoire', 'incantation', 'run'), 'x');
+  assert.equal(await guard(file), LINES.state, 'a file where a folder belongs');
 });
 
 test('T2: the first run moves an old ~/.incantation to ~/.grimoire/incantation, settings and all, and goes on; a folder already at the new place is never overwritten', async t => {

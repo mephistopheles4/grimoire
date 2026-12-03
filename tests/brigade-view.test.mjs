@@ -979,6 +979,8 @@ test('a sweep keeps a tick under 30 s and moves one at 30 s or more to done', ()
   assert.deepEqual(at('young', 29900), { ticking: [tick('young', 0)], done: [] });
   assert.deepEqual(at('edge', 30000), { ticking: [], done: ['edge'] });
   assert.deepEqual(at('old', 600000), { ticking: [], done: ['old'] });
+  // A tick dated ahead of the clock, as after a clock stepped back, is kept.
+  assert.deepEqual(at('ahead', -31000), { ticking: [tick('ahead', 0)], done: [] });
   const mixed = sweepTicks([tick('young', 1000), tick('old', 0)], NOW + 30500, ['young', 'old']);
   assert.deepEqual(mixed, { ticking: [tick('young', 1000)], done: ['old'] });
   assert.equal(ticking.length, 3, 'the sweep does not change its input');
@@ -989,12 +991,6 @@ test('a tick whose value is not a finite number is due at the next sweep', () =>
     const r = sweepTicks([{ name: 'a', value }], NOW, ['a']);
     assert.deepEqual(r, { ticking: [], done: ['a'] }, String(value));
   }
-});
-
-test('a tick dated more than the grace period ahead of the clock is due, so it cannot stay forever', () => {
-  assert.deepEqual(sweepTicks([tick('a', 31000)], NOW, ['a']), { ticking: [], done: ['a'] });
-  // A clock that stepped back a little keeps the tick.
-  assert.deepEqual(sweepTicks([tick('a', 2000)], NOW, ['a']), { ticking: [tick('a', 2000)], done: [] });
 });
 
 test('a tick whose to-do left the roster is dropped, not moved to done', () => {
@@ -1773,7 +1769,7 @@ test('the place check: a link file, a folder, or a real path that is absent or e
   }
 });
 
-test('the place check compares as the roster path rule does: case folded on a Windows path, exact on a Linux one', async () => {
+test('the place check compares by pathKey: case folded on a Windows path, exact on a Linux one', async () => {
   const upper = fakeFs({ [pathOf(0)]: { ...transcript(), realPath: pathOf(0).toUpperCase() } });
   assert.equal((await find(upper, newFinder()))?.path, pathOf(0));
   const LINUX = '/home/u/.claude';
@@ -3680,7 +3676,7 @@ test('a summary holds exactly the listed keys, in their order, with whole-millis
   assert.equal(s.at, NOW);
 });
 
-const { MAX_SUMMARY_BYTES, checkSummary, serializeSummary, isSummaryFile } = view;
+const { MAX_SUMMARY_BYTES, checkSummary, serializeSummary } = view;
 
 const goodSummary = () => summaryFrom(recordCall(newUsageMemory(), { tokens: 151006, fresh: 1306, cache: true, window: 1000000 }, NOW - 1000), NOW);
 // Every field at its top value: the file the cap is measured against.
@@ -3768,21 +3764,6 @@ test('a refusal never echoes the file\'s text', () => {
 test('serialization refuses a summary the strict check refuses, an oversized one included', () => {
   assert.ok('error' in serializeSummary({ ...worstSummary(), lastTokens: 0 }));
   assert.ok('error' in serializeSummary({ ...goodSummary(), extra: 'x'.repeat(2000) }));
-});
-
-test('the existing-file check: only a summary file within the cap is overwritten', () => {
-  const good = JSON.stringify(goodSummary());
-  assert.equal(isSummaryFile(Buffer.byteLength(good), good), true, 'a valid summary is overwritten');
-  assert.equal(isSummaryFile(2, '{}'), false, 'an empty object');
-  const rosterText = JSON.stringify({ cards: [], todos: [] });
-  assert.equal(isSummaryFile(rosterText.length, rosterText), false, 'a roster');
-  assert.equal(isSummaryFile(14, '{"theme":"x"}'), false, 'other JSON');
-  assert.equal(isSummaryFile(0, ''), false, 'an empty file');
-  const padded = good + ' '.repeat(1024 - Buffer.byteLength(good));
-  assert.equal(isSummaryFile(1024, padded), true, 'exactly at the cap');
-  assert.equal(isSummaryFile(1025, good), false, 'a stat size over the cap');
-  assert.equal(isSummaryFile(1024, `${good}${' '.repeat(1100)}`), false, 'text over the cap');
-  assert.equal(isSummaryFile(Buffer.byteLength(good), undefined), false, 'no text read');
 });
 
 const { newFlight, askWrite, writeDone } = view;
@@ -3949,9 +3930,8 @@ test('with no summary file the card comes from the transcript: fed at 1 MiB, too
 
 test('a summary path refused draws the refusal line, and the card comes from the transcript', async () => {
   for (const bad of [
-    { [USAGE]: { kind: 'dir', text: '', isLink: true } },
-    { [summaryAt(0)]: { text: summaryText(), isLink: true } },
-    { [summaryAt(0)]: { text: summaryText(), realPath: 'D:\\elsewhere\\x.json' } },
+    { [USAGE]: { text: '' } },
+    { [summaryAt(0)]: { kind: 'dir', text: '' } },
   ]) {
     const { fs, poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), ...bad });
     const out = await poll();
@@ -3965,7 +3945,7 @@ test('a summary path refused after a good file drops the held record', async () 
   const files = { [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
   assert.equal(cardText(await poll()).line, FILE_LINE);
-  files[summaryAt(0)].isLink = true;
+  files[summaryAt(0)] = { kind: 'dir', text: '' };
   const out = await poll();
   assert.equal(cardText(out).line, TOO_LARGE);
   assert.deepEqual(out.refusals, [{ name: 'A', value: 'path' }]);
@@ -5033,7 +5013,7 @@ test('507 C3: a listing that fails, is not a list or is over the cap means the o
 });
 
 test('507 C3: a bad file in one folder leaves a good one in another drawn, with no refusal line', async () => {
-  for (const bad of [{ text: '{}' }, { text: summaryText(), isLink: true }]) {
+  for (const bad of [{ text: '{}' }, { kind: 'dir', text: '' }]) {
     const files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(6 * MIB), [summaryIn(PLUGIN, 0)]: bad, [summaryIn(OTHER, 0)]: { text: summaryText() } });
     const { poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
     for (let n = 0; n < 3; n += 1) {
@@ -5056,7 +5036,7 @@ test("507 C3: a failure in another folder is not drawn, and the own folder's ref
   const files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(MIB), [summaryIn(OTHER, 0)]: { text: '{}' } });
   const quiet = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
   for (let n = 0; n < 3; n += 1) assert.deepEqual((await quiet.poll()).refusals, [], "another folder's failure draws nothing");
-  files[summaryIn(PLUGIN, 0)] = { text: summaryText(), isLink: true };
+  files[summaryIn(PLUGIN, 0)] = { kind: 'dir', text: '' };
   assert.deepEqual((await quiet.poll()).refusals, [{ name: 'A', value: 'path' }]);
 });
 

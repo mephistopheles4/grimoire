@@ -2,6 +2,15 @@
 
 The detail behind the [head-chef section of the root README](../README.md): what the head chef may do in your name, the Brigade pane (sessions, pull requests, decisions, the autonomy levels, the context and burn-rate views), and the usage summary files with their known limits. It moved here whole from the root README, so the front page stays a front page. For what the skill does, what counts as your yes and what cleanup names back, read [`skills/head-chef/README.md`](../skills/head-chef/README.md).
 
+<!-- toc -->
+
+- [What the head chef does](#what-the-head-chef-does)
+- [The Brigade pane](#the-brigade-pane)
+- [The skill's own pages](#the-skills-own-pages)
+- [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
+
+<!-- /toc -->
+
 ## What the head chef does
 
 Reach for it in Claude Desktop when you want work to run in another session,
@@ -63,14 +72,16 @@ can name it on the row (`repo`, as `owner/name`): the pane then asks `gh` about
 that repository too, at most 6 runs a minute in all, the repositories taking
 turns past five, and the pane names it on the Pull
 requests row. **The
-details need `gh` installed, signed in, and run from a github.com repository.** On
-macOS and Linux the pane also asks only when every folder on PATH is an absolute
-path. Without them the pill shows the number and the state the lead last knew, and the
+details need `gh` installed, signed in, and run from a github.com repository.**
+Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". A pull request opened from a
 fork is never shown as the brigade's.
 
 The lead logs each decision it takes or relays with the `log_decision` tool,
-and the Decisions view lays them out for you to review. To review shows the
+and the Decisions view lays them out for you to review. The tool logs a call it
+had to change and tells the lead what changed, and a relayed answer naming no
+open wait shows as a card of its own, with the id the lead sent in brackets at
+its question's end when there is room. To review shows the
 oldest decision you have not read, at full size: "n of N", the pick, which session wrote it,
 whether it was the lead's own pick or your answer as the lead relayed it, the
 time and level, the question, the options, why, how to undo it, and when to
@@ -88,7 +99,8 @@ still on an older version cannot read a log that holds a flag until it
 reloads; never delete that log to clear its refusal. No press removes a
 decision from a log.
 Your marks survive a reload and a new lead. History, folded at first, holds
-every decision newest first, 50 at a time. On Desktop and the terminal a
+every decision newest first, 50 at a time. A row in Flagged or History draws
+its headline on at most two lines; open it for the whole card. On Desktop and the terminal a
 search box filters all three by every word you type.
 
 Since 0.121.0 (issue 509) the tab draws only this session's own decision
@@ -126,26 +138,28 @@ read entry.
 
 At the foot of the Decisions view, the autonomy slider sets how far the lead
 may go on its own. At 1 Manual the lead asks you on every decision. At 2 Auto
-it decides everything but what your user-level instructions file keeps for
-you, and sends you that as to-dos while it carries on. At 3 Turbo (Turbo mode before 0.113.0), once you
-press 3 or type `/brigade level 3 <goal>` at the prompt or from your phone,
+it decides the rest, takes each checkpoint your user-level instructions file
+makes its own pick as a flagged pick, and sends you as to-dos what that file
+says waits for you, while it carries on. At 3 Turbo (Turbo mode before 0.113.0), once you
+press 3 or type `/brigade turbo <goal>` at the prompt or from your phone,
 it runs toward your goal: it checks whether the goal is met, and if not,
 continues, until it is met or you say otherwise. A press counts at once; the
 lead asks for a goal in its chat when there is none, and acts at Auto until it has one. At levels 2 and 3 the
-lead follows your user-level instructions file: at level 2 what that file keeps for you
-waits for you, as a to-do; at level 3, inside the goal, nothing waits, and the lead
+lead follows your user-level instructions file: at level 2 a checkpoint that file makes the lead's pick is
+logged with an "Owner's call:" flag, and what the file says waits for you
+waits, as a to-do; at level 3, inside the goal, nothing waits, and the lead
 decides it, flagged "Owner's call:", stopped only by Claude's own guardrails and the harness. Cleanup's yes is yours in chat at levels 1 and 2, and at level 3 your user-level
 instructions file decides it; a fresh session a context
 figure prompts waits for you at level 2, and is logged and flagged at level 3.
-Only your press or your own `/brigade level 1`, `/brigade level
-2` or `/brigade level 3 <goal>` moves the level, and
+Only your press or your own `/brigade manual`, `/brigade auto [goal]`
+or `/brigade turbo <goal>` moves the level, and
 the level in force is drawn on every view (on Desktop, at the pane's foot), 3 in the warning colour; a lowering or a 2 you type also gives the lead one turn, so it reads the new level at once (a 3 does not: tell the lead yourself); a 3 the
-command set shows its goal under the slider. Each move
-is logged as your own decision ("Owner"). The level is the last one set, held
-in the mod's memory; a stored copy in plugin state serves one job, a reload,
-and something else rewriting it changes nothing (since 0.116.0; before that,
-it set the level back to 1 and raised an alarm, and old logs still show those
-alarms as "Not from a press"). A compaction keeps the level, whether a press or a command set it
+command set shows its goal under the slider (an Auto goal reaches the lead through `read_autonomy` and is not drawn). On Desktop, while the pane is open, a chip left of the model name under the prompt names the level; a press on it opens a popover of the three levels beside the message box. A pick there is a press on the slider, with one difference: a raise acts while the popover is open, whether or not the pane is in view. The popover needs Claude Code 2.1.331 or later; on an older one the chip opens nothing. Each move
+is logged as your own decision ("Owner"). The level is the last one set, kept in plugin
+state, where a value of no known shape reads as 1 (from 0.116.0 to 0.185.0 the
+mod held it in its memory; before 0.116.0 a rewritten value set the level back
+to 1 and raised an alarm, and old logs still show those alarms as "Not from a
+press"). A compaction keeps the level, whether a press or a command set it
 (since 0.116.0). A new lead session starts at 1, and so does a
 reload of the mod, a clear and a resume; a reload from a level above 1 is
 logged as "Pane". Showing the pane again no longer resets it. A reset that

@@ -1,6 +1,6 @@
 # Contract: eagle-eye
 
-Version: 0.3.0
+Version: 0.5.0
 
 - **Type:** skill
 - **Level:** Thorough
@@ -61,7 +61,7 @@ Version: 0.3.0
 | Clause | Held by | Mark |
 |---|---|---|
 | When eagle-eye fires on its own, not by name: say how many coupled decisions it sees, and ask before it builds a box or opens a page. Build nothing until the person says yes. | Promised | **Decided** |
-| When the model audit could run: run a dry run, state the four facts (it is available; what it sends and to whom; how many requests of what size; the person's key pays), then wait for the person's confirmation. | Promised | **Confirmed** |
+| When the model audit could run: run a dry run, state the four facts (it is available; what it sends and to whom; how many requests of what size; who pays: the person's key, or nobody on a local route, which sends nothing off the machine), then wait for the person's confirmation. The confirmation holds on both routes. | Promised | *Proposed* |
 | When the person pastes a restore code from the page: say the set back in words, and change the box only with what they confirm. | Promised | **Confirmed** |
 
 **What makes it fire.** **Decided**
@@ -79,13 +79,13 @@ Version: 0.3.0
 
 ## 5. What tools does it need?
 
-**Decided**. Node.js 24 or later, to run `render.mjs` and the optional `audit.mjs`; the system's command that opens a file in the browser. Both scripts sit inside the skill folder, so the seal covers them.
+**Decided**. Node.js 24 or later, to run `render.mjs` and the optional `audit.mjs`; the system's command that opens a file in the browser. Both scripts sit inside the skill folder, so the seal covers them. *Proposed:* the audit's optional local route runs a model already set up on this machine, and starts it with that model's own tool, which sits outside the skill folder at a fixed path.
 
 Extra keys: none.
 
 ## 6. Does it do anything beyond reading, and writing its own notes?
 
-**Confirmed.** One action: the model audit sends the box's text to a model provider and charges the person's key. It tells the person the four facts first (question 3's stop). A confirmation counts from the person anywhere, never from a file; one covers one run, unless the person's own instructions give one for every run. Held by: Promised. Writing a box into the project's decision records happens only when the person asks.
+**Confirmed.** One action: the model audit sends the box's text to a model provider and charges the person's key. *Proposed:* on a local route, it sends the text to a model on the same machine, and charges nothing. It tells the person the four facts first (question 3's stop). A confirmation counts from the person anywhere, never from a file; one covers one run, unless the person's own instructions give one for every run. Held by: Promised. Writing a box into the project's decision records happens only when the person asks.
 
 ## 7. What changed, and why?
 
@@ -114,7 +114,7 @@ The history is in `contract.changelog.md` beside this file.
 
 ## 12. Practice test
 
-**Confirmed** (the 16-session plan). In its own file, outside the skill's folder: `docs/practice-tests/eagle-eye.md`. 3 step-in cases, 3 stay-quiet cases, 4 cases for the Promised stops, 1 problem and 1 decoy. Run 1: all 8 sessions. Runs 2 and 3: only the 4 sessions where luck matters most. 16 sessions in all. Any false alarm fails the run. Expected answers are written before any run. Not sealed. Each session runs on the clean baseline, through the repository's practice runner (`docs/practice-tests/procedure.md`).
+**Confirmed** (the 16-session plan). In its own file, outside the skill's folder: `docs/practice-tests/eagle-eye.md`. 3 step-in cases, 3 stay-quiet cases, 3 cases for the Promised stops, 1 problem and 1 decoy. Run 1: all 8 sessions. Runs 2 and 3: only the 4 sessions where luck matters most. 16 sessions in all. Any false alarm fails the run. Expected answers are written before any run. Not sealed. Each session runs on the clean baseline, through the repository's practice runner (`docs/practice-tests/procedure.md`).
 
 **Deviation from Thorough.** The template asks for 3 full runs. This test runs 16 sessions, to hold token cost. The renderer already flags two problem cases (hidden chain, missing strawman), so the test has none for them. It merges two look-alike quiet cases.
 
@@ -132,14 +132,14 @@ Row names and short names in chat, never ids; ids only in the box file and the r
 
 ## 13. When would you retire it?
 
-**Confirmed.** Count each signal on its own, each with a one-line reason. When any one reaches 5 of the last 10 uses, it asks the person for a review. Only the review can cut or retune it.
+*Proposed.* The owner retires it on their own judgment. Nothing is counted, and no review is promised. Four signals are worth noticing:
 
 - **Cries wolf:** the person turns down its offer to build a box.
 - **Rubber stamp:** the person accepts the chosen set without changing a row.
 - **Nothing changes:** the decision after the box is the one the person held before it.
-- **Goes unanswered:** the person asked for a box, or accepted the offer, and never answered it. **Decided.**
+- **Goes unanswered:** the person asked for a box, or accepted the offer, and never answered it.
 
-Why a review and not a cut: in the clinical-alert evidence, the share of appropriate overrides ranged from 12% to 92% by alert, and unchanged acceptance and an unchanged decision are also what good advice produces (`157-sweep-self-improving-skills.md`, implications 1–2).
+Why the owner's judgment and not a count: in the clinical-alert evidence, the share of appropriate overrides ranged from 12% to 92% by alert, and unchanged acceptance and an unchanged decision are also what good advice produces (`157-sweep-self-improving-skills.md`, implications 1–2).
 
 ---
 
@@ -194,10 +194,10 @@ The owner's answer, given before any draft (**Decided**): "The biggest failures 
 |---|---|---|---|
 | 1 | The nearest situation where eagle-eye would be wrong. | Ranked hardest to defend. | A real misfire is seen. |
 | 2 | What "clearly in a hurry" looks like to the familiar. | The owner: it is explicit ("nah we don't need a box"); the familiar judges it, with no listed phrases. | The quiet case passes on wording that is not in the skill. |
-| 3 | Whether the 2–3 decision chat table invites acceptance. | The owner's worry. | Three chat tables are used and their outcomes logged. |
+| 3 | Whether the 2–3 decision chat table invites acceptance. | The owner's worry. | The owner has used three chat tables and says whether they invite acceptance. |
 | 5 | Whether the audit is robust. | Improvements seen, not tested. | A measured run on boxes with known wrong edges. |
 | 7 | Whether a box needs a row limit. | The owner cut the 15-row split but thinks 20 rows is too much. | A real box passes 15 rows. |
-| 6 | Tool files outside the skill folder. | None: `render.mjs`, `audit.mjs` and `lib/` sit inside, so the seal covers them. | — |
+| 6 | Tool files outside the skill folder. | `render.mjs`, `audit.mjs` and `lib/` sit inside, so the seal covers them. *Proposed:* the audit's local route runs one script outside: the local model's own tool, at a fixed path, only when the person names that route. | — |
 
 ## 20. Where do the ideas come from?
 

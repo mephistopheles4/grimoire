@@ -7,133 +7,168 @@
 **A familiar at your shoulder. Think out loud together.**
 
 A voice pair-programming partner for Claude Code. `/incantation` turns a session
-into one you talk with: it greets you, speaks short plain turns, one fact at a
-time, listens at all times, says a request back before it changes anything, and
-speaks unasked only when something needs you. You can talk over it, and it
-stops.
+into one you talk with: it greets you, speaks short plain turns (one fact at a
+time), listens at all times, says any request that changes anything back before it
+acts, and speaks unasked only when something needs you. Talk over it at any
+time and it stops.
 
-By default the speaking and the transcribing run on your machine, in the
-listener's own process, from a runtime that `/incantation install` downloads
-(Parakeet hears, Kokoro speaks, nothing opens a port). [Voicebox](https://voicebox.sh)
-stays as a second engine, on its own port, 17493, which Incantation does not let
-you change. Incantation adds a setup check (the guard), a setup script that
-`/incantation install` runs for you, an always-on listener, and a skill with a
-speak policy. It declares no dependency in the repository: the runtime is
-fetched on your yes, pinned file by file, and the guard checks the setup at each
-start and says what to do.
+Hearing and speaking run locally on your CPU inside the listener's own
+processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port), and only
+transcribed text reaches Claude. Incantation is a skill of the `grimoire`
+plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
+chat, nudges you at permission prompts, and draws the mic band. If you
+installed the earlier `incantation@mephistopheles4` plugin, uninstall it. Only
+your own typed `/incantation` starts the mic.
 
-incantation is a skill of the grimoire plugin, so `grimoire@mephistopheles4` is
-the one install that gives you `/incantation` and the mic band. The plugin's mod
-(the same one that draws the band) is required too: it carries each heard turn
-into the chat and nudges you at a permission prompt (see "Hearing through the
-mod"). If you installed the earlier `incantation@mephistopheles4` plugin,
-uninstall it: the skill now comes with grimoire. Only your own typed
-`/incantation` starts it; the skill never starts the mic on its own.
+## How a turn works
 
-## Platforms
+<p align="center">
+  <img src="../../docs/brand/incantation-timeline.svg" width="100%" alt="One voice turn — timing and model timeline: 0.6 s pre-roll, every 30 ms frame through WebRTC AEC3, Silero VAD and energy gate, 1.5 s silence wait, 2.5 s Smart Turn hold, Parakeet STT, Claude in the cloud, local Phonon TTS, plus barge-in and startup/idle timelines">
+</p>
+
+| When | Duration | Model / stage | Runs on | What it does |
+|---|---|---|---|---|
+| Startup | `1 s` floor, `<= 60 s` warm-up | Room calibration + model warm-up (`ffmpeg` + local models) | Local CPU | Measures room noise floor, loads models, pre-caches 10 spinner words |
+| Before you speak | `0.6 s` (`20 frames`) | Pre-roll buffer | Local CPU | Keeps audio right before speech triggers so your first word is not clipped |
+| While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
+| When you pause | `1.5 s` quiet (`0.3–3.0 s`) | Wait for silence + spinner word | Local CPU | Closes the turn and plays a short cue (`"One sec."`) right away |
+| If you sound unfinished | `+2.5 s` per hold (`3x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
+| Once turn settles | Once per turn (`+2.0 s` joiner if no `. ? !`) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
+| Thinking & acting | `90 s` progress beat, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
+| Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `104 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
+| If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Stops playback at once, drops queued replies, opens your new turn |
+| Long silence | `30 min` quiet | Idle auto-stop | Local CPU | Closes the mic automatically (paused while the mic is muted) |
+
+## What a session feels like
+
+```text
+You:    What's failing on this branch?
+[One sec.]
+Claude: Two unit tests in the gate module failed on the timeout check. Want the details?
+You:    No, fix the timeout check and run the suite again.
+[Looking into it.]
+Claude: So you want me to fix the timeout check in the gate tests and run the suite again. Shall I?
+You:    Go ahead.
+Claude runs it, then says: Fixed the check and all twelve tests passed.
+You:    File an issue to tidy the gate's timeouts later.
+Claude: I'll file that as a new issue now.
+Claude files it, then says: Filed. Say if you want it closed.
+```
+
+Each spoken line also shows in chat as a block quote, so you can tell at a
+glance what was said aloud. Your own relayed turns already show as your
+messages and are not repeated.
+
+- **One fact per turn.** Spoken replies stay short and plain, with no markdown,
+  file paths, or IDs read aloud; full details go into chat.
+- **Say-back and clear yes.** Any request that edits files, runs side-effecting
+  commands, merges, pushes, or installs is said back in one sentence (naming any
+  cost) and acts only on a clear yes (`"yes"`, `"go ahead"`, `"do it"`, `"yeah"`,
+  `"yep"`, with no pull-back words).
+- **Easily undone acts go on.** Filing an issue in your own private tracker,
+  messaging another of your sessions, or editing a scratch file or a roster card
+  is said back ("I'll file that now") and done in the same turn, with no wait
+  for a yes. Say "no" or "wait" while it is being said back to stop it; a quick
+  act like filing an issue is usually done by then, so ask for it put back. It
+  waits for a yes anyway, for example when the record is public, when it costs
+  anything, while the voice is muted, or when a rule of yours keeps it for you.
+- **Talk over it any time.** The mic stays open while Claude speaks. Talking over
+  a reply stops playback immediately and drops any lines queued behind it.
+- **Instant feedback & nudges.** A heard turn gets a short spinner word right
+  away; long work speaks a progress line every `90 s` (or `"Still working on it."`
+  during one long tool call), and a waiting permission prompt nudges
+  `"I need your OK on screen."` at most once every `20 s`. Voice never answers
+  permission prompts on screen.
+
+## Commands
+
+| Command or phrase | What it does |
+|---|---|
+| `/incantation` | Checks setup, warms the local models, greets you, and listens continuously |
+| `/incantation install` | Downloads the six-part speech runtime (`uv` required), picks mic & voice, runs guard |
+| `/incantation observe` | Runs live while logging unspoken speak-gate candidates for tuning instead of speaking unasked |
+| `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
+| `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
+| `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"`, or typing | Ends the listener and prints `Stopped listening.` |
+
+## Quick start
+
+1. **Prerequisites.** Install **Node 24 or later**, **ffmpeg** (with
+   `ffplay` in the same folder, on your PATH), and [`uv`](https://docs.astral.sh/uv/)
+   (required for echo cancellation `WebRTC AEC3`, end-of-turn hold `Smart Turn`,
+   and the `Phonon` voice). Grant your terminal or desktop app OS microphone
+   permission.
+2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
+   mod that relays `[voice]` messages into chat and draws the mic band), then
+   type `/incantation install` in a session. Confirm the download plan, pick your
+   mic number and voice ID (`everly`), and optionally enable the terminal status
+   line.
+3. **Start.** Type `/incantation` in any Claude Code session (including a
+   brigade lead).
+
+> **Tell people within the mic's reach that it is always listening.** While
+> Incantation runs, the mic stays open continuously. Audio stays on your machine,
+> but everything transcribed reaches your model provider as chat (and `claude.ai`
+> / signed-in devices if Remote Control is on). A muted mic sends nothing.
+
+## Reference & privacy
+
+<details>
+<summary><strong>Platforms &amp; OS differences</strong></summary>
 
 | Platform | What you get | Status |
 |---|---|---|
 | Windows 11 | the whole runtime, with `uv` for the Python layer | Tested with a real mic and a headset: the owner's trial. |
-| Windows 11 without `uv` | the core: hearing, speaking, the speech detector, the steady player, the loopback reference and the text echo guard; no echo canceller (so use a headset), no end-of-turn hold, no Phonon voice | Same trial, core only. |
-| Linux | the core, and the Python layer with `uv` | Claimed only. Unit tests run on Linux with fakes; no real-mic run. |
-| macOS, Apple Silicon | the core. The Python layer has no lock file here: ONNX Runtime has no wheel for the macOS target `uv` uses, so there is no echo canceller, end-of-turn hold or Phonon voice | Claimed only. No check runs on macOS. |
-| Any other platform (macOS on Intel, Linux on ARM) | no pinned addon: `setup.mjs runtime plan` says so; choose Voicebox | |
+| Linux x64 and Linux on ARM (64-bit) | the whole runtime, with `uv` for the Python layer, which needs glibc 2.28 or later (the onnxruntime and livekit wheels are `manylinux_2_28`) | On Linux x64, installed, verified and each part started once by CI, on a pull request that changes the runtime; no real-mic run. Linux on ARM is not tested in CI. |
+| macOS 14 or later, Apple Silicon | the whole runtime, with `uv` for the Python layer | The same CI run, and a Phonon run on an Apple Silicon Mac; no real-mic run. |
+| macOS 13 or later, Intel | the whole runtime, with `uv` for the Python layer. Intel Macs run an older onnxruntime, 1.23.2, because later releases publish no Intel Mac wheel; elsewhere it is 1.32.0. 1.23.2 gets no upstream security fixes, and is safe here only because every model it loads is pinned by hash | Not tested in CI; no real-mic run. |
+| macOS 13 on Apple Silicon, macOS 12 on Intel | unsupported: onnxruntime's wheel needs macOS 14 on Apple Silicon and macOS 13 on Intel, and `setup.mjs runtime plan` says so | |
+| Windows on ARM | unsupported: `sherpa-onnx-node` 1.13.8 publishes no Windows on ARM build, and the plan says so | |
+| Any other platform | unsupported: the plan names the platform and stops | |
 
-The runtime is CPU only, on every machine.
-
-The code is the same everywhere. These places differ by platform:
+The runtime is CPU only, on every machine. The code is the same everywhere;
+these places differ by platform:
 
 | Place | Windows | macOS and Linux |
 |---|---|---|
 | Capture input and device list | `dshow` | `avfoundation`, `pulse` or `alsa` |
-| Finding ffmpeg | fully qualified drive folders on PATH | absolute PATH entries, owned by root or you, writable by no one else |
-| The `~/.grimoire/incantation` folder's privacy | your profile folder's default access | 0700 folders and 0600 files, refused when looser |
+| Finding ffmpeg | fully qualified drive folders on PATH | absolute PATH entries |
+| Who can read `~/.grimoire/incantation` | your profile folder's default access | your account's default file modes; the observe log and the installer still set their own folders to 700 |
 | The OS mic permission | Settings, Privacy, Microphone, "Let desktop apps access your microphone" | macOS: give the terminal or app that runs Claude Code Microphone access; Linux: none beyond the sound server |
 
-## 1. Install Node, ffmpeg and, optionally, uv
+- **Finding `ffmpeg` and `uv`.** Neither is ever resolved from a relative PATH
+  entry or the working folder. Who owns the file is not checked.
+- **OS mic permission off.** With permission off, the mic gives only silence and
+  the listener stops after `3 s` with `listener error mic`.
+- **A Bluetooth headset on macOS.** The headset's own mic works as the input,
+  and replies play in the headset. While its mic is open, macOS puts the headset
+  in call-quality audio, so replies sound thinner than music does. If you want
+  full-quality playback in the headset, pick the Mac's own mic as the input
+  instead.
 
-- Node 24 or later.
-- ffmpeg, on your PATH, with its `ffplay` beside it (step 2). On macOS and Linux it must sit in a folder owned by
-  root or by you that no other account can write; a shared Homebrew prefix
-  owned by another account is refused.
-- [`uv`](https://docs.astral.sh/uv/), your own install, for the runtime's Python
-  layer (echo cancelling, the end-of-turn hold, the Phonon voice). It is found
-  the way ffmpeg is: absolute PATH entries only, never the working folder.
-  Without it the core still installs, and the plan says what is lost.
-- Only if you choose the Voicebox engine: Voicebox 0.5.0 or later, from its site
-  (Linux: build it from source as its README says). Start it, and keep it on
-  this machine only. At each start, Incantation's guard refuses to go on when
-  Voicebox answers on any of the machine's other addresses at that moment; a
-  network that comes up later is not checked until the next start.
+</details>
 
-## 2. A player for the replies
+<details>
+<summary><strong>Runtime downloads, licences &amp; verification</strong></summary>
 
-Nothing is registered in Claude Code. The listener makes each reply as audio
-(from the local engine, or from Voicebox's stream route, which generates without
-playing) and plays it itself, so it knows when a reply starts and ends and kills
-it the moment you talk over it. Voicebox's own speaking is not used, and its MCP
-tools are not needed. With the local engine the player is one `ffplay` kept open
-for the session and fed silence between lines, so the speaker's delay stays the
-same, which the echo canceller needs.
+Incantation declares no dependency in the repository. `/incantation install`
+runs `setup.mjs runtime plan` (which requires `uv` on PATH) to list all six
+parts, whether each is already installed, its download size, whether `uv` was
+found, total size, peak disk use (download plus unpacked), time at 10 MB/s, and
+every host it will contact, and downloads only on your clear yes.
 
-The player is `ffplay`, which comes with most ffmpeg builds, found in the same
-folder as the ffmpeg that install pinned, never by searching PATH. When that
-folder has no `ffplay`, the listener falls back to one system player: `afplay` on
-macOS, `paplay` or `aplay` on Linux, Windows PowerShell's sound player on Windows.
-These play from a file, so the listener writes one private file for the length of
-a reply and deletes it when the reply ends or is cut. With none of them, the
-first line fails with `say-no-player`: install an ffmpeg build that includes
-`ffplay` and run `/incantation install` again. The player is started with no
-shell, and the reply's text never reaches it: it gets audio only.
-
-The session hands the listener each line in a small file it writes under
-`~/.grimoire/incantation/observe/`, which the listener reads once and deletes, so
-what the session says never passes through a command line.
-
-## 3. Install, in a session
-
-Type `/incantation install`. It runs the whole setup in the chat. First the
-**runtime** (below): the session shows the plan, with its size and the hosts it
-will contact, and downloads only on your clear yes. Then it lists your
-microphones and asks you to type the number of yours, lists the engine's voices
-and asks you to type the id of the one you want (the local engine's default is
-Kokoro's Bella; on Voicebox pick a preset on Kokoro: a heavier engine costs
-seconds a line), saves them, checks the setup, and offers a mic indicator for
-your status line.
-
-Your microphone's and voice's names appear in the chat while it does this, so
-they reach the model provider. The settings file, `~/.grimoire/incantation/settings.json`,
-is written by Incantation's own script. A session may read it, for example to
-troubleshoot: it holds no secret, but it holds the full path to ffmpeg, which can
-include your account name, and the mic's id and name as keyed digests (HMAC-SHA-256
-with a random key made at your first choice and kept in
-`~/.grimoire/incantation/key`), not the text. The file also keeps a plain hash
-of the whole device list, which could confirm a guessed list, so do not have a
-session read `key` or the settings without need. At each start the listener finds your mic by those, wherever
-it now sits in the device list. If your microphones change, run
-`/incantation install` again. A settings file with no `engine` key means
-`voicebox`, as before; a fresh install writes `sherpa`.
-
-### The runtime
-
-`setup.mjs runtime plan` lists each part, whether it is there and its download
-size, whether `uv` was found, the total, the peak disk use (download plus
-unpacked) and the time at 10 MB/s, and every host it will contact. `setup.mjs
-runtime install` then fetches what is missing, as a background command printing
-one line per file and one result per part (`ok`, `skipped <why>`, `failed
-<file>`); it refuses to start when the free space on your home drive is short.
-`setup.mjs runtime verify` re-hashes every installed file; at each start the guard
-checks only that each file is there at its pinned size, and its line names
-`/incantation install`, which fetches only the parts whose pins changed. The
-runtime lives under `~/.grimoire/incantation/runtime/` and nowhere else.
+`setup.mjs runtime install` runs as a background command printing one line per
+file and one result per part (`ok`, `skipped <why>`, `failed <file>`), and
+refuses to start without `uv`, on an unsupported platform, or when free space on
+your home drive is short. `setup.mjs runtime verify` re-hashes every installed
+file; at each start the guard checks that all six parts are present at their
+pinned sizes. The runtime lives under `~/.grimoire/incantation/runtime/` and
+nowhere else.
 
 | Part | About | Licence |
 |---|---|---|
 | The addon: `sherpa-onnx-node` 1.13.8 and its platform package, CPU build | 30 MB order | Apache-2.0 |
 | Hearing: Parakeet TDT 0.6b v2, int8 | 660 MB | CC-BY-4.0, see below |
-| Speaking: Kokoro 1.0 multi-lang, fp32, with its lexicon | 393 MB | Apache-2.0 |
-| Speaking: `espeak-ng-data/`, and the espeak-ng code the addon carries | with Kokoro | GPL-3.0-or-later |
 | The speech detector: Silero VAD | 0.6 MB | MIT |
 | The Python layer, one venv from `uv` (CPython 3.12): `livekit`, `onnxruntime`, `numpy`, `ptts` and their dependencies | 190 MB | Apache-2.0, MIT, BSD |
 | End of turn: Smart Turn v3.2 (CPU) | 9 MB | BSD-2-Clause |
@@ -143,215 +178,197 @@ runtime lives under `~/.grimoire/incantation/runtime/` and nowhere else.
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX
 conversion the sherpa-onnx project publishes. It is not changed beyond that.
 
-**Where it comes from.** From `huggingface.co` and its CDN, `registry.npmjs.org`,
-`github.com` and its release hosts (`release-assets.githubusercontent.com`,
-`objects.githubusercontent.com`), and, for the Python layer, `pypi.org` and
-`files.pythonhosted.org`; `uv` also fetches its own CPython, from Astral's mirror (`releases.astral.sh`)
-or GitHub, and checks it. The
-sources and redirect hosts are fixed in code and no proxy variable is read. Every
-file has a size and a sha256 in `scripts/runtime/pins.mjs` and is checked before
-it is kept, loaded or run; an archive is checked whole before it is opened and
-unpacked with no links or escapes; Python packages install by hash only, no
-build step. Two pins are trust on first use, taken from the files the owner ran
-and not from a published hash: Silero VAD and the Hugging Face files that are
-not in LFS. The downloader sends no cookie, token or Authorization header. A
-program on your account that changes a file after the install is the machine's
-own business, as with ffmpeg. The ONNX runtime inside the addon sends Microsoft
-usage telemetry on Windows (TraceLogging); nothing here turns it off.
+**Where it comes from.** Downloads come from `huggingface.co` and its CDN,
+`registry.npmjs.org`, `github.com` and its release hosts
+(`release-assets.githubusercontent.com`, `objects.githubusercontent.com`), and,
+for the Python layer, `pypi.org` and `files.pythonhosted.org`; `uv` also fetches
+its own CPython from Astral's mirror (`releases.astral.sh`) or GitHub and checks
+it. Sources and redirect hosts are fixed in code and no proxy variable is read.
+Every file has a size and sha256 in `scripts/runtime/pins.mjs` and is checked
+before it is kept, loaded, or run; archives are checked whole before opening
+and unpacked with no links or escapes; Python packages install by hash only with
+no build step. Two pins are trust on first use, taken from the files the owner
+ran rather than a published hash: Silero VAD and the Hugging Face files not in
+LFS. The downloader sends no cookie, token, or Authorization header. A program on
+your account that changes a file after install is the machine's own business, as
+with ffmpeg. The ONNX runtime inside the addon sends Microsoft usage telemetry on
+Windows (TraceLogging); nothing here turns it off.
 
-**Removing the runtime.** Delete `~/.grimoire/incantation/runtime/`; Voicebox
-works without it. `uv` keeps its own cache and the CPython it fetched: clean them
-with `uv cache clean` and `uv python uninstall`.
+**Migration from earlier drafts.** Earlier drafts kept files in
+`~/.incantation/`. The first run of the guard, setup, or listener moves that
+folder to `~/.grimoire/incantation/`, beside eagle-eye's. A link in its place is
+never moved, and neither is a folder when the new one already exists.
 
-Earlier drafts kept their files in `~/.incantation/`. The first run of the guard,
-setup or the listener moves that folder to `~/.grimoire/incantation/`, beside
-eagle-eye's. A link in its place is never moved, and neither is a folder when the
-new one already exists.
+</details>
 
-### The mic band (Claude Desktop, VS Code, the mobile app and the terminal)
+<details>
+<summary><strong>Player, echo layers, long turns &amp; say-back rules</strong></summary>
 
-With the grimoire plugin installed, a row above the prompt shows the listener's
-state, `mic: listening`, `hearing`, `thinking`, `speaking` or `muted`, in a colour
-that eases from one state's to the next (`working` too, while the session works), with a wave of what the mic hears, and two buttons: Mute or
-Unmute for the mic, and Mute voice or Unmute voice for the session's voice. In the terminal the wave is two rows of blocks, as wide as
-the terminal up to 2000 columns. On the desktop, in VS Code and in the mobile app it
-is one image: an orb with the wave flowing out of both sides and ripples while you
-talk, a breathing orb while Claude speaks, drawn four times a second and laid out
-100 ms ahead of the clock, since the apps start a picture a moment after they draw
-it. Both numbers are fixed; there is no setting for them. The band draws nothing when
-no listener runs. It lives in grimoire's own mod, beside Brigade, since a skill
-cannot carry one here. It reads `~/.grimoire/incantation/run/levels` four times a
-second while a listener writes it, and about once every two seconds while none does,
-and it reads `run/voice` (one word, `muted` or `on`) the same way.
-A click writes one of the four words `mute`, `unmute`, `mute-voice` or
-`unmute-voice` to `run/command`, which the listener reads once and removes.
-Nothing else in the run folder is read or written by it.
+- **Player for replies (`ffplay` and fallbacks).** Nothing is registered in
+  Claude Code. The listener synthesizes each reply locally with Phonon (through
+  the runtime's Python worker) and plays it itself so it knows when playback starts
+  and ends and can kill it on barge-in. The primary player is one `ffplay` started
+  once the mic is open and kept for the session, fed silence between lines so
+  speaker delay stays constant for AEC3. `ffplay` is resolved
+  only beside the pinned `ffmpeg`, never by searching PATH. Without `ffplay`,
+  the listener falls back to `afplay` (macOS), `paplay`/`aplay` (Linux), or
+  Windows PowerShell's sound player, writing one private temporary file for the
+  duration of the reply and deleting it when done. With none available, the
+  first line fails with `say-no-player`: install an ffmpeg build that includes
+  `ffplay` and run `/incantation install` again. Players run with no shell and
+  receive audio only. The session hands each line to the listener in a small
+  file under `~/.grimoire/incantation/observe/`, read once and deleted, never via
+  a command line.
+- **If your mic is gone.** The listener finds your saved mic by keyed id digest,
+  then keyed name digest. If neither is present, it opens the first input that
+  is not a loopback device (skipping names looking like a loopback or
+  `"monitor of"`, tested on Windows only) and names it in the greeting. With only
+  loopback devices, it stops with `listener error device`.
+- **Hearing through the mod.** The listener holds one `wait`, and grimoire's mod
+  holds it for the session: each heard turn arrives as a `[voice]` message,
+  between your turns as a user-role prompt, or while working on the next tool
+  result ending `(heard while you worked)`. The session never runs `listen.mjs
+  wait` itself. Without the mod, no waiter connects within `60 s` of `ready` and
+  the listener stops with `listener error relay`. The mod acts only in the
+  session whose own typed `/incantation` started the listener; elsewhere it
+  spawns nothing. A second session gets `listener error busy`.
+- **Use a headset & echo layers.** A mic near speakers picks up the session's
+  voice, and sound from other programs (browsers, calls, media) can still be
+  heard as speech. The echo stack runs together:
+  WebRTC AEC3 (from `uv`) subtracting speaker playback from the mic; a Windows
+  loopback reference of everything the default speaker plays; the steady
+  `ffplay` stream; Silero VAD (`0.6 MB`) so typing or coughs make no turn;
+  Smart Turn (`9 MB`) holding unfinished-sounding turns up to `2.5 s` more at
+  most `3` times (never ending one sooner); and a text guard dropping turns made
+  of words the session just spoke (unless it is a stop word).
+- **Barge-in & held lines.** Talking over a reply kills the player, drops
+  queued replies behind it, and marks the next delivery `interrupted` (how fast
+  audio stops on your hardware is not measured). If a new turn arrives before a
+  pending `say` plays, the listener answers `say-held` and drops the stale line
+  so the session reads your new words first.
+- **Noise gate.** Left intentionally loose so your OS/headset/NVIDIA Broadcast
+  canceller handles background noise: a frame counts as voice at `6 dB` over the
+  calibrated room floor and at least `-55 dBFS`, and a turn requires `120 ms` of
+  voice so a clipped `"yes"` still registers. Filler-only turns (`"you"`, `"um"`,
+  etc.) are dropped. Raise `voiceDb`, `minVoiceDbfs`, and `minVoiceMs` in
+  `skills/incantation/scripts/gate.mjs` if your room needs it.
+- **Long turns.** A turn closes after `1.5 s` of quiet (`endOfSpeechMs` in
+  settings, `300` to `3000` ms). Incomplete-sentence turns wait up to `2.0 s` in
+  the joiner to merge with the next turn; turns past `25 s` (`30 s` hard cap)
+  split at a lull and stitch together; heard text over `500` characters splits
+  into multiple `Heard:` lines before reaching the session.
+- **Clear yes & pull-back rules.** A spoken clear yes is the first turn after
+  the say-back, or over it (marked `(after reply)`, matching `plays`),
+  opening with `"yes"`, `"go ahead"`, `"do it"`, `"yeah"`, `"yep"`, or the like,
+  and containing none of `"no"`, `"not"`, `"don't"`, `"wait"`, `"stop"`,
+  `"instead"`, or `"actually"` (`"but"` is allowed). A narrowing reply (`"yes,
+  only on this branch"`) or bare `"okay"` / `"sure"` / `"right"` / `"mhm"` is not
+  a clear yes: the session re-confirms. A clear yes stands in for typing at
+  checkpoints (including head-chef gates and runtime installs), never for
+  on-screen permission prompts.
 
-`levels` holds numbers only: a stamp, the state word and 24 digits, 0 to 8, one a
-quarter second, the loudest frame of each. It holds no audio and no text, but it
-does show when you were talking. The listener writes it at most four times a second
-(about 0.1 ms each) and removes it when it stops. Anything with access to the run folder can click for you, which it could
-already do by reading the listener's channel token in the same folder.
+</details>
 
-### The mic indicator, for a terminal status line
+<details>
+<summary><strong>Mic band &amp; terminal status line</strong></summary>
 
-Claude Desktop does not draw a status line; a terminal does. `/incantation install` offers a status line segment that reads `mic: listening`,
-`mic: hearing`, `mic: thinking`, `mic: working`, `mic: speaking` or `mic: muted`,
-with ` voice: muted` after it while the voice is muted. It is the script `skills/incantation/scripts/statusline.mjs`, which prints nothing when no
-listener runs. To add it yourself, set this in your Claude Code user settings
-file:
+**The mic band (Claude Desktop, VS Code, mobile app, terminal).** With the
+grimoire plugin installed, a row above the prompt shows the listener's state
+(`mic: listening`, `hearing`, `thinking`, `working`, `speaking`, or `muted`), a
+live waveform of mic input, and two buttons: **Mute / Unmute** (mic) and
+**Mute voice / Unmute voice** (spoken replies). In the terminal, the wave is
+two rows of blocks up to 2000 columns wide; in Desktop, VS Code, and mobile, it
+is an orb with ripples drawn 4 times a second (100 ms lookahead). The band reads
+`~/.grimoire/incantation/run/levels` (stamp, state word, and 24 digits `0–8`
+representing the loudest frame per quarter second — no audio, no text) and
+`run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`, or
+`unmute-voice` to `run/command` on click, which the listener reads once and
+deletes. Anyone with access to the run folder can click for you (as they could
+via the channel token in the same folder).
+
+**Terminal status line.** Claude Desktop does not draw a status line; a terminal
+does. `/incantation install` offers a status line command using
+`skills/incantation/scripts/statusline.mjs` (prints `mic: <state>` plus
+`voice: muted` when voice is muted, and nothing when no listener runs). To add
+it manually to your Claude Code user settings file:
 
 ```json
 { "statusLine": { "type": "command", "command": "node <skill base>/scripts/statusline.mjs", "refreshInterval": 1 } }
 ```
 
-If you already have a status line, add the script's output to yours instead.
-`<skill base>` is the installed plugin's `skills/incantation` folder, which a
-plugin update moves, so repeat the entry after an update.
+If you already have a status line, append the script's output to yours. Plugin
+updates move `<skill base>`, so repeat the path after an update.
 
-## 4. Give the OS mic permission
+</details>
 
-As the platform table says. With the permission off, the mic gives only
-silence, and the listener stops with `listener error mic`.
+<details>
+<summary><strong>Optional allow rules</strong></summary>
 
-## 5. Start
+You may add allow rules so turns do not stop on a tool prompt. Add them
+yourself; Incantation adds none:
 
-Type `/incantation` in a session, the lead session of a brigade included. It
-checks the setup, starts the listener, prints `Listening, always on.`, warms the
-engine, and greets you (naming the mic when it is a fallback). It prints `Stopped listening.`
-whenever it stops.
+- Exactly `node <skill base>/scripts/listen.mjs working`,
+  `node <skill base>/scripts/listen.mjs idle`, and
+  `node <skill base>/scripts/listen.mjs say` followed by 8 hex digits, plus
+  `Write(~/.grimoire/incantation/observe/say-*.txt)`.
+- In observe-only mode, also `node <skill base>/scripts/observe.mjs add`
+  followed by 8 hex digits, plus
+  `Write(~/.grimoire/incantation/observe/inbox-*.json)`.
 
-- **If your mic is gone.** The listener finds your saved mic by its id, then its
-  name. If neither is there it opens the first input that is not a loopback
-  device (a name that looks like a loopback or "monitor of" is skipped; that
-  list is tested on Windows only) and says so by name in the greeting, so a mic
-  you did not pick is never silent. Another input may carry other sound or hear
-  the room. With only loopback devices it stops with `listener error device`.
-- **Hearing through the mod.** The listener holds one `wait`, and grimoire's mod
-  holds it for the session: each heard turn arrives as a `[voice]` message, between
-  your turns as a prompt, or, while the session works, on the next tool result,
-  ending `(heard while you worked)`. The session never runs `listen.mjs wait`
-  itself. Without the mod, no waiter connects within 60 s of `ready` and the
-  listener stops with `listener error relay`. The mod acts only in the session
-  whose own typed `/incantation` started the listener; elsewhere it spawns nothing.
-  A second session that starts it gets `listener error busy`: stop voice in the
-  first one.
-- **The sound of it.** A heard turn gets a short spinner word at once ("One sec",
-  "Looking into it" and eight more), never the same one twice running; it plays
-  nothing while the mic or the voice is muted, and it is cut short when the words
-  prove to be a stop word, a mute word or a fragment. It plays when you finish
-  speaking, even over a line or right after one. While
-  the session works it says one short line on what it is doing about every 90 s,
-  and the mod says a fixed "Still working on it." when one long call carries no
-  line. When Claude Code stops on a permission prompt, the mod says "I need your OK
-  on screen." at most once in 20 s. It never answers the prompt; that stays yours.
-- **Use a headset.** The mic stays open while a reply plays, so the session can
-  hear you talk over it, and the listener stops the reply it was playing. A mic that picks up
-  the speakers will hear the session's own voice, though the echo layers (below)
-  drop most of it. Sound from other programs (a browser, a call, media) can still be
-  heard as speech.
-- **The echo layers.** Each is used when its part of the runtime is installed and
-  skipped when not: an echo canceller (WebRTC AEC3) that takes what the speaker
-  plays out of the mic; a loopback reference, on Windows, of everything the default
-  speaker plays; a steady player; the Silero speech detector, so typing or a cough
-  makes no turn; Smart Turn, which holds a turn that sounds unfinished for up to
-  2.5 s more, at most three times, and never ends one sooner; and a text guard that
-  drops a turn made of words the session just spoke, unless it is a stop word.
-- **Barge-in stops the player.** The listener plays each reply itself, so it ends the
-  player when you talk over it, drops the replies queued behind it and tells the
-  session the reply was cut. How fast the sound stops on your machine is not
-  measured.
-- **Mute is yours alone.** Say "mute" or "unmute" as a whole turn, or type
-  `/incantation mute` or `/incantation unmute`. The session never mutes you. While
-  muted, the listener still transcribes on this machine, only to catch "unmute",
-  and nothing reaches the session. The session's voice mutes apart from the mic:
-  `/incantation mute-voice` and `unmute-voice`, or the band's voice button. With
-  the voice muted the session still speaks into the chat and the listener plays
-  nothing.
-- **Noise.** A quiet headset can make breaths look like speech, and the transcriber
-  turns them into words such as "you". The gate is loose on purpose and leaves
-  the noise to your own cancelling (NVIDIA Broadcast, your headset's, the OS's): a
-  frame counts as voice at 6 dB over the floor and at least -55 dBFS, and a turn
-  holds 120 ms of voice, so a short "yes" is heard. More turns open than before, in
-  a noisy room too. A turn that is only a filler word is dropped. Raise
-  `voiceDb`, `minVoiceDbfs` and `minVoiceMs` in `gate.mjs` if your room needs it.
-- **Long turns.** A turn ends after 1.5 s of quiet (`endOfSpeechMs` in the settings,
-  300 to 3000), and one that stops mid-sentence is held and joined to the next; a
-  turn that runs past 25 s is cut and joined the same way. Heard text over 500
-  characters is split before it reaches the session.
-- **Say yes aloud.** A request that changes anything is said back, and a spoken
-  clear yes is enough: the first turn after the say-back, which opens with "yes",
-  "go ahead", "do it" or the like and agrees outright, with none of "no", "not",
-  "don't", "wait", "stop", "instead" or "actually" in it ("but" is allowed). A yes
-  that narrows the act, or a bare "okay" or "sure", is not one: the session says
-  the act back again or asks. A clear yes stands in for typing at a checkpoint,
-  including the head chef's gates, and for the runtime install. It never answers a
-  permission prompt on screen.
-- You may add allow rules so turns don't stop on a prompt. Add them yourself;
-  Incantation adds none:
-  - exactly `node <skill base>/scripts/listen.mjs working`, `node <skill base>/scripts/listen.mjs idle`,
-    and `node <skill base>/scripts/listen.mjs say` followed by 8 hex digits, and the
-    rule `Write(~/.grimoire/incantation/observe/say-*.txt)`;
-  - in observe-only mode, exactly `node <skill base>/scripts/observe.mjs add`
-    followed by 8 hex digits, and the rule `Write(~/.grimoire/incantation/observe/inbox-*.json)`.
-    Never allow a wider path in that folder: a session could then
-    change your settings or the eval set with no prompt shown to you.
-  Never add an allow rule for `listen.mjs start` or `stop`, or for `setup.mjs`.
+Never allow a wider path in that folder: a session could otherwise change your
+settings or eval set without prompting you. Never add an allow rule for
+`listen.mjs start` or `stop`, or for `setup.mjs`.
 
-## 6. Who hears
+</details>
 
-While Incantation runs, the mic is open at all times, muted or not. Everything said
-within its reach, by anyone, reaches the model provider as chat, not only replies to
-the session, and with Remote Control on, claude.ai and every signed-in device. A
-muted mic sends nothing. **Tell people within the mic's reach that it is always
-listening.**
+<details>
+<summary><strong>Who hears, privacy &amp; data kept</strong></summary>
 
-Say "stop" or type to end it. It also stops after 30 minutes with nothing heard
-(not while the mic is muted: a muted mic stays open until you stop it), and when the Claude Code session it belongs to ends.
+- **Always-open mic & transcript storage.** Everything spoken near the open mic
+  reaches the model provider as a user-role prompt (or tool-result context while
+  working), so every prompt hook, Desktop transcript store, phone sync, and
+  Remote Control client sees it as if typed, and a clear yes after a say-back
+  confirms acts as yours. `listen.mjs` writes no audio and no heard text; the
+  mod writes no heard text anywhere; Claude Code keeps heard lines in the
+  session transcript. A fallback mic is named in chat when opened.
+- **Run files & command line.** `listen.mjs` writes only the state word to
+  `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, and
+  `run/nudge.stamp` (kept after stop for the 20 s permission nudge cooldown). It
+  passes the mic device ID to `ffmpeg` on its command line, so anything reading
+  local process command lines sees it.
+- **Settings file (`~/.grimoire/incantation/settings.json`).** Written by
+  `setup.mjs`. A session may read it to troubleshoot: it holds no secret, but
+  holds the full path to `ffmpeg` (which can include your account name), a plain
+  hash of the device list (which could confirm a guessed list), and keyed
+  HMAC-SHA-256 digests of your chosen mic's ID and name using a random key in
+  `~/.grimoire/incantation/key` — so do not have a session read `key` or
+  `settings.json` without need. Microphone and voice names also appear in chat
+  during `/incantation install`, reaching the model provider. Settings written
+  before this retirement (`sherpa` without `profile`, or a retired engine or
+  profile) are refused: re-run `/incantation install` to update them.
+- **Loopback & Python worker isolation.** On Windows, while the listener runs
+  (even muted), speaker output — including calls — is read into RAM for AEC3:
+  at most `100 ms` is kept, and none is written or sent. Python workers read
+  audio from pipes only, run from the runtime's own interpreter with no shell,
+  start in the state folder rather than your repo, and open no network
+  connections.
+- **Observe logs.** In `/incantation observe`, candidate
+  files under `~/.grimoire/incantation/observe/` are pruned after 30 days
+  (unlogged inbox files after 1 day); frozen samples stay until deleted.
 
-`listen.mjs` keeps no audio and no heard text. It writes one word, the listening
-state, to `~/.grimoire/incantation/run/status`, and one word, `muted` or `on`, to
-`run/voice`; `run/nudge.stamp`, the time of the last permission nudge, stays after
-a stop. It passes the microphone's
-device id, which can name the hardware, to ffmpeg on its command line, so
-anything that reads or reports this machine's command lines sees it. The mod
-sends each heard turn into the chat as a user-role prompt, so every prompt hook
-and Remote Control sees it as if you had typed it (other plugins' tool-call hooks
-see the mid-turn route, and the Desktop app's store and phone sync keep the
-transcript), and the session treats a clear yes in it as yours; anyone or anything the mic hears can therefore raise a request
-or confirm one that was said back. The mod writes no heard text anywhere. Claude
-Code keeps every heard line in the session transcript. A mic that is not yours
-(see "If your mic is gone") is named in the chat when it is used.
+</details>
 
-While the listener runs, everything the speakers play, a call's far side
-included, is read into memory for the echo canceller on Windows, the mic muted
-too: at most 100 ms of it is kept, and none is written or sent. The Python
-workers read audio from pipes only, run from the runtime's own interpreter with
-no shell, and open no network connection themselves; the listener and its
-workers start in the state folder, not the session's.
+<details>
+<summary><strong>Stopping, removing &amp; tuning</strong></summary>
 
-With the Voicebox engine, the listener asks Voicebox for each reply through its stream
-route, and Voicebox may keep each reply's text and audio in its History, in plain
-files in your profile folder. Voicebox's own dictation keeps its transcripts the
-same way. Clear both from Voicebox's History and Captures tabs. The local engine
-keeps nothing of the kind.
+- **Stopping & uninstalling.** Run `node <skill base>/scripts/listen.mjs stop`
+  first, then delete `~/.grimoire/incantation/` (holds the runtime, models, and
+  HMAC key). If upgrading from an earlier release, you can also delete any
+  leftover `~/.grimoire/incantation/runtime/kokoro/` directory. To also clear
+  `uv`'s own cache and CPython, run `uv cache clean` and `uv python uninstall`.
+- **Tuning.** Speak-gate thresholds, urgency weights, pause threshold, and
+  backchannel lists live in `skills/incantation/references/tuning.md` (edit and
+  start a new session). Listener timing constants live at the top of
+  `skills/incantation/scripts/gate.mjs`.
 
-In observe-only mode (`/incantation observe`), the session's unspoken candidates,
-which can repeat what was said near the mic, go to `~/.grimoire/incantation/observe/`. Day
-files are dropped after 30 days, and an inbox file never logged after a day,
-the next time it runs. A frozen sample stays until
-you delete it. Delete the folder to clear both.
-
-## Stopping and removing it
-
-`node <skill base>/scripts/listen.mjs stop` first, then delete `~/.grimoire/incantation/`,
-in that order; that folder holds the runtime and the key for the settings' digests.
-`uv`'s own cache and CPython stay (see "The runtime"). Incantation changes none of
-Voicebox's settings.
-
-## Tuning
-
-How often it speaks unasked is set in
-`skills/incantation/references/tuning.md`, a file of starting points. Edit it and
-start a new session. The listener's own numbers are at the top of
-`skills/incantation/scripts/gate.mjs`.
+</details>

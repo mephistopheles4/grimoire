@@ -13,22 +13,18 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeSync } from 'node:fs';
 import { request as httpsRequest, Agent } from 'node:https';
+import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { resolveRecorder } from '../capture/ffmpeg.mjs';
-import { secureFolder, stateDir, writePrivate } from '../lib.mjs';
-import { ARCHIVES, FILES, HOSTS, LOCKS, PYTHON, SOURCES } from './pins.mjs';
+import { ensureFolder, stateDir, writeWhole } from '../lib.mjs';
+import { ARCHIVES, FILES, GAPS, HOSTS, LOCKS, PYTHON, PYTHON_FLOOR, SOURCES } from './pins.mjs';
 
 // The table a call reads; a test hands in a small one of its own.
-const PINS = Object.freeze({ ARCHIVES, FILES, LOCKS });
+const PINS = Object.freeze({ ARCHIVES, FILES, LOCKS, PYTHON_FLOOR, GAPS });
 
-export const PARTS = Object.freeze(['addon', 'hearing', 'speaking', 'detector', 'python', 'turn', 'phonon']);
-export const CORE = Object.freeze(['addon', 'hearing', 'speaking', 'detector']);
-export const LAYER = Object.freeze(['python', 'turn', 'phonon']);
-
-// What a person loses without the Python layer, said in the plan (S5.9).
-export const LOST_WITHOUT_UV = 'without uv: no echo cancelling (use a headset), no end-of-turn hold, no Phonon voice';
+export const PARTS = Object.freeze(['addon', 'hearing', 'detector', 'python', 'turn', 'phonon']);
 
 // The estimated download of the Python layer: its wheels and uv's CPython. The
 // wheels are pinned by hash in the lock files, not by size, so this is a figure
@@ -93,6 +89,24 @@ export function specOf(part, key, pins = PINS) {
   return { supported: true, units, bytes: units.reduce((n, u) => n + u.files.reduce((m, f) => m + f.size, 0), 0) };
 }
 
+/** Why the platform has no pinned addon, with the upstream reason. */
+export function addonGap(key, pins = PINS) {
+  if (pins.GAPS?.[key]?.addon) return pins.GAPS[key].addon;
+  const node = pins.ARCHIVES.find(a => a.platform === null);
+  const version = node?.url.match(/-(\d[^/]*)\.tgz$/)?.[1];
+  return `${node ? [node.name, version].filter(Boolean).join(' ') : 'the addon'} publishes no addon for ${key}`;
+}
+
+/** Why the Python layer cannot install here, or null when it can: no lock for
+ *  the platform, or an OS older than its wheels' floor. `release` is
+ *  `os.release()`'s answer. */
+export function pythonGap(key, release, pins = PINS) {
+  if (!Object.hasOwn(pins.LOCKS, key)) return pins.GAPS?.[key]?.python ?? `no pinned wheels for ${key}`;
+  const floor = pins.PYTHON_FLOOR?.[key];
+  if (floor && !(Number.parseInt(String(release), 10) >= floor.release)) return `needs ${floor.name}: ${floor.why}`;
+  return null;
+}
+
 const mb = bytes => Math.max(1, Math.ceil(bytes / 1_000_000));
 
 // ---- state of a part on disk --------------------------------------------
@@ -139,12 +153,12 @@ export function partState(home, part, key, pins = PINS) {
   return !any ? 'absent' : bad ? 'damaged' : 'ok';
 }
 
-/** The guard's check: the first part that is installed but short or changed in
- *  size, else whether every core part is there. */
+/** The guard's check: each part that is installed but short or changed in
+ *  size, and whether every required part of the runtime is there. */
 export function checkRuntime(home, key, pins = PINS) {
   const states = Object.fromEntries(PARTS.map(p => [p, partState(home, p, key, pins)]));
   const damaged = PARTS.filter(p => states[p] === 'damaged');
-  return { states, damaged, core: CORE.every(p => states[p] === 'ok') };
+  return { states, damaged, ok: PARTS.every(p => states[p] === 'ok') };
 }
 
 // ---- finding uv ----------------------------------------------------------
@@ -158,26 +172,35 @@ export function findUv({ platform, pathValue, startDir, fs }) {
 // ---- the plan ------------------------------------------------------------
 
 /** The plan, as lines: each part's state and download size, whether uv was
- *  found, what is lost without it, the total, the peak disk use and the time
- *  at 10 MB/s, and every host that will be contacted. */
-export function planRuntime({ home, platform, arch, uv, pins = PINS }) {
+ *  found, whether the runtime can install here (`ok`), the total, the peak
+ *  disk use and the time at 10 MB/s, and every host that will be contacted. */
+export function planRuntime({ home, platform, arch, uv, release = osRelease(), pins = PINS }) {
   const key = platformKey(platform, arch);
+  const noPython = pythonGap(key, release, pins);
   const lines = [];
+  let ok = true;
   let download = 0;
   let unpacked = 0;
   for (const part of PARTS) {
     const spec = specOf(part, key, pins);
     const state = partState(home, part, key, pins);
     if (part === 'addon' && !spec.supported) {
-      lines.push('addon unavailable no pinned build for this platform; choose Voicebox');
+      ok = false;
+      lines.push(`addon unavailable ${addonGap(key, pins)}`);
       continue;
     }
-    if (part === 'python' && !spec.supported) {
-      lines.push('python unavailable no pinned wheels for this platform');
+    if (part === 'python' && noPython) {
+      ok = false;
+      lines.push(`python unavailable ${noPython}`);
       continue;
     }
-    const layerNeedsUv = LAYER.includes(part) && !uv;
-    if (layerNeedsUv) {
+    if ((part === 'turn' || part === 'phonon') && noPython) {
+      ok = false;
+      lines.push(`${part} skipped no python layer`);
+      continue;
+    }
+    if (['python', 'turn', 'phonon'].includes(part) && !uv) {
+      ok = false;
       lines.push(`${part} skipped no uv`);
       continue;
     }
@@ -191,10 +214,13 @@ export function planRuntime({ home, platform, arch, uv, pins = PINS }) {
     if (part === 'addon') unpacked += spec.units.reduce((n, u) => n + u.files.reduce((m, f) => m + f.size, 0), 0);
   }
   lines.push(uv ? 'uv found' : 'uv not found');
-  if (!uv) lines.push(LOST_WITHOUT_UV);
+  if (!uv) {
+    ok = false;
+    lines.push('uv is required to install and run incantation');
+  }
   lines.push(`total download ${mb(download)} MB, peak disk ${mb(download + unpacked)} MB, about ${Math.max(1, Math.ceil(download / RATE_BYTES_PER_S / 60))} min at 10 MB/s`);
   lines.push(`hosts ${HOSTS.join(' ')}`);
-  return { lines, peak: download + unpacked, download };
+  return { lines, peak: download + unpacked, download, ok };
 }
 
 // ---- download ------------------------------------------------------------
@@ -371,8 +397,9 @@ const safeRel = rel => rel.split('/').every(p => p && p !== '..' && !/[\\:\0]/.t
 /** Installs the runtime. `o`: home, platform, arch, pathValue, startDir, env,
  *  transport, runUv (file, args, { cwd, env }) -> { code, stdout }, fs (for
  *  finding uv), free (bytes), log (a line at a time, as each part finishes).
- *  Returns { lines, code }. One line per part: ok, skipped <why> or failed
- *  <file>; the lines are also handed to `o.log` as they come. */
+ *  Returns { lines, code }. Fails early without downloading when the platform
+ *  is unsupported, below its OS floor, `uv` is missing, or disk space is low;
+ *  otherwise prints one line per part: ok, skipped <why> or failed <file>. */
 export async function installRuntime(o) {
   const { home, platform, arch } = o;
   const key = platformKey(platform, arch);
@@ -381,21 +408,39 @@ export async function installRuntime(o) {
     lines.push(l);
     o.log?.(l);
   };
-  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   const pins = o.pins ?? PINS;
-  const plan = planRuntime({ home, platform, arch, uv, pins });
+  const release = o.release ?? osRelease();
+  if (!specOf('addon', key, pins).supported) {
+    say(`addon failed ${addonGap(key, pins)}`);
+    return { lines, code: 1 };
+  }
+  const noPython = pythonGap(key, release, pins);
+  if (noPython) {
+    say(`python failed ${noPython}`);
+    return { lines, code: 1 };
+  }
+  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
+  if (!uv) {
+    say('python failed no uv');
+    return { lines, code: 1 };
+  }
+  const plan = planRuntime({ home, platform, arch, uv, release, pins });
   const free = (o.free ?? freeBytes)(home);
-  if (free < plan.peak * 1.1) return { lines: ['install: not enough free disk space on the home drive'], code: 1 };
+  if (free < plan.peak * 1.1) {
+    say('install: not enough free disk space on the home drive');
+    return { lines, code: 1 };
+  }
   const root = runtimeDir(home);
   const partial = partialDir(home);
   const transport = o.transport ?? makeTransport();
   try {
-    secureFolder(home, stateDir(home), { platform });
-    secureFolder(home, root, { platform });
+    ensureFolder(stateDir(home));
+    ensureFolder(root);
     rmSync(partial, { recursive: true, force: true });
-    secureFolder(home, partial, { platform });
+    ensureFolder(partial);
   } catch {
-    return { lines: ['install: the ~/.grimoire/incantation folder is not private or not a plain folder'], code: 1 };
+    say("install: the ~/.grimoire/incantation folder cannot be used: part of it is missing or cannot be made or read, or a file and a folder stand in each other's place.");
+    return { lines, code: 1 };
   }
   let failed = false;
 
@@ -489,30 +534,15 @@ export async function installRuntime(o) {
     if (r.code !== 0) return 'failed wheels';
     const files = walkFiles(venv, venv, n => n === '__pycache__').sort();
     const manifest = { python: PYTHON.version, stamp: stampOf(), files: files.map(f => [f, statSync(join(venv, ...f.split('/'))).size, hashFile(join(venv, ...f.split('/')))]) };
-    writePrivate(join(root, MANIFEST), `${JSON.stringify(manifest)}\n`, { platform });
+    writeWhole(join(root, MANIFEST), `${JSON.stringify(manifest)}\n`);
     return 'ok';
   };
 
   for (const part of PARTS) {
-    const spec = specOf(part, key, pins);
-    if (part === 'addon' && !spec.supported) {
-      say('addon failed no pinned build for this platform');
+    if ((part === 'turn' || part === 'phonon') && partState(home, 'python', key, pins) !== 'ok') {
+      say(`${part} skipped no python layer`);
       failed = true;
       continue;
-    }
-    if (LAYER.includes(part)) {
-      if (!uv) {
-        say(`${part} skipped no uv`);
-        continue;
-      }
-      if (part === 'python' && !spec.supported) {
-        say('python skipped no pinned wheels for this platform');
-        continue;
-      }
-      if ((part === 'turn' || part === 'phonon') && partState(home, 'python', key, pins) !== 'ok') {
-        say(`${part} skipped no python layer`);
-        continue;
-      }
     }
     // Installed and the right size is not enough here: a part is current only when
     // its files hash to this table's pins (python: the lock and the interpreter it

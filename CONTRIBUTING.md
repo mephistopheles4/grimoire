@@ -4,6 +4,22 @@
 an agent obeys, so a patch here changes what a machine does on somebody else's
 computer. That is the reason for the rules below, and it is the only reason.
 
+<!-- toc -->
+
+- [The short version](#the-short-version)
+- [Run the check in a container](#run-the-check-in-a-container)
+  - [The agent guard](#the-agent-guard)
+- [Tests](#tests)
+- [Eval cases](#eval-cases)
+- [Docs say what holds now](#docs-say-what-holds-now)
+- [What a good patch looks like](#what-a-good-patch-looks-like)
+- [Rules that are specific to skills](#rules-that-are-specific-to-skills)
+- [Adding a new skill](#adding-a-new-skill)
+- [Reporting a security problem](#reporting-a-security-problem)
+- [Conduct](#conduct)
+
+<!-- /toc -->
+
 ## The short version
 
 ```bash
@@ -31,20 +47,20 @@ language, fails on a dependency, fails when a skill's SkillSpector baseline entr
 gives a different reason from the root's or is broader than it, and runs the test suite in `tests/`. CI
 runs it as a required check called `check`. `main` takes no direct pushes.
 
-Three more workflows check things the command above does not. One runs SkillSpector
-over the skill prose and fails on any finding the baselines do not cover, and on
+Other CI checks things the command above does not. One workflow runs SkillSpector
+over the prose of each skill a pull request changes and fails on any finding the baselines do not cover, and on
 any file it reads only in part unless `.skillspector-allowances.json` accepts that
-partial read by name, or a finding that reports a reference to an accepted file. The command above holds each accepted file to its content
-hash, so an edit to one fails until its entry is updated in the same pull request, with a new dated "Re-read on" sentence in its reason. One
+partial read by name, or a finding that reports a reference to an accepted file. The command above checks that each entry names files that exist,
+and pins no content: an edit to an accepted file passes, and the review of the merge reads it. One
 runs zizmor over `.github/workflows/` and fails on any finding at all —
-there is no baseline for it, because there is nothing to suppress. The third runs
-`claude plugin validate --strict` on the two manifests and `skills/`, at a pinned
+there is no baseline for it, because there is nothing to suppress. The `check`
+job then runs `claude plugin validate --strict` on the two manifests and `skills/`, at a pinned
 Claude Code version, and fails on any field the schema does not recognise in
-either manifest; its check of `skills/` is weaker. The same workflow runs the
-Brigade mod's tests, `claude plugin test .`, on a Windows runner and on a
-Linux one. All three put their tool on the runner and never on your machine
+either manifest; its check of `skills/` is weaker. It and the `windows` job
+run the Brigade mod's tests, `claude plugin test .`, on Linux and on Windows. They
+put their tools on the runner and never on your machine
 (athanor's image, below, fetches the same Claude Code into the container), so the command above
-stays the only one you need. See [`docs/security/scanners.md`](docs/security/scanners.md) for what each one
+stays the only one you need for them. See [`docs/security/scanners.md`](docs/security/scanners.md) for what each one
 covers, what it suppresses, and why.
 
 It walks what `.gitignore` does not exclude, so a worktree under
@@ -52,6 +68,9 @@ It walks what `.gitignore` does not exclude, so a worktree under
 `.gitignore` is read. A file git tracks that `.gitignore` matches fails, because
 it would ship with no rule reading it; in CI the check also fails when it
 cannot ask git which files it tracks.
+
+It does not check tables of contents; `check.yml` does, on Linux, macOS and Windows. After a heading change,
+or a doc crossing 100 lines, run `node scripts/toc.mjs`.
 
 You need Node 24 or later and nothing else. There is no install step, because
 there are no dependencies. The skills' own scripts and the one command share
@@ -87,9 +106,8 @@ there is not a contract pass. Its saving comes from the subset: the same files
 run on the host with `node --test`. `validate` runs `claude plugin validate
 --strict` on the same three targets as CI, at the same pinned Claude Code,
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
-tests, `claude plugin test .`, with the same Claude Code. On Linux the tests
-that build a junction are not declared, and the run prints each one's title as
-skipped: junctions exist only on Windows.
+tests, `claude plugin test .`, with the same Claude Code. On Linux the case
+that builds a junction does not run: junctions exist only on Windows.
 
 To install athanor, clone its source repository outside this repository's tree
 and check out commit `42ce945`, the commit this configuration was tested with:
@@ -175,13 +193,12 @@ make a skip visible, not to stop one: the refusal names it.
 - **Athanor works** when `athanor --version` exits 0 and prints a version
   within five seconds. A shim that dangles (mise says "athanor is not a valid
   shim"), a missing program and a hang all mean athanor is missing, so the
-  host check is allowed and nothing has to be done. On Windows the probe goes
-  through `cmd.exe`, because an npm install leaves a `.cmd` shim. It runs from
-  the system folder with the lookup in the current folder switched off. On
-  macOS and Linux a `PATH` with an empty or relative entry counts as athanor
-  missing, so the hook lets the host check through; on Windows a relative entry
-  is searched from the system folder. Like any program it starts, the probe
-  inherits the session's environment, and it finds the first `athanor` on `PATH`.
+  host check is allowed and nothing has to be done. The probe goes through the
+  shell, because an npm install on Windows leaves a `.cmd` shim. It runs from a
+  fixed folder (on Windows the system folder, with the lookup in the current
+  folder switched off), so a file named `athanor` in the branch is not run. Like
+  any program it starts, the probe inherits the session's environment, and it
+  finds the first `athanor` on `PATH`.
 - **Everything else passes in silence:** the hook prints nothing, so your
   permission rules decide, as they would without it. The same holds when it
   fails. A hook that cannot start because `node` or the script is missing makes
@@ -269,13 +286,13 @@ marks merge, the review queue, the search, the SHA-256, and a hand-off's
 input check and which hand-off is chosen. Its stop tool's
 module, `brigade/stop.ts`, is the fifth: `tests/brigade-stop.test.mjs` imports
 it to check which session a title names, the fixed words of the stop's answer
-and the engine-origin check, and reads `brigade/register.tsx`'s text for the
+and the engine's fields left out of its input, and reads `brigade/register.tsx`'s text for the
 stop's wiring and for what the mod must not hold: a window, a cleaner, a
 removal command or the other package's name. Its roster reminder's
 module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mjs`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
-shared exception string, the 0.9 margin and the once-per-cycle state, and the level-3 note's three strings; it also reads `brigade/register.tsx`'s text for the note's wiring, and `SKILL.md`, the contract and the security page for what they say of it. The background start tool's rules
+shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's three strings and the waiting-member note's lines; it also reads `brigade/register.tsx`'s text for the note's wiring, and `SKILL.md`, the contract and the security page for what they say of it. The background start tool's rules
 module, `brigade/start.ts`, is the seventh: `tests/brigade-start.test.mjs`
 imports it to check the start tool's input rules and fixed words. A card's
 quick action module, `brigade/quick.ts`, is the eighth:
@@ -296,14 +313,12 @@ gives them, such as `blank:<id>` and `chip:<id>:<n>`, and reads what the
 page saved to its store. Those keys and the saved entry are the page's seam.
 
 **Two more gates for the mod's `set_roster` tool.** CI fetches Claude Code in
-one place only, the plugin validator's workflow, and that is not the publishing
+one place only, `check.yml`, and that is not the publishing
 path: its jobs have `contents: read`, hold no token or secret, write nothing,
 and the `pages` workflow does not depend on them. The first gate runs there,
-as the workflow's `plugin-test` job on a Windows runner and its
-`plugin-test-linux` job on a Linux one. Run it yourself before you push a
+as a step of the `windows` job and of the Linux `check` job. Run it yourself before you push a
 change to `brigade/`, if you like, with `athanor run plugin-test`. The tests'
-world follows its host; off Windows the tests that build a junction are not
-declared, and the run says so. The second stays on your own machine: before a
+world follows its host; the case that builds a junction runs on Windows only. The second stays on your own machine: before a
 pull request that touches `brigade/`, run it on Windows and say so in the pull
 request. Off Windows, say that the recording gate could not run there:
 
@@ -358,15 +373,11 @@ request, what each source case failed on, which sentence of the survivor now
 fails it, and which branch it gives up. Each eval run costs tokens, which is the
 other reason to keep the count down.
 
-## Doc word budgets
+## Docs say what holds now
 
-The agent-facing docs are counted. `tests/doc-budget.test.mjs` holds a budget in
-words for each, and fails when a doc grows past its budget or a listed doc is
-gone. A doc says what holds now: the history of a rule (the issue or decision
-that raised it, the version that changed it, the date it was settled) belongs in
-an ADR, a change log or a dated log (`docs/logs/`), never in the doc. To add to a doc past its
-budget, cut something in the same change. **Raising a budget is a spec change:**
-it needs the owner's yes in the issue, and only review holds that line.
+An agent-facing doc says what holds now: the history of a rule (the issue or
+decision that raised it, the version that changed it, the date it was settled)
+belongs in an ADR, a change log or a dated log (`docs/logs/`), never in the doc.
 
 ## What a good patch looks like
 
@@ -374,7 +385,7 @@ it needs the owner's yes in the issue, and only review holds that line.
 procedure is two reviews wearing one hat.
 
 **Say what you tested.** "Ran `node scripts/check.mjs`, green" is enough for a
-prose change. For a renderer change, say which box file you rendered and what
+prose change with no heading change. For a renderer change, say which box file you rendered and what
 you looked at on the page.
 
 **A behaviour change carries a test.** Not a coverage target — there is none.

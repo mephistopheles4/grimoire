@@ -5,9 +5,18 @@
 // fills the box, and only on Desktop. A button never sends: the owner reads
 // the line and presses Enter, so the yes stays the owner's own submission.
 
-import { sha256Hex } from './decisions.ts'
-import { REPO, type GhPr } from './roster.ts'
-import { isIdle, prAnswer, slug, type Moves } from './view.ts'
+import {
+  sha256Hex,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './decisions.ts'
+import {
+  REPO, type GhPr,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './roster.ts'
+import {
+  isIdle, prAnswer, slug, type Moves,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './view.ts'
 
 /** A title that may be built into a line: whole-string, no space. */
 export const TITLE = /^[A-Za-z0-9._-]{1,80}$/
@@ -31,7 +40,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  *  both ask. The engine only presses a button its surface drew; the press asks
  *  again anyway, to keep the Desktop-only rule for any press that reports another surface.
  *  It is not a control against another plugin, which picks the surface it reports
- *  (candidate O1). */
+ *  (note O1). */
 export const quickSurface = (surface: unknown): boolean => surface === 'desktop'
 
 /** The repository as `gh` spelled it, kept only if it is whole, passes `REPO`

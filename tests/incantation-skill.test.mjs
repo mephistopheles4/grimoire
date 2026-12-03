@@ -1,7 +1,8 @@
-// Tests of the incantation skill's text (docs/spec/incantation.md, claims 1
-// and 15, and the amendments from the prototype's trial). This file holds the
-// lines that must be there, and the ones that must not. The two "0001" tests
-// are the first two claims of the change that brought the prototype in.
+// Tests of the incantation skill's text (docs/spec/0001-incantation-from-the-prototype.md,
+// docs/spec/0003-incantation-retire-voicebox-and-kokoro.md, claims 1 and 15, and
+// the amendments from the prototype's trial). This file holds the lines that
+// must be there, and the ones that must not. The two "0001" tests are the
+// first two claims of the change that brought the prototype in.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,11 +22,16 @@ const prose = () => [['SKILL.md', text], ...filesUnder(join(SKILL, 'references')
 const section = (from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
 
 // Claim 1: what no shipped file may name.
-const BANNED = /voice-?mode|\bconverse\b|\bWSL\b|\bparec\b|\bpactl\b|\bproxy\.mjs\b|\blaunch\.mjs\b/i;
+const BANNED = /voice-?mode|\bconverse\b|\bWSL\b|\bparec\b|\bpactl\b|\bproxy\.mjs\b|\blaunch\.mjs\b|\bvoicebox\b|\bkokoro\b|\bbella\b|\bespeak(?:-ng-data)?\b/i;
 export const claim1 = (name, body) => (BANNED.test(body) ? [`${name} names ${BANNED.exec(body)[0]}`] : []);
 
-test('claim 1: no file under skills/incantation/ or evals/incantation/, and no manifest, names VoiceMode, converse, WSL, parec, pactl or the old proxy', () => {
-  for (const dir of [SKILL, EVALS].filter(existsSync)) for (const f of filesUnder(dir)) assert.deepEqual(claim1(f.slice(ROOT.length), readFileSync(f, 'utf8')), []);
+test('claim 1: no shipped file under skills/incantation/ or evals/incantation/, and no manifest, names VoiceMode, converse, WSL, parec, pactl, the old proxy, or retired Voicebox/Kokoro terms', () => {
+  for (const dir of [SKILL, EVALS].filter(existsSync)) for (const f of filesUnder(dir)) {
+    if (f.endsWith('contract.changelog.md')) continue;
+    let body = readFileSync(f, 'utf8').replaceAll('0003-incantation-retire-voicebox-and-kokoro.md', '');
+    if (f.endsWith('README.md')) body = body.replace(/^.*runtime\/kokoro.*$/gm, '');
+    assert.deepEqual(claim1(f.slice(ROOT.length), body), []);
+  }
   const manifest = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
   const market = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
   assert.equal(market.plugins.find(p => p.name === 'incantation'), undefined, 'incantation is a skill of grimoire, not a second plugin');
@@ -36,7 +42,7 @@ test('claim 1: no file under skills/incantation/ or evals/incantation/, and no m
 });
 
 test('claim 1: the check fails on each name it forbids', () => {
-  for (const bad of ['VoiceMode', 'voicemode', 'the converse tool', 'on WSL 2', 'parec', 'pactl', 'proxy.mjs', 'launch.mjs']) assert.equal(claim1('x', bad).length, 1, bad);
+  for (const bad of ['VoiceMode', 'voicemode', 'the converse tool', 'on WSL 2', 'parec', 'pactl', 'proxy.mjs', 'launch.mjs', 'Voicebox', 'kokoro', 'bella', 'espeak', 'espeak-ng-data']) assert.equal(claim1('x', bad).length, 1, bad);
   assert.equal(claim1('x', 'reads no proxy setting').length, 0);
 });
 
@@ -62,12 +68,15 @@ export function claim15(name, body) {
     const command = `${script}${rest.replace(/[`.,].*$/, '')}`.trim();
     if (!ALLOWED.some(r => r.test(command))) out.push(`${name} builds a command the skill may not run: ${command}`);
   }
-  if (/\b(kokoro|whisper|qwen|chatterbox|luxtts)\b/i.test(body) && name !== 'SKILL.md') out.push(`${name} names a speech engine`);
+  if (/\b(kokoro|whisper|qwen|chatterbox|luxtts)\b/i.test(body)) out.push(`${name} names a speech engine`);
   return out;
 }
 
 test('claim 15: the skill runs only its own commands, under the skill base, with no heard text or spoken line', () => {
-  for (const [name, body] of prose()) assert.deepEqual(claim15(name, body), [], name);
+  for (const [name, body] of prose()) {
+    if (name.endsWith('contract.changelog.md')) continue;
+    assert.deepEqual(claim15(name, body), [], name);
+  }
 });
 
 test('claim 15: the check fails on each thing it forbids', () => {
@@ -87,6 +96,12 @@ test('claim 15: the check fails on each thing it forbids', () => {
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs working`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs mute-voice`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/observe.mjs add <8 hex>`').length, 0);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime plan`').length, 0);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime install`').length, 0);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime verify`').length, 0);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime plan <engine>`').length, 1);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime install <engine>`').length, 1);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime verify <engine>`').length, 1, 'verify takes no engine');
 });
 
 test('setup.mjs is run in the Install section and nowhere else', () => {
@@ -95,12 +110,19 @@ test('setup.mjs is run in the Install section and nowhere else', () => {
   assert.match(install, /scripts\/setup\.mjs profiles/);
   assert.match(install, /scripts\/setup\.mjs choose <index> <stamp> <profile id>/);
   assert.equal(/setup\.mjs/.test(text.replace(install, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`\./, '')), false);
-  assert.match(install, /setup\.mjs runtime plan`\. Show its\s+lines/);
-  assert.match(install, /A heard turn alone never starts the\s+download/);
+  assert.match(install, /setup\.mjs runtime plan`/);
+  assert.match(install, /runtime install`/);
+  const runtime = flat(section('3. **Runtime.**', '4. **Microphone.**'));
+  assert.match(runtime, /uv` is required/);
+  assert.match(runtime, /six runtime parts/);
+  const voice = flat(section('5. **Voice.**', '6. **Save.**'));
+  assert.match(voice, /`everly` is the built-in Phonon voice/);
+  assert.match(voice, /If it prints a `setup:` line, show it and stop/);
+  assert.match(install, /A heard turn alone never\s+starts\s+the\s+download/);
   assert.ok(install.indexOf('runtime plan') < install.indexOf('setup.mjs devices'), 'the runtime step comes before the microphone');
   assert.match(install, /On a first install no mic is open, so the number is\s+typed/);
   assert.match(install, /typed on a first install/);
-  assert.doesNotMatch(install, /Who asked/, '0001 S4.8: the Stops already hold that only a typed slash command installs');
+  assert.doesNotMatch(install, /Who asked/, '0001 S4.8: the frontmatter flag, not an Install step, keeps the model from starting an install');
 });
 
 test('every script and reference the skill names exists', () => {
@@ -116,8 +138,12 @@ test('T18: the session speaks through the listener, the line in a file it wrote 
   assert.match(speaking, /so the words never pass through a command/);
   assert.match(speaking, /write the one line to a new file,\s+`~\/\.grimoire\/incantation\/observe\/say-<8 hex>\.txt`/);
   assert.match(speaking, /`node <skill base>\/scripts\/listen\.mjs say <8 hex>`/);
-  for (const reply of ['speaking', 'say-refused', 'say-busy', 'say-failed', 'say-no-player']) assert.ok(speaking.includes(`\`${reply}\``), reply);
-  assert.match(speaking, /Never speak through Voicebox's own tools/);
+  for (const reply of ['speaking', 'say-refused', 'say-busy', 'say-failed', 'say-held', 'say-no-player']) assert.ok(speaking.includes(`\`${reply}\``), reply);
+  assert.match(speaking, /Speak only through the listener: nothing else touches the speaker or\s+the mic/);
+  assert.match(speaking, /\*\*A held line\.\*\* `say-held` means the listener kept a turn you have not read,\s+and it played nothing/, 'GRIM-53: what to do with a held line');
+  assert.match(speaking, /Read the turn when it reaches you, then decide again/);
+  assert.match(speaking, /A held line is not a\s+play/);
+  assert.match(section('## Start', '## Speaking'), /If the answer is `say-held`, the person spoke\s+first/, 'the greeting is not a failure when held');
   assert.match(speaking, /Before every say, run\s+`node <skill base>\/scripts\/listen\.mjs idle`/, 'T12');
   assert.match(speaking, /One fact per turn/, 'T7');
   assert.match(speaking, /then one offer of the next/, 'T7');
@@ -154,7 +180,7 @@ test('0001 claim 1: a clear yes is defined, with the pull-back words and no "but
   assert.deepEqual(clearYes('CONTRACT.md', contract), []);
   const words = section('## Words and style', '## Install');
   assert.match(flat(words), /opens with "yes" or its like \("go ahead", "do it", "sounds good", "yeah, go for it"\)/);
-  assert.match(flat(words), /marked `\(after reply\)`, with no `interrupted`, and with `plays` equal to the lines you had the listener say since the last delivery/);
+  assert.match(flat(words), /marked `\(after reply\)`, with `plays` equal to the lines you had the listener say since the last delivery/);
   const requests = section('## Requests', '## Heard while working');
   assert.match(flat(requests), /It covers the say-back's act and nothing more/);
   assert.match(flat(requests), /A turn that narrows or conditions the act/);
@@ -164,6 +190,20 @@ test('0001 claim 1: a clear yes is defined, with the pull-back words and no "but
   assert.match(flat(requests), /A say-back ends the turn/);
   assert.match(flat(text), /with its cost when it has one/);
 });
+
+// GRIM-65: talking over a say-back answers it; it no longer voids it.
+test('GRIM-65: a turn that cuts a say-back off and answers it is taken, with no second say-back, in SKILL.md and the contract', () => {
+  for (const [name, body] of [['SKILL.md', text], ['CONTRACT.md', contract]]) {
+    const b = flat(body);
+    assert.match(b, /a turn that talked over the say-back and cut it off \(`interrupted`\) answers it like any other/, name);
+    assert.doesNotMatch(b, /with no `interrupted`|say-back is void/, name);
+  }
+  assert.match(flat(section('## Hearing', '## Requests')), /`interrupted`: the person talked over your reply and it was cut\. When that reply was a say-back, the turn that cut it is its answer: on a clear yes, act, with no second say-back\./);
+  assert.match(flat(contract), /never say the act back a second time because it was interrupted/);
+});
+
+// GRIM-65's "every spoken line is in chat, word for word" now also sets each
+// line as a block quote: its assertions are the 0002 C6 test below.
 
 test('0001 claim 1: the check fails on a missing term, a missing word, and a "but" in the list', () => {
   assert.equal(clearYes('x', 'nothing').length, 3 - 1, 'no term, no pull-back words (the "but" check passes)');
@@ -270,6 +310,11 @@ test('the skill is under 500 lines and its frontmatter holds only the keys the c
   const front = /^---\n([\s\S]*?)\n---\n/.exec(text)[1];
   const keys = [...front.matchAll(/^([A-Za-z-]+):/gm)].map(m => m[1]);
   assert.deepEqual(keys, ['name', 'description', 'disable-model-invocation']);
+  // The frontmatter keeps the model from starting the skill on its own.
+  assert.match(front, /^disable-model-invocation: true$/m);
+  // GRIM-72 (r291): the start-or-install stop stays cut, in the skill and its contract.
+  assert.doesNotMatch(text, /start or install/);
+  assert.doesNotMatch(readFileSync(join(SKILL, 'references', 'CONTRACT.md'), 'utf8'), /start or install/);
   assert.ok(/description: (.+)/.exec(front)[1].length <= 1024);
 });
 
@@ -295,4 +340,102 @@ test('claim 5: the check fails on each thing it forbids', () => {
   assert.equal(claim5('x', 'const t = setTimeout(go, words * 250);').length, 1);
   assert.equal(claim5('x', 'After speaking, wait about 9 seconds before listening.').length, 1);
   assert.equal(claim5('x', 'setTimeout(serve, knobs.quietMs);').length, 0);
+});
+
+// Spec 0002: an easily undone act goes on after its say-back (S3), spoken
+// lines are block quotes and relayed heard lines are not repeated (S4), and a
+// head chef files a non-public issue without waiting (S4a).
+const both = () => [['SKILL.md', flat(text)], ['CONTRACT.md', flat(contract)]];
+// The four tests live in references/acts.md, which SKILL.md points to, and in the contract.
+const acts = () => [['acts.md', flat(readFileSync(join(SKILL, 'references', 'acts.md'), 'utf8'))], ['CONTRACT.md', flat(contract)]];
+
+test('0002 C1 and C5: "easily undone" has its four tests (a rule that keeps an act wins), the examples, and "in doubt it is not"', () => {
+  assert.match(flat(section('## Words and style', '## Install')), /\*\*Easily undone:\*\* [^*]*by the four tests in `references\/acts\.md`[^*]*In doubt, an act is not easily undone\./);
+  assert.match(flat(text), /`references\/acts\.md`: the four tests of an easily undone act\. Read at start\./);
+  for (const [name, b] of acts()) {
+    assert.match(b, /put it back (?:yourself|itself), right after, in one step/, name);
+    assert.match(b, /close an issue (?:you|it) filed/, name);
+    assert.match(b, /it costs nothing/i, name);
+    assert.match(b, /the record is not public \(in doubt, it is public\)/, name);
+    assert.match(b, /no rule (?:you run|the session runs) under keeps it for the person's own confirmation/i, name);
+    for (const ex of ["an issue or a comment in the person's own, non-public tracker", "another of the person's sessions", 'a scratch file', 'a roster or status card']) assert.ok(b.includes(ex), `${name}: ${ex}`);
+    assert.match(b, /an issue or a comment on a public record/, name);
+    assert.match(b, /In doubt, an act is not easily undone/, name);
+  }
+});
+
+test('0002 C2: an easily undone say-back asks nothing, is followed by idle, working and the act, and waits when it may not have been heard', () => {
+  const requests = flat(section('## Requests', '## Heard while working'));
+  assert.match(requests, /\*\*An easily undone act\*\*/);
+  assert.match(requests, /says what you are doing now \("I'll file that as a new issue now\."\), asks nothing, and is not your turn's last tool call/);
+  assert.match(requests, /run `listen\.mjs idle`, so the line finishes playing, then `listen\.mjs working`, then act, in the same turn/);
+  assert.match(requests, /The act waits instead, as one that is not easily undone, when the person may not have heard the say-back: the `say` answered anything but `speaking`, `idle` answered `idle-timeout`, or your voice is muted/);
+  assert.match(flat(contract), /an easily undone act goes on after its say-back, with no yes/i);
+  assert.match(flat(contract), /it waits as any other change when the say did not answer `speaking`, `idle` timed out, or the voice is muted/);
+});
+
+test('0002 C3: what a turn heard before an easily undone act is done does to it', () => {
+  const requests = flat(section('## Requests', '## Heard while working'));
+  assert.match(requests, /[Aa] yes or a backchannel alone lets the act go on/);
+  assert.match(requests, /Room talk neither halts it nor gets an answer/);
+  assert.match(requests, /A turn whose aim is unclear halts it, and the act then waits for a clear yes/);
+  assert.match(requests, /Any other turn aimed at you halts it before your next tool call: read the turn and answer it\. When part of the act was done, say so and offer to put it back/);
+  assert.match(requests, /usually lands after the act, so cutting in then means putting it back/);
+  assert.match(flat(contract), /a turn whose aim is unclear halts it and the act waits for a clear yes/);
+  assert.match(flat(section('## Hearing', '## Requests')), /When it was an easily undone say-back and the turn is neither a yes nor a halt, say the say-back again, and go on after it plays/);
+});
+
+test('0002 C4: "a say-back ends the turn" names only acts that wait; a mixed request waits', () => {
+  const requests = flat(section('## Requests', '## Heard while working'));
+  assert.match(requests, /\*\*An act that waits\*\*: a change that is not easily undone/);
+  assert.match(flat(contract), /When one request holds an easily undone act and one that waits, the whole request waits/);
+  assert.match(requests, /When one request holds an easily undone act and one that waits, the whole request waits/);
+  assert.match(flat(text), /An easily undone act goes on after its say-back with no yes/);
+  assert.match(flat(contract), /\| A request goes: read-back, thinking, plan[^|]*the say-back of an act that waits ends the turn/);
+});
+
+test('0002 C6: each spoken line is a block quote in chat, chat-only text outside it', () => {
+  assert.match(flat(section('## House rules', '## Words and style')), /Every line you speak is also in chat, as a Markdown block quote, word for word as you say it; text only for chat \(an id, a link, detail\) goes outside the quote/);
+  assert.match(flat(section('## Speaking', '## Hearing')), /\*\*Show it\.\*\* Before each say, write the line in chat as a block quote \(`> `\), word for word as the file holds it/);
+  assert.match(flat(contract), /Every line it speaks is also in chat, as a Markdown block quote, word for word as it is said; text only for chat \(an id, a link, detail\) goes outside the quote/);
+});
+
+test('0002 C7 and C8: relayed Heard lines are not repeated; a turn heard while working is shown once; room talk gets no answer', () => {
+  const hearing = flat(section('## Hearing', '## Requests'));
+  assert.doesNotMatch(flat(text), /show (?:each|every)[^.]*Heard[^.]*in chat/i);
+  assert.match(hearing, /A relayed delivery is already in chat as the person's message: do not repeat its `Heard` lines/);
+  assert.match(hearing, /show its words once, in one plain line outside any quote \(`Heard while working: "hold on"`\)/);
+  assert.match(hearing, /When you read a turn differently from its words \(a mis-hearing you corrected\), say how you read it, in chat/);
+  for (const [name, b] of both()) assert.doesNotMatch(b, /gets only (?:its|the `?)Heard/, name);
+  assert.match(flat(section('## House rules', '## Words and style')), /Talk not aimed at the session gets no answer/);
+  assert.match(hearing, /media or room noise gets no answer: no speech, no say-back, no act/);
+  assert.match(flat(contract), /the turn is aimed at the session; room talk gets no answer/);
+});
+
+test('0002 C9: the README shows a say-back that goes on and one that still asks', () => {
+  const readme = flat(readFileSync(join(SKILL, 'README.md'), 'utf8'));
+  assert.match(readme, /I'll file that as a new issue now\. Claude files it/);
+  assert.match(readme, /done in the same turn, with no wait for a yes/);
+  assert.match(readme, /Shall I\?/);
+  assert.match(readme, /\*\*Easily undone acts go on\.\*\*/);
+});
+
+test("0002 C10: head-chef's heard-yes paragraph lets a non-public filing the owner asked for go on, and keeps every other wait", () => {
+  const chef = flat(readFileSync(join(ROOT, 'skills', 'head-chef', 'SKILL.md'), 'utf8'));
+  const line = /One act goes on: filing an issue the owner asked for, in the project's tracker, when the record is not public\. Say it back, naming the tracker, and file it in the same turn, with no wait for a yes, only after a say-back the owner heard whole/;
+  assert.match(chef, line);
+  assert.match(chef, /A heard turn aimed at you before it is filed, other than a yes or a backchannel alone, halts it: answer that turn/);
+  assert.match(chef, /without a label that hands it to an agent/);
+  assert.match(chef, /room talk does not halt it and gets no answer/);
+  assert.match(chef, /A filing on a public record, or one you are unsure is not public, waits for a clear yes/);
+  assert.match(chef, /and end your turn on the say-back, so the yes arrives between your turns/);
+  assert.match(chef, /\*\*The owner's words:\*\* what the owner types in the lead's chat, or a clear yes heard after a say-back that names the act and its cost, for that act alone; or, for a filing that goes on after its say-back, the heard request itself/);
+  assert.match(flat(readFileSync(join(ROOT, 'skills', 'head-chef', 'references', 'CONTRACT.md'), 'utf8')), line);
+});
+
+test('0002 C11: a message relaying the person\'s own request goes on, and the receiving session keeps its own rules', () => {
+  for (const [name, b] of acts()) {
+    assert.match(b, /A message to another session that relays the person's own request goes on after its say-back, as any easily undone act; the session that gets it keeps its own rules for what it then does/, name);
+    assert.doesNotMatch(b, /asks it to change anything waits/, name);
+  }
 });

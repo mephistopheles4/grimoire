@@ -141,16 +141,19 @@ test('claim 14: the lengths S5.2 sets hold', () => {
   assert.ok('error' in checkInput(input({ undo: '' })));
 });
 
-test('claim 10: answers names a waiting entry in the same log that no entry answered, and only a relayed entry may carry it', () => {
+test('claim 10: answers pairs with a waiting entry in the same log that no entry answered, any other is written unpaired, and only a relayed entry may carry it', () => {
   const asked = appendEntry(emptyLog(null), input({ waiting: true, pick: '' }), { at: NOW, level: 1, read: new Map() }).value.log;
   const answer = input({ source: 'relayed', answers: '1' });
   const ok = appendEntry(asked, answer, { at: NOW + 1, level: 1, read: new Map() });
   assert.ok('value' in ok);
-  assert.match(appendEntry(ok.value.log, answer, { at: NOW + 2, level: 1, read: new Map() }).error, /answers a waiting entry already answered/);
-  assert.match(appendEntry(asked, input({ source: 'relayed', answers: '9' }), { at: NOW + 1, level: 1, read: new Map() }).error, /answers no waiting entry/);
+  const twice = appendEntry(ok.value.log, answer, { at: NOW + 2, level: 1, read: new Map() }).value;
+  assert.deepEqual([twice.entry.answers, twice.unpaired], ['', 'answered']);
+  const missing = appendEntry(asked, input({ source: 'relayed', answers: '9' }), { at: NOW + 1, level: 1, read: new Map() }).value;
+  assert.deepEqual([missing.entry.answers, missing.unpaired], ['', 'none']);
   assert.match(checkInput(input({ answers: '1' })).error, /only a relayed entry/);
   const plain = logOf(1);
-  assert.match(appendEntry(plain, answer, { at: NOW + 1, level: 1, read: new Map() }).error, /answers no waiting entry/);
+  const none = appendEntry(plain, answer, { at: NOW + 1, level: 1, read: new Map() }).value;
+  assert.deepEqual([none.entry.answers, none.unpaired], ['', 'none']);
 });
 
 // --- claim 4: the caps and the drop rule ----------------------------------------------
@@ -429,7 +432,7 @@ test('claim 11: a stored level other than the number 1, 2 or 3 reads as 1, and o
   for (const planted of [undefined, null, 'x', {}, { [SID]: 3 }, [null], [{ session: SID }]]) assert.equal(storedLevel(planted, SID), 1);
 });
 
-test('issue 504: the level in force is the last level set, 1 while a Pane entry waits or for a 3 with no press time; the stored copy is never compared', () => {
+test('issue 504: the level in force is the last level set, 1 while a Pane entry waits or for a 3 with no press time', () => {
   assert.equal(levelInForce({ pressed: 2, pressAt: undefined, waiting: false }), 2);
   assert.equal(levelInForce({ pressed: 3, pressAt: NOW, waiting: false }), 3);
   assert.equal(levelInForce({ pressed: 3, pressAt: undefined, waiting: false }), 1);
@@ -997,34 +1000,45 @@ const fixedOf = (raw) => {
   return r.value.log.entries[0];
 };
 
-test('C3: the grammar takes level 1, level 2 and level 3 with a goal, and refuses everything else with a fixed line', () => {
-  assert.deepEqual(parseLevelCommand('level 1'), { level: 1 });
-  assert.deepEqual(parseLevelCommand('  level   2  '), { level: 2 });
-  assert.deepEqual(parseLevelCommand('Level 3 grimoire#464 build'), { level: 3, goal: 'grimoire#464 build' });
+const MODES = '/brigade manual, /brigade auto [goal] or /brigade turbo <goal>';
+
+test('GRIM-54: the grammar takes manual, auto with an optional goal and turbo with a goal, and refuses everything else with a fixed line', () => {
+  assert.deepEqual(parseLevelCommand('manual'), { level: 1 });
+  assert.deepEqual(parseLevelCommand('  auto  '), { level: 2 });
+  assert.deepEqual(parseLevelCommand('AUTO grimoire#464 build'), { level: 2, goal: 'grimoire#464 build' });
+  assert.deepEqual(parseLevelCommand('Turbo grimoire#464 build'), { level: 3, goal: 'grimoire#464 build' });
   // The goal is cleaned as oneLine cleans: controls become spaces, hidden characters go, runs of space fold.
-  assert.deepEqual(parseLevelCommand('level 3 issue\u{0}464\n on\u{200B}e   repo'), { level: 3, goal: 'issue 464 one repo' });
-  // Not a level command: today's /brigade path.
-  for (const args of ['', '   ', 'open', 'levels 3', 'levelx', 'go level 3']) {
+  assert.deepEqual(parseLevelCommand('turbo issue\u{0}464\n on\u{200B}e   repo'), { level: 3, goal: 'issue 464 one repo' });
+  assert.deepEqual(parseLevelCommand('auto issue\u{0}464\n on\u{200B}e   repo'), { level: 2, goal: 'issue 464 one repo' });
+  // An auto whose goal cleans to nothing is a bare auto.
+  for (const args of ['auto \u{200B}\u{200C}', 'auto \u{1}\u{2}', 'auto    ']) assert.deepEqual(parseLevelCommand(args), { level: 2 }, JSON.stringify(args));
+  // Not a mode command: today's /brigade path.
+  for (const args of ['', '   ', 'open', 'automatic', 'autox goal', 'manuals', 'turbos x', 'go turbo x', 'levels 3']) {
     assert.equal(parseLevelCommand(args), undefined, args);
     assert.equal(isLevelCommand(args), false, args);
   }
-  for (const args of ['level', ' LEVEL 3 x', 'level 9']) assert.equal(isLevelCommand(args), true, args);
-  for (const bad of [undefined, null, 3, ['level 3']]) assert.equal(isLevelCommand(bad), false, String(bad));
-  for (const args of ['level', 'level 4', 'level 0', 'level three', 'level 1 now', 'level 2 issue 464', 'level -1', 'level 3x goal']) {
-    assert.deepEqual(parseLevelCommand(args), { refused: LEVEL_REPLIES.usage }, args);
+  for (const args of ['manual', ' AUTO x', 'turbo', 'level', 'level 3 x']) assert.equal(isLevelCommand(args), true, args);
+  for (const bad of [undefined, null, 3, ['turbo x']]) assert.equal(isLevelCommand(bad), false, String(bad));
+  // `level` stays no alias: every form is refused, with the NEXT line naming the three modes.
+  for (const args of ['level', 'level 1', 'level 2', 'level 3 goal', 'Level 9']) {
+    assert.deepEqual(parseLevelCommand(args), { refused: LEVEL_REPLIES.levelGone }, args);
   }
-  for (const args of ['level 3', 'level 3    ', 'level 3 \u{200B}\u{200C}', 'level 3 \u{1}\u{2}']) {
+  for (const args of ['manual now', 'manual issue 464']) assert.deepEqual(parseLevelCommand(args), { refused: LEVEL_REPLIES.usage }, args);
+  for (const args of ['turbo', 'turbo    ', 'turbo \u{200B}\u{200C}', 'turbo \u{1}\u{2}']) {
     assert.deepEqual(parseLevelCommand(args), { refused: LEVEL_REPLIES.needsGoal }, JSON.stringify(args));
   }
   // 300 characters after cleaning hold; 301 refuse, and the refusal holds none of the value.
   const g300 = 'g'.repeat(300);
-  assert.deepEqual(parseLevelCommand(`level 3 ${g300}`), { level: 3, goal: g300 });
-  assert.deepEqual(parseLevelCommand(`level 3 ${g300}h`), { refused: LEVEL_REPLIES.goalLong });
+  assert.deepEqual(parseLevelCommand(`turbo ${g300}`), { level: 3, goal: g300 });
+  assert.deepEqual(parseLevelCommand(`auto ${g300}`), { level: 2, goal: g300 });
+  assert.deepEqual(parseLevelCommand(`turbo ${g300}h`), { refused: LEVEL_REPLIES.goalLong });
+  assert.deepEqual(parseLevelCommand(`auto ${g300}h`), { refused: LEVEL_REPLIES.goalLong });
   // Astral characters count as one each, as oneLine counts them.
-  assert.deepEqual(parseLevelCommand(`level 3 ${'\u{1F600}'.repeat(300)}`), { level: 3, goal: '\u{1F600}'.repeat(300) });
+  assert.deepEqual(parseLevelCommand(`turbo ${'\u{1F600}'.repeat(300)}`), { level: 3, goal: '\u{1F600}'.repeat(300) });
   assert.equal(LEVEL_REPLIES.goalLong, 'Not set: a goal holds at most 300 characters');
-  assert.equal(LEVEL_REPLIES.needsGoal, 'Not set: a 3 needs a goal: /brigade level 3 <the goal, by repository and issue>');
-  assert.equal(LEVEL_REPLIES.usage, 'Not set: type /brigade level 1, /brigade level 2 or /brigade level 3 <goal>');
+  assert.equal(LEVEL_REPLIES.needsGoal, 'Not set: Turbo needs a goal: /brigade turbo <the goal, by repository and issue>');
+  assert.equal(LEVEL_REPLIES.usage, `Not set: that is not a mode command.\nNEXT: type ${MODES}`);
+  assert.equal(LEVEL_REPLIES.levelGone, `Not set: /brigade level is gone.\nNEXT: type ${MODES}`);
 });
 
 test("C2: the gate takes only a run the engine stamps as the owner's Enter or a Remote Control message", () => {
@@ -1034,7 +1048,7 @@ test("C2: the gate takes only a run the engine stamps as the owner's Enter or a 
     assert.equal(levelOriginAllowed({ kind, name: 'other' }), false, kind);
   }
   for (const bad of [undefined, null, 'composer', {}, [], { kind: ['composer'] }]) assert.equal(levelOriginAllowed(bad), false, JSON.stringify(bad));
-  assert.equal(LEVEL_REPLIES.notTyped, 'Not set: /brigade level counts only when the owner types it at the prompt or sends it from the phone.');
+  assert.equal(LEVEL_REPLIES.notTyped, 'Not set: /brigade manual, /brigade auto and /brigade turbo count only when the owner types them at the prompt or sends them from the phone.');
 });
 
 test('S4.1 (C4, C5, C7, C8): a 3 counts as set by the command only while its time is the press time, the level in force is 3 and no raise is in flight', () => {
@@ -1043,16 +1057,27 @@ test('S4.1 (C4, C5, C7, C8): a 3 counts as set by the command only while its tim
   assert.equal(commandHolds({ commanded: undefined, pressAt: NOW, level: 3, raising: false }), false);
   assert.equal(commandHolds({ commanded, pressAt: NOW + 1, level: 3, raising: false }), false);
   assert.equal(commandHolds({ commanded, pressAt: undefined, level: 3, raising: false }), false);
-  assert.equal(commandHolds({ commanded, pressAt: NOW, level: 2, raising: false }), false);
   assert.equal(commandHolds({ commanded, pressAt: NOW, level: 1, raising: false }), false);
   assert.equal(commandHolds({ commanded, pressAt: NOW, level: 3, raising: true }), false);
+});
+
+test("GRIM-54: an Auto goal counts as set by the command while the level in force is 2 and no raise is in flight, with no press time", () => {
+  const commanded = { at: NOW, goal: 'issue 464' };
+  assert.equal(commandHolds({ commanded, pressAt: undefined, level: 2, raising: false }), true);
+  assert.equal(commandHolds({ commanded, pressAt: NOW, level: 2, raising: false }), true);
+  assert.equal(commandHolds({ commanded: undefined, pressAt: undefined, level: 2, raising: false }), false);
+  assert.equal(commandHolds({ commanded, pressAt: undefined, level: 2, raising: true }), false);
+  assert.equal(commandHolds({ commanded, pressAt: undefined, level: 1, raising: false }), false);
 });
 
 test("C1, C15: the command's Owner entry has its own fixed shape, holds no goal, and draws as Owner only when this pane wrote it", () => {
   const e = fixedOf(commandEntry(3));
   assert.deepEqual([e.source, e.question, e.options, e.pick, e.why, e.undo, e.revisit, e.answers], [
-    'owner', 'Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', "Set by the owner's command", 'Type /brigade level 1, or move the slider', '', '',
+    'owner', 'Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', "Set by the owner's command", 'Type /brigade manual, or move the slider', '', '',
   ]);
+  // A log written before the mode names holds the old undo, read and never written.
+  for (const l of [1, 2, 3]) assert.equal(inFixedShape({ ...fixedOf(commandEntry(l)), undo: 'Type /brigade level 1, or move the slider' }), true, String(l));
+  assert.equal(inFixedShape({ ...fixedOf(ownerEntry(2)), undo: 'Type /brigade level 1, or move the slider' }), false);
   for (const l of [1, 2, 3]) assert.equal(inFixedShape(fixedOf(commandEntry(l))), true, String(l));
   assert.ok('value' in checkLog(JSON.stringify({ ...emptyLog(null), next: 2, entries: [e] })));
   assert.equal(sourceLabel(e, 'lead-a', true), 'Owner');
@@ -1200,8 +1225,8 @@ test('630 C6: missing text becomes "not given"; control and hidden characters go
   assert.deepEqual(mapped({ options: ['Yes', 'yes', 'No'], pick: 'YES' }).value.options, ['Yes', 'No']);
   assert.equal(mapped({ options: ['Yes', 'yes', 'No'], pick: 'YES' }).value.pick, 'Yes');
   assert.deepEqual(mapped({ pick: 'Maybe' }).value.options, ['Thorough', 'Standard', 'Maybe']);
-  assert.equal(mapped({ pick: '' }).value.pick, 'Thorough');
-  assert.deepEqual(mapped({ options: 'Solo', pick: undefined }).value.options, ['Solo']);
+  assert.equal(mapped({ pick: '' }).value.pick, 'not given');
+  assert.deepEqual(mapped({ options: 'Solo', pick: undefined }).value.options, ['Solo', 'not given']);
 });
 
 test('630 C6: the couplings hold by mapping: a waiting entry is a lead entry with an empty pick; answers and flag only where they may be', () => {
@@ -1244,4 +1269,211 @@ test('630 C6b: no option is dropped unread: 100 copies of one option then six mo
   const opts = [...Array.from({ length: 100 }, () => 'A'), 'B', 'C', 'D', 'E', 'F', 'G'];
   assert.match(mapped({ options: opts, pick: 'A' }).error, /^options is not a list of 1 to 6 items/);
   assert.deepEqual(mapped({ options: [...Array.from({ length: 100 }, () => 'A'), 'B'], pick: 'A' }).value.options, ['A', 'B']);
+});
+
+// --- GRIM-25: log_decision says what it changed ------------------------------------------
+// Each test names the claim of spec 0011 (S8) it backs. The notes are fixed words and
+// counts, so each expected text is typed from S4's table, not read from the module.
+
+const TEXT = {
+  unused1: '1 of the call\'s fields is not one this tool uses and was left out',
+  unused2: '2 of the call\'s fields are not ones this tool uses and were left out',
+  source: 'source was taken as lead',
+  waiting: 'waiting was read as false',
+  given: names => `not given: ${names}`,
+  pick: 'pick was missing, so the entry\'s pick is not given',
+  joined: 'the pick was added to the options',
+  cleared: 'a waiting entry\'s pick was cleared',
+  merged: 'empty or repeated options were left out',
+  cleaned: 'control or hidden characters were taken out, or a flag\'s line breaks made spaces',
+  answers: 'answers was left out: only a relayed entry that does not wait answers one, by an entry id',
+  flag: 'flag was left out: only a lead entry that does not wait carries one',
+};
+const notesOf = v => {
+  const notes = [];
+  mapInput(v, notes);
+  return notes;
+};
+
+test('GRIM-25 claim 1: a clean call gets no note, the engine\'s fields beside it included, and values converted or read as true are not notes', () => {
+  for (const v of [
+    input(),
+    input({ tool: 'x', tool_use_id: 'x', agentId: 'x', requestMeta: {}, consent: 'x' }),
+    input({ revisit: '', answers: '', flag: '' }),
+    input({ source: 'relayed', answers: '4' }),
+    input({ source: ' Lead ' }),
+    input({ waiting: 'yes', pick: '' }),
+    input({ waiting: 1, pick: '' }),
+    input({ work: 7 }),
+    input({ work: '  padded  ' }),
+    input({ waiting: false }),
+    input({ waiting: null }),
+    input({ waiting: 'no' }),
+    input({ waiting: '0' }),
+    input({ waiting: ' FALSE ' }),
+    input({ waiting: '' }),
+    input({ flag: 'Unsure.' }),
+    input({ ask: 'notify' }),
+    { ...input({ work: undefined }), WORK: 'issue 411' },
+  ]) {
+    // `work: undefined` stays an own key above, so that case sends the cased key alone.
+    if (v.WORK !== undefined) delete v.work;
+    assert.deepEqual(notesOf(v), [], JSON.stringify(v));
+  }
+});
+
+test('GRIM-25 claim 2: a missing pick on an entry that does not wait is "not given", never the first option', () => {
+  for (const over of [{ pick: undefined }, { pick: '' }, { pick: '\u{200B}' }, { pick: {} }]) {
+    const notes = [];
+    const m = mapInput(input(over), notes);
+    assert.equal(m.pick, 'not given', JSON.stringify(over));
+    assert.deepEqual(m.options, ['Thorough', 'Standard', 'not given']);
+    assert.deepEqual(notes, [TEXT.pick, TEXT.joined]);
+  }
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'];
+  assert.match(mapped({ options: six, pick: undefined }).error, /^options is not a list of 1 to 6 items/);
+});
+
+test('GRIM-25 claim 4: each note is appended for its own case alone, once', () => {
+  const cases = [
+    [input({ colour: 'red' }), [TEXT.unused1]],
+    [input({ colour: 'red', shade: 'blue' }), [TEXT.unused2]],
+    [input({ level: 3 }), [TEXT.unused1]],
+    [input({ PICK: 'Standard' }), [TEXT.unused1]],
+    [input({ Tool: 'x' }), [TEXT.unused1]],
+    [input({ ' tool_use_id': 'x' }), [TEXT.unused1]],
+    [input({ source: undefined }), [TEXT.source]],
+    [input({ source: 'owner' }), [TEXT.source]],
+    [input({ source: 'relayed', waiting: true, pick: '' }), [TEXT.source]],
+    [input({ waiting: 'soon' }), [TEXT.waiting]],
+    [input({ waiting: 0.5 }), [TEXT.waiting]],
+    [input({ work: undefined }), [TEXT.given('work')]],
+    [input({ why: '', work: '\u{7}', undo: {}, question: undefined }), [TEXT.given('work, question, why, undo')]],
+    [input({ waiting: true, pick: '', options: [] }), [TEXT.given('options')]],
+    [input({ waiting: true, pick: 'Thorough' }), [TEXT.cleared]],
+    [input({ options: ['Thorough', 'Standard', 'thorough', 'STANDARD'] }), [TEXT.merged]],
+    [input({ options: ['Thorough', '', 'Standard'] }), [TEXT.merged]],
+    [input({ options: ['Thorough', null, 'Standard'] }), [TEXT.merged]],
+    [input({ why: 'a\u{200B}b' }), [TEXT.cleaned]],
+    [input({ revisit: '\u{200B}' }), [TEXT.cleaned]],
+    [input({ options: ['Thorough', 'Stand\u{200B}ard'] }), [TEXT.cleaned]],
+    [input({ pick: 'Thor\u{200B}ough' }), [TEXT.cleaned]],
+    [input({ flag: 'two\nlines' }), [TEXT.cleaned]],
+    [input({ flag: 'a\u{7}b', why: 'c\u{7}d' }), [TEXT.cleaned]],
+    [input({ answers: '3' }), [TEXT.answers]],
+    [input({ source: 'relayed', answers: 'abc' }), [TEXT.answers]],
+    [input({ source: 'relayed', flag: 'x' }), [TEXT.flag]],
+    [input({ pick: 'Maybe' }), [TEXT.joined]],
+    [input({ pick: undefined, options: ['Thorough', 'not given'] }), [TEXT.pick]],
+  ];
+  for (const [v, want] of cases) assert.deepEqual(notesOf(v), want, JSON.stringify(v));
+});
+
+// The two calls of claim 4, which together give all eleven notes.
+const waitingCall = (m = 'x') => ({
+  source: `other${m}`, waiting: true, work: `w${m}\u{200B}`, question: '', options: [`o${m}`, `O${m}`], pick: `p${m}`,
+  why: `y${m}`, undo: `u${m}`, revisit: `r${m}`, answers: `a${m}`, flag: `f${m}`, [`k${m}`]: `v${m}`,
+});
+const plainCall = (m = 'x') => ({
+  source: 'lead', waiting: `soon${m}`, work: `w${m}`, question: `q${m}`, options: [`o${m}`], why: `y${m}`,
+  undo: `u${m}`, revisit: `r${m}`, [`k${m}`]: `v${m}`,
+});
+
+test('GRIM-25 claim 4: two calls give all eleven notes, each in S4\'s order', () => {
+  assert.deepEqual(notesOf(waitingCall()), [TEXT.unused1, TEXT.source, TEXT.given('question'), TEXT.cleared, TEXT.merged, TEXT.cleaned, TEXT.answers, TEXT.flag]);
+  assert.deepEqual(notesOf(plainCall()), [TEXT.unused1, TEXT.waiting, TEXT.pick, TEXT.joined]);
+});
+
+test('GRIM-25 claim 9: mapInput with no notes list returns what it returns with one', () => {
+  for (const v of [input(), waitingCall(), plainCall(), {}, null]) assert.deepEqual(mapInput(v), mapInput(v, []), JSON.stringify(v));
+});
+
+const FIELDS = 'This tool takes source, waiting, work, question, options, pick, why, undo, revisit, answers, flag, ask and stop.';
+const BASE = 'Logged decision 2 at 2027-01-15T08:00:00.000Z, at level 1 (Manual).';
+const CHANGED_END = 'If the entry does not say what you decided, log it again before you act, naming this entry\'s id in its question.';
+const NONE = 'It answers no open waiting entry in this session\'s log, so it was logged unpaired: it answers none and shows as a card of its own.';
+const ANSWERED = 'The wait it names was already answered, so it was logged unpaired: it answers none, shows as a card of its own, and the log keeps the earlier entry as that wait\'s answer. If the two answers differ, tell the owner before you act.';
+const ENDS = ' Its question ends with the id you sent.';
+const TOO_LONG = ' Its question was too long to hold the id you sent; name it in a new entry\'s question.';
+const IDS = ' Ids count from 1 in each log: an answer to a wait in another session\'s log, your own earlier session\'s included, takes no answers, and names that wait\'s writer and id in its question.';
+
+test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick logs lead and "not given", and the answer says so', () => {
+  const sent = input({ decision: 'merge', id: '7', source: 'owner' });
+  delete sent.pick;
+  const notes = [];
+  const m = mapInput(sent, notes);
+  assert.equal(m.source, 'lead');
+  assert.equal(m.pick, 'not given');
+  const want = [d.MAP_NOTES.unused(2), d.MAP_NOTES.source, d.MAP_NOTES.pick, d.MAP_NOTES.joined];
+  assert.deepEqual(notes, want);
+  assert.equal(d.logAnswer(BASE, notes, {}), `${BASE} The mod changed the call: ${want.join('; ')}. ${CHANGED_END} ${FIELDS}`);
+});
+
+test('GRIM-25 claim 5: the answer holds only fixed words, for every note and each unpaired and suffixed case', () => {
+  assert.equal(d.logAnswer(BASE, [], {}), BASE);
+  assert.equal(d.logAnswer(BASE, [], { unpaired: 'none' }), `${BASE} ${NONE}${ENDS}${IDS}`);
+  assert.equal(d.logAnswer(BASE, [], { unpaired: 'answered' }), `${BASE} ${ANSWERED}${ENDS}${IDS}`);
+  assert.equal(d.logAnswer(BASE, [], { unpaired: 'none', suffixed: false }), `${BASE} ${NONE}${TOO_LONG}${IDS}`);
+  assert.equal(d.logAnswer(BASE, [], { unpaired: 'answered', suffixed: false }), `${BASE} ${ANSWERED}${TOO_LONG}${IDS}`);
+  // All eleven notes at once: the first call's eight and the second's three others.
+  const every = [...notesOf(waitingCall()), ...notesOf(plainCall()).slice(1)];
+  assert.equal(new Set(every).size, 11);
+  assert.equal(d.logAnswer(BASE, every, { unpaired: 'none' }), `${BASE} ${NONE}${ENDS}${IDS} The mod changed the call: ${every.join('; ')}. ${CHANGED_END} ${FIELDS}`);
+});
+
+const relayed = (answers, over = {}) => input({ source: 'relayed', answers, ...over });
+const append = (log, raw) => appendEntry(log, raw, { at: NOW + 50, level: 1, read: new Map() });
+const bracket = id => ` [named entry ${id}, which is no open wait in this log]`;
+// Entry 1 waits and is answered by entry 2; entry 3 does not wait; entry 4 is an open wait.
+const mixedLog = () => {
+  let log = emptyLog(null);
+  for (const raw of [input({ waiting: true, pick: '' }), relayed('1'), input(), input({ waiting: true, pick: '' })]) log = append(log, raw).value.log;
+  return log;
+};
+
+test('GRIM-25 claim 6: an answer to a missing id, an entry that does not wait or an answered wait is written unpaired', () => {
+  const log = mixedLog();
+  for (const [id, unpaired] of [['9', 'none'], ['3', 'none'], ['2', 'none'], ['1', 'answered']]) {
+    const r = append(log, relayed(id));
+    assert.ok('value' in r, JSON.stringify(r));
+    assert.equal(r.value.entry.answers, '', id);
+    assert.equal(r.value.entry.question, `Which tier?${bracket(id)}`);
+    assert.equal(r.value.unpaired, unpaired, id);
+    assert.equal(r.value.suffixed, undefined);
+    assert.equal(r.value.log.entries.length, 5);
+    assert.ok('value' in checkLog(serializeLog(r.value.log).value));
+    assert.deepEqual([...d.openWaitIds(r.value.log)], [...d.openWaitIds(log)]);
+  }
+});
+
+test('GRIM-25 claim 6: a wait the caps dropped, its answer still in the log, is unpaired as none', () => {
+  const log = { ...emptyLog(null), next: 3, entries: [{ id: '2', at: NOW, level: 1, ...checkInput(relayed('1')).value }] };
+  const r = append(log, relayed('1'));
+  assert.equal(r.value.unpaired, 'none');
+  assert.ok('value' in checkLog(serializeLog(r.value.log).value));
+});
+
+test('GRIM-25 claim 6: the bracket is added up to 1,000 code points and left off past them', () => {
+  // The longest question that takes the text, ending in an astral character.
+  const room = 1000 - [...bracket('9')].length;
+  const fits = 'q'.repeat(room - 1) + '\u{1F600}';
+  const kept = append(emptyLog(null), relayed('9', { question: fits }));
+  assert.equal(kept.value.entry.question, fits + bracket('9'));
+  assert.equal(kept.value.suffixed, undefined);
+  assert.ok('value' in checkLog(serializeLog(kept.value.log).value));
+  // One code point short of the room for the text.
+  const over = 'q'.repeat(room) + '\u{1F600}';
+  const r = append(emptyLog(null), relayed('9', { question: over }));
+  assert.equal(r.value.entry.question, over);
+  assert.equal(r.value.suffixed, false);
+  assert.equal(r.value.unpaired, 'none');
+  assert.ok('value' in checkLog(serializeLog(r.value.log).value));
+});
+
+test('GRIM-25 claim 7: an answer to an open wait pairs as at the base', () => {
+  const r = append(mixedLog(), relayed('4'));
+  assert.equal(r.value.entry.answers, '4');
+  assert.equal(r.value.entry.question, 'Which tier?');
+  assert.equal(r.value.unpaired, undefined);
+  assert.equal(d.logAnswer(BASE, [], r.value), BASE);
 });

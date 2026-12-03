@@ -1,5 +1,4 @@
-// The always-on listener (docs/spec/incantation.md, S6, and its trial
-// amendments). Node built-ins only.
+// The always-on listener (docs/spec/0001, S6, and its amendments). Node built-ins only.
 //
 //   node listen.mjs start   holds the mic open until its session ends or it is stopped
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
@@ -11,10 +10,10 @@
 //   node listen.mjs status  prints listening, hearing, thinking, working, speaking or muted
 //   node listen.mjs say <8 hex>  speaks the text in observe/say-<8 hex>.txt, in the person's voice (T18)
 //
-// It reaches the engine only through the seam (S5): synthesize() for each reply,
+// It reaches the engine only through the seam: synthesize() for each reply,
 // which it plays itself through a player it owns (so it knows when a reply
-// starts and ends, and can kill it), playback() to count replies that other
-// callers speak, and transcribe() for each turn, in memory, on 127.0.0.1. The mic is never muted by the session: only the person
+// starts and ends, and can kill it), and transcribe() for each turn, in
+// memory, on 127.0.0.1. The mic is never muted by the session: only the person
 // mutes it, by voice or through the channel (T11). It writes no audio and no
 // heard text to any file or log. Its status file holds one fixed word. Every
 // line it prints is fixed text, or the heard text a waiter asked for.
@@ -30,7 +29,7 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
-import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, secureState, statusPath, voicePath, writePrivate } from './lib.mjs';
+import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, statusPath, voicePath, writeWhole } from './lib.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, makeLoopback, wavTo16k } from './echo.mjs';
@@ -47,14 +46,14 @@ const stop = reason => {
   throw new Stop(reason);
 };
 
-export const REASONS = ['recorder', 'device', 'mic', 'playback', 'engine', 'settings', 'state', 'session', 'stt', 'busy', 'warm', 'ended', 'waiting', 'relay'];
+export const REASONS = ['recorder', 'device', 'mic', 'engine', 'settings', 'state', 'session', 'stt', 'busy', 'warm', 'ended', 'waiting', 'relay'];
 
 const listenFile = home => join(runDir(home), 'listen.json');
 
 // The channel's address, from listen.json, or null. Never printed.
-export function readChannel(home, options = {}) {
+export function readChannel(home) {
   try {
-    if (!checkFile(listenFile(home), options)) return null;
+    if (!checkFile(listenFile(home))) return null;
     const given = JSON.parse(readText(listenFile(home)));
     if (!Number.isInteger(given?.port) || given.port < 1 || given.port > 65535 || typeof given.token !== 'string' || !/^[0-9a-f]{64}$/.test(given.token)) return null;
     return given;
@@ -126,7 +125,7 @@ export const waitLines = out =>
 // One `say` on the channel: `say <token> <byte count>` and then that many bytes
 // of UTF-8 text. Resolves the listener's one fixed line, or null when nothing
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
-export const SAY_REPLIES = ['speaking', 'say-failed', 'say-refused', 'say-busy', 'say-no-player'];
+export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
 // The instant acknowledgement (W3, W6, S5.2): one of these, in the person's
 // voice, the moment a turn is heard and kept, a different one each time. Made
@@ -177,6 +176,21 @@ function sendSay(channel, text, timeoutMs = 0) {
 
 const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms).unref())]);
 
+// Ends the recorder: its stop signal, then SIGKILL if it has not exited within
+// the grace. macOS's avfoundation capture ignores SIGTERM and ends on SIGINT;
+// one that outlived the listener kept the mic open with parent PID 1 (GRIM-57).
+export async function stopRecorder(child, exited, { platform = process.platform, graceMs = 2000 } = {}) {
+  const within = ms => Promise.race([exited.then(() => true), new Promise(r => setTimeout(() => r(false), ms).unref())]);
+  try {
+    child.kill(platform === 'darwin' ? 'SIGINT' : 'SIGTERM');
+  } catch {}
+  if (await within(graceMs)) return;
+  try {
+    child.kill('SIGKILL');
+  } catch {}
+  await within(1000);
+}
+
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
 // the knobs. The command line passes only `home`. Resolves { done, stop } once
@@ -187,7 +201,6 @@ export async function startListener(options = {}) {
   const platform = options.platform ?? process.platform;
   const knobs = { ...KNOBS, ...options.knobs };
   const clock = options.clock ?? (() => performance.now());
-  const fsOptions = { platform };
   let finished = false;
   let finish = async () => {};
 
@@ -195,13 +208,13 @@ export async function startListener(options = {}) {
     if (typeof home !== 'string' || !home) stop('settings');
     let settings;
     try {
-      settings = readSettings(home, fsOptions);
+      settings = readSettings(home);
     } catch (e) {
       return stop(e.message === 'state' ? 'state' : 'settings');
     }
     if (!isEngine(settings.engine)) stop('engine');
     try {
-      secureState(home, fsOptions);
+      ensureState(home);
     } catch {
       stop('state');
     }
@@ -221,18 +234,18 @@ export async function startListener(options = {}) {
     // match nothing, and settings from before (no id or name) match by stamp and index.
     const listing = await listDevices({ recorder: recorder.path, platform, run: recorder.list });
     if (listing.row < 0) stop('device');
-    const key = readKey(home, fsOptions);
+    const key = readKey(home);
     const { device, how } = pickDevice(listing.devices, settings.device, text => (key ? deviceDigest(key, text) : ''));
     if (!device) stop('device');
     const micNotice = how === 'fallback' ? `mic-fallback "${fallbackName(device.name)}"` : null;
 
     // One listener at a time.
-    const live = readChannel(home, fsOptions);
+    const live = readChannel(home);
     if (live && (await ask(live, 'ping', 1000)) === 'alive\n') stop('busy');
 
     let engine;
     try {
-      engine = options.engine ?? (await loadEngine(settings.engine, settings));
+      engine = options.engine ?? (await loadEngine(settings.engine, { ...settings, home, platform, arch: options.arch ?? process.arch }));
     } catch {
       return stop('engine');
     }
@@ -258,7 +271,6 @@ export async function startListener(options = {}) {
         }
       });
     let waiter = null;
-    let feed = null;
     let child = null;
     let childExited = null;
     let server;
@@ -351,6 +363,8 @@ export async function startListener(options = {}) {
     let inSay = 0;
     let speechTail = Promise.resolve();
     let speechEpoch = 0;
+    // Counts the real turns kept. A line a kept turn overtook is answered say-held; this moving since it was said tells the two apart.
+    let turnEpoch = 0;
     const idlers = new Set(); // connections waiting for no reply to be playing (T12)
     let idlePoll = null;
 
@@ -364,12 +378,12 @@ export async function startListener(options = {}) {
       if (!force && word === lastState) return;
       lastState = word;
       try {
-        writePrivate(voicePath(home), voiceMuted ? 'muted\n' : 'on\n', fsOptions);
+        writeWhole(voicePath(home), voiceMuted ? 'muted\n' : 'on\n');
       } catch {
         // A convenience, like the status word.
       }
       try {
-        writePrivate(statusPath(home), `${word}\n`, fsOptions);
+        writeWhole(statusPath(home), `${word}\n`);
       } catch {
         // The status line is a convenience: a file that will not write never stops the listener.
       }
@@ -384,13 +398,13 @@ export async function startListener(options = {}) {
       if (!force && body === lastLevels) return;
       lastLevels = body;
       try {
-        writePrivate(levelsPath(home), levelsLine(Date.now(), stateWord(), meter.digits), fsOptions);
+        writeWhole(levelsPath(home), levelsLine(Date.now(), stateWord(), meter.digits));
         wroteLevels = true;
       } catch {
         // A convenience, like the status word.
       }
     }
-    // The band's click (T16): a file holding exactly `mute` or `unmute`, written to the private
+    // The band's click (T16): a file holding exactly `mute` or `unmute`, written to the
     // run folder, read once and removed. A link, a big file or a stale one is removed unread.
     const pollCommand = () => {
       const path = commandPath(home);
@@ -434,15 +448,11 @@ export async function startListener(options = {}) {
       speechEpoch++;
       current?.stop();
       current = null;
-      feed?.close?.();
       aec.close?.();
       loopback.close?.();
       turnJudge.close?.();
       stream?.close();
-      if (child && childExited) {
-        child.kill();
-        await Promise.race([childExited, new Promise(r => setTimeout(r, 2000).unref())]);
-      }
+      if (child && childExited) await stopRecorder(child, childExited, { platform });
       if (waiter) {
         // A stop the person asked for is no error.
         waiter.end(reason === 'stopped' ? 'stopped\n' : `listener error ${reason}\n`);
@@ -450,7 +460,7 @@ export async function startListener(options = {}) {
       }
       server?.close();
       server?.closeAllConnections?.();
-      const mine = readChannel(home, fsOptions);
+      const mine = readChannel(home);
       if (mine && mine.token === token.toString('hex')) rmSync(listenFile(home), { force: true });
       resolveDone(reason);
     };
@@ -481,7 +491,7 @@ export async function startListener(options = {}) {
         const taken = queue.take(now);
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
         lines.push(`timing: wait ${settings.endOfSpeechMs} stt ${Math.round(sttMs)}`);
-        // Playbacks since the last delivery, from any caller: the skill counts a
+        // Lines the listener played since the last delivery: the skill counts a
         // heard yes only when exactly one, its own say-back, came between.
         lines.push(`plays ${Math.min(plays, 9999)}`);
         plays = 0;
@@ -569,7 +579,7 @@ export async function startListener(options = {}) {
     // heard ends the working state, so the beat ends with it. Called on every frame;
     // the fake clock of a test moves with its frames.
     const checkProgress = () => {
-      if (!isWorking() || userMuted || hearingTurn()) return;
+      if (!isWorking() || hearingTurn()) return;
       const now = clock();
       if (now - progressFrom < knobs.progressMs) return;
       progressFrom = now;
@@ -578,7 +588,9 @@ export async function startListener(options = {}) {
     };
 
     // Is a turn being heard now: one open in the gate, one waiting for its text, or a held part waiting for its rest?
-    const hearingTurn = () => gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding;
+    // Never with the mic muted: nothing said then reaches the session, so it holds no line,
+    // no idle wait and no progress beat. The mic mute is not the voice mute (S5.1).
+    const hearingTurn = () => !userMuted && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding);
 
     // The spinner word (S5.2): one of the ten, the moment a turn ends. None on
     // a muted voice, and it never counts in `plays`. `early` (the end of speech) plays it over a line.
@@ -606,14 +618,18 @@ export async function startListener(options = {}) {
     // judge running, turns pass straight to `heard`. It only waits, never ends sooner.
     const turnHold = new TurnHold({ judge: turnJudge, release: turn => heard(turn) });
 
+    // The cut chains whose last cut part was lost or was only noise: nothing to cue.
+    const lostChains = new Set();
+
     // The cue plays at the gate's end of speech, before the turn is transcribed, so the
     // person hears it at once and not seconds later where it would sound like a reply (S5.2).
     // That is before the text says whether the turn counts, so a stray cue is possible:
     // `settle` stops it where it stands for a mute word, a stop word, a fragment, a
-    // failed transcript, or our own sound heard back. It always plays when a turn ends,
-    // whatever began the turn (a quick answer inside the echo window, talk over a line,
-    // a turn the gate cut), by the owner's word; only a muted mic skips it (and a muted
-    // voice, which plays nothing).
+    // failed transcript, or our own sound heard back. It plays whenever the person stops,
+    // whatever began the turn (a quick answer inside the echo window, talk over a line),
+    // by the owner's word. A turn the gate cut for length is no stop (GRIM-51): its cue
+    // comes with the end of the rest, or when the gate says no rest came. A muted mic
+    // skips it (and a muted voice plays nothing).
     const earlyCue = () => {
       if (userMuted) return;
       playSpinner(true);
@@ -639,6 +655,7 @@ export async function startListener(options = {}) {
       if (finished) return;
       if (text === null) {
         spinner?.stop(); // nothing was understood: no cue for it
+        if (turn.cut) lostChains.add(turn.chain);
         if (userMuted) return;
         sttFails++;
         if (sttFails >= knobs.sttFailures) return finish('stt');
@@ -659,12 +676,14 @@ export async function startListener(options = {}) {
       // The cue was played at the end of speech, before this text existed: stop it where it stands.
       if (isFragment(text) || (turn.overlap && !isStopWord(text) && (isSpinnerEcho(text) || isEcho(text, recentSpoken())))) {
         spinner?.stop();
+        if (turn.cut) lostChains.add(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
       }
+      if (turn.cut) lostChains.delete(turn.chain);
       if (isStopWord(text)) spinner?.stop();
       // A real turn heard moves the reply on (W8): a line still playing stops,
-      // every say that has not started is dropped (its caller gets say-failed),
+      // every say that has not started is dropped (its caller gets say-held),
       // and the next delivery says `interrupted`.
       if (current) {
         const cut = current;
@@ -675,6 +694,7 @@ export async function startListener(options = {}) {
         cut.stop();
       }
       speechEpoch++;
+      turnEpoch++;
       armIdle();
       thinkingUntil = Date.now() + knobs.thinkingMs;
       workingUntil = null;
@@ -712,16 +732,20 @@ export async function startListener(options = {}) {
     // One reply, start to end (T18): generated by the engine, played by the player
     // this listener owns, so the status word and the idle wait follow the audio
     // itself. `reply` answers the one `say` that asked, once, with a fixed line.
-    const speakOne = async (text, epoch, reply) => {
+    // A line that a kept turn overtook is `say-held`: the session has not seen that turn when it wrote
+    // the line, so it decides again with the turn in hand. Any other end of a line is `say-failed`,
+    // a line that waits past holdSayMs included: that one is failed, not held.
+    const speakOne = async (text, epoch, reply, turnAt) => {
       const gone = () => finished || epoch !== speechEpoch;
-      if (gone()) return reply('say-failed');
+      const dropped = () => reply(!finished && turnAt !== turnEpoch ? 'say-held' : 'say-failed');
+      if (gone()) return dropped();
       let wav = null;
       try {
         wav = await engine.synthesize(text);
       } catch {
         wav = null;
       }
-      if (gone() || !wav) return reply('say-failed');
+      if (gone() || !wav) return gone() ? dropped() : reply('say-failed');
       // Never over the person (bug fix): while a turn is being heard, or its text
       // is not settled, the line waits. If that turn is kept the line is stale and
       // is dropped (gone); if it is dropped the line goes on. A person who talks
@@ -731,7 +755,7 @@ export async function startListener(options = {}) {
         if (Date.now() - waitedFrom > knobs.holdSayMs) return reply('say-failed');
         await new Promise(r => setTimeout(r, knobs.holdPollMs));
       }
-      if (gone()) return reply('say-failed');
+      if (gone()) return dropped();
       const handle = player.play(wav);
       if (!handle) return reply('say-failed');
       current = handle;
@@ -760,6 +784,11 @@ export async function startListener(options = {}) {
       };
       const text = cleanText(raw, knobs.maxSayChars + 1);
       if (!text || [...text].length > knobs.maxSayChars) return answer('say-refused');
+      // A turn kept and not yet delivered, or its held first part: the session wrote this line
+      // without it, so the line is held and the session decides again once it has seen the turn.
+      // Turns past ageMs go first, so an expired turn holds nothing.
+      queue.age(Date.now());
+      if (queue.items.length || joiner.hold) return answer('say-held');
       if (voiceMuted) {
         // A muted voice: the line counts as said (the play count and the reply mark
         // stay true, so a spoken yes still counts) but nothing is synthesized or played.
@@ -775,8 +804,9 @@ export async function startListener(options = {}) {
       if (inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');
       inSay++;
       const epoch = speechEpoch;
+      const turnAt = turnEpoch;
       speechTail = speechTail
-        .then(() => speakOne(text, epoch, answer))
+        .then(() => speakOne(text, epoch, answer, turnAt))
         .catch(() => answer('say-failed'))
         .finally(() => inSay--);
     };
@@ -892,28 +922,7 @@ export async function startListener(options = {}) {
       server.once('error', rej);
       server.listen(0, '127.0.0.1', res);
     });
-    writePrivate(listenFile(home), JSON.stringify({ port: server.address().port, token: token.toString('hex') }), fsOptions);
-
-    // The playback feed first: nothing is captured until it answers, so no
-    // playback can begin unseen while the mic is open.
-    feed = engine.playback();
-    const opened = new Promise((resolve, reject) => {
-      feed.once('open', resolve);
-      feed.once('error', reject);
-    });
-    // A reply another caller speaks through Voicebox itself is counted and no
-    // more: Voicebox ends it on this feed within a second of its start, long
-    // before the audio ends, so it says nothing about what is playing (T18).
-    // The listener's own replies never appear here.
-    feed.on('start', () => {
-      plays++;
-    });
-    feed.on('error', () => finish('playback'));
-    try {
-      await withTimeout(opened, knobs.feedOpenMs);
-    } catch {
-      stop('playback');
-    }
+    writeWhole(listenFile(home), JSON.stringify({ port: server.address().port, token: token.toString('hex') }));
 
     // Warm in the background; `ready` goes to the next waiter.
     // After `ready`, in the background, the engine makes the ten spinner words once,
@@ -952,11 +961,14 @@ export async function startListener(options = {}) {
       if (finished) return;
       for (const e of gate.frame(clean, clock(), aec.active ? raw : null, speech ? speech(clean) : true)) {
         if (e.type === 'turn') {
-          earlyCue();
+          if (!e.cut) earlyCue();
           turnHold.offer(e, clock());
         }
         else if (e.type === 'barge') bargeIn();
-        else if (e.type === 'cut-over') endChain(e.chain);
+        else if (e.type === 'cut-over') {
+          if (!lostChains.delete(e.chain)) earlyCue();
+          endChain(e.chain);
+        }
       }
       turnHold.tick(clock(), gate.hearing);
       checkProgress();

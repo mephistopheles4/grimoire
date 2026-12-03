@@ -55,6 +55,13 @@ claude plugin marketplace add mephistopheles4/grimoire
 claude plugin install grimoire@mephistopheles4
 ```
 
+**Don't open a Claude Code session in the plugin's install folder.** The
+install copies the whole repository, with a hook meant for people working on
+grimoire. A session opened in that folder loads the hook. It runs before every
+shell command and, when the command is this repository's check or tests, starts
+the first `athanor` on your PATH with that session's environment, keys included.
+Using the plugin from any other folder never loads it.
+
 <details>
 <summary><strong>Other ways to install</strong></summary>
 
@@ -113,8 +120,8 @@ with your session while your hands are on something else, and let it speak up
 only when something needs you.
 
 You talk with your session. It says a change back before it makes one and acts
-on your yes. Voicebox, on your own machine, does the speaking and the
-transcribing.
+on your yes. Local speech models (`Parakeet` and `Phonon`), running on your own
+machine, do the transcribing and speaking.
 
 Setup and details: [`skills/incantation/README.md`](skills/incantation). It
 comes with grimoire; if you installed the earlier `incantation@mephistopheles4`
@@ -139,7 +146,8 @@ install. Not for work in the same session.
 
 `/brigade` opens the Brigade pane, which comes with the plugin: one row per
 session, the pull requests, and the decisions the lead took, with a slider
-for how far it may go on its own.
+for how far it may go on its own, which on Desktop a chip under the prompt
+also sets.
 
 What it does, what counts as your yes, and what cleanup names back:
 [`skills/head-chef/README.md`](skills/head-chef). The pane's views, the
@@ -243,9 +251,10 @@ Everything the plugin runs, sends or writes beyond reading and writing the
 files you ask for:
 
 - **incantation**, only after you type `/incantation`, opens your microphone
-  through ffmpeg and sends what it hears to Voicebox, which runs on your own
-  machine (127.0.0.1, port 17493). It keeps its settings and state under
-  `~/.grimoire/incantation`. Nothing it hears goes anywhere else.
+  through ffmpeg and processes what it hears locally on your own machine with
+  Parakeet and Phonon (`uv` Python). It keeps its runtime, settings, and state
+  under `~/.grimoire/incantation`. Nothing it hears leaves your machine until
+  the listener hands transcribed words to Claude.
 - **eagle-eye's optional audit** (`audit.mjs`) sends the box's text to
   TypeSafe, or to OpenRouter, which passes it on to TypeSafe. It runs only
   when you set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY`, and the skill does
@@ -275,9 +284,8 @@ files you ask for:
   (since 0.169.0 the mod neither writes nor reads one).
   Since 0.84.0 the log also holds each move of the autonomy slider, each reset
   and, until 0.116.0, each alarm, with its time (not an alarm that repeated
-  while an earlier one was unread, which the pane counted instead). The level is held in the mod's
-  memory; a copy sits in the lead session's plugin state, with that session's id, which other plugins
-  can read, never in a file; each answer of
+  while an earlier one was unread, which the pane counted instead). The level is kept in the lead session's plugin
+  state, with that session's id, which other plugins can read, never in a file; each answer of
   `read_autonomy` and `log_decision` names it in the
   lead's transcript, and `read_autonomy`'s names a 3's press time, where they
   stay after the files go.
@@ -305,9 +313,7 @@ files you ask for:
   The cleaner's answer, folder and file names included, lands in the lead's
   conversation and transcript. A lead started, or a skill copied, before this
   update may still tell you to type a command: it now only opens the pane, so
-  say the yes in chat. If an archive is refused with a message that names a
-  window you open, the mod is older than 0.118.0: update it, or archive by
-  hand. To undo a wrong card, recreate its worktree at
+  say the yes in chat. To undo a wrong card, recreate its worktree at
   `.claude/worktrees/<name>` with `git worktree add` from its remote branch or,
   if the cleaner printed one, the tip it printed, then unarchive the Desktop
   session or `claude attach` the stopped one. A stopped background session
@@ -341,14 +347,14 @@ What each of Brigade's hooks does with what it sees:
 | --- | --- |
 | `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`, and `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context` while the pane is open, again after a reload, a clear or a resume. Since 0.148.0 its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is present. A session start or reload that finds an autonomy level above 1 sets it back to 1 and logs it, pane open or not; a start after a compaction keeps it; a clear or a resume forgets any other session's level. It changes nothing in the event and passes it on. |
 | `session.compact` | After a compaction of the lead's own conversation that went ahead, keeps the autonomy level and shows the level-3 line of the band again if it was dismissed (from 0.88.0 until issue 504 it set a level above 1 back to 1 and logged it). It reads only who is compacting, the compaction's trigger (a `precompute`, which the engine runs ahead of time and installs nothing, resets nothing) and whether it was skipped, never the conversation, the instructions or the summary, and returns the compaction unchanged. |
-| `command.run` for `/brigade` | Opens the pane. It answers only `/brigade`. Since 0.99.0, `/brigade level 1`, `level 2` and `level 3 <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone. Since 0.118.0, `/brigade done` and `/brigade cleaner` are gone and open the pane like any other arguments. Since 0.148.0, `/brigade folders` is gone, as are the list it kept and its `startFolders` key, and it opens the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
+| `command.run` for `/brigade` | Opens the pane. It answers only `/brigade`. Since 0.171.0, `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone, and `/brigade level` is refused with a line that names them (before 0.171.0, since 0.99.0, they were `/brigade level 1`, `level 2` and `level 3 <goal>`). Since 0.118.0, `/brigade done` and `/brigade cleaner` are gone and open the pane like any other arguments. Since 0.148.0, `/brigade folders` is gone, as are the list it kept and its `startFolders` key, and it opens the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
 | `skill.prompt` | Opens the pane when the head-chef skill loads from grimoire or your own skills folder, or finds it open, and adds one line to that skill's text saying whether `set_roster` is ready, or why not. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see below). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
-| `turn.start` | Only after a head-chef load whose pane was open but not shown, not yet listed, or opened without its reads: looks at the pane once a turn, and once it is shown and listed, starts the pane's reads, offers `set_roster` if it was not offered yet, and adds one note saying it is ready. At a level 3, and once after it ends, it also adds one level-3 note (fixed text that, after a command 3, ends with a copy of the owner's goal). Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
+| `turn.start` | Only after a head-chef load whose pane was open but not shown, not yet listed, or opened without its reads: looks at the pane once a turn, and once it is shown and listed, starts the pane's reads, offers `set_roster` if it was not offered yet, and adds one note saying it is ready. At a level 3, and once after it ends, it also adds one level-3 note (fixed text that, after a command 3, ends with a copy of the owner's goal). With the pane open, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. It reads no text of the conversation and passes every step on unchanged. |
 | `session.measure`, `session.receive` | While the pane is open, refreshes the usage numbers and keeps the first line of each report another session sends. |
-| `ui.render`, `ui.press`, `ui.input`, `ui.close` | Draws the pane, the warning band and, since 0.88.0, the autonomy level's line above the warning, handles their buttons, and takes the Decisions tab's search text, which it keeps only to filter the tab, in plugin state, which other plugins can read until the pane next opens. |
+| `ui.render`, `ui.press`, `ui.message`, `ui.input`, `ui.close` | Draws the pane, the warning band, since 0.88.0 the autonomy level's line above the warning, and on Desktop a level chip under the prompt with its popover, handles their buttons and the popover's pick, and takes the Decisions tab's search text, which it keeps only to filter the tab, in plugin state, which other plugins can read until the pane next opens. |
 
 Claude Code's bundled security default, on a machine with managed settings or
 a Team or Enterprise account, keeps the plugins you install from seeing
@@ -378,7 +384,8 @@ detail and the accepted risks.
 
 ## Contributing
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md). The contract is one command:
+[`CONTRIBUTING.md`](CONTRIBUTING.md). The contract is one command, and CI also
+checks the generated tables of contents:
 
 ```bash
 node scripts/check.mjs

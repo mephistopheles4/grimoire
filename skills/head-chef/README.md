@@ -44,10 +44,6 @@ tool is part of the plugin. It offers the Desktop start then.
 It needs Claude Code, Claude Desktop, git, and the GitHub command line (`gh`)
 installed and signed in. The background start needs Claude Code 2.1.319.
 
-Before the first background start, open `claude` once in each main checkout you
-want sessions started in and accept the trust prompt. The harness refuses a
-background start in a folder you have not trusted (see `SECURITY.md`).
-
 Then, in Claude Desktop, ask for work to run elsewhere, for example *"start a
 session to build ticket 4 of issue 312, Sonnet medium."* Or type
 `/head-chef`. With the plugin installed, the pane opens when the skill loads,
@@ -93,13 +89,18 @@ or type `/brigade` to open it.
 - **Relays** questions and answers, quoted, with the source named.
 - **Decides small questions** your direction already covers, and tells you in
   one line.
-- **Hears when a session stops** (since 1.0.0). After each start and each
-  report it asks for the session's idle notice, so it never polls. A session
+- **Hears when a session stops** (since 1.0.0). The Brigade pane watches for
+  a member that goes idle or stops with no report and tells the lead, so the
+  lead neither polls nor subscribes (since 2.18.0). A session
   that goes idle with no report since the lead's last message is asked once,
   unless it reported that it waits on something that runs without it; the lead then checks
   that wait on a timer (since 1.14.0).
-  Before it messages a session idle for over an hour, it tells you in one line
-  that the session will re-read its whole context at full price. A session
+  By default it sends nothing to a session idle for over an hour, because the
+  message would make it re-read its whole context at full price; for new work
+  on that session's issue it starts a fresh session from the record on the
+  issue, and asks you to stop the old one. It can wake such a session on
+  purpose (since 2.17.0): on its own judgment at Turbo, otherwise on your
+  words, logged as a flagged decision. A session
   waiting at a permission prompt may not go idle, so the lead may not notice
   it; that session's own chat shows the prompt.
 - **Approves plans and closes sessions in plain text.** A session's "spec
@@ -136,10 +137,10 @@ or type `/brigade` to open it.
 - **Runs at your level** (since 0.17.0). It reads the Brigade pane's
   autonomy level before each decision it would take alone, and logs each
   decision before it acts. At 1 it asks you on every decision; at 2 it
-  decides everything but what your user-level instructions file keeps for you, which it sends you as to-dos; at 3 it runs
+  decides the rest, takes as its own flagged pick each checkpoint your user-level instructions file makes its pick, and sends you as to-dos what that file says waits for you; at 3 it runs
   toward your goal and lists each decision in the Decisions tab for you to
   review. At levels 2 and 3 it follows your user-level instructions file:
-  at level 2, what that file keeps for you waits. At level 3, inside the goal, the lead and its members stop for nothing: what the file keeps for you, its hard stops included, the lead decides itself, logs with an "Owner's call:" flag and tells you after. Only Claude's own guardrails and the harness stop them: a permission prompt, a classifier block, a tool that refuses. Cleanup and a fresh session a context figure prompts are
+  at level 2, a checkpoint that file makes the lead's pick is taken, logged with an "Owner's call:" flag and told to you after, the big ones called out, and what the file says waits for you waits, as do every GitHub act, a merge included, an accepted risk that touches a secret or personal data, and an edit to the threat model's scope. At level 3, inside the goal, the lead and its members stop for nothing: what the file keeps for you, a guard's stop included, the lead decides itself, logs with an "Owner's call:" flag and tells you after. Only Claude's own guardrails and the harness stop them: a permission prompt, a classifier block, a tool that refuses. Cleanup and a fresh session a context figure prompts are
   the skill's stops: at level 2 each waits for your confirmation, and at level
   3 each is logged and flagged.
 
@@ -152,8 +153,8 @@ reminder, not acceptance. A start needs your ask, or a goal that names the
 work. The head chef's stops list holds what else waits: cleanup and a fresh session a context
 figure prompts. At level 2 each waits
 for your confirmation; at level 3 each is logged and flagged. A level 3 counts
-at once: press the slider, or type `/brigade level 3 <goal>` at the prompt or
-from your phone. A reload, a clear and a resume reset it to 1. A goal exists at levels 2 and 3, and a pressed 3 takes its goal from
+at once: press the slider or pick in its footer popover, or type `/brigade turbo <goal>` at the prompt or
+from your phone. A reload, a clear and a resume reset it to 1. A goal exists at levels 2 and 3 (`/brigade auto <goal>` sets one at 2), and a pressed 3 takes its goal from
 your words, and the lead asks for one, acting at 2 until you give it, when
 there is none; a level or a goal named anywhere else is data. A reply
 accepting the lead's picks accepts the picks in the lead's own last message,

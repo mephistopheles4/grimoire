@@ -11,6 +11,31 @@ One rule runs through all of them: **a check that reports and changes nothing
 reads as a check that passed.** So each one either gates a merge or says
 plainly that it does not.
 
+<!-- toc -->
+
+- [CodeQL](#codeql)
+  - [The `strip` function](#the-strip-function)
+- [Action pins](#action-pins)
+- [SkillSpector: the skill prose](#skillspector-the-skill-prose)
+  - [The gate](#the-gate)
+  - [One scan per skill](#one-scan-per-skill)
+  - [Partial reads](#partial-reads)
+  - [The baseline](#the-baseline)
+  - [The Security tab](#the-security-tab)
+  - [CodeRabbit](#coderabbit)
+- [zizmor: the workflows](#zizmor-the-workflows)
+  - [The gate](#the-gate-1)
+  - [What it does not see](#what-it-does-not-see)
+- [The plugin validator: the manifests and the skills](#the-plugin-validator-the-manifests-and-the-skills)
+  - [What it catches, and what it does not](#what-it-catches-and-what-it-does-not)
+  - [The pin](#the-pin)
+  - [The mod's tests](#the-mods-tests)
+  - [Bumping it](#bumping-it)
+  - [Reproducing a red run](#reproducing-a-red-run)
+- [What is deliberately not installed](#what-is-deliberately-not-installed)
+
+<!-- /toc -->
+
 ## CodeQL
 
 CodeQL runs in GitHub's default setup. Its JavaScript extractor also reads
@@ -135,32 +160,27 @@ and carries a reason. The rules that hold it:
   number of partly read files equals the number of accepted ones. A file the
   scanner counted as partial with no exception recorded would be matched by
   count alone. No such report has been seen.
-- **Every entry pins its file's content.** The scanner records a give-up once
-  per file, reason and check, with no count and no place, so a second give-up
-  inside an accepted file is invisible to the gate. Each entry carries the
-  file's SHA-256 (line endings normalised to LF), and `node scripts/check.mjs`
-  fails when it no longer matches. Any edit to an accepted file therefore puts
-  the allowance in the same diff, where review sees it. The failure says what
-  to review by hand, and never prints a new hash to paste. To compute the new
-  value after that review, run
-  `node --input-type=module -e "import {contentHash} from './scripts/lib/skillspector-allowances.mjs'; import {readFileSync} from 'node:fs'; console.log(contentHash(readFileSync(process.argv[1])))" skills/<skill>/<file>`
-  from the repository root. A plain `sha256sum` on a Windows checkout with CRLF
-  line endings gives a different value.
-- **Every entry added, removed or re-hashed is named.** `node scripts/check.mjs`
-  lists each one against `main`, in its log and, in CI, on the run's summary
-  page and as a warning on the pull request, so a re-hash is hard to miss.
-- **A re-hash needs a new dated reason.** The check fails when an entry's hash
-  differs from `main` and its `reason` gains no new "Re-read on <date>: ..."
-  sentence. A change in spacing or in other words does not count. The sentence
-  says what the review found, so each re-hash leaves a record of someone
-  looking. A renamed file does not escape this: a new entry that carries the
-  reason of a removed entry of the same skill, on a different hash, fails the
-  same way.
+- **No entry pins its file's content.** An edit to an accepted file leaves its
+  entry as it is, and the gate and `node scripts/check.mjs` both stay green.
+  The owner's review of each merge is the control for edits to accepted files.
+  Until GRIM-66, each entry carried the file's SHA-256 and every edit needed a
+  new hash and a dated re-read in its reason; the owner dropped that for the
+  friction it caused. A reason that says "Read by hand" or "Re-read on" records
+  the file as it was on that date, not as it is now.
+- **What that leaves open.** The scanner records a give-up once per file, reason
+  and check, with no count and no place. So an edit to an accepted file that
+  hides a directive only the pass that gave up would catch now passes that pass,
+  and so does an edit that adds a second give-up there. The plain scan still
+  reads what it read before.
+- **Every entry added, removed or changed is named.** `node scripts/check.mjs`
+  lists an entry added or removed, a change of its checks, and a reference added,
+  removed or recounted, against `main`, in its log and, in CI, on the run's
+  summary page and as a warning on the pull request.
 - **A `static_parse_limit` entry also hides a marker-pass give-up inside
   `static_patterns_tool_misuse`.** When both passes give up inside that one
   check, the scanner reports only the parse code. The other twelve checks
-  report their own marker give-ups, which need their own entry. The content
-  pin is the guard.
+  report their own marker give-ups, which need their own entry. Review of the
+  merge is the guard.
 
 The allowance lives at the repository root, not in each skill. The gate reads
 it, not SkillSpector, so a copy inside an installed skill would do nothing for
@@ -175,8 +195,12 @@ Each skill is scanned on its own, with its own baseline. The repository root is
 not scanned. A skill directory is what installs, and the rest of the tree is
 CodeQL's, zizmor's, or prose no agent is given. The workflow lists the skills
 from the tree on every run, so a new skill cannot go unscanned. One job named
-`scan` passes only when every skill did. Each skill's result goes into the run
+`scan` passes only when every skill it scanned did. Each skill's result goes into the run
 summary as a table.
+
+A pull request scans the skills whose folder it changed. A push to `main`, an
+unreadable diff, and a change to the pin, the gate scripts, the allowances or
+the root baseline scan every skill.
 
 The scanner's whole-scan deadline is 600 seconds, and
 `SKILLSPECTOR_MAX_WORKFLOW_SECONDS` sets it. One skill scans in five to eight
@@ -215,7 +239,7 @@ root's entries stay rule-wide, for a scan of the whole repository.
 | `EA2` | Autonomous Decision Making | Texts that describe what an agent may do on its own and give no such instruction: the `why` text on an edge in `eagle-eye`'s example box file, which the renderer prints for a reader; in `contract`, the labels, headings and comments in the format check, the bindings and the README that name the settings the check warns on because they let an agent act without asking; the step that lists unconfirmed drafts as *Proposed* without asking about each one; and `eagle-eye`'s rule that when the person asks for the box by name, it builds the box without asking again, because the request is the go-ahead; `head-chef`'s cleanup, which at levels 1 and 2 acts at once on the owner's words naming each session, without a second yes; and `head-chef`'s level 3, which acts toward a goal without a per-act word once a press of the slider or the level command sets level 3, and follows the owner's user-level instructions file for what waits: **accepted, not a false positive**, on the owner's word. On `contract` its five entries name the three bindings, the change log and `references/CONTRACT.md`; `SKILL.md` and the template that seeds every file it generates are named by none. Its breadth is narrowed to those files; see below the table. On `head-chef` its three entries name `SKILL.md`, `references/CONTRACT.md` and `README.md`; the README says a session it starts has no approval card to accept. |
 | `EA3` | Scope Creep | The warranty disclaimer of the SIL Open Font Licence, shipped beside `groundtrack`'s fonts, and the same text in `contract`'s `assets/OFL.txt`, beside the hiring page's fonts. A legal text we must carry verbatim. On `contract` its entry names that one file. |
 | `MP3` | Memory Manipulation | A template comment describing how **Reset** discards a reader's overrides and **Undo** offers them back. |
-| `RA2` | Session Persistence | The `CONTRIBUTING.md` rule forbidding a fixed path inside a skill, and the test proving it fires. **Accepted, not a false positive:** `eagle-eye`'s usage log, after a yes in chat, and `contract`'s bindings naming the folders where a person's agents live, where a built agent loads in later sessions; the skill asks before any write that would install. Also accepted: `contract`'s `README.md`, which tells a person the hiring page keeps their answers in the browser until Reset, unencrypted, an accepted risk. On `contract` its entries name `references/binding-codex.md` and `README.md`, each whole. Also accepted: `incantation`'s instruction to write the line to be spoken to a `say-` file in its own state folder, which the listener reads once and deletes; its entry names `SKILL.md`. |
+| `RA2` | Session Persistence | The `CONTRIBUTING.md` rule forbidding a fixed path inside a skill, and the test proving it fires. A line of the tour section in `eagle-eye`'s `SKILL.md`, which stores nothing. **Accepted, not a false positive:** `contract`'s bindings naming the folders where a person's agents live, where a built agent loads in later sessions; the skill asks before any write that would install. Also accepted: `contract`'s `README.md`, which tells a person the hiring page keeps their answers in the browser until Reset, unencrypted, an accepted risk. On `contract` its entries name `references/binding-codex.md` and `README.md`, each whole. Also accepted: `incantation`'s instruction to write the line to be spoken to a `say-` file in its own state folder, which the listener reads once and deletes; its entries name `SKILL.md`, `references/observe.md`, `README.md` and `scripts/lib.mjs`, each whole (false positives: README's note on `setup.mjs` writing `sherpa` to `settings.json` and in-memory Windows loopback; `lib.mjs`: a match from `create` to a comment). |
 | `RP1` | Unpinned MCP server | The `README.md` install command. `skills` is the Vercel Labs installer, not an MCP server. |
 | `PE3` | Credential Access | The string `.env` in the edge audit's setup message, which tells a user a project `.env` is **not** read. |
 | `E1` | External Transmission | **Accepted, not a false positive.** The edge audit posts a box's text to the provider after a yes. See [the edge audit](edge-audit.md). |
@@ -247,7 +271,8 @@ what the plugin route installs. There, `E1` and `PE3` still hide a send or a
 credential read in any file, the mod's included. The scan does not hold which
 providers receive a box's text and the key: a test in `tests/audit.test.mjs`
 holds the hosts written as URLs in `audit.mjs`'s source to two, all `https`,
-and review holds the rest.
+and review holds the rest. The Clef route writes no URL; it sends where
+`ensure` says ([edge-audit.md](edge-audit.md#the-local-route)).
 
 The `contract` skill's `EA2`, `P2` and `RA2` entries name the files they fire on. An
 entry that names a file covers all of that file. With `P2` off for `SKILL.md`,
@@ -425,29 +450,32 @@ in flight. That is a style decision nobody has taken.
 
 ## The plugin validator: the manifests and the skills
 
-[`.github/workflows/plugin-validate.yml`](../../.github/workflows/plugin-validate.yml)
+The `check` job in [`.github/workflows/check.yml`](../../.github/workflows/check.yml)
 runs `claude plugin validate --strict` on every pull request and every push to
-`main`. `scripts/check.mjs` checks the rules that span files, such as the two
-manifests agreeing. The validator checks each file against the schema Claude
-Code itself loads, and `--strict` fails on an unknown field the runtime would
-ignore in silence. Neither replaces the other. It is not a required check.
+`main`, as a step. `scripts/check.mjs` checks the rules that span files. The
+validator checks each file against the schema Claude Code itself loads, and
+`--strict` fails on an unknown field the runtime would ignore in silence. It is
+a step of the required `check` job, so a red run blocks a merge.
 
-**Three runs, named one by one.** The job validates `.`, then
+**Three runs, named one by one.** The step validates `.`, then
 `.claude-plugin/plugin.json`, then `skills`. It records each exit status and
 fails at the end, so one red target cannot hide the next. What one run covers
-depends on the version: on 2.1.314, `.` reads the marketplace manifest, the
-plugin manifest and `hooks/hooks.json`, and not `skills/`.
+depends on the version: on 2.1.332, `.` reads the marketplace manifest, the
+plugin manifest and `hooks/hooks.json`, type-checks the mod, and does not
+check `skills/`.
 
-**The exit code is the gate.** On 2.1.314 a missing path, a mistyped path, an
+**The exit code is the gate.** On 2.1.332 a missing path, a mistyped path, an
 empty folder and a file that is not JSON all exit `1`, so no output is parsed.
 
 ### What it catches, and what it does not
 
-Measured on 2.1.314, in athanor's image with no network:
+Measured on 2.1.332, in athanor's image with no network:
 
 - **It catches** an unknown field in either manifest, and a manifest that is
   not valid JSON. The unknown field fails only under `--strict`: without the
   flag it is a warning and the run exits `0`.
+- **It catches** a type error in the mod, a `.ts` import path included, only
+  under `--strict`.
 - **It does not catch** an unknown key in a `SKILL.md`'s frontmatter, a skill
   folder with no `SKILL.md` at all, or a
   `SKILL.md` whose frontmatter does not parse. `skills/` is a weak check. The
@@ -459,16 +487,14 @@ Measured on 2.1.314, in athanor's image with no network:
 
 ### The pin
 
-**Claude Code 2.1.314**, set on 2026-10-31. Do not pin an older version: 2.1.296 cannot run the mod's tests, because it refuses a `Text` prop the pane draws. The pin sits in four places that move together:
+**Claude Code 2.1.332**. Do not pin an older version: 2.1.296 cannot run the mod's tests, because it refuses a `Text` prop the pane draws. The pin sits in three places that move together:
 
-- the `validate` job: `@anthropic-ai/claude-code-linux-x64@2.1.314`, written
+- the `check` job in `check.yml`: `@anthropic-ai/claude-code-linux-x64@2.1.332`, written
   three times (the package in the fetch step, the tarball's file name below
-  it, and the string `2.1.314 (Claude Code)` the version step compares
+  it, and the string `2.1.332 (Claude Code)` the version step compares
   against);
-- the `plugin-test` job: `@anthropic-ai/claude-code-win32-x64@2.1.314`, written
+- the `windows` job in `check.yml`: `@anthropic-ai/claude-code-win32-x64@2.1.332`, written
   the same three times;
-- the `plugin-test-linux` job: the Linux package, written the same three
-  times;
 - `tests/container/Dockerfile`, athanor's image: the Linux package, written
   four times in its one `RUN` line, for `athanor run validate` and
   `athanor run plugin-test`, beside the
@@ -479,23 +505,19 @@ version fails before the gate can read as clean.
 
 ### The mod's tests
 
-The `plugin-test` job runs `claude plugin test .` on a Windows runner, and the
-`plugin-test-linux` job runs it on a Linux one. A failing test and a test file
+The `windows` job runs `claude plugin test .` on a Windows runner, and the
+`check` job runs it on a Linux one. A failing test and a test file
 that does not load both exit `1`, so the exit code is the gate. It needs no
-sign-in and makes no model call, measured on 2.1.314 with an empty config
+sign-in and makes no model call, measured on 2.1.332 with an empty config
 folder and no API key. The tests' world follows its host: its paths are
-the host's, and the tests that build a junction run on Windows only, since
-Linux has none and their recorded answers come from Windows. Off Windows they
-are not declared, and the run prints each one's title as skipped. athanor runs
+the host's, and the case that builds a junction runs on Windows only, since
+Linux has none and the recorded answers come from Windows. athanor runs
 the same tests as `athanor run plugin-test`.
 
 **Fetched, not installed.** `npm pack` downloads the platform package's tarball
 and `tar` unpacks it outside the checkout. The package holds one executable and
 no scripts. Nothing runs an install, so no package script can run and no
-`package.json` or lockfile is written. The wrapper package,
-`@anthropic-ai/claude-code`, would need its postinstall script to put the binary
-in place. zizmor's `adhoc-packages` audit flags `npm install` as an install
-outside a lockfile, and a lockfile is the manifest this repository refuses.
+`package.json` or lockfile is written.
 
 **As strong as zizmor's pin, and no stronger.** npm never re-publishes a version
 number, so this is close to a content pin and is not one. Checking the
@@ -526,14 +548,14 @@ and the check validates against a stale schema.
 2. Open the pull request, and let CI read the probes. The bump commit itself
    must pass all three targets. Then push a commit that adds an unknown field
    to `.claude-plugin/plugin.json`, and one that adds it to
-   `.claude-plugin/marketplace.json`: `validate` must go red on each. Revert
+   `.claude-plugin/marketplace.json`: `check` must go red on each. Revert
    both, and it must go green. Put the run links in the pull request.
 3. Run `claude plugin validate --strict .` at the new version and read which
    files it says it validated. If that list changed, say so in the pull
    request.
 4. Re-measure the list under "What it catches", and update every version in
    this section and in the workflow's comments.
-5. `plugin-test` and `plugin-test-linux` must pass at the new version. A test that fails only there is
+5. The mod's tests in `check` and `windows` must pass at the new version. A test that fails only there is
    read before the bump lands.
 
 ### Reproducing a red run

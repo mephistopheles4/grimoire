@@ -1,5 +1,19 @@
 # Security
 
+<!-- toc -->
+
+- [Reporting a vulnerability](#reporting-a-vulnerability)
+- [Scope](#scope)
+- [What this project is, in threat terms](#what-this-project-is-in-threat-terms)
+- [Pages built from a stranger's text](#pages-built-from-a-strangers-text)
+- [What the edge audit sends](#what-the-edge-audit-sends)
+- [What Incantation's runtime installer contacts](#what-incantations-runtime-installer-contacts)
+- [Scanners in CI](#scanners-in-ci)
+- [What the platform is relied on for](#what-the-platform-is-relied-on-for)
+- [What is deliberately not defended against](#what-is-deliberately-not-defended-against)
+
+<!-- /toc -->
+
 ## Reporting a vulnerability
 
 Use GitHub's **private vulnerability reporting**: the "Report a vulnerability"
@@ -34,7 +48,7 @@ request.
 plugin.** It is a hooks module, `brigade/register.tsx`, named by
 `hooks/hooks.json`, and it runs with the session's own rights. At session start
 it registers `/brigade`, a `skill.prompt` hook, and the two hooks of its usage summary writer, below;
-since 0.74.0 (#380) it also hooks the `Skill` tool's call, the typed `/head-chef` and `/grimoire:head-chef` commands, and each turn's start, and each of those passes on with no engine call unless a head-chef load is under way or a load left the pane waiting (the turn start also, at a level 3 and once after it, for one level-3 note, fixed text that after a command 3 ends with a copy of the owner's goal): where the security default skips `skill.prompt`, a model's head-chef load opens no pane and leaves one fixed note asking for `/brigade`, and a typed one that Claude Code itself answered opens the pane only after one read of the session's local skill list confirms the copy is grimoire's or the owner's; the notes are fixed rows added to the conversation, each starting "Brigade (plugin note):";
+since 0.74.0 (#380) it also hooks the `Skill` tool's call, the typed `/head-chef` and `/grimoire:head-chef` commands, and each turn's start, and each of those passes on with no engine call unless a head-chef load is under way or a load left the pane waiting (the turn start also, at a level 3 and once after it, for one level-3 note, fixed text that after a command 3 ends with a copy of the owner's goal, and, with the pane open, for one note naming each card the lead's last `set_roster` call marked as waiting on it): where the security default skips `skill.prompt`, a model's head-chef load opens no pane and leaves one fixed note asking for `/brigade`, and a typed one that Claude Code itself answered opens the pane only after one read of the session's local skill list confirms the copy is grimoire's or the owner's; the notes are fixed rows added to the conversation, each starting "Brigade (plugin note):";
 since 0.73.0 (#376) its `skill.prompt` hook reads each skill load's name, source and plugin name, acts only on a head-chef skill from a plugin named grimoire or from any user-level skill of that name, and on such a load opens the pane when it is closed, which starts the reads and the `gh` call below and offers `set_roster`, even when the model chose the load (when the engine does not place the pane, it starts none of that and shows a fixed toast naming `/brigade`), and appends one fixed line to that skill's text, never text from the event, the roster or an error;
 since 0.69.0 it also reads one key, `permission-warning-ack`, from the plugin's own store and offers a second tool, `show_permission_warning`, below (0.117.0 added a second key, `cleaner-path`; since 0.118.0 nothing reads, writes or deletes it, so a value left there stays, unencrypted and readable by other plugins; since 0.148.0 it also reads the old `startFolders` key once at each session start and deletes it when present);
 since 0.158.0 (#208) its Incantation mic band starts a timer at the band's first draw in every session, which reads one file, `~/.grimoire/incantation/run/levels` (a stamp, a state word and 24 digits of mic loudness, no audio and no text), four times a second while a listener writes it and once in eight ticks otherwise, and a press on a band button writes the one word `mute`, `unmute`, `mute-voice` or `unmute-voice` to `run/command` beside it, and the band also reads `run/voice` (one word, `muted` or `on`) the same way;
@@ -82,7 +96,8 @@ permission prompt. So that write has no human and no classifier review; every
 call is still recorded in the transcript as the tool's result. The tool exists
 only once the owner runs `/brigade` or the head-chef skill loads, which offers it again when the pane is already open, or at the first turn that finds a pane the load left waiting shown, writes only while the pane is open, and
 refuses a subagent's call, a deny verdict, an owner's ask rule, any input
-outside the roster's shape and size, and any link on the way to the file. It
+outside the roster's shape and size, and a path with the wrong kind of entry on
+the way to the file. It
 writes in every permission mode. It finds the Claude config folder from the install
 location, else from the session-start record it keeps in plugin state, else from
 Desktop's synced install folder. A deny rule for `mcp__grimoire__set_roster` removes it
@@ -137,8 +152,9 @@ from `GH_HOST` or its own default; only github.com answers are drawn.
 `gh` is the owner's own GitHub command line tool: the call sends the owner's
 GitHub credential to GitHub, and it inherits the session's environment, keys
 and tokens included. On Windows the engine was measured to run the real `gh`
-from the system path, not a stub in the working folder. On macOS and Linux the
-pane runs nothing when the inherited PATH has an empty or relative entry. The
+from the system path, not a stub in the working folder. On macOS and Linux an
+empty or relative entry on the inherited PATH is not refused, so one can let a
+file in the project folder run in `gh`'s place. The
 environment and the working folder's git remotes choose the repository for
 the cards that name none, and the pane pins the first answer's repository for
 the session. A named repository's answer counts only when every pull request
@@ -162,12 +178,10 @@ the last 30 minutes, the model family's window size from the fixed table (the
 one key a file may leave out, when the table has no row for the model), and
 whether any call wrote or read cache, and, since the card's model line reads it, the last call's model family as one word from the fixed list (the one other key a file may leave out). Never a model id, message id, text,
 path, cost, rate limit or cache window; the writer makes no session usage call
-at all. The write goes only where the roster's link-refusing path rule allows,
-in a folder apart from the rosters, and overwrites only a file that is itself a
-summary file, so a planted hard link to any file that is not a summary file is
-refused; one to another summary file is not (below). The path rule
-runs again after the write. On any refusal the writer stops until the plugin
-reloads, a clear included, with one toast naming the kind of refusal in fixed
+at all. The write goes only where the roster's path rule allows,
+in a folder apart from the rosters, and overwrites whatever plain file is at its
+place without reading it. On any refusal the writer
+stops until the plugin reloads, a clear included, with one toast in fixed
 words. It asks no permission. What follows from it:
 - **What the file reveals:** when each session last worked, its context size
   and its minute-by-minute burn, for every session the plugin ran in. The
@@ -186,22 +200,24 @@ words. It asks no permission. What follows from it:
   them too. The owner can delete the `brigade/usage/` folder by hand. A revert
   to an older version leaves sessions already running writing until they are
   restarted; delete the folder after that.
-- **The race:** the check-and-write race the roster has now recurs in every
-  session, with no hijacked lead needed, and a hard link between two
-  summary-shaped files is not caught, as for rosters.
+- **Links:** the write and the pane's read follow a link, as the roster's do,
+  so a link planted under the config folder moves them; that is the machine's.
+  A hard link at the file's place is not caught: the write lands on whatever file
+  it names.
 - **Since 0.61.0 the lead's pane reads the files** (issue #312): a summary
   file that passes its checks outranks the transcript at every size, with no
   check against it. A forged file from another process running as the owner can show any
   warmth, on members whose transcript is over 4 MiB too; the threat model leaves this to the machine: a forged file from a program
-  running as the owner is the machine's, and from another plugin, a branch's code or a steered session it is an open issue. A step the transcript would not count restarts the
+  running as the owner is the machine's, as is one from another plugin; from a
+  branch's code, a steered session or a tool fed outside input it is an open
+  issue. A step the transcript would not count restarts the
   hour, and a stopped writer leaves a card reading colder once the member is
   idle, with its meter and burn frozen, and it can draw a hand-off nudge on a
   warm cache. The 1-hour window's known limit, in the README, still applies.
-  Four more gaps, each an open issue or a reliability note:
+  Three more gaps: one out of scope, one open issue and one reliability note:
   - other plugins can read and rewrite the pane's list of refused summary
-    files, and so plant or hide a refusal line (an open issue of the threat model, not accepted);
-  - the summary read follows a link swapped in after the path check, as the
-    transcript read does, and keeps only checked numbers (an open issue of the threat model, not accepted);
+    files, and so plant or hide a refusal line (another plugin's, outside the
+    threat model's scope);
   - a session named like a card, or holding its id, feeds that card from its own summary file,
     a session with no working folder included (an open issue of the threat model, not accepted);
   - a writer whose files keep failing a check with fresh times freezes its
@@ -278,9 +294,9 @@ shown inside the marks queue's turn, and act only when that card is still
 the one shown with the same entries: a press on a card drawn alone never marks
 an answer that arrived after the draw. "✓ Mark N relayed read" (0.91.0 to
 0.94.0, spec 448) is gone since 0.98.0: Mark all as read takes its entries. The
-marks one bulk press writes share one press time. Both files go only where the roster's link-refusing path rule
-allows, overwrite only a file that passes the strict check of its own kind,
-and are checked again after the write. While the pane is open, and only then,
+marks one bulk press writes share one press time. Both files go only where the roster's path rule
+allows, and overwrite only a file that passes the strict check of its own
+kind. While the pane is open, and only then,
 it reads this session's own decision log and marks file by their own paths
 and, until 0.168.0, listed the hand-off folder on the roster's 5-second poll,
 reading the 20 newest other hand-offs for the Lead hand-off card. Since 0.121.0 (issue
@@ -323,9 +339,8 @@ own hash; it protects nothing secret. What follows from it:
   one of each per session id, and they outlast transcript cleanup and an
   uninstall that leaves the plugin's data folder. The owner can delete the
   `brigade/decisions/` and `brigade/marks/` folders by hand.
-- **The race and planted files:** the roster's check-and-write race recurs for
-  both writers, and a hard link between two files of one kind passes the
-  strict check. Anything that can write the data folder can plant a
+- **Links and planted files:** both writers follow a link, as the roster's does,
+  and a hard link between two files of one kind passes the strict check. Anything that can write the data folder can plant a
   well-formed log or marks file, current-dated marks that hide decisions
   included; the owner accepted this on 2026-10-26 (q19 A on #402).
 - **What a hijacked lead can log:** within the field rules and caps, false
@@ -396,8 +411,8 @@ foot of the Decisions tab. What follows from it:
   `read_lead_handoff` answer copies the hand-off it gives, another session's
   included, into the reading session's transcript, where it stays after the
   folder is deleted.
-- **The race and planted files:** the check-and-write race and the hard-link
-  gap of the other writers reach the hand-off writer too, and anything that
+- **Links and planted files:** the links and the hard-link gap of the other
+  writers reach the hand-off writer too, and anything that
   can write the data folder can plant a well-formed same-folder hand-off
   (q19 A on #402). A hijacked lead can write a false hand-off within its
   sections and cap, which the next lead in the same working folder is given
@@ -406,7 +421,9 @@ foot of the Decisions tab. What follows from it:
 **Since 0.84.0 the owner sets the lead's autonomy level** (spec 402, ticket
 4). A slider at the foot of the Decisions tab has three stops, 1 Manual, 2
 Auto and 3 Turbo (Turbo mode before 0.113.0), and only the owner sets
-a level above 1: by a press on it or, since 0.99.0, by the level command. **A
+a level above 1: by a press on it, since 0.99.0 by a mode command or, since
+0.179.0 (GRIM-71, proposed; it waits on the owner's merge), by a pick in the
+popover a Desktop footer chip opens while the pane is open (below). **A
 level 3 lets the lead merge pull requests, post, waive reviews and settle
 security findings toward the goal without a per-act word from the owner**,
 as far as the owner's user-level instructions file allows (since head-chef
@@ -417,22 +434,21 @@ session a context figure prompts waits too. A project file, branch,
 hand-off, report or session message is never the owner's user-level file.
 **Since 0.160.0 (issue 644, proposed; it waits on the owner's merge)** at level 3, inside the goal, the lead and its members stop for nothing the owner's user-level instructions file keeps: each such call, a hard stop included, is the lead's flagged pick, logged with "Owner's call:", acted on and reported. The "still waits" lists below no longer hold at level 3, and the condition that the file name in one place what it keeps even toward a standing goal is gone. Only Claude's own guardrails and the harness stop the lead: a permission prompt, a classifier block, a tool that refuses; "Never lifted, at any level" is unchanged. This widens the level-3 leave, which the threat model's R5 describes as what the owner's user-level file hands the lead; the owner rules on it at merge.
 **Since 0.153.0 (issue 601, proposed; it waits on the owner's confirmed merge and on the owner's ruling on the threat model)** at level 3, inside the goal, where that file both lets its standing-goal rule decide what it keeps and names, in one place, what it keeps even toward a standing goal, the lead decides an owner-kept call outside that set as its own pick: it logs it as a Lead entry with a flag that opens "Owner's call:", adds no to-do, reports it, lists it in the result and carries it in its lead hand-off. What the file keeps even toward a goal, a call the lead cannot place for sure inside or outside the set, where the file names a set, dropping or narrowing a review, check or route the file, a file it names as its rules, or a repository offers or requires for sensitive work (work the file names as sensitive work, that the file or the lead would count sensitive, or that a member or reviewer proposed), a post carrying private work, and a publish or send that leaves the machine (but for a comment, issue, label, edit or close on an issue or pull request in a repository the owner's account owns or the goal names, and a merge or close as the skill allows) still wait. A file that names no such set changes nothing, except for the risk calls (accepting a risk, a threat-class change, an accepted-risk entry, a guard's stop) and a merge toward the goal. The mod gains no field and no state.
-**Since 0.144.0 (issue 223), on Desktop only, a card's quick-action button reads the prompt box once, to test that it is blank, and fills one checked line.** It keeps neither the draft nor the engine's answer, and it never submits: the owner reads the line and presses Enter. Another plugin that hooks the box's read or fill can see or change what the press puts there (candidate O1 in [`docs/security/brigade.md`](docs/security/brigade.md), proposed for the owner's merge decision, with O2 and O3 beside it).
+**Since 0.144.0 (issue 223), on Desktop only, a card's quick-action button reads the prompt box once, to test that it is blank, and fills one checked line.** It keeps neither the draft nor the engine's answer, and it never submits: the owner reads the line and presses Enter. Another plugin that hooks the box's read or fill can see or change what the press puts there (note O1 in [`docs/security/brigade.md`](docs/security/brigade.md), outside the threat model's scope, with O2 and O3 beside it).
 **Since 0.148.0 (issue 579) the command `/brigade folders` and its plugin-state
 key `startFolders` are gone.** The start tool relies on the harness's folder
 trust and keeps its own checkout and origin checks. The command now opens the pane,
 as any unknown arguments do, and the mod clears an old `startFolders` key once at
 load, only when one is present. Rows are in the [row 15 section](docs/security/brigade.md#row-15).
 
-**Since 0.99.0 (issue 464) the owner can type `/brigade level 1`, `/brigade
-level 2` or `/brigade level 3 <goal>`** at the prompt or from the phone over
+**Since 0.99.0 (issue 464; renamed in GRIM-54) the owner can type `/brigade manual`, `/brigade
+auto [goal]` or `/brigade turbo <goal>`** at the prompt or from the phone over
 Remote Control. The mod acts on it only when the engine stamps the run as the
 owner's Enter or a Remote Control message, so a run the engine stamps as
 anything else sets nothing. Whether another plugin, or the model itself, can run
 the command with the owner's stamp, or a hook can change the stamp, is not yet
-measured; until
-it is, that path sits in the class the owner accepted for plugins that forge a
-confirmation (the threat model's class “Other plugins share the mod's trust”). **Since head-chef 1.23.0 (issue 541,
+measured; until it is, another plugin's use of that path is outside the threat model's
+scope, and the model's stays unmeasured. **Since head-chef 1.23.0 (issue 541,
 proposed; it waits on the owner's confirmed merge, which classes it)** the lead also widens or narrows a command
 goal on the owner's own typed turn in its chat, with no new command, where the
 owner's user-level instructions file counts the owner's chat words as a
@@ -451,11 +467,11 @@ keep waiting still waits: an install, a post carrying
 private work, a merge that changes the threat model's scope or accepted classes,
 and an edit to its scope, its naming line, or an accepted class that widens the level-3 leave. The control is the
 log and the flag, which the owner reviews after the fact; the log rests on
-the decision files, whose planting by another plugin is still an open
-issue of the threat model. A 3 it sets carries its goal, which is
+the decision files, whose planting by a branch's code, a steered session or a tool fed
+outside input is still an open issue of the threat model. A 3 it sets, or a 2 with a goal, carries its goal, which is
 cleaned, held to 300 characters and not screened for
 secrets; both sit in the module's memory, never in plugin state, and a
-compaction keeps them. Any slider press, another level command, a
+compaction keeps them. Any slider press, another mode command, a
 reload, a clear or a resume the engine reports, or a read under another
 session id ends it. The
 mod offers a fifth tool, `read_autonomy`, wherever it offers `set_roster`:
@@ -464,14 +480,13 @@ skips the permission prompt, refuses a subagent's call and every verdict
 `set_roster` refuses, and answers 1 until the mod has offered it to this
 session since its last reload, and otherwise the level in force, since 0.88.0 whether the pane is
 shown or not; a deny rule for `mcp__grimoire__read_autonomy` removes it.
-**Since 0.116.0 (issue 504) the level is the last one a press or a command set,
-held in the module's memory.** A copy sits in plugin state as `autonomy`, this
-session's id and its level, never in a file, for one job: a reload of the mod
-finds a stored level above 1, resets it to 1 and logs a Pane entry. A stored
-value that another plugin rewrites changes nothing and raises no alarm; the
-mod no longer compares it with the last press. Before 0.116.0 it did, and set
-the level to 1 and logged an alarm ("Not from a press"); an old log's alarm
-still reads and draws. The level in force is 1 while a reset's Pane entry
+**The level is the last one a press or a command set, kept in plugin state** as
+`autonomy`, this session's id and its level, never in a file; a value that is not
+1, 2 or 3 reads as 1, and a reload of the mod finds a stored level above 1, resets
+it to 1 and logs a Pane entry. From 0.116.0 (issue 504) to 0.185.0 the level was
+held in the module's memory; before 0.116.0 the mod compared the stored copy with
+the last press, set the level to 1 and logged an alarm ("Not from a press"); an
+old log's alarm still reads and draws. The level in force is 1 while a reset's Pane entry
 waits to be logged, and for a 3 with no press time. A press that raises the
 level first logs what waits, then an Owner entry in the session's own log, and
 the raise does not happen if either cannot be written; a lowering always
@@ -487,7 +502,11 @@ read the session id, or one of whose steps throws, waits, reading 1, until it
 lands. Since 0.88.0 a press on the slider that would raise the level acts only
 while the engine lists the pane and it is placed, and one pressed on a hidden or
 closed pane is dropped; a lowering acts whatever the pane list answers. A pane
-list that does not answer within 5 seconds counts as not placed. A Pane entry that cannot be written keeps the
+list that does not answer within 5 seconds counts as not placed. Since 0.179.0,
+on Desktop and while the pane is open, a chip under the prompt opens a popover
+of the three levels, and a pick there runs the slider's path, except that a
+raise acts only while the popover is open in this session and the engine lists
+the pane, placed or not. A Pane entry that cannot be written keeps the
 level at 1 and is tried again at the next poll; an entry
 written late carries the time it was written. A clear or a resume
 forgets every other session's level and press time too. Since 0.88.0 the
@@ -499,13 +518,17 @@ The pane draws the level in force on every tab, level 3 in the warning colour,
 and since 0.88.0 the band above the lead's prompt draws a 3 in force, with its
 press time and a Dismiss, on the terminal and Desktop only. What follows from it:
 - **What the log reveals:** each entry's level, and the times of the owner's
-  slider moves and level commands, and of the reloads, which show roughly when
+  slider moves and mode commands, and of the reloads, which show roughly when
   the owner let the lead run alone. Owner, Pane and alarm entries never drop.
 - **Who can move it:** another plugin can read `autonomy`, and so learn when
-  the owner let the lead run alone, and can press the slider, and so raise the
-  level the lead reads; a press by another plugin is logged as the owner's.
-  A rewrite of the stored copy changes nothing until the next reload, which
-  resets it. The owner accepted this on 2026-10-26, and again for level 3 (q2
+  the owner let the lead run alone, can rewrite it, and so change the level the
+  lead reads (a rewritten 3 with no press time reads as 1), and can press the
+  slider, and so raise that level; a press by another plugin is logged as the owner's. It
+  can also press the footer chip, which only opens the popover: a pick there is
+  a post only this mod's hooks see, and whether another plugin can make that
+  post is not checked.
+  All of this is another plugin's, outside the threat model's scope; before
+  it was, the owner accepted it on 2026-10-26, and again for level 3 (q2
   and q32 A on #402). Since head-chef 0.17.0 (issue 416) the skill has the
   lead read the level with `read_autonomy` before each decision it would take
   itself; a level, goal or yes named in a message, file, hand-off or report is
@@ -513,7 +536,7 @@ press time and a Dismiss, on the terminal and Desktop only. What follows from it
   instructions file, and its answer for a pressed 3 says the lead acts at 3
   toward the goal in the owner's words in the chat. Since 0.99.0 a plugin that
   hooks command runs, and possibly one that hooks prompt submits, can turn a
-  `/brigade` the owner types into a level command with a goal of its own,
+  `/brigade` the owner types into a mode command with a goal of its own,
   which lasts through compactions. The slider box and the band show a command 3
   as it landed; the command's reply is no check, since a plugin that rewrote
   the command can rewrite its reply too.
@@ -522,7 +545,7 @@ press time and a Dismiss, on the terminal and Desktop only. What follows from it
   transcript, and `read_autonomy`'s names a 3's press time, where they stay
   after the log is deleted. Since 0.88.0 the band above the lead's prompt
   draws a 3 and its press time in the tree that other plugins' band hooks see.
-  Since 0.99.0 a 3 the level command set carries its goal, the owner's own
+  Since 0.99.0 a goal the mode command set (a 3's; an Auto's too, since GRIM-54) is the owner's own
   unscreened text: other plugins' prompt and command hooks see it as typed;
   `read_autonomy`'s answers and the command's reply put it in the transcript,
   again after each compaction; and the slider box draws it on every surface,
@@ -534,7 +557,7 @@ press time and a Dismiss, on the terminal and Desktop only. What follows from it
 
 Review any change under
 `brigade/` or `hooks/` as a change to code that runs on every installer's
-machine: the [row 15 section](docs/security/brigade.md#row-15) of `brigade.md` (the threat model's classes it cites include “Other plugins share the mod's trust”, “A forged or misled session can speak for the lead”, “Data leaves the machine as the owner accepted” and “The mod's tools run with no permission prompt”)
+machine: the [row 15 section](docs/security/brigade.md#row-15) of `brigade.md` (the threat model's classes it cites include “A forged or misled session can speak for the lead”, “Data leaves the machine as the owner accepted” and “The mod's tools run with no permission prompt”)
 has the guards and the gaps.
 
 **One skill tells the agent to start other agent sessions and to delete their
@@ -549,7 +572,10 @@ kind, folder and branch, and the cleaner the owner's instructions name. At
 level 3 the owner's user-level instructions file decides. The head chef then
 archives each Desktop session, and stops each background session with the
 mod's `stop_background_session`, which reads the session files at each call
-and stops only the session whose job id and name match the card. It runs a
+and stops only the session whose job id and name match the card. Neither
+`start_background_session` nor `stop_background_session` refuses another
+plugin's call, so another plugin could start or stop a session. The head chef
+runs a
 cleaner only if the owner's instructions state the program and how to run it,
 from its own shell and under the permission mode in force (a prompt in the default mode; in auto or bypass mode, or under an allow rule, it states the command in chat first). With none named,
 nothing is removed. Nothing in Brigade forces a removal, passes `-D`, runs
@@ -587,7 +613,7 @@ folder (since head-chef 1.0.0 no longer each turn): only digit-named `.json` fil
 The pane's own read of those files, with its stronger checks, is above. head-chef runs no script of its own. What leaves the session:
 sessions post their own milestone content, signed, on records that may be
 public, and the owner's own process, not the skill, sets what they post; on
-the owner's own words in its chat, or at a level 3, a press or the level command, toward the owner's goal and as the owner's user-level instructions file allows, or at levels 2 and 3 as that file allows, the head chef merges, closes, edits,
+the owner's own words in its chat, or at a level 3, a press or the turbo command, toward the owner's goal and as the owner's user-level instructions file allows, or at levels 2 and 3 as that file allows, the head chef merges, closes, edits,
 deletes or labels a record, files an issue or posts a comment, and at levels 2 and 3 each such post it makes on its own pick opens with a fixed line naming it so (issue 438, proposed); the head
 chef's own questions and decisions go by message only; and Remote Control,
 while it is on,
@@ -663,6 +689,7 @@ The realistic risks:
 - **An API key in the environment.** The edge audit reads one and sends it as a
   bearer token. Review any change to `skills/eagle-eye/audit.mjs`, its
   endpoints, or how it picks a key as a change that could send a key elsewhere.
+  The same holds for how its Clef route finds and runs `clef.mjs`.
 
 ## Pages built from a stranger's text
 
@@ -689,7 +716,9 @@ The details, the tests, and what they do not cover:
 `skills/eagle-eye/audit.mjs` asks a model provider to rank a box's `argued`
 edges for rereading. It is the only file here that sends a box's text off the
 machine, and it is opt-in twice: it needs a key in the environment, and the
-skill runs it only after the user says yes.
+skill runs it only after the user says yes. With
+`EAGLE_EYE_AUDIT_PROVIDER=clef` it sends to Clef, a local model, instead
+(below).
 
 - **What leaves the machine.** For each argued edge: the box's `problem`, the
   edge's `why`, and both options' labels, rows, `why`, `notes` and `src`.
@@ -700,6 +729,13 @@ skill runs it only after the user says yes.
 - **The key.** Read from `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` only. It is
   never printed or written, and a key in the wrong variable is refused before
   anything is sent.
+- **The local route.** With `EAGLE_EYE_AUDIT_PROVIDER=clef`, the text goes
+  only to Clef on `127.0.0.1`, and no key is read or sent. The audit runs the
+  pact's `~/.pact/tools/clef.mjs ensure` to start it: a script outside the
+  skill folder, at a fixed path under the home folder, with neither audit key
+  in its environment. No flag or file names another script, but `HOME` and
+  `USERPROFILE` choose the home folder, as they do for any node command. It
+  never downloads or sets up Clef.
 - **What it never does.** It never writes the box, never changes an edge's
   tier, keeps no cache, and never runs in the tests or in CI.
 
@@ -776,7 +812,7 @@ switched on right now. If that matters to you, check the settings themselves.
 | Branch protection on `main` | pull request required, `check` must pass, no bypass |
 | SkillSpector's `scan` job as a required check | a SkillSpector finding blocks a merge |
 | zizmor's `audit` job as a required check | a workflow finding blocks a merge |
-| Plugin validator's `validate` job, which runs on pull requests and is not a required check | a manifest or skill the schema rejects shows a failed run |
+| The plugin validator, a step of the required `check` job | a manifest or skill the schema rejects blocks a merge |
 | Pages, built from Actions | what the `pages` workflow deploys to a public URL |
 
 [`.github/dependabot.yml`](.github/dependabot.yml) is in the tree and asks for
@@ -796,8 +832,6 @@ are the setting above.
   bad commit. It does not survive a stolen admin account.
 - **A skill, an agent and a contract from someone else.** A pass of
   `claude plugin validate --strict` says a frontmatter parses, not that anyone
-  reviewed the file. Read the files first. The eagle-eye skill still
-  carries seal marks from the old check, the `familiar-digest` and
-  `contract-digest` lines in its `SKILL.md` metadata; they are inert and prove
-  nothing, and go when it is next amended. The contract and head-chef skills
-  carry none.
+  reviewed the file. Read the files first. No skill here carries the seal
+  marks of the old check, the `familiar-digest` and `contract-digest` lines in
+  `SKILL.md` metadata; eagle-eye's went at its 0.3.1 amendment.

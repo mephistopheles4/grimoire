@@ -14,8 +14,8 @@ A start whose route the owner's words did not name is a background session with 
 2. **Name the session yourself,** as "Names" below says. You send to it by
    this name.
 3. **Settle what the tool cannot know.** The tool checks the shapes, the
-   owner's rules, the folder, the repository's origin, the name and its cap,
-   and refuses in fixed words that name the rule. It cannot know the three
+   owner's rules, the folder, the repository's origin and the name, and
+   refuses in fixed words that name the rule. It cannot know the three
    points below, so settle them before you call it, and start nothing until
    each holds:
    - the owner asked for this work, in any form and anywhere, or a goal
@@ -34,37 +34,28 @@ A start whose route the owner's words did not name is a background session with 
    `medium`, `high`, `xhigh` or `max`), `lead` (your own name, exactly as
    the first line of your session list gives it) and `folder`, and optionally
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
-   Leave it out unless the member needs one fact at the start. A refusal on
-   the input's keys that does not name `note` comes from an older pane: start
-   again without the note and send it as a message. The tool builds the fixed command and the start
+   Leave it out unless the member needs one fact at the start. The tool builds the fixed command and the start
    prompt in "The start prompt" in `SKILL.md` from them, runs it with no shell, and prints nothing from the run. Type no
    `claude --bg` command, in any shell. Without the tool (no mod, the tool is
    not offered, or the pane is closed), say so in one line and offer
    `/brigade` or the Desktop start. Send later updates to the session as
    messages, by its name.
 5. **Keep its id,** its folder and its branch, as the tool's answer gives them
-   ("Started <name>: job <id>. Folder: <folder>. Branch: <branch>." and a note to write its card), in this
+   ("Started <name>: job <id>. Folder: <folder>. Branch: <branch>.", the fetch sentence, the base sentence, one sentence on whether it installed the packages, and a note to write its card), in this
    chat only: its card and cleanup use them. The tool writes no card: write it
    in step 7. When the answer begins "Not started", or a refusal says the
    session may or may not have started, a session may exist: see "When a start
    is refused". Any other refusal says nothing started: see that section too.
 6. **Report the start in chat,** in the form of the example in `SKILL.md`'s "What a good
    report looks like": the session, its issue, a background session with
-   Remote Control, its model and effort plainly, where the owner opens it
+   Remote Control, its model and effort plainly, the answer's fetch, base and
+   install sentences word for word, where the owner opens it
    (its card in the Brigade pane, or the claude.ai session list on the
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
    `SKILL.md` says. Give the card the job id as `bgId`, and no `desktopId` or
    `url`.
-8. **Subscribe to its idle notice:** call the message tool with `to` set to
-   the session's name, `notify_when_idle` set to true, and no message. A
-   background member with Remote Control lists twice under its name. When
-   exactly two rows share the name, one on this machine and one a Remote
-   Control row, send to and subscribe to the row on this machine by its ref,
-   and never to the Remote Control row. Any other shape, send nothing and tell
-   the owner, as "Sending and idle notices" in `SKILL.md` says. Take the ref
-   from the listing in this turn, as that section says.
 
 When the session shows as offline for Remote Control, it still runs: keep its
 id and its card, and tell the owner to open it from `claude agents`. You do not
@@ -75,25 +66,33 @@ read that list yourself: it holds every session's row and folder.
 Name each session yourself, from letters, digits and `. _ -`, starting with a
 letter or digit, never two alike. Never copy a name from an issue.
 
-## When the model changes
+## When the model changes or the member is cold
 
 Read this when the model for the next piece of work on an existing session
 differs from that session's own model, for example when the owner asks for
-the next piece of work on another model.
+the next piece of work on another model. Read it too when the member is cold:
+its last turn ended more than an hour ago, so its prompt cache has expired.
+By default, send a cold member no message: it would make it re-read its whole
+history at full price. The one exception, here and in the steps below, is a
+wake, as "Sending and idle notices" in `SKILL.md` says.
 
 Do not change the session's model with a setter. Start a fresh session from
-the record on the issue, with steps 1 to 8 above. The reason: a model switch drops the prompt cache, so the
+the record on the issue, with steps 1 to 7 above. The reason: a model switch drops the prompt cache, so the
 next turn re-reads the whole history uncached on the new model, and the new
-model carries the old session's whole context.
+model carries the old session's whole context. A cold member's cache is gone
+too, so a fresh session costs no more than waking it.
 
 - When you do not know the running session's model, treat it as different.
 - Name the fresh session as step 2 says. It is never the old session's name.
+- An owner's answer that a cold member waits on goes in the fresh session's start
+  prompt.
 - Only the record on the issue is carried over: the fresh session has a new
   worktree. When the approved record is not on the issue, or the issue does
   not mark which revision was approved, ask the old session to post it,
   naming the approved revision. Its own rules govern the post.
   Start nothing until the record is on the issue; when no post lands, tell the
-  owner in one line and wait.
+  owner in one line and wait. For a cold member, ask it nothing: when the
+  record is not on the issue, tell the owner in one line and wait.
 - In the start report, name the fresh session as the session that carries the
   issue, and send the old session nothing more for this issue. Ask to archive
   the old session (a Desktop session) or stop it (a background session). That
@@ -112,8 +111,7 @@ model carries the old session's whole context.
   A folder that is not a plain absolute local path, not a main checkout, or
   could not be read: say so in one line. The pane closed or the tool
   not offered: the owner types `/brigade`. A name already used: pick another.
-  The cap of four starts in ten minutes: wait or ask the owner. The lead name:
-  it is your own session name, exactly. Offer the Desktop start as the other
+  The lead name: it is your own session name, exactly. Offer the Desktop start as the other
   route: a click in the desktop app, or the owner's words naming it. Start it
   that way only on those words. Retry the start in no other form, never type
   `claude --bg`, and start nothing by another route.
