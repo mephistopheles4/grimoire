@@ -4,13 +4,39 @@
 
 import { baseSentence, fetchSentence, installAfterStart, notInstalled, startAnswer, worktreeBranch } from '../start.ts'
 import { startedJob, startRefusal, startRun } from '../start-run.ts'
-import type { Adapter } from './members.ts'
-import { nodePorts, PLATFORM, programPath } from './ports.ts'
+import { JOB } from './files.ts'
+import type { Adapter, Seen } from './members.ts'
+import { configDigest, nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import type { RunOptions } from './processes.ts'
 import { StartFailed } from './words.ts'
 
 const RUN_MS = 15000
+const POLL_MS = 15000
+
+/**
+ * What `claude agents --json` says of a background session, as a record says it.
+ * `blocked` is a session that waits on the owner. `done` is one whose last turn has
+ * ended: a next prompt makes it `working` again.
+ */
+const STATES = new Map<unknown, Seen['state']>([
+  ['working', 'working'],
+  ['blocked', 'waiting'],
+  ['done', 'done'],
+  ['failed', 'failed'],
+  ['stopped', 'stopped'],
+])
+
+/** The background sessions of one listing, by job id. Undefined when it is no listing. Nothing else of it is kept. */
+function seenIn(listing: string): Map<string, Seen> | undefined {
+  try {
+    const rows: unknown = JSON.parse(listing)
+    if (!Array.isArray(rows)) return undefined
+    return new Map(rows.filter(row => JOB.test(row?.id)).map(row => [row.id, { state: STATES.get(row.state), hasProcess: row.pid !== undefined }]))
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * What tells a program which Claude Code session it belongs to, and the variable that
@@ -30,18 +56,19 @@ const envFor = (session?: string): RunOptions['env'] => ({
   ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
 })
 
-/** `runs` is for a test, which has no Claude Code. */
-export function claudeAdapter(runs: typeof run = run): Adapter {
+/** `runs` is for a test, which has no Claude Code, and so is `everyMs`. */
+export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapter {
   // The signal ends the install and keeps `claude` from running. It cuts no run off: a `claude` that was may have made its session.
   const ports = (folder: string, signal: AbortSignal, session?: string) => ({
     ...nodePorts(folder, signal),
     run: (argv: string[], init: Partial<RunOptions>) => runs(argv, { timeoutMs: RUN_MS, ...init, env: { ...envFor(session), ...init.env } }),
   })
 
-  async function stopJob(job: string) {
+  async function ask(...args: string[]) {
     const claude = programPath('claude', process.cwd())
-    return 'value' in claude ? runs([claude.value, 'stop', job], { timeoutMs: RUN_MS, env: envFor() }) : undefined
+    return 'value' in claude ? runs([claude.value, ...args], { timeoutMs: RUN_MS, env: envFor() }) : undefined
   }
+  const stopJob = (job: string) => ask('stop', job)
 
   const running = (job: string) => ({
     job,
@@ -53,6 +80,15 @@ export function claudeAdapter(runs: typeof run = run): Adapter {
   return {
     outlives: running,
     stopJob,
+    listing: {
+      everyMs,
+      source: configDigest(),
+      // Without --all it leaves out a finished session that has no process, which then looks like one that was removed.
+      async read() {
+        const ran = await ask('agents', '--json', '--all')
+        return ran?.exitCode === 0 ? seenIn(ran.stdout) : undefined
+      },
+    },
     refusal: (input, known) => startRefusal(ports(input.folder, new AbortController().signal), input, known, PLATFORM),
 
     async start({ input, signal, session }, events) {

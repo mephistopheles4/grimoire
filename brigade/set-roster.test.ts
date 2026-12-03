@@ -40,6 +40,7 @@ const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
 const SEP = ON_WINDOWS ? '\\' : '/'
 const ROOT = ON_WINDOWS ? 'C:' : ''
 const CONFIG = `${ROOT}${SEP}cfg${SEP}.claude`
+const HOME = `${ROOT}${SEP}cfg`
 const TRANSCRIPT = `${CONFIG}${SEP}projects${SEP}C--work${SEP}${SID}.jsonl`
 // The data id of a plugin loaded from a folder of its own: grimoire@inline.
 const DATA = `${CONFIG}${SEP}plugins${SEP}data${SEP}grimoire-inline`
@@ -385,7 +386,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     mcpCalls: [] as World['mcpCalls'],
     isServed: true,
     procs: [] as string[][],
-    env: { ...WINDOWS } as Record<string, string>,
+    env: { ...WINDOWS, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
     failEnv: false,
     probes: {} as Record<string, Probe>,
     probed: [] as string[],
@@ -5613,6 +5614,56 @@ test('a sessions folder that cannot be read draws the fixed line and no rows, an
   // Nothing the transcripts gave is redrawn from no rows.
   expect(w.states.filter(([k]) => k === 'warmth' || k === 'meters').length).toBe(kept)
 })
+
+// The Brigade service's dispatch records (docs/spec/0017-brigade-service.md, S5.7), as it writes them.
+const SERVICE_RECORDS = `${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}records`
+const putRecord = (w: World, n: number, over: Record<string, unknown>) => {
+  const id = String(n).padStart(32, '0')
+  const record = { id, repository: 'o/r', worktree: 'SECRET', issue: 'ISSUE-7', starter: 'SECRET', lead: 'SECRET', leadGone: false, depth: 1, stateAt: 0, heartbeat: w.clock.now(), answered: [], ...over }
+  w.put(`${SERVICE_RECORDS}${SEP}${id}.json`, { type: 'file', data: { text: JSON.stringify(record), mtimeMs: w.clock.now() + 1 } })
+}
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`claim 19, ${surface}: the pane draws a Claude Code member, a member of another harness and one with only a roster card, each with its harness`, async ($, on) => {
+    const request = { id: 'a', kind: 'SECRET', title: 'SECRET', input: 'SECRET', inputLength: 6, options: [] }
+    const cards = [card('claude-member', { bgId: 'ab12cd34' }), card('acp-carded'), card('only-a-card')]
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards, todos: [] }) } })
+      liveRows(w, [{ name: 'claude-member', status: 'busy', sessionId: S1, jobId: 'ab12cd34', cwd: 'C:\\work' }])
+    })
+    putRecord(w, 1, { name: 'claude-member', harness: 'claude-code', state: 'working', job: 'ab12cd34' })
+    putRecord(w, 2, { name: 'acp-carded', harness: 'antigravity', state: 'waiting', request })
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'working' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const draws = async (...wanted: string[]) => {
+      const text = await textOf(m)
+      for (const one of wanted) expect([one, text.includes(one)]).toEqual([one, true])
+      return text
+    }
+    const text = await draws('4 sessions', 'Working 4', 'acp-alone', 'some-agent · o/r · ISSUE-7', 'Antigravity · ')
+    expect(text.split('Claude Code · ').length).toBe(3)
+    expect(text.split('acp-carded').length).toBe(2)
+    // The member with a record and no session file takes its state from the record, and moves as a waiting one.
+    expect(lastLive(w)).toEqual([{ name: 'claude-member', value: 'busy', shown: 'claude-member' }, { name: 'acp-carded', value: 'waiting', move: 'waiting' }])
+    expect((await m.findAll({})).some((n: Drawn) => n.type === 'Button' && /^\D+-3-/.test(String(n.props.key)))).toBe(false)
+    // A record that moved to done takes its card along, at the next poll.
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await draws('Working 3', 'Done · stopped 1')
+    expect(`${text}${JSON.stringify(w.states)}`.includes('SECRET')).toBe(false)
+
+    w.put(`${SERVICE_RECORDS}${SEP}${'4'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await draws("Cannot read the Brigade service's records.", 'Working 3')
+  })
+}
 
 test('a close while the session files are being read stores no live state', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))

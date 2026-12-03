@@ -143,6 +143,11 @@ import {
   writerName,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './decisions.ts'
+import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
+import {
+  RECORDS_UNREAD, harnessName, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './dispatch.ts'
 import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
@@ -534,6 +539,11 @@ const summaries: SummaryMemory = newSummaryMemory()
 // from, so the link is read again when the found path changes.
 const linkFrom = new Map<string, string>()
 let polling = false
+// The members the Brigade service has records of, as the last poll read them, and
+// what that read keeps by file. Module memory only: no other plugin can change it.
+let members: Member[] = []
+let membersUnread = false
+const recordMemory: RecordMemory = new Map()
 // The quiet-member watch's times and the last poll's matched rows (spec
 // 0006), in module memory only: a reload starts every window again.
 const watch = newWatch()
@@ -578,6 +588,12 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const cards = loadedCards
     const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
     const matched = matchRows(cards, rows, now)
+    const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) })
+    const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
+    if (!open()) return
+    members = records.members
+    membersUnread = !records.complete
+    await redraw($)
     // The quiet-member watch (spec 0006): the send and receive hooks match
     // against this poll's rows, and a member idle with no report since the
     // lead's last message hands the lead one fixed note, not awaited.
@@ -603,7 +619,10 @@ async function pollLive($: EngineInterface, open: () => boolean) {
       cards.flatMap(c => {
         const own = matched.get(c.title) ?? []
         const row = own[0]
-        if (row === undefined) return []
+        if (row === undefined) {
+          const said = liveOf(c, members, now)
+          return said === undefined ? [] : [{ name: c.title, ...said }]
+        }
         // One entry per card: a card two sessions share draws the first one's word, and no move.
         const move = own.length === 1 ? rowMove(c.status, row) : undefined
         return [{ name: c.title, value: liveWord(row), shown: oneLine(row.name, MAX_NAME), ...(move === undefined ? {} : { move }) }]
@@ -3926,7 +3945,9 @@ export const register: Register = on => {
     // The cards in their groups, each with its place in the roster, which every
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
-    const { working, finished } = groupCards(cards, hidden, moves, waitHidden)
+    // Then the members with no roster card. Their places are past the roster's, and they have no button.
+    const all: (Card | MemberCard)[] = [...cards, ...memberCards(cards, members, now)]
+    const { working, finished } = groupCards(all, hidden, moves, waitHidden)
     // The open popover, read again through its fixed shape. It draws only for
     // a card still drawn in the group it opened in (issue 513, S5).
     const popped = pointer && view === 'sessions' ? popoverOf(await read($, popover)) : undefined
@@ -3948,7 +3969,7 @@ export const register: Register = on => {
     // The count on the left of the top row, the status strip and the to-do bar:
     // numbers only, from the statuses and the to-do, done and ticking lists.
     const shown = working.length + finished.length
-    const strip = statusStrip(cards, hidden, moves, waitHidden)
+    const strip = statusStrip(all, hidden, moves, waitHidden)
     const progress = todoBar(todos, done, ticks)
     const sessionsCount =
       shown > 0 || progress !== undefined
@@ -4174,7 +4195,46 @@ export const register: Register = on => {
     // A done or stopped card draws no views, ◆ line, bar, meter or sparkline: a
     // finished session's cache and context mean nothing. No card draws a nudge to
     // reply or hand off (issue 581).
-    const card = ({ c, i }: { c: Card; i: number }) => {
+    // A member with no roster card: what its record says, and no button, since each of
+    // the pane's acts on a roster card.
+    const memberCard = ({ member, status }: MemberCard) => {
+      const look = statusOf(status)
+      const age = ageText(member.stateAt, now)
+      const word = memberWord(member, now)
+      return (
+        <Box flexDirection="row" columnGap={1} paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'}>
+          {/* Where a roster card has its checkbox on the terminal. */}
+          {terminal && <Box flexShrink={0} width={CHECK_CELLS_TERMINAL} />}
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+            <Box flexDirection="row" columnGap={1} alignItems="center">
+              <Box flexShrink={0} {...(terminal ? {} : { width: CHECK_CELLS_DESKTOP })}>
+                <Text color={look?.color}>{look?.glyph}</Text>
+              </Box>
+              <Box flexGrow={1} flexShrink={1} minWidth={0}>
+                <Text weight={look === IDLE_LOOK ? 'bold' : 'semibold'} wrap="truncate-end">
+                  {member.name}
+                </Text>
+              </Box>
+              <Box flexShrink={0}>
+                <Text color={word === 'failed' || word === 'not answering' ? 'error' : look?.color}>{word}</Text>
+              </Box>
+              {age !== undefined && (
+                <Box flexShrink={0}>
+                  <Text dimColor tabular>
+                    {age}
+                  </Text>
+                </Box>
+              )}
+            </Box>
+            <Text dimColor wrap="truncate-end">
+              {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
+            </Text>
+          </Box>
+        </Box>
+      )
+    }
+    const card = ({ c, i }: { c: Card | MemberCard; i: number }) => {
+      if ('member' in c) return memberCard(c)
       const look = statusOf(c.status)
       if (look === undefined) return null
       const state = liveState(running.get(c.title))
@@ -4222,6 +4282,7 @@ export const register: Register = on => {
       // The settings mark on the Desktop second line's right (issue 545, row 9): the compact
       // mark at rest (`S·M`), the full line in the popover; `?` when the card holds none.
       const settingsLine = short.text
+      const harness = harnessName(memberOf(c, members, now)?.harness)
       const age = ageText(c.since, now)
       const number = prNumber(c)
       const answer = prAnswer(c, ghAnswers, named)
@@ -4401,7 +4462,7 @@ export const register: Register = on => {
               </Box>
               {!pointer && (
                 <Text dimColor wrap="truncate-end">
-                  {short.full}
+                  {`${harness} · ${short.full}`}
                 </Text>
               )}
               {/* Desktop's second block (#513 S7, the owner's layout): the work line and the report at
@@ -4409,9 +4470,9 @@ export const register: Register = on => {
               <Box flexDirection="row" columnGap={1}>
                 <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
                   {/* The card's work line, which carries the reason a session needs the owner (issue 545, row 11). */}
-                  {pointer && typeof c.work === 'string' && c.work !== '' && (
+                  {pointer && (
                     <Text dimColor wrap="truncate-end">
-                      {oneLine(c.work, 200)}
+                      {[harness, oneLine(String(c.work ?? ''), 200)].filter(part => part !== '').join(' · ')}
                     </Text>
                   )}
                   {report !== undefined && (
@@ -5154,6 +5215,7 @@ export const register: Register = on => {
         {resetLate && <Text color="warning">Autonomy reset to 1 and the reset could not be logged</Text>}
         {error !== '' && <Text color="error">{error}</Text>}
         {pollError !== '' && <Text color="error">{pollError}</Text>}
+        {membersUnread && <Text color="error">{RECORDS_UNREAD}</Text>}
         {/* The search box, on Desktop and the terminal: the mobile app draws
             no field. It filters as the owner types; ⌕ is its own button and
             ✕ clears it. */}

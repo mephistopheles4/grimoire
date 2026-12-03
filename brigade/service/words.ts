@@ -17,6 +17,7 @@ export const REFUSALS = {
   harness: 'harness: not one this service can start',
   input: 'input: exactly harness, name, repository, issue, model, effort, lead and folder, and optionally note',
   config: "service: the Brigade service runs with another Claude Code config folder than this session's. It ends ten minutes after the last session with the plugin closes, when no member needs it",
+  account: "service: the Brigade service runs with another Claude API key, gateway or provider setting than this session's, so the member would work under another account. The service ends ten minutes after the last session with the plugin closes, when no member needs it",
   depth: 'members are nested as deep as the limit allows',
   full: 'as many members are live as the limit allows',
   name: 'name: a live member already has this name',

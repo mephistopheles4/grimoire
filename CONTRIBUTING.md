@@ -315,7 +315,9 @@ and reads `brigade/register.tsx`'s `pressQuick` for what it must not hold (a
 submit, a log, a store write, a tool or process call, or any read of the fill's answer but `isFilled`)
 and for its wiring: the surface gate as the press's first statement, with the event's
 surface at the call site.
-The turn-level cases run in
+The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
+`tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
+members get a card and what it says. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
@@ -331,7 +333,7 @@ service as the mod does. The start's checks and runs are `brigade/start-run.ts`,
 for the service, over the files and programs of its own world.
 `tests/brigade-service.test.mjs` imports all four, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
-mod's eight modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
+mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own

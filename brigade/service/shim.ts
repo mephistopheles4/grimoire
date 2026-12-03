@@ -10,6 +10,7 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_SERVICE, NOT_INSTALLED } from '../start-run.ts'
+import { accountDigest } from './account.ts'
 import { isInside } from './checkout.ts'
 import { ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
@@ -155,6 +156,8 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
       onLines(socket, line => {
         const message = parse(line)
         if (message?.brigade === 'welcome') {
+          // An older service has no key and checks no account.
+          if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
           restartAsked = canStart && isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)

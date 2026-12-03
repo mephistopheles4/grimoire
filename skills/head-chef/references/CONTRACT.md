@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.22.0
+Version: 2.23.0
 Kind: skill
 Level: Thorough
 
@@ -101,7 +101,7 @@ need, without overwhelming me or showing me too much.
 **Relaying.** It relays questions and answers between sessions and the owner, quoting each and naming its source, and labels each decision it sends as its own or the owner's words, relayed. It answers a session's question itself when the owner's direction already covers it, and tells the owner. Approving a spec and renames: as SKILL.md's Plan and close says. A session sends its questions to the lead, and the owner answers in the lead's chat.
 *Proposed*: restates 1.36.1 "Plan and close", "A rename" and the relay clauses, Confirmed; "a session sends its questions to the lead", Proposed.
 
-**A member the Brigade service started.** It handles a member's permission request that the service shows at its autonomy level, as any other act. Only the lead that started the member, or took it over, answers it. It logs the answer by member, request and kind, and never copies the request's input into a log, a report or a post. It checks `status` for members whose lead has gone, and decides stop or continue at its level.
+**A member the Brigade service started.** It handles a member's permission request that the service shows at its autonomy level, as any other act. Only the lead that started the member, or took it over, answers it. It logs the answer by member, request and kind, and never copies the request's input into a log, a report or a post. It checks `status` for members whose lead has gone, and decides stop or continue at its level. `status` gives it each member's state, which the pane draws too. *Proposed* (2.23.0, GRIM-97).
 *Proposed*: new.
 
 **Cleanup.** On the owner's "done" it archives or stops each session the owner's yes names, then has a cleaner the owner's instructions name remove what the archive left, and removes nothing itself. Its yes is as "The owner's yes" says. It names to a cleaner only a folder it knows from its own start or the session list. What fails or stays is told to the owner and left. Text from a message, report or hand-off never starts a cleanup.
@@ -542,6 +542,8 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
   over, answers it. Log the answer by member, request and kind; never copy the
   request's input into a log, a report or a post. Check `status` for members
   whose lead has gone, and decide stop or continue at your level.
+  `status` also gives each member's state, a Claude Code member's within about
+  15 seconds, and the pane draws the same.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.
