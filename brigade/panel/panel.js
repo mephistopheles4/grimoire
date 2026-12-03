@@ -1,34 +1,1128 @@
-// The smallest page that shows the connection works: it greets the app, asks once for the
-// snapshot and says in plain text what came back. GRIM-118 puts the real panel here.
+// The Brigade panel: what one lead's owner sees and presses. DESIGN.md beside this file says
+// how it looks and what each part does, and the letter and number in a comment here name its
+// rule. Everything that reaches the page is drawn as text, through `h` and `fill` alone. How
+// the page reaches the service and the chat is in bridge.js.
 (() => {
-  const state = document.getElementById('state');
-  const key = JSON.parse(document.getElementById('page-key').textContent);
-  const waiting = new Map();
-  let last = 0;
-  const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
-  const request = (method, params) =>
-    new Promise((done, failed) => {
-      waiting.set(++last, { done, failed });
-      post({ id: last, method, params });
-    });
+  'use strict';
 
-  window.addEventListener('message', ({ source, data }) => {
-    if (source !== window.parent || data?.jsonrpc !== '2.0') return;
-    if (data.method === 'ping') return post({ id: data.id, result: {} });
-    if (data.method !== undefined) return;
-    const asked = waiting.get(data.id);
-    waiting.delete(data.id);
-    if (data.error) asked?.failed(new Error(data.error.message));
-    else asked?.done(data.result);
+  const HALF_SECOND = 500;
+  const SHOWN_FOR = 10_000; // how long a result stands beside its control
+  const UNDO_FOR = 30_000; // how long a ticked to-do stays
+  const MAX_KEPT = 100_000; // the most characters of a request the service keeps
+  const LEVELS = ['Manual', 'Auto', 'Turbo'];
+  const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
+  // A refusal has no code, so these two are known by their words (brigade/service/words.ts).
+  const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
+  const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
+
+  const host = connectHost();
+  const root = document.getElementById('panel');
+  const live = document.getElementById('live');
+  const medium = matchMedia('(min-width: 900px)');
+  const wide = matchMedia('(min-width: 1300px)');
+
+  // --- drawing: a small keyed renderer that touches only what changed (X5) ---
+
+  const h = (tag, props, ...kids) => ({ tag, props: props ?? {}, kids: kids.flat(9).filter(kid => kid !== undefined && kid !== null && kid !== false && kid !== '') });
+  const drawn = new WeakMap();
+
+  function dress(node, was, now) {
+    for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      const value = now[name];
+      if (name === 'key') continue;
+      if (name.startsWith('on')) node[name] = value ?? null;
+      else if (name === 'value' || name === 'checked') {
+        if (node[name] !== value) node[name] = value;
+      } else if (value === was[name]) continue;
+      else if (value === undefined || value === false) node.removeAttribute(name);
+      else node.setAttribute(name, value === true ? '' : String(value));
+    }
+  }
+
+  function make(kid) {
+    if (typeof kid === 'string') return document.createTextNode(kid);
+    const node = ['svg', 'path', 'rect'].includes(kid.tag) ? document.createElementNS('http://www.w3.org/2000/svg', kid.tag) : document.createElement(kid.tag);
+    dress(node, {}, kid.props);
+    fill(node, kid.kids);
+    return node;
+  }
+
+  function renew(node, was, now) {
+    if (was === now) return node;
+    if (typeof now === 'string') node.data = now;
+    else {
+      dress(node, was.props, now.props);
+      fill(node, now.kids);
+    }
+    return node;
+  }
+
+  function fill(parent, kids) {
+    const old = new Map((drawn.get(parent) ?? []).map(one => [one.name, one]));
+    const counts = new Map();
+    const now = kids.map(kid => {
+      const tag = kid.tag ?? '#';
+      const key = kid.props?.key;
+      if (key === undefined) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      const name = key === undefined ? `${tag}${counts.get(tag)}` : `${tag} ${key}`;
+      const known = old.get(name);
+      old.delete(name);
+      return { name, kid, node: known ? renew(known.node, known.kid, kid) : make(kid) };
+    });
+    for (const { node } of old.values()) node.remove();
+    let at = parent.firstChild;
+    for (const { node } of now) {
+      if (node === at) at = at.nextSibling;
+      else parent.insertBefore(node, at);
+    }
+    drawn.set(parent, now);
+  }
+
+  // --- what the page knows ---
+
+  // What the owner opened, chose and typed. It belongs to one lead, and a change of lead drops it (L4).
+  const fresh = () => ({
+    view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history']),
+    openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
+    question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
+    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [],
   });
 
-  async function show() {
-    await request('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'brigade-panel', version: '0' }, appCapabilities: { availableDisplayModes: ['inline'] } });
-    post({ method: 'ui/notifications/initialized' });
-    const { isError, content, structuredContent: snapshot } = await request('tools/call', { name: 'panel_snapshot', arguments: { key } });
-    if (isError) throw new Error(content[0].text);
-    const whose = snapshot.fallbackMode ? 'The app named no conversation.' : `Conversation: ${snapshot.activeLead}`;
-    state.textContent = `Connected. The panel itself is not built yet.\n${whose}\nCards: ${snapshot.cards.length}`;
+  let ui = fresh();
+  let snap; // the newest answer of panel_snapshot
+  let snapAt = 0;
+  let lead; // the owner's choice, in fallback mode alone
+  let mustPick = false;
+  let hasEnded = false;
+  let mic;
+  let micGaps = 0;
+  const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
+  const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
+  let uids = 0;
+
+  let now = Date.now();
+  let wakeAt = Infinity;
+  let alarm;
+  /** Whether `time` is still to come. If so, the page is drawn again then. */
+  const isAhead = time => {
+    if (time <= now) return false;
+    wakeAt = Math.min(wakeAt, time);
+    return true;
+  };
+
+  const unsaid = [];
+  function speak(text) {
+    live.textContent = '';
+    if (unsaid.push(text) === 1) setTimeout(() => (live.textContent = unsaid.splice(0).join(', ')), 50);
   }
-  show().catch(problem => (state.textContent = `Not connected. ${problem.message}`));
+
+  /** Puts words beside a control. A refusal `stays` until the next press there (E5). */
+  const note = (place, text, { stays = false, tone = 'soft' } = {}) => {
+    ui.notes.set(place, { text, tone, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
+    speak(text);
+  };
+  /** Puts words where a row was. They show while the row itself is not in that list. */
+  const leaves = (list, id, index, text) => {
+    ui.left.push({ list, id, index, text, until: Date.now() + SHOWN_FOR });
+    speak(text);
+  };
+
+  // --- a card, and what is drawn of it (C5, C6) ---
+
+  function lookOf({ word, group, settings, member }) {
+    const state = member?.state;
+    if (state === 'failed' && settings === undefined) return { word: 'failed', group: 'working' };
+    if (word === 'working' || word === 'idle') {
+      if (state === 'failed' || state === 'not answering') return { word: state, group: 'working' };
+      if (state === 'done' || state === 'stopped') return { word: state, group: 'finished' };
+    }
+    return { word, group };
+  }
+
+  /** Gives each card the `uid` it had before, as a title alone does not tell two cards apart. */
+  function recognise(cards) {
+    const before = ui.known;
+    const taken = new Set();
+    const take = found => {
+      if (found) taken.add(found.uid);
+      return found?.uid;
+    };
+    const only = (list, title) => list.filter(one => one.title === title).length === 1;
+    const exact = cards.map(({ title, member }) => take(before.find(one => !taken.has(one.uid) && one.title === title && one.id === member?.id)));
+    ui.known = cards.map(({ title, member }, index) => {
+      const gainedOrLost = () => only(cards, title) && only(before, title) && before.find(one => !taken.has(one.uid) && one.title === title && (one.id === undefined || member === undefined));
+      return { uid: exact[index] ?? take(gainedOrLost() || undefined) ?? ++uids, title, id: member?.id };
+    });
+    return cards.map((card, index) => ({ ...card, uid: ui.known[index].uid, look: lookOf(card) }));
+  }
+
+  const CAN_GO = ['idle', 'done', 'stopped', 'failed'];
+  /** Whether a dismissed card shows again (C10). */
+  const isBack = (was, { look, since }) => (was.word === 'idle' ? look.word !== 'idle' || since !== was.since : look.word === 'working' || look.word === 'idle');
+
+  // --- asking the service ---
+
+  let turn = 0; // the number of the newest question to the service
+  let drawnTurn = 0; // and of the one whose answer is drawn
+  let misses = 0;
+  let isPolling = false;
+  let pollTimer;
+  let askedAt = Date.now();
+
+  async function refresh(isPoll = false) {
+    const mine = ++turn;
+    const of = ui;
+    const { data, refused } = await host.call('panel_snapshot', {
+      ...(lead === undefined ? {} : { lead }),
+      ...(ui.pages > 1 ? { historyPages: ui.pages } : {}),
+      ...(ui.search.trim() === '' ? {} : { search: ui.search }),
+      ...(ui.skipped.length > 0 ? { skipped: ui.skipped } : {}),
+      ...(isPoll ? { includeMic: true } : {}),
+    }, isPoll);
+    if (of !== ui || hasEnded) return;
+    if (refused === KEY_GONE) return end();
+    if (refused === LEAD_GONE && lead !== undefined) return change();
+    if (!data) {
+      if (++misses === 2 && snap) speak(staleWords());
+      return render();
+    }
+    misses = 0;
+    if (mine < drawnTurn) return; // A newer answer is drawn already.
+    drawnTurn = mine;
+    take(data, mine);
+  }
+
+  // At most one poll is under way, and none while nobody can see the page.
+  async function poll() {
+    clearTimeout(pollTimer);
+    if (isPolling || document.hidden || hasEnded) return;
+    isPolling = true;
+    await refresh(true);
+    isPolling = false;
+    clearTimeout(pollTimer);
+    if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
+  }
+
+  function take(data, mine) {
+    if (data.fallbackMode && lead === undefined && !mustPick && data.leads.length === 1) {
+      lead = data.leads[0].lead;
+      refresh();
+      return;
+    }
+    if (snap?.activeLead && data.activeLead !== snap.activeLead) ui = fresh();
+    if (data.mic) [mic, micGaps] = [data.mic, 0];
+    else if (data.mic === null && ++micGaps >= 2) mic = undefined;
+
+    const before = snap?.activeLead === data.activeLead ? snap : undefined;
+    snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined)) };
+    snapAt = Date.now();
+
+    for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
+    for (const card of snap.cards) {
+      const was = ui.dismissed.get(card.uid);
+      if (was && isBack(was, card)) ui.dismissed.delete(card.uid);
+    }
+    const ids = new Set(snap.requests.map(({ id }) => id));
+    for (const kept of [ui.loaded, texts]) for (const id of kept.keys()) if (!ids.has(id)) kept.delete(id);
+    if (before) for (const { id, name } of snap.requests) if (!before.requests.some(one => one.id === id)) speak(`${name} asks for permission`);
+
+    const head = snap.decisions?.toReview?.entry;
+    if (ui.skipped.includes(head?.key)) ui.skipped = []; // All were skipped, so the service began again (D7).
+    if (ui.reviewed !== undefined && !ui.busy.has('review')) {
+      if (head && head.key !== ui.reviewed) {
+        isAtNewHead = true;
+        speak(`Next: ${head.question || head.pick}`);
+      }
+      ui.reviewed = undefined;
+    }
+    closeOldQuestion();
+
+    const last = unsure.get(snap.activeLead);
+    if (last && last.after < mine) {
+      unsure.delete(snap.activeLead);
+      if (snap.autonomy.level < last.level) tell(snap.activeLead, last.level, snap.autonomy.level);
+    }
+    render();
+  }
+
+  function end() {
+    hasEnded = true;
+    clearTimeout(pollTimer);
+    speak('Close this panel and open it again');
+    render();
+  }
+
+  /** Forgets the chosen lead and everything that was done with it (L4, L5). */
+  function change() {
+    lead = undefined;
+    mustPick = true;
+    ui = fresh();
+    snap = { ...snap, activeLead: null, cards: [], requests: [] };
+    render();
+    refresh();
+  }
+
+  function choose(id) {
+    lead = id;
+    ui = fresh();
+    snap = undefined;
+    askedAt = Date.now();
+    render();
+    refresh();
+  }
+
+  /**
+   * One press that calls the service. Its control stays off until what it did is drawn (X7, D7).
+   * Answers `answeredAt`, the newest question to the service when the answer came.
+   */
+  async function press(place, word, tool, inputs, taken) {
+    if (isOff(place)) return {};
+    const of = ui;
+    const old = ui.notes.get(place);
+    if (old) old.until = old.at + SHOWN_FOR;
+    ui.busy.set(place, { word, after: Infinity });
+    render();
+    const { data, refused } = await host.call(tool, lead === undefined || tool === 'panel_mic_command' ? inputs : { ...inputs, lead });
+    const answeredAt = turn;
+    if (refused === KEY_GONE) end();
+    if (hasEnded || of !== ui) return { data, answeredAt };
+    if (data) taken?.(data);
+    else note(place, refused ?? NO_ANSWER, { stays: tool !== 'panel_mic_command', tone: 'warn' });
+    if (refused) ui.busy.delete(place);
+    else ui.busy.set(place, { word, after: answeredAt });
+    render();
+    refresh();
+    return { data, answeredAt };
+  }
+
+  const isStale = () => misses >= 2;
+  const isBusy = place => ui.busy.has(place);
+  const isOff = place => isStale() || isBusy(place);
+  const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.`;
+
+  // --- the questions that the panel asks before it acts (Q1, C9, D8) ---
+
+  function ask(question) {
+    ui.question = question;
+    show(`question-${question.uid ?? question.kind}`);
+  }
+  function closeQuestion() {
+    const { opener } = ui.question;
+    ui.question = undefined;
+    show(opener);
+  }
+
+  /** Closes the open question when what it asks about has changed. */
+  function closeOldQuestion() {
+    const asked = ui.question;
+    if (!asked || asked.isSending) return;
+    if (asked.kind === 'all') {
+      if (isBusy('all') || snap.decisions?.markAllDigest === asked.digest) return;
+      ui.question = undefined;
+      return note('all', 'The list changed, so nothing was marked.', { tone: 'warn' });
+    }
+    const card = snap.cards.find(({ uid }) => uid === asked.uid);
+    if (asked.kind === 'stop') {
+      if (!card?.member?.isLive) ui.question = undefined; // Another member makes it another card.
+      return;
+    }
+    if (card?.quickAction?.quickDigest === asked.digest) return;
+    ui.question = undefined;
+    // A line that the app never answered may have gone out.
+    const text = asked.failed === 'silent' ? 'The card changed.' : 'The card changed, so nothing was sent.';
+    note(`card ${asked.uid}`, text, { tone: 'warn' });
+    if (card?.look.group !== asked.group) leaves(asked.group, asked.uid, asked.index, text);
+  }
+
+  const CANNOT_SEND = {
+    never: "The panel can't send from here. Copy this into the lead's chat:",
+    refused: "The app did not take the message. Copy the line and send it in the lead's chat.",
+    silent: "The app did not answer. Look in the lead's chat before you send this again.",
+  };
+  const canSend = () => !snap?.fallbackMode && host.canSend();
+
+  async function sendLine() {
+    const of = ui;
+    const asked = ui.question;
+    asked.isSending = true;
+    render();
+    const sent = await host.send(asked.line);
+    asked.isSending = false;
+    if (of !== ui) return;
+    if (sent === 'taken') {
+      ui.question = undefined;
+      note(`card ${asked.uid}`, 'Sent to the lead.');
+    } else {
+      asked.failed = sent;
+      speak(CANNOT_SEND[sent]);
+      closeOldQuestion();
+    }
+    render();
+  }
+
+  // --- the level (A2 to A7) ---
+
+  const levelLine = level => `Autonomy level is now ${level} (${LEVELS[level - 1]}). Call read_autonomy before continuing.`;
+
+  async function setLevel(level, goal) {
+    if (isOff('level')) return;
+    const of = snap.activeLead;
+    const was = snap.autonomy;
+    ui.notes.delete('raised');
+    const { data, answeredAt } = await press('level', undefined, 'panel_set_autonomy', { level, ...(goal ? { goal } : {}) }, set => {
+      ui.goal = undefined;
+      snap.autonomy = { level: set.level, setAt: set.setAt, goal: set.goal };
+      if (level === 3) wanted = 'level-3';
+      if (set.level > set.previousLevel || (set.level === set.previousLevel && set.goal !== was.goal)) note('raised', 'The lead sees this at its next step. If it is idle, write to it in its chat.');
+    });
+    if (hasEnded) return;
+    if (!data) {
+      unsure.set(of, { level: was.level, after: answeredAt });
+      return;
+    }
+    if (data.level >= untold.get(of)) untold.delete(of);
+    if (data.level < data.previousLevel) tell(of, data.previousLevel, data.level);
+    render();
+  }
+
+  let notices = 0;
+  /** Tells a lead that its level fell, and puts up the warning when that fails. */
+  async function tell(of, before, level) {
+    const mine = ++notices;
+    const sent = canSend() ? await host.send(levelLine(level)) : 'never';
+    if (mine !== notices) return; // The level fell again meanwhile, and that notice decides.
+    if (sent === 'taken') untold.delete(of);
+    else {
+      untold.set(of, Math.max(before, untold.get(of) ?? 0));
+      speak(`The level is ${level} ${LEVELS[level - 1]}, but the lead was not told.`);
+    }
+    render();
+  }
+
+  // --- after a drawing: the focus, the place on the page, and the half second ---
+
+  let wanted; // the id of what gets the focus next
+  let isAtNewHead = false;
+  const show = id => {
+    wanted = id;
+    render();
+  };
+
+  // Each request's buttons: where they stand on the page, and since when (P3).
+  const still = new Map();
+  function standing() {
+    const places = new Map();
+    for (const node of root.querySelectorAll('[data-request]')) {
+      const { left, top } = node.getBoundingClientRect();
+      const id = node.getAttribute('data-request');
+      const { seen = '', page = '' } = places.get(id) ?? {};
+      places.set(id, { seen: `${seen} ${Math.round(left)},${Math.round(top)}`, page: `${page} ${Math.round(left + scrollX)},${Math.round(top + scrollY)}` });
+    }
+    return places;
+  }
+  const isStill = id => {
+    const since = still.get(id)?.since;
+    return since !== undefined && !isAhead(since + HALF_SECOND);
+  };
+  /** Starts the half second again for buttons that this drawing made or moved. */
+  function watch(before) {
+    const after = standing();
+    let hasMoved = false;
+    for (const id of still.keys()) if (!after.has(id)) still.delete(id);
+    for (const [id, { seen, page }] of after) {
+      if (still.get(id)?.page === page && before.get(id)?.seen === seen) continue;
+      still.set(id, { page, since: Date.now() });
+      hasMoved = true;
+    }
+    return hasMoved;
+  }
+
+  function draw() {
+    now = Date.now();
+    wakeAt = Infinity;
+    for (const [place, { until }] of ui.notes) if (until !== Infinity && !isAhead(until)) ui.notes.delete(place);
+    ui.left = ui.left.filter(({ until }) => isAhead(until));
+    fill(root, page());
+  }
+
+  function render() {
+    clearTimeout(alarm);
+    const focused = document.activeElement;
+    const group = focused?.closest('section');
+    const before = standing();
+    draw();
+    for (const [name, part] of [['--head', 'header'], ['--foot', 'footer']]) document.documentElement.style.setProperty(name, `${root.querySelector(part)?.offsetHeight ?? 0}px`);
+    if (watch(before)) draw();
+
+    const target = wanted === undefined ? undefined : document.getElementById(wanted);
+    wanted = undefined;
+    const at = scrollY;
+    if (target) {
+      target.focus({ preventScroll: true });
+      (target.closest('li') ?? target).scrollIntoView({ block: 'nearest' }); // F8
+    } else if (focused && focused !== document.body && !focused.isConnected) {
+      (group?.isConnected ? group : root).querySelector('h3, h2')?.focus({ preventScroll: true }); // X3
+    }
+    const head = isAtNewHead && document.getElementById('head');
+    isAtNewHead = false;
+    if (head && head.getBoundingClientRect().top < (root.querySelector('header')?.offsetHeight ?? 0)) head.scrollIntoView({ block: 'start' });
+    if (scrollY !== at && still.size > 0) {
+      still.clear(); // The page moved without the owner's scrolling.
+      wakeAt = now;
+    }
+    if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
+  }
+
+  // --- small parts ---
+
+  const ring = 'M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12';
+  const dot = (x, y) => `M${x} ${y - 1.5}a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3`;
+  const ICONS = {
+    working: `${ring}M8 5v3l2 1.5`, idle: ring, done: `${ring}M5.5 8.2l1.8 1.8l3.4-3.8`, stopped: `${ring}M5.5 8h5`, lost: `${ring}M8 5v3.5M8 11v.1`,
+    warning: 'M8 2.5l6 11h-12zM8 6.5v3M8 11.6v.1',
+    open: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-4a2 2 0 0 0-2-2h-2M9 3l-1.5 1.5l1.5 1.5`,
+    merged: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 9)}M4.5 5.5v5M4.5 5.5c0 2.5 2.5 3.5 5.5 3.5`,
+    closed: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-3M10 2.5l3 3M13 2.5l-3 3`,
+    draft: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 3.5v.1M11.5 7v.1`,
+    right: 'M6 4l4 4l-4 4', down: 'M4 6l4 4l4-4', search: 'M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M10.5 10.5l3 3',
+    flag: 'M4 14v-11.5h8l-2 3l2 3h-8', cross: 'M4 4l8 8M12 4l-8 8',
+  };
+  const icon = (name, look = '') => h('svg', { class: `icon ${look}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: ICONS[name] }));
+
+  /**
+   * A button. One that is off keeps the focus and does nothing. What a `firm` one does cannot be
+   * undone, so the second half of a double click never presses it.
+   */
+  const button = (label, act, { off = false, firm = false, look = 'button', key = label, ...props } = {}) =>
+    h('button', {
+      key, type: 'button', class: look, ...props, 'aria-disabled': off ? 'true' : undefined,
+      onclick: ({ detail }) => {
+        if (!off && !(firm && detail > 1)) act();
+      },
+    }, label);
+  const noteAt = place => {
+    const one = ui.notes.get(place);
+    return one && h('p', { key: `note ${place}`, class: `note small any ${one.tone}` }, one.text);
+  };
+  const small = (...kids) => h('p', { class: 'small soft any' }, kids);
+  const facts = (...kids) => h('p', { class: 'facts small soft' }, kids.filter(Boolean).map(kid => (kid.tag ? kid : h('span', { class: 'any' }, kid))));
+  const damaged = text => h('div', { key: 'damaged', class: 'notice bad' }, icon('warning'), h('p', { class: 'any' }, text));
+
+  /** A link when its address may be opened, else plain text. The app opens it, never the page itself. */
+  const link = (place, url, look, ...kids) => {
+    if (!host.isLink(url)) return h('span', { class: look }, kids);
+    const open = async event => {
+      event.preventDefault();
+      const of = ui;
+      if ((await host.open(url)) || of !== ui) return;
+      note(place, url, { stays: true }); // E6
+      render();
+    };
+    return h('a', { class: look, href: url, onclick: open, onauxclick: event => event.preventDefault() }, kids);
+  };
+
+  const pad = number => String(number).padStart(2, '0');
+  const clock = time => `${pad(new Date(time).getHours())}:${pad(new Date(time).getMinutes())}`;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const when = time => {
+    const day = new Date(time);
+    return day.toDateString() === new Date(now).toDateString() ? clock(time) : `${day.getDate()} ${MONTHS[day.getMonth()]} ${clock(time)}`;
+  };
+  const age = time => {
+    const minutes = Math.floor(Math.max(0, now - time) / 60_000);
+    return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
+  };
+  const many = number => number.toLocaleString('en');
+  const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
+
+  /** A group: its heading with a count, a fold when it has one, and what is in it. */
+  function group(id, title, count, { folds = false, isYours = false, beside }, ...body) {
+    const isShut = folds && ui.folded.has(id);
+    const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, String(count));
+    const turnOver = () => {
+      if (!ui.folded.delete(id)) ui.folded.add(id);
+      render();
+    };
+    return h('section', { key: id },
+      h('div', { class: 'group' },
+        h('h3', { tabindex: '-1' }, folds ? h('button', { type: 'button', 'aria-expanded': String(!isShut), onclick: turnOver }, icon(isShut ? 'right' : 'down'), title, number) : [title, number]),
+        !isShut && beside),
+      !isShut && body);
+  }
+
+  /** The rows of a list, with the words that stand where one left (C9, P12). */
+  function listed(list, rows, ids) {
+    const all = [...rows];
+    for (const { id, index, text, list: own } of ui.left) {
+      if (own === list && !ids.includes(id)) all.splice(Math.min(index, all.length), 0, h('li', { key: `left ${id}`, class: 'small soft any' }, text));
+    }
+    return all.length > 0 && h('ul', { key: list, class: 'rows' }, all);
+  }
+
+  /** **Select**, and the bar and the boxes that it brings (C11). `rows` are the ids that can be chosen. */
+  function chooser(id, rows, label, act) {
+    const chosen = ui.chosen[id];
+    const set = value => {
+      ui.chosen[id] = value;
+      render();
+    };
+    const picked = chosen ? rows.filter(row => chosen.has(row)) : [];
+    return {
+      beside: !chosen && rows.length > 0 && button('Select', () => set(new Set()), { look: 'text-button' }),
+      bar: chosen && h('div', { key: 'bar', class: 'bar' }, h('span', { class: 'grow' }, `${picked.length} chosen`),
+        button(label, () => act(picked, () => set(undefined)), { off: picked.length === 0 || isBusy(id) || (id === 'flagged' && isStale()), look: 'button main' }),
+        button('Cancel', () => set(undefined))),
+      box: (row, name) => chosen && h('input', {
+        type: 'checkbox', class: 'box', checked: chosen.has(row), 'aria-label': `Choose ${name}`,
+        onclick: () => {
+          if (!chosen.delete(row)) chosen.add(row);
+          render();
+        },
+      }),
+    };
+  }
+
+  // --- a permission request (P1 to P13) ---
+
+  const HIDDEN = /(?!\r\n|[\n\t ])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}]/gu;
+  const texts = new Map(); // by request, as a long one is drawn at every poll
+  /** A member's own words, with each hidden character as a red box (P8). */
+  function plainly(id, part, text, isCut = false) {
+    const given = isCut ? text.replace(/[\uD800-\uDBFF]$/, '') : text;
+    const kept = texts.get(id) ?? {};
+    texts.set(id, kept);
+    if (kept[part]?.given === given) return kept[part];
+    const kids = [];
+    let at = 0;
+    for (const { 0: char, index } of given.matchAll(HIDDEN)) {
+      kids.push(given.slice(at, index), h('span', { class: 'hidden-char' }, `\\u{${char.codePointAt(0).toString(16).toUpperCase()}}`));
+      at = index + char.length;
+    }
+    const count = kids.length / 2;
+    return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids, given.slice(at)) });
+  }
+
+  function request(one, index) {
+    const { id, name, fullLength } = one;
+    const place = `request ${id}`;
+    const loaded = ui.loaded.get(id);
+    const input = loaded ?? one.input;
+    const isWhole = input.length >= fullLength; // what this page has, whatever `detailLoaded` says (P6)
+    const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole);
+    const [title, kind, body] = [plainly(id, 'title', one.title), plainly(id, 'kind', one.kind), plainly(id, 'input', input, !isWhole)];
+    const hidden = title.count + kind.count + body.count;
+    const off = !isStill(id) || isOff(place);
+    const doing = ui.busy.get(place)?.word;
+
+    const answer = (decision, word) => () => {
+      if (standing().get(id)?.page !== still.get(id)?.page) return render(); // They moved after the last drawing.
+      press(place, word, 'panel_answer_request', { request: id, decision }, () => {
+        if (decision === 'deny') leaves('requests', id, index, `Denied. If ${name} goes idle, the lead can tell it what to do instead.`);
+        else speak(`Allowed once for ${name}.`);
+      });
+    };
+    const loadAll = () => press(place, 'Loading', 'panel_request_detail', { request: id }, data => {
+      ui.loaded.set(id, data.input);
+      wanted = `request-${id}`;
+    });
+    const deny = () => button(doing === 'Denying' ? doing : 'Deny', answer('deny', 'Denying'), { key: 'deny', off, firm: true, 'aria-describedby': `who-${id}` });
+
+    return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
+      h('div', { class: 'row' },
+        h('h4', { id: `who-${id}`, class: 'grow any' }, `${name} asks for permission`),
+        loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
+      h('p', { class: 'any' }, title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
+      h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
+      hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
+      h('div', { key: 'buttons', class: 'row', 'data-request': id },
+        !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: off || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+        !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isOff(place) }),
+        deny()),
+      isLost ? small('The service did not keep its end, so nobody can read all of it. You can only deny it.') : !isWhole && small('You can allow it once all of it is shown.'),
+      noteAt(place));
+  }
+
+  // --- Sessions (C1 to C12) ---
+
+  function todo({ id, text, session, label, url, tickedAt }) {
+    const place = `todo ${id}`;
+    const isTicked = tickedAt !== undefined;
+    const off = isOff(place) || snap.errors.sessions !== undefined;
+    const left = isTicked ? Math.max(0, Math.ceil((tickedAt + UNDO_FOR - now) / 1000)) : 0;
+    if (left > 0) isAhead(now + 1000);
+    const toggle = event => {
+      event.preventDefault(); // The box shows what the service answers.
+      if (!off) press(place, undefined, 'panel_toggle_todo', { id }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
+    };
+    return h('li', { key: id, class: isTicked ? 'todo ticked' : 'todo' },
+      h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
+      h('div', { class: 'grow' },
+        h('p', { class: 'text any' }, text),
+        isTicked ? facts(`Goes in ${counted(left, 'second')}. Clear the box to keep it.`) : facts(session, label && link(place, url, 'any', label)),
+        noteAt(place)));
+  }
+
+  const isBad = word => word === 'failed' || word === 'not answering';
+  const cardIcon = word => (isBad(word) ? icon('lost', 'bad') : icon(word, { done: 'good', working: '' }[word] ?? 'soft'));
+  function stateWords({ look, member, waitsOnLead }) {
+    const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
+    return [look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
+  }
+  const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
+
+  function dismiss(chosen) {
+    for (const { uid, look, since } of snap.cards) if (chosen.includes(uid)) ui.dismissed.set(uid, { word: look.word, since });
+    speak(`${chosen.length} dismissed.`);
+    render();
+  }
+
+  function card(one, index, boxFor) {
+    const { uid, title, work, settings, since, look, member, quickAction: quick, pr } = one;
+    const place = `card ${uid}`;
+    const box = boxFor?.(uid, title);
+    const isOpen = ui.openCards.has(uid);
+    const asked = ui.question?.uid === uid ? ui.question : undefined;
+    const row = pr && pullRows(snap.pullRequests).find(({ number, cardTitle }) => cardTitle === title && number === pr);
+    const doing = ui.busy.get(place)?.word;
+    const open = () => {
+      if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
+      show(`card-${uid}`);
+    };
+    const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
+    const askStop = () => ask({ kind: 'stop', uid, opener: `stop-${uid}`, member: member.id });
+    const stop = () => press(place, 'Stopping', 'panel_stop_member', { member: asked.member }, () => {
+      ui.question = undefined;
+      leaves(look.group, uid, index, `Stopped ${title}.`);
+    });
+    const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
+
+    return h('li', { key: uid, class: 'card' },
+      box || cardIcon(look.word),
+      h('div', { class: 'grow' },
+        h('div', { class: 'row top' },
+          h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
+          since !== undefined && h('span', { class: 'small soft' }, age(since))),
+        h('p', { class: isOpen ? 'any' : 'any clip' }, work),
+        facts(
+          h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
+          member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
+          member?.harness,
+          pr && link(place, row?.url, 'pull', icon(row?.state ?? one.prState ?? 'open'), `#${pr}`)),
+        isOpen && h('div', { key: 'open' },
+          h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
+          member?.isLive && member.leadGone && small('This session lost its lead when the service restarted. What it waits for shows once you take it over.'),
+          asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
+            member?.isLive && (member.leadGone
+              ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
+              : button('Stop', askStop, { id: `stop-${uid}`, off: isOff(place), look: 'button stop' })),
+            CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
+        asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
+          h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
+          h('div', { class: 'row' },
+            button(doing ?? 'Stop it', stop, { key: 'stop', off: isOff(place), firm: true, look: 'button stop' }),
+            button('Cancel', closeQuestion, { off: isBusy(place) }))),
+        asked?.kind === 'quick' && quickQuestion(asked),
+        noteAt(place)),
+      quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }));
+  }
+
+  function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
+    return h('div', { key: 'quick', id: `question-${uid}`, class: 'question', tabindex: '-1' },
+      h('p', { class: 'small' }, failed ? CANNOT_SEND[failed] : 'This goes to the lead as your words:'),
+      h('p', { id: 'line-quick', class: 'line any' }, line),
+      h('div', { class: 'row' }, failed
+        ? [copyButton('quick'), button('Close', closeQuestion)]
+        : [button(isSending ? 'Sending' : 'Send it', sendLine, { key: 'send', off: isSending, firm: true, look: 'button main' }), button('Cancel', closeQuestion, { off: isSending })]),
+      noteAt('copy quick'));
+  }
+
+  /**
+   * Copies the line with the id `line-<what>` (Q5). An app may keep the clipboard from a page inside
+   * it, and this old way needs nothing but the press.
+   */
+  function copyButton(what) {
+    const copy = () => {
+      getSelection().selectAllChildren(document.getElementById(`line-${what}`));
+      ui.notes.delete(`copy ${what}`);
+      if (document.execCommand('copy')) {
+        ui.notes.set(`copied ${what}`, { until: Date.now() + 2000 });
+        speak('Copied');
+      } else note(`copy ${what}`, `Press ${navigator.platform.startsWith('Mac') ? 'Cmd' : 'Ctrl'}+C to copy.`);
+      render();
+    };
+    return button(ui.notes.has(`copied ${what}`) ? 'Copied' : 'Copy', copy, { key: 'copy' });
+  }
+
+  const waitingOnYou = () => snap.requests.length + snap.todos.filter(({ isDone, tickedAt }) => !isDone && tickedAt === undefined).length;
+
+  function sessions() {
+    const { errors, requests } = snap;
+    const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
+    const todos = snap.todos.filter(({ isDone }) => !isDone);
+    const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
+    const [working, finished] = [cards.filter(({ look }) => look.group === 'working'), cards.filter(({ look }) => look.group !== 'working')];
+    const uidsOf = list => list.map(({ uid }) => uid);
+    const choosing = chooser('finished', uidsOf(finished), 'Dismiss', (chosen, close) => {
+      dismiss(chosen);
+      close();
+    });
+    const asked = listed('requests', requests.map(request), requests.map(({ id }) => id));
+    const gone = snap.cards.length - cards.length;
+    const showAll = () => {
+      ui.dismissed.clear();
+      render();
+    };
+    return [
+      errors.sessions !== undefined && damaged(isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
+      group('you', 'Waiting on you', waitingOnYou(), { isYours: true },
+        asked,
+        todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
+        !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : 'Nothing. Permissions and to-dos show here.')),
+      group('working', 'Working', working.length, {},
+        listed('working', working.map((one, index) => card(one, index)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? 'No session is working.' : 'No session yet. Ask the lead in its chat to start one.')),
+      finished.length > 0 && group('finished', 'Done and stopped', finished.length, { folds: true, beside: choosing.beside },
+        choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
+      gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
+    ];
+  }
+
+  // --- Pull requests (G1 to G4) ---
+
+  function pulls() {
+    const { errors, pullRequests: groups, cards } = snap;
+    if (errors.pullRequests !== undefined) return [damaged(`Pull requests can't be shown: ${errors.pullRequests}.`)];
+    const isDismissed = ({ cardTitle, number }) => {
+      const own = cards.filter(({ title, pr }) => title === cardTitle && pr === number);
+      return own.length > 0 && own.every(({ uid }) => ui.dismissed.has(uid));
+    };
+    const pull = ({ number, state, title, cardTitle, counts, repo, age: old, url }) => {
+      const place = `pull ${repo} ${number} ${cardTitle}`;
+      return h('li', { key: place, class: 'pull-row' },
+        icon(state, { merged: 'good', open: '' }[state] ?? 'soft'),
+        h('div', { class: 'grow' },
+          h('p', { class: 'any' }, link(place, url, 'any', title)),
+          facts(`#${number}`, repo, counts, title !== cardTitle && cardTitle),
+          noteAt(place)),
+        old && h('span', { class: 'small soft' }, old));
+    };
+    const shown = [['open', 'Open'], ['draft', 'Draft'], ['merged', 'Merged'], ['closed', 'Closed']].map(([id, title]) => ({ id, title, rows: groups[id].filter(row => !isDismissed(row)) }));
+    return [
+      groups.unavailable && h('section', { key: 'unavailable' }, h('p', { class: 'strong' }, 'PR details unavailable'), small('GitHub did not answer for every repository. A row without details shows what the lead last said.')),
+      pullRows(groups).length === 0
+        ? h('p', { class: 'empty alone' }, "No pull requests yet. One shows here when the lead puts it on a session's card.")
+        : shown.filter(({ rows }) => rows.length > 0).map(({ id, title, rows }) => group(id, title, rows.length, { folds: true }, h('ul', { class: 'rows' }, rows.map(pull)))),
+    ];
+  }
+
+  // --- Decisions (D1 to D11) ---
+
+  const WHO = { lead: "The lead's own pick", relayed: 'Your answer, as the lead relayed it', owner: 'The level, set by you', pane: 'The level, reset', alarm: 'Not from a press' };
+
+  /** One decision, or a question with the entry that answers it. */
+  function decision(entry, answer, place) {
+    const own = answer ?? entry;
+    const option = (text, isPicked) => h('li', { class: isPicked ? 'option picked' : 'option' }, icon(isPicked ? 'done' : 'idle'),
+      h('span', { class: 'any' }, text, isPicked && h('span', { class: 'small' }, own.source === 'relayed' ? ' (your answer)' : ' (picked)')));
+    const reasons = [['Why', own.why], ['To undo', own.undo], ['Come back to it', own.revisit]].filter(([, text]) => text);
+    return h('article', { key: entry.key, class: 'decision' },
+      facts(place, entry.waiting && !answer ? 'The lead asked you' : WHO[own.source], `${when(own.at)} at ${own.levelName}`, entry.work),
+      entry.question && h('h4', { class: 'asked any' }, entry.question),
+      [entry.flag, answer?.flag].filter(Boolean).map(flag => h('p', { class: 'flag' }, icon('flag'), h('span', { class: 'any' }, flag))),
+      h('ul', {}, own.pick && !entry.options.includes(own.pick) && option(own.pick, true), entry.options.map(text => option(text, text === own.pick))),
+      h('dl', { class: 'reasons' }, reasons.map(([name, text]) => [h('dt', { class: 'small soft' }, name), h('dd', { class: 'any' }, text)])),
+      small(answer ? `Decision ${entry.id}, answered by decision ${answer.id}` : `Decision ${entry.id}`));
+  }
+
+  function review({ toReview, counts, markAllDigest, markAllCount }) {
+    const { entry, answer, place } = toReview ?? {};
+    const isAsking = ui.question?.kind === 'all';
+    const isSearching = ui.search.trim() !== '';
+    const doing = ui.busy.get('review')?.word;
+    const mark = (action, word) => () => {
+      ui.reviewed = entry.key;
+      press('review', word, 'panel_mark_decision', { action, ids: [entry, answer].filter(Boolean).map(({ key }) => key) });
+    };
+    const skip = () => {
+      ui.reviewed = entry.key;
+      ui.skipped = [...ui.skipped, entry.key];
+      ui.busy.set('review', { word: undefined, after: turn });
+      render();
+      refresh();
+    };
+    const markAll = () => press('all', undefined, 'panel_mark_decision', { action: 'mark_all_read', digest: ui.question.digest }, () => {
+      ui.question = undefined;
+      note('all', 'Marked as read. They stay in History.');
+    });
+    const askAll = () => ask({ kind: 'all', opener: 'mark-all', digest: markAllDigest });
+    return group('review', 'To review', counts.toReview, { isYours: true, beside: markAllCount > 0 && !isAsking && button('Mark all as read', askAll, { id: 'mark-all', off: isOff('all'), look: 'text-button' }) },
+      isAsking && h('div', { key: 'all', id: 'question-all', class: 'question', tabindex: '-1' },
+        h('p', {}, `Mark all ${markAllCount} as read without opening them? They stay in History.${isSearching ? ' This includes those the search hides.' : ''}`),
+        h('div', { class: 'row' },
+          button(isBusy('all') ? 'Marking' : 'Mark as read', markAll, { key: 'mark', off: isOff('all'), firm: true, look: 'button main' }),
+          button('Cancel', closeQuestion, { off: isBusy('all') }))),
+      noteAt('all'),
+      entry
+        ? [h('div', { key: 'head', id: 'head' }, decision(entry, answer, `${place} of ${counts.toReview}`)),
+          noteAt('review'),
+          h('div', { key: 'acts', class: 'acts row' },
+            button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), look: 'button main' }),
+            button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review') }),
+            button('Skip', skip, { off: isOff('review') }))]
+        : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
+  }
+
+  function entryRow(list, entry, loaded, boxFor, unflag) {
+    const { key, source, waiting, pick, work, mark, at } = entry;
+    const id = `${list}-${key}`;
+    const isOpen = ui.openEntries.has(id);
+    const isUnread = mark === undefined && source !== 'owner' && source !== 'pane';
+    const answer = waiting ? loaded.find(({ answers }) => answers === entry.id) : undefined;
+    const title = !waiting ? pick : answer ? `Asked you: ${answer.pick}` : 'Asked you';
+    const open = () => {
+      if (!ui.openEntries.delete(id)) ui.openEntries.add(id);
+      show(id);
+    };
+    return h('li', { key, class: isUnread ? 'entry unread' : 'entry' },
+      boxFor?.(key, title) || icon(isOpen ? 'down' : 'right', 'soft'),
+      h('div', { class: 'grow' },
+        h('div', { class: 'row top' },
+          h('button', { type: 'button', id, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, h('span', { class: isOpen ? undefined : 'clip' }, title), isUnread && h('span', { class: 'unseen' }, ' (unread)')),
+          h('span', { class: 'small soft' }, when(at))),
+        facts(waiting ? 'The lead asked you' : WHO[source], work),
+        isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry), unflag && h('div', { class: 'row' }, button('Unflag', () => unflag([key]), { off: isOff('flagged') })))));
+  }
+
+  let searchTimer;
+  function search(value) {
+    ui.search = value;
+    clearTimeout(searchTimer);
+    const of = ui;
+    searchTimer = setTimeout(async () => {
+      await refresh();
+      if (of !== ui || ui.search !== value || value.trim() === '' || misses > 0 || !snap.decisions) return;
+      const found = snap.decisions.counts.history; // History holds every decision that matches.
+      speak(found === 0 ? 'Nothing matches.' : `${counted(found, 'decision')} found.`);
+    }, 300);
+    render();
+  }
+
+  function decisions() {
+    if (!snap.decisions) return [damaged(`Decisions can't be shown: ${snap.errors.decisions}.`)];
+    const { flagged, history, counts, hasMoreHistory } = snap.decisions;
+    const isSearching = ui.search.trim() !== '';
+    if (counts.history === 0 && !isSearching) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
+    const loaded = [...history, ...flagged];
+    const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
+    const unflag = (ids, close) => press('flagged', undefined, 'panel_mark_decision', { action: 'unflag', ids }, () => {
+      speak('Unflagged.');
+      close?.();
+    });
+    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', unflag);
+    const clear = () => {
+      search('');
+      show('search');
+    };
+    const showMore = () => {
+      ui.pages++;
+      ui.busy.set('history', { word: undefined, after: turn });
+      render();
+      refresh();
+    };
+    return [
+      h('div', { key: 'find', class: 'find' }, icon('search'),
+        h('input', { id: 'search', type: 'text', placeholder: 'Search decisions', 'aria-label': 'Search decisions', autocomplete: 'off', value: ui.search, oninput: ({ target }) => search(target.value) }),
+        ui.search !== '' && h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Clear the search', onclick: clear }, icon('cross'))),
+      review(snap.decisions),
+      group('flagged', 'Flagged to revisit', flagged.length, { folds: true, beside: choosing.beside },
+        choosing.bar, noteAt('flagged'),
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : none),
+      group('history', 'History', counts.history, { folds: true },
+        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
+        hasMoreHistory && button('Show 50 more', showMore, { off: isOff('history') })),
+    ];
+  }
+
+  // --- the foot: Incantation's band (M1 to M4) and the level (A1 to A8) ---
+
+  function micBand() {
+    const { word, digits, voice } = mic;
+    const isMuted = word === 'muted';
+    const order = command => () => press('mic', undefined, 'panel_mic_command', { command });
+    return h('section', { key: 'mic', class: 'mic', 'aria-label': 'Incantation' },
+      h('div', { class: 'row' },
+        h('span', { class: 'word' }, word[0].toUpperCase() + word.slice(1)),
+        h('svg', { class: 'wave', viewBox: '0 0 96 22', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [...digits].map((digit, index) => {
+          const height = isMuted ? 1 : 1 + Number(digit) * 2.4;
+          return h('rect', { x: index * 4 + 0.5, y: 11 - height / 2, width: 2.4, height, fill: 'currentColor' });
+        })),
+        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic') }),
+        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic') })),
+      noteAt('mic'));
+  }
+
+  const SAYS = [
+    'The lead asks you on every decision.',
+    'The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.',
+    "The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.",
+  ];
+
+  /** Moves the focus along a row of buttons. Only a press then chooses (X1). */
+  function arrows(event) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (step === undefined) return;
+    const all = [...event.currentTarget.querySelectorAll('button')];
+    event.preventDefault();
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  }
+
+  function openGoal() {
+    ui.goal = snap.autonomy.goal ?? '';
+    show('goal');
+  }
+  function closeGoal() {
+    ui.goal = undefined;
+    show('level-3');
+  }
+
+  function autonomy() {
+    const { level, setAt, goal } = snap.autonomy;
+    const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
+    const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane'; // A8
+    const off = isOff('level');
+    const pressLevel = one => () => {
+      if (off) return;
+      if (one === 3) return openGoal();
+      setLevel(one);
+    };
+    const typeGoal = ({ target }) => {
+      ui.goal = target.value;
+      render();
+    };
+    return h('section', { key: 'autonomy', class: level === 3 ? 'autonomy turbo' : 'autonomy', 'aria-label': 'Autonomy' },
+      h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
+      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
+        const isSet = level === index + 1;
+        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
+      })),
+      ui.goal === undefined
+        ? h('div', { key: 'says', class: 'says small' },
+          h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
+          (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
+            level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
+        : h('div', { key: 'goal', class: 'goal-box' },
+          h('label', { for: 'goal', class: 'strong' }, 'Goal for Turbo'),
+          h('textarea', { id: 'goal', maxlength: '300', rows: '3', value: ui.goal, oninput: typeGoal }),
+          small(`${counted(300 - ui.goal.length, 'character')} left. Name the work by repository and issue. With no goal, the lead asks you for one in its chat.`),
+          h('p', { class: 'small warn' }, SAYS[2]),
+          h('div', { class: 'row' },
+            button(level === 3 ? 'Save goal' : 'Set Turbo', () => setLevel(3, ui.goal.trim()), { key: 'set', off, firm: true, look: 'button main' }),
+            button('Cancel', closeGoal, { off: isBusy('level') }))),
+      noteAt('level'), noteAt('raised'));
+  }
+
+  // --- the whole page (F1 to F4, L1 to L6, E1 to E3) ---
+
+  const VIEWS = { sessions: ['Sessions', sessions], decisions: ['Decisions', decisions], pulls: ['Pull requests', pulls] };
+  const ORDER = Object.keys(VIEWS);
+  const isShown = id => wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions')));
+
+  function go(view) {
+    ui.scroll[ui.view] = scrollY;
+    ui.view = view;
+    still.clear(); // The owner comes back to these buttons (P3).
+    render();
+    scrollTo(0, ui.scroll[view] ?? 0);
+  }
+
+  function tabs() {
+    const counts = { sessions: waitingOnYou(), decisions: snap.decisions?.counts.toReviewInAll ?? 0 };
+    return h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
+      h('button', { key: id, id: `tab-${id}`, type: 'button', role: 'tab', 'aria-selected': String(isShown(id)), 'aria-controls': `view-${id}`, tabindex: isShown(id) ? '0' : '-1', onclick: () => go(id) },
+        VIEWS[id][0], counts[id] > 0 && h('span', { class: 'badge' }, String(counts[id])))));
+  }
+
+  const shortOf = id => id.slice(0, 8);
+  /** A lead's label without the short id that the service puts at its end (L2). */
+  const nameOf = (id, label) => (label === shortOf(id) ? '' : label.endsWith(` (${shortOf(id)})`) ? label.slice(0, -shortOf(id).length - 3) : label);
+
+  function leadBar() {
+    const id = snap.activeLead;
+    const name = nameOf(id, snap.leads.find(one => one.lead === id)?.label ?? shortOf(id));
+    return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, name || 'No name'), h('span', { class: 'id' }, shortOf(id)), button('Change', change, { look: 'text-button' }));
+  }
+
+  const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
+
+  const picker = () => whole(
+    h('h2', { tabindex: '-1' }, 'Which lead?'),
+    h('p', { class: 'soft' }, 'The app did not say which conversation this panel belongs to.'),
+    h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt }) => {
+      const name = nameOf(id, label);
+      return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
+        h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, age(updatedAt))));
+    })));
+
+  function notTold() {
+    const { level } = snap.autonomy;
+    const told = () => {
+      untold.delete(snap.activeLead);
+      render();
+    };
+    return h('section', { key: 'not told', class: 'notice warn' }, icon('warning'), h('div', { class: 'grow' },
+      h('p', {}, `The level is ${level} ${LEVELS[level - 1]}, but the lead was not told. Send this in its chat:`),
+      h('p', { id: 'line-level', class: 'line any' }, levelLine(level)),
+      h('div', { class: 'row' }, copyButton('level'), button('I told it', told)),
+      noteAt('copy level')));
+  }
+
+  function page() {
+    if (hasEnded) {
+      return whole(
+        h('h2', { tabindex: '-1' }, 'Close this panel and open it again'),
+        h('p', { class: 'soft' }, "The Brigade service no longer knows this page, most likely because it restarted. Open Brigade again from the side pane's + menu, under Plugins."),
+        h('p', { class: 'soft' }, "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended."));
+    }
+    if (!snap) {
+      if (isStale()) return whole(h('p', { class: 'soft' }, 'The Brigade service does not answer. The panel keeps trying.'));
+      return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
+    }
+    if (!snap.activeLead) {
+      if (snap.leads?.length) return picker();
+      return whole(h('h2', { tabindex: '-1' }, 'No lead yet'), h('p', { class: 'soft' }, 'In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.'));
+    }
+    return [
+      h('header', { key: 'header' },
+        snap.fallbackMode && leadBar(),
+        isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
+        untold.has(snap.activeLead) && notTold(),
+        !wide.matches && tabs()),
+      h('main', { key: 'views', class: 'views' }, ORDER.map(id => {
+        const isPanel = !wide.matches && !(medium.matches && id === 'sessions');
+        return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
+          isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
+      })),
+      h('footer', { key: 'footer' }, mic && micBand(), autonomy()),
+    ];
+  }
+
+  // --- what starts it all ---
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return clearTimeout(pollTimer);
+    still.clear();
+    render();
+    poll();
+  });
+  document.addEventListener('keydown', event => {
+    // A key held down would press again what it has just opened.
+    if (event.repeat && event.key === 'Enter' && event.target.tagName === 'BUTTON') return event.preventDefault();
+    if (event.key !== 'Escape') return;
+    const asked = ui.question;
+    if (asked && !event.target.closest('.goal-box')) {
+      if (!asked.isSending && !isBusy(asked.kind === 'all' ? 'all' : `card ${asked.uid}`)) closeQuestion();
+    } else if (ui.goal !== undefined && !isBusy('level')) closeGoal();
+  });
+  window.addEventListener('resize', render);
+  render();
+  poll();
 })();

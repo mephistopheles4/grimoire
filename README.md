@@ -63,10 +63,10 @@ agy plugin install https://github.com/mephistopheles4/grimoire
 
 A session then has the skills and the tools of the Brigade service, the same
 background process the Claude Code plugin uses, and can start members on
-Antigravity and Claude Code. The Brigade panel is not built there yet: the app
-lists it under its side pane's + menu, and its page only says whether it is
-connected. Until it is, there is no mic band and no autonomy slider in
-Antigravity. Most of head-chef's text describes a Claude Desktop lead,
+Antigravity and Claude Code. The Antigravity app also has the Brigade panel, with
+the sessions, the decisions, the pull requests, the autonomy level and the voice
+bar: open it from the side pane's + menu, under Plugins
+([more](docs/brigade-pane.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
 and the service's tools that look up and rename code don't work for an
 Antigravity lead. It needs `node` 24 on your PATH.
 

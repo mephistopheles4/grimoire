@@ -132,7 +132,9 @@ test('claim 2: the page is one document whose policy names its own script and st
   const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)[1];
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)[1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; require-trusted-types-for 'script';`);
-  assert.doesNotMatch(page.text, /https?:|\{\{|\r/);
+  // The addresses that are there: what a link may start with, and the name of SVG's elements. Nothing is loaded from them.
+  assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https://github.com/', 'https://linear.app/']);
+  assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.ok(page.text.length < 100 * 1024);
   const keys = [lead.key, lead.keyIn(page), lead.keyIn(await lead.read())];
   for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);

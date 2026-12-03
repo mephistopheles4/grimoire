@@ -48,7 +48,7 @@ components:
 
 # Design of the Brigade panel
 
-This is the visual design that `panel-ui` (GRIM-118) builds. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for. The spec owns behaviour and safety. Where this file and the spec differ, the spec holds, except for the picks in [What the owner approves](#what-the-owner-approves), which take effect when the owner approves this file.
+This is the visual design of the panel. The owner approved it on 2026-12-03. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for. The spec owns behaviour and safety. Where this file and the spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -76,7 +76,7 @@ Each rule has a letter and a number, so a review or a test can name it.
 - [Do's and Don'ts](#dos-and-donts)
 - [What the data cannot show](#what-the-data-cannot-show)
 - [Where the spec's safety rules are](#where-the-specs-safety-rules-are)
-- [What the owner approves](#what-the-owner-approves)
+- [What the owner approved](#what-the-owner-approved)
 
 <!-- /toc -->
 
@@ -110,7 +110,7 @@ K4. **The panel uses the app's colours as a full set or not at all.** The app ma
 | `warn`, `warn-bg`, `warn-line` | `--color-text-warning`, `--color-background-warning`, `--color-border-warning` |
 | `bad`, `bad-bg`, `bad-line` | `--color-text-danger`, `--color-background-danger`, `--color-border-danger` |
 
-K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element, as S7.2 says. So an app variable cannot replace a panel colour by having the same name. A class on `body` turns the app's set on. When the app's values change, the panel checks the set again.
+K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element, as S7.2 says. So an app variable cannot replace a panel colour by having the same name. When the app's set is whole, `bridge.js` points each panel colour on `body` at the app's variable, and checks the set again when the app's values change.
 
 K6. Light or dark follows `hostContext.theme`, through `color-scheme` on the root element. Without it, the computer's setting decides.
 
@@ -205,6 +205,7 @@ C5. A **session row** has, from left to right: a status icon; the title, the wor
 | `word` working or idle, `member.state` failed or not answering | a ring with `!`, red | `failed` or `not answering`, in place of the `word` |
 | `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
+| a live member with `leadGone` | as its `word` | adds `lost its lead`, in the warning colour, because what it waits for does not show |
 
 The lead writes the card and the service writes the member's state, so the two can differ for a while:
 
@@ -394,11 +395,11 @@ E6. A link that the app cannot open shows its address under the link as text to 
 
 X1. Everything that can be pressed is a real `<button>`, checkbox, text box or link. The tabs are a tab list, and the Autonomy choices are a group of radio buttons. In both, arrow keys move the focus. In the Autonomy group a level changes only on Enter or Space, not when the focus passes.
 
-X2. Focus always shows as a 2 px ring, 2 px outside the control.
+X2. Focus always shows as a 2 px ring, 2 px outside the control, or inside it where an edge would cover it. On the chosen level it takes the colour of the label, because `you-line` is too weak on that fill. In a contrast theme of the system the chosen level uses `Highlight`, and only the chosen tab has its line.
 
 X3. When the item with the focus leaves, the focus goes to the heading of its group. Escape closes the question that is open and puts the focus back on the button that opened it.
 
-X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, and the warnings of A6, E1 and E2. Polls say nothing.
+X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, E1 and E2. Other polls say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 
@@ -456,9 +457,9 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | **Stop** in two steps | C9 |
 | A drop that the lead was not told of (S7.3) | A6 |
 
-## What the owner approves
+## What the owner approved
 
-These are choices that the spec does not make. Each is easy to change before `panel-ui` is built.
+These are choices that the spec does not make.
 
 1. The order of the tabs: Sessions, Decisions, Pull requests (F3). The spec lists Pull requests second.
 2. Turbo takes two presses, because the goal comes first (A2).
