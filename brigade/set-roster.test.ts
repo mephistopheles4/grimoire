@@ -10148,28 +10148,12 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
   return { w, store, sets, deletes, out, runs, fail }
 }
 
-test('543 C1/C4, 0010 C1/C2: a start reads the origin once, fetches it, then runs the fixed start with the folder as its working folder, and answers in fixed words', async ($, on) => {
-  const { w, sets, runs } = await startWorld(on, $)
+test('543 C1/C4, 0010 C1/C2: a start answers in fixed words and writes no card', async ($, on) => {
+  const { sets } = await startWorld(on, $)
   const r = await startTool($)
   expect(r.ok).toBe(true)
   expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-  expect(runs()).toEqual([
-    [exe('git'), '-C', REPO_DIR, 'config', '--local', '--get-all', 'remote.origin.url'],
-    [exe('git'), '-C', REPO_DIR, 'fetch', '--quiet', 'origin'],
-    [exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high', 'Your work is issue 543 on mephistopheles4/grimoire, in the project\'s tracker. Send your questions and reports to Head chef.'],
-    [exe('git'), '-C', wtFolder('delta'), 'status', '--porcelain', '--untracked-files=no'],
-    [exe('git'), '-C', wtFolder('delta'), 'rev-parse', '--verify', 'HEAD'],
-  ])
-  // The git runs keep -C and take no working folder; the fetch alone adds the two prompt stoppers; the start takes a working folder and adds no variable.
-  const inits = w.procs.map((a, i) => [a[0], w.inits[i]]).filter(([p]) => p === exe('git') || p === exe('claude'))
-  expect(inits).toEqual([
-    [exe('git'), { timeoutMs: 15000 }],
-    [exe('git'), { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: 30000 }],
-    [exe('claude'), { cwd: REPO_DIR, timeoutMs: 60000 }],
-    [exe('git'), { timeoutMs: 5000 }],
-    [exe('git'), { timeoutMs: 5000 }],
-  ])
-  expect(w.procs.some(a => a.includes('--permission-mode'))).toBe(false)
+  // Which programs run, with what and in what order, is in brigade/service/claude.test.mjs.
   expect(sets).toEqual([])
 })
 
@@ -10588,12 +10572,13 @@ test('GRIM-96: with the service out of reach nothing runs, both tools say so, an
   expect((await call($, { cards: [card('gamma', { bgId: STOP_JOB })], todos: [] })).ok).toBe(true)
   liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }])
   w.isServed = false
-  expect((await stopTool($)).text).toBe(stopAnswer(undefined))
+  expect((await stopTool($)).text).toBe('stop_background_session refused: service: the brigade MCP server is not connected; the owner can look in /mcp. Nothing was stopped.')
 })
 
 test('GRIM-96: a start the service never answered may have run: it says so, holds the name, and owes a card', async ($, on) => {
   const { w } = await startWorld(on, $)
-  const cases = [() => ({ deny: 'SECRET' }), () => ({ value: { content: [{ type: 'text', text: 'SECRET' }], isError: true } }), () => ({ value: { content: [{ type: 'text', text: '{"SECRET":1}' }], isError: false } })]
+  const said = (text: string, isError: boolean) => () => ({ value: { content: [{ type: 'text', text }], isError } })
+  const cases = [() => ({ deny: 'SECRET' }), said('SECRET', true), said('Refused: the service failed on this call, which may have run in part.', true), said('{"SECRET":1}', false)]
   for (const [n, service] of cases.entries()) {
     w.service = service
     expect((await startTool($, { name: `n${n}` })).text).toBe(NOT_STARTED)

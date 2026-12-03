@@ -13,13 +13,15 @@ import { StartFailed } from './words.ts'
 const RUN_MS = 15000
 
 /**
- * What tells a program which Claude Code session it belongs to. The service has
- * these from whichever session started it, which is not the one that calls now.
+ * What tells a program which Claude Code session it belongs to, and the variable that
+ * turns the folder trust check off. The service has these from whichever session
+ * started it, which is not the one that calls now.
  */
 const OF_A_SESSION = [
   'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
   'CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR',
-  'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA',
+  'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_CODE_SESSION_KIND', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
+  'CLAUDE_CODE_SANDBOXED',
 ]
 
 /** The environment of a program run for one session, or for none. */
@@ -33,7 +35,7 @@ export function claudeAdapter(runs: typeof run = run): Adapter {
   // The signal ends the install and keeps `claude` from running. It cuts no run off: a `claude` that was may have made its session.
   const ports = (folder: string, signal: AbortSignal, session?: string) => ({
     ...nodePorts(folder, signal),
-    run: (argv: string[], init: Partial<RunOptions>) => runs(argv, { timeoutMs: RUN_MS, env: envFor(session), ...init }),
+    run: (argv: string[], init: Partial<RunOptions>) => runs(argv, { timeoutMs: RUN_MS, ...init, env: { ...envFor(session), ...init.env } }),
   })
 
   async function stopJob(job: string) {

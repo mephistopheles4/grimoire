@@ -91,7 +91,7 @@ const live = text => text.split('\n').map(l => l.trim()).filter(l => l !== '' &&
 test('C2: the stop tool refuses a subagent, reads the files live, has the service stop its job alone, and answers only in fixed words', () => {
   const stop = between('async function stopBackground', '// end stopBackground');
   // Every live line, in order, up to each refusal's fixed rule: no guard can be
-  // commented out, no exit added, and nothing but stopAnswer answers after the run.
+  // commented out, no exit added, and only stopAnswer or the service answers after the call.
   const lines = live(stop).map(l => l.replace(/return refuseStop\(.*\)$/, 'return refuseStop(…)'));
   assert.deepEqual(lines, [
     'async function stopBackground($: EngineInterface, e: Record<string, unknown>) {',
@@ -111,11 +111,13 @@ test('C2: the stop tool refuses a subagent, reads the files live, has the servic
     "if ('why' in target) return refuseStop(…)",
     'if (!(await hostTold($))) return { result: stopAnswer(undefined) }',
     "const answer = await askService($, 'stop', { engine: { job: target.jobId } }).catch(() => undefined)",
-    "return { result: answer !== undefined && 'result' in answer ? answer.result : stopAnswer(undefined) }",
+    'if (answer === undefined) return { result: stopAnswer(undefined) }',
+    "if ('refused' in answer) return refuseStop(…)",
+    'return answer',
     '}',
   ]);
   // Each refusal's rule is a fixed string, or stopTarget's fixed reason: no typed value reaches it.
-  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|target\.why)\)$/, l);
+  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|target\.why|answer\.refused)\)$/, l);
   assert.ok(!/["'`]rm["'`]/.test(stop), 'no claude rm');
   const handler = between("on('tool.call', { tool: STOP_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /return await stopBackground\(\$, e as unknown as Record<string, unknown>\)/);

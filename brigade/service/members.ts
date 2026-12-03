@@ -253,8 +253,8 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   }
 
   // Ends a member's program, then its record: stopped, or failed for the reason
-  // given. When the program cannot be ended the member has failed, and a later
-  // stop tries again.
+  // given. When the program cannot be ended the member has failed, or goes on when
+  // it outlives the service, and a later stop tries again.
   function end(member: Member, reason?: FailedReason): Promise<void> {
     return (member.stopping ??= (async () => {
       member.givenUp.abort()
@@ -265,7 +265,8 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
         move(member, reason ? 'failed' : 'stopped', reason)
       } catch (problem) {
         member.stopping = undefined
-        fail(member, 'stop', problem)
+        if (isOurs(member)) fail(member, 'stop', problem)
+        else files.error('stop', problem, member.record.id)
       }
     })())
   }
@@ -400,7 +401,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     if ('why' in checked) return { refused: checked.why === NOTE_REASONS.keys ? REFUSALS.input : checked.why }
     const input = checked.value
     const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
-    const known = facts ?? { titles: liveNames(), sessionNames: [], tried: [], isComplete: true }
+    const known = facts ?? { titles: liveNames(), sessionNames: [input.lead], tried: [], isComplete: true }
     const why = adapter.refusal ? await adapter.refusal(input, known) : await checkoutRefusal(input.folder, input.repository)
     if (why) return { refused: why }
 
@@ -582,7 +583,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     if (!isLive(record) && !member.running) return { refused: REFUSALS.ended }
     if (!member.starting && !member.running) return { refused: REFUSALS.notHeld }
     await end(member)
-    return { text: `${record.name} is ${record.state}.` }
+    return !isOurs(member) && isLive(record) ? { refused: stopAnswer(undefined) } : { text: `${record.name} is ${record.state}.` }
   }
 
   async function answer(who: Caller, args: Args): Promise<Answer> {

@@ -2882,7 +2882,9 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   // The pane's host rule, as for `gh`.
   if (!(await hostTold($))) return { result: stopAnswer(undefined) }
   const answer = await askService($, 'stop', { engine: { job: target.jobId } }).catch(() => undefined)
-  return { result: answer !== undefined && 'result' in answer ? answer.result : stopAnswer(undefined) }
+  if (answer === undefined) return { result: stopAnswer(undefined) }
+  if ('refused' in answer) return refuseStop(answer.refused)
+  return answer
 }
 // end stopBackground
 

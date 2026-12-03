@@ -5,12 +5,15 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
-import { NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
+import { fetchSentence, NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
+import { stopAnswer } from '../stop.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
+import { nodePorts } from './ports.ts';
+import { run } from './processes.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 
@@ -104,10 +107,12 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
     ['-C', worktree('worker'), 'rev-parse', '--verify', 'HEAD'],
   ]);
   assert.deepEqual(ran.map(({ init }) => [init.cwd, init.timeoutMs]), [[undefined, 15000], [undefined, 30000], [folder, 60000], [undefined, 5000], [undefined, 5000]]);
-  assert.deepEqual(ran[1].init.env, { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
-  const { env } = ran[2].init;
-  assert.equal(env.CLAUDE_CODE_SESSION_ID, SESSION);
-  for (const name of ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR']) assert.ok(name in env && env[name] === undefined, name);
+  for (const { argv, init: { env } } of ran) {
+    const isFetch = argv[3] === 'fetch';
+    assert.deepEqual([env.GIT_TERMINAL_PROMPT, env.GCM_INTERACTIVE], isFetch ? ['0', 'never'] : [undefined, undefined]);
+    for (const name of ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR']) assert.ok(name in env && env[name] === undefined, name);
+  }
+  assert.equal(ran[2].init.env.CLAUDE_CODE_SESSION_ID, SESSION);
 
   const { harness, state, job, depth } = records()[0];
   assert.deepEqual({ harness, state, job, depth }, { harness: 'claude-code', state: 'working', job: 'ab12cd34', depth: 1 });
@@ -179,7 +184,23 @@ test('claim 17: the mod\'s start answers before the install, and an interrupted 
   assert.equal((await modStart(lead, { name: 'second' })).result.startsWith('Started second: '), true);
   const finish = mod(lead, 'start', { engine: { finish: first.member } });
   lead.cancel();
-  assert.match((await finish).result, /^Started first: job ab12cd34\..* Not installed: /);
+  assert.match((await finish).result, /^Started first: job ab12cd34\..* Not installed: the install failed, was stopped /);
+});
+
+test('claim 17: a program runs in its folder, and the install\'s own gives its exit code and ends at its time limit or when the call is interrupted', LIMIT, async () => {
+  const program = code => [process.execPath, '-e', code];
+  const { stdout } = await run(program('process.stdout.write(process.cwd())'), { timeoutMs: 15000, cwd: folder });
+  assert.equal(realpathSync.native(stdout), folder);
+
+  const spawn = (code, capMs, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
+  const hangs = 'setTimeout(() => {}, 90000)';
+  assert.equal(await spawn('process.exit(7)', 15000), 7);
+  // Each of these outlives the test's own limit unless it is ended.
+  assert.notEqual(await spawn(hangs, 100), 0);
+  assert.notEqual(await spawn(hangs, 90000, AbortSignal.timeout(100)), 0);
+  const file = join(folder, 'ran');
+  assert.equal(await spawn(`fs.writeFileSync(${JSON.stringify(file)}, '')`, 15000, AbortSignal.abort()), undefined);
+  assert.ok(!existsSync(file));
 });
 
 test('S5.2 and claim 20: a lead on another harness starts by the records, under the limits, and can stop the member but not write to it', LIMIT, async () => {
@@ -188,14 +209,21 @@ test('S5.2 and claim 20: a lead on another harness starts by the records, under 
   const told = await lead.call('start', fields());
   assert.equal(told, `Started worker: member ${records()[0].id}. Folder: ${worktree('worker')}. Job: ab12cd34. Branch: worktree-worker. Fetched origin. Base: 0123456789ab. No install: no lockfile.`);
   assert.equal(ran[2].init.env.CLAUDE_CODE_SESSION_ID, undefined);
-  assert.match(await lead.call('start', fields({ name: 'WORKER' })), /^Refused: name: /);
+  for (const name of ['WORKER', 'head-chef']) assert.match(await lead.call('start', fields({ name, lead: 'Head-Chef' })), /^Refused: name: /);
   assert.match(await lead.call('start', fields({ name: 'more' })), /^Refused: as many members are live as the limit allows/);
+  // The mod's start has no such limit, and says so when origin was not fetched.
+  answers.fetch = () => printed('', 128);
+  assert.ok((await modStart(lead, { name: 'more' })).result.includes(` ${fetchSentence(false)} `));
 
   for (const call of [['send', { message: 'Go on.' }], ['read', {}]]) {
     assert.equal(await lead.call(call[0], { member: 'worker', ...call[1] }), 'Refused: a Claude Code member takes no message and gives no text through this service.', call[0]);
   }
   const other = await asLead();
   assert.match(await other.call('stop', { member: 'worker' }), /^Refused: you did not start that member/);
+  answers.stop = () => printed('', 1);
+  assert.equal(await lead.call('stop', { member: 'worker' }), `Refused: ${stopAnswer(undefined)}`);
+  assert.equal(records().find(r => r.name === 'worker').state, 'working');
+  answers.stop = () => printed('');
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.deepEqual(ran.at(-1).argv.slice(1), ['stop', 'ab12cd34']);
 });
