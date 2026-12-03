@@ -160,6 +160,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   let uses = 0
   /** The language npm works on. */
   let installing: Language | undefined
+  const closing = new AbortController()
 
   function stop(key: string): void {
     const server = servers.get(key)
@@ -290,14 +291,14 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         // npm takes a package that is half there, after a run that was cut short, for whole.
         if (isMissing()) for (const name of names) rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 })
         writeFileSync(unfinished(tools, language), '')
-        const ran = await npmInstall(tools, names.map(name => `${name}@${install[name]}`), settings.installMs)
-        if ('errors' in ran) failed(`npm ${language}`, ran.errors)
+        const ran = await npmInstall(tools, names.map(name => `${name}@${install[name]}`), settings.installMs, closing.signal)
+        if ('problem' in ran) failed(`npm ${language}`, ran.problem)
         if (ran.end === 'stopped') return { not: 'npmStopped' }
         rmSync(unfinished(tools, language))
         if (ran.end === 'noNpm') return { not: 'noNpm' }
         if (ran.end === 'failed') return { not: 'npmFailed' }
         if (isMissing()) {
-          failed(`npm ${language}`, 'npm reported no error, and the language server is not there.')
+          failed(`npm ${language} with no server after it`, undefined)
           return { not: 'npmFailed' }
         }
         return { installed: names.map(name => `${name} ${/^[\w.+-]{1,50}$/.exec(String(packageJson(tools, name).version))?.[0] ?? 'of an unknown version'}`) }
@@ -305,7 +306,10 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         installing = undefined
       }
     },
-    close: () => [...servers.keys()].forEach(stop),
+    close() {
+      closing.abort()
+      for (const key of servers.keys()) stop(key)
+    },
   }
 }
 

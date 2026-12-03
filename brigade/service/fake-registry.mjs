@@ -18,6 +18,10 @@ export async function openRegistry(folder) {
   const registry = {
     /** Every path npm asked for. */
     asked,
+    /** Each user agent that asked. */
+    agents: new Set(),
+    /** How many requests npm left before their answer. */
+    dropped: 0,
     /** Set to a promise to hold each package file back until it is settled. */
     held: undefined,
     /** Publishes a fake of a language server's package, or of TypeScript, as the latest version. */
@@ -39,6 +43,8 @@ export async function openRegistry(folder) {
 
   const server = createServer(async (request, response) => {
     asked.push(request.url);
+    registry.agents.add(request.headers['user-agent']);
+    response.on('close', () => (registry.dropped += response.writableEnded ? 0 : 1));
     const [, name, , file] = request.url.split('/');
     const versions = packages.get(name);
     if (!versions) return void response.writeHead(404).end('{}');

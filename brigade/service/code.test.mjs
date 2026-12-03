@@ -373,11 +373,15 @@ async function openNpm(t) {
   const registry = await openRegistry(work);
   const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1' };
   // A session that npm started can have such settings in its environment. An install must not follow them.
-  const theirs = { global: 'true', location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false', save: 'false', save_dev: 'true', omit: 'dev' };
+  const theirs = { global: 'true', location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false', save: 'false', save_dev: 'true', omit: 'dev', dry_run: 'true', package_lock_only: 'true', usage: 'true' };
   const before = { ...process.env };
+  // npm fills in a variable it has, and leaves the name of one it has not.
+  process.env.npm_config_user_agent = '${GRIMOIRE_BRIGADE_MEMBER}';
+  process.env.GRIMOIRE_BRIGADE_MEMBER = 'a member';
   for (const [key, value] of Object.entries({ ...own, ...theirs })) process.env[`npm_config_${key}`] = value;
   t.after(async () => {
-    for (const key of Object.keys({ ...own, ...theirs })) delete process.env[`npm_config_${key}`];
+    for (const key of Object.keys({ ...own, ...theirs, user_agent: '' })) delete process.env[`npm_config_${key}`];
+    delete process.env.GRIMOIRE_BRIGADE_MEMBER;
     Object.assign(process.env, before);
     await registry.close();
   });
@@ -404,13 +408,19 @@ test('claim 23: with no server installed, a code tool names the missing language
 
 test('claim 25: install_language_server takes a listed language and nothing else', async t => {
   const registry = await openNpm(t);
-  await serve();
+  const harness = await serve();
   const lead = await connect(at, { folder: repo });
   for (const args of [{}, { language: 'ruby' }, { language: 'pyright' }, { language: 'toString' }, { language: ['python'] }, { language: 'python', version: '1' }]) {
     assert.match(await lead.call('install_language_server', args), /^Refused: language: typescript or python/, JSON.stringify(args));
   }
-  const stranger = await connect(at, { folder: repo, member: '0'.repeat(32) });
-  assert.match(await stranger.call('install_language_server', { language: 'python' }), /^Refused: this connection gave the id of a member/);
+  for (const member of ['0'.repeat(32), 'two ids']) {
+    const stranger = await connect(at, { folder: repo, member });
+    assert.match(await stranger.call('install_language_server', { language: 'python' }), /^Refused: this connection gave the id of a member/);
+  }
+  await lead.call('start', request({ folder: repo, name: 'worker' }));
+  const ended = await connect(at, { folder: harness.members.get('worker').worktree });
+  await lead.call('stop', { member: 'worker' });
+  assert.match(await ended.call('install_language_server', { language: 'python' }), /^Refused: you are a member that has ended/);
   assert.deepEqual([registry.asked, npmRan(), existsSync(tools)], [[], false, false]);
 });
 
@@ -447,6 +457,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   assert.match(await coder.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.equal(started().length, 3);
 
+  assert.deepEqual([...registry.agents], ['${GRIMOIRE_BRIGADE_MEMBER}']);
   // No audit request went out.
   assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|pyright)(?:$|\/-\/)/.test(path)), []);
   // npm writes this only for an install that is not global.
@@ -461,7 +472,9 @@ test('S3.9: an install that fails says so in fixed words, and what was installed
   write(repo, PY);
   const lead = await connect(at, { folder: repo });
   assert.equal(await lead.call('install_language_server', { language: 'python' }), 'Refused: npm could not install it, and a language server that worked before still does: ask again later, and tell the owner when it fails again.');
-  assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /E404/);
+  const kept = readFileSync(join(at.folder, 'service.log'), 'utf8');
+  assert.match(kept, /"what":"npm python","error":"Error","code":1/);
+  assert.ok(!/E404|127\.0\.0\.1/.test(kept));
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
 
@@ -496,6 +509,20 @@ test('while npm works, its language waits and no second install starts; one that
   release();
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.415.');
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
+});
+
+test('an install ends with the service', async t => {
+  const registry = await openNpm(t);
+  registry.publish('pyright', '1.1.414');
+  registry.held = new Promise(() => {});
+  await serve();
+  const lead = await connect(at, { folder: repo });
+  void lead.call('install_language_server', { language: 'python' });
+  await until(() => registry.asked.some(path => path.endsWith('.tgz')));
+  assert.equal(registry.dropped, 0);
+  await open.at(-1).close();
+  await until(() => registry.dropped > 0);
+  assert.ok(existsSync(join(tools, 'unfinished-python')));
 });
 
 test('what an install that died with the service left is not run, and the next install mends it', async t => {
