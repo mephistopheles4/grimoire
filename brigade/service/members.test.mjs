@@ -54,6 +54,10 @@ const ask = (name, fields = {}) => {
   });
   return given;
 };
+async function until(holds) {
+  for (const end = Date.now() + 10000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (holds()) return;
+  assert.fail('timed out');
+}
 const NOT_YOURS = /^Refused: you did not start that member/;
 
 test('claim 3: a start on an unknown harness or from a folder that fails its check is refused, and logged with no note text', async () => {
@@ -116,8 +120,10 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   assert.equal(log('start.log').at(-1).member, id);
 
   // Ended, the member's open connections stay the member's: none turns into a lead.
+  // A new one from its worktree is no live member's, and so a lead's.
   await lead.call('stop', { member: 'worker' });
   assert.equal((await inside.tools()).length, 10);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 12);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 10);
@@ -167,7 +173,8 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   const first = ask('worker');
   const second = ask('worker', { title: 'The next' });
   const { id } = recordOf('worker').request;
-  assert.equal(recordOf('worker').state, 'waiting');
+  harness.members.get('worker').events.state('working');
+  assert.equal(recordOf('worker').state, 'waiting', 'only the answer lets it go on');
 
   assert.match(await lead.call('answer', { request: 'other', decision: 'allow' }), /^Refused: request: no held request/);
   assert.match(await lead.call('answer', { request: id, decision: 'always' }), /^Refused: decision: allow or deny/);
@@ -186,6 +193,13 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   assert.match(await lead.call('answer', { request: recordOf('worker').request.id, decision: 'allow' }), /^Refused: the request offers no option/);
   assert.equal(recordOf('worker').state, 'waiting');
   assert.equal(recordOf('worker').answered.length, 2);
+
+  // The answer may end the member's turn before it is written down.
+  const { events } = harness.members.get('worker');
+  events.state('idle');
+  ask('worker', { answer: () => (events.state('idle'), true) });
+  await lead.call('answer', { request: recordOf('worker').request.id, decision: 'allow' });
+  assert.deepEqual([recordOf('worker').state, recordOf('worker').answered.length], ['idle', 3]);
 });
 
 test('claim 7: a long input is shown cut with its full length, and whole by its request\'s id', async () => {
@@ -211,17 +225,23 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
 
 test('claim 10: a member is taken over only once its lead has gone, by a logged call, and then steered and answered', async () => {
   await serve();
-  const [lead, next] = [await asLead(), await asLead()];
-  await run(lead, 'worker');
-  await run(await connect(at, { folder, member: harness.members.get('worker').id }), 'helper');
+  const [lead, next, third] = [await asLead(), await asLead(), await asLead()];
+  for (const [name, helper] of [['worker', 'helper'], ['side', 'side-helper']]) {
+    await run(lead, name);
+    await run(await connect(at, { folder, member: harness.members.get(name).id }), helper);
+  }
   assert.match(await next.call('take_over', { member: 'worker' }), /^Refused: that member's lead is still connected/);
 
+  // A lead may go while a start of its own is still under way.
+  void run(lead, 'late');
   await lead.close();
+  await until(() => harness.members.has('late') && recordOf('late').leadGone);
+  assert.equal(recordOf('worker').leadGone, true);
   assert.equal((await seen(next)).worker.leadGone, true);
   assert.match(await next.call('send', { member: 'worker', message: 'x' }), NOT_YOURS, 'no other call takes a member over');
 
   assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
-  const [refused, taken] = log('start.log').slice(-2);
+  const [refused, taken] = log('start.log').filter(line => line.act === 'take_over');
   assert.equal(refused.outcome, "that member's lead is still connected");
   assert.equal(taken.connection, recordOf('worker').lead);
   assert.deepEqual([taken.act, taken.folder, taken.outcome], ['take_over', 'repo', 'taken over']);
@@ -235,6 +255,13 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   }
   assert.match(await next.call('stop', { member: 'helper' }), NOT_YOURS, 'the helper itself was not taken over');
   assert.match(await next.call('stop', { member: 'worker' }), /worker is stopped/);
+
+  // A takeover reaches no other member of the lead that has gone, and none that another lead took.
+  assert.equal(recordOf('side').leadGone, true);
+  await third.call('take_over', { member: 'side-helper' });
+  await next.call('take_over', { member: 'side' });
+  assert.match(await next.call('wait', { member: 'side-helper' }), NOT_YOURS);
+  assert.match(await third.call('stop', { member: 'side-helper' }), /side-helper is stopped/);
 });
 
 test('claim 11: status shows a lead its own members in full, others barely, and a member itself and its helpers', async () => {
@@ -323,7 +350,9 @@ test('claim 14: wait returns at once on a change', async () => {
 test('claim 14: wait returns within 60 seconds with no change', async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
-  await members.call('start', lead, request({ folder, name: 'worker' }));
+  const started = members.call('start', lead, request({ folder, name: 'worker' }));
+  assert.equal(members.live(), 1, 'a start under way keeps the service');
+  await started;
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const waited = members.call('wait', lead, { member: 'worker' });
   t.mock.timers.tick(59999);
@@ -361,7 +390,8 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   });
   await run(lead, 'ended');
   harness.members.get('ended').events.failed('ended', 'why');
-  writeFileSync(join(at.folder, 'records', 'other.json'), '{}');
+  const forged = { ...recordOf('worker'), id: 'a'.repeat(32), name: 'forged', note: 'x' };
+  writeFileSync(join(at.folder, 'records', `${forged.id}.json`), JSON.stringify(forged));
 
   const begun = Date.now();
   t.mock.timers.enable({ apis: ['Date'], now: begun + 29 * DAY });
@@ -370,7 +400,7 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.ok(recordOf('ended'));
   t.mock.timers.setTime(begun + 31 * DAY);
   await lead.call('status');
-  assert.deepEqual(records().map(record => record.name).sort(), ['later', 'worker', undefined], 'a live member and a file that is no record stay');
+  assert.deepEqual(records().map(record => record.name).sort(), ['forged', 'later', 'worker'], 'a live member and a file that is no record stay');
   assert.deepEqual(log('start.log').length, 1);
   assert.deepEqual(log('service.log').map(line => line.detail), ['later']);
 

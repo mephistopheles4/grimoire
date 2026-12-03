@@ -164,7 +164,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     }
   }
 
-  const leads = (who: Caller, { record }: Member) => !who.member && record.lead === who.connection
+  const leads = (who: Caller, { record }: Member) => record.lead === who.connection
 
   // A member that was started by one that has ended has nobody else left to steer
   // it, so the lead of its chain does.
