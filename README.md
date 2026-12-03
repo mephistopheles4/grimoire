@@ -116,6 +116,11 @@ of what it asks for. Read [what that means](docs/security/brigade.md#codex-membe
 first. To undo the set-up, remove the entry and let the service start again; that
 does not undo what Codex itself changed on your machine.
 
+What a member leaves in its temp folder stays in `.grimoire/brigade-service/tmp/`
+in your home folder, and it can hold code or secrets. The service does not delete
+it, so clear that folder now and then, best after a restart of the machine and
+before you start a member.
+
 <details>
 <summary><strong>Other ways to install</strong></summary>
 
@@ -328,7 +333,7 @@ files you ask for:
   row names, the repositories taking turns past five. While one of those pull
   requests is open, a second `gh pr list` in the same minute reads the open ones'
   checks, merge state and reviews' authors, so the pane can hand the lead a note
-  when one needs something (since 0.217.0). That is at most 12 runs a minute,
+  when one needs something (since 0.218.0). That is at most 12 runs a minute,
   which use your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's

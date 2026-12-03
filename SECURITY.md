@@ -145,7 +145,7 @@ list, with at most one checked owner/name from a card's field passed as
 `GH_REPO` in the run's environment, whose characters keep any host form out
 (no host part such as `example.com/` can pass): once a minute per repository,
 the named repositories taking turns past five, with a
-15-second limit and one run at a time. Since 0.217.0 a second fixed list
+15-second limit and one run at a time. Since 0.218.0 a second fixed list
 follows for a repository where a shown card's pull request is open: `gh pr list
 --state open` with each pull request's checks, merge state and reviews, whose
 bodies a fixed filter drops inside `gh`. Together that is at most 12 runs a
