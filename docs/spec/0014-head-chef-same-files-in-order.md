@@ -1,7 +1,6 @@
 # Head-chef: members that change the same files run in order
 
-Status: Draft — in force when the owner merges it. Revision 4:
-the merge rule changed after the build's review.
+Status: Draft — in force when the owner merges it. Revision 4.
 
 Tier: Standard, non-sensitive route (the lead's pick, not yet the owner's).
 It changes the head-chef contract, its `SKILL.md`, `references/starting.md`,
@@ -68,7 +67,7 @@ and close":
 > - **A merge under a running member.** Leave a member on its base while it
 >   works and is reviewed. When its own pull request is next to merge, tell it
 >   once to take in the new base. Only when a merge breaks what it is building,
->   tell it at once, naming that merge's pull request.
+>   tell it of that merge at once, naming the pull request.
 
 ## S4. What the existing rules already cover
 
@@ -135,8 +134,9 @@ Rollback: a revert commit with a new plugin version.
 - **When a member takes in the base.** Once, when its pull request is next to
   merge. The item said before its next review, after any merge that moves the
   base; with several members that means taking in the base over and over. The
-  cost is that conflicts show up late, and what the member takes in then comes
-  after its reviews. The lead's pick, from the owner's words: "I just don't
+  cost is that conflicts show up late, and that the head moves after its
+  reviews, so at levels 2 and 3 it waits for one more round, as "Merging" in
+  `SKILL.md` says. The lead's pick, from the owner's words: "I just don't
   want to keep spinning in circles and rebasing over and over."
 
 ## S8. Needs the owner

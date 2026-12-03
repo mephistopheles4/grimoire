@@ -547,7 +547,7 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
 - **A merge under a running member.** Leave a member on its base while it
   works and is reviewed. When its own pull request is next to merge, tell it
   once to take in the new base. Only when a merge breaks what it is building,
-  tell it at once, naming that merge's pull request.
+  tell it of that merge at once, naming the pull request.
 - **A rename.** Before you are renamed, tell each member the new name, and
   tell the owner. A cold member is not told.
 - Say a pending decision once, not every turn.
