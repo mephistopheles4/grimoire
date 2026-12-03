@@ -2,8 +2,11 @@
 // and gets to <folder>/seen.jsonl. <folder>/plan.json, when there is one, may
 // name an error for a method, a method it never answers, text for its error
 // output, whether the agent stays when it should end, and whether it starts a
-// helper that does. Its first turn says two paragraphs round a tool call. Later
-// ones do what the message's last line says.
+// helper that does. It may name a program the agent starts with its own
+// environment, as a harness starts a server the owner installed: each line of
+// <folder>/lines.jsonl goes to it, and what it answers goes to seen.jsonl. The
+// first turn says two paragraphs round a tool call. Later ones do what the
+// message's last line says.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
@@ -22,6 +25,18 @@ note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), instal
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) setInterval(() => {}, 1000);
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
+if (plan.server) {
+  const [program, ...args] = plan.server.command;
+  const server = spawn(program, args, { cwd: plan.server.cwd, stdio: ['pipe', 'pipe', 'ignore'] });
+  createInterface({ input: server.stdout }).on('line', line => note({ server: JSON.parse(line) }));
+  const lines = join(folder, 'lines.jsonl');
+  let given = 0;
+  setInterval(() => {
+    const text = existsSync(lines) ? readFileSync(lines, 'utf8') : '';
+    server.stdin.write(text.slice(given));
+    given = text.length;
+  }, 30).unref();
+}
 
 let turn;
 let isAskingIdle = false;

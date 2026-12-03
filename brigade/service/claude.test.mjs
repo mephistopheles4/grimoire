@@ -33,9 +33,9 @@ writeFileSync(join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude'),
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 // What the service has from the session that happened to start it.
 process.env.CLAUDE_CONFIG_DIR = work;
-Object.assign(process.env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: SECRET, CLAUDE_CODE_MESSAGING_TOKEN: SECRET, CLAUDE_JOB_DIR: SECRET });
+Object.assign(process.env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: SECRET, CLAUDE_CODE_MESSAGING_TOKEN: SECRET, CLAUDE_JOB_DIR: SECRET, GRIMOIRE_BRIGADE_MEMBER: SECRET });
 
-const NOT_PASSED = ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR', 'CLAUDE_CODE_SANDBOXED'];
+const NOT_PASSED = ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR', 'CLAUDE_CODE_SANDBOXED', 'GRIMOIRE_BRIGADE_MEMBER'];
 
 const printed = (stdout, exitCode = 0) => ({ exitCode, stdout, isStdoutTruncated: false });
 const isClaude = argv => basename(argv[0]).startsWith('claude');

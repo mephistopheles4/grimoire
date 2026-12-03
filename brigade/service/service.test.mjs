@@ -172,11 +172,16 @@ test('claim 2: a shim outside the allowed folders starts no service, and says so
   assert.equal(mayStart(join(work, 'allowed', 'link'), [join(work, 'allowed')]), false);
 });
 
-test('claim 2 and S3.3: the entry file allows only the installed plugins, and takes the member id from its flag', () => {
+test('claim 2, S3.3 and S3.5: the entry file allows only the installed plugins, and takes the member id from its flag or its environment', () => {
   const home = join(work, 'home');
   const other = join(work, 'config');
-  assert.deepEqual(ownOptions([], {}, home), { allowedFolders: [join(home, '.claude', 'plugins', 'cache')], member: undefined });
-  assert.deepEqual(ownOptions(['--member=a1=b'], { CLAUDE_CONFIG_DIR: other }, home), { allowedFolders: [join(other, 'plugins', 'cache')], member: 'a1=b' });
+  const antigravity = join(home, '.gemini', 'config', 'plugins');
+  assert.deepEqual(ownOptions([], {}, home), { allowedFolders: [join(home, '.claude', 'plugins', 'cache'), antigravity], member: undefined });
+  assert.deepEqual(ownOptions(['--member=a1=b'], { CLAUDE_CONFIG_DIR: other }, home), { allowedFolders: [join(other, 'plugins', 'cache'), antigravity], member: 'a1=b' });
+  const member = (args, given) => ownOptions(args, { GRIMOIRE_BRIGADE_MEMBER: given }, home).member;
+  assert.deepEqual([member([], 'a1'), member(['--member=a1'], 'a1')], ['a1', 'a1']);
+  // An id that is no member's: the service lets such a caller do nothing.
+  assert.equal(member(['--member=a1'], 'b2'), 'two ids');
 });
 
 test('S3.3: the shim sends its launch folder and member id once, its account only as a digest, then each message as it came, and answers for a service that is cut off', async () => {

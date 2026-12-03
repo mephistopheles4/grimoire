@@ -11,6 +11,9 @@ export type Place = { folder: string; address: string }
 
 export const SERVER_NAME = 'grimoire-brigade'
 
+/** The variable that holds a member's id in the environment of its agent, and so of every program the agent starts. */
+export const MEMBER_VARIABLE = 'GRIMOIRE_BRIGADE_MEMBER'
+
 /** The version of the plugin this code ships in. */
 export const VERSION: string = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).version
 
