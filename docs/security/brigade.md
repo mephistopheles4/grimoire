@@ -4,13 +4,14 @@ This page holds detail behind the controls the [threat model](threat-model.md) n
 
 This page holds the detail behind the threat model's R5, R6 and R7: the bounds on each call the Brigade mod makes through the engine, and the head chef's guards and data. The summary below points into the moved text: [row 15](#row-15) for the mod, [row 16](#row-16) for the head chef, and [the engine calls](#row-15-the-engine-calls-behind-its-write-and-its-tool-call) for each call's bounds. Where the summary and the moved text differ, the moved text holds the detail, and a class holds only what its sentence in the threat model names. Residual risks are named by the threat model's classes and open issues only. Where a row names another plugin, that is outside the threat model's scope, as the machine is; the same race, link or planted file taken by a branch's code, a steered session or a tool fed outside input is an open issue of the threat model, in every row below. Each "Accepted class" on this page is a class named in the threat model.
 
-Sources: `brigade/register.tsx`, `brigade/stop.ts`, `skills/head-chef/references/CONTRACT.md` and `skills/head-chef/references/cleanup.md`, ADR 0008 and ADR 0010.
+Sources: `brigade/service/`, `brigade/register.tsx`, `brigade/stop.ts`, `skills/head-chef/references/CONTRACT.md` and `skills/head-chef/references/cleanup.md`, ADR 0008 and ADR 0010.
 
 <!-- toc -->
 
 - [Summary, part 1: the mod's calls and their bounds](#summary-part-1-the-mods-calls-and-their-bounds)
 - [Summary, part 2: the head chef's guards](#summary-part-2-the-head-chefs-guards)
 - [Summary, part 3: where the head chef's data lives](#summary-part-3-where-the-head-chefs-data-lives)
+- [The Brigade service](#the-brigade-service)
 - [Row 15](#row-15)
   - [Scenario](#scenario)
   - [What stops it today](#what-stops-it-today)
@@ -94,6 +95,19 @@ What crosses a boundary, with the class or candidate that holds it. Same-user re
 **Not checked,** each an open data flow, not accepted: Desktop's own session and task stores and the phone sync; how a rename, a reopen, `/clear` or `/compact` affects a kept id (for `/compact` and the mod: the live lead's log showed three compactions on 2026-10-30 and 31 with no reload before them; a reload just after one is not ruled out); what a phone send carries; POSIX socket permissions.
 
 **Pending the owner's word:** session-list reads landing in transcripts, and the cleanup items. Level-3 own-pick starts and posts (starts as the lead's own pick; own-pick posts and their fixed line) are accepted by the lead at level 3, and item 12 (level-2 own-pick merge, close, edit, label and delete) is a candidate, not in force.
+
+## The Brigade service
+
+The service is one background process per user, in `brigade/service/` ([spec 0016](../spec/0016-brigade-service.md)). It is not part of the mod, and the mod does not call it. A harness starts the shim, `main.ts`, as an MCP server; the shim passes messages to the service over a pipe. No manifest registers the shim yet, so an installed plugin starts neither.
+
+- **What it does today.** It answers the handshake with its real name and version, lists twelve tools, and answers every call to one with a fixed line that the tool is not built. It starts no program, reads no repository and sends nothing off the machine.
+- **Who starts it.** The shim, when nothing answers on the pipe, and only when the real path of the shim's own folder lies inside `plugins/cache` of Claude Code's config folder (`CLAUDE_CONFIG_DIR` when it is set). A shim in a checkout or a branch starts none, and asks no running service to restart; it can connect to one that runs.
+- **How long it lives.** It outlives the session that started it, and a harness that kills a session's whole process tree does not reach it, because a launcher that exits at once starts it. It exits after ten minutes with no member and no connection. `idleExitMinutes` in `settings.json` changes that, above 0 and up to 1440. No tool writes that file.
+- **Its rights.** It runs as the owner, with the environment of the session whose shim started it, secrets in it included, for as long as it lives. Its working folder is its data folder, `.grimoire/brigade-service/` in the home folder.
+- **The pipe.** On Windows it is a named pipe that carries the account's name, with Windows' default access: the owner, SYSTEM and administrators have full access, and any other account can connect and read what the service writes to that connection, but cannot send. Elsewhere it is a socket file in the data folder, with the access the owner's umask gives. The service does not authenticate callers, by the owner's decision (spec 0016, S1 and S11).
+- **What the shim sends.** Its version, its launch folder and a member id when it was given one, once; then the harness's messages as they came. The service keeps none of it.
+- **A restart.** When a newer shim that may start a service meets an older service with no member, the older one ends and the newer shim starts its own. A request the older one left without an answer gets an error and is not sent again, because it may have run.
+- **What it writes.** On Linux and macOS, the socket file and a lock file that lives while a service starts. No log and no record yet.
 
 ## Row 15
 
