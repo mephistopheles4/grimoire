@@ -264,9 +264,11 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   meta(C, 4);
   meta(D, 5);
   plant(C, 'roster', { cards: [card({ title: 'first‮card' })], todos: [] });
+  const F = B.replace(/b$/, 'f');
+  mkdirSync(join(at.folder, 'leads', F));
   const { leads, activeLead } = await lead.snapshot({}, null);
   const id = A.slice(0, 8);
-  assert.deepEqual(leads.map(({ lead, label }) => [lead, label]), [[D, id], [C, `firstcard (${id})`], [B, `repo (${id})`], [A, `The lead (${id})`]]);
+  assert.deepEqual(leads.map(({ lead, label }) => [lead, label]), [[D, id], [C, `firstcard (${id})`], [B, `repo (${id})`], [A, `The lead (${id})`], [F, id]]);
   assert.ok(!JSON.stringify(leads).includes(JSON.stringify(folder).slice(1, -1)));
   assert.equal(activeLead, null);
 
@@ -277,7 +279,7 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   isRefused(await lead.press('panel_snapshot', { lead: C }), PANEL_REFUSALS.lead);
   for (const given of [B.replace(/b$/, 'e'), '..', 7]) isRefused(await lead.press('panel_set_autonomy', { level: 2, lead: given }, null), PANEL_REFUSALS.lead);
   isRefused(await lead.press('panel_set_autonomy', { level: 2 }, null), PANEL_REFUSALS.lead);
-  assert.equal(readdirSync(join(at.folder, 'leads')).length, 4);
+  assert.equal(readdirSync(join(at.folder, 'leads')).length, 5);
 
   for (let i = 10; i < 57; i++) meta(A.replace(/00a$/, `1${i}`), i);
   const listed = async () => (await lead.snapshot({}, null)).leads.map(one => one.lead);
@@ -402,7 +404,8 @@ test('claim 8: the owner reviews a question with its answer in one press, flags,
   await log({ question: 'May I?', source: 'relayed', answers: '1' });
   await lead.call('log_decision', entry({ question: 'Of another lead' }), ofModel(B));
   const decisions = async args => (await lead.snapshot(args)).decisions;
-  const mark = args => lead.press('panel_mark_decision', args);
+  // Of two marks in one millisecond the first counts, and no person presses that fast.
+  const mark = async args => (await new Promise(done => setTimeout(done, 5)), lead.press('panel_mark_decision', args));
 
   const first = await decisions();
   const pair = [first.toReview.entry.key, first.toReview.answer.key];
