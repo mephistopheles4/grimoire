@@ -32,7 +32,7 @@ export function send(socket: Socket, message: Control | Message): void {
 }
 
 /** Calls `each` with every whole line the stream brings, blank ones left out. */
-export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => void): void {
+export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => unknown): void {
   let rest = ''
   stream.setEncoding('utf8')
   stream.on('data', (chunk: string) => {

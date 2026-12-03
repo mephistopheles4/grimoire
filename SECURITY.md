@@ -47,8 +47,8 @@ request.
 **The Brigade service is a background process the plugin ships and nothing starts yet.**
 Its code is in `brigade/service/`. Once a later version registers its shim as an MCP server,
 the shim will start one service per user, which outlives the session, answers on a local
-pipe and opens no network port. Today each of its tools only answers that it is not
-built. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+pipe and opens no network port. It keeps a record of each member it starts and two logs
+in its data folder. Today no harness is built in, so it starts no member. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
 
 **The Brigade mod is code Claude Code runs in every session that has the
 plugin.** It is a hooks module, `brigade/register.tsx`, named by

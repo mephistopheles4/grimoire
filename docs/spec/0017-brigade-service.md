@@ -1,6 +1,6 @@
 # The Brigade service, version 1
 
-Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line and the contents list differ. It is built in eight tickets, so a section describes code that may not exist yet.
+Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line, the contents list and the last sentence of the first point of S3.7 differ. It is built in eight tickets, so a section describes code that may not exist yet.
 
 Request: GRIM-35.
 
@@ -84,7 +84,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
    * `answer` gives allow or deny to one held permission request, named by its id (S4.5).
    * `take_over` makes the calling lead the lead of one member whose lead has gone.
 7. **Who may steer a member.**
-   * `send`, `read` and `stop`: only the connection that started the member, or the lead that took it over.
+   * `send`, `read` and `stop`: only the connection that started the member, or the lead that took it over. When the member that started a helper has ended, the lead at the top of the chain steers the helper.
    * `wait`: the same, and the lead at the top of the member's chain, so a lead can watch a helper.
    * `answer`: only the lead that started the member or took it over. For a helper, that is the lead at the top of its chain.
    * A member may start helpers and steer them.

@@ -1,5 +1,5 @@
 // The Brigade service's names (docs/spec/0017-brigade-service.md, S3.1): its
-// data folder, its pipe, its version and its one setting so far. Node runs this
+// data folder, its pipe and its version, and its settings (S3.11). Node runs this
 // file as it is, so it keeps to erasable syntax, as the whole folder does.
 
 import { readFileSync } from 'node:fs'
@@ -24,18 +24,37 @@ export function ownPlace(): Place {
   return { folder, address: pipeAddress(folder, userInfo().username, process.platform) }
 }
 
-const IDLE_EXIT_MINUTES = 10
-/** A day. A longer limit would be no limit, and a timer cannot hold one past 24 days. */
+/** The limits (S3.11). The settings file, which only the owner writes, may change each. */
+export type Settings = {
+  /** How long the service lives with no member and no connection. */
+  idleExitMs: number
+  /** How deep members may nest: 2 lets a lead's member start helpers. */
+  maxDepth: number
+  /** How many members may be live at once. */
+  maxMembers: number
+  /** How many messages may be held for one member. */
+  maxHeld: number
+}
+
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20 }
+
+/** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
 
-/** The idle limit in milliseconds: `idleExitMinutes` in the settings file, which only the owner writes, or ten minutes. */
-export function readIdleExit(folder: string): number {
-  let minutes: unknown
+/** The settings in the data folder's `settings.json`. A missing or unusable one keeps its default. */
+export function readSettings(folder: string): Settings {
+  let given: { [key: string]: unknown } = {}
   try {
-    minutes = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'))?.idleExitMinutes
+    given = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8')) ?? {}
   } catch {
-    // No file, or one that is not JSON: the default holds.
+    // No file, or one that is not JSON: the defaults hold.
   }
-  const good = typeof minutes === 'number' && minutes > 0 && minutes <= MAX_IDLE_EXIT_MINUTES
-  return (good ? (minutes as number) : IDLE_EXIT_MINUTES) * 60000
+  const minutes = given.idleExitMinutes
+  const limit = (key: 'maxDepth' | 'maxMembers' | 'maxHeld') => (Number.isSafeInteger(given[key]) && (given[key] as number) > 0 ? (given[key] as number) : DEFAULTS[key])
+  return {
+    idleExitMs: typeof minutes === 'number' && minutes > 0 && minutes <= MAX_IDLE_EXIT_MINUTES ? minutes * 60000 : DEFAULTS.idleExitMs,
+    maxDepth: limit('maxDepth'),
+    maxMembers: limit('maxMembers'),
+    maxHeld: limit('maxHeld'),
+  }
 }

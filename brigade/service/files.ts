@@ -1,0 +1,199 @@
+// What the Brigade service keeps in its data folder (docs/spec/0017-brigade-service.md,
+// S3.8 to S3.10): one dispatch record a member, the start log and the service log.
+// Every write is synchronous, so they run one at a time, and each asks first
+// whether its path is a plain file or nothing.
+
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { FAILED } from './words.ts'
+import type { FailedReason } from './words.ts'
+
+const STATES = ['starting', 'working', 'waiting', 'idle', 'done', 'failed', 'stopped'] as const
+export type State = (typeof STATES)[number]
+const ENDED: readonly State[] = ['done', 'failed', 'stopped']
+
+/** One permission request. `kind`, `title`, `input` and `options` are the member's own text. */
+export type Request = {
+  id: string
+  kind: string
+  title: string
+  /** The whole input, up to `MAX_INPUT` characters. */
+  input: string
+  /** How long the input was before that cut. */
+  inputLength: number
+  options: string[]
+}
+
+/** The authority on one member's state. It holds no note, no Remote Control link and no error text. Times are in milliseconds. */
+export type DispatchRecord = {
+  id: string
+  name: string
+  harness: string
+  repository: string
+  worktree: string
+  issue: string
+  /** The connection that started it, or the id of the member that did. */
+  starter: string
+  /** The connection of the lead at the top of its chain, or of the lead that took it over. */
+  lead: string
+  leadGone: boolean
+  /** 1 for a member a lead started, 2 for one that member started. */
+  depth: number
+  state: State
+  stateAt: number
+  /** When the service last wrote this record. */
+  heartbeat: number
+  reason?: FailedReason
+  /** The program the service runs for it, for a harness that has one. */
+  child?: { pid: number; startedAt: number; program: string }
+  request?: Request
+  answered: { id: string; answer: 'allow' | 'deny'; at: number; who: string }[]
+}
+
+export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(record.state)
+
+export const MAX_INPUT = 100000
+const MAX_RECORD_BYTES = 2 * 1024 * 1024
+/** How much of one error goes to the service log. */
+const MAX_DETAIL = 10000
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000
+
+type Rule = (value: unknown) => boolean
+const text: Rule = v => typeof v === 'string'
+const count: Rule = v => Number.isSafeInteger(v) && (v as number) >= 0
+const each = (rule: Rule): Rule => v => Array.isArray(v) && v.every(rule)
+
+/** A rule for an object that holds exactly these keys. A key that ends in `?` may be missing. */
+const shape = (rules: { [key: string]: Rule }): Rule => {
+  const keys = Object.entries(rules).map(([key, rule]) => ({ key: key.replace('?', ''), optional: key.endsWith('?'), rule }))
+  return value =>
+    typeof value === 'object' &&
+    value !== null &&
+    Object.keys(value).every(key => keys.some(k => k.key === key)) &&
+    keys.every(({ key, optional, rule }) => (Object.hasOwn(value, key) ? rule((value as { [key: string]: unknown })[key]) : optional))
+}
+
+const isRecord = shape({
+  id: v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v),
+  name: text,
+  harness: text,
+  repository: text,
+  worktree: text,
+  issue: text,
+  starter: text,
+  lead: text,
+  leadGone: v => typeof v === 'boolean',
+  depth: count,
+  state: v => STATES.includes(v as State),
+  stateAt: count,
+  heartbeat: count,
+  'reason?': v => typeof v === 'string' && Object.hasOwn(FAILED, v),
+  'child?': shape({ pid: count, startedAt: count, program: text }),
+  'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text) }),
+  answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny', at: count, who: text })),
+})
+
+/** One line of the start log: a start or a takeover, refused or not. */
+export type StartLine = {
+  act: 'start' | 'take_over'
+  harness?: string
+  repository?: string
+  /** The folder's own name, with no path. */
+  folder?: string
+  connection: string
+  member?: string
+  claimedName?: string
+  outcome: string
+}
+
+export type Files = {
+  /** Every dispatch record on disk. A file there that is none is left alone. */
+  load(): DispatchRecord[]
+  /** Whether the record was written. */
+  save(record: DispatchRecord): boolean
+  started(line: StartLine): void
+  /** The one place a child's error output or an exception's text goes. */
+  error(where: string, detail: unknown): void
+  /** Removes the records of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
+  prune(): string[]
+}
+
+export function openFiles(folder: string): Files {
+  const records = join(folder, 'records')
+  const startLog = join(folder, 'start.log')
+  const serviceLog = join(folder, 'service.log')
+  mkdirSync(records, { recursive: true })
+
+  // A link is followed: where it leads decides, as in the mod's path rule.
+  const isFileOrNothing = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? true
+
+  function append(path: string, line: object): void {
+    try {
+      if (isFileOrNothing(path)) appendFileSync(path, `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`)
+    } catch {
+      // A log that cannot be written stops nothing.
+    }
+  }
+
+  const isRecent = (line: string) => {
+    try {
+      return Date.parse(JSON.parse(line).at) >= Date.now() - KEPT_MS
+    } catch {
+      return false
+    }
+  }
+
+  function dropOldLines(path: string): void {
+    try {
+      if (!statSync(path).isFile()) return
+      const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean)
+      const kept = lines.filter(isRecent)
+      if (kept.length < lines.length) writeFileSync(path, kept.map(line => `${line}\n`).join(''))
+    } catch {
+      // No log yet, or one that cannot be read now.
+    }
+  }
+
+  function error(where: string, detail: unknown): void {
+    const said = detail instanceof Error ? (detail.stack ?? detail.message) : String(detail)
+    append(serviceLog, { where, detail: said.slice(0, MAX_DETAIL) })
+  }
+
+  function load(): DispatchRecord[] {
+    return readdirSync(records).flatMap(file => {
+      try {
+        const path = join(records, file)
+        const { size } = statSync(path)
+        const record = size <= MAX_RECORD_BYTES ? JSON.parse(readFileSync(path, 'utf8')) : undefined
+        return isRecord(record) && file === `${record.id}.json` ? [record as DispatchRecord] : []
+      } catch {
+        return []
+      }
+    })
+  }
+
+  return {
+    load,
+    save(record) {
+      try {
+        const path = join(records, `${record.id}.json`)
+        const body = JSON.stringify(record)
+        if (!isRecord(JSON.parse(body)) || Buffer.byteLength(body) > MAX_RECORD_BYTES || !isFileOrNothing(path)) throw new Error('The record failed its check.')
+        writeFileSync(path, body)
+        return true
+      } catch (problem) {
+        error('record', problem)
+        return false
+      }
+    },
+    started: line => append(startLog, line),
+    error,
+    prune() {
+      dropOldLines(startLog)
+      dropOldLines(serviceLog)
+      const old = load().filter(record => !isLive(record) && record.stateAt < Date.now() - KEPT_MS)
+      for (const { id } of old) rmSync(join(records, `${id}.json`), { force: true })
+      return old.map(({ id }) => id)
+    },
+  }
+}
