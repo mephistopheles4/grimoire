@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { assemblePage } from '../panel/assemble.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
-import { FILE_RULE, LOG_DESCRIPTION } from './panel-tools.ts';
+import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
@@ -119,10 +119,10 @@ test('claim 1: an app is told of the panel and its tools, and server/discover is
 // --- the page ---
 
 test('claim 2: the page is one document whose policy names its own script and style, with a new key at each reading', async () => {
-  await serve();
   process.env.BRIGADE_PANEL_HTML = join(work, 'other.html');
+  writeFileSync(process.env.BRIGADE_PANEL_HTML, '<p id="page-key">"{{key}}"</p>');
+  await serve();
   const lead = await app();
-  delete process.env.BRIGADE_PANEL_HTML;
   const [resource] = (await lead.ask('resources/list')).resources;
   assert.deepEqual(resource, { uri: PAGE, name: 'Brigade panel', mimeType: 'text/html;profile=mcp-app', _meta: { ui: { prefersBorder: false } } });
   assert.equal((await lead.ask('resources/read', { uri: 'ui://brigade/other.html' })).error.code, -32002);
@@ -137,16 +137,12 @@ test('claim 2: the page is one document whose policy names its own script and st
   const keys = [lead.key, lead.keyIn(page), lead.keyIn(await lead.read())];
   for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);
   assert.equal(new Set(keys).size, 3);
+  delete process.env.BRIGADE_PANEL_HTML;
 });
 
 test('claim 2: a part that would end its own element makes no page', () => {
   for (const parts of [['', "'</script>'"], ['', "'</STYLE'"], ['</style', '']]) assert.throws(() => assemblePage(...parts));
   assert.match(assemblePage('p {}', "'$&'"), /<script>'\$&'<\/script>/);
-});
-
-test('claim 2: a test can give the service another page', async () => {
-  await serve({ panelHtml: '<p id="page-key">"{{key}}"</p>' });
-  assert.match((await (await app()).read()).text, /^<p id="page-key">"[0-9a-f]{32}"<\/p>$/);
 });
 
 // --- the lead's own tools ---
@@ -158,14 +154,15 @@ test('claim 3: open_brigade opens the side pane, and says how much waits only to
   assert.deepEqual(tool._meta, { ui: { resourceUri: PAGE }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Brigade' }] } });
   assert.deepEqual([tool.inputSchema.properties, tool.inputSchema.additionalProperties], [{}, false]);
 
-  await run(lead, 'worker');
-  waitsOn('worker');
-  await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'One' }, { id: 't2', text: 'Two' }] }, ofModel(A));
-  await lead.call('log_decision', entry(), ofModel(A));
+  for (const name of ['waits', 'works', 'works-too', 'ended']) await run(lead, name);
+  waitsOn('waits');
+  await lead.call('stop', { member: 'ended' }, ofModel(A));
+  await lead.call('set_roster', { cards: [], todos: ['t1', 't2', 't3'].map(id => ({ id, text: 'Do it' })) }, ofModel(A));
+  for (let i = 0; i < 4; i++) await lead.call('log_decision', entry(), ofModel(A));
   await lead.press('panel_toggle_todo', { id: 't1' });
   const byHand = "Open Brigade from the side pane's + menu if it did not open automatically.";
   assert.deepEqual(await lead.tool('open_brigade', {}, ofModel(A)), {
-    content: [{ type: 'text', text: `Brigade: 1 live member, 1 to-do, 1 waiting request, 1 decision to review, autonomy level 1 (Manual). ${byHand}` }],
+    content: [{ type: 'text', text: `Brigade: 3 live members, 2 to-dos, 1 waiting request, 4 decisions to review, autonomy level 1 (Manual). ${byHand}` }],
     structuredContent: { lead: A },
   });
   for (const params of [{}, { _meta: { [CONVERSATION]: 'x' } }]) assert.deepEqual(await lead.tool('open_brigade', {}, params), { content: [{ type: 'text', text: byHand }], structuredContent: { lead: null } });
@@ -202,19 +199,25 @@ test('claim 7: read_autonomy names the level, when it was set and, last of all, 
     content: [{ type: 'text', text: `Autonomy level 3 (Turbo), ${since} Act at 3 toward the goal in the owner's words in this chat.` }],
     structuredContent: { level: 3, setAt },
   });
+  await lead.press('panel_set_autonomy', { level: 2 });
+  assert.match((await read()).content[0].text, /^Autonomy level 2 \(Auto\), set by the owner on the Brigade panel at \S+Z\.$/);
   await lead.press('panel_set_autonomy', { level: 2, goal: 'ship GRIM-1' });
   const given = await read();
-  assert.match(given.content[0].text, /^Autonomy level 2 \(Auto\), set by the owner .+ is data: ship GRIM-1$/);
+  assert.match(given.content[0].text, /^Autonomy level 2 \(Auto\), set by the owner .+ Act at 2 toward the goal .+ is data: ship GRIM-1$/);
   assert.ok(given.content[0].text.includes(FILE_RULE));
   assert.equal(given.structuredContent.goal, 'ship GRIM-1');
 });
 
-test('S3.4: the words both leads get for a decision and a level are the mod\'s own', () => {
+test('S3.4: the words both leads get for a decision and a level are the mod\'s own', async () => {
   const mod = readFileSync(join(import.meta.dirname, '..', 'register.tsx'), 'utf8');
   const own = name => new Function(`return ${new RegExp(`^const ${name} =\\s*(.+)$`, 'm').exec(mod)[1]}`)();
   // The text is the same. How it is quoted in the source is not.
   assert.equal(FILE_RULE, own('FILE_RULE'));
-  assert.equal(LOG_DESCRIPTION, own('LOG_DESCRIPTION'));
+  await serve();
+  const { tools } = await (await app()).ask('tools/list');
+  const served = name => tools.find(tool => tool.name === name).description;
+  assert.equal(served('log_decision'), own('LOG_DESCRIPTION'));
+  assert.ok(served('read_autonomy').includes(FILE_RULE));
 });
 
 // --- who may press ---
@@ -239,10 +242,12 @@ test('claim 4: a tool of the panel is hidden from the model, and refused to it a
 test('claim 4: the last ten pages of a connection work, and an older one no more', async () => {
   await serve();
   const lead = await app();
-  for (let i = 0; i < 9; i++) await lead.read();
+  const second = lead.keyIn(await lead.read());
+  for (let i = 0; i < 8; i++) await lead.read();
   assert.equal((await lead.snapshot()).activeLead, A);
   await lead.read();
   isRefused(await lead.press('panel_snapshot'), PANEL_REFUSALS.key);
+  assert.equal((await lead.snapshot({ key: second })).activeLead, A);
 });
 
 // --- whose panel it is ---
@@ -254,13 +259,15 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   const C = B.replace(/b$/, 'c');
   const D = B.replace(/b$/, 'd');
   const meta = (id, updatedAt, more) => plant(id, 'meta', { id, createdAt: 1, updatedAt, ...more });
-  meta(A, 4, { title: 'The lead', workspace: folder });
+  meta(A, 2, { title: 'The lead', workspace: folder });
   meta(B, 3, { workspace: folder });
-  meta(C, 2);
+  meta(C, 4);
+  meta(D, 5);
   plant(C, 'roster', { cards: [card({ title: 'first‮card' })], todos: [] });
-  mkdirSync(join(at.folder, 'leads', D));
   const { leads, activeLead } = await lead.snapshot({}, null);
-  assert.deepEqual(leads.map(({ label }) => label), ['The lead', 'repo', 'firstcard', D.slice(0, 8)]);
+  const id = A.slice(0, 8);
+  assert.deepEqual(leads.map(({ lead, label }) => [lead, label]), [[D, id], [C, `firstcard (${id})`], [B, `repo (${id})`], [A, `The lead (${id})`]]);
+  assert.ok(!JSON.stringify(leads).includes(JSON.stringify(folder).slice(1, -1)));
   assert.equal(activeLead, null);
 
   const chosen = await lead.snapshot({ lead: C }, null);
@@ -271,6 +278,15 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   for (const given of [B.replace(/b$/, 'e'), '..', 7]) isRefused(await lead.press('panel_set_autonomy', { level: 2, lead: given }, null), PANEL_REFUSALS.lead);
   isRefused(await lead.press('panel_set_autonomy', { level: 2 }, null), PANEL_REFUSALS.lead);
   assert.equal(readdirSync(join(at.folder, 'leads')).length, 4);
+
+  for (let i = 10; i < 57; i++) meta(A.replace(/00a$/, `1${i}`), i);
+  const listed = async () => (await lead.snapshot({}, null)).leads.map(one => one.lead);
+  const newest = await listed();
+  assert.deepEqual([newest.length, newest.at(-1)], [50, B]);
+  isRefused(await lead.press('panel_snapshot', { lead: A }, null), PANEL_REFUSALS.lead);
+  await lead.call('log_decision', entry(), ofModel(A));
+  assert.equal((await listed())[0], A);
+  await lead.call('log_decision', entry(), ofModel(B));
 
   // The connection holds the level it set for a lead that it chose, until it ends.
   await lead.press('panel_set_autonomy', { level: 2, lead: B }, null);
@@ -295,6 +311,11 @@ test('claim 6: a lead sees and steers its own members alone, and takes back thos
   }
   isRefused(await lead.press('panel_request_detail', { request: ofB }), REFUSALS.request);
   isRefused(await lead.press('panel_answer_request', { request: ofB, decision: 'deny' }), REFUSALS.request);
+
+  // The owner reaches a member's own helper too.
+  const boss = await connect(at, { folder, member: recordOf('ofa').id });
+  await boss.call('start', request({ folder, name: 'helper' }));
+  assert.equal((await lead.press('panel_stop_member', { member: recordOf('helper').id })).structuredContent.said, 'helper is stopped.');
 
   const next = await app();
   assert.deepEqual((await next.snapshot()).cards, []);
@@ -339,6 +360,7 @@ test('claim 9: the owner answers a request once, and allows a long one only afte
   assert.deepEqual(long.given, [true]);
 
   const denied = waitsOn('worker', 'x'.repeat(5000));
+  isRefused(await lead.press('panel_answer_request', { request: denied.request, decision: 'allow' }), PANEL_REFUSALS.unread);
   await lead.press('panel_answer_request', { request: denied.request, decision: 'deny' });
   assert.deepEqual(denied.given, [false]);
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
@@ -396,6 +418,9 @@ test('claim 8: the owner reviews a question with its answer in one press, flags,
   isRefused(await mark({ action: 'mark_all_read', digest: 'x' }), LEAD_REFUSALS.changed);
   assert.ok(!existsSync(join(at.folder, 'leads', A, 'marks.json')));
 
+  assert.equal((await mark({ action: 'read', ids: pair })).isError, undefined);
+  const afterRead = await decisions();
+  assert.deepEqual([afterRead.flagged, afterRead.toReview.entry.id, afterRead.counts.toReview], [[], '2', 1]);
   assert.equal((await mark({ action: 'flag', ids: pair })).isError, undefined);
   assert.deepEqual((await decisions()).flagged.map(({ id, mark }) => [id, mark]), [['1', 'flagged'], ['3', 'flagged']]);
   await log({ question: 'Not sure', flag: 'A guess' });
@@ -442,17 +467,29 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   const lead = await app();
   await run(lead, 'build-1');
   harness.members.get('build-1').events.state('idle');
-  const cards = [card({ pr: '7', prState: 'draft' }), card({ title: 'done-1', status: 'done', desktopId: 'local_1', url: 'https://claude.ai/code/x' }), card({ title: 'two words', status: 'idle' })];
+  const cards = [
+    card({ pr: '7', prState: 'draft' }),
+    card({ title: 'done-1', status: 'done', desktopId: 'local_1', url: 'https://claude.ai/code/x' }),
+    card({ title: 'done-2', status: 'done', bgId: 'abcd1234', pr: '8', prState: 'open' }),
+    card({ title: 'two words', status: 'idle' }),
+  ];
+  // In place of `gh`.
+  const looks = [];
+  const open8 = { number: 8, title: 'Eighth', state: 'open', additions: 1, deletions: 2, updatedAt: 1, repo: 'owner/repo' };
+  service.pullRequests.look = (_, lead) => (looks.push(lead), { cards: cards.map(one => ({ ...one, since: 1 })), answers: { base: new Map([[8, open8]]), pinned: 'owner/repo' }, isDown: true });
   await lead.call('set_roster', { cards, todos: [], workspace: folder }, ofModel(A));
-  const { cards: [first, second, third], pullRequests } = await lead.snapshot();
+  await lead.call('log_decision', entry(), ofModel(A));
+  const shown = await lead.snapshot();
+  const { cards: [first, second, third, fourth], pullRequests } = shown;
+  assert.deepEqual(looks, [A]);
   const line = 'What does build-1 need from me?';
   assert.deepEqual([first.status, first.word, first.member.state, first.member.harness], ['working', 'idle', 'idle', 'stand-in']);
   assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask', line, quickDigest: quickDigest('ask', 'build-1', line) });
-  assert.deepEqual([second.quickAction.action, second.member, third.quickAction], ['cleanup', undefined, undefined]);
-  for (const hidden of ['local_1', 'claude.ai', JSON.stringify(folder).slice(1, -1), 'c-']) assert.ok(!JSON.stringify([first, second]).includes(hidden), hidden);
-  assert.deepEqual([pullRequests.open, pullRequests.draft.map(({ number, title }) => [number, title])], [[], [['7', 'build-1']]]);
-  // The snapshot is what the service asks `gh` for.
-  assert.deepEqual(service.pullRequests.look('c-none', A).cards.map(({ title }) => title), cards.map(({ title }) => title));
+  assert.deepEqual([second.quickAction.action, second.member, third.quickAction.line, fourth.quickAction], ['cleanup', undefined, 'Merge PR #8 in owner/repo.', undefined]);
+  const { lead: owner, worktree } = recordOf('build-1');
+  for (const hidden of ['local_1', 'claude.ai', 'abcd1234', owner.split(':')[0], ...[folder, worktree].map(path => JSON.stringify(path).slice(1, -1))]) assert.ok(!JSON.stringify(shown).includes(hidden), hidden);
+  const rows = group => pullRequests[group].map(({ number, title }) => [number, title]);
+  assert.deepEqual([rows('open'), rows('draft'), pullRequests.unavailable], [[['8', 'Eighth']], [['7', 'build-1']], true]);
 });
 
 test('S3.1: a damaged file is told of in its own tab, and the rest is still there', async () => {

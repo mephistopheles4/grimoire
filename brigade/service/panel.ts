@@ -123,8 +123,8 @@ export function openPanel({ folder, leads, members, pullRequests, page = assembl
     if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : {}), ...snapshot(who, lead, args) })
     if (lead === undefined) return { refused: PANEL_REFUSALS.lead }
 
-    const steer = async (act: string, given: Args, as?: 'owner'): Promise<PanelAnswer> => {
-      const answer = await members.call(act, who, given, signal, metaOf(lead), as)
+    const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
+      const answer = await members.call(act, who, given, signal, metaOf(lead), 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
     const own = members.of(who.connection, lead)
@@ -147,7 +147,7 @@ export function openPanel({ folder, leads, members, pullRequests, page = assembl
         if (!asked) return { refused: REFUSALS.request }
         const isLoaded = pagesOf(who).asked.get(lead)?.get(asked.id)?.isLoaded
         if (args.decision === 'allow' && asked.inputLength > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
-        return steer('answer', { request: args.request, decision: args.decision }, 'owner')
+        return steer('answer', { request: args.request, decision: args.decision })
       }
     }
   }

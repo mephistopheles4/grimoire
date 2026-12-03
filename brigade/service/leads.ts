@@ -67,7 +67,7 @@ export type Meta = {
 }
 
 export type Leads = {
-  /** The leads there are files of, the last changed first, each with a name to choose it by. */
+  /** The leads there are files of, the last changed first, each with a name to choose it by. A lead gives itself that name, so its id is in it too. */
   all(): { lead: string; label: string; updatedAt: number }[]
   roster(lead: string): Kept<Roster>
   /** Keeps `{ cards, todos, workspace? }`, as `set_roster` takes it, and answers how many of each. */
@@ -283,7 +283,9 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return newest.map(({ lead, known }) => {
       const list = roster(lead)
       const title = known?.title ?? (known?.workspace && basename(known.workspace)) ?? ('value' in list ? list.value?.cards[0]?.title : undefined)
-      return { lead, label: oneLine(title ?? '', MAX_TITLE) || lead.slice(0, 8), updatedAt: known?.updatedAt ?? 0 }
+      const id = lead.slice(0, 8)
+      const name = oneLine(title ?? '', MAX_TITLE)
+      return { lead, label: name ? `${name} (${id})` : id, updatedAt: known?.updatedAt ?? 0 }
     })
   }
 
@@ -302,7 +304,10 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in appended) return appended
     const text = serializeLog(appended.value.log)
     if ('error' in text) return text
-    return save(lead, 'decisions', appended.value.log) ? appended : { error: LEAD_REFUSALS.unwritten }
+    if (!save(lead, 'decisions', appended.value.log)) return { error: LEAD_REFUSALS.unwritten }
+    // For the order of `all`: a lead may log and keep no roster.
+    saveMeta(lead, {})
+    return appended
   }
 
   function logDecision(lead: string, input: unknown): Checked<string> {

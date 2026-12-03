@@ -395,6 +395,7 @@ files you ask for:
 - **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, and since 0.210.0 each Antigravity session with it, starts an MCP server, `brigade`, with the `node` on
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
+  A lead in the Antigravity app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
   A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
