@@ -1,4 +1,4 @@
-# Throwaway probe for GRIM-102. This branch never merges.
+# Throwaway probe for GRIM-102. This branch never merges. The macOS and first Linux probes ran at 380ef037.
 name: probe-grim-102
 on:
   push:
@@ -6,41 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: sw_vers; system_profiler SPAudioDataType
-      - run: brew install ffmpeg
-      - run: brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5
-      - name: route C, the output volume
-        if: always()
-        run: python3 probe/mac_volume.py
-      - name: route A, voice processing
-        if: always()
-        run: |
-          swiftc -O probe/vpio.swift -o /tmp/vpio
-          lev() { ffmpeg -hide_banner -f avfoundation -i ":BlackHole 2ch" -t 2 -af volumedetect -f null - 2>&1 | grep -oE 'mean_volume: .*' || echo none; }
-          afplay /tmp/other.wav & sleep 1.5
-          echo "other alone: $(lev)"
-          for l in min max none; do /tmp/vpio $l & P=$!; sleep 3; echo "other with voice processing, $l: $(lev)"; wait $P || true; sleep 1; done
-      - name: route A again, on the runner's own devices (does it start at all)
-        if: always()
-        run: |
-          sudo killall coreaudiod; sleep 3
-          brew install switchaudio-osx >/dev/null
-          SwitchAudioSource -t output -s "Apple Virtual Sound Device"; SwitchAudioSource -t input -s "Apple Virtual Sound Device"
-          /tmp/vpio min || true
-          SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"
-      - name: route B, a process tap
-        if: always()
-        run: |
-          swiftc -O probe/tap.swift -o /tmp/tap
-          afplay /tmp/other.wav & sleep 1
-          /tmp/tap
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -48,14 +13,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update -q && sudo apt-get install -yq pulseaudio pulseaudio-utils ffmpeg jq dbus-x11 >/dev/null
-      - name: PulseAudio
+      - run: sudo apt-get update -q && sudo apt-get install -yq pulseaudio-utils ffmpeg jq dbus-x11 pipewire pipewire-bin pipewire-pulse pipewire-alsa wireplumber alsa-utils >/dev/null
+      - name: PipeWire, streams of every kind
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          dbus-run-session -- bash -c 'pulseaudio -D --exit-idle-time=-1; sleep 2; bash probe/linux.sh; pulseaudio -k'
-      - name: PipeWire
-        if: always()
-        run: |
-          sudo apt-get install -yq pipewire pipewire-pulse wireplumber >/dev/null
-          export XDG_RUNTIME_DIR=$(mktemp -d)
-          dbus-run-session -- bash -c 'pipewire & sleep 1; wireplumber & pipewire-pulse & sleep 4; bash probe/linux.sh; kill $(jobs -p)'
+          dbus-run-session -- bash -c 'pipewire & sleep 1; wireplumber & pipewire-pulse & sleep 4; bash probe/native.sh; kill $(jobs -p)'
