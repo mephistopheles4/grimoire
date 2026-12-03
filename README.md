@@ -116,6 +116,11 @@ of what it asks for. Read [what that means](docs/security/brigade.md#codex-membe
 first. To undo the set-up, remove the entry and let the service start again; that
 does not undo what Codex itself changed on your machine.
 
+What a member leaves in its temp folder stays in `.grimoire/brigade-service/tmp/`
+in your home folder, and it can hold code or secrets. The service does not delete
+it, so clear that folder now and then, best after a restart of the machine and
+before you start a member.
+
 <details>
 <summary><strong>Other ways to install</strong></summary>
 

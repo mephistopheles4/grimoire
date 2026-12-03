@@ -6,7 +6,7 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -642,7 +642,7 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
   assert.deepEqual([seen(), records()], [[], []]);
 });
 
-test('claim 42: a Codex member gets agent mode, the installed Codex, no variable that steers it, and a temp folder that goes when it ends', LIMIT, async t => {
+test('claim 42: a Codex member gets agent mode, the installed Codex, no variable that steers it, and a temp folder that goes when it ends with nothing in it', LIMIT, async t => {
   const { command, codex } = codexSetup(t);
   const steering = ['CODEX_HOME', 'CODEX_CONFIG', 'OPENAI_API_KEY', 'MODEL_PROVIDER', 'DEFAULT_AUTH_REQUEST', 'INITIAL_AGENT_MODE', 'DISABLE_MCP_CONFIG_FILTERING', 'APP_SERVER_LOGS', 'GIT_CONFIG_GLOBAL', 'CODEX_TEST_ANY', 'Openai_Test_Any'];
   const planted = [...steering, 'CODEX_PATH'];
@@ -655,10 +655,7 @@ test('claim 42: a Codex member gets agent mode, the installed Codex, no variable
   });
   for (const name of planted) process.env[name] = SECRET;
   codexTrust(entry(folder));
-  const outside = join(work, 'outside');
-  mkdirSync(outside);
-  writeFileSync(join(outside, 'kept.txt'), '');
-  plan({ modes: CODEX_MODES, link: outside });
+  plan({ modes: CODEX_MODES });
   await serve(harnessesOf({ codex: command }));
   const lead = await connect(at, { folder });
   assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
@@ -671,9 +668,9 @@ test('claim 42: a Codex member gets agent mode, the installed Codex, no variable
   assert.deepEqual(steering.filter(name => first.variables.includes(name)), []);
   const temp = tempOf('worker');
   assert.deepEqual(first.temps, [temp, temp, temp]);
-  assert.ok(existsSync(join(temp, 'link', 'kept.txt')));
+  assert.ok(existsSync(temp));
   await lead.call('stop', { member: 'worker' });
-  assert.deepEqual([existsSync(temp), existsSync(join(outside, 'kept.txt'))], [false, true], 'a link goes, and not what it leads to');
+  assert.equal(existsSync(temp), false);
 
   // One that ends by itself.
   await run(lead, { harness: 'codex', name: 'leaves' });
@@ -681,6 +678,34 @@ test('claim 42: a Codex member gets agent mode, the installed Codex, no variable
   await lead.call('send', { member: 'leaves', message: 'idleExit' });
   await becomes('done', 'leaves');
   assert.equal(existsSync(tempOf('leaves')), false);
+});
+
+test('claim 42: what a Codex member left in its temp folder stays, and a link swapped in there while it ends leads to no deletion outside', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  codexTrust(entry(folder));
+  const outside = join(work, 'outside');
+  // The same names on both sides, so a removal that follows the link finds them there.
+  const names = Array.from({ length: 1000 }, (_, index) => `f${index}`);
+  mkdirSync(outside);
+  for (const name of names) writeFileSync(join(outside, name), '');
+  plan({ modes: CODEX_MODES, swaps: { outside, names } });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
+  await becomes('idle');
+  const temp = tempOf('worker');
+  const isLink = () => Boolean(lstatSync(join(temp, 'inner'), { throwIfNoEntry: false })?.isSymbolicLink());
+  await until('the link was swapped in', isLink);
+
+  await lead.call('stop', { member: 'worker' });
+  assert.equal(readdirSync(outside).length, names.length, 'nothing outside is gone');
+  await until('the program that outlived it has swapped again', isLink);
+  const [agent, survivor] = seen().flatMap(({ pid }) => pid ?? []);
+  assert.deepEqual([isRunning(agent), isRunning(survivor)], [false, true]);
+  process.kill(survivor, 'SIGKILL');
+  await until('it has ended', () => !isRunning(survivor));
+  const own = ['inner', 'aside'].map(name => join(temp, name)).find(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory());
+  assert.equal(readdirSync(own).length, names.length, 'nothing in the temp folder is gone');
 });
 
 for (const [what, planned] of [
