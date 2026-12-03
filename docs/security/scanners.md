@@ -151,8 +151,9 @@ You need `uv` for this and for nothing else.
 4. Run `athanor run scan`.
 
 The cut-off keeps out a release hijacked that week. It also lets the reviewer
-generate the same list: nobody can review about 1600 lines of hashes by reading, so **the
-reviewer runs step 3 with the list's cut-off and compares**.
+generate the same list: nobody can review about 1600 lines of hashes by reading. So **the
+reviewer runs step 1 first, then step 3 with the list's cut-off, and compares**. Step 1
+comes first because a fork's commit regenerates to the same list as the one it came with.
 
 ### The gate
 

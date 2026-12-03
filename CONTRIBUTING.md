@@ -172,8 +172,8 @@ such a package without asking when no one is at a terminal.
   Debian's package archive, which is not pinned. It fetches SkillSpector from GitHub, at the
   commit `tests/container/skillspector.pin` names, and its dependencies from PyPI, held
   to the hashes in `tests/container/skillspector-deps.txt`. That list is generated:
-  review a change to it by generating it again with its cut-off and comparing, not by
-  reading it ([how](docs/security/scanners.md#bumping-the-scanner)). The build receives the tracked files
+  review a change to it by checking the pin against its tag, then generating the list
+  again with its cut-off and comparing, not by reading it ([how](docs/security/scanners.md#bumping-the-scanner)). The build receives the tracked files
   under the folder that `athanor.json`'s `context` names, as they are in your
   working tree with your uncommitted edits, and never an ignored or untracked
   file: `--untracked` widens the run's snapshot and not the build. The check holds that folder to `tests/container/`, but it runs after the

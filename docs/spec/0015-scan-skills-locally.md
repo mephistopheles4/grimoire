@@ -1,7 +1,9 @@
 # Scan the skills locally before a push
 
-Status: Draft — in force when the owner merges it. Revision 4, which adds the
-time limit of S4 to revision 3 and changes nothing else.
+Status: Draft — in force when the owner merges it. Revision 5. Revision
+4 added the time limit of S4. Revision 5 settles the first Test round: one link on
+`PATH`, no proxy settings in the install step, a tag check for the reviewer, and the
+scanner's output named in S8.
 
 Base: `e2a00914`. Request: GRIM-28 (GitHub #637).
 
@@ -73,7 +75,8 @@ Facts this rests on, measured on 2026-12-02 in a scratch copy of the base:
   step with none. That step runs as a user that owns only the scanner's folder, so
   it cannot change `node`, `git`, `claude` or the home of the user the checks run
   as. Python comes from Debian's archive, unpinned, as git does. A hostile package
-  in the list could still make a local scan lie; CI decides.
+  in the list could still make a local run lie, the other commands included, and
+  what it prints is read by the agent that ran it; CI decides.
 - *Functional suitability against Performance.* The image grows by roughly
   500 MB, and the first build after a change takes about a minute more. If
   GitHub or PyPI is down during a build, `athanor run check` exits 125 too, and
@@ -155,7 +158,8 @@ and for nothing else.
 
 ```dockerfile
 COPY skillspector.pin skillspector-deps.txt /opt/
-RUN useradd --system --no-create-home scanner && install -d -o scanner /opt/skillspector
+RUN useradd --system --no-create-home scanner && install -d -o scanner /opt/skillspector \
+ && ln -s /opt/skillspector/bin/skillspector /usr/local/bin/skillspector
 USER scanner
 RUN python3 -m venv /opt/skillspector \
  && /opt/skillspector/bin/pip download --no-cache-dir --only-binary :all: --require-hashes -r /opt/skillspector-deps.txt -d /opt/skillspector/wheels \
@@ -163,11 +167,11 @@ RUN python3 -m venv /opt/skillspector \
  && git init -q /opt/skillspector/source \
  && git -C /opt/skillspector/source fetch -q --depth 1 "${url%@*}" "${pin##*@}" \
  && git -C /opt/skillspector/source checkout -q FETCH_HEAD
-RUN --network=none /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
+RUN --network=none unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy FTP_PROXY ftp_proxy NO_PROXY no_proxy ALL_PROXY all_proxy \
+ && /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
  && /opt/skillspector/bin/pip install --no-cache-dir --no-index --no-deps --no-build-isolation /opt/skillspector/source \
  && rm -rf /opt/skillspector/wheels /opt/skillspector/source \
  && /opt/skillspector/bin/skillspector --help > /dev/null
-ENV PATH="$PATH:/opt/skillspector/bin"
 USER node
 ```
 
@@ -175,7 +179,8 @@ The two steps stay apart on purpose: an installed package can run code whenever
 Python starts, so nothing is installed until the network is off. Never join them.
 
 The comments say why, in the file's own style: the Python floor, the user
-of its own, the hashes, the split, and last on `PATH`.
+of its own, the hashes, the split, the dropped proxy settings, and the one link on
+`PATH`.
 
 ## S4. The command
 
@@ -253,7 +258,7 @@ as a program. It writes no SARIF and no run summary of its own.
   to bump it: check that `git ls-remote https://github.com/NVIDIA/SkillSpector.git
   'refs/tags/<tag>*'` prints the new SHA (GitHub also serves a fork's commits under
   this address), change the pin, regenerate the list with S2's command, run
-  `athanor run scan`; the reviewer regenerates the list and compares. "The pin covers SkillSpector's own code only" says that this
+  `athanor run scan`; the reviewer makes the same tag check first, then regenerates the list and compares. "The pin covers SkillSpector's own code only" says that this
   holds in CI and that the image installs by hash. A short "Run it locally"
   subsection under SkillSpector says what the command runs, and what to do when
   local and CI differ: CI decides, and a dependency version is a likely cause, so
@@ -292,7 +297,7 @@ athanor rebuilds the old image.
    comment, `name==version` with an optional marker, or a `--hash=sha256:` of 64
    hex digits, so it can hold no option, URL or path.
 2. With no argument the script scans every folder under `skills/` with a
-   `SKILL.md` and no other; with arguments, only those; an argument that is no
+   `SKILL.md` and no other, and a tree with none fails; with arguments, only those; an argument that is no
    skill folder exits 1 and runs nothing.
 3. Each scan is given S4's arguments, with `--baseline` only when the skill ships
    one, and each gate S4's label and allowance file.
@@ -336,4 +341,5 @@ by hand, and their output goes in the pull request.
 | Step | When |
 | --- | --- |
 | Accept the Debian class widened by Python, and PyPI in the scope's list of third parties, in their own words (relayed words do not count). The recommendation is yes: it is the same archive, in the same build, as git. With a yes, the builder changes nothing. With a no, the merge waits, and the way out is Python from an image pinned by digest | At the merge decision |
+| Accept that the scanner's output, from SkillSpector and its PyPI packages, is read by the agent that ran the scan. The commit pin, the hashes and the cut-off lower the chance of hostile text; nothing filters it | With the row above |
 | The merge | After the above |
