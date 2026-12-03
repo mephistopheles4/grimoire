@@ -15,8 +15,10 @@
 // starts and ends, and can kill it), and transcribe() for each turn, in
 // memory, on 127.0.0.1. The mic is never muted by the session: only the person
 // mutes it, by voice or through the channel (T11). It writes no audio and no
-// heard text to any file or log. Its status file holds one fixed word. Every
-// line it prints is fixed text, or the heard text a waiter asked for.
+// heard text to any file or log. Its status file holds one fixed word. The lines
+// it speaks itself are kept in run/spoken for the band, the newest 20, until the
+// listener ends. Every line it prints is fixed text, or
+// the heard text a waiter asked for.
 
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -29,7 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
-import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, statusPath, voicePath, writeWhole } from './lib.mjs';
+import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeWhole } from './lib.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
@@ -42,6 +44,7 @@ class Stop extends Error {
     this.reason = reason;
   }
 }
+const SHOWN_MAX = 20; // lines said that the band can still show
 const stop = reason => {
   throw new Stop(reason);
 };
@@ -393,6 +396,50 @@ export async function startListener(options = {}) {
         // A convenience, like the status word.
       }
     }
+    // The newest lines said, for the band (GRIM-103): never what the person said, and no
+    // spinner word. A heard turn or a typed message only raises the group number, so the next
+    // line said begins a new group and nothing changes before it. No lines, no file. A write that fails (the band
+    // reading at that moment, on Windows) is tried again on the command beat.
+    let shownLines = [];
+    let shownGroup = 0;
+    let shownDirty = false;
+    const saveShown = () => {
+      try {
+        if (shownLines.length) {
+          const from = shownLines.findIndex(l => l.group === shownLines.at(-1).group);
+          writeWhole(spokenPath(home), JSON.stringify({ from, lines: shownLines.map(l => l.text) }));
+        } else rmSync(spokenPath(home), { force: true });
+        shownDirty = false;
+      } catch {
+        shownDirty = true;
+      }
+    };
+    const showLine = text => {
+      pollTyped(); // a message typed since the last beat comes before this line
+      const line = { text, group: shownGroup };
+      shownLines = [...shownLines, line].slice(-SHOWN_MAX);
+      saveShown();
+      return line;
+    };
+    const clearShown = () => {
+      if (!shownLines.length) return;
+      shownLines = [];
+      saveShown();
+    };
+    const pollTyped = () => {
+      if (shownDirty) saveShown();
+      try {
+        lstatSync(typedPath(home));
+      } catch {
+        return;
+      }
+      shownGroup++;
+      try {
+        rmSync(typedPath(home), { force: true });
+      } catch {
+        // Still there: looked at again on the next beat.
+      }
+    };
     // The band's click (T16): a file holding exactly `mute` or `unmute`, written to the
     // run folder, read once and removed. A link, a big file or a stale one is removed unread.
     const pollCommand = () => {
@@ -431,6 +478,7 @@ export async function startListener(options = {}) {
       if (lastState) rmSync(voicePath(home), { force: true });
       spinner?.stop();
       spinner = null;
+      clearShown();
       if (wroteLevels) rmSync(levelsPath(home), { force: true });
       queue.items = [];
       joiner.take();
@@ -670,6 +718,7 @@ export async function startListener(options = {}) {
       }
       if (turn.cut) lostChains.delete(turn.chain);
       if (isStopWord(text)) spinner?.stop();
+      shownGroup++;
       // A real turn heard moves the reply on (W8): a line still playing stops,
       // every say that has not started is dropped (its caller gets say-held),
       // and the next delivery says `interrupted`.
@@ -748,6 +797,7 @@ export async function startListener(options = {}) {
       if (!handle) return reply('say-failed');
       current = handle;
       noteSpoken(text);
+      const line = showLine(text);
       playing = 1;
       plays++;
       thinkingUntil = 0;
@@ -757,6 +807,10 @@ export async function startListener(options = {}) {
       writeStatus();
       reply('speaking');
       const outcome = await handle.done;
+      if (outcome === 'failed' && shownLines.includes(line)) {
+        shownLines = shownLines.filter(l => l !== line);
+        saveShown();
+      }
       if (current !== handle) return; // cut off, or the listener stopped: already settled
       current = null;
       playing = 0;
@@ -785,6 +839,7 @@ export async function startListener(options = {}) {
         workingUntil = null;
         gate.playback(1, clock());
         gate.playback(0, clock());
+        showLine(text);
         writeStatus();
         return answer('speaking');
       }
@@ -910,6 +965,9 @@ export async function startListener(options = {}) {
       server.once('error', rej);
       server.listen(0, '127.0.0.1', res);
     });
+    // What a listener that was killed left behind goes before this one can be reached.
+    saveShown();
+    rmSync(typedPath(home), { force: true });
     writeWhole(listenFile(home), JSON.stringify({ port: server.address().port, token: token.toString('hex') }));
 
     // Warm in the background; `ready` goes to the next waiter.
@@ -997,7 +1055,10 @@ export async function startListener(options = {}) {
     // The status file is touched on a beat, so a reader can tell a listener that has gone from one that is quiet.
     heartbeat = setInterval(() => writeStatus(true), knobs.heartbeatMs);
     heartbeat.unref?.();
-    commandTimer = setInterval(pollCommand, knobs.commandPollMs);
+    commandTimer = setInterval(() => {
+      pollCommand();
+      pollTyped();
+    }, knobs.commandPollMs);
     commandTimer.unref?.();
 
     return { done, stop: reason => finish(reason ?? 'ended'), port: server.address().port };

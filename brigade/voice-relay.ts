@@ -106,6 +106,9 @@ export function statusFile(home: string): string {
   return [home.replace(/[\\/]+$/, ''), '.grimoire', 'incantation', 'run', 'status'].join(s)
 }
 
+/** Whether this session is the one that started the listener. */
+export const relayBound = (): boolean => bound
+
 /** The plugin's root with the tail of a script of the skill's. */
 export const nudgeScript = (root: string): string => flat(root).replace(/\/+$/, '') + NUDGE_TAIL
 export const listenScript = (root: string): string => flat(root).replace(/\/+$/, '') + SCRIPT_TAIL

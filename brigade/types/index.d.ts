@@ -184,6 +184,12 @@ declare module 'claude-code' {
       micPrev: string
       /** Whether the listener's voice is muted, as run/voice says (`muted`
        *  or `on`): a flag. A missing or unreadable file is a voice that is on. */
-      micVoiceMuted: boolean    }
+      micVoiceMuted: boolean
+      /** A count that moves when the spoken lines in the mic band change. The
+       *  lines themselves are in the module's memory, never in state. */
+      micSpoken: number
+      /** How many rows above the newest the mic band's spoken lines show. */
+      micSpokenUp: number
+    }
   }
 }

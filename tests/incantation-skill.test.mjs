@@ -427,10 +427,12 @@ test('0002 C4: "a say-back ends the turn" names only acts that wait; a mixed req
   assert.match(flat(contract), /\| A request goes: read-back, thinking, plan[^|]*the say-back of an act that waits ends the turn/);
 });
 
-test('0002 C6: each spoken line is a block quote in chat, chat-only text outside it', () => {
-  assert.match(flat(section('## House rules', '## Words and style')), /Every line you speak is also in chat, as a Markdown block quote, word for word as you say it; text only for chat \(an id, a link, detail\) goes outside the quote/);
-  assert.match(flat(section('## Speaking', '## Hearing')), /\*\*Show it\.\*\* Before each say, write the line in chat as a block quote \(`> `\), word for word as the file holds it/);
-  assert.match(flat(contract), /Every line it speaks is also in chat, as a Markdown block quote, word for word as it is said; text only for chat \(an id, a link, detail\) goes outside the quote/);
+test('GRIM-103: the skill and its contract copy no spoken line to chat, and the closing message says what the person needs', () => {
+  assert.match(flat(text), /Write no copy of a spoken line in chat: the mic band shows each one/);
+  assert.match(flat(text), /closing message \([^)]*\) still says in plain words everything the person needs: each fact, question and choice/);
+  assert.match(flat(contract), /\| Write no copy of a spoken line in chat/);
+  assert.match(flat(contract), /\| The closing message \([^)]*\) says in plain words everything the person needs/);
+  for (const [name, b] of both()) assert.doesNotMatch(flat(b), /block quote|same words (?:go to|in) chat/, name);
 });
 
 test('0002 C7 and C8: relayed Heard lines are not repeated; a turn heard while working is shown once; room talk gets no answer', () => {

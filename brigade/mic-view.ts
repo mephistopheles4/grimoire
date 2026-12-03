@@ -6,7 +6,9 @@
 // loudness, 0 to 8, one per quarter second: no audio and no text. The band
 // reads that line and run/voice (`muted` or `on`), and a click on a button
 // writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`,
-// to run/command, which the listener reads once and removes. The band holds no
+// to run/command, which the listener reads once and removes. It also reads
+// run/spoken, the newest lines Claude has said and where the current group of
+// them begins, as JSON; never the person's own words. The band holds no
 // path of the plugin and runs no process: it only reads and writes those
 // files in the person's own folder.
 
@@ -89,6 +91,72 @@ export const levelsFile = (home: string): string => runFile(home, 'levels')
 export const commandFile = (home: string): string => runFile(home, 'command')
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
+
+/** The newest lines said, written by the listener; no file is no lines. */
+export const spokenFile = (home: string): string => runFile(home, 'spoken')
+
+/** The mark that the person sent a typed message, which the listener reads once and removes. */
+export const typedFile = (home: string): string => runFile(home, 'typed')
+
+/** Whether a prompt is the person's own message: typed here, on the phone, or in an app that hosts the
+ *  session. A plugin's (a heard turn's included), another session's, a task's and a hidden one are not. */
+export const isTyped = (e: { origin?: { kind?: string }; isMeta?: boolean }): boolean =>
+  e.isMeta !== true && ['composer', 'bridge', 'sdk'].includes(e.origin?.kind ?? '')
+
+/** The lines said, and the index of the first one said after the person's last message. */
+export type Spoken = { from: number; lines: string[] }
+
+/** That file's lines, or none for any other shape. */
+export function parseSpoken(text: unknown): Spoken {
+  try {
+    const { from, lines } = JSON.parse(String(text)) as { from?: unknown; lines?: unknown }
+    if (Array.isArray(lines) && lines.every(l => typeof l === 'string')) return { from: Math.max(0, Math.trunc(Number(from)) || 0), lines }
+  } catch {
+    // Not the listener's file.
+  }
+  return { from: 0, lines: [] }
+}
+
+/** This many rows of spoken lines show at once, and a press moves this many. */
+export const SPOKEN_ROWS = 6
+export const SPOKEN_STEP = 5
+
+const cells = (s: string): number => [...s].reduce((n, c) => n + (c.codePointAt(0)! >= 0x1100 ? 2 : 1), 0)
+
+/** One line as rows of at most `cols` cells, broken at spaces, a longer word broken inside. */
+function wrapLine(text: string, cols: number): string[] {
+  const rows: string[] = []
+  let row = ''
+  for (const word of text.split(' ')) {
+    const joined = row === '' ? word : `${row} ${word}`
+    if (cells(joined) <= cols) {
+      row = joined
+      continue
+    }
+    if (row !== '') rows.push(row)
+    row = ''
+    for (const c of word) {
+      if (cells(row + c) > cols) {
+        rows.push(row)
+        row = ''
+      }
+      row += c
+    }
+  }
+  return [...rows, row]
+}
+
+/** The rows to show: at most SPOKEN_ROWS, opening at the newest and at no line
+ *  before the current group, then `up` rows above that. With them, how many lines
+ *  begin above them, and how far up the window really is. */
+export function spokenWindow({ from, lines }: Spoken, cols: number, up: number): { rows: string[]; earlier: number; up: number } {
+  const width = Math.max(8, Math.trunc(cols) || 80) - 2
+  const all = lines.flatMap((l, line) => wrapLine(l, width).map((text, i) => ({ text: `${i === 0 ? '› ' : '  '}${text}`, first: i === 0, line })))
+  const newest = Math.max(0, all.length - SPOKEN_ROWS, all.findIndex(r => r.line === from))
+  const at = Math.min(newest, Math.max(0, Math.trunc(up) || 0))
+  const start = newest - at
+  return { rows: all.slice(start, start + SPOKEN_ROWS).map(r => r.text), earlier: all.slice(0, start).filter(r => r.first).length, up: at }
+}
 
 /** The person's home folder from the engine's environment: an absolute path
  *  of sane length, else undefined. */

@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { typedFile } from './mic-view.ts'
 import { statusFile } from './voice-relay.ts'
 
 // Incantation's relay and permission nudge, driven the way the session meets them: the model
@@ -149,6 +150,20 @@ describe('voice relay', () => {
       expect(w.spawns).toEqual([])
     }
     await turnEnd($)
+    await finish($, w)
+  })
+
+  test('in a bound session the person\'s own message marks run/typed, and a plugin\'s, another session\'s, a task\'s and a hidden one do not', async ($, on) => {
+    const w = world(on)
+    const send = (origin: object, more: object = {}) => $.prompt.submit({ text: 'hello', wait: false, origin, ...more } as any)
+    await send({ kind: 'composer' })
+    expect(w.writes).toEqual([])
+    await bind($, w)
+    for (const origin of [{ kind: 'plugin', name: 'grimoire', asUser: true }, { kind: 'peer' }, { kind: 'peer-send-message' }, { kind: 'task-notification' }]) await send(origin)
+    await send({ kind: 'composer' }, { isMeta: true })
+    expect(w.writes).toEqual([])
+    for (const kind of ['composer', 'bridge', 'sdk']) await send({ kind })
+    expect(w.writes).toEqual([typedFile(HOME), typedFile(HOME), typedFile(HOME)])
     await finish($, w)
   })
 
