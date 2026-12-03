@@ -46,26 +46,12 @@ def tone(gain, f): return subprocess.Popen(["afplay", f"/tmp/{f}.wav", "-v", str
 for f, hz in (("other", 500), ("voice", 2000)): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=f={hz}:d=40:r=48000", "-ac", "2", f"/tmp/{f}.wav"], check=True)
 p = tone(1, "other"); time.sleep(1.5)
 print("other at full volume:", level())
-# -6 dB through the device's own curve
-def db_to_scalar(db):
-    for el in (0, 1):
-        a = addr("db2v", "outp", el)
-        if has(bh, a):
-            v = C.c_float(db); n = C.c_uint32(4); r = ca.AudioObjectGetPropertyData(C.c_uint32(bh), a, 0, None, C.byref(n), C.byref(v)); return r, v.value, el
-    return None
-def scalar_to_db(s):
-    for el in (0, 1):
-        a = addr("v2db", "outp", el)
-        if has(bh, a):
-            v = C.c_float(s); n = C.c_uint32(4); r = ca.AudioObjectGetPropertyData(C.c_uint32(bh), a, 0, None, C.byref(n), C.byref(v)); return r, v.value, el
-    return None
-d0 = scalar_to_db(1.0); print("scalar 1.0 in dB (status, dB, element):", d0)
-t = db_to_scalar((d0[1] if d0 else 0) - 6); print("6 dB lower as a scalar:", t)
-if t:
-    t0 = time.perf_counter(); r = put(bh, vm, C.c_float(t[1])); dt = (time.perf_counter() - t0) * 1000
-    print("set", r, "in ms", round(dt, 2), "now", get(bh, vm, C.c_float)); time.sleep(.5)
-    print("other, 6 dB lower:", level())
+vd = addr("vold", "outp", 0)
+was = get(bh, vd, C.c_float); print("dB now", was, "set", put(bh, vd, C.c_float(was - 6)), "reads dB", get(bh, vd, C.c_float), "scalar", get(bh, vm, C.c_float)); time.sleep(.5)
+print("other, 6 dB lower:", level())
 p.kill(); time.sleep(.5)
 v = tone(2, "voice"); time.sleep(1.5); print("voice at +6 dB, volume lowered:", level()); v.kill()
-put(bh, vm, C.c_float(1.0)); time.sleep(.5)
+print("set back", put(bh, vd, C.c_float(was)), "reads", get(bh, vd, C.c_float)); time.sleep(.5)
 v = tone(1, "voice"); time.sleep(1.5); print("voice at 0 dB, volume full:", level()); v.kill()
+for o in ds:
+    a = addr("uid ", "glob", 0); print("uid readable", name(o), has(o, a))

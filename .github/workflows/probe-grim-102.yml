@@ -27,6 +27,14 @@ jobs:
           afplay /tmp/other.wav & sleep 1.5
           echo "other alone: $(lev)"
           for l in min max none; do /tmp/vpio $l & P=$!; sleep 3; echo "other with voice processing, $l: $(lev)"; wait $P || true; sleep 1; done
+      - name: route A again, on the runner's own devices (does it start at all)
+        if: always()
+        run: |
+          sudo killall coreaudiod; sleep 3
+          brew install switchaudio-osx >/dev/null
+          SwitchAudioSource -t output -s "Apple Virtual Sound Device"; SwitchAudioSource -t input -s "Apple Virtual Sound Device"
+          /tmp/vpio min || true
+          SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"
       - name: route B, a process tap
         if: always()
         run: |

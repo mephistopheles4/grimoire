@@ -10,6 +10,7 @@ if #available(macOS 14.2, *) {
   print("create tap:", AudioHardwareCreateProcessTap(d, &tap))
   let desc: [String: Any] = [
     kAudioAggregateDeviceNameKey: "probe", kAudioAggregateDeviceUIDKey: UUID().uuidString, kAudioAggregateDeviceIsPrivateKey: true,
+    kAudioAggregateDeviceMainSubDeviceKey: "BlackHole2ch_UID", kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: "BlackHole2ch_UID"]],
     kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: d.uuid.uuidString]], kAudioAggregateDeviceTapAutoStartKey: true,
   ]
   var agg = AudioObjectID(0)
