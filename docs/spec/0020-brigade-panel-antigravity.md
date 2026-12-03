@@ -123,7 +123,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
 
 1. **Polling rules.** Covers every lead that requested `panel_snapshot` within the last 2 minutes whose `roster.json` cards carry pull request numbers (note: `DispatchRecord` carries `repository`, not PR numbers). For each card with `pr`:
    - Repository is `card.repo` when set, else the lead's verified `meta.json.pinnedRepo` (or that lead's matching `DispatchRecord.repository` when `pinnedRepo` is unset, scoped by `record.lead` as in `S6.3`). Cards with no resolvable `REPO`-validated repository are skipped — `gh pr list` **never** runs with `GH_REPO` unset and **never** runs with `cwd` inside a workspace or home folder.
-   - Runs `gh pr list` (no shell, absolute path lookup outside any worktree, fixed argument list, `cwd` in service's own data folder, `GH_REPO: github.com/<owner>/<name>`, `GH_HOST` unset, `OF_A_SESSION` and unrelated session vars stripped) at most once per minute per repository, at most 6 runs per minute total, round-robin past 5 repositories.
+   - Runs `gh pr list` (no shell, absolute path lookup outside any linked worktree and the checkout of any lead whose panel is in use, fixed argument list, `cwd` in service's own data folder, `GH_REPO: github.com/<owner>/<name>`, `GH_HOST` unset, `OF_A_SESSION` and unrelated session vars stripped) at most once per minute per repository, at most 6 runs per minute total, round-robin past 5 repositories.
 2. **Fork, shutdown, isolation, and safety rules.**
    - Every repository passes `REPO` (no `.` or `..` segments); forks are never shown as the brigade's.
    - Polling stops once all referenced PRs across active leads are `merged` or `closed`, or 2 minutes after the last `panel_snapshot`.

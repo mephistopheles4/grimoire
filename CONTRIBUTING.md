@@ -258,8 +258,8 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs"
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
-which the mod's tests answer with a fake, and the Brigade service's npm install, which its tests
-answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the
+service's npm install, which its tests answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and

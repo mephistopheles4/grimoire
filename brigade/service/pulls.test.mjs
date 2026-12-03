@@ -4,7 +4,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -87,6 +87,7 @@ function opened(t, github, of = () => []) {
     const repo = options.env.GH_REPO.replace('github.com/', '');
     asked.push({ repo, at: Date.now(), argv, options });
     const given = github[repo];
+    if (given instanceof Error) throw given;
     return Array.isArray(given) ? printed(given) : given;
   };
   const pulls = openPullRequests({ folder: data, leads: openLeads({ folder: data, prune: () => {} }), members: { of }, runs });
@@ -122,12 +123,13 @@ test('claim 10: the polls go on for 2 minutes after the last look, and start aga
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
   pulls.look(APP, A);
-  await settled();
+  await pass(t, 30);
+  pulls.look(APP, A);
   await pass(t, 600);
-  assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE]);
+  assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE]);
   pulls.look(APP, A);
   await settled();
-  assert.equal(asked.length, 3);
+  assert.equal(asked.length, 4);
 });
 
 test('claim 10: at most 6 runs a minute, and more repositories than that take turns', async t => {
@@ -154,11 +156,22 @@ test('claim 10: a repository is left alone once each of its pull requests has en
   assert.equal(pulls.look(APP, A).answers.named.get('owner/repo').get(1).state, 'merged');
 });
 
+test('claim 10: one that gh does not list has ended when its card says so, once gh has answered', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo', prState: 'merged' }), card('m2', { pr: '2', repo: 'owner/repo', prState: 'closed' })]);
+  const github = {};
+  const { pulls, asked } = opened(t, github);
+  await pass(t, 62, () => pulls.look(APP, A));
+  assert.equal(asked.length, 2);
+  github['owner/repo'] = [];
+  await pass(t, 300, () => pulls.look(APP, A));
+  assert.equal(asked.length, 3);
+});
+
 // --- what each lead is told ---
 
 test('claim 10: a card with no repository takes the lead\'s pinned one, and Merge names it as GitHub does', async t => {
   plant(A, [card('m1', { pr: '1', status: 'done' }), card('m2', { pr: '7', repo: 'owner/other', status: 'done' })], { pinnedRepo: 'owner/repo' });
-  const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 1)], 'owner/other': [pull('owner/other', 7)] });
+  const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 1), pull('Owner/Repo', 2)], 'owner/other': [pull('owner/other', 7)] });
   assert.equal(pulls.look(APP, A).answers.pinned, 'owner/repo');
   await settled();
   assert.deepEqual(repos(), ['owner/repo', 'owner/other']);
@@ -219,14 +232,14 @@ test('claim 10: a run that fails keeps what was known, says so, and is logged on
   const look = () => [pulls.look(APP, A), pulls.look(APP, B)];
   assert.deepEqual(look().map(({ isDown }) => isDown), [false, false]);
   await settled();
-  for (const broken of [{ exitCode: 4, stdout: 'secret', isStdoutTruncated: false }, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
+  for (const broken of [Object.assign(new Error('secret'), { code: 'ETXTBSY' }), { exitCode: 4, stdout: 'secret', isStdoutTruncated: false }, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
     github['owner/repo'] = broken;
     await pass(t, 60, look);
     const [now, other] = look();
     assert.deepEqual([now.isDown, other.isDown, now.answers.named.get('owner/repo').get(1).title], [true, false, 'PR 1']);
   }
   const [line, ...more] = warnings();
-  assert.deepEqual([line.what, line.code, more.length], ['pull-requests', 4, 0]);
+  assert.deepEqual([line.what, line.code, more.length], ['pull-requests', 'ETXTBSY', 0]);
   assert.ok(!JSON.stringify(line).includes('secret'));
   github['owner/repo'] = [pull('owner/repo', 1)];
   await pass(t, 60, look);
@@ -258,7 +271,14 @@ test('claim 10: a gh in a linked worktree or in the checkout of a lead is not ru
   writeFileSync(join(linked, '.git'), 'gitdir: elsewhere');
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })], { workspace: lead });
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
-  for (const path of [join(lead, 'bin'), join(linked, 'bin'), join(work, 'nothing')]) {
+  const paths = [join(lead, 'bin'), join(linked, 'bin'), join(work, 'nothing')];
+  // Windows lets few accounts make a link to a file.
+  if (process.platform !== 'win32') {
+    mkdirSync(join(work, 'links'));
+    symlinkSync(join(lead, 'bin', PROGRAM), join(work, 'links', PROGRAM));
+    paths.push(join(work, 'links'));
+  }
+  for (const path of paths) {
     process.env.PATH = path;
     await pass(t, 60, () => pulls.look(APP, A));
     assert.deepEqual([pulls.look(APP, A).isDown, asked.length], [true, 0], path);
@@ -297,8 +317,19 @@ test('claim 10: gh runs in the service\'s folder, for one named repository on gi
   assert.deepEqual(args, GH_ARGV.slice(2));
 });
 
-test('claim 10: a gh under way ends with the service, and none starts after', async t => {
+test('claim 10: once it is closed, no run starts', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '1', repo: 'owner/second' })]);
+  const { pulls, asked } = opened(t, {});
+  pulls.look(APP, A);
+  pulls.close();
+  await settled();
+  pulls.look(APP, A);
+  await pass(t, 120);
+  assert.equal(asked.length, 1);
+});
+
+test('claim 10: a gh under way ends with the service, and that is no failure', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const service = await serving(t, "require('node:fs').appendFileSync('pids', process.pid + ' '); setInterval(() => {}, 1000)");
   service.pullRequests.look(APP, A);
   const pids = () => (existsSync(join(data, 'pids')) ? readFileSync(join(data, 'pids'), 'utf8').split(' ').filter(Boolean).map(Number) : []);
@@ -316,8 +347,5 @@ test('claim 10: a gh under way ends with the service, and none starts after', as
   await until(() => !isRunning());
   // Well before the run's own limit would end it.
   assert.ok(Date.now() - closedAt < 10000);
-  service.pullRequests.look(APP, A);
-  await sleep(300);
-  assert.equal(pids().length, 1);
   assert.deepEqual(warnings(), []);
 });
