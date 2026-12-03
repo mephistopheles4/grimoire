@@ -65,6 +65,11 @@ const STATS = /^\s*(\S+) .*\baq= *(\d+)KB/;
 const STALL_KB = 12;
 const STALL_MS = 300;
 const LEVEL_MS = 250;
+// Two kinds of level prove nothing. After a gap this long, the readings are old
+// ones that a frozen listener reads at one moment. And ffplay reads no more than
+// about 104 KB ahead, so from FULL_KB up the waiting audio cannot grow by STALL_KB.
+const GAP_MS = 100;
+const FULL_KB = 92;
 // How long an output may take to open, and a line may stay undecided past its end.
 const WAIT_MS = 3000;
 
@@ -83,7 +88,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   //   noStats it printed none in time, so nothing is judged by them
   //   low     the waiting KB when the output was last seen taking audio: at a fall, at
   //           a level, or at the first pull; `lowAt` is when it was last read
-  //   roseAt  when the waiting KB last rose
+  //   roseAt  when the waiting KB last rose, or could not show a level; `readAt` is the last reading
   let cur = null;
   let everStarted = false;
   let dead = false;
@@ -136,7 +141,8 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
     const t = now();
     const first = !f.pulled && !/nan/i.test(clock);
     if (first) f.pulled = f.fed = true;
-    if (kb > f.waiting) f.roseAt = t;
+    if (kb > f.waiting || kb >= FULL_KB || t - f.readAt > GAP_MS) f.roseAt = t;
+    f.readAt = t;
     if (first || kb < f.waiting || t - f.roseAt >= LEVEL_MS) f.low = kb;
     if (kb === f.low) f.lowAt = t;
     f.waiting = kb;
@@ -148,7 +154,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   // that is in use once the mic is open. On macOS, opening a Bluetooth headset's
   // mic switches its output, and an ffplay started before that played nothing.
   const start = () => {
-    const f = { child: null, from: now(), fed: !everStarted, pulled: false, printed: false, noStats: false, waiting: 0, low: 0, lowAt: 0, roseAt: 0 };
+    const f = { child: null, from: now(), fed: !everStarted, pulled: false, printed: false, noStats: false, waiting: 0, low: 0, lowAt: 0, roseAt: 0, readAt: 0 };
     cur = f;
     try {
       // `cwd` is the state folder (never the session's folder, where a planted DLL could be found by name).

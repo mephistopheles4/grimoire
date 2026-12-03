@@ -347,7 +347,7 @@ test('0012 claim 6: a line the output stops taking settles failed within a secon
   await r.pump(300);
   assert.ok(r.kids[0].args.includes('-stats'));
   const line = r.say(5, 4000);
-  // Audio that waits and still drains is no stall: a burst that climbs for 240 ms
+  // Audio that waits and still drains is no stall: a burst that climbs for 210 ms
   // and falls, a small one that climbs for longer, and one that comes in one step
   // and then waits at one level.
   const level = (kb, n) => new Array(n).fill(kb);
@@ -355,7 +355,8 @@ test('0012 claim 6: a line the output stops taking settles failed within a secon
   await r.pump(burst.length * 30, (kid, at) => (kid.kb = burst[at / 30]));
   assert.equal(await settledAs(line), 'playing');
   const from = r.t;
-  const ms = await r.until(line, kid => (kid.kb = Math.floor((r.t - from) * 0.048)));
+  // In steps that each stay for 210 ms, which is too short to be a level.
+  const ms = await r.until(line, kid => (kid.kb = 10 * Math.floor((r.t - from) / 210)));
   assert.equal(await settledAs(line), 'failed');
   assert.ok(ms <= 1000, `found after ${ms} ms`);
   assert.equal(r.kids[0].killed, true);
@@ -379,6 +380,34 @@ test('0012 claim 6: a stall in the last 200 ms of a line settles it failed, not 
   await r.until(line, kid => (kid.kb = Math.floor((r.t - from) * 0.048)));
   assert.equal(await settledAs(line), 'failed');
   r.player.close();
+});
+
+test('0012 claim 6: a stall is found with the listener frozen just after it, and with the queue of ffplay full', async () => {
+  const frozen = outputRig();
+  await frozen.pump(300);
+  const line = frozen.say(5, 300);
+  await frozen.pump(300);
+  const [kid] = frozen.kids;
+  kid.kb = 4;
+  await frozen.pump(30);
+  // The listener freezes for 1200 ms. What ffplay printed meanwhile is read at one
+  // moment, and the missed frames are then written in one burst.
+  frozen.t += 1200;
+  for (let i = 0; i < 40; i++) kid.stderr.write(statsLine('1.00', 4));
+  await new Promise(done => setImmediate(done));
+  for (let i = 0; i < 40; i++) frozen.player.pump(30);
+  const from = frozen.t;
+  await frozen.until(line, k => (k.kb = 62 + Math.floor((frozen.t - from) * 0.048)));
+  assert.equal(await settledAs(line), 'failed');
+  frozen.player.close();
+
+  // ffplay reads no more than about 104 KB ahead, so a stall stays level there.
+  const full = outputRig(() => ({ kb: 100 }));
+  await full.pump(300);
+  const late = full.say(5);
+  await full.until(late, k => (k.kb = 104));
+  assert.equal(await settledAs(late), 'failed');
+  full.player.close();
 });
 
 test('0012 claim 6: a line on an output that never opens settles failed at three seconds, on the first ffplay and on a later one', async () => {

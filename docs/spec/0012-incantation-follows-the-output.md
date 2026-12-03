@@ -48,6 +48,8 @@ and with SDL's `disk` audio driver set to stop pulling:
   while a line played, the missed audio came in one burst. It then waited at 20 KB
   for over 300 ms with no fall printed. Transcribing a 20 s turn freezes the
   listener for about a second.
+- ffplay reads no more than about 104 KB ahead. On an output that had all but
+  stopped, `aq=` stayed level there.
 - With no audio device at all ffplay exits with code 1 within 30 ms.
 - ffplay reaches its first pull on 300 ms of audio alone, in about 100 ms.
 - Audio queued while the output opens stays queued: with 1500 ms more than the
@@ -82,7 +84,10 @@ A line is *started* from its first sample written until it settles.
   250 ms. ffplay then counts as gone. The stream is written all the time, so a
   level means the output is taking audio. A listener that was busy for a second
   writes what it missed in one burst, and that burst can wait at one level with
-  no fall ever printed.
+  no fall ever printed. Two kinds of level do not count: one at 92 KB or more,
+  where ffplay's queue is nearly full and cannot grow by 12 KB, and one read
+  after a gap of more than 100 ms, until 250 ms of new readings have shown it. A
+  listener that was frozen reads all the old lines at one moment.
 - **`ended` waits for the output.** A line does not settle `ended` before its
   ffplay's first pull, nor while the waiting audio is above the reading at its
   last fall or level (or at the first pull, with neither since). The stall rule,
@@ -152,13 +157,15 @@ tested" note, the README's player and echo paragraphs, and the loopback's
    - the line settles `failed` within about a second of the stall, and the next
      line starts a new ffplay;
    - a stall in a line's last 200 ms settles it `failed`, not `ended`;
+   - a stall is found too when the listener freezes just after it, and when
+     ffplay's queue is full;
    - a 500 ms line on an ffplay that never pulls settles `failed` at 3 s;
    - a line whose ffplay prints one reading above the last fall and then nothing
      settles `failed` 3 s after its due end, and the next line starts a new
      ffplay;
    - queued audio that still drains, a burst of it included, is not a stall, and
-     a lasting backlog that stays level, or rises and falls, does not hold a line
-     from `ended`;
+     a lasting backlog under 92 KB that stays level, or one that rises and falls,
+     does not hold a line from `ended`;
    - an ffplay that prints no `-stats` line gets its lines after 3 s, and they
      settle `ended`.
 7. When ffplay exits, the line settles `failed` and the next line starts a new
@@ -207,6 +214,10 @@ behaviour works until they are done:
 - A change of input device.
 - A slow output at the start of a session. The first ffplay is fed from its start, so
   the backlog S2 measured can still form there.
+- A listener frozen for about three seconds or more. The missed audio fills
+  ffplay's queue, and a full queue looks the same on an output that works and on
+  one that stopped. The line can then settle `failed` and ffplay restart on an
+  output that works. The other choice would lose every later line in silence.
 - A device that goes on pulling audio and does not sound it. Nothing here can
   see that.
 - The one-shot players used when ffplay is missing: each line opens the output
