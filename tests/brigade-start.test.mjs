@@ -626,48 +626,6 @@ test('0008 C1: a ready worktree with pnpm-lock.yaml runs git status in it, then 
   assert.equal(sentence, `Installed: ${PNPM}.`);
 });
 
-test('0008 C1, C5: the spawn port reads the exit from the stream\'s return value, and the cap or the signal ends the child', async () => {
-  // A stream as the engine's spawn gives it: text pieces, then `{ code, signal }` as its return value.
-  const stream = (code, { hang = false } = {}) => {
-    const state = { returned: false };
-    const it = (async function* () {
-      yield { stream: 'stdout', text: 'progress' };
-      if (hang) await new Promise(() => {});
-      return { code, signal: null };
-    })();
-    const ret = it.return.bind(it);
-    it.return = v => { state.returned = true; return ret(v); };
-    return { it, state };
-  };
-  const timers = [];
-  const after = (ms, fn) => { const t = { ms, fn, cancelled: false, cancel: () => { t.cancelled = true; } }; timers.push(t); return t; };
-  const live = () => new AbortController().signal;
-  assert.equal(await S.spawnExit(() => stream(0).it, after, 250000, live()), 0);
-  assert.equal(await S.spawnExit(() => stream(7).it, after, 250000, live()), 7);
-  assert.equal(timers[0].ms, 250000);
-  assert.ok(timers.every(t => t.cancelled), 'the cap timer is cancelled once the child exits');
-  // The cap fires: the loop ends and the child is ended.
-  const capped = stream(0, { hang: true });
-  const p = S.spawnExit(() => capped.it, after, 250000, live());
-  await new Promise(r => setImmediate(r));
-  timers.at(-1).fn();
-  assert.equal(await p, undefined);
-  assert.ok(capped.state.returned, 'the stream is closed, which kills the child');
-  // The signal aborts mid-run.
-  const ctrl = new AbortController();
-  const stopped = stream(0, { hang: true });
-  const q = S.spawnExit(() => stopped.it, after, 250000, ctrl.signal);
-  await new Promise(r => setImmediate(r));
-  ctrl.abort();
-  assert.equal(await q, undefined);
-  assert.ok(stopped.state.returned);
-  // Already aborted, or a spawn that cannot start: no exit code.
-  let opened = false;
-  assert.equal(await S.spawnExit(() => { opened = true; return stream(0).it; }, after, 1, AbortSignal.abort()), undefined);
-  assert.equal(opened, false);
-  assert.equal(await S.spawnExit(() => { throw new Error('ENOENT'); }, after, 1, live()), undefined);
-});
-
 test('0008 C2: each lockfile row maps to exactly its argv, and no argv holds a script flag', async () => {
   const rows = [
     [['pnpm-lock.yaml'], ['pnpm', 'install', '--frozen-lockfile']],

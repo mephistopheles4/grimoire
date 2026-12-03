@@ -3,41 +3,53 @@
 // member and no connection for a while, and restarts for a newer shim as soon as
 // it holds no member.
 
+import { randomBytes } from 'node:crypto'
 import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Place } from './names.ts'
+import { accountDigest } from './account.ts'
+import { openCode } from './code.ts'
+import type { Code } from './code.ts'
+import { openMembers } from './members.ts'
+import type { Adapter, Caller, Members } from './members.ts'
+import type { Place, Settings } from './names.ts'
 import { answer } from './tools.ts'
 import { onLines, parse, send } from './wire.ts'
+import type { Message } from './wire.ts'
 
 export type Ended = 'idle' | 'restart' | 'closed'
 
 export type Service = {
   /** Why the service ended, once the pipe is free again. */
   done: Promise<Ended>
-  /** To call when a member starts or ends. */
-  membersChanged(): void
   close(): Promise<Ended>
 }
 
 export type ServiceOptions = {
   place: Place
   version: string
-  idleExitMs: number
-  /** How many members live now. None can yet. */
-  live?: () => number
+  settings: Settings
+  /** The harnesses a member can start on, by name. */
+  harnesses?: ReadonlyMap<string, Adapter>
 }
 
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, idleExitMs, live = () => 0 }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map() }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
+  /** Two accounts compare by digests made with it. It lives as long as this service, and is written nowhere. */
+  const key = randomBytes(32).toString('hex')
   let restartWanted = false
   let ending = false
   let idle: NodeJS.Timeout | undefined
+  /** Calls whose answer is not sent yet. A restart waits for them. */
+  let answering = 0
+  // Set once the pipe is this service's, and before any connection on it is read.
+  let members: Members
+  let code: Code
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -45,39 +57,55 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
     connections.add(socket)
     endOrWait()
     socket.on('error', () => {})
+    let who: Caller | undefined
+    /** The calls under way, by request id. Cancelling one is up to its tool. */
+    const calls = new Map<unknown, AbortController>()
     socket.on('close', () => {
       connections.delete(socket)
+      if (who) members.left(who)
       endOrWait()
     })
-    let greeted = false
-    onLines(socket, line => {
+    onLines(socket, async line => {
       if (ending) return
       const message = parse(line)
-      if (!greeted) {
+      if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
-        greeted = true
-        send(socket, { brigade: 'welcome', version })
+        who = members.caller(message)
+        send(socket, { brigade: 'welcome', version, key })
+      } else if (message?.brigade === 'account') {
+        who.account = message.digest
       } else if (message?.brigade === 'restart') {
         restartWanted = true
-        if (live() > 0) send(socket, { brigade: 'waits' })
+        if (answering > 0 || members.held() > 0) send(socket, { brigade: 'waits' })
         endOrWait()
+      } else if (message?.method === 'notifications/cancelled') {
+        calls.get((message.params as Message | undefined)?.requestId)?.abort()
       } else {
-        const reply = answer(message, { version, restartWaits: restartWanted })
-        if (reply) send(socket, reply)
+        const cancel = new AbortController()
+        calls.set(message?.id, cancel)
+        answering++
+        try {
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code }, who, cancel.signal)
+          if (reply) send(socket, reply)
+        } finally {
+          answering--
+          calls.delete(message?.id)
+          endOrWait()
+        }
       }
     })
   })
 
   // Looks again at whether the service should go on: after each connection that
-  // came or went, each member that did, and each restart asked for.
+  // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && live() === 0) return end('restart')
-    if (connections.size > 0 || live() > 0) {
+    if (restartWanted && answering === 0 && members.held() === 0) return end('restart')
+    if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
     } else {
-      idle ??= setTimeout(() => end('idle'), idleExitMs)
+      idle ??= setTimeout(() => end('idle'), settings.idleExitMs)
     }
   }
 
@@ -85,21 +113,26 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
     if (ending) return
     ending = true
     clearTimeout(idle)
-    server.close(() => finish(why))
-    for (const socket of connections) {
-      if (why === 'restart') send(socket, { brigade: 'bye' })
-      socket.end()
-    }
-    setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
+    code.close()
+    // The pipe is held until the members have ended, so that the next service meets none of them.
+    void members.close().finally(() => {
+      server.close(() => finish(why))
+      for (const socket of connections) {
+        if (why === 'restart') send(socket, { brigade: 'bye' })
+        socket.end()
+      }
+      setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
+    })
   }
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
+  members = openMembers({ folder: place.folder, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
+  code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()
   return {
     done,
-    membersChanged: endOrWait,
     close: () => {
       end('closed')
       return done

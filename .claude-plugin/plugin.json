@@ -10,6 +10,7 @@
   "repository": "https://github.com/mephistopheles4/grimoire",
   "license": "MIT",
   "types": "./brigade/types/index.d.ts",
+  "mcpServers": "./brigade/mcp.json",
   "keywords": [
     "decisions",
     "morphological-box",
