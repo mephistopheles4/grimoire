@@ -237,7 +237,9 @@ steps for each line:
   included, right before its say, and never again. Quote every later line of that
   turn at the top of your closing message (the text after the turn's last tool
   call), in the order spoken, and not before. Anything only for chat goes outside
-  the quote.
+  the quote. A line whose say did not answer `speaking` was not spoken: it is not
+  the turn's first line, and the closing message does not quote it. If you say it
+  again and its quote is already in chat, do not quote it again.
 - **A held line.** `say-held` means the listener kept a turn you have not read,
   and it played nothing. The line was written without that turn, so it may no
   longer fit. Read the turn when it reaches you, then decide again: say a new
