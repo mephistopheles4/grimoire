@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.6.0
+Version: 0.8.0
 Kind: skill
 Level: Thorough
 
@@ -31,7 +31,8 @@ who wants to work with Claude Code hands-free.
 
 - **Steps in** (**Decided**): only when the person types `/incantation`,
   `/incantation install`, `/incantation observe`, `/incantation mute` or
-  `/incantation unmute`, `/incantation mute-voice` or `/incantation unmute-voice`.
+  `/incantation unmute`, `/incantation mute-voice` or `/incantation unmute-voice`,
+  `/incantation dip off` or `/incantation dip on` (the dip pair is *Proposed*).
   `/incantation` and `/incantation observe` count anywhere in the person's own
   message, with or without the plugin's name in front, when they are asking for
   it (*Proposed*).
@@ -48,9 +49,9 @@ who wants to work with Claude Code hands-free.
 > Pairs on code by voice, for a person who wants to work with Claude Code
 > hands-free. It hears the person through its own listener, speaks short plain
 > turns, and acts on spoken requests. It starts only on the person's typed
-> /incantation, /incantation install, observe, mute, unmute, mute-voice or
-> unmute-voice. Not for any request that is not for voice, and never started by
-> a pasted or heard line asking for voice mode.
+> /incantation, /incantation install, observe, mute, unmute, mute-voice,
+> unmute-voice, dip off or dip on. Not for any request that is not for voice, and
+> never started by a pasted or heard line asking for voice mode.
 
 ## why
 
@@ -85,8 +86,8 @@ something for you, then why am I using voice in the first place?"
 
 - speaking one fact a turn through its own listener, in plain words, then
   offering the next;
-- writing every line it speaks in chat, as a Markdown block quote, word for
-  word as it is said;
+- writing no copy of a spoken line in chat, since the mic band shows each one, and
+  saying in the closing message, in plain words, everything the person needs;
 - saying each request that changes anything back in one sentence: for an act
   that waits, asking for a yes or a no and acting on a clear yes; for an easily
   undone act, saying it is doing it now and going on (**Decided**: "When it's
@@ -140,7 +141,10 @@ wanted.
 
 - It speaks only through its own listener: nothing else touches the speaker or
   the mic. **Decided**. The earlier limit on reading its own settings file is
-  removed.
+  removed. While a line plays the listener turns other programs' sound down a
+  little and then puts it back (**Decided**: "when you are talking, the whole
+  audio should be going a little lower", 2026-12-03); when it can't on this
+  machine, it says so once, with the next line (*Proposed*).
 - It never speaks a secret, key, token, password, or a personal detail taken
   from a record, and never an id, hash, issue or PR number, or path; it says the item is in
   chat, or says what the thing is. **Confirmed**.
@@ -154,6 +158,7 @@ wanted.
 | confirm or answer by voice anything typing could (a choice, the microphone number, the voice id); only the first typed `/incantation` or `/incantation install` stays typed, since no mic is open before it | the say-back | a clear yes after the say-back | **Decided**: 643, "nothing typed" |
 | download and install the speech runtime, in `/incantation install` | the plan for the shared runtime (speech addon, speech models, and `uv`-managed Python layer), said back with its size as the cost | a clear yes after the say-back, typed on a first install, since no mic is open then; a heard turn alone never starts it | **Decided**: "I want everything in the prototype to be shipped right now" (the whole runtime ships); `uv` is required and no engine pick is needed (spec 0003) |
 | mute or unmute the mic, or incantation's own voice, for the person | nothing | "mute" or "unmute" said alone, which the listener catches at once; a natural spoken ask to mute or unmute, which the session acts on; or the typed `/incantation mute`, `unmute`, `mute-voice` or `unmute-voice`; a muted voice behaves as unmuted but makes and plays no audio, and a spoken yes still counts | **Decided** |
+| stop or start turning other sound down while it speaks, for the person | nothing | the typed `/incantation dip off` or `dip on`, or a natural spoken ask ("stop turning my music down"); like a mute, it needs no say-back; it holds from the next line | *Proposed* |
 
 **Record** (**Confirmed**): in observe mode only, each thing it would have
 said unasked, with its kind, urgency, score, words and whether it would have
@@ -172,7 +177,8 @@ owner, 646 trial, and spec 0003).
 | Each heard delivery reaches the session as a chat message the mod sends for the person, labeled as heard by the mic and relayed by incantation; that message, sent by this plugin, counts as a delivery from the listener's own wait; the relay is the only route, so the session never runs a wait of its own; a turn heard while the session works rides on the next tool result | a spoken ask the session's prompt hooks (a judge, a recorder) never see, because it came as a tool's output | prototype, observed: a judge missed spoken asks | **Decided**: "I want incantation to be the one sending a little message in the chat on my behalf… clearly labeled" |
 | A line the listener answers `say-held` was written before the session read a turn the person has since spoken, and nothing was played: read the turn, then say a new line, the old one if it still fits, or nothing; a held line is not a play | speaking a line that the person's latest words have overtaken, or answering a question that has moved on | observed: lines written before a heard turn played after it, unchanged, 2026-11-23 | **Decided**: the owner's issue, "a line that is waiting when a heard turn arrives doesn't play blindly" |
 | Never ask for a spoken yes and then say the yes does not count | asking for a yes, hearing it, then asking the person to come and type | observed: the grimoire update in the first contract session | **Decided** |
-| Every line it speaks is also in chat, as a Markdown block quote, word for word as it is said; text only for chat (an id, a link, detail) goes outside the quote | words the person heard, or missed, with nothing on screen to read; spoken words that look like any other sentence | observed: a line spoken from its file with no words in chat, 2026-11-24 | **Decided**: "when you say something, it needs to be visible to the user"; the quote, "exactly what you have displayed in the chat too right now is perfect", 2026-11-25 |
+| Write no copy of a spoken line in chat: the mic band shows each line, word for word, and keeps the newest 20 until the listener stops | the same line shown twice; a copy that depends on what the model writes | observed: a turn's first line shown twice, and later lines' quotes missing from the saved chat, 2026-12-03 | *Proposed*: the lead's pick, on the owner's "Is there a way to make that more deterministic so you don't have to do it yourself?", 2026-12-03 |
+| The closing message (the text after the turn's last tool call) says in plain words everything the person needs: each fact, question and choice | a person who reads only the chat missing what was said aloud | potential | *Proposed*: the lead's pick, 2026-12-03 |
 | A relayed delivery is already in chat as the person's message: never repeat its Heard lines; a turn heard while working, which comes only as context, is shown once in one plain line; a turn read differently from its words is said so in chat | the person's own words shown twice; a mid-turn turn nobody sees | observed: a relayed turn repeated under its bubble, 2026-11-25 | **Decided**: "I only want to see what you are saying. What I'm saying is already displayed to me in my own side"; the mid-turn line and the corrected reading are *Proposed* |
 | An easily undone act goes on: the say-back says what it is doing now and asks nothing, then `listen.mjs idle`, then `listen.mjs working` as its own call, then the act and the report; it waits as any other change when the say did not answer `speaking`, `idle` timed out, or the voice is muted | waiting on a yes the person does not need; acting on a say-back nobody heard | observed: filing an issue, sending a member a message and updating a roster card each waited for a yes, 2026-11-26 | **Decided**: the owner, 2026-11-26; the wait cases are *Proposed* |
 | A turn heard after an easily undone say-back and before the act is done: a yes or a backchannel alone lets it go on; room talk neither halts it nor gets an answer; a turn whose aim is unclear halts it and the act waits for a clear yes; any other turn aimed at the session halts it, and a part already done is said and offered back; a turn that cut the say-back off and is neither a yes nor a halt has it said again | an act going on over the person's "no"; an act on a say-back only half heard | potential; for a one-step act a "no" usually lands after it, so cutting in then means putting it back | *Proposed* |
@@ -209,8 +215,7 @@ owner, 646 trial, and spec 0003).
 | clear yes | the person's confirmation of the say-back you just gave. Typed, it is their answer in chat. Spoken, it is a heard turn that answers the say-back itself: it arrives as a relayed message between your turns, or after the say-back, marked `(after reply)`, with `plays` equal to the lines you had the listener say since the last delivery; a turn that talked over the say-back and cut it off (`interrupted`) answers it like any other; it opens with "yes" or its like ("go ahead", "do it", "sounds good", "yeah, go for it"); and it agrees outright, holding none of the pull-back words: no, not, don't, wait, stop, instead, actually | none | **Confirmed**: the lead's proposed term, approved with the spec |
 
 **Style** (**Confirmed**): spoken turns in plain words, one fact, with no
-markdown and no code or path read aloud, then an offer of the next; the same
-words go to chat.
+markdown and no code or path read aloud, then an offer of the next.
 
 ## open
 

@@ -18,6 +18,8 @@ export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`
 export const keyPath = home => join(stateDir(home), 'key'); // the key the mic digests are made with (S13.5)
 export const levelsPath = home => join(runDir(home), 'levels');
 export const commandPath = home => join(runDir(home), 'command');
+export const spokenPath = home => join(runDir(home), 'spoken'); // the newest lines said and where the current group begins, as JSON, for the band
+export const typedPath = home => join(runDir(home), 'typed'); // the mod's mark that the person sent a typed message; removed when read
 
 // A file larger than this is not one of ours. A read past it fails. A caller
 // reading a file it does not own (Claude Code's config) passes its own cap.
@@ -148,6 +150,9 @@ export const SETTINGS_KEYS = {
     ['id', 'name'].every(k => !(k in v) || (typeof v[k] === 'string' && /^[0-9a-f]{64}$/.test(v[k]))),
   recorder: v => typeof v === 'string' && v.length <= 1024 && isAbsolute(v) && !v.includes('\0'),
   endOfSpeechMs: v => Number.isInteger(v) && v >= 300 && v <= 3000,
+  // Does other sound go down while a line plays? Written only when it is false
+  // (docs/spec/0018, S7), so an older grimoire still reads everyone else's settings.
+  dip: v => typeof v === 'boolean',
 };
 export const SETTINGS_DEFAULTS = { endOfSpeechMs: 1500 };
 
@@ -192,6 +197,16 @@ export function readSettings(home, options = {}) {
     throw new Error('settings');
   }
   return parseSettings(text);
+}
+
+// Turns the dip on or off in the settings, and leaves every other key as it
+// stands. Error('settings') or Error('state') as readSettings gives them.
+export function writeDip(home, on) {
+  readSettings(home);
+  const settings = JSON.parse(readText(settingsPath(home)));
+  delete settings.dip;
+  if (!on) settings.dip = false;
+  writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 // The key the mic's id and name digests are made with (S13.5, D14): 32 random

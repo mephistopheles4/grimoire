@@ -29,6 +29,8 @@ test('claim 1: no shipped file under skills/incantation/ or evals/incantation/, 
   for (const dir of [SKILL, EVALS].filter(existsSync)) for (const f of filesUnder(dir)) {
     if (f.endsWith('contract.changelog.md')) continue;
     let body = readFileSync(f, 'utf8').replaceAll('0003-incantation-retire-voicebox-and-kokoro.md', '');
+    // 0018: on Linux the dip goes through the sound server's own tool, in this one file.
+    if (f.endsWith('dip-worker.py')) body = body.replaceAll('/usr/bin/pactl', '');
     if (f.endsWith('README.md')) body = body.replace(/^.*runtime\/kokoro.*$/gm, '');
     assert.deepEqual(claim1(f.slice(ROOT.length), body), []);
   }
@@ -60,7 +62,7 @@ test('0016 claim 6: the skill and its contract say what a progress line says, an
 // the install's alone (T1), and takes only the person's typed pick.
 const ALLOWED = [
   /^guard\.mjs$/,
-  /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice)$/,
+  /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice|dip-off|dip-on)$/,
   /^listen\.mjs say <8 hex>$/,
   /^observe\.mjs add <8 hex>$/,
   /^observe\.mjs freeze <n>$/,
@@ -324,7 +326,7 @@ test('nothing but the idle check comes before the answer, and the session never 
 
 test('T8, T11 and T14: the notices the listener sends are the ones the skill reads', () => {
   const hearing = section('## Hearing', '## Requests');
-  for (const line of ['interrupted', 'mic-muted', 'mic-unmuted', 'quiet <n>', 'stt-dropped', 'say-failed', 'dropped <n>', 'mic-fallback', 'progress-due', 'listener error relay']) assert.ok(hearing.includes(line), line);
+  for (const line of ['interrupted', 'mic-muted', 'mic-unmuted', 'quiet <n>', 'stt-dropped', 'say-failed', 'dip-none', 'dropped <n>', 'mic-fallback', 'progress-due', 'listener error relay']) assert.ok(hearing.includes(line), line);
   assert.doesNotMatch(hearing, /`muted` means something is\s+playing/);
   assert.match(hearing, /Never mute either on your own/);
   assert.match(hearing, /The mic stays open while you speak/);
@@ -427,10 +429,12 @@ test('0002 C4: "a say-back ends the turn" names only acts that wait; a mixed req
   assert.match(flat(contract), /\| A request goes: read-back, thinking, plan[^|]*the say-back of an act that waits ends the turn/);
 });
 
-test('0002 C6: each spoken line is a block quote in chat, chat-only text outside it', () => {
-  assert.match(flat(section('## House rules', '## Words and style')), /Every line you speak is also in chat, as a Markdown block quote, word for word as you say it; text only for chat \(an id, a link, detail\) goes outside the quote/);
-  assert.match(flat(section('## Speaking', '## Hearing')), /\*\*Show it\.\*\* Before each say, write the line in chat as a block quote \(`> `\), word for word as the file holds it/);
-  assert.match(flat(contract), /Every line it speaks is also in chat, as a Markdown block quote, word for word as it is said; text only for chat \(an id, a link, detail\) goes outside the quote/);
+test('GRIM-103: the skill and its contract copy no spoken line to chat, and the closing message says what the person needs', () => {
+  assert.match(flat(text), /Write no copy of a spoken line in chat: the mic band shows each one/);
+  assert.match(flat(text), /closing message \([^)]*\) still says in plain words everything the person needs: each fact, question and choice/);
+  assert.match(flat(contract), /\| Write no copy of a spoken line in chat/);
+  assert.match(flat(contract), /\| The closing message \([^)]*\) says in plain words everything the person needs/);
+  for (const [name, b] of both()) assert.doesNotMatch(flat(b), /block quote|same words (?:go to|in) chat/, name);
 });
 
 test('0002 C7 and C8: relayed Heard lines are not repeated; a turn heard while working is shown once; room talk gets no answer', () => {

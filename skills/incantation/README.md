@@ -56,9 +56,10 @@ Claude: I'll file that as a new issue now.
 Claude files it, then says: Filed. Say if you want it closed.
 ```
 
-Each spoken line also shows in chat as a block quote, so you can tell at a
-glance what was said aloud. Your own relayed turns already show as your
-messages and are not repeated.
+The mic band above the prompt shows each line Claude speaks, word for word, and
+keeps the newest 20 until voice stops, so you can come back and read what you missed. Claude's
+closing message says in plain words what you need. Your own relayed turns already
+show as your messages and are not repeated.
 
 - **One fact per turn.** Spoken replies stay short and plain, with no markdown,
   file paths, or IDs read aloud; full details go into chat.
@@ -97,6 +98,7 @@ messages and are not repeated.
 | `/incantation observe` | Runs live while logging unspoken speak-gate candidates for tuning instead of speaking unasked |
 | `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
+| `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
 | `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"`, or typing | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start
@@ -143,6 +145,27 @@ these places differ by platform:
 | Who can read `~/.grimoire/incantation` | your profile folder's default access | your account's default file modes; the observe log and the installer still set their own folders to 700 |
 | The OS mic permission | Settings, Privacy, Microphone, "Let desktop apps access your microphone" | macOS: give the terminal or app that runs Claude Code Microphone access; Linux: none beyond the sound server |
 
+- **Other sound goes down while a line plays.** On Windows and Linux each
+  program's own level goes down. A Mac has no level per program, so the volume of
+  the outputs goes down and the spoken line is made louder by the same amount.
+  Tried for real on Windows with a silent test program, and on GitHub's runners on
+  Linux (PulseAudio) and macOS. Nobody has tried it on a real Mac or a real Linux
+  desktop.
+- **What stays loud.** In these cases other sound is not turned down:
+  - Windows, with a mixer program (such as Wave Link) as the default output: a
+    program that plays straight to the hardware and also has a microphone open,
+    as a call does, or that plays on a software output too. It can't be told from
+    the mixer.
+  - Windows: a program that takes the output for itself (exclusive mode).
+  - Linux: a program that records what the speakers play, such as a screen
+    recorder. With plain ALSA, or PulseAudio's tools older than version 15,
+    nothing is turned down, and Claude says so once.
+  - macOS: a screen, an HDMI output or a sound card with no volume of its own. When
+    one is the default output, nothing is turned down, and Claude says so once. With a
+    software output as the default, the sound on any other output stays as it is.
+
+  If the voice goes down too, your mixer was not recognised: type
+  `/incantation dip off`.
 - **Finding `ffmpeg` and `uv`.** Neither is ever resolved from a relative PATH
   entry or the working folder. Who owns the file is not checked.
 - **OS mic permission off.** With permission off, the mic gives only silence and
@@ -231,6 +254,14 @@ never moved, and neither is a folder when the new one already exists.
   receive audio only. The session hands each line to the listener in a small
   file under `~/.grimoire/incantation/observe/`, read once and deleted, never via
   a command line.
+- **The dip.** While a line plays, all other sound goes down by 6 dB, heard as
+  about a third quieter (the exceptions are under "What stays loud", in Platforms), and comes back `0.6 s` after. Lines said back to back
+  keep it down. The short spinner word changes nothing. A volume you move during a
+  line stays where you put it. A small worker in the runtime's Python writes each
+  level to `~/.grimoire/incantation/run/dip.json` before it changes it, and puts
+  it back when the line ends or is cut, when voice stops, when the listener dies,
+  or at the next start. `dipDb` in `skills/incantation/scripts/gate.mjs` is how
+  much.
 - **If your mic is gone.** The listener finds your saved mic by keyed id digest,
   then keyed name digest. If neither is present, it opens the first input that
   is not a loopback device (skipping names looking like a loopback or
@@ -305,6 +336,17 @@ representing the loudest frame per quarter second — no audio, no text) and
 deletes. Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 
+**What Claude said.** The band also lists the lines Claude has spoken, in order,
+newest at the bottom. Six rows show; a button says how many earlier lines there are
+and moves up to them. When you speak or send a typed message, nothing changes until
+Claude's next spoken line. That line starts a new group, and the lines before it wait
+behind the button. Talk in the room that the mic hears as a turn does the same, so it
+never removes a line. A message from a plugin, another session or a background task
+starts no group. The listener keeps the newest 20 lines in
+`~/.grimoire/incantation/run/spoken` and deletes the file when voice stops. If
+the listener is killed, the file stays until voice next starts, and the band shows
+none of it. Every open session's band shows the list, not only the one with voice on.
+
 **Remove an old status line entry.** Earlier versions offered a status line
 command that ran `statusline.mjs`, which is gone. If your Claude Code user
 settings file has a `statusLine` entry that runs it, remove the entry, or only
@@ -342,13 +384,15 @@ settings or eval set without prompting you. Never add an allow rule for
   confirms acts as yours. `listen.mjs` writes no audio and no heard text; the
   mod writes no heard text anywhere; Claude Code keeps heard lines in the
   session transcript. A fallback mic is named in chat when opened.
-- **Run files & command line.** `listen.mjs` writes only the state word to
-  `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, and
+- **Run files & command line.** `listen.mjs` writes the state word to
+  `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, the newest
+  20 lines Claude has spoken to `run/spoken` (never your own words;
+  see "Mic band"), and
   `run/nudge.stamp` (kept after stop for the 20 s permission nudge cooldown). It
   passes the mic device ID to `ffmpeg` on its command line, so anything reading
   local process command lines sees it.
 - **Settings file (`~/.grimoire/incantation/settings.json`).** Written by
-  `setup.mjs`. A session may read it to troubleshoot: it holds no secret, but
+  `setup.mjs`; `dip-off` and `dip-on` change its `dip` key. A session may read it to troubleshoot: it holds no secret, but
   holds the full path to `ffmpeg` (which can include your account name), a plain
   hash of the device list (which could confirm a guessed list), and keyed
   HMAC-SHA-256 digests of your chosen mic's ID and name using a random key in
@@ -364,6 +408,12 @@ settings or eval set without prompting you. Never add an allow rule for
   output is the default and whether the last one is still there), run from the runtime's own interpreter with no shell,
   start in the state folder rather than your repo, and open no network
   connections.
+- **The dip worker.** It reads which programs have sound open and how loud each
+  is. It also reads which programs are recording the speakers or have a microphone
+  open. It keeps all of that in memory only.
+  On macOS it reads the outputs and their volumes. `run/dip.json` holds levels and
+  keyed digests, no program or device name, and is gone once every level is back.
+  Nothing it reads reaches the session.
 - **Observe logs.** In `/incantation observe`, candidate
   files under `~/.grimoire/incantation/observe/` are pruned after 30 days
   (unlogged inbox files after 1 day); frozen samples stay until deleted.
@@ -378,6 +428,11 @@ settings or eval set without prompting you. Never add an allow rule for
   HMAC key). If upgrading from an earlier release, you can also delete any
   leftover `~/.grimoire/incantation/runtime/kokoro/` directory. To also clear
   `uv`'s own cache and CPython, run `uv cache clean` and `uv python uninstall`.
+- **If other sound stays low.** When the listener and its worker are both killed
+  in the middle of a line, the sound that was down stays down until voice next
+  starts. Type `/incantation`, or turn the programs up in your system's volume
+  mixer. On a Mac, turn the output's volume up instead. The lower level is remembered, so do this before you delete the
+  folder.
 - **Tuning.** Speak-gate thresholds, urgency weights, pause threshold, and
   backchannel lists live in `skills/incantation/references/tuning.md` (edit and
   start a new session). Listener timing constants live at the top of

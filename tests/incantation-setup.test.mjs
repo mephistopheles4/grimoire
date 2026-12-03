@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
-import { deviceDigest, parseSettings, readKey, ensureState, settingsPath } from '../skills/incantation/scripts/lib.mjs';
+import { deviceDigest, parseSettings, readKey, ensureState, settingsPath, writeDip } from '../skills/incantation/scripts/lib.mjs';
 import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { PARTS, platformKey, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { LINES, runSetup } from '../skills/incantation/scripts/setup.mjs';
@@ -68,6 +68,16 @@ test('a second choose keeps the key, so the digests stay comparable', async t =>
   const again = await runSetup(['choose', '0', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
   assert.deepEqual(again.lines, [LINES.saved]);
   assert.deepEqual(readKey(r.home), first);
+});
+
+test('0018 claim 9: a second choose keeps the dip turned off', async t => {
+  const r = await setup(['choose', '1', STAMP, 'everly']);
+  t.after(r.remove);
+  const read = () => parseSettings(readFileSync(settingsPath(r.home), 'utf8')).dip;
+  assert.equal(read(), undefined);
+  writeDip(r.home, false);
+  await runSetup(['choose', '0', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  assert.equal(read(), false);
 });
 
 test('settings with a mic id or name that is not a digest, or an extra key, are refused', () => {

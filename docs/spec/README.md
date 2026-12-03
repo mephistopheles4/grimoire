@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0018-incantation-lowers-other-sound](0018-incantation-lowers-other-sound.md) — a draft: while a line plays, every other program's sound goes down a little and then comes back, on Windows, macOS and Linux
 - [0017-brigade-service](0017-brigade-service.md) — a draft: one local service starts, follows and steers members on any harness, reached through a shim, and gives every session the same language-server tools
 - [0016-incantation-progress-says-the-step](0016-incantation-progress-says-the-step.md) — a draft: the progress line the mod speaks names the session's current or last step, from the call's own description
 - [0015-scan-skills-locally](0015-scan-skills-locally.md) — a draft: `athanor run scan` runs SkillSpector on the skills before a push, as CI does, from one shared version pin

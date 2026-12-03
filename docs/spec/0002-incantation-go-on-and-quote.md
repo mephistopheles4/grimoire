@@ -3,6 +3,9 @@
 A draft. Two small changes to the incantation skill's text, built together
 because both touch the same rules. No script changes.
 
+> **GRIM-103 replaces S4.1, S4.2 and C6.** The mic band shows each spoken line, and
+> the session writes no copy of one in chat.
+
 <!-- toc -->
 
 - [S1. The owner's words](#s1-the-owners-words)

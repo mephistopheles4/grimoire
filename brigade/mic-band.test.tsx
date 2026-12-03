@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { advanceLine, commandFile, fullWidth, levelsFile, voiceFile } from './mic-view.ts'
+import { advanceLine, commandFile, fullWidth, levelsFile, spokenFile, voiceFile } from './mic-view.ts'
 import { orbSvg, phase } from './mic-svg.ts'
 
 // The Incantation mic band, driven the way the person sees it: the listener's
@@ -148,6 +148,48 @@ describe('mic band', () => {
       // The mic button is the mic's alone: it still writes mute.
       await ui.press({ key: 'mic-toggle' })
       expect(w.writes.at(-1)).toEqual([COMMAND, 'mute'])
+      await ui.unmount()
+    })
+  }
+
+  for (const [surface, bodyColumns] of [['terminal', 120], ['terminal', 60], ['desktop', 120], ['mobile', 40]] as const) {
+    test(`the band lists what Claude said, whole and in order, scrolls past six rows from the newest, and clears with the file (${surface}, ${bodyColumns})`, async ($, on) => {
+      const w = world(on)
+      const ui = await mount($, surface, { bodyColumns })
+      const rows = async () => (await ui.findAll({ type: 'Text', text: /^(?:› |  )/ } as any)).map((r: any) => String(r.text))
+      const show = async (lines: string[], from = 0) => {
+        w.files.set(spokenFile(HOME), JSON.stringify({ from, lines }))
+        levels(w, 'speaking')
+        await w.clock.advance(500)
+      }
+      levels(w, 'speaking')
+      await w.clock.advance(2250)
+      expect(await ui.find({ key: 'mic-spoken' })).toBeUndefined()
+      const long = 'I ran the whole test suite again and every test passed, so the fix is ready.'
+      await show(['First line.', long])
+      const drawn = await rows()
+      expect(drawn[0]).toBe('› First line.')
+      expect(drawn.slice(1).map(r => r.slice(2)).join(' ')).toBe(long)
+      expect(await ui.find({ key: 'spoken-up' })).toBeUndefined()
+      const many = Array.from({ length: 9 }, (_, i) => `Line ${i + 1}.`)
+      await show(many)
+      expect(await rows()).toEqual(many.slice(3).map(l => `› ${l}`))
+      expect(await ui.find({ key: 'spoken-up', label: '3 earlier lines' })).toBeDefined()
+      await ui.press({ key: 'spoken-up' })
+      expect(await rows()).toEqual(many.slice(0, 6).map(l => `› ${l}`))
+      await ui.press({ key: 'spoken-down' })
+      expect(await rows()).toEqual(many.slice(3).map(l => `› ${l}`))
+      await show([...many, 'New group.'], 9)
+      expect(await rows()).toEqual(['› New group.'])
+      expect(await ui.find({ key: 'spoken-up', label: '9 earlier lines' })).toBeDefined()
+      await ui.press({ key: 'spoken-up' })
+      expect(await rows()).toEqual([...many.slice(4), 'New group.'].map(l => `› ${l}`))
+      await ui.press({ key: 'spoken-down' })
+      expect(await rows()).toEqual(['› New group.'])
+      w.files.delete(spokenFile(HOME))
+      levels(w, 'listening')
+      await w.clock.advance(500)
+      expect(await ui.find({ key: 'mic-spoken' })).toBeUndefined()
       await ui.unmount()
     })
   }

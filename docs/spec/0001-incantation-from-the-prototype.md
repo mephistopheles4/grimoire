@@ -493,6 +493,7 @@ as before, and the listener goes on.
 | Loopback reference | `echo.mjs` `makeLoopback`, `engines/loopback.ps1` | on Windows, everything the default speaker plays (system sounds included) is the canceller's reference, kept at most 100 ms ahead; it follows the default output and tells the player of a change (0012); elsewhere, while it captures nothing, and while a line still sounds on the output before, the player's own samples are | Windows PowerShell, nothing installed |
 | Steady player | `stream.mjs` `makeStreamPlayer` | one ffplay for as long as the output stays the same (0012 says when it is replaced), started on the mic's first frame so it plays to the output the open mic leaves, paced by the mic's frames, kept 300 ms ahead of them, fed silence between lines, so the speaker delay stays put; every sample written is the reference | ffplay beside the pinned recorder; else the old player |
 | Output watcher | `stream.mjs` `makeOutputWatch`, `engines/output-worker.py` | on macOS, tells the player when the default output changes or is lost (0012); on Windows the loopback script does | the Python layer |
+| Dip | `dip.mjs`, `engines/dip-worker.py` | other programs' sound goes down while a line plays, and comes back after (0018); on macOS the line is lifted by as much | the Python layer |
 | Speech detector | `stream.mjs` `makeSpeech` | Silero VAD through the sherpa addon: a frame counts as voice only when it is speech, so typing and a cough make no turn | the core runtime |
 | End of turn | `turn.mjs`, `engines/turn-worker.py` | Smart Turn v3.2: a turn that sounds unfinished is held while quiet lasts under 2.5 s more, and what follows joins it, at most 3 joins; it never ends a turn sooner | the Python layer |
 | Text echo guard | `echo.mjs` `isEcho` | a turn with the `overlap` flag whose words are 70% or more from lines spoken in the last 30 s is dropped, unless it is a stop word; the last three lines are kept in memory only | nothing |
@@ -506,13 +507,15 @@ interpreter, with stdin and stdout pipes only and stderr discarded; it exits
 when its stdin closes. The loopback script has no stdin, and its stderr is read
 for the fixed words of 0012 only. A worker's environment is built from a named list
 (`PATH`, `SYSTEMROOT`, `TEMP`/`TMP`, `HOME`/`USERPROFILE`, `LOCALAPPDATA`)
-plus `HF_HUB_OFFLINE=1` and `HF_HOME=<runtime>/hf`; no token passes. No worker
+plus `HF_HUB_OFFLINE=1` and `HF_HOME=<runtime>/hf`; no token passes. On Linux
+the dip worker also gets `XDG_RUNTIME_DIR`, `PULSE_SERVER` and `PULSE_COOKIE`,
+to find the sound server (0018). No worker
 opens a network connection; the tests assert the spawn shapes and the
 environment, and the practice run checks that no worker opens an outbound
 connection. Every Python worker imports `onnxruntime` and calls
 `onnxruntime.disable_telemetry_events()` before importing anything else, and
-before its first session, except `output-worker.py`, which loads the standard
-library only. The build also checks whether the ONNX runtime
+before its first session, except `output-worker.py` and `dip-worker.py`, which
+load the standard library only. The build also checks whether the ONNX runtime
 inside the sherpa addon sends usage events and how to turn them off; if they
 cannot be turned off, the build stops and asks the owner.
 
@@ -824,7 +827,7 @@ a claim says otherwise.
    turn hold joins a turn judged unfinished and never ends one sooner; every
    worker spawn has no shell, `-I`, the runtime's own interpreter, the named
    environment, the state folder as its working folder, and PowerShell by its
-   absolute system path; every Python worker but the output watcher imports
+   absolute system path; every Python worker but the output watcher and the dip worker imports
    `onnxruntime` and calls `disable_telemetry_events()` before importing
    anything else.
 10. The installer (S5.9), against a fake server: a file whose size or sha256
