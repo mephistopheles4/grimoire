@@ -139,8 +139,9 @@ Rollback: a revert commit with a new plugin version.
   nothing: on 2026-12-02 two pull requests shared three files and conflicted on
   one line of the spec index. Taken: hold only for the same part of a file, or a
   needed result. A version, a number or a list line is named as too small,
-  because each shipped change here raises the same version line. The cost is that a wrong guess means a larger conflict when the
-  member takes in the base. The owner's decision, by voice, relayed.
+  because each shipped change here raises the same version line. The cost is
+  that a wrong guess means a larger conflict when the member takes in the base.
+  The owner's decision, by voice, relayed.
 - **When a member takes in the base.** Once, when its pull request is next to
   merge. The item said before its next review, after any merge that moves the
   base; with several members that means taking in the base over and over. The
