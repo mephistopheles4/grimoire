@@ -4583,16 +4583,8 @@ export const register: Register = on => {
                 plain={false} and skips the whole render. */}
             {views.length >= 2 && (
               <Box flexDirection="row" columnGap={1} marginBottom={1} alignItems="center">
-                {views.map(v =>
-                  popLive ? (
-                    // While a popover is open the tab buttons drop their press layer and tooltip: a
-                    // positioned element later in the tree paints over the popover, and Desktop's Box
-                    // has no z-index (issue 608). The same outline keeps the row's size.
-                    <Box key={`tab-still-${i}-${v}`} borderStyle="round" borderColor={CLEAR_INK} paddingX={1} paddingY={0}>
-                      <Text dimColor={v !== chosen}>{pointer ? (VIEW_ICONS.get(v) ?? '?') : (VIEW_LABELS.get(v) ?? '')}</Text>
-                    </Box>
-                  ) : tip(
-                    `tab-${i}-${v}`,
+                {views.map(v => {
+                  const tab =
                     v === chosen ? (
                       <Button key={`${keyFor('tab', i, c.title)}-${v}`} variant="primary" onPress={noop}>
                         {pointer ? (VIEW_ICONS.get(v) ?? '?') : `● ${VIEW_LABELS.get(v) ?? ''}`}
@@ -4601,10 +4593,12 @@ export const register: Register = on => {
                       <Button key={`${keyFor('tab', i, c.title)}-${v}`} dimColor onPress={noop}>
                         {pointer ? (VIEW_ICONS.get(v) ?? '?') : (VIEW_LABELS.get(v) ?? '')}
                       </Button>
-                    ),
-                    VIEW_LABELS.get(v) ?? '',
-                  ),
-                )}
+                    )
+                  // Desktop positions a Box that holds an absolute one, and paints it over what came
+                  // before. So while a popover is open a view button keeps its wrapper and drops only
+                  // its tooltip, which would lift it over the popover (issue 608, GRIM-23).
+                  return popLive ? <Box>{tab}</Box> : tip(`tab-${i}-${v}`, tab, VIEW_LABELS.get(v) ?? '')
+                })}
                 {/* On Desktop the PR pill sits at the right of this row, level with the view buttons. */}
                 {pointer && <Box flexGrow={1} flexShrink={1} minWidth={0} />}
                 {pointer && pillBlock}
