@@ -74,10 +74,11 @@ or type `/brigade` to open it.
   issue, and asks you before it archives or stops the old one. Changing only
   the effort on the same model stays allowed on a Desktop session.
 - **Runs members whose changes meet in order** (since 2.21.0). It holds one
-  member's changes only when both will rewrite the same part of a file, or
-  when one needs the other's result, and tells you which work waits for which.
-  The held work goes on once the other's pull request merges or closes, or its
-  work is dropped. Everything else runs in parallel, and small conflicts are
+  member's changes only when both will rewrite the same part of a file, by
+  more than a version, a number or a list line, or when one needs the other's
+  result, and tells you which work waits for which. The held work goes on, on
+  the new base, once the other's pull request merges or closes, or its work is
+  dropped. Everything else runs in parallel, and small conflicts are
   settled when a member takes in the new base. Your words to run two together
   lift the hold; at Turbo the lead may also lift it on its own logged pick. A
   member stays on its base until its own pull request is next to merge, and

@@ -1,4 +1,4 @@
-# Head-chef: members that change the same files run in order
+# Head-chef: members whose changes meet run in order
 
 Status: Draft — in force when the owner merges it. Revision 5.
 
@@ -52,15 +52,17 @@ starts a fresh session":
 > **Members that change the same files.** Before you start a member, or send
 > one on to its changes, compare what it will change, from its issue or plan,
 > with your other members' unmerged changes in that repository. Hold its
-> changes only when both will rewrite the same part of a file, or when it needs
-> the other's result; its planning may go on. Everything else runs in parallel,
-> and small conflicts are settled when a member takes in the new base. When
-> both rewrite the same part, changes already under way go first; between two
-> not yet begun, the order is your pick, and at level 1 the owner's. Tell the
-> owner in one line which work waits for which. While work is held, read the
-> other's pull request each time you take a report or the owner writes, and
-> start the held work, or send it on, once that merges or closes, or its work
-> is dropped. Run held work early only when the owner's words say to run the
+> changes only when both will rewrite the same part of a file, by more than a
+> version, a number or a list line, or when it needs the other's result; its
+> planning may go on. Everything else runs in parallel, and small conflicts are
+> settled when a member takes in the new base. When both rewrite the same part,
+> changes already under way go first; between two not yet begun, the order is
+> your pick, and at level 1 the owner's. Tell the owner in one line which work
+> waits for which. While work is held, read the other's pull request each time
+> you take a report or the owner writes. Once it merges or closes, or its work
+> is dropped, start the held work, or send it on with the new base taken in; if
+> a result it needs never merged, first settle what it does instead, as your
+> level says. Run held work early only when the owner's words say to run the
 > two together, or at level 3 on your own logged pick; an ask that only names
 > both does not say so.
 
@@ -113,8 +115,8 @@ Rollback: a revert commit with a new plugin version.
   word. Check: `tests/contract-schedules.test.mjs`, and a read of the diff
   against this spec.
 - **C2.** A lead that follows the text holds work only when it and another
-  member's unmerged work rewrite the same part of a file, or when it needs the
-  other's result. It says what that work waits for, and starts all other work,
+  member's unmerged work rewrite the same part of a file, by more than a
+  version, a number or a list line, or when it needs the other's result. It says what that work waits for, and starts all other work,
   also work that shares a file. Check: a read of the text. No eval case covers
   it, on the owner's word, so the behaviour is checked by reading only, and the
   pull request says so.
@@ -136,7 +138,8 @@ Rollback: a revert commit with a new plugin version.
 - **What holds a member.** Holding for every shared file would hold work for
   nothing: on 2026-12-02 two pull requests shared three files and conflicted on
   one line of the spec index. Taken: hold only for the same part of a file, or a
-  needed result. The cost is that a wrong guess means a larger conflict when the
+  needed result. A version, a number or a list line is named as too small,
+  because each shipped change here raises the same version line. The cost is that a wrong guess means a larger conflict when the
   member takes in the base. The owner's decision, by voice, relayed.
 - **When a member takes in the base.** Once, when its pull request is next to
   merge. The item said before its next review, after any merge that moves the
