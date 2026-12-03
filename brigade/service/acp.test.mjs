@@ -259,7 +259,9 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)}, allowedFolders: [] }); process.exit(0);`;
   const ask = { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS };
   plan({ ask, server: { command: [process.execPath, '--input-type=module', '-e', code], cwd: work } });
-  await serve();
+  // It stands in for Claude Code, whose start compares the caller's account with the service's first.
+  const claude = { outlives() {}, refusal: async () => 'past the account' };
+  await serve(new Map([...acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home), ['claude-code', claude]]));
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
@@ -289,6 +291,10 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   assert.match(await call('take_over', { member: 'orphan' }), /^Refused: only a lead may call this/);
   assert.match(await call('start', request({ harness: 'fake', name: 'helper', folder })), /^Started helper/);
   assert.deepEqual([recordOf('helper').starter, recordOf('helper').depth], [id, 2]);
+  assert.match(await call('start', request({ harness: 'claude-code', name: 'other', folder })), /^Refused: past the account/);
+  // Each agent has its own id, the one a member started too.
+  await becomes('idle', 'helper');
+  assert.deepEqual(seen().filter(({ pid }) => pid).map(({ member }) => member), ['worker', 'orphan', 'helper'].map(name => recordOf(name).id));
 });
 
 test('claim 27: an agent the settings file names starts by its name, and its command is nowhere', LIMIT, async () => {
