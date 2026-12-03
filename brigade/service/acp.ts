@@ -1,11 +1,12 @@
 // Members on harnesses that speak the Agent Client Protocol
-// (docs/spec/0017-brigade-service.md, S4): Antigravity, and the agents the owner
-// names in the settings file. Each runs as a child of the service, in a worktree
+// (docs/spec/0017-brigade-service.md, S4): Antigravity, Codex through its adapter,
+// and the agents the owner names in the settings file. Each runs as a child of the service, in a worktree
 // of its own, and gets and gives one JSON-RPC message a line.
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -47,10 +48,11 @@ const NOT_PASSED = 'Model and effort were not passed: this harness takes its own
 const START_AGAIN = 'Its worktree and branch stay, so start it again under another name.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
 
-/** The harnesses the service can start a member on, by name. */
-export function acpHarnesses({ agents }: Settings, home = homedir()): Map<string, Adapter> {
-  const named = Object.entries(agents).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
-  return new Map([['antigravity', antigravity(home)], ...named])
+/** The harnesses the service can start a member on, by name. `data` is its data folder. */
+export function acpHarnesses({ agents }: Settings, data: string, home = homedir()): Map<string, Adapter> {
+  const { codex: command = [], ...others } = agents
+  const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
+  return new Map([['antigravity', antigravity(home)], ['codex', codex(home, command, join(data, 'tmp'))], ...named])
 }
 
 // --- Antigravity (S4.1) ---
@@ -117,7 +119,75 @@ function leadsTo(entry: string, folder: string): boolean {
   }
 }
 
+// --- Codex (S4.10) ---
+
+// What could choose another account, provider, configuration or mode, or keep a log
+// of the session: read in the code of @agentclientprotocol/codex-acp 2.13.0.
+const STEERS_CODEX = /^(CODEX_.*|OPENAI_.*|MODEL_PROVIDER|DEFAULT_AUTH_REQUEST|INITIAL_AGENT_MODE|DISABLE_MCP_CONFIG_FILTERING|APP_SERVER_LOGS)$/i
+
+/** `command` is the owner's, for the adapter, and empty when they named none. */
+const codex = (home: string, command: readonly string[], temps: string): Adapter =>
+  acpAdapter(command, {
+    folderRefusal: folder => codexTrustRefusal(folder, home),
+    commandRefusal: folder => codexCommandRefusal(command, folder),
+    mode: 'agent',
+    needsMode: true,
+    withheld: STEERS_CODEX,
+    given: folder => {
+      const program = programOf(['codex'], folder)
+      // With none the adapter would run the copy it brings.
+      if (!program) throw new StartFailed('start')
+      return { CODEX_PATH: program }
+    },
+    temps,
+  })
+
+function codexCommandRefusal(command: readonly string[], folder: string): string | undefined {
+  if (command.length === 0) return REFUSALS.codexUnset
+  const [, file] = command
+  if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.codexShape
+  if (!isFile(file) || isInside(file, folder)) return REFUSALS.codexAdapter
+  return programOf(['codex'], folder) ? undefined : REFUSALS.codexProgram
+}
+
+// The protocol has no trust step, and the adapter marks every folder as trusted, so
+// the service looks. CODEX_HOME is not followed: whoever set it would choose the list.
+function codexTrustRefusal(folder: string, home: string): string | undefined {
+  const projects = codexProjects(home)
+  if (!projects) return REFUSALS.codexUnread
+  const own = projects.filter(({ path }) => isAbsolute(path) && leadsTo(path, folder))
+  return own.length > 0 && own.every(({ isTrusted }) => isTrusted) ? undefined : REFUSALS.codexTrust
+}
+
+/**
+ * The projects in Codex's settings, or undefined when those can't be read. This is no
+ * TOML parser: it knows the one form Codex writes, and any other names no folder. A
+ * multi-line string could hold text that looks like an entry, so a file with one counts as unread.
+ */
+function codexProjects(home: string): { path: string; isTrusted: boolean }[] | undefined {
+  let text: string
+  try {
+    text = readFileSync(join(home, '.codex', 'config.toml'), 'utf8')
+  } catch {
+    return undefined
+  }
+  if (/"""|'''/.test(text)) return undefined
+  // Each table: its header, then its lines.
+  return text.split(/\r?\n(?=[ \t]*\[)/).flatMap(table => {
+    const [header, ...lines] = table.split(/\r?\n/)
+    const [, plain, escaped] = /^\s*\[projects\.(?:'([^']*)'|"((?:[^"\\]|\\["\\])*)")\]\s*(?:#.*)?$/.exec(header) ?? []
+    const path = plain ?? escaped?.replace(/\\(.)/g, '$1')
+    if (path === undefined) return []
+    const levels = lines.filter(line => /^\s*trust_level\b/.test(line))
+    return [{ path, isTrusted: levels.length === 1 && /^\s*trust_level\s*=\s*"trusted"\s*(?:#.*)?$/.test(levels[0]) }]
+  })
+}
+
 // --- any ACP agent ---
+
+/** One agent's git settings are not another's: they can name the account it commits and pushes as. */
+const OF_GIT = /^GIT_/i
+const TEMP_VARIABLES = ['TEMP', 'TMP', 'TMPDIR']
 
 function programOf(command: readonly string[], folder: string): string | undefined {
   const [name] = command
@@ -134,30 +204,57 @@ function programOf(command: readonly string[], folder: string): string | undefin
 type Own = {
   /** Its rule on which folders it may start in. */
   folderRefusal?: (folder: string) => string | undefined
+  /** Its rule on the command the owner named for it. */
+  commandRefusal?: (folder: string) => string | undefined
   /** The mode its members start in where it offers that one. With none they start in its own. */
   mode?: string
+  /** A start fails when the agent does not take that mode. */
+  needsMode?: boolean
+  /** Which variables of the service's environment it does not get, beside git's. */
+  withheld?: RegExp
+  /** Variables it gets, for a start in this folder. */
+  given?: (folder: string) => NodeJS.ProcessEnv
+  /** Where each member gets a temp folder of its own, which goes when it ends. With none it has the service's. */
+  temps?: string
   /** How long a member waits before its first prompt. */
   pauseMs?: number
 }
 
-export function acpAdapter(command: readonly string[], { folderRefusal, mode, pauseMs = 0 }: Own = {}): Adapter {
+export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
+  function environment(folder: string, temp: string | undefined): NodeJS.ProcessEnv {
+    const isKept = (name: string) => !OF_GIT.test(name) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
+    return {
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => isKept(name))),
+      ...own.given?.(folder),
+      ...(temp ? Object.fromEntries(TEMP_VARIABLES.map(name => [name, temp])) : {}),
+    }
+  }
+
   return {
     async refusal({ folder, name, repository }) {
-      return (await checkoutRefusal(folder, repository)) ?? folderRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program) ?? (await nameRefusal(folder, name))
+      const commandRefusal = () => own.commandRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program)
+      return (await checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? commandRefusal() ?? (await nameRefusal(folder, name))
     },
 
     async start({ id, input, worktree, signal }, events) {
       const program = programOf(command, input.folder)
       if (!program) throw new StartFailed('start')
+      const temp = own.temps && join(own.temps, id)
+      const release = async () => {
+        await unlockWorktree(input.folder, id)
+        // A link in it goes, and not what it leads to. A folder that cannot be removed stays.
+        if (temp) await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
+      }
       try {
         const fetched = await makeWorktree(input, id, signal)
         const installed = await install(input, signal)
         signal.throwIfAborted()
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, mode, pauseMs }, events)
+        if (temp) mkdirSync(temp, { recursive: true })
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, own, env: environment(input.folder, temp), release }, events)
         return { ...agent, said: `${fetched} ${installed} ${agent.said}` }
       } catch (problem) {
         // One that could not be ended may still work there.
-        if (!(problem instanceof StartFailed && problem.reason === 'stop')) await unlockWorktree(input.folder, id)
+        if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
       }
     },
@@ -182,11 +279,20 @@ class AgentEnded extends Error {
   }
 }
 
-type Started = { id: string; input: Inputs; worktree: string; signal: AbortSignal; mode?: string; pauseMs: number }
+type Started = {
+  id: string
+  input: Inputs
+  worktree: string
+  signal: AbortSignal
+  own: Own
+  env: NodeJS.ProcessEnv
+  /** Gives back what the member held, once its program has ended. */
+  release(): Promise<void>
+}
 
-async function openAgent([program, ...args]: string[], { id, input, worktree, signal, mode, pauseMs }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, worktree, signal, own, env: passed, release }: Started, events: Events): Promise<Running> {
   // Its error output is the agent's own text, which the service keeps nowhere.
-  const env = { ...process.env, ...envFor(), [MEMBER_VARIABLE]: id }
+  const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
@@ -212,7 +318,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
         if (!(await endsWithin(END_MS))) throw new AgentEnded('STILL_RUNS')
       }
     }
-    await unlockWorktree(input.folder, id)
+    await release()
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
   const send = async (message: string) => prompt(`${FROM_SESSION}\n\n${message}`)
@@ -245,7 +351,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
 
   void ended.then(async how => {
     if (isStopped || !isOpen) return
-    await unlockWorktree(input.folder, id)
+    await release()
     // The answer to the last prompt may still be on its way through the pipe.
     await agent.drained
     if (how.code === 0 && isIdle) events.state('done')
@@ -266,13 +372,11 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
       said = await setChoices(agent, configOptions, input)
-      if (mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === mode)) {
-        // One that does not take it works on in the mode it has.
-        const taken = agent.ask('session/set_mode', { sessionId, modeId: mode }).catch(() => {})
-        await Promise.race([taken, sleep(MODE_MS, undefined, { ref: false })])
-      }
+      const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
+      // Any other one that does not take its mode works on in the mode it has.
+      if (own.needsMode && !isTaken) throw new StartFailed('mode', START_AGAIN)
     })
-    if (pauseMs > 0) await Promise.race([sleep(pauseMs, undefined, { signal, ref: false }), ended])
+    if (own.pauseMs) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
     signal.throwIfAborted()
     if (await endsWithin(0)) throw await ended
@@ -288,6 +392,12 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     })
     throw problem instanceof AgentError && problem.code === NOT_SIGNED_IN ? new StartFailed('signIn') : problem
   }
+}
+
+/** Whether the agent answered that it took the mode. */
+function takesMode(agent: Agent, modeId: string): Promise<boolean> {
+  const taken = agent.ask('session/set_mode', { sessionId: agent.session, modeId }).then(() => true, () => false)
+  return Promise.race([taken, sleep(MODE_MS, false, { ref: false })])
 }
 
 /** Runs `work`, and gives up on it when the time is up or the signal comes. */

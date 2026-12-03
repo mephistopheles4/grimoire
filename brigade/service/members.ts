@@ -679,7 +679,14 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     member.asks = member.asks.filter(a => a !== asked)
     showAsk(member)
     save(member)
-    return { text: `Answered ${args.decision} to request ${asked.request.id} of ${record.name}.` }
+    return { text: `Answered ${args.decision} to request ${asked.request.id} of ${record.name}.${args.decision === 'deny' ? ` ${afterDenial(who, member)}` : ''}` }
+  }
+
+  // A denial can end the member's turn with no report, and nobody has told it why.
+  function afterDenial(who: Caller, member: Member): string {
+    const starter = steers(who, member) ? undefined : members.get(member.record.starter)?.record.name
+    const [to, only] = starter ? [`${starter}, which started it,`, ` Only ${starter} may send to it.`] : ['it', '']
+    return `It may not say why it stopped: if it goes idle, send ${to} a message that says what was denied and what to do instead.${only}`
   }
 
   async function takeOver(who: Caller, member: Member): Promise<Answer> {

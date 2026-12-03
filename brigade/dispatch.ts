@@ -42,6 +42,7 @@ const CLAUDE_CODE = 'claude-code'
 const HARNESS_NAMES: ReadonlyMap<string, string> = new Map([
   [CLAUDE_CODE, 'Claude Code'],
   ['antigravity', 'Antigravity'],
+  ['codex', 'Codex'],
 ])
 
 /** The harness as a card names it. One from the service's settings file has the name it has there. */

@@ -81,6 +81,39 @@ shell command and, when the command is this repository's check or tests, starts
 the first `athanor` on your PATH with that session's environment, keys included.
 Using the plugin from any other folder never loads it.
 
+**To start Codex members,** the Brigade service needs an adapter that you install
+once, in a folder of its own outside any repository:
+
+```text
+npm install --ignore-scripts @agentclientprotocol/codex-acp@2.13.0
+```
+
+1. Install Codex itself and sign in. The service needs `codex` as a program on
+   its `PATH`; on Windows that is a `codex.exe`, and a `codex.cmd` does not count.
+2. Name the adapter in `.grimoire/brigade-service/settings.json` in your home
+   folder, with the full path of its file. On Windows, write each `\` as `\\`.
+
+   ```json
+   { "agents": { "codex": ["node", "<full path>/node_modules/@agentclientprotocol/codex-acp/dist/index.js"] } }
+   ```
+
+3. Trust the repository's main checkout in Codex. A member starts only in a
+   folder that `.codex/config.toml` in your home folder names as trusted;
+   `CODEX_HOME` is not followed.
+4. Let the service start again: it reads its settings only then, and it ends ten
+   minutes after the last session with the plugin closes.
+
+On a recent Windows 11, set `sandbox = "mxc"` under `[windows]` in Codex's
+`config.toml`. In our test that sandbox changed no account, firewall rule or
+folder right that we compared, and Codex's older one changed all three. Also set `web_search = "live"`
+at the top of that file: commands in the sandbox have no network, and with it a
+member can still open a page. The service sets neither.
+
+A member works in Codex's `agent` mode, where Codex's own reviewer approves most
+of what it asks for. Read [what that means](docs/security/brigade.md#codex-members)
+first. To undo the set-up, remove the entry and let the service start again; that
+does not undo what Codex itself changed on your machine.
+
 <details>
 <summary><strong>Other ways to install</strong></summary>
 
@@ -357,6 +390,7 @@ files you ask for:
   A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
   The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
+  Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
   writes the roster file, the

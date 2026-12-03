@@ -32,9 +32,9 @@ const MEMBER = { member: "The member's id or name." }
 const STEERING: Tool[] = [
   tool(
     'start',
-    "Starts a member: a session of its own on a harness, in a new worktree. Answers its id, or the rule that refused it. It fetches origin first and installs a repository's packages after, so it can take minutes. Antigravity and Claude Code start only in a folder the owner trusts there.",
+    "Starts a member: a session of its own on a harness, in a new worktree. Answers its id, or the rule that refused it. It fetches origin first and installs a repository's packages after, so it can take minutes. Antigravity, Claude Code and Codex start only in a folder the owner trusts there.",
     {
-      harness: "claude-code, antigravity, or the name of an agent in the service's settings file. An agent that offers no choice of model or effort takes its own, and the answer says so. In a Claude Code session whose Brigade pane is open, start a claude-code member with start_background_session instead.",
+      harness: "claude-code, antigravity, codex, or the name of an agent in the service's settings file. An agent that offers no choice of model or effort takes its own, and the answer says so. In a Claude Code session whose Brigade pane is open, start a claude-code member with start_background_session instead.",
       name: 'Its name: no live member has it.',
       repository: 'owner/name.',
       issue: 'A GitHub issue number or a Linear identifier such as PACT-12.',
