@@ -427,10 +427,13 @@ test('0002 C4: "a say-back ends the turn" names only acts that wait; a mixed req
   assert.match(flat(contract), /\| A request goes: read-back, thinking, plan[^|]*the say-back of an act that waits ends the turn/);
 });
 
-test('0002 C6: each spoken line is a block quote in chat, chat-only text outside it', () => {
-  assert.match(flat(section('## House rules', '## Words and style')), /Every line you speak is also in chat, as a Markdown block quote, word for word as you say it; text only for chat \(an id, a link, detail\) goes outside the quote/);
-  assert.match(flat(section('## Speaking', '## Hearing')), /\*\*Show it\.\*\* Before each say, write the line in chat as a block quote \(`> `\), word for word as the file holds it/);
-  assert.match(flat(contract), /Every line it speaks is also in chat, as a Markdown block quote, word for word as it is said; text only for chat \(an id, a link, detail\) goes outside the quote/);
+test('0002 C6 and GRIM-103: each spoken line is a block quote in chat once, the first before its say, later ones in the closing message', () => {
+  assert.match(flat(section('## House rules', '## Words and style')), /Every line you speak is also in chat once, as a Markdown block quote, word for word as you say it; text only for chat \(an id, a link, detail\) goes outside the quote/);
+  const speaking = flat(section('## Speaking', '## Hearing'));
+  assert.match(speaking, /\*\*Show it\.\*\* Each spoken line shows in chat once, as a block quote \(`> `\), word for word as the file holds it/);
+  assert.match(speaking, /Quote the first line of a turn, the greeting included, right before its say, and never again\. Quote every later line of that turn at the top of your closing message \(the text after the turn's last tool call\), in the order spoken, and not before/);
+  assert.match(flat(contract), /The first line of a turn is quoted right before it is spoken, and the closing message \([^)]*\) never repeats it; every later line of that turn is quoted at the top of the closing message, in the order spoken, and not before it is spoken/);
+  assert.match(flat(contract), /Every line it speaks is also in chat once, as a Markdown block quote, word for word as it is said; text only for chat \(an id, a link, detail\) goes outside the quote/);
 });
 
 test('0002 C7 and C8: relayed Heard lines are not repeated; a turn heard while working is shown once; room talk gets no answer', () => {

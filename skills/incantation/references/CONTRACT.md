@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.6.0
+Version: 0.8.0
 Kind: skill
 Level: Thorough
 
@@ -85,8 +85,9 @@ something for you, then why am I using voice in the first place?"
 
 - speaking one fact a turn through its own listener, in plain words, then
   offering the next;
-- writing every line it speaks in chat, as a Markdown block quote, word for
-  word as it is said;
+- writing every line it speaks in chat once, as a Markdown block quote, word for
+  word as it is said: a turn's first line right before it is spoken, each later
+  line at the top of the turn's closing message;
 - saying each request that changes anything back in one sentence: for an act
   that waits, asking for a yes or a no and acting on a clear yes; for an easily
   undone act, saying it is doing it now and going on (**Decided**: "When it's
@@ -172,7 +173,8 @@ owner, 646 trial, and spec 0003).
 | Each heard delivery reaches the session as a chat message the mod sends for the person, labeled as heard by the mic and relayed by incantation; that message, sent by this plugin, counts as a delivery from the listener's own wait; the relay is the only route, so the session never runs a wait of its own; a turn heard while the session works rides on the next tool result | a spoken ask the session's prompt hooks (a judge, a recorder) never see, because it came as a tool's output | prototype, observed: a judge missed spoken asks | **Decided**: "I want incantation to be the one sending a little message in the chat on my behalf… clearly labeled" |
 | A line the listener answers `say-held` was written before the session read a turn the person has since spoken, and nothing was played: read the turn, then say a new line, the old one if it still fits, or nothing; a held line is not a play | speaking a line that the person's latest words have overtaken, or answering a question that has moved on | observed: lines written before a heard turn played after it, unchanged, 2026-11-23 | **Decided**: the owner's issue, "a line that is waiting when a heard turn arrives doesn't play blindly" |
 | Never ask for a spoken yes and then say the yes does not count | asking for a yes, hearing it, then asking the person to come and type | observed: the grimoire update in the first contract session | **Decided** |
-| Every line it speaks is also in chat, as a Markdown block quote, word for word as it is said; text only for chat (an id, a link, detail) goes outside the quote | words the person heard, or missed, with nothing on screen to read; spoken words that look like any other sentence | observed: a line spoken from its file with no words in chat, 2026-11-24 | **Decided**: "when you say something, it needs to be visible to the user"; the quote, "exactly what you have displayed in the chat too right now is perfect", 2026-11-25 |
+| Every line it speaks is also in chat once, as a Markdown block quote, word for word as it is said; text only for chat (an id, a link, detail) goes outside the quote | words the person heard, or missed, with nothing on screen to read; spoken words that look like any other sentence | observed: a line spoken from its file with no words in chat, 2026-11-24 | **Decided**: "when you say something, it needs to be visible to the user"; the quote, "exactly what you have displayed in the chat too right now is perfect", 2026-11-25 |
+| The first line of a turn is quoted right before it is spoken, and the closing message (the text after the turn's last tool call) never repeats it; every later line of that turn is quoted at the top of the closing message, in the order spoken, and not before it is spoken | the same line shown twice; a later line whose quote never reaches the person | observed: a turn's first line quoted before it was spoken and again in the closing message, and later lines' quotes missing from the saved chat, 2026-12-03 | **Decided**: "you are showing the response twice and I think that's not intended", 2026-12-03 |
 | A relayed delivery is already in chat as the person's message: never repeat its Heard lines; a turn heard while working, which comes only as context, is shown once in one plain line; a turn read differently from its words is said so in chat | the person's own words shown twice; a mid-turn turn nobody sees | observed: a relayed turn repeated under its bubble, 2026-11-25 | **Decided**: "I only want to see what you are saying. What I'm saying is already displayed to me in my own side"; the mid-turn line and the corrected reading are *Proposed* |
 | An easily undone act goes on: the say-back says what it is doing now and asks nothing, then `listen.mjs idle`, then `listen.mjs working` as its own call, then the act and the report; it waits as any other change when the say did not answer `speaking`, `idle` timed out, or the voice is muted | waiting on a yes the person does not need; acting on a say-back nobody heard | observed: filing an issue, sending a member a message and updating a roster card each waited for a yes, 2026-11-26 | **Decided**: the owner, 2026-11-26; the wait cases are *Proposed* |
 | A turn heard after an easily undone say-back and before the act is done: a yes or a backchannel alone lets it go on; room talk neither halts it nor gets an answer; a turn whose aim is unclear halts it and the act waits for a clear yes; any other turn aimed at the session halts it, and a part already done is said and offered back; a turn that cut the say-back off and is neither a yes nor a halt has it said again | an act going on over the person's "no"; an act on a say-back only half heard | potential; for a one-step act a "no" usually lands after it, so cutting in then means putting it back | *Proposed* |
@@ -210,7 +212,7 @@ owner, 646 trial, and spec 0003).
 
 **Style** (**Confirmed**): spoken turns in plain words, one fact, with no
 markdown and no code or path read aloud, then an offer of the next; the same
-words go to chat.
+words go to chat, once.
 
 ## open
 

@@ -56,9 +56,10 @@ Claude: I'll file that as a new issue now.
 Claude files it, then says: Filed. Say if you want it closed.
 ```
 
-Each spoken line also shows in chat as a block quote, so you can tell at a
-glance what was said aloud. Your own relayed turns already show as your
-messages and are not repeated.
+Each spoken line also shows in chat once, as a block quote, so you can tell at a
+glance what was said aloud. The first line of a turn shows just before you hear
+it. Any later lines show together at the top of the turn's last message. Your
+own relayed turns already show as your messages and are not repeated.
 
 - **One fact per turn.** Spoken replies stay short and plain, with no markdown,
   file paths, or IDs read aloud; full details go into chat.
