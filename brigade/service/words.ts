@@ -5,6 +5,7 @@
 
 export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
+  callerEnded: 'you are a member that has ended, so you may only call status',
   leadOnly: "only a lead may call this, never a member's connection",
   member: 'member: not the id or the name of a member',
   notYours: 'you did not start that member and did not take it over',
@@ -20,8 +21,10 @@ export const REFUSALS = {
   ended: 'that member has ended',
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
   held: 'as many messages are held for that member as the limit allows',
-  request: 'request: no held request has this id',
-  noOption: 'the request offers no option that gives this answer once, so it stays held',
+  cold: 'that member has been idle for over an hour, so a message makes it read its whole context again: stop it and start a new one, or make the first line COLD WAKE: <reason>',
+  request: 'request: no waiting request has this id',
+  cut: 'the end of its input was not kept, so nobody can read all of it: it can only be denied',
+  noOption: 'the request offers no option that gives this answer once, so it still waits',
   leadConnected: "that member's lead is still connected",
   service: 'the service failed on this call, which may have run in part',
 } as const

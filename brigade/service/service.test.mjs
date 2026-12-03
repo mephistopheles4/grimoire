@@ -281,7 +281,8 @@ test('claim 30: with a live member the older service stays and says a restart wa
   assert.equal(result.serverInfo.version, '0.0.2');
   assert.match(result.instructions, /restart waits/);
 
-  harness.members.get('keeper').events.state('done');
+  // The call that ends the last member is still answered.
+  assert.match(await lead.call('stop', { member: 'keeper' }), /keeper is stopped/);
   assert.equal(await old.done, 'restart');
   await until('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);

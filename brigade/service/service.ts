@@ -38,6 +38,8 @@ export async function startService({ place, version, settings, harnesses = new M
   let restartWanted = false
   let ending = false
   let idle: NodeJS.Timeout | undefined
+  /** Calls without an answer yet. A restart waits for them. */
+  let answering = 0
   // Set once the pipe is this service's, and before any connection on it is read.
   let members: Members
   let finish: (why: Ended) => void
@@ -65,17 +67,19 @@ export async function startService({ place, version, settings, harnesses = new M
         if (members.live() > 0) send(socket, { brigade: 'waits' })
         endOrWait()
       } else {
-        const reply = await answer(message, { version, restartWaits: restartWanted, members }, who)
+        answering++
+        const reply = await answer(message, { version, restartWaits: restartWanted, members }, who).finally(() => answering--)
         if (reply) send(socket, reply)
+        endOrWait()
       }
     })
   })
 
   // Looks again at whether the service should go on: after each connection that
-  // came or went, each member that did, and each restart asked for.
+  // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && members.live() === 0) return end('restart')
+    if (restartWanted && answering === 0 && members.live() === 0) return end('restart')
     if (connections.size > 0 || members.live() > 0) {
       clearTimeout(idle)
       idle = undefined

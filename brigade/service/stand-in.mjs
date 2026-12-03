@@ -22,7 +22,8 @@ export function standIn() {
       return {
         child: { pid: 1, startedAt: 2, program: 'stand-in' },
         send: async message => {
-          if (member.problem) throw member.problem;
+          if (member.problem instanceof Error) throw member.problem;
+          if (member.problem) await member.problem;
           member.sent.push(message);
         },
         stop: async () => {

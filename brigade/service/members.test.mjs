@@ -67,12 +67,16 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const plain = join(work, 'plain');
   mkdirSync(plain, { recursive: true });
   symlinkSync(folder, join(work, 'link'), 'junction');
+  const linked = join(work, 'linked');
+  mkdirSync(linked, { recursive: true });
+  writeFileSync(join(linked, '.git'), `gitdir: ${join(folder, '.git')}\n`);
   const cases = [
     [{ harness: 'claude-code' }, /harness: not one this service can start/],
     [{ harness: note }, /harness: not one this service can start/],
     [{ folder: plain }, /folder: not a main checkout of this repository/],
     [{ folder: join(work, 'missing') }, /folder: not a main checkout of this repository/],
     [{ folder: join(work, 'link') }, /folder: not a main checkout of this repository/],
+    [{ folder: linked }, /folder: not a main checkout of this repository/],
     [{ folder: 'repo' }, /folder: not a plain absolute local path/],
     [{ folder: checkout(join(folder, 'inner')) }, /folder: not a main checkout of this repository/],
     [{ repository: 'owner/other' }, /folder: not a main checkout of this repository/],
@@ -123,6 +127,8 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   // A new one from its worktree is no live member's, and so a lead's.
   await lead.call('stop', { member: 'worker' });
   assert.equal((await inside.tools()).length, 10);
+  assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
+  assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
   assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 12);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
@@ -166,6 +172,36 @@ test('S3.7: once the member that started a helper has ended, the lead of the cha
   assert.equal(harness.members.get('helper').stops, 1);
 });
 
+test('S3.6: a member that cannot be handed a message is ended, and a stop that failed can be tried again', async () => {
+  await serve();
+  const lead = await asLead();
+  for (const name of ['deaf', 'busy', 'stuck']) {
+    await run(lead, name);
+    harness.members.get(name).events.state('idle');
+  }
+  const [deaf, busy, stuck] = ['deaf', 'busy', 'stuck'].map(name => harness.members.get(name));
+  deaf.problem = new Error('no pipe');
+  await lead.call('send', { member: 'deaf', message: 'x' });
+  await until(() => recordOf('deaf').state === 'failed');
+  assert.deepEqual([deaf.stops, recordOf('deaf').reason], [1, 'send']);
+  assert.match(await lead.call('stop', { member: 'deaf' }), /^Refused: that member has ended/);
+
+  // A hand-over that its own stop cuts off is no failure.
+  let cutOff;
+  busy.problem = { then: (_, reject) => (cutOff = reject) };
+  await lead.call('send', { member: 'busy', message: 'x' });
+  busy.onStop = () => cutOff(new Error('closed'));
+  assert.match(await lead.call('stop', { member: 'busy' }), /busy is stopped/);
+
+  stuck.onStop = () => {
+    throw new Error('still there');
+  };
+  assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is failed/);
+  stuck.onStop = () => {};
+  assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is stopped/);
+  assert.deepEqual([stuck.stops, recordOf('stuck').state, recordOf('stuck').reason], [2, 'stopped', undefined]);
+});
+
 test('claim 6, the service\'s part: a request is answered once, by its own id, and the record keeps the answer', async () => {
   await serve();
   const lead = await asLead();
@@ -176,13 +212,13 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   harness.members.get('worker').events.state('working');
   assert.equal(recordOf('worker').state, 'waiting', 'only the answer lets it go on');
 
-  assert.match(await lead.call('answer', { request: 'other', decision: 'allow' }), /^Refused: request: no held request/);
+  assert.match(await lead.call('answer', { request: 'other', decision: 'allow' }), /^Refused: request: no waiting request/);
   assert.match(await lead.call('answer', { request: id, decision: 'always' }), /^Refused: decision: allow or deny/);
   assert.match(await lead.call('answer', { request: id, decision: 'deny' }), /^Answered deny/);
   assert.deepEqual([first, second], [[false], []]);
   assert.equal(recordOf('worker').state, 'waiting');
   assert.equal(recordOf('worker').request.title, 'The next');
-  assert.match(await lead.call('answer', { request: id, decision: 'allow' }), /^Refused: request: no held request/);
+  assert.match(await lead.call('answer', { request: id, decision: 'allow' }), /^Refused: request: no waiting request/);
 
   await lead.call('answer', { request: recordOf('worker').request.id, decision: 'allow' });
   const { state, request: left, answered, lead: who } = recordOf('worker');
@@ -218,9 +254,13 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
   assert.match(await other.call('status', { request: shown.id }), /^Refused: request/);
 
   harness.members.get('worker').events.state('idle');
-  ask('worker', { input: 'c'.repeat(100001) });
+  const given = ask('worker', { input: 'c'.repeat(100001) });
   assert.equal(recordOf('worker').request.input.length, 100000);
   assert.match(await lead.call('status', { request: recordOf('worker').request.id }), /first 100000 of 100001 characters/);
+  const { id } = recordOf('worker').request;
+  assert.match(await lead.call('answer', { request: id, decision: 'allow' }), /^Refused: the end of its input was not kept/);
+  assert.match(await lead.call('answer', { request: id, decision: 'deny' }), /^Answered deny/);
+  assert.deepEqual(given, [false]);
 });
 
 test('claim 10: a member is taken over only once its lead has gone, by a logged call, and then steered and answered', async () => {
@@ -332,7 +372,7 @@ test('claim 13: read answers the last 20,000 characters of the member\'s message
   assert.equal(rest, 'y'.repeat(20000));
 });
 
-test('claim 14: wait returns at once on a change', async () => {
+test('claim 14: wait returns at once on a change', { timeout: 20000 }, async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -347,7 +387,7 @@ test('claim 14: wait returns at once on a change', async () => {
   assert.match(await lead.call('wait', { member: 'worker' }), /^No change\./, 'an ended member is not waited for');
 });
 
-test('claim 14: wait returns within 60 seconds with no change', async t => {
+test('claim 14: wait returns within 60 seconds with no change', { timeout: 20000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   const started = members.call('start', lead, request({ folder, name: 'worker' }));
@@ -390,7 +430,7 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   });
   await run(lead, 'ended');
   harness.members.get('ended').events.failed('ended', 'why');
-  const forged = { ...recordOf('worker'), id: 'a'.repeat(32), name: 'forged', note: 'x' };
+  const forged = { ...recordOf('ended'), id: 'a'.repeat(32), name: 'forged', note: 'x' };
   writeFileSync(join(at.folder, 'records', `${forged.id}.json`), JSON.stringify(forged));
 
   const begun = Date.now();
@@ -418,19 +458,29 @@ test('claim 28: error text of a harness reaches service.log and nothing else', a
   harness.problem = new Error(SECRET);
   answers.push(await run(lead, 'never'));
   harness.problem = undefined;
-  for (const name of ['sends', 'fails', 'stops']) await run(lead, name);
-  const [sends, fails, stops] = ['sends', 'fails', 'stops'].map(name => harness.members.get(name));
+  for (const name of ['sends', 'fails', 'stops', 'sticks']) await run(lead, name);
+  const [sends, fails, stops, sticks] = ['sends', 'fails', 'stops', 'sticks'].map(name => harness.members.get(name));
   sends.events.state('idle');
   sends.problem = new Error(SECRET);
   answers.push(await lead.call('send', { member: 'sends', message: 'x' }));
   fails.events.failed('ended', `stderr: ${SECRET}`);
   stops.onStop = () => stops.events.failed('ended', SECRET);
-  answers.push(await lead.call('stop', { member: 'stops' }), await lead.call('status'));
+  answers.push(await lead.call('stop', { member: 'stops' }));
+  const throws = () => {
+    throw new Error(SECRET);
+  };
+  ask('sticks', { answer: throws });
+  answers.push(await lead.call('answer', { request: recordOf('sticks').request.id, decision: 'allow' }));
+  sticks.onStop = throws;
+  answers.push(await lead.call('stop', { member: 'sticks' }), await lead.call('status'));
 
-  assert.deepEqual(answers.slice(0, 3), ['Refused: the harness did not start it.', 'delivered', 'stops is stopped.']);
+  assert.deepEqual(answers.slice(0, 5), [
+    'Refused: the harness did not start it.', 'delivered', 'stops is stopped.',
+    'Refused: the service failed on this call, which may have run in part.', 'sticks is failed.',
+  ]);
   assert.deepEqual(records().map(record => [record.name, record.state, record.reason]).sort(), [
-    ['fails', 'failed', 'ended'], ['never', 'failed', 'start'], ['sends', 'failed', 'send'], ['stops', 'stopped', undefined],
+    ['fails', 'failed', 'ended'], ['never', 'failed', 'start'], ['sends', 'failed', 'send'], ['sticks', 'failed', 'stop'], ['stops', 'stopped', undefined],
   ]);
   for (const kept of [answers, records(), log('start.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
-  assert.equal(log('service.log').filter(line => line.detail.includes(SECRET)).length, 4);
+  assert.equal(log('service.log').filter(line => line.detail.includes(SECRET)).length, 6);
 });

@@ -61,10 +61,11 @@ export type Caller = {
 
 type Member = {
   record: DispatchRecord
+  /** Missing again once its program is known to have ended. */
   running?: Running
   /** Settles when its adapter's `start` has. Missing for a member an earlier run of the service started. */
   starting?: Promise<void>
-  /** Set once a stop was asked for. From then on what its adapter reports changes no state. */
+  /** Set while the service ends it, and after. From then on what its adapter reports changes no state. */
   stopping?: Promise<void>
   /** The lead that took this one member over. */
   takenBy?: string
@@ -187,7 +188,9 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
   function move(member: Member, state: State, reason?: FailedReason): void {
     const { record } = member
-    if (!isLive(record) || record.state === state) return
+    // Only a stop that works after one that failed changes a member that has ended.
+    const isLateStop = record.state === 'failed' && state === 'stopped'
+    if ((!isLive(record) && !isLateStop) || record.state === state) return
     if (state !== 'waiting') {
       member.asks = []
       delete record.request
@@ -195,6 +198,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     record.state = state
     record.stateAt = Date.now()
     if (reason) record.reason = reason
+    else delete record.reason
     if (!isLive(record)) member.held = []
     save(member)
     wake(member)
@@ -213,13 +217,33 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     move(member, 'failed', reason)
   }
 
+  // Ends a member's program, then its record: stopped, or failed for the reason
+  // given. When the program cannot be ended the member has failed, and a later
+  // stop tries again.
+  function end(member: Member, reason?: FailedReason): Promise<void> {
+    return (member.stopping ??= (async () => {
+      await member.starting
+      try {
+        await member.running?.stop()
+        member.running = undefined
+        move(member, reason ? 'failed' : 'stopped', reason)
+      } catch (problem) {
+        member.stopping = undefined
+        fail(member, 'stop', problem)
+      }
+    })())
+  }
+
   // Hands an idle member the oldest message held for it.
   function deliver(member: Member): void {
     const { record, running, held } = member
     if (record.state !== 'idle' || !running || held.length === 0) return
     const message = held.shift() as string
     move(member, 'working')
-    running.send(message).catch(problem => fail(member, 'send', problem))
+    running.send(message).catch(problem => {
+      files.error(`member ${record.id}`, problem)
+      return end(member, 'send')
+    })
   }
 
   // Shows the oldest request a member still waits on, or lets it work on.
@@ -236,6 +260,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   const events = (member: Member): Events => ({
     // A member that waits on an answer goes on by that answer, and not before.
     state: state => {
+      if (state === 'done') member.running = undefined
       if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state)
     },
     text: piece => {
@@ -257,6 +282,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
       showAsk(member)
     },
     failed: (reason, detail) => {
+      if (reason === 'ended') member.running = undefined
       if (!member.stopping) fail(member, reason, detail)
       else if (detail !== undefined) files.error(`member ${member.record.id}`, detail)
     },
@@ -347,7 +373,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     if (!isLive(record) || member.stopping) return { refused: REFUSALS.ended }
     if (!member.starting) return { refused: REFUSALS.notHeld }
     const cold = coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: record.stateAt }], Date.now())
-    if (cold) return { refused: cold }
+    if (cold) return { refused: REFUSALS.cold }
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
     member.held.push(message)
     deliver(member)
@@ -412,7 +438,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
       since: new Date(record.stateAt).toISOString(),
       leadGone,
       ...(record.reason ? { reason: FAILED[record.reason] } : {}),
-      held: member.held.length,
+      heldMessages: member.held.length,
       ...(asked ? { request: who.member ? { id: asked.id } : asked } : {}),
       answered: record.answered.slice(-SHOWN_ANSWERED).map(a => ({ ...a, at: new Date(a.at).toISOString() })),
     }
@@ -420,18 +446,9 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
   async function stop(member: Member): Promise<Answer> {
     const { record } = member
-    if (!isLive(record)) return { refused: REFUSALS.ended }
+    if (!isLive(record) && !member.running) return { refused: REFUSALS.ended }
     if (!member.starting) return { refused: REFUSALS.notHeld }
-    member.stopping ??= (async () => {
-      await member.starting
-      try {
-        await member.running?.stop()
-        move(member, 'stopped')
-      } catch (problem) {
-        fail(member, 'stop', problem)
-      }
-    })()
-    await member.stopping
+    await end(member)
     return { text: `${record.name} is ${record.state}.` }
   }
 
@@ -441,6 +458,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     const asked = member?.asks[0]
     if (!member || !asked) return { refused: REFUSALS.request }
     if (!leads(who, member)) return { refused: REFUSALS.notYours }
+    if (args.decision === 'allow' && asked.request.inputLength > asked.request.input.length) return { refused: REFUSALS.cut }
     if (!asked.answer(args.decision === 'allow')) return { refused: REFUSALS.noOption }
     const { record } = member
     record.answered = [...record.answered, { id: asked.request.id, answer: args.decision, at: Date.now(), who: who.connection }].slice(-MAX_ANSWERED)
@@ -482,8 +500,9 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   async function route(tool: string, who: Caller, args: Args): Promise<Answer> {
     if (who.isStranger) return { refused: REFUSALS.stranger }
     if (who.member && LEAD_ONLY.has(tool)) return { refused: REFUSALS.leadOnly }
-    if (tool === 'start') return start(who, args)
     if (tool === 'status') return status(who, args.request)
+    if (who.member && !isLive(who.member.record)) return { refused: REFUSALS.callerEnded }
+    if (tool === 'start') return start(who, args)
     if (tool === 'answer') return answer(who, args)
 
     const member = find(args.member)
