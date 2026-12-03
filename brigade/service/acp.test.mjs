@@ -696,16 +696,16 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   const temp = tempOf('worker');
   const isLink = () => Boolean(lstatSync(join(temp, 'inner'), { throwIfNoEntry: false })?.isSymbolicLink());
   await until('the link was swapped in', isLink);
+  const [agent, survivor] = seen().flatMap(({ pid }) => pid ?? []);
 
   await lead.call('stop', { member: 'worker' });
   assert.equal(readdirSync(outside).length, names.length, 'nothing outside is gone');
   await until('the program that outlived it has swapped again', isLink);
-  const [agent, survivor] = seen().flatMap(({ pid }) => pid ?? []);
   assert.deepEqual([isRunning(agent), isRunning(survivor)], [false, true]);
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
   const own = ['inner', 'aside'].map(name => join(temp, name)).find(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory());
-  assert.equal(readdirSync(own).length, names.length, 'nothing in the temp folder is gone');
+  assert.deepEqual([readdirSync(own).length, existsSync(join(temp, 'loose'))], [names.length, true], 'nothing in the temp folder is gone');
 });
 
 for (const [what, planned] of [

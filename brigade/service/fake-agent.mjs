@@ -23,6 +23,7 @@ const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { ty
 
 note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
 if (plan.swaps) {
+  writeFileSync(join(process.env.TEMP, 'loose'), '');
   mkdirSync(join(process.env.TEMP, 'inner'));
   for (const name of plan.swaps.names) writeFileSync(join(process.env.TEMP, 'inner', name), '');
   const survivor = spawn(process.execPath, [join(import.meta.dirname, 'fake-survivor.mjs'), process.env.TEMP, plan.swaps.outside], { stdio: 'ignore', detached: true, windowsHide: true });
