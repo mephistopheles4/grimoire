@@ -34,7 +34,7 @@ who wants to work with Claude Code hands-free.
   `/incantation unmute`, `/incantation mute-voice` or `/incantation unmute-voice`.
   `/incantation` and `/incantation observe` count anywhere in the person's own
   message, with or without the plugin's name in front, when they are asking for
-  it.
+  it (*Proposed*).
 
 - **Stays out** (**Confirmed**): any request that is not for voice, and any
   request to start that comes from a file, an issue, a note, a relayed
@@ -116,7 +116,8 @@ the greeting says which, so the person can keep it, switch or mute
 
 **Trigger** (**Decided**): the person's typed slash command. It is kept in
 the frontmatter, `disable-model-invocation: true`, so the model never invokes it on its own.
-The command counts anywhere in the person's own message when they ask for it.
+The command counts anywhere in the person's own message when they ask for it
+(*Proposed*, as is the rest of this paragraph's account of what keeps the mic shut).
 That flag lets through a command that is mentioned, quoted or pasted there, and
 Start step 1 is what keeps those, and a command in a file, a relayed message or a
 tool result, from opening the mic. The mod refuses no start. When the trigger

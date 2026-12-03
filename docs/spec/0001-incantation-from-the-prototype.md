@@ -9,8 +9,9 @@
 > Where a section below says otherwise, this holds.
 
 > **[0013](0013-incantation-start-and-status-line.md) replaces two parts.** The
-> mod no longer refuses a start, and any main-thread start of the listener binds
-> the session (S6.1, claim 14). `statusline.mjs` is gone (S5.6, claim 8).
+> mod no longer refuses a start. A main-thread command that begins by running the
+> listener's start binds the session, unless the call is refused or fails (S6.1,
+> claim 14). `statusline.mjs` is gone (S5.6, claim 8).
 
 Status: Draft: in force only when the owner merges it.
 

@@ -101,9 +101,8 @@ messages and are not repeated.
    permission.
 2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
    mod that relays `[voice]` messages into chat and draws the mic band), then
-   type `/incantation install` in a session. Confirm the download plan, pick your
-   mic number and voice ID (`everly`), and optionally enable the terminal status
-   line.
+   type `/incantation install` in a session. Confirm the download plan, then pick your
+   mic number and voice ID (`everly`).
 3. **Start.** Type `/incantation` in any Claude Code session (including a
    brigade lead).
 
@@ -231,11 +230,12 @@ never moved, and neither is a folder when the new one already exists.
   result ending `(heard while you worked)`. The session never runs `listen.mjs
   wait` itself. Without the mod, no waiter connects within `60 s` of `ready` and
   the listener stops with `listener error relay`. The mod refuses no
-  start. A `listen.mjs start` that the session's main conversation runs binds that
-  session, unless another listener is alive, no home folder is found, or the call
+  start. A command in the session's main conversation that begins with
+  `node <skill base>/scripts/listen.mjs start` binds that session, unless another listener is alive, no home folder is found, or the call
   comes back refused or failed. A subagent's start binds nothing, and in a session
-  that is not bound the mod spawns nothing. A second session gets
-  `listener error busy`.
+  that is not bound the mod spawns nothing. A start with other shell text
+  in front of it does not bind, so it ends with `listener error relay` too. A
+  second session gets `listener error busy`.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be
   heard as speech. The echo stack runs together:

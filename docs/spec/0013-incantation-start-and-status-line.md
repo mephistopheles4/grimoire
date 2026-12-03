@@ -103,8 +103,9 @@ the `statusline.mjs` part when the person added it to a status line of their own
   can record audio without the skill. That covers recording. Two things are lost:
   the refusal, and the tie between a binding and the person's own typing. A session
   steered by outside text that runs the listener's start is now bound, so what the
-  mic hears reaches it as the owner's words. That means two things. A heard clear yes counts where typing would, at the head chef's gates and
-  at a runtime install too. And everything said near the mic, bystanders included,
+  mic hears reaches it as the owner's words. A heard
+  clear yes counts where typing would, at the head chef's gates and at a runtime
+  install too. Everything said near the mic, bystanders included,
   goes into that session's transcript: to the model provider and, where they are
   on, to Remote Control devices, the Desktop store and the phone sync. What is left:
   - Start step 1, which is prose;
@@ -138,10 +139,11 @@ the `statusline.mjs` part when the person added it to a status line of their own
    `statusline.mjs` or offers a status line, outside the contract's change log and
    the README's line on removing an old entry. The comment at the status write in
    `listen.mjs` stays (S7).
-6. These places say that the mod refuses no start, that a main-thread start
-   binds unless another listener is alive, no home folder is found or the call comes
-   back refused or failed, and that a subagent's start binds nothing: the voice-binding row and the voice part of the
-   session-start paragraph in `docs/security/brigade.md`, the relay's paragraph in
+6. These places say that the mod refuses no start, that a
+   main-thread command that begins by running the start binds unless another
+   listener is alive, no home folder is found or the call comes back refused or
+   failed, and that a subagent's start binds nothing: the voice-binding row and the
+   voice part of the session-start paragraph in `docs/security/brigade.md`, the relay's paragraph in
    `SECURITY.md`, and "Hearing through the mod" in the skill's README. The
    `brigade.md` row also names what S5 says is lost.
 
@@ -166,7 +168,8 @@ changes. If claim 7 shows a start that does not bind, the change does not merge.
 
 - A plain-words ask ("start voice") with no command. `disable-model-invocation`
   keeps the skill from loading, as the contract's trigger says.
-- The player and the listener's audio code (GRIM-58).
+- The player and the listener's code (GRIM-58), the comment at its status write
+  included.
 
 ## S8. Needs the owner
 

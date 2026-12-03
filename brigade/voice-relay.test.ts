@@ -87,9 +87,9 @@ const wait = (w: World, out: string) => {
   w.wake?.()
 }
 // A turn, the listener's start in it, and the turn's end: the session is bound.
-async function bind($: any, w: World) {
+async function bind($: any, w: World, tool = 'Bash') {
   await turnStart($)
-  const started = await shell($, startCommand($))
+  const started = await shell($, startCommand($), { tool })
   expect(refused(started)).toBe(false)
   await turnEnd($)
   await tick()
@@ -117,12 +117,15 @@ describe('voice relay', () => {
 
   test('a main-thread start with no typed command before it is not refused, and the relay holds one wait through node by name', async ($, on) => {
     const w = world(on)
-    await bind($, w)
-    expect(w.spawns.length).toBe(1)
-    expect(w.spawns[0][0]).toBe('node')
-    expect(w.spawns[0][2]).toBe('wait')
-    expect(w.spawns[0][1].replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/listen\.mjs$/)
-    await finish($, w)
+    for (const tool of ['Bash', 'PowerShell']) {
+      w.spawns.length = 0
+      await bind($, w, tool)
+      expect(w.spawns.length).toBe(1)
+      expect(w.spawns[0][0]).toBe('node')
+      expect(w.spawns[0][2]).toBe('wait')
+      expect(w.spawns[0][1].replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/listen\.mjs$/)
+      await finish($, w)
+    }
   })
 
   test('a command that only prints the start, and a start that comes back refused or failed, bind nothing', async ($, on) => {
@@ -164,7 +167,7 @@ describe('voice relay', () => {
     await turnStart($)
     expect(refused(await shell($, startCommand($)))).toBe(false)
     await turnEnd($)
-    await w.clock.advance(10)
+    await tick()
     expect(w.spawns).toEqual([])
     await finish($, w)
   })
