@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{scriptHash}}'; style-src 'sha256-{{styleHash}}'; require-trusted-types-for 'script';">
+<title>Brigade</title>
+<style>{{style}}</style>
+</head>
+<body>
+<h1>Brigade</h1>
+<p id="state" role="status">Connecting.</p>
+<script type="application/json" id="page-key">"{{key}}"</script>
+<script>{{script}}</script>
+</body>
+</html>

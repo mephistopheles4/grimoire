@@ -12,7 +12,7 @@ import { NO_SERVICE } from '../start-run.ts'
 import { accountDigest } from './account.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
-import { onLines, parse, send } from './wire.ts'
+import { onLines, parse, send, showsPanel } from './wire.ts'
 
 export type ShimOptions = {
   /** The member this shim serves, when a start gave it one. */
@@ -77,6 +77,8 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
   let service: net.Socket | undefined
   let connecting = false
   let restartAsked = false
+  /** The harness can show the Brigade panel, as it said once. Each service this shim reaches has to hear it. */
+  let hasUi = false
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -87,6 +89,7 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
   function fromHarness(line: string): void {
     const message = parse(line)
     if (message?.id !== undefined && message.method !== undefined) open.add(message.id)
+    if (message?.method === 'initialize') hasUi = showsPanel(message.params)
     queue.push(line)
     void pass()
   }
@@ -150,6 +153,7 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
         if (message?.brigade === 'welcome') {
           // An older service has no key and checks no account.
           if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
+          if (hasUi) send(socket, { brigade: 'client', ui: true })
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)

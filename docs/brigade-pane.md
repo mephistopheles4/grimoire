@@ -6,6 +6,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
 
 - [What the head chef does](#what-the-head-chef-does)
 - [The Brigade pane](#the-brigade-pane)
+  - [In the Antigravity app](#in-the-antigravity-app)
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
 
@@ -197,6 +198,13 @@ the session and weekly limit bars shows where each will be at its reset if the
 current pace holds, and a red note says how early a limit runs out when that
 pace would pass 100%. It needs the plugin install above. The skill works
 without it.
+
+### In the Antigravity app
+
+The Antigravity app has no Brigade pane. Since 0.222.0 it lists a Brigade panel under its side pane's + menu
+([spec 0020](spec/0020-brigade-panel-antigravity.md)). The page is not built yet and only says whether it is connected.
+The lead's own tools work: it keeps its roster and its decision log for the panel, and reads its autonomy level,
+which is 1 until the panel has its slider.
 
 ## The skill's own pages
 

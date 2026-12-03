@@ -5,13 +5,13 @@
 // Nothing here is pruned.
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import {
   addMarks, appendEntry, changedTodos, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES, LEVEL_REPLIES,
   logAnswer, mapInput, markAllSet, markKey, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, ownerEntry, paneEntry, reviewCards, serializeLog, serializeMarks,
   SHAPE_TAIL, TODO_WAIT_RULE, todosHaveOpenWaits, withLeadFlags,
 } from '../decisions.ts'
-import type { DecisionLog, Level, MarksFile, MarkState } from '../decisions.ts'
+import type { DecisionLog, Level, MarksFile, MarkState, ReadLog } from '../decisions.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, serialize, SESSION_ID, stampSince } from '../roster.ts'
 import { folderSpelling } from '../start.ts'
 import type { Pair, Roster } from '../types'
@@ -39,7 +39,13 @@ export function conversationOf(meta: unknown): { lead?: string } | { refused: st
   return lead === undefined ? {} : { lead }
 }
 
-type Checked<T> = { value: T } | { error: string }
+/** What a call for a lead that its request does not name carries in place of that request's `_meta`. */
+export const metaOf = (lead: string) => ({ [CONVERSATION]: lead })
+
+/** Whether a call is the model's. One of the panel names its conversation and no root. */
+export const isOfModel = (meta: unknown): boolean => ((meta ?? {}) as Args)[ROOT] !== undefined
+
+export type Checked<T> = { value: T } | { error: string }
 
 /** A file that is not there holds undefined. One that fails its check is told in fixed words, and is never written over. */
 type Kept<T> = Checked<T | undefined>
@@ -61,6 +67,8 @@ export type Meta = {
 }
 
 export type Leads = {
+  /** The leads there are files of, the last changed first, each with a name to choose it by. */
+  all(): { lead: string; label: string; updatedAt: number }[]
   roster(lead: string): Kept<Roster>
   /** Keeps `{ cards, todos, workspace? }`, as `set_roster` takes it, and answers how many of each. */
   setRoster(lead: string, input: Args): Promise<Checked<{ cards: number; todos: number }>>
@@ -74,6 +82,8 @@ export type Leads = {
   marks(lead: string): Kept<MarksFile>
   /** Marks entries of the lead's own log, in one write. */
   mark(lead: string, state: MarkState, entries: readonly { id: string; at: number }[]): Checked<true>
+  /** The lead's log as the mod's review rules take it, and the mark each entry counts with. */
+  review(lead: string): Checked<{ logs: ReadLog[]; states: ReadonlyMap<string, MarkState> }>
   /** What Mark all as read takes, with the `hash` a press on it gives back. */
   toReview(lead: string): Checked<ReturnType<typeof markAllSet>>
   markAllRead(lead: string, hash: string): Checked<true>
@@ -91,6 +101,7 @@ export type Leads = {
 const MAX_TICKS = 50
 const MAX_TITLE = 80
 const MAX_WORKSPACE = 260
+const MAX_LISTED = 50
 
 /** Each file of a lead, and the most bytes it may hold. */
 const MAX_BYTES = {
@@ -266,6 +277,16 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })
   }
 
+  function all() {
+    const named = readdirSync(home).filter(name => SESSION_ID.test(name)).map(lead => ({ lead, known: meta(lead) }))
+    const newest = named.sort((a, b) => (b.known?.updatedAt ?? 0) - (a.known?.updatedAt ?? 0)).slice(0, MAX_LISTED)
+    return newest.map(({ lead, known }) => {
+      const list = roster(lead)
+      const title = known?.title ?? (known?.workspace && basename(known.workspace)) ?? ('value' in list ? list.value?.cards[0]?.title : undefined)
+      return { lead, label: oneLine(title ?? '', MAX_TITLE) || lead.slice(0, 8), updatedAt: known?.updatedAt ?? 0 }
+    })
+  }
+
   // --- the decision log and the owner's marks (S3.1, S3.4) ---
 
   const decisions = (lead: string) => kept(lead, 'decisions', checkLog)
@@ -300,7 +321,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   }
 
   // A lead's log and the owner's marks on it, as the mod's rules take them.
-  function review(lead: string) {
+  function marked(lead: string) {
     const log = decisions(lead)
     if ('error' in log) return log
     const file = marks(lead)
@@ -311,17 +332,23 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return { value: { logs, file: file.value, known } }
   }
 
+  function review(lead: string): Checked<{ logs: ReadLog[]; states: ReadonlyMap<string, MarkState> }> {
+    const now = marked(lead)
+    if ('error' in now) return now
+    const { logs, file } = now.value
+    return { value: { logs, states: withLeadFlags(mergeMarks(file ? [file] : [], Date.now()), logs, lead) } }
+  }
+
   function toReview(lead: string): Checked<ReturnType<typeof markAllSet>> {
     const now = review(lead)
     if ('error' in now) return now
-    const { logs, file } = now.value
-    const states = withLeadFlags(mergeMarks(file ? [file] : [], Date.now()), logs, lead)
+    const { logs, states } = now.value
     return { value: markAllSet(reviewCards(logs, lead, states, new Set(), []).cards) }
   }
 
   // With `isBulk` nothing is written when the cap would push out a mark that still counts.
   function mark(lead: string, state: MarkState, entries: readonly { id: string; at: number }[], isBulk = false): Checked<true> {
-    const now = review(lead)
+    const now = marked(lead)
     if ('error' in now) return now
     const { logs, file, known } = now.value
     const keys = new Set(entries.map(({ id, at }) => markKey(lead, id, at)))
@@ -394,5 +421,5 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   mkdirSync(home, { recursive: true })
   for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
 
-  return { roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), toReview, markAllRead, autonomy, setAutonomy, meta, seen, release }
+  return { all, roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, release }
 }

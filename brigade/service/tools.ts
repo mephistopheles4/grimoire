@@ -1,14 +1,18 @@
-// The service's side of the Model Context Protocol: the handshake, the tool list
-// and the tool calls. The steering tools go to ./members.ts and the code tools to
-// ./code.ts. Which conversations a connection speaks for is told to ./leads.ts.
+// The service's side of the Model Context Protocol: the handshake, the tool list, the
+// tool calls and the panel's page. The steering tools go to ./members.ts, the code tools to
+// ./code.ts and the panel's to ./panel.ts, for a caller whose client can show it. Which
+// conversations a connection speaks for is told to ./leads.ts.
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
 import { conversationOf } from './leads.ts'
 import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
-import type { Args, Caller, Members } from './members.ts'
+import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
+import { hasPanel, PANEL_RESOURCES, PANEL_TOOLS } from './panel.ts'
+import type { Panel } from './panel.ts'
+import { showsPanel } from './wire.ts'
 import type { Message } from './wire.ts'
 
 // 2025-03-26 is left out: it lets a client send a batch, which the service does not read.
@@ -62,20 +66,12 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
-const UI = 'com.google.antigravity/ui'
-
-/** Whether a client says that it can show the Brigade panel, in either place it may say so. */
-function showsPanel(capabilities: unknown): boolean {
-  const own = (capabilities ?? {}) as Args
-  return Boolean(own[UI] ?? (own.extensions as Args | undefined)?.[UI])
-}
-
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
 
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; leads: Leads },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; leads: Leads; panel: Panel },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -90,10 +86,10 @@ export async function answer(
     case 'initialize':
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
-      who.hasUi = showsPanel(params.capabilities)
+      who.hasUi = showsPanel(params)
       return result({
         protocolVersion: PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0],
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, ...(hasPanel(who) ? { resources: {} } : {}) },
         serverInfo: { name: SERVER_NAME, version: service.version },
         ...(service.restartWaits ? { instructions: RESTART_WAITS } : {}),
       })
@@ -101,19 +97,35 @@ export async function answer(
       return result({})
     case 'tools/list': {
       const isLead = !who.member && !who.isStranger
-      return result({ tools: [...STEERING, ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
+      return result({ tools: [...[...STEERING, ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)), ...(hasPanel(who) ? PANEL_TOOLS : [])] })
+    }
+    case 'resources/list':
+      if (hasPanel(who)) return result({ resources: PANEL_RESOURCES })
+      break
+    case 'resources/read': {
+      if (!hasPanel(who)) break
+      const contents = service.panel.read(who, params.uri)
+      return contents ? result({ contents }) : error(-32002, 'The Brigade service has no such resource.')
     }
     case 'tools/call': {
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
-      if (!isCode && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
+      const isPanel = hasPanel(who) && PANEL_TOOLS.some(({ name }) => name === params.name)
+      if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args
       const from = conversationOf(params._meta)
       if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
-      const given = await (isCode ? service.code.call(params.name as string, who, args) : service.members.call(params.name as string, who, args, signal, params._meta))
-      if ('text' in given) return result(said(given.text))
-      return result(said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}${given.more ? ` ${given.more}` : ''}`, true))
+      const name = params.name as string
+      if (isPanel) {
+        const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
+        return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
+      }
+      return result(toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta))))
     }
-    default:
-      return error(-32601, 'The Brigade service does not know this method.')
   }
+  return error(-32601, 'The Brigade service does not know this method.')
+}
+
+function toResult(given: Answer) {
+  if ('text' in given) return said(given.text)
+  return said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}${given.more ? ` ${given.more}` : ''}`, true)
 }

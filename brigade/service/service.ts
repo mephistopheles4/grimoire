@@ -16,6 +16,8 @@ import type { Leads } from './leads.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
 import type { Place, Settings } from './names.ts'
+import { openPanel } from './panel.ts'
+import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
@@ -28,7 +30,7 @@ export type Service = {
   /** Why the service ended, once the pipe is free again. */
   done: Promise<Ended>
   close(): Promise<Ended>
-  /** Here for the tests: no tool reaches it yet. */
+  /** Here for the tests. */
   pullRequests: PullRequests
 }
 
@@ -38,13 +40,15 @@ export type ServiceOptions = {
   settings: Settings
   /** The harnesses a member can start on, by name. */
   harnesses?: ReadonlyMap<string, Adapter>
+  /** The panel's page, for a test. No setting and no variable gives another one. */
+  panelHtml?: string
 }
 
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map() }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), panelHtml }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Two accounts compare by digests made with it. It lives as long as this service, and is written nowhere. */
   const key = randomBytes(32).toString('hex')
@@ -58,6 +62,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let code: Code
   let leads: Leads
   let pullRequests: PullRequests
+  let panel: Panel
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -84,6 +89,8 @@ export async function startService({ place, version, settings, harnesses = new M
         send(socket, { brigade: 'welcome', version, key })
       } else if (message?.brigade === 'account') {
         who.account = message.digest
+      } else if (message?.brigade === 'client') {
+        who.hasUi = message.ui === true
       } else if (message?.brigade === 'restart') {
         restartWanted = true
         if (answering > 0 || members.held() > 0) send(socket, { brigade: 'waits' })
@@ -95,7 +102,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, leads }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, leads, panel }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -141,6 +148,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, page: panelHtml })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()

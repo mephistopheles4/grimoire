@@ -1,0 +1,491 @@
+// The Brigade panel's side of the service (docs/spec/0020-brigade-panel-antigravity.md,
+// S6), through the service's pipe: who gets it, its page, the lead's own tools and the
+// page's. The claim numbers are that spec's S11.
+
+import { after, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assemblePage } from '../panel/assemble.ts';
+import { quickDigest } from '../quick.ts';
+import { DEFAULTS } from './names.ts';
+import { FILE_RULE, LOG_DESCRIPTION } from './panel-tools.ts';
+import { startService } from './service.ts';
+import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
+
+const A = '0a1b2c3d-0000-4000-8000-00000000000a';
+const B = '0a1b2c3d-0000-4000-8000-00000000000b';
+const CONVERSATION = 'antigravity.google/conversation_id';
+const ROOT = 'antigravity.google/root_conversation_id';
+const PAGE = 'ui://brigade/panel.html';
+const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
+const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
+const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_mic_command'];
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
+const folder = checkout(join(work, 'repo'));
+const open = [];
+// The owner's own setting is not part of what is tested.
+delete process.env.GRIMOIRE_LINEAR_SLUG;
+let at, harness, count = 0;
+
+beforeEach(() => {
+  const data = join(work, `data-${count++}`);
+  at = { folder: data, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-panel-${process.pid}-${count}` : join(data, 's') };
+  harness = standIn();
+  rmSync(join(folder, '.claude'), { recursive: true, force: true });
+});
+
+after(async () => {
+  await Promise.all(open.map(service => service.close()));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+async function serve(options) {
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options });
+  open.push(service);
+  return service;
+}
+
+/** What comes with a call of the model in a conversation, and with one of the panel there. */
+const ofModel = (id, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
+const ofPanel = id => (id === undefined ? {} : { _meta: { [CONVERSATION]: id } });
+
+/** An app that can show the panel. `press` calls a tool of the panel in a conversation, with the key of a page it has read. */
+async function app(hello = { folder }) {
+  const client = await connect(at, hello);
+  const greeted = await client.ask('initialize', UI);
+  const read = async () => (await client.ask('resources/read', { uri: PAGE })).contents[0];
+  const keyIn = page => /id="page-key">"([^"]*)"</.exec(page.text)[1];
+  const key = keyIn(await read());
+  const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
+  const press = (name, args = {}, id = A) => tool(name, { key, ...args }, ofPanel(id));
+  return { ...client, greeted, read, keyIn, key, tool, press, snapshot: async (args, id) => (await press('panel_snapshot', args, id)).structuredContent };
+}
+const refusal = given => (given.isError ? given.content[0].text : `not refused: ${JSON.stringify(given)}`);
+const isRefused = (given, why) => assert.equal(refusal(given), `Refused: ${why}.`);
+
+const stored = (lead, file) => JSON.parse(readFileSync(join(at.folder, 'leads', lead, `${file}.json`), 'utf8'));
+function plant(lead, file, content) {
+  mkdirSync(join(at.folder, 'leads', lead), { recursive: true });
+  writeFileSync(join(at.folder, 'leads', lead, `${file}.json`), typeof content === 'string' ? content : JSON.stringify(content));
+}
+const recordOf = name => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
+const run = (who, name, params = ofModel(A)) => who.call('start', request({ folder, name }), params);
+const waitsOn = (name, input = 'npm test', given = []) => {
+  harness.members.get(name).events.asks({ kind: 'execute', title: 'Run', input, options: ['Allow once', 'Reject'], answer: allow => (given.push(allow), true) });
+  return { request: recordOf(name).request.id, given };
+};
+async function until(holds) {
+  for (const end = Date.now() + 10000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (await holds()) return;
+  assert.fail('timed out');
+}
+const card = fields => ({ title: 'build-1', work: 'GRIM-1', settings: 'opus', status: 'working', ...fields });
+const entry = fields => ({ source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', ...fields });
+
+// --- who gets the panel ---
+
+test('claim 1: a client that cannot show the panel gets what it got before, and so do a member and a stranger', async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead, 'worker', {});
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  const stranger = await connect(at, { folder, member: 'nobody' });
+  const ofMember = TODAY.filter(name => name !== 'answer' && name !== 'take_over');
+  for (const [who, params, tools] of [[lead, { capabilities: {} }, TODAY], [member, UI, ofMember], [stranger, UI, ofMember]]) {
+    assert.deepEqual((await who.ask('initialize', params)).capabilities, { tools: {} });
+    assert.deepEqual(await who.tools(), tools);
+    for (const method of ['resources/list', 'resources/read']) assert.equal((await who.ask(method, { uri: PAGE })).error.code, -32601);
+    for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofModel(A), name, arguments: {} })).error.code, -32602, name);
+  }
+  assert.ok(!existsSync(join(at.folder, 'leads', A)));
+});
+
+test('claim 1: an app is told of the panel and its tools, and server/discover is no method before or after', async () => {
+  await serve();
+  const early = await connect(at, { folder });
+  assert.equal((await early.ask('server/discover')).error.code, -32601);
+  assert.equal((await early.ask('resources/list')).error.code, -32601);
+  for (const capabilities of [UI.capabilities, { 'com.google.antigravity/ui': {} }]) {
+    assert.deepEqual((await early.ask('initialize', { capabilities })).capabilities, { tools: {}, resources: {} });
+  }
+  assert.deepEqual(await early.tools(), [...TODAY, ...OF_LEAD, ...OF_PAGE]);
+});
+
+// --- the page ---
+
+test('claim 2: the page is one document whose policy names its own script and style, with a new key at each reading', async () => {
+  await serve();
+  process.env.BRIGADE_PANEL_HTML = join(work, 'other.html');
+  const lead = await app();
+  delete process.env.BRIGADE_PANEL_HTML;
+  const [resource] = (await lead.ask('resources/list')).resources;
+  assert.deepEqual(resource, { uri: PAGE, name: 'Brigade panel', mimeType: 'text/html;profile=mcp-app', _meta: { ui: { prefersBorder: false } } });
+  assert.equal((await lead.ask('resources/read', { uri: 'ui://brigade/other.html' })).error.code, -32002);
+
+  const page = await lead.read();
+  assert.deepEqual([page.uri, page.mimeType], [PAGE, 'text/html;profile=mcp-app']);
+  const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)[1];
+  const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)[1]).digest('base64');
+  assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; require-trusted-types-for 'script';`);
+  assert.doesNotMatch(page.text, /https?:|\{\{|\r/);
+  assert.ok(page.text.length < 100 * 1024);
+  const keys = [lead.key, lead.keyIn(page), lead.keyIn(await lead.read())];
+  for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);
+  assert.equal(new Set(keys).size, 3);
+});
+
+test('claim 2: a part that would end its own element makes no page', () => {
+  for (const parts of [['', "'</script>'"], ['', "'</STYLE'"], ['</style', '']]) assert.throws(() => assemblePage(...parts));
+  assert.match(assemblePage('p {}', "'$&'"), /<script>'\$&'<\/script>/);
+});
+
+test('claim 2: a test can give the service another page', async () => {
+  await serve({ panelHtml: '<p id="page-key">"{{key}}"</p>' });
+  assert.match((await (await app()).read()).text, /^<p id="page-key">"[0-9a-f]{32}"<\/p>$/);
+});
+
+// --- the lead's own tools ---
+
+test('claim 3: open_brigade opens the side pane, and says how much waits only to a conversation it knows', async () => {
+  await serve();
+  const lead = await app();
+  const tool = (await lead.ask('tools/list')).tools.find(({ name }) => name === 'open_brigade');
+  assert.deepEqual(tool._meta, { ui: { resourceUri: PAGE }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Brigade' }] } });
+  assert.deepEqual([tool.inputSchema.properties, tool.inputSchema.additionalProperties], [{}, false]);
+
+  await run(lead, 'worker');
+  waitsOn('worker');
+  await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'One' }, { id: 't2', text: 'Two' }] }, ofModel(A));
+  await lead.call('log_decision', entry(), ofModel(A));
+  await lead.press('panel_toggle_todo', { id: 't1' });
+  const byHand = "Open Brigade from the side pane's + menu if it did not open automatically.";
+  assert.deepEqual(await lead.tool('open_brigade', {}, ofModel(A)), {
+    content: [{ type: 'text', text: `Brigade: 1 live member, 1 to-do, 1 waiting request, 1 decision to review, autonomy level 1 (Manual). ${byHand}` }],
+    structuredContent: { lead: A },
+  });
+  for (const params of [{}, { _meta: { [CONVERSATION]: 'x' } }]) assert.deepEqual(await lead.tool('open_brigade', {}, params), { content: [{ type: 'text', text: byHand }], structuredContent: { lead: null } });
+  isRefused(await lead.tool('open_brigade', { lead: A }, ofModel(A)), PANEL_REFUSALS.input);
+});
+
+test('claim 5: a lead\'s tools keep for its own conversation, and a subagent and a call with no conversation have none', async () => {
+  await serve();
+  const lead = await app();
+  assert.equal(await lead.call('set_roster', { cards: [card()], todos: [], workspace: folder }, ofModel(A.toUpperCase())), 'Kept the roster: cards 1, to-dos 0.');
+  assert.deepEqual([stored(A, 'roster').cards[0].title, stored(A, 'meta').pinnedRepo], ['build-1', 'owner/repo']);
+  assert.match(await lead.call('set_roster', { cards: [], todos: [], lead: B }, ofModel(A)), /^Refused: input/);
+  assert.match(await lead.call('set_roster', { cards: [card({ since: 1 })], todos: [] }, ofModel(A)), /^Refused: card 1 since is stamped/);
+  assert.match(await lead.call('log_decision', entry({ lead: B }), ofModel(A)), /^Logged decision 1 at .+ level 1 \(Manual\)\./);
+  assert.equal(stored(A, 'decisions').entries.length, 1);
+  assert.equal(await lead.call('read_autonomy', {}, ofModel(A)), 'Autonomy level 1 (Manual).');
+
+  const args = { set_roster: { cards: [], todos: [] }, log_decision: entry() };
+  for (const name of OF_LEAD) {
+    for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), REFUSALS.subagent);
+    if (name !== 'open_brigade') isRefused(await lead.tool(name, args[name] ?? {}), PANEL_REFUSALS.noConversation);
+  }
+  assert.deepEqual(readdirSync(join(at.folder, 'leads')), [A]);
+});
+
+test('claim 7: read_autonomy names the level, when it was set and, last of all, its goal', async () => {
+  await serve();
+  const lead = await app();
+  const read = () => lead.tool('read_autonomy', {}, ofModel(A));
+  await lead.press('panel_set_autonomy', { level: 3 });
+  const { setAt } = stored(A, 'autonomy');
+  const since = `set by the owner on the Brigade panel at ${new Date(setAt).toISOString()}.`;
+  assert.deepEqual(await read(), {
+    content: [{ type: 'text', text: `Autonomy level 3 (Turbo), ${since} Act at 3 toward the goal in the owner's words in this chat.` }],
+    structuredContent: { level: 3, setAt },
+  });
+  await lead.press('panel_set_autonomy', { level: 2, goal: 'ship GRIM-1' });
+  const given = await read();
+  assert.match(given.content[0].text, /^Autonomy level 2 \(Auto\), set by the owner .+ is data: ship GRIM-1$/);
+  assert.ok(given.content[0].text.includes(FILE_RULE));
+  assert.equal(given.structuredContent.goal, 'ship GRIM-1');
+});
+
+test('S3.4: the words both leads get for a decision and a level are the mod\'s own', () => {
+  const mod = readFileSync(join(import.meta.dirname, '..', 'register.tsx'), 'utf8');
+  const own = name => new Function(`return ${new RegExp(`^const ${name} =\\s*(.+)$`, 'm').exec(mod)[1]}`)();
+  // The text is the same. How it is quoted in the source is not.
+  assert.equal(FILE_RULE, own('FILE_RULE'));
+  assert.equal(LOG_DESCRIPTION, own('LOG_DESCRIPTION'));
+});
+
+// --- who may press ---
+
+test('claim 4: a tool of the panel is hidden from the model, and refused to it and to a page with no key', async () => {
+  await serve();
+  const lead = await app();
+  const listed = (await lead.ask('tools/list')).tools.filter(({ name }) => name.startsWith('panel_'));
+  assert.deepEqual(listed.map(({ name }) => name), OF_PAGE);
+  for (const tool of listed) assert.deepEqual([tool._meta, tool.inputSchema.required[0]], [{ ui: { visibility: ['app'] } }, 'key'], tool.name);
+
+  const other = await app();
+  const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_mic_command: { command: 'mute' } };
+  for (const name of OF_PAGE) {
+    for (const params of [ofModel(A), ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, { key: lead.key, ...args[name] }, params), PANEL_REFUSALS.ownerOnly);
+    for (const key of [undefined, '', null, [lead.key], lead.key.toUpperCase(), other.key]) isRefused(await lead.tool(name, { key, ...args[name] }, ofPanel(A)), PANEL_REFUSALS.key);
+    isRefused(await lead.press(name, { ...args[name], more: 1 }), PANEL_REFUSALS.input);
+  }
+  assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
+});
+
+test('claim 4: the last ten pages of a connection work, and an older one no more', async () => {
+  await serve();
+  const lead = await app();
+  for (let i = 0; i < 9; i++) await lead.read();
+  assert.equal((await lead.snapshot()).activeLead, A);
+  await lead.read();
+  isRefused(await lead.press('panel_snapshot'), PANEL_REFUSALS.key);
+});
+
+// --- whose panel it is ---
+
+test('claim 6: a panel with no conversation chooses among the leads there are, and one with a conversation has its own', async () => {
+  await serve();
+  const lead = await app();
+  assert.deepEqual(await lead.snapshot({}, null), { fallbackMode: true, leads: [], activeLead: null, linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, errors: {} });
+  const C = B.replace(/b$/, 'c');
+  const D = B.replace(/b$/, 'd');
+  const meta = (id, updatedAt, more) => plant(id, 'meta', { id, createdAt: 1, updatedAt, ...more });
+  meta(A, 4, { title: 'The lead', workspace: folder });
+  meta(B, 3, { workspace: folder });
+  meta(C, 2);
+  plant(C, 'roster', { cards: [card({ title: 'first‮card' })], todos: [] });
+  mkdirSync(join(at.folder, 'leads', D));
+  const { leads, activeLead } = await lead.snapshot({}, null);
+  assert.deepEqual(leads.map(({ label }) => label), ['The lead', 'repo', 'firstcard', D.slice(0, 8)]);
+  assert.equal(activeLead, null);
+
+  const chosen = await lead.snapshot({ lead: C }, null);
+  assert.deepEqual([chosen.fallbackMode, chosen.activeLead, chosen.cards.length], [true, C, 1]);
+  const own = await lead.snapshot({ lead: A });
+  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead], [false, undefined, A]);
+  isRefused(await lead.press('panel_snapshot', { lead: C }), PANEL_REFUSALS.lead);
+  for (const given of [B.replace(/b$/, 'e'), '..', 7]) isRefused(await lead.press('panel_set_autonomy', { level: 2, lead: given }, null), PANEL_REFUSALS.lead);
+  isRefused(await lead.press('panel_set_autonomy', { level: 2 }, null), PANEL_REFUSALS.lead);
+  assert.equal(readdirSync(join(at.folder, 'leads')).length, 4);
+
+  // The connection holds the level it set for a lead that it chose, until it ends.
+  await lead.press('panel_set_autonomy', { level: 2, lead: B }, null);
+  assert.equal(stored(B, 'autonomy').level, 2);
+  await lead.close();
+  await until(() => stored(B, 'autonomy').level === 1);
+});
+
+test('claim 6: a lead sees and steers its own members alone, and takes back those of a connection that has gone', async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'ofa');
+  await run(lead, 'ofb', ofModel(B));
+  waitsOn('ofa');
+  const { request: ofB } = waitsOn('ofb');
+  const shown = await lead.snapshot();
+  assert.deepEqual(shown.cards.map(({ title, member }) => [title, member.id, member.state, member.leadGone]), [['ofa', recordOf('ofa').id, 'waiting', false]]);
+  assert.deepEqual(shown.requests.map(({ name }) => name), ['ofa']);
+  for (const member of [recordOf('ofb').id, 'ofa', undefined]) {
+    isRefused(await lead.press('panel_stop_member', { member }), REFUSALS.member);
+    isRefused(await lead.press('panel_take_over', { member }), REFUSALS.member);
+  }
+  isRefused(await lead.press('panel_request_detail', { request: ofB }), REFUSALS.request);
+  isRefused(await lead.press('panel_answer_request', { request: ofB, decision: 'deny' }), REFUSALS.request);
+
+  const next = await app();
+  assert.deepEqual((await next.snapshot()).cards, []);
+  await lead.close();
+  await until(() => recordOf('ofa').leadGone);
+  const left = await next.snapshot();
+  assert.deepEqual([left.cards.map(({ title, member }) => [title, member.leadGone]), left.requests], [[['ofa', true]], []]);
+  const member = recordOf('ofa').id;
+  isRefused(await next.press('panel_stop_member', { member }), REFUSALS.notYours);
+  assert.equal((await next.press('panel_take_over', { member })).structuredContent.said, 'You are now the lead of ofa, which is waiting.');
+  assert.equal((await next.snapshot()).requests.length, 1);
+  // Chosen by hand, it is the same lead.
+  await next.call('set_roster', { cards: [], todos: [] }, ofModel(A));
+  assert.equal((await next.press('panel_stop_member', { member, lead: A }, null)).structuredContent.said, 'ofa is stopped.');
+  assert.equal(harness.members.get('ofa').stops, 1);
+});
+
+// --- what the owner presses ---
+
+test('claim 9: the owner answers a request once, and allows a long one only after loading the whole of it', async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const short = waitsOn('worker', 'x'.repeat(2000));
+  const [{ firstSeenAt, ...asked }] = (await lead.snapshot()).requests;
+  assert.deepEqual(asked, { id: short.request, member: recordOf('worker').id, name: 'worker', kind: 'execute', title: 'Run', options: ['Allow once', 'Reject'], input: 'x'.repeat(2000), fullLength: 2000, detailLoaded: false });
+  await new Promise(done => setTimeout(done, 5));
+  assert.equal((await lead.snapshot()).requests[0].firstSeenAt, firstSeenAt);
+  isRefused(await lead.press('panel_answer_request', { request: short.request, decision: 'always' }), REFUSALS.decision);
+  assert.equal((await lead.press('panel_answer_request', { request: short.request, decision: 'allow' })).isError, undefined);
+  isRefused(await lead.press('panel_answer_request', { request: short.request, decision: 'allow' }), REFUSALS.request);
+  assert.deepEqual(short.given, [true]);
+
+  const long = waitsOn('worker', `${'x'.repeat(2000)}!`);
+  assert.deepEqual([(await lead.snapshot()).requests[0].input.length, (await lead.snapshot()).requests[0].fullLength], [2000, 2001]);
+  const allow = (who = lead) => who.press('panel_answer_request', { request: long.request, decision: 'allow' });
+  isRefused(await allow(), PANEL_REFUSALS.unread);
+  const detail = (await lead.press('panel_request_detail', { request: long.request })).structuredContent;
+  assert.deepEqual(detail, { request: long.request, input: `${'x'.repeat(2000)}!`, fullLength: 2001, isUntrusted: true });
+  assert.equal((await lead.snapshot()).requests[0].detailLoaded, true);
+  assert.equal((await allow()).isError, undefined);
+  assert.deepEqual(long.given, [true]);
+
+  const denied = waitsOn('worker', 'x'.repeat(5000));
+  await lead.press('panel_answer_request', { request: denied.request, decision: 'deny' });
+  assert.deepEqual(denied.given, [false]);
+  assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
+});
+
+test('claim 9: what one connection loaded allows nothing on another', async () => {
+  await serve();
+  const [first, second] = [await app(), await app()];
+  await run(first, 'worker');
+  const { request: id, given } = waitsOn('worker', 'x'.repeat(3000));
+  await first.press('panel_request_detail', { request: id });
+  await first.close();
+  await until(() => recordOf('worker').leadGone);
+  await second.press('panel_take_over', { member: recordOf('worker').id });
+  isRefused(await second.press('panel_answer_request', { request: id, decision: 'allow' }), PANEL_REFUSALS.unread);
+  assert.deepEqual(given, []);
+});
+
+test('claim 7: the owner sets the level with a goal, and is told the one before', async () => {
+  await serve();
+  const lead = await app();
+  const set = async args => (await lead.press('panel_set_autonomy', args)).structuredContent;
+  const { setAt, ...raised } = await set({ level: 3, goal: 'GRIM-1' });
+  assert.deepEqual(raised, { level: 3, previousLevel: 1, goal: 'GRIM-1' });
+  assert.deepEqual((await lead.snapshot()).autonomy, { level: 3, setAt, goal: 'GRIM-1' });
+  const { setAt: _, ...lowered } = await set({ level: 1, goal: 'GRIM-1' });
+  assert.deepEqual(lowered, { level: 1, previousLevel: 3 });
+  for (const level of [0, '3', undefined]) isRefused(await lead.press('panel_set_autonomy', { level }), LEAD_REFUSALS.level);
+  isRefused(await lead.press('panel_set_autonomy', { level: 2, goal: 7 }), PANEL_REFUSALS.input);
+  assert.deepEqual(stored(A, 'decisions').entries.map(({ source, pick }) => [source, pick]), [['owner', '3 Turbo'], ['owner', '1 Manual']]);
+});
+
+test('claim 8: the owner reviews a question with its answer in one press, flags, unflags, skips, searches and marks all as read', async () => {
+  await serve();
+  const lead = await app();
+  const log = fields => lead.call('log_decision', entry(fields), ofModel(A));
+  await log({ question: 'May I?', waiting: true, pick: '' });
+  await log({ question: 'Other one' });
+  await log({ question: 'May I?', source: 'relayed', answers: '1' });
+  await lead.call('log_decision', entry({ question: 'Of another lead' }), ofModel(B));
+  const decisions = async args => (await lead.snapshot(args)).decisions;
+  const mark = args => lead.press('panel_mark_decision', args);
+
+  const first = await decisions();
+  const pair = [first.toReview.entry.key, first.toReview.answer.key];
+  assert.deepEqual([first.toReview.entry.id, first.toReview.answer.id, first.counts], ['1', '3', { toReview: 2, toReviewInAll: 2, history: 3 }]);
+  assert.equal((await decisions({ skipped: [pair[0]] })).toReview.entry.question, 'Other one');
+  const found = await decisions({ search: 'other' });
+  assert.deepEqual([found.counts, found.history.length], [{ toReview: 1, toReviewInAll: 2, history: 1 }, 1]);
+
+  const [other] = found.history;
+  const refused = [{}, { action: 'read' }, { action: 'read', ids: [] }, { action: 'read', ids: [...pair, other.key] }, { action: 'constructor', ids: pair }, { action: 'read', ids: pair, digest: 'x' }, { action: 'mark_all_read' }, { action: 'mark_all_read', digest: 'x', ids: pair }];
+  for (const args of refused) isRefused(await mark(args), PANEL_REFUSALS.action);
+  isRefused(await mark({ action: 'read', ids: [pair[0], 'x'] }), LEAD_REFUSALS.entry);
+  isRefused(await mark({ action: 'mark_all_read', digest: 'x' }), LEAD_REFUSALS.changed);
+  assert.ok(!existsSync(join(at.folder, 'leads', A, 'marks.json')));
+
+  assert.equal((await mark({ action: 'flag', ids: pair })).isError, undefined);
+  assert.deepEqual((await decisions()).flagged.map(({ id, mark }) => [id, mark]), [['1', 'flagged'], ['3', 'flagged']]);
+  await log({ question: 'Not sure', flag: 'A guess' });
+  const flagged = (await decisions()).flagged.map(({ key }) => key);
+  assert.equal(flagged.length, 3);
+  assert.equal((await mark({ action: 'unflag', ids: flagged })).isError, undefined);
+  const last = await decisions();
+  assert.deepEqual([last.flagged, last.toReview.entry.id, last.markAllCount], [[], '2', 1]);
+  assert.equal((await mark({ action: 'mark_all_read', digest: last.markAllDigest })).isError, undefined);
+  assert.equal((await decisions()).toReview, null);
+});
+
+test('claim 8: the history comes by pages of 50', async () => {
+  await serve();
+  const lead = await app();
+  const entries = Array.from({ length: 120 }, (_, i) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '' }));
+  plant(A, 'decisions', { kind: 'decisions', v: 1, next: 121, project: null, entries });
+  for (const [historyPages, rows, more] of [[undefined, 50, true], [2, 100, true], [99, 120, false], ['3', 50, true]]) {
+    const { history, hasMoreHistory } = (await lead.snapshot({ historyPages })).decisions;
+    assert.deepEqual([history.length, hasMoreHistory, history[0].id], [rows, more, '120']);
+  }
+});
+
+test('claim 8: the owner ticks a to-do and undoes it', async () => {
+  await serve();
+  const lead = await app();
+  await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Read it', link: 'https://github.com/owner/repo/issues/7' }, { id: 't2', text: 'And this', link: 'GRIM-1', session: 'build-1' }] }, ofModel(A));
+  const before = (await lead.snapshot()).todos;
+  assert.deepEqual(before, [
+    { id: 't1', text: 'Read it', link: 'https://github.com/owner/repo/issues/7', label: '#7 owner/repo', url: 'https://github.com/owner/repo/issues/7', isDone: false },
+    { id: 't2', text: 'And this', session: 'build-1', link: 'GRIM-1', label: 'GRIM-1', isDone: false },
+  ]);
+  assert.deepEqual((await lead.press('panel_toggle_todo', { id: 't1' })).structuredContent, { isTicked: true, isDone: false });
+  assert.ok((await lead.snapshot()).todos[0].tickedAt > 0);
+  await lead.press('panel_toggle_todo', { id: 't1' });
+  assert.deepEqual((await lead.snapshot()).todos, before);
+  isRefused(await lead.press('panel_toggle_todo', { id: 'nope' }), LEAD_REFUSALS.todo);
+});
+
+// --- what the owner sees ---
+
+test('S6.3: a card has its member\'s state, its pull request and the one line of its quick action', async () => {
+  const service = await serve();
+  const lead = await app();
+  await run(lead, 'build-1');
+  harness.members.get('build-1').events.state('idle');
+  const cards = [card({ pr: '7', prState: 'draft' }), card({ title: 'done-1', status: 'done', desktopId: 'local_1', url: 'https://claude.ai/code/x' }), card({ title: 'two words', status: 'idle' })];
+  await lead.call('set_roster', { cards, todos: [], workspace: folder }, ofModel(A));
+  const { cards: [first, second, third], pullRequests } = await lead.snapshot();
+  const line = 'What does build-1 need from me?';
+  assert.deepEqual([first.status, first.word, first.member.state, first.member.harness], ['working', 'idle', 'idle', 'stand-in']);
+  assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask', line, quickDigest: quickDigest('ask', 'build-1', line) });
+  assert.deepEqual([second.quickAction.action, second.member, third.quickAction], ['cleanup', undefined, undefined]);
+  for (const hidden of ['local_1', 'claude.ai', JSON.stringify(folder).slice(1, -1), 'c-']) assert.ok(!JSON.stringify([first, second]).includes(hidden), hidden);
+  assert.deepEqual([pullRequests.open, pullRequests.draft.map(({ number, title }) => [number, title])], [[], [['7', 'build-1']]]);
+  // The snapshot is what the service asks `gh` for.
+  assert.deepEqual(service.pullRequests.look('c-none', A).cards.map(({ title }) => title), cards.map(({ title }) => title));
+});
+
+test('S3.1: a damaged file is told of in its own tab, and the rest is still there', async () => {
+  await serve();
+  const lead = await app();
+  await lead.call('set_roster', { cards: [card()], todos: [] }, ofModel(A));
+  for (const [file, errors] of [['ticks', { sessions: LEAD_REFUSALS.ticks }], ['marks', { decisions: LEAD_REFUSALS.marks }], ['roster', { sessions: LEAD_REFUSALS.roster, pullRequests: LEAD_REFUSALS.roster, decisions: LEAD_REFUSALS.marks }]]) {
+    plant(A, file, '{');
+    if (file === 'marks') rmSync(join(at.folder, 'leads', A, 'ticks.json'));
+    const shown = await lead.snapshot();
+    assert.deepEqual([shown.errors, shown.cards.length, shown.autonomy.level], [errors, file === 'roster' ? 0 : 1, 1]);
+  }
+  assert.match((await lead.tool('open_brigade', {}, ofModel(A))).content[0].text, /^Brigade: 0 live members, to-dos that cannot be read, 0 waiting requests, decisions that cannot be read, /);
+});
+
+test('claim 11: the mic comes only when asked for, and its command is written for Incantation', async () => {
+  const home = join(work, 'home');
+  const listener = join(home, '.grimoire', 'incantation', 'run');
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  try {
+    await serve();
+    const lead = await app();
+    assert.equal('mic' in (await lead.snapshot()), false);
+    assert.equal((await lead.snapshot({ includeMic: true })).mic, null);
+    assert.match(refusal(await lead.press('panel_mic_command', { command: 'mute' })), /^Refused: Incantation has not run/);
+    mkdirSync(listener, { recursive: true });
+    assert.deepEqual((await lead.press('panel_mic_command', { command: 'mute' })).structuredContent, { written: 'mute' });
+    assert.equal(readFileSync(join(listener, 'command'), 'utf8'), 'mute');
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
