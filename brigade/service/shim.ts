@@ -1,10 +1,11 @@
 // The shim: the MCP server a harness starts over standard input and output
-// (docs/spec/0016-brigade-service.md, S3.2, S3.3 and S3.14). It passes each
+// (docs/spec/0017-brigade-service.md, S3.2, S3.3 and S3.14). It passes each
 // message to the one Brigade service and each answer back, and starts the service
 // when none answers.
 
 import { spawn } from 'node:child_process'
 import { mkdirSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
 import net from 'node:net'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -21,16 +22,26 @@ export type ShimOptions = {
   version?: string
 }
 
+/**
+ * What the entry file gives the shim: the member id from `--member=<id>`, and the
+ * folder Claude Code keeps installed plugins in.
+ */
+export function ownOptions(args: string[], env: NodeJS.ProcessEnv, home = homedir()): ShimOptions {
+  const flag = '--member='
+  return {
+    allowedFolders: [join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'plugins', 'cache')],
+    member: args.find(arg => arg.startsWith(flag))?.slice(flag.length),
+  }
+}
+
 const MAIN = join(import.meta.dirname, 'main.ts')
 
 /** How long the shim tries to reach a service before it answers with an error. */
 const PATIENCE_MS = 20000
 /** How long a service gets to answer a hello. */
 const GREETING_MS = 5000
-/** How long a started service gets before the shim starts another; the loser of two exits. */
+/** How long a started service gets before the shim starts another. If both run, the one without the pipe exits. */
 const START_AGAIN_MS = 5000
-/** How long the shim leaves the start to the newer shim that asked for a restart. */
-const LEAVE_START_MS = 5000
 const RETRY_MS = 50
 
 const NOT_INSTALLED = 'No Brigade service is running, and this copy starts none: it is not an installed plugin.'
@@ -79,7 +90,6 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
   let service: net.Socket | undefined
   let connecting = false
   let restartAsked = false
-  let leaveStartUntil = 0
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -119,7 +129,6 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
     for (const deadline = Date.now() + PATIENCE_MS; Date.now() < deadline; await sleep(RETRY_MS)) {
       const socket = await greet()
       if (socket) return socket
-      if (Date.now() < leaveStartUntil) continue
       if (!canStart) return undefined
       if (Date.now() - started > START_AGAIN_MS) {
         started = Date.now()
@@ -170,10 +179,10 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
   }
 
   // The service went away. A request it never answered may have run, so it gets
-  // an error and is not sent again. The next message reaches the next service.
+  // an error and is not sent again. The next message reaches the next service. The
+  // shim that asked for the restart connects at once, so that it starts that one.
   function lost(forRestart: boolean): void {
     service = undefined
-    if (forRestart && !restartAsked) leaveStartUntil = Date.now() + LEAVE_START_MS
     failAll(CUT_OFF)
     if (forRestart && restartAsked) void pass()
   }

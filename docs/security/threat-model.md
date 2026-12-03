@@ -82,7 +82,7 @@ flowchart LR
 
 ### Code that runs
 
-**Crosses:** the Brigade mod; the Brigade service, a background process that outlives the session whose shim started it (spec 0016); Incantation's installer, which fetches an addon, models and wheels from huggingface.co and its CDN, npm, GitHub and its release hosts, PyPI and files.pythonhosted.org, and uv's CPython; CI actions and packages; a branch's own code when a session opens on it; the local check's image build; the start's lockfile install (spec 0008, pending the owner's words); the pact's clef tool, which the audit's Clef route runs from under the home folder, with neither audit key in its environment.
+**Crosses:** the Brigade mod; the Brigade service, a background process that outlives the session whose shim started it (spec 0017); Incantation's installer, which fetches an addon, models and wheels from huggingface.co and its CDN, npm, GitHub and its release hosts, PyPI and files.pythonhosted.org, and uv's CPython; CI actions and packages; a branch's own code when a session opens on it; the local check's image build; the start's lockfile install (spec 0008, pending the owner's words); the pact's clef tool, which the audit's Clef route runs from under the home folder, with neither audit key in its environment.
 
 **Controls:**
 

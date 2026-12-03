@@ -98,16 +98,16 @@ What crosses a boundary, with the class or candidate that holds it. Same-user re
 
 ## The Brigade service
 
-The service is one background process per user, in `brigade/service/` ([spec 0016](../spec/0016-brigade-service.md)). It is not part of the mod, and the mod does not call it. A harness starts the shim, `main.ts`, as an MCP server; the shim passes messages to the service over a pipe. No manifest registers the shim yet, so an installed plugin starts neither.
+The service is one background process per user, in `brigade/service/` ([spec 0017](../spec/0017-brigade-service.md)). It is not part of the mod, and the mod does not call it. A harness starts the shim, `main.ts`, as an MCP server; the shim passes messages to the service over a pipe. No manifest registers the shim yet, so an installed plugin starts neither.
 
 - **What it does today.** It answers the handshake with its real name and version, lists twelve tools, and answers every call to one with a fixed line that the tool is not built. It starts no program, reads no repository and sends nothing off the machine.
 - **Who starts it.** The shim, when nothing answers on the pipe, and only when the real path of the shim's own folder lies inside `plugins/cache` of Claude Code's config folder (`CLAUDE_CONFIG_DIR` when it is set). A shim in a checkout or a branch starts none, and asks no running service to restart; it can connect to one that runs.
 - **How long it lives.** It outlives the session that started it, and a harness that kills a session's whole process tree does not reach it, because a launcher that exits at once starts it. It exits after ten minutes with no member and no connection. `idleExitMinutes` in `settings.json` changes that, above 0 and up to 1440. No tool writes that file.
 - **Its rights.** It runs as the owner, with the environment of the session whose shim started it, secrets in it included, for as long as it lives. Its working folder is its data folder, `.grimoire/brigade-service/` in the home folder.
-- **The pipe.** On Windows it is a named pipe that carries the account's name, with Windows' default access: the owner, SYSTEM and administrators have full access, and any other account can connect and read what the service writes to that connection, but cannot send. Elsewhere it is a socket file in the data folder, with the access the owner's umask gives. The service does not authenticate callers, by the owner's decision (spec 0016, S1 and S11).
+- **The pipe.** On Windows it is a named pipe that carries the account's name, with Windows' default access: the owner, SYSTEM and administrators have full access, and any other account can connect and read what the service writes to that connection, but cannot send. Elsewhere it is a socket file in the data folder, with the access the owner's umask gives. The service does not authenticate callers, by the owner's decision (spec 0017, S1 and S11).
 - **What the shim sends.** Its version, its launch folder and a member id when it was given one, once; then the harness's messages as they came. The service keeps none of it.
 - **A restart.** When a newer shim that may start a service meets an older service with no member, the older one ends and the newer shim starts its own. A request the older one left without an answer gets an error and is not sent again, because it may have run.
-- **What it writes.** On Linux and macOS, the socket file and a lock file that lives while a service starts. No log and no record yet.
+- **What it writes.** Its data folder, when it is missing. On Linux and macOS also the socket file, and a lock file that lives while a service starts. No log and no record yet.
 
 ## Row 15
 

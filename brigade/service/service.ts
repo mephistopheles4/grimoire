@@ -1,5 +1,5 @@
 // The Brigade service: one process per user, which answers every shim on one
-// pipe (docs/spec/0016-brigade-service.md, S3). It exits when it has had no
+// pipe (docs/spec/0017-brigade-service.md, S3). It exits when it has had no
 // member and no connection for a while, and restarts for a newer shim as soon as
 // it holds no member.
 
@@ -43,11 +43,11 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
 
   const server = net.createServer(socket => {
     connections.add(socket)
-    settle()
+    endOrWait()
     socket.on('error', () => {})
     socket.on('close', () => {
       connections.delete(socket)
-      settle()
+      endOrWait()
     })
     let greeted = false
     onLines(socket, line => {
@@ -60,7 +60,7 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
       } else if (message?.brigade === 'restart') {
         restartWanted = true
         if (live() > 0) send(socket, { brigade: 'waits' })
-        settle()
+        endOrWait()
       } else {
         const reply = answer(message, { version, restartWaits: restartWanted })
         if (reply) send(socket, reply)
@@ -70,7 +70,7 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
 
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, and each restart asked for.
-  function settle(): void {
+  function endOrWait(): void {
     if (ending) return
     if (restartWanted && live() === 0) return end('restart')
     if (connections.size > 0 || live() > 0) {
@@ -96,10 +96,10 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
   server.on('error', () => {})
-  settle()
+  endOrWait()
   return {
     done,
-    membersChanged: settle,
+    membersChanged: endOrWait,
     close: () => {
       end('closed')
       return done

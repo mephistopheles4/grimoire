@@ -253,7 +253,7 @@ jobs:
       # macOS reaches folders through links.
       - run: node scripts/toc.mjs --check
 
-      # The pipe is a socket file here, as on Linux, with a shorter limit on its path.
+      # The pipe is a socket file here, as on Linux.
       - name: The Brigade service's tests
         run: node --test brigade/service/service.test.mjs
 

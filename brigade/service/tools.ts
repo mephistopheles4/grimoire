@@ -5,7 +5,8 @@
 import { SERVER_NAME } from './names.ts'
 import type { Message } from './wire.ts'
 
-const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+// 2025-03-26 is left out: it lets a client send a batch, which the service does not read.
+const PROTOCOLS = ['2025-11-25', '2025-06-18', '2024-11-05']
 
 const NOT_BUILT = 'This tool is not built yet. Nothing was done.'
 const RESTART_WAITS = 'A newer version of the Brigade service is installed. Its restart waits until no member is live.'

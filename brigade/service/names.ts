@@ -1,4 +1,4 @@
-// The Brigade service's names (docs/spec/0016-brigade-service.md, S3.1): its
+// The Brigade service's names (docs/spec/0017-brigade-service.md, S3.1): its
 // data folder, its pipe, its version and its one setting so far. Node runs this
 // file as it is, so it keeps to erasable syntax, as the whole folder does.
 
