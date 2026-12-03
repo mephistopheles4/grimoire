@@ -1,6 +1,7 @@
 # Scan the skills locally before a push
 
-Status: Draft — in force when the owner merges it. Revision 3.
+Status: Draft — in force when the owner merges it. Revision 4, which adds the
+time limit of S4 to revision 3 and changes nothing else.
 
 Base: `e2a00914`. Request: GRIM-28 (GitHub #637).
 
@@ -184,6 +185,14 @@ of its own, the hashes, the split, and last on `PATH`.
 "scan": { "argv": ["node", "scripts/skillspector-scan.mjs"], "args": true }
 ```
 
+The file also gains `"timeoutMinutes": 10` at its top level, which the owner asked
+for during the build, by voice, relayed by the lead session: "Actually I would even
+set it to ten. I don't think anything should ever go over ten." It covers every
+athanor run, and no command has a longer limit of its own. athanor's default is 30,
+and a stuck test had held one of the two slots for over 21 minutes. The limit counts
+the time in the container, not the wait for a slot or the image build.
+`CONTRIBUTING.md` says so where it explains exit 124.
+
 `args` is supported by the athanor commit `CONTRIBUTING.md` pins. No `base`: the
 scan compares with nothing.
 
@@ -301,12 +310,14 @@ athanor rebuilds the old image.
 8. `athanor run check`, `fast`, `validate` and `plugin-test` pass on the new image.
 9. A wrong hash fails the build: with the hashes of one package in the list
    altered, uncommitted, `athanor run scan` exits 125. Restore the file afterwards.
-10. In the image, `athanor run -- sh -c 'test ! -w /opt/skillspector && test -z
+10. Each athanor command ends well inside 10 minutes, and `athanor.json` sets
+    `timeoutMinutes` to 10 at its top level and on no command. Timed by hand.
+11. In the image, `athanor run -- sh -c 'test ! -w /opt/skillspector && test -z
     "$(find / -xdev -user scanner -not -path "/opt/skillspector*" 2>/dev/null)"'`
     exits 0.
 
 Claims 1 to 5 are tested in `tests/skillspector-scan.test.mjs`, 2 to 5 with a fake
-`run` on a temporary tree, with no scanner and no network. Claims 6 to 10 are run
+`run` on a temporary tree, with no scanner and no network. Claims 6 to 11 are run
 by hand, and their output goes in the pull request.
 
 ## S7. Out of scope

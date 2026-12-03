@@ -12,9 +12,16 @@ refuses `node scripts/check.mjs` from you. When athanor is missing (a shim that
 dangles counts as missing), run the host check as it is. When an athanor run
 exits 124, 125 or 137, add `--host-fallback=<reason>` to the host check, in your
 own words with no path, token or pasted error text, and say in your report that
-you used the fallback. A sha512 mismatch in the image build also exits 125; it
-is not a Docker fault, so stop and tell the owner. Read
+you used the fallback. A hash mismatch in the image build, Claude Code's sha512 or
+pip's, also exits 125; it is not a Docker fault, so stop and tell the owner. Read
 [The agent guard](CONTRIBUTING.md#the-agent-guard) for the rest.
+
+Before you push a change under `skills/`, or to a file with `skillspector` in its
+path, run `athanor run scan`, and push only when it is clean.
+`athanor run scan -- skills/<name>` scans one skill alone. When athanor cannot run
+it, or you push on a red you put down to drift, say so in your report. CI's `scan`
+stays the evidence. See [Run the check in a
+container](CONTRIBUTING.md#run-the-check-in-a-container).
 
 ## Layout
 

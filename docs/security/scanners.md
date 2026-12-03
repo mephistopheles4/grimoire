@@ -17,6 +17,8 @@ plainly that it does not.
   - [The `strip` function](#the-strip-function)
 - [Action pins](#action-pins)
 - [SkillSpector: the skill prose](#skillspector-the-skill-prose)
+  - [Run it locally](#run-it-locally)
+  - [Bumping the scanner](#bumping-the-scanner)
   - [The gate](#the-gate)
   - [One scan per skill](#one-scan-per-skill)
   - [Partial reads](#partial-reads)
@@ -83,20 +85,74 @@ code does. [SkillSpector](https://github.com/NVIDIA/SkillSpector) reads it, and
 [`.github/workflows/skillspector.yml`](../../.github/workflows/skillspector.yml)
 runs it on every pull request and every push to `main`.
 
-**The pin.** Commit `091a509b3d6ba8ff5be528966e1f43c2e68cf214`, which is the
-`v2.13.0` tag in the `NVIDIA` repository: a final release, not a pre-release,
+**The pin.** [`tests/container/skillspector.pin`](../../tests/container/skillspector.pin)
+is its one home. The workflow and athanor's image both install what it names: the
+commit of the `v2.13.0` tag in the `NVIDIA` repository, a final release, not a pre-release,
 with no published advisory on 2026-10-17, the day it was pinned. The owner is
 part of the pin, because a fork exists elsewhere. **Dependabot does not watch
 this pin**: it reads `uses:` lines, and the scanner is installed from a `run:`
-line. A bump is a reviewed pull request.
+line. A bump is a reviewed pull request: see [Bumping the scanner](#bumping-the-scanner).
 
-**The pin covers SkillSpector's own code only.** Fifteen of its dependencies
-are version ranges, which resolve fresh on every run. The [threat model](threat-model.md) carries it as an open issue of R3.
+**In CI, the pin covers SkillSpector's own code only.** Fifteen of its dependencies
+are version ranges, which resolve fresh on every run there. The [threat model](threat-model.md)
+carries it as an open issue of R3. athanor's image installs them by hash, from
+[`tests/container/skillspector-deps.txt`](../../tests/container/skillspector-deps.txt).
 
 **Static analysis only.** The workflow runs `--no-llm`: patterns, AST and YARA,
 with no model call, no API key and no secret. The semantic pass, which compares
 a skill's behaviour against its stated purpose, needs a provider credential.
 Nobody has decided to add one.
+
+### Run it locally
+
+```bash
+athanor run scan
+athanor run scan -- skills/<name>
+```
+
+The first scans every skill, the second one. Both run
+[`scripts/skillspector-scan.mjs`](../../scripts/skillspector-scan.mjs) in athanor's
+container, with no network. Each skill gets the arguments, baseline, gate and
+allowances the workflow gives it, and `eagle-eye` gets the workflow's probe of
+the baseline's `file`. It writes no SARIF. The arguments are written in both
+places, so a change to one is a change to both.
+
+**When local and CI differ, CI decides.** A dependency version is a likely cause,
+because CI resolves them fresh and the image does not. Generate the list again
+with a new cut-off, still at least seven days back, and scan again. When a local red looks
+like that drift and stays, push, and say so in your report.
+
+### Bumping the scanner
+
+You need `uv` for this and for nothing else.
+
+1. Check that this prints the new commit beside the tag. GitHub also serves a
+   fork's commits under this address, so a commit that fetches proves nothing.
+
+   ```bash
+   git ls-remote https://github.com/NVIDIA/SkillSpector.git 'refs/tags/<tag>*'
+   ```
+
+2. Put the commit in `tests/container/skillspector.pin`, and the tag and the date
+   in "The pin" above.
+3. Generate the dependency list. In a scratch folder outside the checkout, write
+   `requirements.in`: the pin file's line, then `hatchling`, the scanner's build
+   backend. Then run this there, with a cut-off at least seven days back, such as
+   `2026-11-25T00:00:00Z`:
+
+   ```bash
+   uv pip compile requirements.in --universal --python-version 3.13 --generate-hashes \
+     --only-binary :all: --exclude-newer <cut-off> --no-emit-package skillspector \
+     --no-header --no-annotate -o deps.txt
+   ```
+
+   Copy `deps.txt` into `tests/container/skillspector-deps.txt`, under its two
+   comment lines, with the new cut-off in the first.
+4. Run `athanor run scan`.
+
+The cut-off keeps out a release hijacked that week. It also lets the reviewer
+generate the same list: nobody can review about 1600 lines of hashes by reading, so **the
+reviewer runs step 3 with the list's cut-off and compares**.
 
 ### The gate
 
@@ -394,8 +450,9 @@ or baselined and cannot fail anything, so nothing here relies on it.
 
 **The pin.** `zizmor==1.30.1` from PyPI. This is weaker than a commit pin.
 zizmor is Rust and ships as a prebuilt wheel; a git install needs a Rust
-toolchain, and hash-pinning the wheel needs a requirements file, which is the
-dependency manifest this repository refuses. PyPI never reuses a version
+toolchain, and hash-pinning the wheel needs a requirements file, which this
+repository refuses for CI and for anything it ships. The one exception is the list
+athanor's image installs SkillSpector's dependencies from. PyPI never reuses a version
 number, so it is close to a content pin. Dependabot does not watch it, so a bump
 is a reviewed pull request.
 
@@ -573,7 +630,8 @@ version can disagree with CI.
   build folder is held to `tests/container/`, is athanor's configuration. The
   one package CI fetches is Claude Code, for
   the plugin validator and the mod's tests, and only on the runner; athanor's
-  image fetches the same pinned package when it is built, for `validate`.
+  image fetches the same pinned package when it is built, for `validate`, and
+  installs SkillSpector there, for `scan`.
 - **No Markdown linter.** markdownlint would report about forty long lines at
   its defaults. `scripts/check.mjs` checks one thing instead: every code fence
   names its language.
