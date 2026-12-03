@@ -24,7 +24,8 @@ import type { Checked, GhRun } from './roster.ts'
 const MAX_FAILS = 3
 /** The most pull requests, and the most cards, one note names. */
 const MAX_NAMED = 10
-/** The reads of a pull request after a review note before its next one, so a
+/** The reads of a pull request after a review note before a review alone makes
+ *  its next one, so a
  *  stranger or a bot that answers every reply can't start a lead turn a minute. */
 const REVIEW_GAP = 15
 const MAX_ENTRIES = 100
@@ -214,7 +215,8 @@ export function prNote(
     for (const [event, stands] of p.standing) if (stands === false) was.noted.delete(event)
     if (prs.length === MAX_NAMED) continue
     const events = [...p.standing].filter(([event, stands]) => stands === true && !was.noted.has(event)).map(([event]) => event)
-    const reviews = was.hold > 0 ? [] : p.reviews.filter(id => !was.seen.has(id))
+    // A held review still goes with a note that is sent anyway, so ready never passes it.
+    const reviews = was.hold > 0 && events.length === 0 ? [] : p.reviews.filter(id => !was.seen.has(id))
     if (events.length === 0 && reviews.length === 0) continue
     for (const e of events) was.noted.add(e)
     for (const id of reviews) was.seen.add(id)

@@ -1,7 +1,7 @@
 # The Brigade pane watches member pull requests, so the lead keeps no timer for them
 
-Status: Draft — in force when the owner merges it. Revision 3, after Design
-round 1 and Test round 1.
+Status: Draft — in force when the owner merges it. Revision 4, after Design
+round 1 and Test rounds 1 and 2.
 
 Tier: Standard, non-sensitive route (no auth, crypto or data migration). The
 change adds a turn the mod starts in the lead's session, so the security pair
@@ -116,7 +116,9 @@ queued one has no start time yet. It **failed** on `FAILURE`, `ERROR`,
   reviews already there too: a fast review can land before the number is on the
   card. The cost is one extra note after a reload. After a review note, that pull
   request's next one waits 15 reads and takes all that came in, so a stranger, or a
-  bot that answers every reply, can't start a lead turn a minute.
+  bot that answers every reply, can't start a lead turn a minute. A held review
+  still goes with any other note on that pull request, so "ready to merge" never
+  leaves out one the same read found.
 - **The author.** `gh` prints an app's pull request as `app/<name>` and the same
   app's review as `<name>`, so the prefix is dropped before the two are compared
   (probed, below).
@@ -178,7 +180,9 @@ first, then each copy, with a `contract.changelog.md` row. A new section,
 - `has a conflict`: pass it on only when that pull request is next to merge.
 - `is ready to merge`: a prompt to look, not an approval. Read the head
   and the checks, then go on as "Merging" says. A review or approval the owner's
-  process did not ask for clears nothing. A branch behind its base is
+  process did not ask for clears nothing. Before a merge the lead lists the reviews'
+  authors, states and commits, without their text: one that came after the note may
+  still be held. A branch behind its base is
   noted as ready too: when it is next to merge, tell the member once to take in
   the new base. The new head is noted again.
 - A note is no reason to wake a cold member.
@@ -207,7 +211,8 @@ plugins' hooks.
 - **C1.** Each event is noted once while it stands. It is noted again on a new
   head, and after a read that said it no longer stood, one while the note lands
   included. A review is noted once by its id, one already there at the first read
-  included, and later ones together after 15 reads. `BEHIND` with green checks
+  included, and later ones together after 15 reads or with the next other note on
+  that pull request. `BEHIND` with green checks
   is ready. Test: `tests/brigade-prs.test.mjs`.
 - **C2.** No note for running checks, an empty check list, `UNKNOWN`, a green
   draft, a fork's, a pull request no card carries, a superseded failed run, or a

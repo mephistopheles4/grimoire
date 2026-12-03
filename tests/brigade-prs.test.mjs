@@ -69,6 +69,10 @@ test('C1: a review is noted once by its id, one there at the first read included
   for (let i = 0; i < 13; i++) assert.equal(read(w, { reviews: [r1, r2, r3] }), undefined, 'held');
   assert.equal(read(w, { reviews: [r1, r2, r3] }), says('has a new review'));
   for (let i = 0; i < 16; i++) assert.equal(read(w, { reviews: [r1, r2, r3] }), undefined, 'no more');
+  const r4 = { id: 'PRR_4', by: 'coderabbitai' };
+  const r5 = { id: 'PRR_5', by: 'coderabbitai' };
+  assert.equal(read(w, { reviews: [r1, r2, r3, r4] }), says('has a new review'));
+  assert.equal(read(w, { ...READY, reviews: [r1, r2, r3, r4, r5] }), says('has a new review and is ready to merge'), 'a held one comes with any other note');
 });
 
 test('C1: two events on one pull request share one entry', () => {
