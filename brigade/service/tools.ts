@@ -34,12 +34,12 @@ const STEERING: Tool[] = [
     'start',
     "Starts a member: a session of its own on a harness, in a new worktree. Answers its id, or the rule that refused it. It fetches origin first and installs a repository's packages after, so it can take minutes. Antigravity and Claude Code start only in a folder the owner trusts there.",
     {
-      harness: "claude-code, antigravity, or the name of an agent in the service's settings file. All but claude-code take their own model and effort. In a Claude Code session whose Brigade pane is open, start a claude-code member with start_background_session instead.",
+      harness: "claude-code, antigravity, or the name of an agent in the service's settings file. An agent that offers no choice of model or effort takes its own, and the answer says so. In a Claude Code session whose Brigade pane is open, start a claude-code member with start_background_session instead.",
       name: 'Its name: no live member has it.',
       repository: 'owner/name.',
       issue: 'A GitHub issue number or a Linear identifier such as PACT-12.',
-      model: 'The model.',
-      effort: 'low, medium, high, xhigh or max.',
+      model: "The model, by the harness's own id, such as claude-opus-5-5 for Antigravity. Where the harness offers models, one it does not offer is refused, and the answer names those it does.",
+      effort: 'low, medium, high, xhigh or max. Where the model offers efforts, one it does not offer is refused, never swapped.',
       lead: 'Your own session name, where the member sends its questions and reports.',
       folder: 'The absolute path of a main checkout of the repository.',
     },
@@ -96,7 +96,7 @@ export async function answer(
       const args = (params.arguments ?? {}) as Args
       const given = await (isCode ? service.code.call(params.name as string, who, args) : service.members.call(params.name as string, who, args, signal))
       if ('text' in given) return result(said(given.text))
-      return result(said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}`, true))
+      return result(said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}${given.more ? ` ${given.more}` : ''}`, true))
     }
     default:
       return error(-32601, 'The Brigade service does not know this method.')

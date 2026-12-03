@@ -10,7 +10,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { resolveProgram, samePath, startPrompt } from '../start.ts'
+import { EFFORTS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import { envFor } from './claude.ts'
@@ -29,6 +29,12 @@ const PROTOCOL = 1
 const OPEN_MS = 60000
 /** How long an agent gets to take a mode. */
 const MODE_MS = 5000
+/** How long an agent gets to take a model or an effort. */
+const SET_MS = 5000
+/** How long an Antigravity member waits before its first turn, which has only the connectors that have loaded by then. */
+const PAUSE_MS = 10000
+/** How many of an agent's models a refusal names. */
+const SHOWN_MODELS = 20
 /** How long an agent that was told to stop gets to end by itself, and then to end once it is killed. */
 const END_MS = 3000
 /** The longest line an agent may write, in characters. */
@@ -38,6 +44,7 @@ const NOT_SIGNED_IN = -32000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
+const START_AGAIN = 'Its worktree and branch stay, so start it again under another name.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
 
 /** The harnesses the service can start a member on, by name. */
@@ -48,9 +55,9 @@ export function acpHarnesses({ agents }: Settings, home = homedir()): Map<string
 
 // --- Antigravity (S4.1) ---
 
-/** `command` is for a test: a stand-in for Antigravity's own program. */
-export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp']): Adapter =>
-  acpAdapter(command, folder => trustRefusal(folder, home), 'auto')
+/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
+export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
+  acpAdapter(command, { folderRefusal: folder => trustRefusal(folder, home), mode: 'auto', pauseMs })
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
@@ -123,11 +130,17 @@ function programOf(command: readonly string[], folder: string): string | undefin
   return canRun ? name : undefined
 }
 
-/**
- * `folderRefusal` is a harness's own rule on which folders it may start in. `mode` is the
- * mode its members start in where it offers that one; with none they start in its own.
- */
-export function acpAdapter(command: readonly string[], folderRefusal?: (folder: string) => string | undefined, mode?: string): Adapter {
+/** What one harness has of its own. */
+type Own = {
+  /** Its rule on which folders it may start in. */
+  folderRefusal?: (folder: string) => string | undefined
+  /** The mode its members start in where it offers that one. With none they start in its own. */
+  mode?: string
+  /** How long a member waits before its first prompt. */
+  pauseMs?: number
+}
+
+export function acpAdapter(command: readonly string[], { folderRefusal, mode, pauseMs = 0 }: Own = {}): Adapter {
   return {
     async refusal({ folder, name, repository }) {
       return (await checkoutRefusal(folder, repository)) ?? folderRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program) ?? (await nameRefusal(folder, name))
@@ -140,8 +153,8 @@ export function acpAdapter(command: readonly string[], folderRefusal?: (folder: 
         const fetched = await makeWorktree(input, id, signal)
         const installed = await install(input, signal)
         signal.throwIfAborted()
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, mode }, events)
-        return { ...agent, said: `${fetched} ${installed} ${NOT_PASSED}` }
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, mode, pauseMs }, events)
+        return { ...agent, said: `${fetched} ${installed} ${agent.said}` }
       } catch (problem) {
         // One that could not be ended may still work there.
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await unlockWorktree(input.folder, id)
@@ -169,9 +182,9 @@ class AgentEnded extends Error {
   }
 }
 
-type Started = { id: string; input: Inputs; worktree: string; signal: AbortSignal; mode?: string }
+type Started = { id: string; input: Inputs; worktree: string; signal: AbortSignal; mode?: string; pauseMs: number }
 
-async function openAgent([program, ...args]: string[], { id, input, worktree, signal, mode }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, worktree, signal, mode, pauseMs }: Started, events: Events): Promise<Running> {
   // Its error output is the agent's own text, which the service keeps nowhere.
   const env = { ...process.env, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
@@ -239,6 +252,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     else events.failed('ended', how)
   })
 
+  let said = NOT_PASSED
   try {
     await within(OPEN_MS, signal, async () => {
       const { protocolVersion } = await agent.ask('initialize', {
@@ -248,22 +262,24 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
       const brigade = { name: 'brigade', command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
-      const { sessionId, modes } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
+      const { sessionId, modes, configOptions } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
+      said = await setChoices(agent, configOptions, input)
       if (mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === mode)) {
         // One that does not take it works on in the mode it has.
         const taken = agent.ask('session/set_mode', { sessionId, modeId: mode }).catch(() => {})
         await Promise.race([taken, sleep(MODE_MS, undefined, { ref: false })])
       }
     })
+    if (pauseMs > 0) await Promise.race([sleep(pauseMs, undefined, { signal, ref: false }), ended])
     await told
     signal.throwIfAborted()
     if (await endsWithin(0)) throw await ended
     isOpen = true
     events.state('working')
     prompt(startPrompt(input))
-    return running
+    return { ...running, said }
   } catch (problem) {
     await stop().catch(async () => {
       await told
@@ -280,6 +296,56 @@ async function within(ms: number, signal: AbortSignal, work: () => Promise<void>
   const givenUp = new Promise<never>((_, reject) => over.addEventListener('abort', () => reject(over.reason), { once: true }))
   over.throwIfAborted()
   await Promise.race([work(), givenUp])
+}
+
+// --- the model and the effort (S4.8) ---
+
+type Choice = { id: unknown; current: unknown; values: string[] }
+
+/** What an agent lets its client choose, by its list of settings: only the values a start can ask for, and no choice where it has none of those. */
+function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): Choice | undefined {
+  const option = list(configOptions).map(object).find(option => option.type === 'select' && (option.category ?? option.id) === category)
+  const given = list(option?.options).map(object).flatMap(entry => (Array.isArray(entry.options) ? entry.options.map(object) : [entry])).map(entry => entry.value)
+  const values = category === 'model' ? given.filter(value => typeof value === 'string' && MODEL.test(value)) : EFFORTS.filter(effort => given.includes(effort))
+  return option && values.length > 0 ? { id: option.id, current: option.currentValue, values: values as string[] } : undefined
+}
+
+/** Sets the model and then the effort, where the agent offers them, and answers what the start says of it. */
+async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs): Promise<string> {
+  let options = configOptions
+  const set = async ({ id }: Choice, value: string) => {
+    const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value }).catch(problem => {
+      throw problem instanceof AgentError ? new StartFailed('unset', START_AGAIN) : problem
+    })
+    options = (await Promise.race([answer, sleep(SET_MS, undefined, { ref: false })]))?.configOptions
+  }
+  const confirm = (category: 'model' | 'thought_level', value: string) => {
+    if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset', START_AGAIN)
+  }
+
+  const models = choiceIn(options, 'model')
+  if (models) {
+    if (!models.values.includes(model)) {
+      const shown = models.values.slice(0, SHOWN_MODELS).join(', ')
+      const rest = models.values.length - SHOWN_MODELS
+      throw new StartFailed('model', `It offers: ${shown}${rest > 0 ? `, and ${rest} more` : ''}. ${START_AGAIN}`)
+    }
+    await set(models, model)
+    confirm('model', model)
+  }
+  // The efforts are those of the model that was just set.
+  const efforts = choiceIn(options, 'thought_level')
+  if (efforts) {
+    if (!efforts.values.includes(effort)) throw new StartFailed('effort', `It offers: ${efforts.values.join(', ')}. ${START_AGAIN}`)
+    await set(efforts, effort)
+    if (models) confirm('model', model)
+    confirm('thought_level', effort)
+  }
+
+  if (models && efforts) return `Model ${model} and effort ${effort} are set.`
+  if (models) return `Model ${model} is set. Effort was not passed: this harness offers none for it.`
+  if (efforts) return `Effort ${effort} is set. Model was not passed: this harness takes its own.`
+  return NOT_PASSED
 }
 
 // --- the messages ---

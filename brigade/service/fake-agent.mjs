@@ -1,7 +1,7 @@
 // An ACP agent for the tests: node fake-agent.mjs <folder>. It writes what it is
 // and gets to <folder>/seen.jsonl. <folder>/plan.json, when there is one, may
-// name an error for a method, a method it never answers, the modes it offers, text for its error
-// output, whether the agent stays when it should end, and whether it starts a
+// name an error for a method, a method it never answers, the modes it offers, the models and efforts
+// it offers (below), text for its error output, whether the agent stays when it should end, and whether it starts a
 // helper that does. It may name a program the agent starts with its own
 // environment, as a harness starts a server the owner installed: each line of
 // <folder>/lines.jsonl goes to it, and what it answers goes to seen.jsonl. The
@@ -15,7 +15,7 @@ import { createInterface } from 'node:readline';
 
 const folder = process.argv[2];
 const plan = existsSync(join(folder, 'plan.json')) ? JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')) : {};
-const note = value => appendFileSync(join(folder, 'seen.jsonl'), `${JSON.stringify(value)}\n`);
+const note = value => appendFileSync(join(folder, 'seen.jsonl'), `${JSON.stringify({ ...value, at: Date.now() })}\n`);
 const write = message => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 const sessionId = 'session-1';
 const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
@@ -36,6 +36,38 @@ if (plan.server) {
     server.stdin.write(text.slice(given));
     given = text.length;
   }, 30).unref();
+}
+
+// `plan.offers.efforts` has each model's efforts, and the model with no name is an agent that
+// offers no model. It opens on the first of each. `grouped` and `bare` change how the options are
+// written. `fails` has what becomes of setting one: an error, no answer (`hangs`), or an answer
+// that still has the old value (`keeps`).
+const { efforts: effortsOf, grouped, bare, fails = {} } = plan.offers ?? {};
+const chosen = {};
+const choose = (id, value) => {
+  chosen[id] = value;
+  if (id === 'model') chosen.thought_level = effortsOf[value][0];
+};
+if (effortsOf) choose('model', Object.keys(effortsOf)[0]);
+function configOptions() {
+  if (!effortsOf) return undefined;
+  const select = (id, values) => {
+    const options = values.map(value => ({ value, name: `The ${value}` }));
+    return { id, name: id, type: 'select', currentValue: chosen[id], options: grouped ? [{ group: 'g', name: 'G', options }] : options, ...(bare ? {} : { category: id }) };
+  };
+  const models = Object.keys(effortsOf).filter(Boolean);
+  const efforts = effortsOf[chosen.model];
+  return [
+    { id: 'model', name: 'A switch', type: 'boolean', currentValue: true, category: 'other' },
+    ...(models.length ? [select('model', models)] : []),
+    ...(efforts.length ? [select('thought_level', efforts)] : []),
+  ];
+}
+function setOption(id, { configId, value }) {
+  if (fails[configId] === 'hangs') return;
+  if (fails[configId] === 'error') return write({ id, error: { code: -32602, message: 'PLANTED_SECRET_0123456789' } });
+  if (fails[configId] !== 'keeps') choose(configId, value);
+  write({ id, result: { configOptions: configOptions() } });
 }
 
 let turn;
@@ -70,7 +102,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
   if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
-  if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes } });
+  if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
+  if (method === 'session/set_config_option') return setOption(id, params);
   if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
     const isFirst = turn === undefined;

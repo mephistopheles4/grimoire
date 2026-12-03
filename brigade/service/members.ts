@@ -131,8 +131,8 @@ type Member = {
   watchers: Set<() => void>
 }
 
-/** A tool's answer: text, or a refusal in fixed words. */
-export type Answer = { text: string } | { refused: string }
+/** A tool's answer: text, or a refusal in fixed words. `more` goes to the caller after them, and into no record or log. */
+export type Answer = { text: string } | { refused: string; more?: string }
 
 export type Args = { [key: string]: unknown }
 
@@ -522,6 +522,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
 
     const changes = new Promise<void>(resolve => member.watchers.add(resolve))
     member.isStarting = true
+    let more: string | undefined
     member.starting = (async () => {
       try {
         const running = await adapter.start({ id: record.id, input, worktree, signal: facts ? AbortSignal.any([signal, member.givenUp.signal]) : member.givenUp.signal, session: facts?.session }, events(member))
@@ -533,7 +534,10 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
         const reason = problem instanceof StartFailed ? problem.reason : 'start'
         if (reason !== 'stop') member.running = undefined
         if (member.stopping) files.error(reason, problem, record.id)
-        else fail(member, reason, problem)
+        else {
+          if (problem instanceof StartFailed) more = problem.more
+          fail(member, reason, problem)
+        }
       } finally {
         member.isStarting = false
         changed()
@@ -546,7 +550,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       return toMod(member.running?.toMod ? { result: member.running.toMod, member: record.id } : { result: NOT_STARTED })
     }
     const running = await member.starting
-    if (!running) return { refused: FAILED[record.reason ?? 'start'] }
+    if (!running) return { refused: FAILED[record.reason ?? 'start'], more }
     return { text: `Started ${record.name}: member ${record.id}. Folder: ${record.worktree}. ${running.said ?? ''}`.trim() }
   }
 

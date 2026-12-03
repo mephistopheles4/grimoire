@@ -69,13 +69,15 @@ after(() => {
 });
 
 const worktree = name => join(folder, '.claude', 'worktrees', name);
-const runner = async (argv, init) => {
+/** The runner of one test's services. An install that waits for its worktree goes on after its service has closed, and gets no answer once its test is over. */
+const runnerOf = own => async (argv, init) => {
+  if (own !== count) return new Promise(() => {});
   ran.push({ argv, init });
   return answers[isClaude(argv) ? argv[1] : argv[3]](argv);
 };
 /** With `everyMs` the service follows its members' states. */
 async function serve(settings = {}, more = [], everyMs = 2 ** 30) {
-  const harnesses = new Map([['claude-code', claudeAdapter(runner, everyMs)], ...more]);
+  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs)], ...more]);
   const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses });
   open.push(service);
   return service;

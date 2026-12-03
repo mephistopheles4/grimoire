@@ -121,7 +121,7 @@ async function until(what, holds) {
 const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
 
 test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
-  await serve(new Map([['antigravity', antigravity(home, command())]]));
+  await serve(new Map([['antigravity', antigravity(home, command(), 1)]]));
   const lead = await connect(at, { folder });
   const start = () => run(lead, { harness: 'antigravity' });
   const inner = join(folder, 'inner');
@@ -240,16 +240,22 @@ test('S4.3: a start that cannot make its worktree, or whose agent does not open,
 const modes = (...ids) => ({ currentModeId: 'default', availableModes: ids.map(id => ({ id, name: id })) });
 const OFFERED = modes('default', 'accept-edits', 'auto', 'plan');
 
-/** Starts a member, and answers the methods its agent got up to the first prompt, and the modes it was told to take. */
-async function opened(harness, planned) {
+/** A lead of a service with both harnesses, whose agents do what is planned. */
+async function ready(planned, pauseMs = 1) {
   plan(planned);
   trust([folder]);
-  await serve(acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home).set('antigravity', antigravity(home, command())));
-  const lead = await connect(at, { folder });
-  assert.match(await run(lead, { harness }), /^Started worker/);
+  await serve(acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home).set('antigravity', antigravity(home, command(), pauseMs)));
+  return connect(at, { folder });
+}
+
+/** Starts a member, and answers what its start said, the methods its agent got up to the first prompt, and the modes it was told to take. */
+async function opened(harness, planned, fields, pauseMs) {
+  const lead = await ready(planned, pauseMs);
+  const said = await run(lead, { harness, ...fields });
+  assert.match(said, /^Started worker/);
   await becomes('idle');
   assert.deepEqual(seen()[0].args, [SECRET], 'no flag is added to its command');
-  return { methods: seen().flatMap(({ method }) => method ?? []), set: got('session/set_mode').map(({ params }) => params) };
+  return { said, methods: seen().flatMap(({ method }) => method ?? []), set: got('session/set_mode').map(({ params }) => params) };
 }
 const PLAIN = ['initialize', 'session/new', 'session/prompt'];
 
@@ -275,6 +281,98 @@ for (const [what, planned] of [['refuses', { errors: { 'session/set_mode': { cod
 
 test('S4.4: an agent the owner named keeps its own mode, one that offers auto too', LIMIT, async () => {
   assert.deepEqual((await opened('fake', { modes: OFFERED })).methods, PLAIN);
+});
+
+// --- S4.8: the model and the effort ---
+
+const settings = () => got('session/set_config_option').map(({ params }) => params);
+const AGAIN = 'Its worktree and branch stay, so start it again under another name.';
+
+test('claim 34: the model is set, then an effort of that model, then the mode, before the first prompt', LIMIT, async () => {
+  const offers = { efforts: { first: ['low', 'high'], second: ['high', 'max'] } };
+  const { said, methods } = await opened('antigravity', { modes: OFFERED, offers }, { model: 'second', effort: 'max' });
+  assert.deepEqual(methods, ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/set_mode', 'session/prompt']);
+  assert.deepEqual(settings(), [{ sessionId: 'session-1', configId: 'model', value: 'second' }, { sessionId: 'session-1', configId: 'thought_level', value: 'max' }]);
+  assert.ok(said.endsWith(' Model second and effort max are set.'), said);
+});
+
+test('claim 35: a model or an effort that is not offered is refused with what is, to the caller alone', LIMIT, async () => {
+  const many = Array.from({ length: 23 }, (_, i) => `model-${i}`);
+  const efforts = { first: ['low', 'max'], [`an ${SECRET}`]: ['low'], 'claude-opus-5-5': ['high', 'low', 'xhigh', SECRET], ...Object.fromEntries(many.map(id => [id, []])) };
+  const lead = await ready({ offers: { efforts } });
+  const refused = { a: await run(lead, { name: 'a', model: 'opus' }), b: await run(lead, { name: 'b', model: 'claude-opus-5-5', effort: 'max' }) };
+  assert.equal(refused.a, `Refused: its harness does not offer that model. It offers: first, claude-opus-5-5, ${many.slice(0, 18).join(', ')}, and 5 more. ${AGAIN}`);
+  assert.equal(refused.b, `Refused: its harness does not offer that effort for that model. It offers: low, high, xhigh. ${AGAIN}`);
+  assert.deepEqual(prompts(), []);
+  const pids = seen().flatMap(({ pid }) => pid ?? []);
+  assert.deepEqual([pids.length, pids.some(isRunning)], [2, false]);
+  for (const [name, reason] of [['a', 'model'], ['b', 'effort']]) {
+    const { state, reason: kept, worktree } = recordOf(name);
+    assert.deepEqual([state, kept, isLocked(name), existsSync(worktree)], ['failed', reason, false, true]);
+  }
+  const files = ['start.log', 'service.log'].map(file => readFileSync(join(at.folder, file), 'utf8'));
+  const kept = JSON.stringify([records(), files, await lead.call('status')]);
+  assert.ok(kept.includes('its harness does not offer that model'));
+  for (const word of ['It offers', 'claude-opus-5-5', 'xhigh', SECRET]) assert.ok(!kept.includes(word), word);
+});
+
+for (const [what, fails, sent] of [
+  ['the model gets an error', { model: 'error' }, 1],
+  ['the model gets no answer', { model: 'hangs' }, 1],
+  // The effort asked for is one the old model lacks.
+  ['the model stays the old one', { model: 'keeps' }, 1],
+  ['the effort gets an error', { thought_level: 'error' }, 2],
+  ['the effort stays the old one', { thought_level: 'keeps' }, 2],
+]) {
+  test(`claim 36: a start fails when ${what}`, LIMIT, async () => {
+    const lead = await ready({ offers: { efforts: { first: ['low'], second: ['high', 'max'] }, fails } });
+    assert.equal(await run(lead, { model: 'second', effort: 'max' }), `Refused: its harness did not take the model or the effort. ${AGAIN}`);
+    assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
+  });
+}
+
+const NO_EFFORT = 'Effort was not passed: this harness offers none for it.';
+for (const [what, offers, sentence, ids] of [
+  ['a model only, which is its current one', { efforts: { opus: [] } }, `Model opus is set. ${NO_EFFORT}`, ['model']],
+  ['an effort only', { efforts: { '': ['high', 'low'] } }, 'Effort low is set. Model was not passed: this harness takes its own.', ['thought_level']],
+  ['no effort for the new model', { efforts: { first: ['low'], opus: [] } }, `Model opus is set. ${NO_EFFORT}`, ['model']],
+  ['both, in groups', { efforts: { first: [], opus: ['low'] }, grouped: true }, 'Model opus and effort low are set.', ['model', 'thought_level']],
+  ['both, with no category', { efforts: { first: [], opus: ['low'] }, bare: true }, 'Model opus and effort low are set.', ['model', 'thought_level']],
+  ['efforts that are none of the five words', { efforts: { opus: ['some', 'more'] } }, `Model opus is set. ${NO_EFFORT}`, ['model']],
+]) {
+  test(`claim 37: an agent that offers ${what} gets what it offers, and the answer says which`, LIMIT, async () => {
+    const { said } = await opened('fake', { offers });
+    assert.ok(said.endsWith(`. ${sentence}`), said);
+    assert.deepEqual(settings().map(({ configId }) => configId), ids);
+  });
+}
+
+// --- S4.9: the pause ---
+
+const gap = () => got('session/prompt')[0].at - seen().findLast(({ method }) => method?.startsWith('session/set_')).at;
+const offers = { efforts: { opus: ['low'] } };
+
+test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMIT, async () => {
+  await opened('antigravity', { modes: OFFERED, offers }, {}, 3000);
+  // A timer may come a little early.
+  assert.ok(gap() >= 2950, `${gap()} ms`);
+});
+
+test('claim 38: an added agent\'s first prompt does not wait', LIMIT, async () => {
+  await opened('fake', { modes: OFFERED, offers }, {}, 60000);
+  assert.ok(gap() < 30000, `${gap()} ms`);
+});
+
+test('claim 38: a stop during the pause ends it at once, and no prompt goes out', LIMIT, async () => {
+  const lead = await ready({ modes: OFFERED, offers }, 90000);
+  const starting = run(lead, { harness: 'antigravity' });
+  await until('its mode is set', () => got('session/set_mode').length === 1);
+  assert.equal(recordOf().state, 'starting');
+  const before = Date.now();
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.match(await starting, /^Refused: /);
+  assert.ok(Date.now() - before < 45000);
+  assert.deepEqual([prompts(), isRunning(seen()[0].pid), isLocked()], [[], false, false]);
 });
 
 const OPTIONS = [
