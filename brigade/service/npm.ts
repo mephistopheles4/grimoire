@@ -29,7 +29,8 @@ export function npmInstall(folder: string, packages: string[], timeout: number):
   return new Promise(resolve => {
     execFile(process.execPath, [entry, 'install', '--prefix', folder, ...FLAGS, ...packages], { cwd: folder, timeout, killSignal: 'SIGKILL', windowsHide: true }, (problem, _, errors) => {
       if (!problem) resolve({ end: 'done' })
-      else resolve({ end: typeof problem.code === 'number' ? 'failed' : 'stopped', errors: errors || problem.message })
+      // On Windows a program ended from outside has an exit code too. npm says why when it fails by itself.
+      else resolve({ end: typeof problem.code === 'number' && errors ? 'failed' : 'stopped', errors: errors || problem.message })
     })
   })
 }

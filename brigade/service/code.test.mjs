@@ -483,6 +483,8 @@ test('while npm works, its language waits and no second install starts; one that
   registry.held = new Promise(done => (release = done));
   const stopped = install('python');
   await until(() => registry.asked.some(path => path === '/pyright/-/1.1.415.tgz'));
+  // The mark is there before npm is done, for a service that dies now.
+  assert.ok(existsSync(join(tools, 'unfinished-python')));
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: a language server is being installed/);
   assert.match(await install('typescript'), /^Refused: a language server is being installed/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
