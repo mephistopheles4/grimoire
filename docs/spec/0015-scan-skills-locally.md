@@ -1,18 +1,20 @@
 # Scan the skills locally before a push
 
-Status: Draft — in force when the owner merges it. Revision 2.
+Status: Draft — in force when the owner merges it. Revision 3.
 
 Base: `e2a00914`. Request: GRIM-28 (GitHub #637).
 
 Tier: Standard (set by the lead). Not on the sensitive route: it touches no
 auth, crypto or data migration. It changes what the local image build fetches,
-which is on a threat-model boundary, so the security pair reads this spec in its
-second round. S8 lists what only the owner does.
+which is on a threat-model boundary, so the security pair read revision 2 in the
+second and final round. S8 lists what only the owner does.
 
 <!-- toc -->
 
 - [S1. Objective, driver and trade-offs](#s1-objective-driver-and-trade-offs)
 - [S2. The pin](#s2-the-pin)
+  - [The scanner](#the-scanner)
+  - [The image's dependency list](#the-images-dependency-list)
 - [S3. The image](#s3-the-image)
 - [S4. The command](#s4-the-command)
 - [S5. Text that changes with it](#s5-text-that-changes-with-it)
@@ -44,9 +46,9 @@ Facts this rests on, measured on 2026-12-02 in a scratch copy of the base:
 - *Known red.* With `skills/eagle-eye/CONTRACT.md` as it was at `792088fc`
   (a `<!-- toc -->` comment), the command failed with `P2 HIGH CONTRACT.md:9`,
   as CI's run 46111943464 did.
-- The install S3 gives, in both its parts, built and gave those verdicts. The
-  snapshot's user could not write to the scanner's folder, and the install user
-  owned nothing in that user's home.
+- The install S3 gives, with the list S2's command gives, built and gave those
+  verdicts. The checks' user could not write to the scanner's folder, and the
+  install user owned nothing outside it.
 - `check`, `validate` and `plugin-test` passed on the new base.
 - One skill takes 15 to 47 seconds; all five took two and a half minutes.
 
@@ -65,13 +67,14 @@ Facts this rests on, measured on 2026-12-02 in a scratch copy of the base:
   machine, where the same Dockerfile already holds Claude Code to a sha512. The
   cost is a generated file of about 1600 lines that moves with each scanner bump,
   and local dependency versions that can differ from CI's. CI decides.
-- *What is left.* The build runs SkillSpector's own build at the pinned commit,
-  with the network and the Docker client's proxy settings a build already has. It
-  runs as a user that owns only the scanner's folder, so it cannot change `node`,
-  `git`, `claude` or the home of the user the checks run as. Python comes from
-  Debian's archive, unpinned, as git does.
-- *Functional suitability against Performance.* The image grows by about
-  400 MB, and the first build after a change takes about a minute more. If
+- *What is left.* No Python from PyPI or SkillSpector runs while the build has a
+  network: the packages and the source are downloaded first, and installed in a
+  step with none. That step runs as a user that owns only the scanner's folder, so
+  it cannot change `node`, `git`, `claude` or the home of the user the checks run
+  as. Python comes from Debian's archive, unpinned, as git does. A hostile package
+  in the list could still make a local scan lie; CI decides.
+- *Functional suitability against Performance.* The image grows by roughly
+  500 MB, and the first build after a change takes about a minute more. If
   GitHub or PyPI is down during a build, `athanor run check` exits 125 too, and
   its documented host fallback covers that. A second image would avoid both,
   but athanor takes one Dockerfile and rule 6 of `scripts/check.mjs` holds it.
@@ -108,7 +111,11 @@ It sits there because the image build can read nothing outside
   athanor's image holds its own copy;
 - the two comments that speak of the SHA in this file ("So the SHA below rots
   silently", "SkillSpector v2.13.0 ... the owner is part of the pin") point to
-  the pin file.
+  the pin file;
+- the comment that says there is no pip manifest, and that adding one would be
+  the dependency manifest this repository refuses, says: the one pip list is the
+  generated `tests/container/skillspector-deps.txt`, which only athanor's image
+  installs from, no skill, script or CI job does, and Dependabot does not watch.
 
 Nothing else in the workflow changes; it still resolves the dependencies itself.
 
@@ -122,11 +129,15 @@ and then `hatchling`:
 
 ```sh
 uv pip compile requirements.in --universal --python-version 3.13 --generate-hashes \
-  --only-binary :all: --no-emit-package skillspector --no-header --no-annotate -o deps.txt
+  --only-binary :all: --exclude-newer <cut-off> --no-emit-package skillspector \
+  --no-header --no-annotate -o deps.txt
 ```
 
-Copy `deps.txt` in under a two-line comment: it is generated, and
-`docs/security/scanners.md` holds the command. `uv` is needed to bump the scanner
+The cut-off is a fixed time at least seven days back, such as
+`2026-11-25T00:00:00Z`. It keeps out a release hijacked that week, and lets a
+reviewer generate the same list again. Copy `deps.txt` in under a two-line
+comment: it is generated, with its cut-off, and `docs/security/scanners.md` holds
+the command. `uv` is needed to bump the scanner
 and for nothing else.
 
 ## S3. The image
@@ -146,16 +157,24 @@ COPY skillspector.pin skillspector-deps.txt /opt/
 RUN useradd --system --no-create-home scanner && install -d -o scanner /opt/skillspector
 USER scanner
 RUN python3 -m venv /opt/skillspector \
- && /opt/skillspector/bin/pip install --no-cache-dir --only-binary :all: --require-hashes -r /opt/skillspector-deps.txt \
- && /opt/skillspector/bin/pip install --no-cache-dir --no-deps --no-build-isolation "$(cat /opt/skillspector.pin)"
+ && /opt/skillspector/bin/pip download --no-cache-dir --only-binary :all: --require-hashes -r /opt/skillspector-deps.txt -d /opt/skillspector/wheels \
+ && pin="$(cat /opt/skillspector.pin)" && url="${pin#git+}" \
+ && git init -q /opt/skillspector/source \
+ && git -C /opt/skillspector/source fetch -q --depth 1 "${url%@*}" "${pin##*@}" \
+ && git -C /opt/skillspector/source checkout -q FETCH_HEAD
+RUN --network=none /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
+ && /opt/skillspector/bin/pip install --no-cache-dir --no-index --no-deps --no-build-isolation /opt/skillspector/source \
+ && rm -rf /opt/skillspector/wheels /opt/skillspector/source \
+ && /opt/skillspector/bin/skillspector --help > /dev/null
 ENV PATH="$PATH:/opt/skillspector/bin"
 USER node
 ```
 
-The scanner is never started during the build, when there is a network.
+The two steps stay apart on purpose: an installed package can run code whenever
+Python starts, so nothing is installed until the network is off. Never join them.
 
 The comments say why, in the file's own style: the Python floor, the user
-of its own, the hashes, and last on `PATH`.
+of its own, the hashes, the split, and last on `PATH`.
 
 ## S4. The command
 
@@ -206,36 +225,45 @@ as a program. It writes no SARIF and no run summary of its own.
   under `skills/`, or to a file with `skillspector` in its path, run
   `athanor run scan` and push only when it is clean; name one skill's folder
   after `--` to scan that skill alone; when athanor cannot run it, say so in your
-  report; CI's `scan` stays the evidence. The item also lists
-  `scripts/check.mjs`; it is left out because neither the scan nor the gate reads
+  report, as when you push on a red you put down to drift; CI's `scan` stays the
+  evidence. The item also lists `scripts/check.mjs`; it is left out because neither the scan nor the gate reads
   it, and CI's own list leaves it out. Link to "Run the check in a container".
 - `CONTRIBUTING.md`, "Run the check in a container": five commands; what `scan`
   does, `athanor run scan -- skills/<name>`, its time, and that new files must be
   staged or `--untracked` passed; the sentence "The plugin validator,
   SkillSpector and zizmor are not covered" says that `check` does not cover
   them, and that `scan` runs SkillSpector; the image build bullet names GitHub
-  and PyPI as sources, and the hash list. A hash mismatch from pip exits 125 and
+  and PyPI as sources, and the hash list, whose changes are reviewed by generating
+  it again with its cut-off and comparing, not by reading. A hash mismatch from pip exits 125 and
   is no Docker fault: stop and tell the owner, as for the sha512 one (the same in
   `AGENTS.md` and "The agent guard"). In
   "The short version", the sentence that CI tools never land on your machine
   says athanor's image now holds SkillSpector too.
 - `docs/security/scanners.md`: "The pin" names `tests/container/skillspector.pin`
   as its home and keeps the tag, date and owner note without the SHA, and says how
-  to bump it: change the pin, regenerate the list with S2's command, run
-  `athanor run scan`. "The pin covers SkillSpector's own code only" says that this
+  to bump it: check that `git ls-remote https://github.com/NVIDIA/SkillSpector.git
+  'refs/tags/<tag>*'` prints the new SHA (GitHub also serves a fork's commits under
+  this address), change the pin, regenerate the list with S2's command, run
+  `athanor run scan`; the reviewer regenerates the list and compares. "The pin covers SkillSpector's own code only" says that this
   holds in CI and that the image installs by hash. A short "Run it locally"
   subsection under SkillSpector says what the command runs, and what to do when
-  local is clean and CI is red: CI decides, and a dependency newer than the list
-  is a likely cause, so regenerate the list and scan again. "What is deliberately
+  local and CI differ: CI decides, and a dependency version is a likely cause, so
+  regenerate the list with a new cut-off, still seven days back, and scan again.
+  When a local red looks like that drift and stays, push, and say so in the report.
+  "What is deliberately
   not installed" names the scanner beside Claude Code in the image.
 - `docs/security/checks.md`, row 20: the scenario, the control and the residual
   name the scanner's install, as S1's "What is left" states it.
 - `docs/security/threat-model.md`: R12's control line adds the scanner pinned by
-  commit and its dependencies by hash, installed as a user of its own. The class
+  commit and its dependencies by hash, installed with no network, as a user of its own. The class
   "The local test image trusts Debian's archive at build time" reads "git, Python
   and their packages install unpinned", which widens it by Python (S8). R3's open
   issue says "in CI" after "resolve fresh each run". The scope's "Third
   parties relied on" list adds "for the local check's image, PyPI" (S8).
+- The comment above "Install zizmor" in `.github/workflows/zizmor.yml`, and the
+  matching sentence in `scanners.md`: the repository refuses a requirements file
+  for CI and for anything it ships; the image's list is the one exception.
+  zizmor's pin does not change.
 - `docs/spec/README.md`: this spec's line.
 - `node scripts/toc.mjs` after the heading changes.
 
@@ -251,7 +279,9 @@ athanor rebuilds the old image.
    `tests/container/skillspector.pin` and in neither the workflow nor the
    Dockerfile; the pin file is one line ending in `@` and 40 lower-case hex
    digits; the workflow's install step and its `every=yes` case, and the
-   Dockerfile, name the file.
+   Dockerfile, name the file. Each line of the dependency list is blank, a
+   comment, `name==version` with an optional marker, or a `--hash=sha256:` of 64
+   hex digits, so it can hold no option, URL or path.
 2. With no argument the script scans every folder under `skills/` with a
    `SKILL.md` and no other; with arguments, only those; an argument that is no
    skill folder exits 1 and runs nothing.
@@ -272,7 +302,8 @@ athanor rebuilds the old image.
 9. A wrong hash fails the build: with the hashes of one package in the list
    altered, uncommitted, `athanor run scan` exits 125. Restore the file afterwards.
 10. In the image, `athanor run -- sh -c 'test ! -w /opt/skillspector && test -z
-    "$(find /home/node -user scanner)"'` exits 0.
+    "$(find / -xdev -user scanner -not -path "/opt/skillspector*" 2>/dev/null)"'`
+    exits 0.
 
 Claims 1 to 5 are tested in `tests/skillspector-scan.test.mjs`, 2 to 5 with a fake
 `run` on a temporary tree, with no scanner and no network. Claims 6 to 10 are run
