@@ -12,8 +12,8 @@
 //   makeSpeech        Silero VAD through sherpa-onnx: is this frame speech? A
 //                     keyboard or a click is loud but is not.
 //
-// Both are optional: with no ffplay the listener keeps its old player, and with
-// no model every frame counts as speech, as before.
+// The player and the detector are optional: with no ffplay the listener keeps
+// its old player, and with no model every frame counts as speech, as before.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -58,16 +58,21 @@ const FFPLAY_STREAM = ['-hide_banner', '-nodisp', '-loglevel', 'quiet', '-stats'
 // ffplay goes on reading its input for seconds after the output stops, so this
 // is the only early sign of it.
 const STATS = /^\s*(\S+) .*\baq= *(\d+)KB/;
-// A stall: the waiting audio grew by STALL_KB over STALL_MS without falling once.
+// A stall: the waiting audio grew by STALL_KB over STALL_MS, with no fall and no
+// LEVEL_MS without a rise. The stream is written all the time, so waiting audio
+// that stays level is being played: a busy listener writes what it missed in one
+// burst, and that burst can wait at one level with no fall ever printed.
 const STALL_KB = 12;
 const STALL_MS = 300;
+const LEVEL_MS = 250;
 // How long an output may take to open, and a line may stay undecided past its end.
-const OPEN_MS = 3000;
+const WAIT_MS = 3000;
 
 /** The session's player. `play(wav)` queues a line and returns { done, stop }
  *  like the old player. `done` resolves 'ended' once the line has been written,
  *  `latencyMs` more have passed and the output has taken its audio; 'killed' on
- *  stop; or 'failed' if its ffplay exited or the output stopped taking audio.
+ *  stop; or 'failed' if its output was lost, never opened or stopped taking
+ *  audio, or its ffplay exited (docs/spec/0012, S3).
  *  The next line, or `changed()`, then starts a new ffplay. Time comes from
  *  `now`, and `tick` is driven by the caller's timer (or a test). */
 export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = existsSync, now = () => Date.now(), onWrite = () => {}, latencyMs = 400, leadMs = 100, tickMs = 20, timers = true } = {}) {
@@ -75,8 +80,10 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   // The ffplay in use, or null:
   //   fed     it gets the stream; a later ffplay is held at its lead until it pulls
   //   pulled  the output has taken audio
-  //   silent  it printed no -stats in time, so nothing is judged by them
-  //   low     the waiting KB at the last fall, or at the first pull; `lowAt` is when it was last read
+  //   noStats it printed none in time, so nothing is judged by them
+  //   low     the waiting KB when the output was last seen taking audio: at a fall, at
+  //           a level, or at the first pull; `lowAt` is when it was last read
+  //   roseAt  when the waiting KB last rose
   let cur = null;
   let everStarted = false;
   let dead = false;
@@ -88,7 +95,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   let released = 0; // of those, handed to onWrite as due to play
   const pending = [];
   const finishing = new Set();
-  const started = () => finishing.size > 0 || lines[0]?.pos > 0;
+  const lineStarted = () => finishing.size > 0 || lines[0]?.pos > 0;
   // The line being played will not be heard, so the reference gets silence for it.
   const failStarted = () => {
     for (const l of finishing) l.settle('failed');
@@ -106,31 +113,31 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
     cur = null;
     // SIGKILL: an ffplay stuck on its output may not act on SIGTERM, and it holds nothing to save.
     kill(f, 'SIGKILL');
-    if (started()) failStarted();
+    if (lineStarted()) failStarted();
     else if (!f.fed && !stale) lines.shift()?.settle('failed'); // it waited for this output to open
     down = !lines.length;
   };
-  // Writes up to `ms` of stream time plus the lead. Driven by the mic (`pump`),
-  // the player and the reference share the sound card's clock; the timer is
-  // only for a player nobody pumps.
+  // Driven by the mic (`pump`), the player and the reference share the sound
+  // card's clock; the timer is only for a player nobody pumps.
   let micMs = null;
   const at = () => micMs ?? now() - t0;
   const settleDue = () => {
     for (const l of finishing) {
       if (at() < l.endAt) continue;
-      if (cur.silent || (cur.pulled && cur.waiting <= cur.low)) {
+      if (cur.noStats || (cur.pulled && cur.waiting <= cur.low)) {
         finishing.delete(l);
         l.settle('ended');
-      } else if (at() - l.endAt >= OPEN_MS) return gone(cur);
+      } else if (at() - l.endAt >= WAIT_MS) return gone(cur);
     }
   };
   const reading = (f, clock, kb) => {
-    if (f !== cur || f.silent) return;
+    if (f !== cur || f.noStats) return;
     f.printed = true;
     const t = now();
     const first = !f.pulled && !/nan/i.test(clock);
     if (first) f.pulled = f.fed = true;
-    if (first || kb < f.waiting) f.low = kb;
+    if (kb > f.waiting) f.roseAt = t;
+    if (first || kb < f.waiting || t - f.roseAt >= LEVEL_MS) f.low = kb;
     if (kb === f.low) f.lowAt = t;
     f.waiting = kb;
     if (f.pulled && kb - f.low >= STALL_KB && t - f.lowAt >= STALL_MS) gone(f);
@@ -141,7 +148,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   // that is in use once the mic is open. On macOS, opening a Bluetooth headset's
   // mic switches its output, and an ffplay started before that played nothing.
   const start = () => {
-    const f = { child: null, from: now(), fed: !everStarted, pulled: false, printed: false, silent: false, waiting: 0, low: 0, lowAt: 0 };
+    const f = { child: null, from: now(), fed: !everStarted, pulled: false, printed: false, noStats: false, waiting: 0, low: 0, lowAt: 0, roseAt: 0 };
     cur = f;
     try {
       // `cwd` is the state folder (never the session's folder, where a planted DLL could be found by name).
@@ -171,16 +178,17 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   // An output that has not opened in time is gone, unless its ffplay prints no
   // numbers at all: then it is taken as open and never judged.
   const checkOpen = f => {
-    if (!f || f.pulled || f.silent || now() - f.from < OPEN_MS) return;
+    if (!f || f.pulled || f.noStats || now() - f.from < WAIT_MS) return;
     if (f.printed) return gone(f);
-    f.silent = f.fed = true;
+    f.noStats = f.fed = true;
   };
+  // Writes the stream up to `at()` plus the lead.
   const tick = () => {
     if (dead) return;
     const due = Math.floor(((at() + leadMs) * OUT_RATE) / 1000) - written;
     if (due <= 0) return;
     checkOpen(cur);
-    if (stale && !started()) {
+    if (stale && !lineStarted()) {
       const old = cur;
       cur = null;
       stale = down = false;

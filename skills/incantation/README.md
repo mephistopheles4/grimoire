@@ -243,7 +243,9 @@ never moved, and neither is a folder when the new one already exists.
   WebRTC AEC3 (from `uv`) subtracting speaker playback from the mic; a Windows
   loopback reference of everything the default speaker plays, which follows a
   change of output; the steady `ffplay` stream (each change of output costs the
-  canceller one new search for the delay, so the first line after it may leak); Silero VAD (`0.6 MB`) so typing or coughs make no turn;
+  canceller one new search for the delay, so the first line after it may be
+  heard by the mic and cut itself off); Silero VAD (`0.6 MB`) so typing or coughs
+  make no turn;
   Smart Turn (`9 MB`) holding unfinished-sounding turns up to `2.5 s` more at
   most `3` times (never ending one sooner); and a text guard dropping turns made
   of words the session just spoke (unless it is a stop word).

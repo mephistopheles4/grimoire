@@ -44,6 +44,10 @@ and with SDL's `disk` audio driver set to stop pulling:
   `-loglevel quiet`. Its `aq=` field is the audio waiting to be played. It stays
   at 0 KB while the output pulls, and grows by about 48 KB a second when it
   does not. The line's first field, the clock, is `nan` until the first pull.
+- With an output that pulls all the time and a listener frozen for 1.2 s or more
+  while a line played, the missed audio came in one burst. It then waited at 20 KB
+  for over 300 ms with no fall printed. Transcribing a 20 s turn freezes the
+  listener for about a second.
 - With no audio device at all ffplay exits with code 1 within 30 ms.
 - ffplay reaches its first pull on 300 ms of audio alone, in about 100 ms.
 - Audio queued while the output opens stays queued: with 1500 ms more than the
@@ -74,26 +78,31 @@ A line is *started* from its first sample written until it settles.
 - **An output that never opens**: 3 s after ffplay started with no pull, it
   counts as gone. This holds for the first ffplay too.
 - **A stall**: after the first pull, the waiting audio has grown by 12 KB or
-  more over 300 ms or more without falling once. ffplay then counts as gone.
+  more over 300 ms or more, without falling once and without staying level for
+  250 ms. ffplay then counts as gone. The stream is written all the time, so a
+  level means the output is taking audio. A listener that was busy for a second
+  writes what it missed in one burst, and that burst can wait at one level with
+  no fall ever printed.
 - **`ended` waits for the output.** A line does not settle `ended` before its
   ffplay's first pull, nor while the waiting audio is above the reading at its
-  last fall (or at the first pull, with no fall since). The stall rule or the
-  next fall decides it. If neither comes within 3 s of when the line would have
-  ended, ffplay counts as gone.
-- **ffplay gone**: it exited, stalled, never opened or left a line undecided. It is killed if it still
-  runs. The started line settles `failed`; if none is started, the line that
-  waited for this ffplay to open does. If more lines are queued, a new ffplay
+  last fall or level (or at the first pull, with neither since). The stall rule,
+  or the next fall or level, decides it. If none comes within 3 s of when the
+  line would have ended, ffplay counts as gone.
+- **ffplay gone**: it exited, stalled, never opened or left a line undecided. It
+  is killed if it still runs. The started line settles `failed`; if none is
+  started, the line that waited for this ffplay to open does. If more lines are queued, a new ffplay
   starts for the next one. Otherwise the next `play()` or `changed()` starts it.
   Nothing restarts on its own, so a machine with no output does not loop.
 - **An ffplay that prints no `-stats` line** within 3 s is taken as open, is
-  never found stalled, and settles its lines as today.
+  never found stalled, and settles its lines on time alone.
 - **The reference** gets silence for audio that will never sound.
 - Events of an old ffplay are ignored. `close()` is final, as before.
 
 ## S4. Seeing the change
 
-Both watchers speak in two fixed words, one a line: `changed`, then `lost` when
-the output used before is no longer there. `lost` may come later than `changed`.
+Both watchers print fixed words, one a line: `changed`, then `lost` when the
+output used before is no longer there. The Windows one also prints `closed` and
+`open`, below. `lost` may come later than `changed`.
 When the output goes and no other takes its place, both words are printed, and
 the watcher goes on asking; an output that comes back is a `changed`. Any other
 line is ignored. They send no device name or id.
@@ -145,10 +154,13 @@ tested" note, the README's player and echo paragraphs, and the loopback's
    - a stall in a line's last 200 ms settles it `failed`, not `ended`;
    - a 500 ms line on an ffplay that never pulls settles `failed` at 3 s;
    - a line whose ffplay prints one reading above the last fall and then nothing
-     settles `failed` within 3 s of its due end, and the next line starts a new
+     settles `failed` 3 s after its due end, and the next line starts a new
      ffplay;
    - queued audio that still drains, a burst of it included, is not a stall, and
-     a lasting backlog that rises and falls does not hold a line from `ended`.
+     a lasting backlog that stays level, or rises and falls, does not hold a line
+     from `ended`;
+   - an ffplay that prints no `-stats` line gets its lines after 3 s, and they
+     settle `ended`.
 7. When ffplay exits, the line settles `failed` and the next line starts a new
    one. With no line and no change, nothing is started. With no output at all,
    each line settles `failed` once.
@@ -178,8 +190,8 @@ behaviour works until they are done:
   the first 3 s played in a session, while the canceller first converges. After a
   switch only its 1.5 s grace per line is left, so the first line on a new output
   may cut itself off. The gate stays as it is; the owner's third step watches it.
-- **No idle-time restart.** The earlier note on the item allowed one after a long
-  silence. With a watcher it would only cost delay searches. Without one (a Mac
+- **No idle-time restart.** With a watcher, a restart after a long silence
+  would only cost delay searches. Without one (a Mac
   with no Python layer, or a watcher that failed) a switch is not followed while
   the old output goes on working. That is accepted: a Mac without that layer has
   no speaking engine either.
@@ -193,7 +205,7 @@ behaviour works until they are done:
 ## S7. Out of scope
 
 - A change of input device.
-- A slow output at the start of a session. The first ffplay is fed as today, so
+- A slow output at the start of a session. The first ffplay is fed from its start, so
   the backlog S2 measured can still form there.
 - A device that goes on pulling audio and does not sound it. Nothing here can
   see that.

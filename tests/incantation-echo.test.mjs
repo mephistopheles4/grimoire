@@ -104,13 +104,14 @@ test('claim 9: every Python worker starts with no shell, -I, the given interpret
   const watchCalls = [];
   for (const platform of ['win32', 'linux', 'darwin']) makeOutputWatch({ home: HOME, platform, env: ENV, python: 'PY', worker: 'O.py', exists: always, spawn: spawnOf(watchCalls, fakeChild()) });
   assert.equal(watchCalls.length, 1, '0012 claim 9: the output watcher starts on macOS only');
-  for (const [{ file, args, opts }, tail] of [[aecCalls[0], ['W.py']], [turnCalls[0], ['T.py', 'M.onnx']], [watchCalls[0], ['O.py']]]) {
+  // SystemRoot is matched without regard to case on Windows only.
+  for (const [{ file, args, opts }, tail, root] of [[aecCalls[0], ['W.py'], ['SYSTEMROOT']], [turnCalls[0], ['T.py', 'M.onnx'], ['SYSTEMROOT']], [watchCalls[0], ['O.py'], []]]) {
     assert.equal(file, 'PY');
     assert.deepEqual(args, ['-I', ...tail]);
     assert.equal(opts.shell, false);
     assert.deepEqual(opts.stdio, ['pipe', 'pipe', 'ignore']);
     assert.equal(opts.cwd, join(HOME, '.grimoire', 'incantation'));
-    assert.deepEqual(Object.keys(opts.env).filter(k => k !== 'SYSTEMROOT').sort(), ['HF_HOME', 'HF_HUB_OFFLINE', 'PATH']);
+    assert.deepEqual(Object.keys(opts.env).sort(), ['HF_HOME', 'HF_HUB_OFFLINE', 'PATH', ...root]);
   }
 });
 
@@ -221,7 +222,12 @@ function outputRig(kidIs = () => ({})) {
       const kid = fakeChild(d => {
         for (let i = 0; i < d.length; i += 2) kid.got.push(d.readInt16LE(i));
       });
-      Object.assign(kid, { args, got: [], clock: '1.00', kb: 0, killed: false, kill: () => (kid.killed = true) }, kidIs(r.kids.length));
+      Object.assign(kid, { args, got: [], clock: '1.00', kb: 0, killed: false }, kidIs(r.kids.length));
+      // As with a real process, the exit comes a moment after the kill, and once.
+      kid.kill = () => {
+        if (!kid.killed) setImmediate(() => kid.emit('exit', null, 'SIGKILL'));
+        kid.killed = true;
+      };
       r.kids.push(kid);
       return kid;
     },
@@ -340,9 +346,12 @@ test('0012 claim 6: a line the output stops taking settles failed within a secon
   const r = outputRig();
   await r.pump(300);
   assert.ok(r.kids[0].args.includes('-stats'));
-  const line = r.say(5, 3000);
-  // Audio that waits and still drains is no stall: a burst, then a fall with every pull.
-  const burst = [0, 30, 28, 30, 27, 29, 26, 28, 25, 27, 24, 26, 23, 25, 0, 0];
+  const line = r.say(5, 4000);
+  // Audio that waits and still drains is no stall: a burst that climbs for 240 ms
+  // and falls, a small one that climbs for longer, and one that comes in one step
+  // and then waits at one level.
+  const level = (kb, n) => new Array(n).fill(kb);
+  const burst = [0, 4, 8, 12, 16, 20, 24, 28, 20, 0, ...level(4, 7), ...level(8, 12), 0, ...level(20, 30), 0];
   await r.pump(burst.length * 30, (kid, at) => (kid.kb = burst[at / 30]));
   assert.equal(await settledAs(line), 'playing');
   const from = r.t;
@@ -407,17 +416,21 @@ test('0012 claim 6: a line with no verdict three seconds after its end settles f
   r.player.close();
 });
 
-test('0012 claim 6: a backlog that stays, and rises and falls, does not hold a line from ended', async () => {
+test('0012 claim 6: a backlog that stays, level or rising and falling, does not hold a line from ended', async () => {
   const r = outputRig();
   await r.pump(300);
   const line = r.say(5);
-  const ms = await r.until(line, (kid, at) => (kid.kb = r.t % 60 ? 45 : 43));
+  const ms = await r.until(line, kid => (kid.kb = r.t % 60 ? 45 : 43));
   assert.equal(await settledAs(line), 'ended');
   assert.ok(ms <= 1200, `settled at ${ms} ms`);
+  const second = r.say(6);
+  const later = await r.until(second, kid => (kid.kb = 49));
+  assert.equal(await settledAs(second), 'ended');
+  assert.ok(later <= 1200, `settled at ${later} ms`);
   r.player.close();
 });
 
-test('0012 S3: an ffplay that prints no numbers is taken as open after three seconds and never judged', async () => {
+test('0012 claim 6: an ffplay that prints no numbers is taken as open after three seconds and never judged', async () => {
   const r = outputRig(() => ({ mute: true }));
   await r.pump(30);
   r.player.changed();
@@ -446,7 +459,6 @@ test('0012 claim 7: when ffplay exits its line settles failed, and only a line o
   await r.until(next);
   assert.equal(await settledAs(next), 'ended');
   assert.equal(r.kids.length, 2);
-  r.kids[0].emit('exit', 1); // an old ffplay's event changes nothing
   r.kids[1].emit('exit', 1);
   r.player.changed();
   await r.pump(30);
@@ -504,7 +516,6 @@ test('0012 claims 2 and 8: the Windows watcher\'s words reach the player, and th
   for (let i = 0; i < 11; i++) assert.deepEqual(await frame(), [9], 'the capture is the reference');
   await word('closed');
   assert.equal(output.loopback.active, false);
-  script.stdout.write('');
   feed.clear();
   output.stream.pump(30);
   assert.deepEqual([...new Set(feed.buf)], [5], 'the player\'s samples while nothing is captured');
@@ -531,6 +542,13 @@ test('0012 claim 9: the macOS watcher\'s words reach the player, and closing end
   watcher.stdout.write('ged\n');
   await new Promise(r => setImmediate(r));
   assert.equal(output.stream.stale, true);
+  output.stream.pump(30);
+  const line = output.stream.play(wav(new Array(OUT_RATE).fill(5), OUT_RATE));
+  kids.at(-1).stderr.write(statsLine('1.00', 0));
+  await new Promise(r => setImmediate(r));
+  output.stream.pump(30);
+  watcher.stdout.write('changed\nlost\n');
+  assert.equal(await settledAs(line), 'failed');
   output.close();
   assert.equal(watcher.stdin.writableEnded, true);
 });
