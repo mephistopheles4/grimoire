@@ -17,8 +17,9 @@ processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port), and only
 transcribed text reaches Claude. Incantation is a skill of the `grimoire`
 plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. If you
-installed the earlier `incantation@mephistopheles4` plugin, uninstall it. Only
-your own typed `/incantation` starts the mic.
+installed the earlier `incantation@mephistopheles4` plugin, uninstall it. The
+skill is told to start the mic only when you ask with `/incantation`, anywhere
+in your message. The mod does not enforce that.
 
 ## How a turn works
 
@@ -100,9 +101,8 @@ messages and are not repeated.
    permission.
 2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
    mod that relays `[voice]` messages into chat and draws the mic band), then
-   type `/incantation install` in a session. Confirm the download plan, pick your
-   mic number and voice ID (`everly`), and optionally enable the terminal status
-   line.
+   type `/incantation install` in a session. Confirm the download plan, then pick your
+   mic number and voice ID (`everly`).
 3. **Start.** Type `/incantation` in any Claude Code session (including a
    brigade lead).
 
@@ -229,9 +229,13 @@ never moved, and neither is a folder when the new one already exists.
   between your turns as a user-role prompt, or while working on the next tool
   result ending `(heard while you worked)`. The session never runs `listen.mjs
   wait` itself. Without the mod, no waiter connects within `60 s` of `ready` and
-  the listener stops with `listener error relay`. The mod acts only in the
-  session whose own typed `/incantation` started the listener; elsewhere it
-  spawns nothing. A second session gets `listener error busy`.
+  the listener stops with `listener error relay`. The mod refuses no
+  start. A command in the session's main conversation that begins with
+  `node <skill base>/scripts/listen.mjs start` binds that session, unless another listener is alive, no home folder is found, or the call
+  comes back refused or failed. A subagent's start binds nothing, and in a session
+  that is not bound the mod spawns nothing. A start with other shell text
+  in front of it does not bind, so it ends with `listener error relay` too. A
+  second session gets `listener error busy`.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be
   heard as speech. The echo stack runs together:
@@ -270,7 +274,7 @@ never moved, and neither is a folder when the new one already exists.
 </details>
 
 <details>
-<summary><strong>Mic band &amp; terminal status line</strong></summary>
+<summary><strong>Mic band</strong></summary>
 
 **The mic band (Claude Desktop, VS Code, mobile app, terminal).** With the
 grimoire plugin installed, a row above the prompt shows the listener's state
@@ -286,18 +290,10 @@ representing the loudest frame per quarter second — no audio, no text) and
 deletes. Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 
-**Terminal status line.** Claude Desktop does not draw a status line; a terminal
-does. `/incantation install` offers a status line command using
-`skills/incantation/scripts/statusline.mjs` (prints `mic: <state>` plus
-`voice: muted` when voice is muted, and nothing when no listener runs). To add
-it manually to your Claude Code user settings file:
-
-```json
-{ "statusLine": { "type": "command", "command": "node <skill base>/scripts/statusline.mjs", "refreshInterval": 1 } }
-```
-
-If you already have a status line, append the script's output to yours. Plugin
-updates move `<skill base>`, so repeat the path after an update.
+**Remove an old status line entry.** Earlier versions offered a status line
+command that ran `statusline.mjs`, which is gone. If your Claude Code user
+settings file has a `statusLine` entry that runs it, remove the entry, or only
+the `statusline.mjs` part if you added it to a status line of your own.
 
 </details>
 
