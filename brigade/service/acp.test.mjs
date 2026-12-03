@@ -235,6 +235,48 @@ test('S4.3: a start that cannot make its worktree, or whose agent does not open,
   assert.deepEqual(readdirSync(join(work, 'elsewhere')), []);
 });
 
+// --- S4.4: Antigravity's auto mode ---
+
+const modes = (...ids) => ({ currentModeId: 'default', availableModes: ids.map(id => ({ id, name: id })) });
+const OFFERED = modes('default', 'accept-edits', 'auto', 'plan');
+
+/** Starts a member, and answers the methods its agent got up to the first prompt, and the modes it was told to take. */
+async function opened(harness, planned) {
+  plan(planned);
+  trust([folder]);
+  await serve(acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home).set('antigravity', antigravity(home, command())));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness }), /^Started worker/);
+  await becomes('idle');
+  assert.deepEqual(seen()[0].args, [SECRET], 'no flag is added to its command');
+  return { methods: seen().flatMap(({ method }) => method ?? []), set: got('session/set_mode').map(({ params }) => params) };
+}
+const PLAIN = ['initialize', 'session/new', 'session/prompt'];
+
+test('S4.4: an Antigravity member is put in auto mode before its first prompt', LIMIT, async () => {
+  const { methods, set } = await opened('antigravity', { modes: OFFERED });
+  assert.deepEqual(methods, ['initialize', 'session/new', 'session/set_mode', 'session/prompt']);
+  assert.deepEqual(set, [{ sessionId: 'session-1', modeId: 'auto' }]);
+});
+
+for (const [what, offered] of [['offers no auto mode', modes('default', 'accept-edits', 'yolo')], ['names no modes', undefined], ['names modes in another shape', { availableModes: [null, 'auto', { name: 'auto' }] }]]) {
+  test(`S4.4: an Antigravity that ${what} starts in the mode it has`, LIMIT, async () => {
+    assert.deepEqual((await opened('antigravity', { modes: offered })).methods, PLAIN);
+  });
+}
+
+for (const [what, planned] of [['refuses', { errors: { 'session/set_mode': { code: -32603, message: SECRET } } }], ['never answers', { hangs: 'session/set_mode' }]]) {
+  test(`S4.4: an Antigravity that ${what} the auto mode starts, and is asked for no other`, LIMIT, async () => {
+    const { methods, set } = await opened('antigravity', { modes: OFFERED, ...planned });
+    assert.equal(methods.at(-1), 'session/prompt');
+    assert.deepEqual(set.map(({ modeId }) => modeId), ['auto']);
+  });
+}
+
+test('S4.4: an agent the owner named keeps its own mode, one that offers auto too', LIMIT, async () => {
+  assert.deepEqual((await opened('fake', { modes: OFFERED })).methods, PLAIN);
+});
+
 const OPTIONS = [
   { optionId: 'forever', name: 'Always', kind: 'allow_always' },
   { optionId: 'yes', name: 'Allow', kind: 'allow_once' },
