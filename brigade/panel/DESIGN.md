@@ -202,13 +202,19 @@ C5. A **session row** has, from left to right: a status icon; the title, the wor
 | `word` stopped | a ring with a bar | `stopped` |
 | `member.state` waiting | as its `word` | adds `waits for a permission` |
 | `member.state` starting | as its `word` | adds `starting` |
-| `member.state` failed or not answering | a ring with `!`, red | `failed` or `not answering`, in place of the `word` |
-| `member.state` done or stopped, with another `word` | that of the state | the state, in place of the `word` |
+| `word` working or idle, `member.state` failed or not answering | a ring with `!`, red | `failed` or `not answering`, in place of the `word` |
+| `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
 
-The lead writes the card and the service writes the member's state, so the two can differ for a while. When the member has ended (`isLive` is false), the member's state wins: the row stands in `Done and stopped`, and what it offers follows that state.
+The lead writes the card and the service writes the member's state, so the two can differ for a while:
 
-C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it.
+- A card that the lead marked done or stopped keeps that word and its icon, whatever its member does. Done is about the work, and a program that ends after it changes nothing.
+- A card marked working or idle whose member is done or stopped moves to `Done and stopped`.
+- A failed session stays under **Working** until the owner dismisses it, because a folded group would hide it. This also holds for a failed session that the lead wrote no card for, whatever its `word` and `group`. Such a row has no `settings` in the data.
+
+The acts in C8 follow what is drawn. The quick action is always the one in the data.
+
+C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it. A card that gains or loses its member stays the same card, as long as no other has its title.
 
 C7. The PR is a small icon of its state and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
 
@@ -220,9 +226,9 @@ C8. Pressing a title **opens** the row: the whole work text, the settings, the r
 | has a live member with `leadGone` | **Take over**, with `This session lost its lead when the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
 
-C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped` and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
+C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
 
-C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done or stopped card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
+C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 
 C11. **Choosing several.** The heading of an open `Done and stopped` has **Select**. It puts a box in place of each icon and a bar over the rows: `2 chosen`, **Dismiss**, **Cancel**. `Flagged to revisit` works the same way with **Unflag**. With nothing chosen, the main button is off.
 
@@ -274,6 +280,7 @@ Q3. **When it cannot be sent** there is no **Send it**. The line stays, with **C
 | --- | --- |
 | fallback mode, or the app cannot take messages | `The panel can't send from here. Copy this into the lead's chat:` |
 | the app was asked and refused | `The app did not take the message. Copy the line and send it in the lead's chat.` |
+| the app did not answer within 30 seconds | `The app did not answer. Look in the lead's chat before you send this again.` |
 
 Q4. After a press on **Send it**, both buttons are off until the app answers, as X7 says for every press. A sent line closes the question and shows `Sent to the lead.` for 10 seconds.
 
@@ -339,7 +346,7 @@ A4. At Auto a goal can be in the data too. The panel then shows `Goal: …` unde
 
 A5. The control shows the level the service answers with, never the one just pressed. While the call runs, the three choices are off.
 
-A6. **Lowering the level** tells the lead with the spec's fixed notice. If the app refuses the notice, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level, or lowers it again with a notice that is taken. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
+A6. **Lowering the level** tells the lead with the spec's fixed notice. If the app refuses the notice, does not answer it within 30 seconds, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level to at least what it was before the drop, or lowers it again with a notice that is taken. After a smaller raise it stays, and it names the level that is set now. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
 
 A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
@@ -363,9 +370,9 @@ L2. Each lead is one row: the name, the short id, and the age of `updatedAt`. Th
 
 L3. After the choice a bar at the top shows the name, the short id and **Change**. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
 
-L4. **Change** forgets what was open, chosen, skipped, searched and typed, so nothing of one lead can act on another.
+L4. **Change** forgets what was open, chosen, skipped, searched and typed, so nothing of one lead can act on another. The warning of A6 belongs to its lead. It is kept while the page is open, and shows only when that lead is chosen.
 
-L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the service refuses the next poll with `lead: none of the leads the panel shows, or not the conversation this call comes from`. In fallback mode the panel then asks again without a lead, and the picker comes back.
+L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the service refuses the next poll with `lead: none of the leads the panel shows, or not the conversation this call comes from`. In fallback mode the panel then does what **Change** does, asks again without a lead, and shows the picker, also when one lead is left.
 
 L6. Outside fallback mode the panel never names its lead. It stands beside that conversation.
 
@@ -397,7 +404,7 @@ X5. A refresh changes only what changed. It keeps the typing, the caret, the sel
 
 X6. There is almost no movement. Nothing slides, pulses or spins.
 
-X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing.
+X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 
 ## Do's and Don'ts
 
@@ -428,6 +435,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Why a session failed | It says `failed` only. |
 | Which repository GitHub did not answer for | One sentence for all of them (G3). |
 | A later answer to a waiting question that is not loaded | It says `The lead asked you` (D6). |
+| That a session ended more than a day ago, when the lead did not update its card | It shows the card's own word. |
 | A code on a refusal | It compares the exact words of two refusals (E1, L5). |
 | Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
