@@ -38,6 +38,24 @@ export const REFUSALS = {
   service: MAY_HAVE_RUN,
 } as const
 
+/** The refusals of the code tools (S6). */
+export const CODE_REFUSALS = {
+  input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name',
+  off: 'the code tools are off in the settings',
+  noWorktree: "the code tools work on the git worktree your session was launched in, and it was launched in none. Antigravity launches a lead's connection in the plugin's data folder, so they don't work for an Antigravity lead",
+  file: 'file: not a file of your worktree',
+  language: 'file: neither TypeScript, JavaScript nor Python',
+  noMarker: 'the code tools are off for this file: no folder from its own up to the top of your worktree holds a tsconfig.json or a package.json, or for Python a pyproject.toml',
+  symbol: 'symbol: not on that line as a whole word, or not that often',
+  noTypescript: 'no language server for TypeScript is installed, or no TypeScript 6 beside it',
+  noPyright: 'no language server for Python is installed',
+  noPython: "Python's language server is not started while the service's tools folder holds something named no-python, with any ending",
+  busy: 'as many language servers are working as may run: ask again later',
+  slow: 'the language server took too long, so nothing was changed or answered: ask again, for it goes on working',
+  ended: 'the language server ended before it answered',
+  refused: 'the language server cannot do this here',
+} as const
+
 /** Why a member failed. */
 export const FAILED = {
   start: 'the harness did not start it',

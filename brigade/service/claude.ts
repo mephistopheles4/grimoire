@@ -52,7 +52,7 @@ const OF_A_SESSION = [
 ]
 
 /** The environment of a program run for one session, or for none. */
-const envFor = (session?: string): RunOptions['env'] => ({
+export const envFor = (session?: string): RunOptions['env'] => ({
   ...Object.fromEntries(OF_A_SESSION.map(name => [name, undefined])),
   ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
 })

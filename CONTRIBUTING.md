@@ -331,7 +331,14 @@ worktrees of a checkout whose origin is a folder.
 `brigade/service/claude.test.mjs` gives the Claude Code adapter a runner of its own in place of `claude` and git's network, and calls the
 service as the mod does. The start's checks and runs are `brigade/start-run.ts`, which `brigade/set-roster.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
-`tests/brigade-service.test.mjs` imports all four, so the one command runs them, and CI
+`brigade/service/code.test.mjs` drives the code tools through the pipe, against
+`brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
+folder. When you change how a language server is started or asked, run the real ones by hand:
+install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
+the three tools, through a service started as `code.test.mjs` starts it, on a small TypeScript and
+a small Python project with a planted `node_modules/typescript` and a planted `python`, and check the
+answers and that neither planted program ran.
+`tests/brigade-service.test.mjs` imports all five, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The

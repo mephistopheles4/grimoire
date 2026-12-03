@@ -12,14 +12,14 @@ import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
 import { stopAnswer } from '../stop.ts'
-import { checkoutRefusal, isInside } from './checkout.ts'
+import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isLive, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { DispatchRecord, Request, State } from './files.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
-import { FAILED, REFUSALS, StartFailed } from './words.ts'
+import { CODE_REFUSALS, FAILED, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
 
@@ -98,6 +98,8 @@ export type Caller = {
   /** The digest of its session's account, as its shim gave it (./account.ts). */
   account?: unknown
   isOpen: boolean
+  /** The folder it was launched in, as it says. */
+  folder?: string
 }
 
 type Member = {
@@ -144,6 +146,8 @@ export type Members = {
   call(tool: string, caller: Caller, args: Args, signal: AbortSignal): Promise<Answer>
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
   close(): Promise<void>
+  /** The worktree whose code the caller may work on. */
+  worktree(caller: Caller): { folder: string } | { refused: string }
 }
 
 export type MembersOptions = {
@@ -215,7 +219,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       member.isResting = false
       member.calledAt = Date.now()
     }
-    return { connection, member, isStranger: hello.member !== undefined && !byId, isOpen: true }
+    return { connection, member, isStranger: hello.member !== undefined && !byId, isOpen: true, ...(typeof launch === 'string' ? { folder: launch } : {}) }
   }
 
   function left(gone: Caller): void {
@@ -228,6 +232,14 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   }
 
   const hasEnded = ({ member }: Caller) => member !== undefined && (isOver(member) || member.stopping !== undefined)
+
+  // A member's own, and for a lead the one that holds its launch folder.
+  function worktree(who: Caller): { folder: string } | { refused: string } {
+    if (who.isStranger) return { refused: REFUSALS.stranger }
+    if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
+    const folder = who.member?.record.worktree ?? (who.folder === undefined ? undefined : holdingWorktree(who.folder))
+    return folder === undefined ? { refused: CODE_REFUSALS.noWorktree } : { folder }
+  }
 
   const leads = (who: Caller, { record }: Member) => record.lead === who.connection
 
@@ -773,6 +785,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   return {
     caller,
     left,
+    worktree,
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
     async call(tool, who, args, signal) {
       try {

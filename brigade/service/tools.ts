@@ -1,8 +1,9 @@
 // The service's side of the Model Context Protocol: the handshake, the tool list
-// and the tool calls. The steering tools go to ./members.ts. The four code tools
-// are stubs: a call answers that the tool is not built. The ticket that builds one
-// gives it its inputs and its words.
+// and the tool calls. The steering tools go to ./members.ts and the code tools to
+// ./code.ts. Rename and install are stubs: a call answers that they are not built.
 
+import { CODE_TOOLS } from './code.ts'
+import type { Code } from './code.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
@@ -60,19 +61,15 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
-const CODE = [
-  ['code_diagnostics', "list a file's errors and warnings"],
-  ['code_references', 'list the references to a symbol'],
-  ['code_rename', 'rename a symbol everywhere in the worktree'],
-  ['install_language_server', 'install the language server for a language'],
-].map(([name, does]) => tool(name, `Not built yet: a call does nothing and says so. It will ${does}.`))
+const RENAME = tool('code_rename', 'Not built yet: a call does nothing and says so. It will rename a symbol everywhere in the worktree.')
+const INSTALL = tool('install_language_server', 'Not built yet: a call does nothing and says so. It will install the language server for a language.')
 
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
 
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -95,12 +92,14 @@ export async function answer(
       return result({})
     case 'tools/list': {
       const isLead = !who.member && !who.isStranger
-      return result({ tools: [...STEERING, ...CODE].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
+      return result({ tools: [...STEERING, ...CODE_TOOLS, RENAME, INSTALL].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
     }
     case 'tools/call': {
-      if (CODE.some(({ name }) => name === params.name)) return result(said(NOT_BUILT, true))
-      if (!STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
-      const given = await service.members.call(params.name as string, who, (params.arguments ?? {}) as Args, signal)
+      if (params.name === RENAME.name || params.name === INSTALL.name) return result(said(NOT_BUILT, true))
+      const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
+      if (!isCode && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
+      const args = (params.arguments ?? {}) as Args
+      const given = await (isCode ? service.code.call(params.name as string, who, args) : service.members.call(params.name as string, who, args, signal))
       if ('text' in given) return result(said(given.text))
       return result(said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}`, true))
     }

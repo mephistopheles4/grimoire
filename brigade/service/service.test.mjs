@@ -105,7 +105,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists twelve tools, the code tools not built yet', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists twelve tools, the install tool not built yet', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);
@@ -117,11 +117,9 @@ test('claim 1: a shim with no service running starts one, and a lead lists twelv
 
   const listed = await lead.ask('tools/list');
   assert.deepEqual(listed.result.tools.map(t => t.name), TOOLS);
-  for (const name of TOOLS.slice(8)) {
-    const { result } = await lead.ask('tools/call', { name, arguments: {} });
-    assert.equal(result.isError, true, name);
-    assert.match(result.content[0].text, /not built/, name);
-  }
+  const { result: install } = await lead.ask('tools/call', { name: 'install_language_server', arguments: {} });
+  assert.equal(install.isError, true);
+  assert.match(install.content[0].text, /not built/);
   assert.ok((await lead.ask('tools/call', { name: 'other', arguments: {} })).error);
   // The service as it ships starts Claude Code members: this start gets as far as its folder.
   const start = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work }) });
@@ -255,7 +253,7 @@ test('claim 29: the service exits when idle, and a connection or a live member k
 test('claim 29 and S3.11: each limit has its default unless the settings file gives another that can be used', () => {
   const { folder } = place();
   const settings = join(folder, 'settings.json');
-  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {} };
+  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 900000, maxLanguageServers: 6 };
   assert.deepEqual(readSettings(folder), { ...defaults, idleExitMs: IDLE_MS });
   writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5}');
   assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5 });
