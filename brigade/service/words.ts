@@ -73,6 +73,9 @@ export const FAILED = {
   abandoned: 'the call was interrupted before the harness started it',
   claude: NOT_STARTED,
   signIn: 'the harness did not start it: the owner may have to sign in to it',
+  model: 'its harness does not offer that model',
+  effort: 'its harness does not offer that effort for that model',
+  unset: 'its harness did not take the model or the effort',
   base: "origin's default branch is not known in the folder: git remote set-head origin --auto sets it",
   worktree: 'its worktree could not be made',
   turn: 'a turn of it broke off with an error',
@@ -87,8 +90,11 @@ export type FailedReason = keyof typeof FAILED
 /** Why a start failed once its record was written. */
 export class StartFailed extends Error {
   reason: FailedReason
-  constructor(reason: FailedReason) {
+  /** What the caller is told after the reason. No record and no log has it. */
+  more?: string
+  constructor(reason: FailedReason, more?: string) {
     super(reason)
     this.reason = reason
+    this.more = more
   }
 }

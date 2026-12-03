@@ -53,7 +53,7 @@ export const NAME_REASONS = {
 
 export type Inputs = { name: string; repository: string; issue: string; model: string; effort: string; lead: string; folder: string; note?: string }
 const KEYS = ['name', 'repository', 'issue', 'model', 'effort', 'lead', 'folder']
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MAX_FOLDER = 1000
 const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
@@ -134,7 +134,7 @@ export function noteNames(note: string, names: readonly string[], own: readonly 
 }
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
-const MODEL = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/
+export const MODEL = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/
 // A GitHub issue number, whole and nothing else; a Linear identifier is checked by LINEAR_ID (the-pact#580).
 const ISSUE = /^[1-9][0-9]{0,6}$/
 /** The issue input's refusal, in fixed words that never quote it. */
