@@ -1,0 +1,114 @@
+// The programs the Brigade service runs (docs/spec/0017-brigade-service.md, S8):
+// each by its absolute path, with an argument list and no shell. And what the
+// service must know of a running one to end it after a crash (S3.13): that it is
+// the very program a dispatch record names, not another that took its id.
+
+import { execFile } from 'node:child_process'
+import { readFileSync, readlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const WINDOWS = process.platform === 'win32'
+const SYSTEM = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+
+export type Ran = { exitCode: number; stdout: string; isStdoutTruncated: false }
+export type RunOptions = { timeoutMs: number; env?: { [name: string]: string }; signal?: AbortSignal }
+
+/** Runs one program to its end. Undefined when it did not exit by itself, ran too long or printed too much. */
+export function run([program, ...args]: readonly string[], { timeoutMs, env, signal }: RunOptions): Promise<Ran | undefined> {
+  return new Promise(resolve => {
+    execFile(program, args, { timeout: timeoutMs, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout) => {
+      const exitCode = problem ? problem.code : 0
+      resolve(typeof exitCode === 'number' ? { exitCode, stdout, isStdoutTruncated: false } : undefined)
+    })
+  })
+}
+
+/** A running program, by what the system says of it. `startedAt` is in milliseconds. */
+export type Running = { pid: number; startedAt: number; program: string }
+
+/** What runs under this id: `none` when nothing does, `unknown` when the system did not say. */
+export async function runningAs(pid: number): Promise<Running | 'none' | 'unknown'> {
+  try {
+    process.kill(pid, 0)
+  } catch (problem) {
+    if ((problem as NodeJS.ErrnoException).code === 'ESRCH') return 'none'
+  }
+  try {
+    const facts = WINDOWS ? await onWindows(pid) : process.platform === 'linux' ? onLinux(pid) : await elsewhere(pid)
+    return facts && Number.isSafeInteger(facts.startedAt) && facts.program !== '' ? { pid, ...facts } : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+type Facts = { startedAt: number; program: string } | undefined
+
+async function onWindows(pid: number): Promise<Facts> {
+  const script = `$p = Get-Process -Id ${pid} -ErrorAction Stop; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds(); $p.Path`
+  const ran = await run([join(SYSTEM, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), '-NoProfile', '-NonInteractive', '-Command', script], { timeoutMs: 20000 })
+  const [startedAt, program = ''] = ran?.exitCode === 0 ? ran.stdout.split(/\r?\n/) : []
+  return startedAt ? { startedAt: Number(startedAt), program } : undefined
+}
+
+function onLinux(pid: number): Facts {
+  // The program's name, in brackets, may itself hold spaces and brackets. The start is the 20th value after it, in hundredths of a second since boot.
+  const ticks = readFileSync(`/proc/${pid}/stat`, 'utf8').split(')').at(-1)?.trim().split(' ')[19]
+  const boot = /^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]
+  return { startedAt: Number(boot) * 1000 + Number(ticks) * 10, program: readlinkSync(`/proc/${pid}/exe`) }
+}
+
+async function elsewhere(pid: number): Promise<Facts> {
+  const ran = await run(['/bin/ps', '-p', String(pid), '-o', 'lstart=', '-o', 'comm='], { timeoutMs: 5000, env: { LC_ALL: 'C' } })
+  const said = /^\s*(\w+ +\w+ +\d+ +[\d:]+ +\d+) +(.+?)\s*$/.exec(ran?.stdout ?? '')
+  return said ? { startedAt: Date.parse(said[1]), program: said[2] } : undefined
+}
+
+/** Some systems give the start to the second, and reckon it from a clock that may be set. */
+const SAME_START_MS = 2000
+
+const isSame = (a: Running, b: Running) => a.pid === b.pid && a.program === b.program && Math.abs(a.startedAt - b.startedAt) <= SAME_START_MS
+
+/** Ends a program and those it started. It may still be ending when this settles. */
+export async function killTree(pid: number): Promise<void> {
+  if (WINDOWS) return void (await run([join(SYSTEM, 'taskkill.exe'), '/PID', String(pid), '/T', '/F'], { timeoutMs: 10000 }))
+  // The service starts each one as the leader of a process group of its own.
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, 'SIGKILL')
+    } catch {
+      // Gone already, or no leader.
+    }
+  }
+}
+
+/**
+ * Ends what a program that has just ended left running, in the process group it
+ * led. Windows has no such group.
+ */
+export function endGroup(pid: number): void {
+  if (WINDOWS) return
+  try {
+    process.kill(-pid, 'SIGKILL')
+  } catch {
+    // It left nothing.
+  }
+}
+
+const KILL_MS = 5000
+
+/**
+ * Ends the recorded program, when it is what runs under its id. Any other program
+ * is left alone. Answers whether the recorded one is known not to run any more.
+ */
+export async function endRecorded(recorded: Running): Promise<boolean> {
+  const now = await runningAs(recorded.pid)
+  if (now === 'unknown') return false
+  if (now === 'none' || !isSame(now, recorded)) return true
+  await killTree(recorded.pid)
+  for (const deadline = Date.now() + KILL_MS; Date.now() < deadline; await sleep(100)) {
+    const left = await runningAs(recorded.pid)
+    if (left === 'none' || (left !== 'unknown' && !isSame(left, recorded))) return true
+  }
+  return false
+}

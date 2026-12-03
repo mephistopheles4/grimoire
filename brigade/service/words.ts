@@ -17,7 +17,10 @@ export const REFUSALS = {
   full: 'as many members are live as the limit allows',
   name: 'name: a live member already has this name',
   record: 'the dispatch record could not be written',
-  start: 'the harness did not start it',
+  trust: 'folder: Antigravity does not trust this exact folder. The owner must open it once in Antigravity and trust it',
+  trustUnread: "folder: Antigravity's list of trusted folders could not be read, so no folder passes",
+  program: "harness: its command is not a program the service can run, or is one inside the folder",
+  closing: 'the service is ending',
   ended: 'that member has ended',
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
   held: 'as many messages are held for that member as the limit allows',
@@ -32,9 +35,23 @@ export const REFUSALS = {
 /** Why a member failed. */
 export const FAILED = {
   start: 'the harness did not start it',
+  signIn: 'the harness did not start it: the owner may have to sign in to it',
+  base: "origin's default branch is not known in the folder: git remote set-head origin --auto sets it",
+  worktree: 'its worktree could not be made',
+  turn: 'a turn of it broke off with an error',
+  crash: 'the service ended while it ran',
   send: 'a message could not be handed to it',
   stop: 'it could not be stopped cleanly',
   ended: 'its program ended by itself',
 } as const
 
 export type FailedReason = keyof typeof FAILED
+
+/** Why a start failed once its record was written. */
+export class StartFailed extends Error {
+  reason: FailedReason
+  constructor(reason: FailedReason) {
+    super(reason)
+    this.reason = reason
+  }
+}

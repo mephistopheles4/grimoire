@@ -3,11 +3,11 @@
 // one (S3.6): a main checkout, reached by no link, whose origin is the repository
 // the start names. The rules of that check are the mod's own, in ../start.ts.
 
-import { execFile } from 'node:child_process'
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { folderSpelling, mainCheckout, NOT_MAIN, NOT_READ, ORIGIN_TIMEOUT_MS, originArgv, originMatch, resolveProgram, samePath } from '../start.ts'
 import type { Platform } from '../start.ts'
+import { run } from './processes.ts'
 
 export const PLATFORM: Platform = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -21,7 +21,7 @@ export function isInside(folder: string, outer: string): boolean {
   }
 }
 
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
+export const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
 /** Why no member may start from this folder, in fixed words, or undefined when one may. */
 export async function checkoutRefusal(folder: string, repository: string): Promise<string | undefined> {
@@ -39,19 +39,9 @@ export async function checkoutRefusal(folder: string, repository: string): Promi
     if ('why' in main) return main.why
     const program = resolveProgram('git', process.env.PATH, PLATFORM, folder, isFile)
     if ('why' in program) return program.why
-    const matched = originMatch(await run(originArgv(program.value, folder)), repository)
+    const matched = originMatch(await run(originArgv(program.value, folder), { timeoutMs: ORIGIN_TIMEOUT_MS }), repository)
     return 'why' in matched ? matched.why : undefined
   } catch {
     return NOT_READ
   }
-}
-
-// Runs one program by its absolute path, with no shell. Undefined when it did
-// not exit 0, ran too long or printed too much.
-function run([program, ...args]: string[]): Promise<{ exitCode: number; stdout: string; isStdoutTruncated: boolean } | undefined> {
-  return new Promise(resolve => {
-    execFile(program, args, { timeout: ORIGIN_TIMEOUT_MS, windowsHide: true }, (problem, stdout) =>
-      resolve(problem ? undefined : { exitCode: 0, stdout, isStdoutTruncated: false }),
-    )
-  })
 }

@@ -25,7 +25,7 @@ export type ServiceOptions = {
   place: Place
   version: string
   settings: Settings
-  /** The harnesses a member can start on, by name. None is built in yet. */
+  /** The harnesses a member can start on, by name. */
   harnesses?: ReadonlyMap<string, Adapter>
 }
 
@@ -96,12 +96,15 @@ export async function startService({ place, version, settings, harnesses = new M
     if (ending) return
     ending = true
     clearTimeout(idle)
-    server.close(() => finish(why))
-    for (const socket of connections) {
-      if (why === 'restart') send(socket, { brigade: 'bye' })
-      socket.end()
-    }
-    setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
+    // The pipe is held until the members have ended, so that the next service meets none of them.
+    void members.close().finally(() => {
+      server.close(() => finish(why))
+      for (const socket of connections) {
+        if (why === 'restart') send(socket, { brigade: 'bye' })
+        socket.end()
+      }
+      setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
+    })
   }
 
   mkdirSync(place.folder, { recursive: true })

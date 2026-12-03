@@ -31,11 +31,19 @@ export function send(socket: Socket, message: Control | Message): void {
   socket.write(`${JSON.stringify(message)}\n`)
 }
 
-/** Calls `each` with every whole line the stream brings, blank ones left out. */
-export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => unknown): void {
+/** Calls `each` with every whole line the stream brings, blank ones left out, and `over` instead for one that grows past `max` characters. */
+export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => unknown, limit?: { max: number; over(): void }): void {
   let rest = ''
   stream.setEncoding('utf8')
   stream.on('data', (chunk: string) => {
+    if (limit && rest.length + chunk.length > limit.max) {
+      rest = ''
+      return limit.over()
+    }
+    if (!chunk.includes('\n')) {
+      rest += chunk
+      return
+    }
     const lines = (rest + chunk).split('\n')
     rest = lines.pop() as string
     for (const line of lines) if (line.trim()) each(line)

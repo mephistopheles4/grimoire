@@ -1,0 +1,392 @@
+// Members on ACP agents (docs/spec/0017-brigade-service.md, S4, S3.12 and S3.13),
+// driven through the service's pipe against a fake agent, a program of its own in
+// a real worktree of a real checkout. Nothing reaches the network: git is told to
+// fetch from a folder. The claim numbers are the spec's S10.
+
+import { after, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { acpHarnesses, antigravity } from './acp.ts';
+import { DEFAULTS, readSettings } from './names.ts';
+import { runningAs } from './processes.ts';
+import { startService } from './service.ts';
+import { connect, request } from './stand-in.mjs';
+
+const WINDOWS = process.platform === 'win32';
+const LIMIT = { timeout: 120000 };
+const SECRET = 'PLANTED_SECRET_0123456789';
+const AGENT = join(import.meta.dirname, 'fake-agent.mjs');
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gba-')));
+const open = [];
+const strays = [];
+const agents = new Set();
+let at, folder, home, seat, count = 0;
+
+const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+
+/** A main checkout of owner/repo whose origin is a folder, one commit behind it. */
+function clone(name) {
+  const upstream = join(work, `${name}-upstream`, 'repo.git');
+  const author = join(work, `${name}-author`);
+  const made = join(work, name);
+  mkdirSync(upstream, { recursive: true });
+  git(upstream, 'init', '--quiet', '--bare', '--initial-branch=trunk');
+  mkdirSync(author);
+  git(author, 'init', '--quiet', '--initial-branch=trunk');
+  writeFileSync(join(author, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0', scripts: { install: 'node -e "fs.writeFileSync(\'installed.txt\', \'\')"' } }));
+  writeFileSync(join(author, 'package-lock.json'), JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0', hasInstallScript: true } } }));
+  writeFileSync(join(author, '.gitignore'), 'installed.txt\nnode_modules\n');
+  const commit = text => {
+    writeFileSync(join(author, 'file.txt'), text);
+    git(author, 'add', '.');
+    git(author, 'commit', '--quiet', '-m', text);
+    git(author, 'push', '--quiet', upstream, 'trunk');
+  };
+  commit('old');
+  git(work, 'clone', '--quiet', upstream, made);
+  git(made, 'remote', 'set-url', 'origin', 'https://github.com/owner/repo.git');
+  git(made, 'config', `url.${join(work, `${name}-upstream`).replaceAll('\\', '/')}/.insteadOf`, 'https://github.com/owner/');
+  commit('new');
+  return made;
+}
+
+beforeEach(() => {
+  const name = `t${count++}`;
+  const data = join(work, `${name}-data`);
+  seat = join(work, `${name}-agent`);
+  home = join(work, `${name}-home`);
+  mkdirSync(data);
+  mkdirSync(seat);
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+  folder = clone(name);
+  at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-acp-${process.pid}-${count}` : join(data, 's') };
+});
+
+after(async () => {
+  await Promise.all(open.map(service => service.close()));
+  for (const child of strays) child.kill('SIGKILL');
+  // A test that failed may have left its agents.
+  for (const pid of agents) if (isRunning(pid)) process.kill(pid, 'SIGKILL');
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+const command = () => [process.execPath, AGENT, seat, SECRET];
+const plan = value => writeFileSync(join(seat, 'plan.json'), JSON.stringify(value));
+const trust = value => writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), typeof value === 'string' ? value : JSON.stringify({ trustedWorkspaces: value }));
+
+async function serve(harnesses = acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home)) {
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses });
+  open.push(service);
+  return service;
+}
+
+const run = (who, fields) => who.call('start', request({ harness: 'fake', name: 'worker', folder, ...fields }));
+const seen = () => {
+  const lines = existsSync(join(seat, 'seen.jsonl')) ? readFileSync(join(seat, 'seen.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  for (const { pid } of lines) if (pid) agents.add(pid);
+  return lines;
+};
+const got = method => seen().filter(message => message.method === method);
+const prompts = () => got('session/prompt').map(message => message.params.prompt[0].text);
+// A service in another process may be in the middle of writing one.
+const records = () =>
+  readdirSync(join(at.folder, 'records')).flatMap(file => {
+    try {
+      return [JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))];
+    } catch {
+      return [];
+    }
+  });
+const recordOf = (name = 'worker') => records().find(record => record.name === name);
+const isLocked = (name = 'worker') => new RegExp(`/${name}\\n(?:(?!\\n\\n)[^])*\\nlocked`).test(`${git(folder, 'worktree', 'list', '--porcelain')}`);
+const isRunning = pid => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+async function until(what, holds) {
+  for (const end = Date.now() + 20000; Date.now() < end; await new Promise(done => setTimeout(done, 30))) if (await holds()) return;
+  assert.fail(`timed out waiting until ${what}`);
+}
+const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
+
+test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own list names exactly', LIMIT, async () => {
+  await serve(new Map([['antigravity', antigravity(home, command())]]));
+  const lead = await connect(at, { folder });
+  const start = () => run(lead, { harness: 'antigravity' });
+  const inner = join(folder, 'inner');
+  const sibling = folder.slice(0, -1);
+  mkdirSync(inner);
+  mkdirSync(sibling, { recursive: true });
+
+  const unread = /^Refused: folder: Antigravity's list of trusted folders could not be read/;
+  assert.match(await start(), unread, 'no file');
+  for (const text of ['{', '{}', '{"trustedWorkspaces":"all"}', '{"trustedWorkspaces":[1]}', 'null']) {
+    trust(text);
+    assert.match(await start(), unread, text);
+  }
+  for (const list of [[], [work], [inner], [sibling], [`${folder}-x`], ['.', '']]) {
+    trust(list);
+    assert.match(await start(), /^Refused: folder: Antigravity does not trust this exact folder\. The owner must open it once in Antigravity/, JSON.stringify(list));
+  }
+  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude'))], [[], [], false]);
+
+  trust([work, WINDOWS ? folder.toUpperCase() : folder]);
+  assert.match(await start(), /^Started worker/);
+  assert.equal(recordOf().harness, 'antigravity');
+});
+
+test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  const said = await run(lead, { note: 'Read the file first.' });
+  const { id, worktree } = recordOf();
+  assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. Base: [0-9a-f]{12}\. /);
+  // On Windows npm is most often a .cmd launcher, which is not run.
+  assert.match(said, WINDOWS ? / (Installed: npm ci|Not installed: npm was not found as a program)/ : / Installed: npm ci/);
+  assert.match(said, /Model and effort were not passed: this harness takes its own\.$/);
+  await becomes('idle');
+
+  const [first] = seen();
+  assert.equal(readFileSync(join(worktree, 'file.txt'), 'utf8'), 'new', 'from the commit the fetch brought');
+  assert.equal(git(worktree, 'branch', '--show-current').trim(), 'worktree-worker');
+  assert.ok(isLocked());
+  assert.match(git(folder, 'worktree', 'list', '--porcelain'), new RegExp(`locked .*${id}`));
+  assert.equal(realpathSync.native(first.cwd), worktree);
+  if (said.includes('Installed:')) assert.equal(first.installed, true, 'installed before the agent started');
+
+  const [hello] = got('initialize');
+  const { name, version } = hello.params.clientInfo;
+  assert.deepEqual([name, hello.params.protocolVersion, /^\d+\.\d+\.\d+$/.test(version)], ['grimoire-brigade', 1, true]);
+  const [session] = got('session/new');
+  const [server] = session.params.mcpServers;
+  assert.equal(session.params.cwd, worktree);
+  assert.deepEqual(server, { name: 'brigade', command: process.execPath, args: [join(import.meta.dirname, 'main.ts'), `--member=${id}`], env: [] });
+  assert.deepEqual(prompts(), [
+    'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef. Head Chef, not the owner, adds: Read the file first.',
+  ]);
+  assert.ok(!JSON.stringify(seen().slice(1)).includes('opus'), 'no model is passed');
+
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
+  await lead.call('send', { member: 'worker', message: 'say Bye.' });
+  await until('it has answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('\n\nBye.'));
+  assert.equal(prompts()[1], 'A message from the session that leads you, not from the owner:\n\nsay Bye.');
+
+  assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
+  assert.deepEqual([isRunning(first.pid), isLocked(), existsSync(worktree)], [false, false, true]);
+  assert.match(await run(lead), /^Refused: name: a worktree folder with this name exists/);
+  git(folder, 'worktree', 'remove', '--force', worktree);
+  assert.match(await run(lead), /^Refused: name: a branch with this name exists/);
+});
+
+test('S4.3: a start that cannot make its worktree, or whose agent does not open, fails in fixed words and leaves no lock', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  plan({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
+  assert.match(await run(lead, { name: 'a' }), /^Refused: the harness did not start it: the owner may have to sign in/);
+  assert.deepEqual([recordOf('a').state, recordOf('a').reason, isLocked('a'), isRunning(seen()[0].pid)], ['failed', 'signIn', false, false]);
+
+  git(folder, 'remote', 'set-head', 'origin', '--delete');
+  git(folder, 'config', 'remote.origin.followRemoteHEAD', 'never');
+  assert.match(await run(lead, { name: 'b' }), /^Refused: origin's default branch is not known/);
+  git(folder, 'remote', 'set-head', 'origin', 'trunk');
+  rmSync(join(folder, '.claude'), { recursive: true });
+  mkdirSync(join(work, 'elsewhere'), { recursive: true });
+  symlinkSync(join(work, 'elsewhere'), join(folder, '.claude'), 'junction');
+  assert.match(await run(lead, { name: 'c' }), /^Refused: its worktree could not be made/);
+  assert.deepEqual(readdirSync(join(work, 'elsewhere')), []);
+});
+
+const OPTIONS = [
+  { optionId: 'forever', name: 'Always', kind: 'allow_always' },
+  { optionId: 'yes', name: 'Allow', kind: 'allow_once' },
+  { optionId: 'never', name: 'Never', kind: 'reject_always' },
+  { optionId: 'no', name: 'Deny', kind: 'reject_once' },
+];
+
+test('claims 6 and 7: a request is held whole, and answered once and never for always', LIMIT, async () => {
+  const call = { kind: 'execute', title: 'Run\nit', rawInput: { command: 'x'.repeat(3000) }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
+  plan({ ask: { call, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  const ask = async name => {
+    await becomes('idle', name);
+    await lead.call('send', { member: name, message: 'ask' });
+    await becomes('waiting', name);
+    return recordOf(name).request;
+  };
+  await run(lead);
+  for (const [decision, chosen] of [['allow', 'yes'], ['deny', 'no']]) {
+    const held = await ask('worker');
+    assert.deepEqual([held.kind, held.title, held.options], ['execute', 'Run it', ['Always', 'Allow', 'Never', 'Deny']]);
+    assert.deepEqual(JSON.parse(held.input), { rawInput: call.rawInput, locations: call.locations, content: call.content });
+    const status = await lead.call('status');
+    const shown = JSON.parse(status.split('\n')[1]).request;
+    assert.deepEqual([shown.input.length, shown.inputLength, 'cut' in shown], [2000, held.input.length, true]);
+    assert.ok((await lead.call('status', { request: held.id })).endsWith(held.input));
+    assert.match(await lead.call('answer', { request: 'other', decision }), /^Refused: request/);
+    assert.match(await lead.call('answer', { request: held.id, decision }), new RegExp(`^Answered ${decision}`));
+    await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes(`chose ${chosen}`));
+  }
+  assert.deepEqual(recordOf().answered.map(a => a.answer), ['allow', 'deny']);
+
+  // A request between two turns leaves the member idle, as it was.
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'askIdle' });
+  await becomes('waiting');
+  await lead.call('answer', { request: recordOf().request.id, decision: 'deny' });
+  assert.equal(recordOf().state, 'idle');
+
+  // With no option for once, nothing is answered.
+  plan({ ask: { call, options: OPTIONS.filter(option => option.kind.endsWith('always')) } });
+  await run(lead, { name: 'other' });
+  const { id } = await ask('other');
+  for (const decision of ['allow', 'deny']) assert.match(await lead.call('answer', { request: id, decision }), /^Refused: the request offers no option/);
+  assert.equal(recordOf('other').state, 'waiting');
+});
+
+test('claim 27: an agent the settings file names starts by its name, and its command is nowhere', LIMIT, async () => {
+  const agents = { fake: command(), 'claude-code': ['x'], antigravity: ['x'], 'Bad Name': ['x'], empty: [], text: 'x', odd: ['x', 1], missing: ['no-such-program-here'], inside: [join(folder, 'agent.exe')] };
+  writeFileSync(join(folder, 'agent.exe'), '');
+  writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents }));
+  const settings = readSettings(at.folder);
+  assert.deepEqual(Object.keys(settings.agents), ['fake', 'missing', 'inside']);
+  await serve(acpHarnesses(settings, home));
+  const lead = await connect(at, { folder });
+  for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command is not a program the service can run/);
+  assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: Antigravity's list of trusted folders could not be read/, 'the real one checks trust too');
+  for (const harness of ['empty', 'node', process.execPath]) assert.match(await run(lead, { harness }), /^Refused: harness: not one this service can start/);
+  const answers = [await run(lead), await lead.call('status')];
+  assert.match(answers[0], /^Started worker/);
+  assert.deepEqual([recordOf().harness, seen()[0].args], ['fake', [SECRET]]);
+  const kept = JSON.stringify([answers, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]);
+  for (const word of [SECRET, 'fake-agent']) assert.ok(!kept.includes(word), word);
+});
+
+test('claim 28: an agent\'s error text is in no answer and no file the service keeps', LIMIT, async () => {
+  const error = { code: -32603, message: SECRET, data: { text: SECRET } };
+  await serve();
+  const lead = await connect(at, { folder });
+  const answers = [];
+  plan({ stderr: SECRET, errors: { initialize: error } });
+  answers.push(await run(lead, { name: 'never' }));
+  plan({ stderr: SECRET, helper: true });
+  for (const name of ['breaks', 'dies', 'leaves', 'nests']) {
+    answers.push(await run(lead, { name }));
+    await becomes('idle', name);
+  }
+  await lead.call('send', { member: 'breaks', message: `error ${SECRET}` });
+  await lead.call('send', { member: 'dies', message: 'exit 3' });
+  await lead.call('send', { member: 'leaves', message: 'idleExit' });
+  await lead.call('send', { member: 'nests', message: 'nest' });
+  await becomes('failed', 'nests');
+  await becomes('failed', 'breaks');
+  await becomes('failed', 'dies');
+  await becomes('done', 'leaves');
+  answers.push(await lead.call('status'));
+
+  assert.equal(answers[0], 'Refused: the harness did not start it.');
+  assert.deepEqual(['never', 'breaks', 'dies'].map(name => recordOf(name).reason), ['start', 'turn', 'ended']);
+  for (const name of ['breaks', 'dies', 'leaves', 'nests']) assert.equal(isLocked(name), false, name);
+  // Windows has no process group, so there a helper outlives an agent that ended by itself.
+  const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
+  await until('every agent and helper has ended', () => !pids.some(isRunning));
+  const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
+  assert.ok(!JSON.stringify([answers, records(), log, readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
+  const lines = log.split('\n').filter(Boolean).map(line => JSON.parse(line));
+  for (const [name, what, code] of [['never', 'start', -32603], ['breaks', 'turn', undefined], ['dies', 'ended', 3]]) {
+    const line = lines.find(line => line.member === recordOf(name).id);
+    assert.deepEqual([line.what, line.code], [what, code]);
+  }
+});
+
+test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
+  plan({ stays: true, hangs: 'session/prompt' });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('working');
+  await until('it has its first turn', () => prompts().length === 1);
+  void run(lead, { name: 'late' }).catch(() => {});
+  await until('the other is starting', () => recordOf('late'));
+  await service.close();
+  assert.deepEqual([recordOf().state, recordOf('late').state], ['stopped', 'stopped']);
+  for (const { pid } of seen().filter(line => line.pid)) assert.equal(isRunning(pid), false);
+  assert.deepEqual([isLocked(), isLocked('late')], [false, false]);
+  assert.equal(got('session/cancel').length >= 1, true);
+});
+
+/** A service in a process of its own, which a test can kill as a crash would. */
+async function serveApart() {
+  writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents: { fake: command() } }));
+  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), 'service', at.folder, at.address], { stdio: ['ignore', 'ignore', 'inherit'] });
+  strays.push(child);
+  const gone = new Promise(done => child.once('exit', done));
+  const answers = () => new Promise(done => net.connect(at.address, function () { this.end(), done(true); }).on('error', () => done(false)));
+  await until('it answers', answers);
+  return { lead: await connect(at, { folder }), end: signal => (child.kill(signal), gone) };
+}
+
+test('claim 29: a service told to end by a signal ends its members first', { ...LIMIT, skip: WINDOWS && 'Windows has no such signal' }, async () => {
+  plan({ stays: true });
+  const { lead, end } = await serveApart();
+  await run(lead);
+  await end('SIGTERM');
+  assert.deepEqual([recordOf().state, isRunning(seen()[0].pid)], ['stopped', false]);
+});
+
+const keep = record => writeFileSync(join(at.folder, 'records', `${record.id}.json`), JSON.stringify(record));
+const idle = async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  strays.push(child);
+  await new Promise(done => child.once('spawn', done));
+  return runningAs(child.pid);
+};
+
+test('claim 31: after a crash a stale member is failed and unlocked, and only the very program its record names is ended', LIMIT, async () => {
+  plan({ stays: true, ask: { call: { title: 'Run', rawInput: SECRET }, options: OPTIONS } });
+  const { lead, end } = await serveApart();
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  const { pid } = seen()[0];
+  // Another has not opened yet.
+  plan({ stays: true, hangs: 'initialize' });
+  void run(lead, { name: 'opening' });
+  await until('its program is in the record', () => recordOf('opening')?.child);
+  const opening = recordOf('opening');
+  await end('SIGKILL');
+  assert.ok(isLocked(), 'the crash left the lock');
+  // Windows ends a program's children with it, so there only the one `unstopped` stands for is left to end.
+  if (!WINDOWS) assert.deepEqual([pid, opening.child.pid].map(isRunning), [true, true], 'the crash left them');
+
+  const crashed = recordOf();
+  assert.equal(crashed.child.pid, pid);
+  const stale = Date.now() - 3 * 60 * 1000;
+  const bystander = await idle();
+  const unstopped = await idle();
+  const as = (id, fields) => keep({ ...crashed, request: undefined, id: id.repeat(32), name: id, worktree: join(folder, '.claude', 'worktrees', id), heartbeat: stale, ...fields });
+  keep({ ...crashed, heartbeat: stale });
+  keep({ ...opening, heartbeat: stale });
+  as('a', { state: 'idle', child: { ...bystander, startedAt: bystander.startedAt - 60000 } });
+  as('b', { state: 'idle', child: { ...bystander, program: `${bystander.program}x` } });
+  as('c', { state: 'idle', child: bystander, heartbeat: Date.now() });
+  as('d', { state: 'failed', reason: 'stop', child: unstopped });
+  as('e', { state: 'idle', child: bystander, worktree: join(folder, 'elsewhere') });
+
+  await serve();
+  for (const name of ['worker', 'opening', 'a', 'b']) await becomes('failed', name);
+  await becomes('stopped', 'd');
+  assert.deepEqual(['worker', 'a', 'b', 'd'].map(name => recordOf(name).reason), ['crash', 'crash', 'crash', undefined]);
+  assert.deepEqual([pid, opening.child.pid, unstopped.pid, bystander.pid].map(isRunning), [false, false, false, true]);
+  assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
+  assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
+  assert.equal(recordOf('e').state, 'idle', 'a record of a worktree that is not its member\'s is left alone');
+});
