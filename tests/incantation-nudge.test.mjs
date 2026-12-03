@@ -1,11 +1,12 @@
-// Tests of nudge.mjs (the spoken permission nudge and the progress fallback): one fixed line, only
+// Tests of nudge.mjs (the spoken permission nudge and the progress fallback): one line, only
 // while a listener's status file is fresh, a nudge at most once every 20 s, and nothing it is not
-// told. The listener itself is never started: the test hands the script its `speak`.
+// told. The listener itself is never started: the test hands the script its `speak`,
+// or runs it beside a stand-in `listen.mjs`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,37 @@ test('the progress line is its own fixed words, and does not use the nudge\'s ma
   assert.equal(readFileSync(sayFile(h, heard[0]), 'utf8'), 'Still working on it.');
   assert.equal(existsSync(join(runDir(h), MARKER)), false);
   assert.equal(nudge(h, 'nudge', hex => heard.push(hex)), 'spoke');
+});
+
+test('claims 1, 2 and 4: run with now or last it speaks the step it reads from stdin, and the fixed line when the words fail the filter', t => {
+  // The script beside a stand-in for listen.mjs, which keeps the line it is told to say.
+  const scripts = realpathSync(home(t));
+  for (const f of ['nudge.mjs', 'lib.mjs']) copyFileSync(fileURLToPath(new URL(`../skills/incantation/scripts/${f}`, import.meta.url)), join(scripts, f));
+  writeFileSync(
+    join(scripts, 'listen.mjs'),
+    `import { copyFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { observeDir } from './lib.mjs';
+copyFileSync(join(observeDir(homedir()), 'say-' + process.argv[3] + '.txt'), join(homedir(), 'said.txt'));
+`,
+  );
+  for (const [args, input, line] of [
+    [['progress', 'now'], 'run the whole test suite', 'Still working. Current step: run the whole test suite.'],
+    [['progress', 'last'], 'run the whole test suite', 'Still working. Last step: run the whole test suite.'],
+    [['progress', 'now'], 'read /etc/passwd', 'Still working on it.'],
+    [['progress', 'now'], '', 'Still working on it.'],
+    [['progress'], 'run the whole test suite', 'Still working on it.'],
+    [['progress', 'run the tests'], '', undefined],
+    [['progress', 'now', 'extra'], 'run the tests', undefined],
+    [['nudge', 'now'], 'run the tests', undefined],
+  ]) {
+    const h = home(t);
+    fresh(h);
+    execFileSync(process.execPath, [join(scripts, 'nudge.mjs'), ...args], { env: { ...process.env, HOME: h, USERPROFILE: h }, input, stdio: ['pipe', 'ignore', 'ignore'], timeout: 30_000 });
+    const said = existsSync(join(h, 'said.txt')) ? readFileSync(join(h, 'said.txt'), 'utf8') : undefined;
+    assert.equal(said, line, `${args.join(' ')} < ${input.slice(0, 30)}`);
+  }
 });
 
 test('any other word speaks nothing', t => {

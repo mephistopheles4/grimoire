@@ -24,6 +24,8 @@ function world(on: On) {
     wake: undefined as undefined | (() => void),
     spawns: [] as string[][],
     runs: [] as string[][],
+    stdins: [] as unknown[], // what each run was given to read, beside `runs`
+    gate: undefined as undefined | Promise<void>, // a tool call beneath the plugin waits for this
     submits: [] as { text: string; asUser?: boolean }[],
     refuse: 0, // refuse this many submits
     writes: [] as string[],
@@ -51,6 +53,7 @@ function world(on: On) {
   })
   on('process.run', (_$, e: any) => {
     w.runs.push([...e.argv])
+    w.stdins.push(e.init?.stdin)
     return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false } } as any
   })
   on('prompt.submit', (_$, e: any) => {
@@ -61,7 +64,12 @@ function world(on: On) {
     }
     return { text: e.text }
   })
-  on('tool.call', () => w.result as any)
+  on('tool.call', async () => {
+    const result = w.result as any
+    await w.gate
+    if (result instanceof Error) throw result
+    return result
+  })
   on('classic.PermissionRequest', () => w.permission as any)
   on('session.end', () => ({ sessionId: 'a1b2c3d4-0000-4000-8000-000000000000' }))
   on('turn.start', (_$, e: any) => ({ turnId: e.turnId }))
@@ -314,6 +322,94 @@ describe('permission nudge and progress', () => {
     await turnEnd($)
     await tick()
     expect(w.submits).toEqual([])
+    await finish($, w)
+  })
+
+  // One beat that no tool call carried: what the mod ran for it, after `progress`, and gave it to read.
+  async function beat(w: World) {
+    w.runs.length = w.stdins.length = 0
+    wait(w, 'progress-due\n')
+    await tick()
+    await w.clock.advance(10_500)
+    await tick()
+    expect(w.runs.length).toBe(1)
+    expect(w.runs[0][2]).toBe('progress')
+    return [...w.runs[0].slice(3), w.stdins[0]]
+  }
+  const call = ($: any, tool: string, extra: object = {}) => $.tool.call({ tool, ...extra } as any)
+
+  test('claims 1 and 2: the step is the running call\'s description, then the last one\'s, given as input and never as an argument', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    let open = () => {}
+    w.gate = new Promise<void>(res => (open = res))
+    const running = shell($, 'npm test', { description: 'Run the whole test suite.' })
+    await tick()
+    expect(await beat(w)).toEqual(['now', 'run the whole test suite'])
+    // A call beside it takes the step, and the first one's end does not touch it while it still runs.
+    let openRead = () => {}
+    w.gate = new Promise<void>(res => (openRead = res))
+    const reading = call($, 'Read', { file_path: '/x/secret.txt' })
+    await tick()
+    open()
+    await running
+    expect(await beat(w)).toEqual(['now', 'read some files'])
+    openRead()
+    await reading
+    w.gate = undefined
+    await call($, 'Agent', { description: 'Look for the cause', prompt: 'p' })
+    expect(await beat(w)).toEqual(['last', 'look for the cause'])
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('claims 3 and 4: the fixed line with no call and after a tool with no words; fixed words for a description the filter stops', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    expect(await beat(w)).toEqual([undefined])
+    await shell($, 'x', { description: 'Read /etc/passwd for Maria' })
+    expect(await beat(w)).toEqual(['last', 'run a command'])
+    await call($, 'TaskList', { description: 'List the tasks' })
+    expect(await beat(w)).toEqual([undefined])
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('claim 3: the fixed line after a call that was denied, came back as an error or threw', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    for (const result of [{ deny: 'no' }, { result: 'declined', text: 'declined', isError: true }, new Error('broke')]) {
+      w.result = result
+      await shell($, 'rm x', { description: 'Remove the old build' }).catch(() => undefined)
+      expect(await beat(w)).toEqual([undefined])
+    }
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('claim 5: Incantation\'s own calls and a subagent\'s never become the step, and no step outlives its turn or its binding', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    await call($, 'Write', { file_path: '/x/notes.md' })
+    const script = startCommand($).replace(/ start$/, ' working')
+    for (const tool of ['Bash', 'PowerShell']) await shell($, script, { tool, description: 'Say the status word' })
+    await call($, 'Write', { file_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}.grimoire/incantation/observe/say-0a1b2c3d.txt` })
+    await shell($, 'ls', { agentId: 'a1', description: 'List the folder' })
+    expect(await beat(w)).toEqual(['last', 'change a file'])
+    await turnEnd($)
+    await turnStart($)
+    expect(await beat(w)).toEqual([undefined])
+    await shell($, 'npm test', { description: 'Run the tests' })
+    await $.session.end({ reason: 'other' } as any)
+    w.waits.length = 0
+    await shell($, startCommand($))
+    await tick()
+    expect(await beat(w)).toEqual([undefined])
+    await turnEnd($)
     await finish($, w)
   })
 
