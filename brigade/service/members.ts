@@ -30,6 +30,8 @@ export type Ask = {
 
 /** What an adapter tells the service about one member, in any order and at any time after its `start` was called. */
 export type Events = {
+  /** Its program runs, before the harness has taken it and again whenever it could not be ended. */
+  runs(running: Running): void
   state(state: 'working' | 'idle' | 'done'): void
   /** A piece of the member's message to its lead. Never a thought, tool-call content or terminal output. */
   text(piece: string): void
@@ -81,6 +83,8 @@ type Member = {
   /** The lead that took this one member over. */
   takenBy?: string
   asks: { request: Request; answer: Ask['answer'] }[]
+  /** It was idle when it first asked, so it goes back to that. */
+  wasIdle?: boolean
   held: string[]
   unread: string
   isUnreadCut: boolean
@@ -297,15 +301,23 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   // Shows the oldest request a member still waits on, or lets it work on.
   function showAsk(member: Member): void {
     const next = member.asks[0]
-    if (!next) return member.record.state === 'waiting' ? move(member, 'working') : undefined
+    if (!next) return member.record.state === 'waiting' ? move(member, member.wasIdle ? 'idle' : 'working') : undefined
     if (member.record.request?.id === next.request.id) return
     member.record.request = next.request
-    if (member.record.state !== 'waiting') return move(member, 'waiting')
+    if (member.record.state !== 'waiting') {
+      member.wasIdle = member.record.state === 'idle'
+      return move(member, 'waiting')
+    }
     save(member)
     wake(member)
   }
 
   const events = (member: Member): Events => ({
+    runs: running => {
+      member.running = running
+      member.record.child = running.child
+      save(member)
+    },
     // A member that waits on an answer goes on by that answer, and not before.
     state: state => {
       if (state === 'done') member.running = undefined
@@ -407,18 +419,17 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
     member.starting = (async () => {
       try {
-        member.running = await adapter.start({ id: record.id, input, worktree: record.worktree, signal: member.givenUp.signal }, events(member))
-        if (member.running.child) {
-          record.child = member.running.child
-          save(member)
-        }
+        const running = await adapter.start({ id: record.id, input, worktree: record.worktree, signal: member.givenUp.signal }, events(member))
+        // It may have ended already.
+        if (isLive(record)) events(member).runs(running)
         deliver(member)
+        return running
       } catch (problem) {
         const reason = problem instanceof StartFailed ? problem.reason : 'start'
+        if (reason !== 'stop') member.running = undefined
         if (member.stopping) files.error(reason, problem, record.id)
         else fail(member, reason, problem)
       }
-      return member.running
     })()
     const running = await member.starting
     if (!running) return { refused: FAILED[record.reason ?? 'start'] }
@@ -576,6 +587,9 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
   prune()
   for (const record of files.load()) {
+    // Recovery runs git and ends a program by what a record says, so one of another shape of worktree is left alone.
+    const home = folderOf(record)
+    if (!('value' in folderSpelling(home, PLATFORM)) || record.worktree !== worktreeFolder(home, record.name, PLATFORM)) continue
     const member = add(record)
     // Every connection of the run that wrote the record is gone.
     if (!record.leadGone) {

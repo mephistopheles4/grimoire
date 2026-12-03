@@ -48,7 +48,9 @@ request.
 Its code is in `brigade/service/`. Once a later version registers its shim as an MCP server,
 the shim will start one service per user, which outlives the session, answers on a local
 pipe and opens no network port. It keeps a record of each member it starts and two logs
-in its data folder. Today no harness is built in, so it starts no member. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+in its data folder. It can start members on Antigravity and on
+agents the owner names in its settings file. A member's task, its messages and the code it reads
+go to that agent's provider, and the agent gets the service's environment, secrets in it included. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
 
 **The Brigade mod is code Claude Code runs in every session that has the
 plugin.** It is a hooks module, `brigade/register.tsx`, named by

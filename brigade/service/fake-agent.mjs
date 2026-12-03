@@ -1,9 +1,11 @@
 // An ACP agent for the tests: node fake-agent.mjs <folder>. It writes what it is
 // and gets to <folder>/seen.jsonl. <folder>/plan.json, when there is one, may
-// name an error for a method, text for its error output, and whether the agent
-// stays when it should end. Its first turn says two paragraphs round a tool call.
-// Later ones do what the message's last line says.
+// name an error for a method, a method it never answers, text for its error
+// output, whether the agent stays when it should end, and whether it starts a
+// helper that does. Its first turn says two paragraphs round a tool call. Later
+// ones do what the message's last line says.
 
+import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -19,8 +21,10 @@ const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { ty
 note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), installed: existsSync('installed.txt') });
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) setInterval(() => {}, 1000);
+if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
 
 let turn;
+let isAskingIdle = false;
 const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn' } });
 
 const acts = {
@@ -28,11 +32,19 @@ const acts = {
   hang: () => {},
   exit: code => process.exit(Number(code)),
   idleExit: () => (endTurn(), process.exit(0)),
-  error: text => write({ id: turn, error: { code: -32603, message: text, data: text } }),
+  error: text => write({ id: turn, error: { code: text, message: text, data: text } }),
+  // As text: this program's own JSON.stringify could not write it either.
+  nest: () => writeSync(1, `{"id":"p2","method":"session/request_permission","params":{"toolCall":{"rawInput":${'['.repeat(20000)}${']'.repeat(20000)}}}}\n`),
+  askIdle() {
+    isAskingIdle = true;
+    endTurn();
+    setTimeout(acts.ask, 200);
+  },
   ask() {
     const { call, options } = plan.ask;
-    update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call });
-    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1' }, options } });
+    // The request's own fields are newer than the call's.
+    update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
+    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput }, options } });
   },
 };
 
@@ -40,6 +52,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   const message = JSON.parse(line);
   note(message);
   const { id, method, params } = message;
+  if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
   if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
   if (method === 'session/new') return write({ id, result: { sessionId } });
@@ -59,5 +72,5 @@ createInterface({ input: process.stdin }).on('line', line => {
     return endTurn();
   }
   // The answer to the permission request.
-  if (method === undefined && id === 'p1') acts.say(`chose ${message.result.outcome.optionId}`);
+  if (method === undefined && id === 'p1' && !isAskingIdle) acts.say(`chose ${message.result.outcome.optionId}`);
 });

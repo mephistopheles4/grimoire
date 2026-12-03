@@ -15,7 +15,7 @@ import { isFile, isInside, PLATFORM } from './checkout.ts'
 import type { Adapter, Events, Running } from './members.ts'
 import { SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
-import { killTree, runningAs } from './processes.ts'
+import { endGroup, killTree, runningAs } from './processes.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
 import { REFUSALS, StartFailed } from './words.ts'
@@ -26,6 +26,8 @@ const PROTOCOL = 1
 const OPEN_MS = 60000
 /** How long an agent that was told to stop gets to end by itself, and then to end once it is killed. */
 const END_MS = 3000
+/** The longest line an agent may write, in characters. */
+const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
 const NOT_SIGNED_IN = -32000
 
@@ -97,7 +99,8 @@ export function acpAdapter(command: readonly string[], folderRefusal?: (folder: 
         const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal }, events)
         return { ...agent, said: `${fetched} ${installed} ${NOT_PASSED}` }
       } catch (problem) {
-        await unlockWorktree(input.folder, id)
+        // One that could not be ended may still work there.
+        if (!(problem instanceof StartFailed && problem.reason === 'stop')) await unlockWorktree(input.folder, id)
         throw problem
       }
     },
@@ -129,7 +132,10 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
   const child = spawn(program, args, { cwd: worktree, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
-    child.on('exit', (code, by) => resolve(new AgentEnded(code ?? by)))
+    child.on('exit', (code, by) => {
+      endGroup(child.pid as number)
+      resolve(new AgentEnded(code ?? by))
+    })
   })
   const agent = talk(child, ended, events)
 
@@ -151,6 +157,16 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     await unlockWorktree(input.folder, id)
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
+  const send = async (message: string) => prompt(`${FROM_SESSION}\n\n${message}`)
+
+  // Told before the agent has opened, so that a service that crashes meanwhile
+  // leaves a record of what it ran.
+  let running: Running = { send, stop }
+  const told = (async () => {
+    const facts = child.pid === undefined ? 'none' : await runningAs(child.pid)
+    if (typeof facts === 'object') running = { child: facts, send, stop }
+    if (!isStopped) events.runs(running)
+  })()
 
   // A turn lasts until the agent answers the prompt.
   function prompt(text: string): void {
@@ -191,19 +207,17 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
     })
-    const facts = await runningAs(child.pid as number)
+    await told
     signal.throwIfAborted()
     if (await endsWithin(0)) throw await ended
     isOpen = true
     events.state('working')
     prompt(startPrompt(input))
-    return {
-      ...(typeof facts === 'object' ? { child: facts } : {}),
-      send: async message => prompt(`${FROM_SESSION}\n\n${message}`),
-      stop,
-    }
+    return running
   } catch (problem) {
-    await stop().catch(() => {
+    await stop().catch(async () => {
+      await told
+      events.runs(running)
       throw new StartFailed('stop')
     })
     throw problem instanceof AgentError && problem.code === NOT_SIGNED_IN ? new StartFailed('signIn') : problem
@@ -232,6 +246,7 @@ type Agent = {
 
 const object = (value: unknown): Message => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Message) : {})
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const numberOf = (value: unknown): number | undefined => (Number.isInteger(value) ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): Agent {
@@ -264,14 +279,30 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     open.clear()
   })
 
-  onLines(stdout, line => {
+  // An agent that writes what cannot be read is ended, so that it does not end the service.
+  let isBroken = false
+  const broken = () => {
+    if (!isBroken) void killTree(child.pid as number)
+    isBroken = true
+  }
+  const onLine = (line: string) => {
+    if (isBroken) return
+    try {
+      take(line)
+    } catch {
+      broken()
+    }
+  }
+  onLines(stdout, onLine, { max: MAX_LINE, over: broken })
+
+  function take(line: string): void {
     const message = parse(line)
     if (!message) return
     const { id, method, result, error } = message
     if (typeof method !== 'string') {
       const answered = open.get(id)
       open.delete(id)
-      if (error !== undefined) answered?.reject(new AgentError(object(error).code))
+      if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code)))
       else answered?.resolve(object(result))
     } else if (method === 'session/update') {
       update(object(message.params))
@@ -280,7 +311,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     } else if (id !== undefined) {
       write({ id, error: { code: -32601, message: 'The Brigade service offers no such method.' } })
     }
-  })
+  }
 
   function update({ sessionId, update: given }: Message): void {
     const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)

@@ -7,6 +7,7 @@ import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acpHarnesses, antigravity } from './acp.ts';
@@ -17,7 +18,7 @@ import { connect, request } from './stand-in.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
-const SECRET = 'sk-ant-planted-0123456789';
+const SECRET = 'PLANTED_SECRET_0123456789';
 const AGENT = join(import.meta.dirname, 'fake-agent.mjs');
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gba-')));
 const open = [];
@@ -146,7 +147,9 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   const lead = await connect(at, { folder });
   const said = await run(lead, { note: 'Read the file first.' });
   const { id, worktree } = recordOf();
-  assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. Base: [0-9a-f]{12}\. (Installed: npm ci|Not installed: npm was not found as a program)/);
+  assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. Base: [0-9a-f]{12}\. /);
+  // On Windows npm is most often a .cmd launcher, which is not run.
+  assert.match(said, WINDOWS ? / (Installed: npm ci|Not installed: npm was not found as a program)/ : / Installed: npm ci/);
   assert.match(said, /Model and effort were not passed: this harness takes its own\.$/);
   await becomes('idle');
 
@@ -163,7 +166,8 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.deepEqual([name, hello.params.protocolVersion, /^\d+\.\d+\.\d+$/.test(version)], ['grimoire-brigade', 1, true]);
   const [session] = got('session/new');
   const [server] = session.params.mcpServers;
-  assert.deepEqual([session.params.cwd, server.name, server.args.at(-1)], [worktree, 'brigade', `--member=${id}`]);
+  assert.equal(session.params.cwd, worktree);
+  assert.deepEqual(server, { name: 'brigade', command: process.execPath, args: [join(import.meta.dirname, 'main.ts'), `--member=${id}`], env: [] });
   assert.deepEqual(prompts(), [
     'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef. Head Chef, not the owner, adds: Read the file first.',
   ]);
@@ -232,6 +236,13 @@ test('claims 6 and 7: a request is held whole, and answered once and never for a
   }
   assert.deepEqual(recordOf().answered.map(a => a.answer), ['allow', 'deny']);
 
+  // A request between two turns leaves the member idle, as it was.
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'askIdle' });
+  await becomes('waiting');
+  await lead.call('answer', { request: recordOf().request.id, decision: 'deny' });
+  assert.equal(recordOf().state, 'idle');
+
   // With no option for once, nothing is answered.
   plan({ ask: { call, options: OPTIONS.filter(option => option.kind.endsWith('always')) } });
   await run(lead, { name: 'other' });
@@ -248,7 +259,8 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   assert.deepEqual(Object.keys(settings.agents), ['fake', 'missing', 'inside']);
   await serve(acpHarnesses(settings, home));
   const lead = await connect(at, { folder });
-  for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command in the service's settings/);
+  for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command is not a program the service can run/);
+  assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: Antigravity's list of trusted folders could not be read/, 'the real one checks trust too');
   for (const harness of ['empty', 'node', process.execPath]) assert.match(await run(lead, { harness }), /^Refused: harness: not one this service can start/);
   const answers = [await run(lead), await lead.call('status')];
   assert.match(answers[0], /^Started worker/);
@@ -264,14 +276,16 @@ test('claim 28: an agent\'s error text is in no answer and no file the service k
   const answers = [];
   plan({ stderr: SECRET, errors: { initialize: error } });
   answers.push(await run(lead, { name: 'never' }));
-  plan({ stderr: SECRET });
-  for (const name of ['breaks', 'dies', 'leaves']) {
+  plan({ stderr: SECRET, helper: true });
+  for (const name of ['breaks', 'dies', 'leaves', 'nests']) {
     answers.push(await run(lead, { name }));
     await becomes('idle', name);
   }
   await lead.call('send', { member: 'breaks', message: `error ${SECRET}` });
   await lead.call('send', { member: 'dies', message: 'exit 3' });
   await lead.call('send', { member: 'leaves', message: 'idleExit' });
+  await lead.call('send', { member: 'nests', message: 'nest' });
+  await becomes('failed', 'nests');
   await becomes('failed', 'breaks');
   await becomes('failed', 'dies');
   await becomes('done', 'leaves');
@@ -279,24 +293,26 @@ test('claim 28: an agent\'s error text is in no answer and no file the service k
 
   assert.equal(answers[0], 'Refused: the harness did not start it.');
   assert.deepEqual(['never', 'breaks', 'dies'].map(name => recordOf(name).reason), ['start', 'turn', 'ended']);
-  for (const name of ['breaks', 'dies', 'leaves']) assert.equal(isLocked(name), false, name);
-  for (const { pid } of seen().filter(line => line.pid)) assert.equal(isRunning(pid), false);
+  for (const name of ['breaks', 'dies', 'leaves', 'nests']) assert.equal(isLocked(name), false, name);
+  // Windows has no process group, so there a helper outlives an agent that ended by itself.
+  const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
+  await until('every agent and helper has ended', () => !pids.some(isRunning));
   const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
   assert.ok(!JSON.stringify([answers, records(), log, readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
   const lines = log.split('\n').filter(Boolean).map(line => JSON.parse(line));
-  for (const [name, what, code] of [['never', 'start', -32603], ['breaks', 'turn', -32603], ['dies', 'ended', 3]]) {
+  for (const [name, what, code] of [['never', 'start', -32603], ['breaks', 'turn', undefined], ['dies', 'ended', 3]]) {
     const line = lines.find(line => line.member === recordOf(name).id);
     assert.deepEqual([line.what, line.code], [what, code]);
   }
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
-  plan({ stays: true });
+  plan({ stays: true, hangs: 'session/prompt' });
   const service = await serve();
   const lead = await connect(at, { folder });
   await run(lead);
-  await becomes('idle');
-  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  await until('it has its first turn', () => prompts().length === 1);
   void run(lead, { name: 'late' }).catch(() => {});
   await until('the other is starting', () => recordOf('late'));
   await service.close();
@@ -308,18 +324,22 @@ test('claim 29: a service that stops ends its ACP members, one that will not end
 
 /** A service in a process of its own, which a test can kill as a crash would. */
 async function serveApart() {
-  const url = name => JSON.stringify(new URL(name, import.meta.url).href);
-  const code = `
-    const { startService } = await import(${url('./service.ts')});
-    const { acpHarnesses } = await import(${url('./acp.ts')});
-    const settings = ${JSON.stringify({ ...DEFAULTS, agents: { fake: command() } })};
-    await startService({ place: ${JSON.stringify(at)}, version: '0.0.1', settings, harnesses: acpHarnesses(settings) });
-    console.log('up');`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents: { fake: command() } }));
+  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), 'service', at.folder, at.address], { stdio: ['ignore', 'ignore', 'inherit'] });
   strays.push(child);
-  await new Promise(done => child.stdout.once('data', done));
-  return child;
+  const gone = new Promise(done => child.once('exit', done));
+  const answers = () => new Promise(done => net.connect(at.address, function () { this.end(), done(true); }).on('error', () => done(false)));
+  await until('it answers', answers);
+  return { lead: await connect(at, { folder }), end: signal => (child.kill(signal), gone) };
 }
+
+test('claim 29: a service told to end by a signal ends its members first', { ...LIMIT, skip: WINDOWS && 'Windows has no such signal' }, async () => {
+  plan({ stays: true });
+  const { lead, end } = await serveApart();
+  await run(lead);
+  await end('SIGTERM');
+  assert.deepEqual([recordOf().state, isRunning(seen()[0].pid)], ['stopped', false]);
+});
 
 const keep = record => writeFileSync(join(at.folder, 'records', `${record.id}.json`), JSON.stringify(record));
 const idle = async () => {
@@ -331,17 +351,19 @@ const idle = async () => {
 
 test('claim 31: after a crash a stale member is failed and unlocked, and only the very program its record names is ended', LIMIT, async () => {
   plan({ stays: true, ask: { call: { title: 'Run', rawInput: SECRET }, options: OPTIONS } });
-  const apart = await serveApart();
-  const lead = await connect(at, { folder });
+  const { lead, end } = await serveApart();
   await run(lead);
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'ask' });
   await becomes('waiting');
   const { pid } = seen()[0];
-  const gone = new Promise(done => apart.once('exit', done));
-  apart.kill('SIGKILL');
-  await gone;
-  assert.deepEqual([isRunning(pid), isLocked()], [true, true], 'the crash left both');
+  // Another has not opened yet.
+  plan({ stays: true, hangs: 'initialize' });
+  void run(lead, { name: 'opening' });
+  await until('its program is in the record', () => recordOf('opening')?.child);
+  const opening = recordOf('opening');
+  await end('SIGKILL');
+  assert.deepEqual([isRunning(pid), isLocked(), isRunning(opening.child.pid)], [true, true, true], 'the crash left them');
 
   const crashed = recordOf();
   assert.equal(crashed.child.pid, pid);
@@ -350,16 +372,19 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   const unstopped = await idle();
   const as = (id, fields) => keep({ ...crashed, request: undefined, id: id.repeat(32), name: id, worktree: join(folder, '.claude', 'worktrees', id), heartbeat: stale, ...fields });
   keep({ ...crashed, heartbeat: stale });
+  keep({ ...opening, heartbeat: stale });
   as('a', { state: 'idle', child: { ...bystander, startedAt: bystander.startedAt - 60000 } });
   as('b', { state: 'idle', child: { ...bystander, program: `${bystander.program}x` } });
   as('c', { state: 'idle', child: bystander, heartbeat: Date.now() });
   as('d', { state: 'failed', reason: 'stop', child: unstopped });
+  as('e', { state: 'idle', child: bystander, worktree: join(folder, 'elsewhere') });
 
   await serve();
-  for (const name of ['worker', 'a', 'b']) await becomes('failed', name);
+  for (const name of ['worker', 'opening', 'a', 'b']) await becomes('failed', name);
   await becomes('stopped', 'd');
   assert.deepEqual(['worker', 'a', 'b', 'd'].map(name => recordOf(name).reason), ['crash', 'crash', 'crash', undefined]);
-  assert.deepEqual([isRunning(pid), isRunning(unstopped.pid), isRunning(bystander.pid)], [false, false, true]);
+  assert.deepEqual([pid, opening.child.pid, unstopped.pid, bystander.pid].map(isRunning), [false, false, false, true]);
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
+  assert.equal(recordOf('e').state, 'idle', 'a record of a worktree that is not its member\'s is left alone');
 });

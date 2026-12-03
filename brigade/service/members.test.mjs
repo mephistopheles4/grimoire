@@ -224,7 +224,7 @@ test('S3.5: a worktree is its live member\'s before that of an older one that co
   assert.equal(recordOf('helper').starter, id);
 });
 
-test('S3.8: the heartbeat of a member the service holds goes on', async t => {
+test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, and one whose heartbeat stops later is failed then', async t => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   await members.call('start', members.caller({ folder }), request({ folder, name: 'worker' }));
@@ -232,6 +232,16 @@ test('S3.8: the heartbeat of a member the service holds goes on', async t => {
   t.mock.timers.tick(60000);
   assert.ok(recordOf('worker').heartbeat >= heartbeat + 30000);
   await members.close();
+
+  const left = { ...recordOf('worker'), state: 'idle', child: undefined, heartbeat: Date.now() };
+  writeFileSync(join(at.folder, 'records', `${left.id}.json`), JSON.stringify(left));
+  const next = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  t.mock.timers.tick(90000);
+  assert.equal(recordOf('worker').state, 'idle');
+  t.mock.timers.tick(60000);
+  for (let tries = 0; recordOf('worker').state === 'idle' && tries < 200; tries++) await new Promise(done => setTimeout(done, 50));
+  assert.deepEqual([recordOf('worker').state, recordOf('worker').reason], ['failed', 'crash']);
+  await next.close();
 });
 
 test('claim 6, the service\'s part: a request is answered once, by its own id, and the record keeps the answer', async () => {

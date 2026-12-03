@@ -82,6 +82,19 @@ export async function killTree(pid: number): Promise<void> {
   }
 }
 
+/**
+ * Ends what a program that has just ended left running, in the process group it
+ * led. Windows has no such group.
+ */
+export function endGroup(pid: number): void {
+  if (WINDOWS) return
+  try {
+    process.kill(-pid, 'SIGKILL')
+  } catch {
+    // It left nothing.
+  }
+}
+
 const KILL_MS = 5000
 
 /**
