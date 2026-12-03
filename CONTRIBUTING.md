@@ -72,7 +72,7 @@ cannot ask git which files it tracks.
 It does not check tables of contents; `check.yml` does, on Linux, macOS and Windows. After a heading change,
 or a doc crossing 100 lines, run `node scripts/toc.mjs`.
 
-You need Node 24 or later and nothing else. There is no install step, because
+You need Node 24 or later, with the npm that comes with it, and nothing else. There is no install step, because
 there are no dependencies. The skills' own scripts and the one command share
 that floor, and CI runs on it. `tests/brigade-view.test.mjs` imports the Brigade
 mod's TypeScript modules as they are, which Node 24 does by default.
@@ -257,8 +257,9 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs"
 ```
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
-script in the tree that sends anything, apart from the Brigade pane's `gh` call,
-which the mod's tests answer with a fake. `tests/audit.test.mjs` runs the audit
+script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
+which the mod's tests answer with a fake, and the Brigade service's npm install, which its tests
+answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -321,7 +322,7 @@ members get a card and what it says. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
-It also imports `startService`, `mayStart`, `isNewer`, `ownOptions`,
+It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 `readSettings` and `pipeAddress`, for the cases a shim process can't show.
 `brigade/service/members.test.mjs` drives the steering tools through the pipe,
 against the harness in `brigade/service/stand-in.mjs`, and reads the files the
@@ -337,7 +338,10 @@ folder. When you change how a language server is started or asked, run the real 
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
 the three tools, through a service started as `code.test.mjs` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, and check the
-answers and that neither planted program ran.
+answers and that neither planted program ran. `code.test.mjs` also tests `install_language_server`, with the
+real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
+change how npm is run or what it is asked for, also install both languages from the real registry
+into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
 `tests/brigade-service.test.mjs` imports all five, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so

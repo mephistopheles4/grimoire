@@ -1,5 +1,5 @@
-// The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2 and
-// S6.3): which file a caller may ask about, where its symbol is, and what each tool
+// The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2, S6.3
+// and S6.6): which file a caller may ask about, where its symbol is, and what each tool
 // answers. A rename is applied here, after each edit's file is checked.
 
 import { closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { samePath } from '../start.ts'
 import { isInside, ownFile } from './checkout.ts'
 import { openFiles } from './files.ts'
-import { languageOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
+import { isLanguage, languageOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
 import type { Language, NotRun, Ready } from './language-servers.ts'
 import { NoAnswer } from './lsp.ts'
 import type { Location, Position, Range } from './lsp.ts'
@@ -34,6 +34,8 @@ const tool = (name: string, description: string, properties: object, optional: s
 const FOR = 'For TypeScript, JavaScript and Python, in a project with a tsconfig.json, a package.json or a pyproject.toml.'
 const SEARCHED = "The project is the nearest folder above the file that holds one of those. node_modules, virtual environments and folders whose name starts with a dot are not searched."
 
+const INSTALL = 'install_language_server'
+
 export const CODE_TOOLS = [
   tool('code_diagnostics', `Lists the errors and warnings of one file of your worktree, from its language server. ${FOR}`, FILE),
   tool('code_references', `Lists every reference to a symbol in its project in your worktree, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence']),
@@ -42,6 +44,11 @@ export const CODE_TOOLS = [
     `Renames a symbol everywhere in its project in your worktree, and writes the files. It changes nothing when one edit would be outside your worktree or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
     { ...SYMBOL, new_name: { type: 'string', description: 'The new name: one identifier.' } },
     ['occurrence'],
+  ),
+  tool(
+    INSTALL,
+    "Installs the language server the code tools need for a language, or updates it to the latest version. It downloads packages from npm into the service's own folder, and the code tools then run them; no version is pinned and no install script runs. If your rules say the owner must allow a download, ask the owner first. It can take minutes, and goes on when your call times out. The language's running servers stop.",
+    { language: { type: 'string', enum: ['typescript', 'python'], description: 'typescript is for JavaScript too.' } },
   ),
 ]
 
@@ -184,6 +191,18 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
 
   const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references, code_rename: rename }
 
+  async function install(who: Caller, args: Args): Promise<Answer> {
+    if (!settings.languageServers) return { refused: CODE_REFUSALS.off }
+    const at = worktreeOf(who)
+    // An install is for no worktree, so a caller in none may ask.
+    if ('refused' in at && at.refused !== CODE_REFUSALS.noWorktree) return at
+    const { language } = args
+    if (!isLanguage(language) || Object.keys(args).length !== 1) return { refused: CODE_REFUSALS.installLanguage }
+    const given = await servers.install(language)
+    if ('not' in given) return { refused: CODE_REFUSALS[given.not] }
+    return { text: `Installed for ${language === 'python' ? 'Python' : 'TypeScript and JavaScript'}: ${given.installed.join(', ')}.` }
+  }
+
   function notRun(why: NotRun, language: Language): string {
     return why === 'missing' ? (language === 'python' ? CODE_REFUSALS.noPyright : CODE_REFUSALS.noTypescript) : CODE_REFUSALS[why]
   }
@@ -191,6 +210,7 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
   return {
     async call(tool, who, args) {
       try {
+        if (tool === INSTALL) return await install(who, args)
         const asked = check(tool, who, args)
         const given = await servers.use(asked, asked.file, server => TOOLS[tool](asked, server))
         return 'not' in given ? { refused: notRun(given.not, asked.language) } : { text: given.value }

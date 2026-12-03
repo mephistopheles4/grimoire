@@ -1,5 +1,5 @@
 // What the Brigade service reads of folders (docs/spec/0017-brigade-service.md):
-// whether one lies in another (S3.2 and S3.5), and whether a member may start from
+// whether one lies in another and whether one is a checkout (S3.2 and S3.5), and whether a member may start from
 // one (S3.6): a main checkout, reached by no link, whose origin is the repository
 // the start names.
 
@@ -18,7 +18,8 @@ export function isInside(folder: string, outer: string): boolean {
   }
 }
 
-const hasGit = (folder: string) => lstatSync(join(folder, '.git'), { throwIfNoEntry: false }) !== undefined
+/** Whether the folder itself has a `.git`, a folder or a file. */
+export const hasGit = (folder: string) => lstatSync(join(folder, '.git'), { throwIfNoEntry: false }) !== undefined
 
 /** The git worktree that holds a folder: the nearest one, at its real path or above, with a `.git` in it. */
 export function holdingWorktree(folder: string): string | undefined {

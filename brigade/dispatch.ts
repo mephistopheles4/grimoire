@@ -55,12 +55,33 @@ const MAX_CARDS = 50
 const SILENT_MS = 2 * 60 * 1000
 const ENDED_SHOWN_MS = 24 * 60 * 60 * 1000
 
-/** The service's records folder, from the home folder in the engine's environment. `config` tells the host: a path with a `\` is a Windows one. */
-export function recordsFolder(config: string, env: { profile: unknown; home: unknown }): string | undefined {
+/** A short name for a folder, the same for each spelling of its path. It keeps folders apart and protects nothing. */
+export function folderId(path: string): string {
+  let [a, b] = [0x9e3779b9, 0x85ebca6b]
+  for (const letter of pathKey(path, foldsCase(path))) {
+    const code = letter.codePointAt(0)!
+    a = Math.imul(a ^ code, 0x01000193)
+    b = Math.imul((b << 5) ^ (b >>> 27) ^ code, 0x5bd1e995)
+  }
+  return [a, b].map(half => (half >>> 0).toString(16).padStart(8, '0')).join('')
+}
+
+/**
+ * The data folder of the service that a copy of the plugin uses (S3.2): the one that
+ * every installed copy shares, or a test copy's own. `testRoot` is the real path of a
+ * test copy's root. The name is short, because the service's socket file lies in it.
+ */
+export function serviceFolder(home: string, sep: string, testRoot?: string): string {
+  return [home.replace(/[\\/]+$/, ''), '.grimoire', testRoot === undefined ? 'brigade-service' : `brigade-test-${folderId(testRoot)}`].join(sep)
+}
+
+/** The records folder of that service, from the home folder in the engine's environment. `config` tells the host: a path with a `\` is a Windows one. */
+export function recordsFolder(config: string, env: { profile: unknown; home: unknown }, testRoot?: string): string | undefined {
   const isWindows = sepOf(config) === '\\'
   const home = isWindows ? env.profile : env.home
   if (typeof home !== 'string' || home.length > 260 || /[\0\r\n]/.test(home) || !(isWindows ? /^[A-Za-z]:[\\/]/ : /^\//).test(home)) return undefined
-  return [home.replace(/[\\/]+$/, ''), '.grimoire', 'brigade-service', 'records'].join(sepOf(config))
+  const sep = sepOf(config)
+  return `${serviceFolder(home, sep, testRoot)}${sep}records`
 }
 
 function memberIn(text: string, id: string): Member | undefined {

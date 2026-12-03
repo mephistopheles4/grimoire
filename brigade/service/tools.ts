@@ -1,6 +1,6 @@
 // The service's side of the Model Context Protocol: the handshake, the tool list
 // and the tool calls. The steering tools go to ./members.ts and the code tools to
-// ./code.ts. The install tool is a stub: a call answers that it is not built.
+// ./code.ts.
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
@@ -12,7 +12,6 @@ import type { Message } from './wire.ts'
 // 2025-03-26 is left out: it lets a client send a batch, which the service does not read.
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2024-11-05']
 
-const NOT_BUILT = 'This tool is not built yet. Nothing was done.'
 const RESTART_WAITS = 'A newer version of the Brigade service is installed. Its restart waits until no member is live.'
 
 type Tool = { name: string; description: string; inputSchema: object }
@@ -61,8 +60,6 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
-const INSTALL = tool('install_language_server', 'Not built yet: a call does nothing and says so. It will install the language server for a language.')
-
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
 
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
@@ -91,10 +88,9 @@ export async function answer(
       return result({})
     case 'tools/list': {
       const isLead = !who.member && !who.isStranger
-      return result({ tools: [...STEERING, ...CODE_TOOLS, INSTALL].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
+      return result({ tools: [...STEERING, ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
     }
     case 'tools/call': {
-      if (params.name === INSTALL.name) return result(said(NOT_BUILT, true))
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       if (!isCode && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args

@@ -5,13 +5,15 @@
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
+import { envFor } from './claude.ts'
 import type { Adapter, Events, Running } from './members.ts'
 import { MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
@@ -25,6 +27,8 @@ import { install, makeWorktree, nameRefusal, unlockWorktree } from './worktree.t
 const PROTOCOL = 1
 /** How long an agent gets to start and open its session. */
 const OPEN_MS = 60000
+/** How long an agent gets to take a mode. */
+const MODE_MS = 5000
 /** How long an agent that was told to stop gets to end by itself, and then to end once it is killed. */
 const END_MS = 3000
 /** The longest line an agent may write, in characters. */
@@ -46,20 +50,56 @@ export function acpHarnesses({ agents }: Settings, home = homedir()): Map<string
 
 /** `command` is for a test: a stand-in for Antigravity's own program. */
 export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp']): Adapter =>
-  acpAdapter(command, folder => trustRefusal(folder, home))
+  acpAdapter(command, folder => trustRefusal(folder, home), 'auto')
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
-// service looks.
+// service looks. By the owner's own rule, a project of the Antigravity app counts too.
 function trustRefusal(folder: string, home: string): string | undefined {
-  let trusted: unknown
+  const lists = [trustedWorkspaces(home), projectFolders(home)]
+  if (lists.every(list => list === undefined)) return REFUSALS.trustUnread
+  return lists.some(list => list?.some(entry => isAbsolute(entry) && leadsTo(entry, folder))) ? undefined : REFUSALS.trust
+}
+
+/** The folders the owner trusted in Antigravity's terminal, or undefined when the list can't be read. */
+function trustedWorkspaces(home: string): string[] | undefined {
   try {
-    trusted = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')).trustedWorkspaces
+    const { trustedWorkspaces: trusted } = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))
+    return Array.isArray(trusted) && trusted.every(entry => typeof entry === 'string') ? trusted : undefined
   } catch {
-    return REFUSALS.trustUnread
+    return undefined
   }
-  if (!Array.isArray(trusted) || !trusted.every(entry => typeof entry === 'string')) return REFUSALS.trustUnread
-  return trusted.some(entry => isAbsolute(entry) && leadsTo(entry, folder)) ? undefined : REFUSALS.trust
+}
+
+/**
+ * The main folder of each project in the Antigravity app, or undefined when those files
+ * cannot be found. Their format is Antigravity's own and undocumented, so one of another
+ * shape names no folder. The worktrees a project lists under `environments` don't count.
+ */
+function projectFolders(home: string): string[] | undefined {
+  const projects = join(home, '.gemini', 'config', 'projects')
+  try {
+    return readdirSync(projects).flatMap(file => {
+      try {
+        const { resources } = JSON.parse(readFileSync(join(projects, file), 'utf8')).projectResources
+        return resources.flatMap((resource: { gitFolder?: { folderUri?: unknown } } | null) => localPath(resource?.gitFolder?.folderUri))
+      } catch {
+        return []
+      }
+    })
+  } catch {
+    return undefined
+  }
+}
+
+/** The path a file address names on this machine, or none. A network share is none, so nothing connects to one. */
+function localPath(address: unknown): string[] {
+  try {
+    const path = typeof address === 'string' ? fileURLToPath(address) : ''
+    return path === '' || path.startsWith('\\\\') ? [] : [path]
+  } catch {
+    return []
+  }
 }
 
 function leadsTo(entry: string, folder: string): boolean {
@@ -83,8 +123,11 @@ function programOf(command: readonly string[], folder: string): string | undefin
   return canRun ? name : undefined
 }
 
-/** `folderRefusal` is a harness's own rule on which folders it may start in. */
-export function acpAdapter(command: readonly string[], folderRefusal?: (folder: string) => string | undefined): Adapter {
+/**
+ * `folderRefusal` is a harness's own rule on which folders it may start in. `mode` is the
+ * mode its members start in where it offers that one; with none they start in its own.
+ */
+export function acpAdapter(command: readonly string[], folderRefusal?: (folder: string) => string | undefined, mode?: string): Adapter {
   return {
     async refusal({ folder, name, repository }) {
       return (await checkoutRefusal(folder, repository)) ?? folderRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program) ?? (await nameRefusal(folder, name))
@@ -97,7 +140,7 @@ export function acpAdapter(command: readonly string[], folderRefusal?: (folder: 
         const fetched = await makeWorktree(input, id, signal)
         const installed = await install(input, signal)
         signal.throwIfAborted()
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal }, events)
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, mode }, events)
         return { ...agent, said: `${fetched} ${installed} ${NOT_PASSED}` }
       } catch (problem) {
         // One that could not be ended may still work there.
@@ -126,11 +169,11 @@ class AgentEnded extends Error {
   }
 }
 
-type Started = { id: string; input: Inputs; worktree: string; signal: AbortSignal }
+type Started = { id: string; input: Inputs; worktree: string; signal: AbortSignal; mode?: string }
 
-async function openAgent([program, ...args]: string[], { id, input, worktree, signal }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, worktree, signal, mode }: Started, events: Events): Promise<Running> {
   // Its error output is the agent's own text, which the service keeps nowhere.
-  const env = { ...process.env, [MEMBER_VARIABLE]: id }
+  const env = { ...process.env, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
@@ -205,9 +248,14 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
       const brigade = { name: 'brigade', command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
-      const { sessionId } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
+      const { sessionId, modes } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
+      if (mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === mode)) {
+        // One that does not take it works on in the mode it has.
+        const taken = agent.ask('session/set_mode', { sessionId, modeId: mode }).catch(() => {})
+        await Promise.race([taken, sleep(MODE_MS, undefined, { ref: false })])
+      }
     })
     await told
     signal.throwIfAborted()

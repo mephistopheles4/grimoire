@@ -5,20 +5,16 @@
 
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { NO_SERVICE, NOT_INSTALLED } from '../start-run.ts'
+import { NO_SERVICE } from '../start-run.ts'
 import { accountDigest } from './account.ts'
-import { isInside } from './checkout.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { onLines, parse, send } from './wire.ts'
 
 export type ShimOptions = {
-  /** The folders an installed plugin's code lies in. A shim anywhere else starts no service. */
-  allowedFolders: string[]
   /** The member this shim serves, when a start gave it one. */
   member?: string
   place?: Place
@@ -30,18 +26,14 @@ const TWO_IDS = 'two ids'
 
 /**
  * What the entry file gives the shim: the member id from `--member=<id>` or from the
- * environment, and the folders Claude Code and Antigravity keep installed plugins in.
- * Antigravity starts an installed plugin's shim in a member's session too, with no
+ * environment. Antigravity starts an installed plugin's shim in a member's session too, with no
  * flag and in the plugin's data folder, so there only the environment says whose it is.
  */
-export function ownOptions(args: string[], env: NodeJS.ProcessEnv, home = homedir()): ShimOptions {
+export function ownOptions(args: string[], env: NodeJS.ProcessEnv): ShimOptions {
   const flag = '--member='
   const given = args.find(arg => arg.startsWith(flag))?.slice(flag.length)
   const inherited = env[MEMBER_VARIABLE]
-  return {
-    allowedFolders: [join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'plugins', 'cache'), join(home, '.gemini', 'config', 'plugins')],
-    member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited),
-  }
+  return { member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited) }
 }
 
 const MAIN = join(import.meta.dirname, 'main.ts')
@@ -55,11 +47,6 @@ const START_AGAIN_MS = 5000
 const RETRY_MS = 50
 
 const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.'
-
-/** Whether code in `folder` may start the service: its real path lies inside an allowed folder's. */
-export function mayStart(folder: string, allowedFolders: string[]): boolean {
-  return allowedFolders.some(allowed => isInside(folder, allowed))
-}
 
 /** Whether version `a` is newer than `b`. Text that is no version is never newer, nor older. */
 export function isNewer(a: unknown, b: unknown): boolean {
@@ -82,8 +69,7 @@ function launch(place: Place): void {
 }
 
 /** Serves one harness session. Settles when the harness closes standard input. */
-export function runShim({ allowedFolders, member, place = ownPlace(), version = VERSION }: ShimOptions): Promise<void> {
-  const canStart = mayStart(import.meta.dirname, allowedFolders)
+export function runShim({ member, place = ownPlace(), version = VERSION }: ShimOptions): Promise<void> {
   /** What the harness sent and no service has been given yet. */
   let queue: string[] = []
   /** The ids of the requests with no answer yet. */
@@ -116,7 +102,7 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
       connecting = false
       if (!service) {
         queue = []
-        failAll(canStart ? NO_SERVICE : NOT_INSTALLED)
+        failAll(NO_SERVICE)
       }
     }
     if (!service) return
@@ -130,7 +116,6 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
     for (const deadline = Date.now() + PATIENCE_MS; Date.now() < deadline; await sleep(RETRY_MS)) {
       const socket = await greet()
       if (socket) return socket
-      if (!canStart) return undefined
       if (Date.now() - started > START_AGAIN_MS) {
         started = Date.now()
         launch(place)
@@ -165,7 +150,7 @@ export function runShim({ allowedFolders, member, place = ownPlace(), version = 
         if (message?.brigade === 'welcome') {
           // An older service has no key and checks no account.
           if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
-          restartAsked = canStart && isNewer(version, message.version)
+          restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)
         } else if (message?.brigade === 'waits') {

@@ -1,6 +1,6 @@
 // An ACP agent for the tests: node fake-agent.mjs <folder>. It writes what it is
 // and gets to <folder>/seen.jsonl. <folder>/plan.json, when there is one, may
-// name an error for a method, a method it never answers, text for its error
+// name an error for a method, a method it never answers, the modes it offers, text for its error
 // output, whether the agent stays when it should end, and whether it starts a
 // helper that does. It may name a program the agent starts with its own
 // environment, as a harness starts a server the owner installed: each line of
@@ -21,7 +21,7 @@ const sessionId = 'session-1';
 const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
 const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
-note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, installed: existsSync('installed.txt') });
+note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), installed: existsSync('installed.txt') });
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) setInterval(() => {}, 1000);
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
@@ -70,7 +70,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
   if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
-  if (method === 'session/new') return write({ id, result: { sessionId } });
+  if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes } });
+  if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
     const isFirst = turn === undefined;
     turn = id;

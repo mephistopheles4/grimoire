@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpHarnesses, antigravity } from './acp.ts';
+import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
@@ -119,7 +120,7 @@ async function until(what, holds) {
 }
 const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
 
-test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own list names exactly', LIMIT, async () => {
+test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
   await serve(new Map([['antigravity', antigravity(home, command())]]));
   const lead = await connect(at, { folder });
   const start = () => run(lead, { harness: 'antigravity' });
@@ -128,7 +129,8 @@ test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own l
   mkdirSync(inner);
   mkdirSync(sibling, { recursive: true });
 
-  const unread = /^Refused: folder: Antigravity's list of trusted folders could not be read/;
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Antigravity\. They must open it in Antigravity's terminal and trust it, or add it as a project in the Antigravity app/;
+  const unread = /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/;
   assert.match(await start(), unread, 'no file');
   for (const text of ['{', '{}', '{"trustedWorkspaces":"all"}', '{"trustedWorkspaces":[1]}', 'null']) {
     trust(text);
@@ -136,13 +138,40 @@ test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own l
   }
   for (const list of [[], [work], [inner], [sibling], [`${folder}-x`], ['.', '']]) {
     trust(list);
-    assert.match(await start(), /^Refused: folder: Antigravity does not trust this exact folder\. The owner must open it once in Antigravity/, JSON.stringify(list));
+    assert.match(await start(), untrusted, JSON.stringify(list));
+  }
+
+  // A project of the Antigravity app, as its files name one.
+  const project = (...folders) => ({ projectResources: { resources: folders.map(path => ({ gitFolder: { folderUri: address(path) } })) } });
+  const address = path => pathToFileURL(path).href;
+  const asEnvironment = { ...project(work), environments: { environments: [{ resources: { resources: [{ folderUri: address(folder), gitFolder: { folderUri: address(folder) } }] } }] } };
+  const wrong = [
+    project(work), project(inner), project(sibling), project(`${folder}-x`), asEnvironment,
+    { projectResources: { resources: [{ folderUri: address(folder) }] } }, { projectResources: { resources: { gitFolder: { folderUri: address(folder) } } } },
+    ...[folder, address(folder).replace('file:', 'https:'), address(folder).replace('file://', 'file://elsewhere'), `${address(folder)}%2Finner`, 1, null].map(folderUri => ({ projectResources: { resources: [null, { gitFolder: { folderUri } }] } })),
+    '{', 'null', '{}',
+  ];
+  const projects = join(home, '.gemini', 'config', 'projects');
+  mkdirSync(projects, { recursive: true });
+  const write = (name, value) => writeFileSync(join(projects, name), typeof value === 'string' ? value : JSON.stringify(value));
+  trust([]);
+  for (const value of wrong) {
+    write('a.json', value);
+    assert.match(await start(), untrusted, JSON.stringify(value));
   }
   assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude'))], [[], [], false]);
 
+  // A bad project file blocks nothing the other list trusts.
+  write('a.json', '{');
   trust([work, WINDOWS ? folder.toUpperCase() : folder]);
   assert.match(await start(), /^Started worker/);
   assert.equal(recordOf().harness, 'antigravity');
+
+  // A project passes beside a bad file, and with no list of trusted folders to read.
+  // On Windows the app writes the drive as `h%3A`.
+  write('b.json', JSON.stringify(project(work, folder)).replace(/file:\/\/\/(\w):/g, (_, drive) => `file:///${drive.toLowerCase()}%3A`));
+  trust('{');
+  assert.match(await run(lead, { harness: 'antigravity', name: 'second' }), /^Started second/);
 });
 
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
@@ -206,6 +235,48 @@ test('S4.3: a start that cannot make its worktree, or whose agent does not open,
   assert.deepEqual(readdirSync(join(work, 'elsewhere')), []);
 });
 
+// --- S4.4: Antigravity's auto mode ---
+
+const modes = (...ids) => ({ currentModeId: 'default', availableModes: ids.map(id => ({ id, name: id })) });
+const OFFERED = modes('default', 'accept-edits', 'auto', 'plan');
+
+/** Starts a member, and answers the methods its agent got up to the first prompt, and the modes it was told to take. */
+async function opened(harness, planned) {
+  plan(planned);
+  trust([folder]);
+  await serve(acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home).set('antigravity', antigravity(home, command())));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness }), /^Started worker/);
+  await becomes('idle');
+  assert.deepEqual(seen()[0].args, [SECRET], 'no flag is added to its command');
+  return { methods: seen().flatMap(({ method }) => method ?? []), set: got('session/set_mode').map(({ params }) => params) };
+}
+const PLAIN = ['initialize', 'session/new', 'session/prompt'];
+
+test('S4.4: an Antigravity member is put in auto mode before its first prompt', LIMIT, async () => {
+  const { methods, set } = await opened('antigravity', { modes: OFFERED });
+  assert.deepEqual(methods, ['initialize', 'session/new', 'session/set_mode', 'session/prompt']);
+  assert.deepEqual(set, [{ sessionId: 'session-1', modeId: 'auto' }]);
+});
+
+for (const [what, offered] of [['offers no auto mode', modes('default', 'accept-edits', 'yolo')], ['names no modes', undefined], ['names modes in another shape', { availableModes: [null, 'auto', { name: 'auto' }] }]]) {
+  test(`S4.4: an Antigravity that ${what} starts in the mode it has`, LIMIT, async () => {
+    assert.deepEqual((await opened('antigravity', { modes: offered })).methods, PLAIN);
+  });
+}
+
+for (const [what, planned] of [['refuses', { errors: { 'session/set_mode': { code: -32603, message: SECRET } } }], ['never answers', { hangs: 'session/set_mode' }]]) {
+  test(`S4.4: an Antigravity that ${what} the auto mode starts, and is asked for no other`, LIMIT, async () => {
+    const { methods, set } = await opened('antigravity', { modes: OFFERED, ...planned });
+    assert.equal(methods.at(-1), 'session/prompt');
+    assert.deepEqual(set.map(({ modeId }) => modeId), ['auto']);
+  });
+}
+
+test('S4.4: an agent the owner named keeps its own mode, one that offers auto too', LIMIT, async () => {
+  assert.deepEqual((await opened('fake', { modes: OFFERED })).methods, PLAIN);
+});
+
 const OPTIONS = [
   { optionId: 'forever', name: 'Always', kind: 'allow_always' },
   { optionId: 'yes', name: 'Allow', kind: 'allow_once' },
@@ -256,7 +327,7 @@ test('claims 6 and 7: a request is held whole, and answered once and never for a
 
 test('S3.5: a shim the agent starts with no id, outside the worktree, is still that member', LIMIT, async () => {
   // Antigravity starts an installed plugin's shim this way, beside the one it is given.
-  const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)}, allowedFolders: [] }); process.exit(0);`;
+  const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)} }); process.exit(0);`;
   const ask = { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS };
   plan({ ask, server: { command: [process.execPath, '--input-type=module', '-e', code], cwd: work } });
   // It stands in for Claude Code, whose start compares the caller's account with the service's first.
@@ -306,7 +377,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   await serve(acpHarnesses(settings, home));
   const lead = await connect(at, { folder });
   for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command is not a program the service can run/);
-  assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: Antigravity's list of trusted folders could not be read/, 'the real one checks trust too');
+  assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/, 'the real one checks trust too');
   for (const harness of ['empty', 'node', process.execPath]) assert.match(await run(lead, { harness }), /^Refused: harness: not one this service can start/);
   const answers = [await run(lead), await lead.call('status')];
   assert.match(answers[0], /^Started worker/);
@@ -350,6 +421,28 @@ test('claim 28: an agent\'s error text is in no answer and no file the service k
     const line = lines.find(line => line.member === recordOf(name).id);
     assert.deepEqual([line.what, line.code], [what, code]);
   }
+});
+
+test('S8: an agent gets its own id, and none of the variables of the session that started the service', LIMIT, async t => {
+  const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
+  const planted = [...names, 'GRIMOIRE_TEST_KEPT'];
+  const before = { ...process.env };
+  t.after(() => {
+    for (const name of planted) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  });
+  for (const name of planted) process.env[name] = SECRET;
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const [{ member, variables }] = seen();
+  assert.equal(member, recordOf().id);
+  assert.ok(names.includes('CLAUDE_CODE_MESSAGING_TOKEN'));
+  assert.deepEqual(names.filter(name => variables.includes(name)), []);
+  assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
