@@ -2,7 +2,7 @@
 // service's pipe. No Claude Code runs: the adapter is given a runner that records
 // each program and answers for it. The claim numbers are the spec's S10.
 
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -61,8 +61,10 @@ beforeEach(() => {
   };
 });
 
-after(async () => {
-  await Promise.all(open.map(service => service.close()));
+// A service that still polled would take the next test's answers.
+afterEach(() => Promise.all(open.splice(0).map(service => service.close())));
+
+after(() => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -378,7 +380,7 @@ test('S5.4: a finished member without a process is asked about again once it con
   assert.match(await resumed.call('start', fields({ name: 'helper' })), /^Refused: you are a member that has ended/);
 });
 
-test('S5.4: a service under another config folder, whose listing has none of this one\'s sessions, leaves its members as they were', LIMIT, async t => {
+test('S5.4: a service under another config folder, whose listing has none of this one\'s sessions, leaves its members as they were, and the next one under this folder follows them', LIMIT, async t => {
   const service = await serve({}, [], 5);
   sessions = [row('ab12cd34', 'working', alive)];
   await (await asLead()).call('start', fields());
@@ -391,10 +393,15 @@ test('S5.4: a service under another config folder, whose listing has none of thi
   process.env.CLAUDE_CONFIG_DIR = join(work, 'other');
   sessions = [];
   const before = listings();
-  await serve({}, [], 5);
+  const other = await serve({}, [], 5);
   await new Promise(done => setTimeout(done, 100));
   assert.equal(listings(), before);
   assert.equal(records()[0].state, 'working');
+
+  await other.close();
+  process.env.CLAUDE_CONFIG_DIR = own;
+  await serve({}, [], 5);
+  await until(() => records()[0].state === 'stopped');
 });
 
 const DESKTOP = { ANTHROPIC_BASE_URL: 'https://api.anthropic.com/', CLAUDE_CODE_USE_POWERSHELL_TOOL: '1', CLAUDE_CODE_USER_EMAIL: 'a', CLAUDE_CODE_ACCOUNT_UUID: 'b', CLAUDE_CODE_ORGANIZATION_UUID: 'c', CLAUDE_CODE_OAUTH_TOKEN: 'd', AWS_PROFILE: 'e' };
