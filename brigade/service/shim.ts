@@ -12,7 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_SERVICE, NOT_INSTALLED } from '../start-run.ts'
 import { accountDigest } from './account.ts'
 import { isInside } from './checkout.ts'
-import { ownPlace, VERSION } from './names.ts'
+import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { onLines, parse, send } from './wire.ts'
 
@@ -25,15 +25,22 @@ export type ShimOptions = {
   version?: string
 }
 
+/** No member's id, so the service lets a caller that brings it do nothing. */
+const TWO_IDS = 'two ids'
+
 /**
- * What the entry file gives the shim: the member id from `--member=<id>`, and the
- * folder Claude Code keeps installed plugins in.
+ * What the entry file gives the shim: the member id from `--member=<id>` or from the
+ * environment, and the folders Claude Code and Antigravity keep installed plugins in.
+ * Antigravity starts an installed plugin's shim in a member's session too, with no
+ * flag and in the plugin's data folder, so there only the environment says whose it is.
  */
 export function ownOptions(args: string[], env: NodeJS.ProcessEnv, home = homedir()): ShimOptions {
   const flag = '--member='
+  const given = args.find(arg => arg.startsWith(flag))?.slice(flag.length)
+  const inherited = env[MEMBER_VARIABLE]
   return {
-    allowedFolders: [join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'plugins', 'cache')],
-    member: args.find(arg => arg.startsWith(flag))?.slice(flag.length),
+    allowedFolders: [join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'plugins', 'cache'), join(home, '.gemini', 'config', 'plugins')],
+    member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited),
   }
 }
 

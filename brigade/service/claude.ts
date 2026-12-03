@@ -6,6 +6,7 @@ import { baseSentence, fetchSentence, installAfterStart, notInstalled, startAnsw
 import { startedJob, startRefusal, startRun } from '../start-run.ts'
 import { JOB } from './files.ts'
 import type { Adapter, Seen } from './members.ts'
+import { MEMBER_VARIABLE } from './names.ts'
 import { configDigest, nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -39,15 +40,15 @@ function seenIn(listing: string): Map<string, Seen> | undefined {
 }
 
 /**
- * What tells a program which Claude Code session it belongs to, and the variable that
- * turns the folder trust check off. The service has these from whichever session
+ * What tells a program which Claude Code session or which member it belongs to, and the
+ * variable that turns the folder trust check off. The service has these from whichever session
  * started it, which is not the one that calls now.
  */
 const OF_A_SESSION = [
   'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
   'CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR',
   'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_CODE_SESSION_KIND', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
-  'CLAUDE_CODE_SANDBOXED',
+  'CLAUDE_CODE_SANDBOXED', MEMBER_VARIABLE,
 ]
 
 /** The environment of a program run for one session, or for none. */

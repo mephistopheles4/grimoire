@@ -12,13 +12,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { tree, manifest, readJson, writeJson, assertPasses, assertFails, modFile } from './check-fixture.mjs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tree, manifest, antigravityManifest, readJson, writeJson, assertPasses, assertFails, modFile, fixturePlugin } from './check-fixture.mjs';
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Each default place at the plugin root, from the reference's "Standard
-// layout", beyond skills/ and hooks/hooks.json, with one file to put there.
+// layout", beyond skills/ and hooks/hooks.json, with one file to put there. The
+// last five are Antigravity's, which loads the same root as a plugin.
 const PLACES = [
   ['commands', 'commands/x.md'],
   ['agents', 'agents/x.md'],
@@ -31,6 +32,11 @@ const PLACES = [
   ['.lsp.json', '.lsp.json'],
   ['settings.json', 'settings.json'],
   ['SKILL.md', 'SKILL.md'],
+  ['plugin.json', 'plugin.json'],
+  ['.gemini-plugin', '.gemini-plugin/plugin.json'],
+  ['hooks.json', 'hooks.json'],
+  ['rules', 'rules/AGENTS.md'],
+  ['sidecars', 'sidecars/x/sidecar.json'],
 ];
 
 test('each default place the engine loads at the root fails, and the failure names it', () => {
@@ -112,6 +118,60 @@ test('the MCP registration passes as it is, and any other server, command or fil
   writeFileSync(file, line);
   writeJson(manifest(dir), { ...readJson(manifest(dir)), mcpServers: { brigade: { command: 'x' } } });
   assertFails(dir, /"mcpServers" is not "\.\/brigade\/mcp\.json"/);
+});
+
+test('claim 33: the two manifests hold one name and one version, or the check fails', () => {
+  const dir = tree();
+  const file = antigravityManifest(dir);
+  const m = readJson(file);
+  writeJson(file, { ...m, version: '0.0.1' });
+  assertFails(dir, /\.antigravity-plugin\/plugin\.json is at version 0\.0\.1 and \.claude-plugin\/plugin\.json at \d+\.\d+\.\d+/);
+  writeJson(file, { ...m, name: 'other' });
+  assertFails(dir, /\.antigravity-plugin\/plugin\.json calls the plugin "other", \.claude-plugin\/plugin\.json calls it "grimoire"/);
+});
+
+test('the Antigravity manifest holds listed keys only, and its folder nothing else', () => {
+  const dir = tree();
+  const file = antigravityManifest(dir);
+  const m = readJson(file);
+  const keys = ['skills', 'disabled', 'extensions', 'mcpServers'];
+  writeJson(file, { ...m, ...Object.fromEntries(keys.map(key => [key, {}])) });
+  modFile(dir, '.antigravity-plugin/other.json', '{}\n');
+  const r = assertFails(dir, /\.antigravity-plugin\/other\.json is in a folder that holds plugin\.json alone/);
+  for (const key of keys) assert.match(r.stderr, new RegExp(`\\.antigravity-plugin/plugin\\.json holds "${key}", which is not one of`), key);
+  rmSync(join(dir, '.antigravity-plugin', 'other.json'));
+  for (const text of ['{', '[]', 'null']) {
+    writeFileSync(file, text);
+    assertFails(dir, /\.antigravity-plugin\/plugin\.json is missing or is not a JSON object/);
+  }
+  rmSync(file);
+  assertFails(dir, /\.antigravity-plugin\/plugin\.json is missing or is not a JSON object/);
+});
+
+test('Antigravity\'s MCP registration passes as it is, and any other text, case or place fails', () => {
+  const dir = tree();
+  const file = join(dir, 'mcp_config.json');
+  const line = readFileSync(file, 'utf8');
+  for (const [from, to] of [['main.ts', 'other.ts'], ['"node"', '"npx"'], ['"cwd"', '"env": { "X": "1" }, "cwd"'], ['"brigade":', '"other": { "url": "https://example.com" }, "brigade":']]) {
+    assert.ok(line.includes(from), from);
+    writeFileSync(file, line.replace(from, to));
+    assertFails(dir, /mcp_config\.json is not the one line that registers the Brigade service with Antigravity/);
+  }
+  rmSync(file);
+  assertFails(dir, /mcp_config\.json is not the one line that registers the Brigade service with Antigravity/);
+
+  const other = tree();
+  renameSync(join(other, 'mcp_config.json'), join(other, 'MCP_config.json'));
+  renameSync(join(other, '.antigravity-plugin'), join(other, '.Antigravity-plugin'));
+  const r = assertFails(other, /MCP_config\.json at the root is mcp_config\.json in another case/);
+  assert.match(r.stderr, /\.Antigravity-plugin\/ at the root is \.antigravity-plugin\/ in another case/);
+
+  const second = tree();
+  const base = fixturePlugin(second);
+  writeFileSync(join(base, 'mcp_config.json'), line);
+  modFile(second, 'plugins/fixture-plugin/.antigravity-plugin/plugin.json', '{}\n');
+  const p = assertFails(second, /plugins\/fixture-plugin\/mcp_config\.json in the plugin is a place the engine loads/);
+  assert.match(p.stderr, /plugins\/fixture-plugin\/\.antigravity-plugin\/ in the plugin is a place the engine loads/);
 });
 
 // An entry accepts every plugin.json key and its own: components it appends,

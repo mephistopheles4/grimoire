@@ -33,9 +33,9 @@ writeFileSync(join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude'),
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 // What the service has from the session that happened to start it.
 process.env.CLAUDE_CONFIG_DIR = work;
-Object.assign(process.env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: SECRET, CLAUDE_CODE_MESSAGING_TOKEN: SECRET, CLAUDE_JOB_DIR: SECRET });
+Object.assign(process.env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: SECRET, CLAUDE_CODE_MESSAGING_TOKEN: SECRET, CLAUDE_JOB_DIR: SECRET, GRIMOIRE_BRIGADE_MEMBER: SECRET });
 
-const NOT_PASSED = ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR', 'CLAUDE_CODE_SANDBOXED'];
+const NOT_PASSED = ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR', 'CLAUDE_CODE_SANDBOXED', 'GRIMOIRE_BRIGADE_MEMBER'];
 
 const printed = (stdout, exitCode = 0) => ({ exitCode, stdout, isStdoutTruncated: false });
 const isClaude = argv => basename(argv[0]).startsWith('claude');
@@ -294,7 +294,9 @@ test('claim 19: a member\'s record follows the state its harness lists, through 
   const state = () => records()[0].state;
   await look();
   assert.equal(state(), 'working');
-  assert.deepEqual(ran.find(({ argv }) => argv[1] === 'agents').argv.slice(1), ['agents', '--json', '--all']);
+  const { argv, init } = ran.find(program => program.argv[1] === 'agents');
+  assert.deepEqual(argv.slice(1), ['agents', '--json', '--all']);
+  for (const name of NOT_PASSED) assert.ok(name in init.env && init.env[name] === undefined, name);
 
   const waits = lead.call('wait', { member: 'worker' });
   // Answered after the wait has begun.
@@ -435,4 +437,6 @@ test('a provider\'s own account counts while its switch is on, and a digest hold
   assert.ok(same({ AWS_PROFILE: 'a' }, { AWS_PROFILE: 'b' }));
   assert.ok(!same({ ...on, AWS_PROFILE: 'a' }, { ...on, AWS_PROFILE: 'b' }));
   assert.ok(!same({}, {}, 'other'));
+  // An Antigravity session has none of Claude's variables, and is as a Claude session with no key, gateway or provider.
+  assert.ok(same({ PLUGIN_ROOT: 'a', GOOGLE_CLOUD_PROJECT: 'b' }, DESKTOP));
 });

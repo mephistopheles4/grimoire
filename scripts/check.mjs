@@ -106,6 +106,10 @@ const isSkillPath = src => src.startsWith('skills/') || /^plugins\/[^/]+\/skills
 const pluginNames = existsSync(join(root, PLUGINS_DIR))
   ? readdirSync(join(root, PLUGINS_DIR), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
   : [];
+// What Antigravity reads of the root plugin, which it installs from the same
+// folder: its manifest and its MCP registration. Rule 6c holds both.
+const ANTIGRAVITY_DIR = '.antigravity-plugin';
+const ANTIGRAVITY_MCP = 'mcp_config.json';
 // Every other place the engine loads from is refused by rule 6c, so none of
 // them is read here.
 const isShipped = src => src.startsWith('skills/') || underMod(src) || underPlugin(src);
@@ -526,8 +530,9 @@ for (const md of files.filter(f => f.endsWith('.md'))) {
 // "./"; plugin.json is the book and sits at the same root. That pairing is not
 // in the docs, and mattpocock/skills ships it, which is the evidence it works.
 //
-// The version lives in plugin.json only. A version in a marketplace entry would
-// be a second place to forget, so this check rejects one rather than compare it.
+// The version lives in the two plugin.json files, Claude Code's and
+// Antigravity's, which rule 6c holds equal. A version in a marketplace entry
+// would be one more place to forget, so this check rejects it.
 const mkt = JSON.parse(readFileSync(join(root, '.claude-plugin', 'marketplace.json'), 'utf8'));
 const pluginManifestPath = join(root, '.claude-plugin', 'plugin.json');
 const plugin = JSON.parse(readFileSync(pluginManifestPath, 'utf8'));
@@ -680,7 +685,7 @@ if (!mergeBase) {
   // plugins/<name>/ by its whole folder against its own manifest. A change in
   // one asks for no bump of another.
   const targets = [
-    { where: 'skill or mod file(s)', its: '', then: 'the ', manifest: '.claude-plugin/plugin.json', version: plugin.version, paths: ['skills', ...MOD_DIRS] },
+    { where: 'skill or mod file(s)', its: '', then: 'the ', manifest: '.claude-plugin/plugin.json', version: plugin.version, paths: ['skills', ...MOD_DIRS, ANTIGRAVITY_DIR, ANTIGRAVITY_MCP] },
     ...pluginNames.map(name => ({
       where: `file(s) in ${PLUGINS_DIR}/${name}/`,
       its: 'its ',
@@ -1075,7 +1080,7 @@ for (const f of files.filter(f => CODE.test(f) && underMod(rel(f)))) {
 // counts, and an install on Windows or macOS folds it, so `Hooks/hooks.json`
 // would load there and be read by nothing here. skills/ for the same reason,
 // and .claude-plugin/, whose manifest rule 6b reads by its exact name.
-const ROOT_DIRS = ['skills', '.claude-plugin', PLUGINS_DIR, ...MOD_DIRS];
+const ROOT_DIRS = ['skills', '.claude-plugin', ANTIGRAVITY_DIR, PLUGINS_DIR, ...MOD_DIRS];
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const twin = ROOT_DIRS.find(d => caseTwin(e.name, d));
   if (twin) fail(`${shown(e.name)}/ at the root is ${twin}/ in another case — an install that folds case loads it, and the check reads only ${twin}/. Rename it ${twin}/.`);
@@ -1113,7 +1118,8 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 //
 // The places are the plugin manifest reference's "Standard layout" as fetched
 // on 2026-10-18, beyond skills/ and hooks/hooks.json, which the rules above
-// read. Unlike the keys, the places are a list of what is refused, so a
+// read, and then what Antigravity's plugin docs and validator name as of
+// 2026-12-03, since it loads the same root. Unlike the keys, the places are a list of what is refused, so a
 // default place the engine adds later passes until it is named here: read the
 // reference again when the engine adds one. The root is read
 // from the disk, not the walk, as the case rule above reads it: a local
@@ -1122,12 +1128,12 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 // does. It reads names only and never opens the file.
 //
 // The lists read names, never values. LOAD_ROOTS lists what is refused, and
-// the three key sets list what is allowed. To use a place, take it off
+// the four key sets list what is allowed. To use a place, take it off
 // LOAD_ROOTS and hold what it loads to the rules: add it to isShipped and rule
 // 5's pathspec, as MOD_DIRS is. To use a key, add it to its set with a reason:
 // a key that loads or runs nothing needs only the reason, and a key that does
 // needs a rule that reads where it points, as 6b reads "hooks".
-const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md'];
+const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md', 'plugin.json', '.gemini-plugin', 'hooks.json', 'rules', 'sidecars'];
 const PLUGIN_KEYS = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'types', 'hooks', 'mcpServers']);
 const MARKET_KEYS = new Set(['$schema', 'name', 'owner', 'description', 'plugins']);
 // version stays on the entry's list so rule 4's message to drop it still fires.
@@ -1151,6 +1157,42 @@ if (plugin.mcpServers !== undefined) {
   if (plugin.mcpServers !== MCP_FILE) fail(`.claude-plugin/plugin.json "mcpServers" is not "${MCP_FILE}", the one file rule 6c of scripts/check.mjs reads`);
   else if (!existsSync(registered) || readFileSync(registered, 'utf8').trim() !== MCP_TEXT) fail('brigade/mcp.json is not the one line that registers the Brigade service — Claude Code runs what it names in every session. To change it, change MCP_TEXT in rule 6c of scripts/check.mjs.');
 }
+// Antigravity installs the same root as a plugin of its own, so that the skills
+// and the service are one copy (docs/spec/0017-brigade-service.md, S7). It reads
+// its manifest first in .antigravity-plugin/, and its servers only in
+// mcp_config.json at the root, which Claude Code does not load. Both manifests
+// carry one name and one version, because the service tells an older copy from a
+// newer one by that version, whichever plugin it came from. The registration is
+// compared as text, as Claude Code's is. Its working folder is the plugin's data
+// folder: in the plugin's own, an open session would stop an update on Windows.
+// Its time limit is longer than the longest start, which Antigravity's own is not.
+// The manifest's displayName and logo are what Antigravity shows for the plugin;
+// they load and run nothing.
+const ANTIGRAVITY_MANIFEST = `${ANTIGRAVITY_DIR}/plugin.json`;
+const ANTIGRAVITY_KEYS = new Set(['$schema', 'name', 'displayName', 'version', 'description', 'logo', 'author', 'homepage', 'repository', 'license', 'keywords']);
+const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 } } }';
+let antigravity = null;
+try {
+  antigravity = JSON.parse(readFileSync(join(root, ANTIGRAVITY_DIR, 'plugin.json'), 'utf8'));
+} catch {
+  // No parser text, as for a second plugin's manifest.
+}
+if (antigravity === null || typeof antigravity !== 'object' || Array.isArray(antigravity)) {
+  fail(`${ANTIGRAVITY_MANIFEST} is missing or is not a JSON object — Antigravity installs this repository by it`);
+} else {
+  for (const key of Object.keys(antigravity)) if (!ANTIGRAVITY_KEYS.has(key)) keyFail(ANTIGRAVITY_MANIFEST, key, ANTIGRAVITY_KEYS);
+  if (antigravity.name !== plugin.name) fail(`${ANTIGRAVITY_MANIFEST} calls the plugin "${shown(String(antigravity.name))}", .claude-plugin/plugin.json calls it "${shown(String(plugin.name))}"`);
+  if (antigravity.version !== plugin.version) fail(`${ANTIGRAVITY_MANIFEST} is at version ${shown(String(antigravity.version))} and .claude-plugin/plugin.json at ${shown(String(plugin.version))} — one service runs for both plugins, so set one version in both`);
+}
+for (const e of existsSync(join(root, ANTIGRAVITY_DIR)) ? readdirSync(join(root, ANTIGRAVITY_DIR)) : []) {
+  if (e !== 'plugin.json') fail(`${shown(`${ANTIGRAVITY_DIR}/${e}`)} is in a folder that holds plugin.json alone — no rule here reads it. Remove it.`);
+}
+if (!existsSync(join(root, ANTIGRAVITY_MCP)) || readFileSync(join(root, ANTIGRAVITY_MCP), 'utf8').trim() !== ANTIGRAVITY_TEXT) {
+  fail(`${ANTIGRAVITY_MCP} is not the one line that registers the Brigade service with Antigravity, which runs what it names in every session. To change it, change ANTIGRAVITY_TEXT in rule 6c of scripts/check.mjs.`);
+}
+for (const e of readdirSync(root)) {
+  if (caseTwin(e, ANTIGRAVITY_MCP)) fail(`${shown(e)} at the root is ${ANTIGRAVITY_MCP} in another case — an install that folds case loads it, and the check reads only ${ANTIGRAVITY_MCP}. Rename it.`);
+}
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));
   if (hit) fail(`${shown(e.name)}${e.isDirectory() ? '/' : ''} at the root is a place the engine loads (${hit}) — it would load what no rule here reads. Remove it, or take it off LOAD_ROOTS in rule 6c of scripts/check.mjs and hold it to the rules the mod's folders are held to (isShipped and rule 5).`);
@@ -1159,11 +1201,11 @@ for (const e of readdirSync(root, { withFileTypes: true })) {
 // the engine loads the same default places at its root, and its manifest keys
 // are held to the same list. A second plugin has no mod and no MCP server, so `hooks`,
 // `types` and `mcpServers` are off its key list, and its hooks/ folder is a place the engine loads, not
-// the mod's folder it is at the repository root. Its manifest must carry a
+// the mod's folder it is at the repository root. What Antigravity reads is refused in it too. Its manifest must carry a
 // version, because rule 5 reads it, and the skills/ and .claude-plugin/ names
 // are read by exact spelling, as the root's are.
 const PLUGIN_ONLY_KEYS = new Set([...PLUGIN_KEYS].filter(k => !['types', 'hooks', 'mcpServers'].includes(k)));
-const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks'];
+const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks', ANTIGRAVITY_DIR, ANTIGRAVITY_MCP];
 for (const name of pluginNames) {
   const dir = `${PLUGINS_DIR}/${name}`;
   const m = pluginManifests.get(name);

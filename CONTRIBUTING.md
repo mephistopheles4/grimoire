@@ -595,9 +595,9 @@ holds both folders to the fixed-path rule and the version bump, as it holds
 hooks file names, every quoted `./` or `../` path in the mod's code, with either slash, and
 the manifest's `hooks` and `types` paths must land in `brigade/` or `hooks/`;
 an import line the check reads may not hold an absolute path; no shipped root
-folder (`skills/`, `.claude-plugin/`, `brigade/`, `hooks/`), nor
-`hooks/hooks.json`, nor either manifest in `.claude-plugin/`, may be spelled in
-another case; and a hooks file may
+folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `brigade/`, `hooks/`), nor
+`hooks/hooks.json`, nor `mcp_config.json`, nor either manifest in
+`.claude-plugin/`, may be spelled in another case; and a hooks file may
 hold nothing but `modules`, because a settings hook there would run a command
 no rule reads. A mod kept in any other folder is outside those rules until
 `MOD_DIRS` in `scripts/check.mjs` names it. The engine writes its own type declarations into
@@ -620,6 +620,16 @@ key, add it to its allow-list with a reason; a key that loads or runs
 something also needs a rule that reads where it points, as the `hooks` key is
 read.
 
+**Antigravity installs the same root.** It reads `.antigravity-plugin/plugin.json`
+and `mcp_config.json`, and shares `skills/` and `brigade/` with the Claude Code
+plugin. The check fails when the two manifests differ in name or version, on a
+key outside the manifest's own short list, on any other file in
+`.antigravity-plugin/`, and when `mcp_config.json` is not the one line rule 6c
+holds. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
+`plugin.json`, `.gemini-plugin/`, `hooks.json`, `rules/`, `sidecars/`).
+`agy plugin validate .` reads the root as Antigravity does; it warns of
+`AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
+
 **Changing the export format touches three places.** The page writes it,
 `SKILL.md` specifies it, and the agent reads it back. All three in one commit,
 or none.
@@ -633,9 +643,10 @@ or none.
    renderer that owns it. The check fails on such a skill with no row, because
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.
-3. Bump `version` in `.claude-plugin/plugin.json`. The check fails without it,
-   because Claude Code ships an update only when that field moves. The same
-   holds for a change to the mod. It also
+3. Bump `version` in `.claude-plugin/plugin.json`, and set the same one in
+   `.antigravity-plugin/plugin.json`. The check fails without the bump,
+   because Claude Code ships an update only when that field moves, and when the
+   two differ. The same holds for a change to the mod. It also
    fails when `main` already carries the version you bumped to, which is what
    happens when a sibling branch lands first. Rebase and bump again.
 

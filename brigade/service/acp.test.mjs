@@ -6,10 +6,11 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { acpHarnesses, antigravity } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { runningAs } from './processes.ts';
@@ -25,6 +26,8 @@ const open = [];
 const strays = [];
 const agents = new Set();
 let at, folder, home, seat, count = 0;
+// What a service that a member's shim started has: another member's id, which no agent may get.
+process.env.GRIMOIRE_BRIGADE_MEMBER = 'f'.repeat(32);
 
 const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
@@ -249,6 +252,49 @@ test('claims 6 and 7: a request is held whole, and answered once and never for a
   const { id } = await ask('other');
   for (const decision of ['allow', 'deny']) assert.match(await lead.call('answer', { request: id, decision }), /^Refused: the request offers no option/);
   assert.equal(recordOf('other').state, 'waiting');
+});
+
+test('S3.5: a shim the agent starts with no id, outside the worktree, is still that member', LIMIT, async () => {
+  // Antigravity starts an installed plugin's shim this way, beside the one it is given.
+  const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)}, allowedFolders: [] }); process.exit(0);`;
+  const ask = { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS };
+  plan({ ask, server: { command: [process.execPath, '--input-type=module', '-e', code], cwd: work } });
+  // It stands in for Claude Code, whose start compares the caller's account with the service's first.
+  const claude = { outlives() {}, refusal: async () => 'past the account' };
+  await serve(new Map([...acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home), ['claude-code', claude]]));
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  plan({});
+
+  let asked = 0;
+  const own = async (method, params = {}) => {
+    const id = ++asked;
+    const answer = () => seen().find(({ server }) => server?.id === id)?.server.result;
+    appendFileSync(join(seat, 'lines.jsonl'), `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    await until(`the agent's own shim answers ${method}`, answer);
+    return answer();
+  };
+  const call = async (name, args) => (await own('tools/call', { name, arguments: args })).content[0].text;
+  const tools = (await own('tools/list')).tools.map(tool => tool.name);
+  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [10, false, false]);
+
+  const { id, request: held } = recordOf();
+  assert.match(await call('answer', { request: held.id, decision: 'allow' }), /^Refused: only a lead may call this/);
+  assert.equal(recordOf().request.id, held.id);
+  await run(lead, { name: 'orphan' });
+  await becomes('idle', 'orphan');
+  await lead.close();
+  await until('its lead has gone', () => recordOf('orphan').leadGone);
+  assert.match(await call('take_over', { member: 'orphan' }), /^Refused: only a lead may call this/);
+  assert.match(await call('start', request({ harness: 'fake', name: 'helper', folder })), /^Started helper/);
+  assert.deepEqual([recordOf('helper').starter, recordOf('helper').depth], [id, 2]);
+  assert.match(await call('start', request({ harness: 'claude-code', name: 'other', folder })), /^Refused: past the account/);
+  // Each agent has its own id, the one a member started too.
+  await becomes('idle', 'helper');
+  assert.deepEqual(seen().filter(({ pid }) => pid).map(({ member }) => member), ['worker', 'orphan', 'helper'].map(name => recordOf(name).id));
 });
 
 test('claim 27: an agent the settings file names starts by its name, and its command is nowhere', LIMIT, async () => {
