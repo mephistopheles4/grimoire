@@ -5,8 +5,11 @@
 
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { REPO } from '../roster.ts'
+import { folderSpelling, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath } from '../start.ts'
 import { folderRefusal, originRefusal } from '../start-run.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
+import { run } from './processes.ts'
 
 /** Whether `folder` is `outer` or lies inside it, by their real paths. A path that leads nowhere lies in nothing. */
 export function isInside(folder: string, outer: string): boolean {
@@ -43,6 +46,25 @@ export function ownFile(path: string, worktree: string): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/**
+ * The GitHub repository a folder's origin names, or undefined. The folder must have a
+ * `.git` of its own and be reached by no link, so that git never takes one above it.
+ */
+export async function originRepository(folder: string): Promise<string | undefined> {
+  try {
+    if (!('value' in folderSpelling(folder, PLATFORM)) || !hasGit(folder) || !samePath(realpathSync.native(folder), folder, PLATFORM)) return undefined
+  } catch {
+    return undefined
+  }
+  const git = programPath('git', folder)
+  if ('why' in git) return undefined
+  // Such a variable can make git read another repository than the folder's.
+  const env = Object.fromEntries(Object.keys(process.env).filter(name => /^GIT_/i.test(name)).map(name => [name, undefined]))
+  const ran = await run(originArgv(git.value, folder), { timeoutMs: ORIGIN_TIMEOUT_MS, env })
+  const named = /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?\s*$/i.exec(ran?.stdout ?? '')?.[1]
+  return named !== undefined && REPO.test(named) && 'value' in originMatch(ran, named) ? named : undefined
 }
 
 /** Why no member may start from this folder, in fixed words, or undefined when one may. */

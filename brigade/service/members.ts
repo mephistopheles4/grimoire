@@ -15,6 +15,7 @@ import { stopAnswer } from '../stop.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isLive, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { DispatchRecord, Request, State } from './files.ts'
+import { conversationOf } from './leads.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
@@ -100,7 +101,15 @@ export type Caller = {
   isOpen: boolean
   /** The folder it was launched in, as it says. */
   folder?: string
+  /** Its client can show the Brigade panel, as it says when it initializes. */
+  hasUi?: boolean
 }
+
+/**
+ * Who makes one call. `owner` is what a record names its lead by: the connection, and the
+ * conversation too when the call names one, because an app can have all of them on one connection.
+ */
+type Acting = Caller & { owner: string }
 
 type Member = {
   record: DispatchRecord
@@ -142,8 +151,15 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
-  /** The signal ends a start or an install of the mod's own start tool, and nothing else. */
-  call(tool: string, caller: Caller, args: Args, signal: AbortSignal): Promise<Answer>
+  /**
+   * The signal ends a start or an install of the mod's own start tool, and nothing else.
+   * `meta` is the request's `_meta`. `whoOverride` is who the record says gave an answer, and no caller sends it.
+   */
+  call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
+  /** The members whose lead was this conversation, on a connection that has ended. */
+  leftBy(lead: string): DispatchRecord[]
+  /** Drops old records and log lines, once a day at most. */
+  prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
   close(): Promise<void>
   /** The worktree whose code the caller may work on. */
@@ -225,10 +241,16 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   function left(gone: Caller): void {
     gone.isOpen = false
     for (const member of members.values()) {
-      if (member.record.lead !== gone.connection || member.record.leadGone) continue
+      const { lead, leadGone } = member.record
+      if (leadGone || (lead !== gone.connection && !lead.startsWith(`${gone.connection}:`))) continue
       member.record.leadGone = true
       save(member)
     }
+  }
+
+  function leftBy(lead: string): DispatchRecord[] {
+    const ending = `:${lead.toLowerCase()}`
+    return [...members.values()].map(({ record }) => record).filter(record => record.leadGone && record.lead.toLowerCase().endsWith(ending))
   }
 
   const hasEnded = ({ member }: Caller) => member !== undefined && (isOver(member) || member.stopping !== undefined)
@@ -241,7 +263,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     return folder === undefined ? { refused: CODE_REFUSALS.noWorktree } : { folder }
   }
 
-  const leads = (who: Caller, { record }: Member) => record.lead === who.connection
+  const leads = (who: Acting, { record }: Member) => record.lead === who.owner
 
   // A member that was started by one that has ended has nobody else left to steer
   // it, so the lead of its chain does.
@@ -251,8 +273,8 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     return !starter || isOver(starter)
   }
 
-  const steers = (who: Caller, member: Member) =>
-    member.record.starter === (who.member?.record.id ?? who.connection) || (leads(who, member) && (member.takenBy === who.connection || isOrphan(member)))
+  const steers = (who: Acting, member: Member) =>
+    member.record.starter === (who.member?.record.id ?? who.owner) || (leads(who, member) && (member.takenBy === who.owner || isOrphan(member)))
 
   // By id, else by name: the live one, else the newest. Two live ones can share a name,
   // when one that had ended went back to work, and then only an id will do.
@@ -443,7 +465,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
 
   // --- the tools (S3.6) ---
 
-  async function start(who: Caller, args: Args, signal: AbortSignal): Promise<Answer> {
+  async function start(who: Acting, args: Args, signal: AbortSignal): Promise<Answer> {
     const { harness, engine, ...fields } = args
     begun++
     const answer = await begin(who, harness, fields, engine, signal).finally(() => begun--)
@@ -465,7 +487,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
 
   // With `engine` the mod's own start tool is calling (S5.2). It has checked what only
   // it can, the caller's name among it, and knows no limit on members.
-  async function begin(who: Caller, harness: unknown, fields: Args, engine: unknown, signal: AbortSignal): Promise<Answer> {
+  async function begin(who: Acting, harness: unknown, fields: Args, engine: unknown, signal: AbortSignal): Promise<Answer> {
     const adapter = harnesses.get(harness as string)
     if (!adapter) return { refused: REFUSALS.harness }
     const facts = engineFacts(engine)
@@ -505,8 +527,8 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       repository: input.repository,
       worktree,
       issue: input.issue,
-      starter: who.member?.record.id ?? who.connection,
-      lead: who.member?.record.lead ?? who.connection,
+      starter: who.member?.record.id ?? who.owner,
+      lead: who.member?.record.lead ?? who.owner,
       leadGone: who.member?.record.leadGone ?? !who.isOpen,
       depth,
       state: 'starting',
@@ -557,7 +579,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   const toMod = (answer: EngineAnswer): Answer => ({ text: JSON.stringify(answer) })
 
   // The mod's second call for one start: it answers once the install has ended.
-  async function finish(who: Caller, id: unknown, signal: AbortSignal): Promise<Answer> {
+  async function finish(who: Acting, id: unknown, signal: AbortSignal): Promise<Answer> {
     const member = members.get(id as string)
     if (!member || !steers(who, member)) return { refused: REFUSALS.member }
     signal.addEventListener('abort', () => member.givenUp.abort(), { once: true })
@@ -603,7 +625,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     return { text: `What ${record.name} wrote since the last read.${cut} ${DATA}\n\n${unread}` }
   }
 
-  async function wait(who: Caller, member: Member): Promise<Answer> {
+  async function wait(who: Acting, member: Member): Promise<Answer> {
     // A member that has ended changes no more.
     const isChanged =
       isLive(member.record) &&
@@ -615,7 +637,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     return { text: `${isChanged ? 'Changed.' : 'No change.'}\n${JSON.stringify(view(who, member))}` }
   }
 
-  async function status(who: Caller, request: unknown): Promise<Answer> {
+  async function status(who: Acting, request: unknown): Promise<Answer> {
     if (request !== undefined) {
       const member = [...members.values()].find(m => m.record.request?.id === request)
       if (!member?.record.request || !leads(who, member)) return { refused: REFUSALS.request }
@@ -630,7 +652,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
 
   // What one caller sees of one member: everything for its lead, everything but a
   // request's content for a member, and the bare state for any other lead.
-  function view(who: Caller, member: Member): object {
+  function view(who: Acting, member: Member): object {
     const { record } = member
     const { name, harness, repository, state, leadGone, request } = record
     if (!who.member && !leads(who, member)) return { name, harness, repository, state, leadGone }
@@ -647,7 +669,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       issue: record.issue,
       worktree: record.worktree,
       depth: record.depth,
-      starter: record.starter === (who.member?.record.id ?? who.connection) ? 'you' : (members.get(record.starter)?.record.name ?? 'a lead'),
+      starter: record.starter === (who.member?.record.id ?? who.owner) ? 'you' : (members.get(record.starter)?.record.name ?? 'a lead'),
       state,
       since: new Date(record.stateAt).toISOString(),
       leadGone,
@@ -666,7 +688,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     return !isOurs(member) && member.running ? { refused: stopAnswer(undefined) } : { text: `${record.name} is ${record.state}.` }
   }
 
-  async function answer(who: Caller, args: Args): Promise<Answer> {
+  async function answer(who: Acting, args: Args, whoOverride?: 'owner'): Promise<Answer> {
     if (args.decision !== 'allow' && args.decision !== 'deny') return { refused: REFUSALS.decision }
     const member = [...members.values()].find(m => m.record.request?.id === args.request)
     const asked = member?.asks[0]
@@ -675,7 +697,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     if (args.decision === 'allow' && asked.request.inputLength > asked.request.input.length) return { refused: REFUSALS.cut }
     if (!asked.answer(args.decision === 'allow')) return { refused: REFUSALS.noOption }
     const { record } = member
-    record.answered = [...record.answered, { id: asked.request.id, answer: args.decision, at: Date.now(), who: who.connection }].slice(-MAX_ANSWERED)
+    record.answered = [...record.answered, { id: asked.request.id, answer: args.decision, at: Date.now(), who: whoOverride ?? who.connection }].slice(-MAX_ANSWERED)
     member.asks = member.asks.filter(a => a !== asked)
     showAsk(member)
     save(member)
@@ -683,23 +705,23 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   }
 
   // A denial can end the member's turn with no report, and nobody has told it why.
-  function afterDenial(who: Caller, member: Member): string {
+  function afterDenial(who: Acting, member: Member): string {
     const starter = steers(who, member) ? undefined : members.get(member.record.starter)?.record.name
     const [to, only] = starter ? [`${starter}, which started it,`, ` Only ${starter} may send to it.`] : ['it', '']
     return `It may not say why it stopped: if it goes idle, send ${to} a message that says what was denied and what to do instead.${only}`
   }
 
-  async function takeOver(who: Caller, member: Member): Promise<Answer> {
+  async function takeOver(who: Acting, member: Member): Promise<Answer> {
     const { record } = member
     const refused = record.leadGone ? undefined : REFUSALS.leadConnected
     if (!refused) {
       const before = record.lead
-      member.takenBy = who.connection
+      member.takenBy = who.owner
       // The helpers below it keep the lead at the top of their chain.
       const chain = (m: Member | undefined): boolean => m !== undefined && (m === member || chain(members.get(m.record.starter)))
       for (const m of members.values()) {
         if (m.record.lead !== before || !chain(m)) continue
-        m.record.lead = who.connection
+        m.record.lead = who.owner
         m.record.leadGone = false
         save(m)
       }
@@ -717,7 +739,11 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
 
   // --- one call ---
 
-  async function route(tool: string, who: Caller, args: Args, signal: AbortSignal): Promise<Answer> {
+  async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, whoOverride?: 'owner'): Promise<Answer> {
+    const from = conversationOf(meta)
+    if ('refused' in from) return from
+    // It inherits, so a call under way sees its connection end.
+    const who: Acting = Object.assign(Object.create(caller), { owner: from.lead === undefined ? caller.connection : `${caller.connection}:${from.lead}` })
     if (who.isStranger) return { refused: REFUSALS.stranger }
     // The mod's own two tools are the same in every session, a member's included.
     const engine = args.engine as Args | null | undefined
@@ -736,7 +762,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     if (tool === 'status') return status(who, args.request)
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
     if (tool === 'start') return start(who, args, signal)
-    if (tool === 'answer') return answer(who, args)
+    if (tool === 'answer') return answer(who, args, whoOverride)
 
     const member = find(args.member)
     if (!member) return { refused: REFUSALS.member }
@@ -798,10 +824,12 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     left,
     worktree,
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
-    async call(tool, who, args, signal) {
+    leftBy,
+    prune,
+    async call(tool, who, args, signal, meta, whoOverride) {
       try {
         prune()
-        return await route(tool, who, args, signal)
+        return await route(tool, who, args, signal, meta, whoOverride)
       } catch (problem) {
         files.error(`tool ${tool}`, problem, who.member?.record.id)
         return { refused: REFUSALS.service }

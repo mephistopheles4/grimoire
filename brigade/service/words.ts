@@ -9,6 +9,7 @@ import { MAY_HAVE_RUN } from '../start-run.ts'
 export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
   callerEnded: 'you are a member that has ended or is being stopped, so you may only call status',
+  subagent: 'a subagent may not call this, only the conversation it belongs to',
   leadOnly: "only a lead may call this, never a member's connection",
   member: 'member: not the id or the name of a member',
   notYours: 'you did not start that member and did not take it over',
@@ -42,6 +43,23 @@ export const REFUSALS = {
   noOption: 'the request offers no option that gives this answer once, so it still waits',
   leadConnected: "that member's lead is still connected",
   service: MAY_HAVE_RUN,
+} as const
+
+const damaged = (file: string) => `the ${file} on disk failed its check, so it was neither used nor changed: the owner can mend or delete it`
+
+/** Why a lead's state could not be read or changed (docs/spec/0019-brigade-panel-antigravity.md, S3). The mod's own rules have words of their own. */
+export const LEAD_REFUSALS = {
+  roster: damaged('roster'),
+  ticks: damaged('list of ticked to-dos'),
+  decisions: damaged('decision log'),
+  marks: damaged("list of the owner's marks"),
+  unwritten: 'it could not be written, so nothing was kept',
+  workspace: 'workspace: not a plain absolute local path of at most 260 characters',
+  todo: 'that to-do is done or not in the roster',
+  entry: 'that entry is not in the decision log',
+  changed: 'what is to review has changed since: look again',
+  marksFull: 'no more marks fit without losing one that still counts',
+  level: 'level: 1, 2 or 3',
 } as const
 
 /** The refusals of the code tools (S6). */

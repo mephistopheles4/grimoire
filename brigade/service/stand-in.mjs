@@ -76,8 +76,9 @@ export async function connect({ address }, hello, env = process.env) {
     cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),
     /** Asks as a newer shim does. */
     restart: () => void socket.write(`${JSON.stringify({ brigade: 'restart' })}\n`),
-    /** The tool's text. A refusal's starts with "Refused: ". */
-    call: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).content[0].text,
+    ask,
+    /** The tool's text. A refusal's starts with "Refused: ". `params` go beside the tool's name and arguments. */
+    call: async (name, args = {}, params = {}) => (await ask('tools/call', { ...params, name, arguments: args })).content[0].text,
     close: () => new Promise(done => (socket.on('close', done), socket.end())),
   };
 }
