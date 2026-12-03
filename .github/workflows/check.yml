@@ -306,6 +306,9 @@ jobs:
           test "$("$R/py/bin/python" -I "$E/turn-worker.py" "$R/smart-turn/smart-turn-v3.2-cpu.onnx" </dev/null | head -c 4)" = TRN1
           test "$("$R/py/bin/python" -I "$E/aec-worker.py" </dev/null | head -c 4)" = AEC1
           HF_HOME="$R/hf" HF_HUB_OFFLINE=1 "$R/py/bin/python" -I "$E/phonon-worker.py" </dev/null | grep -q '"ready": true'
+          # The output watcher asks CoreAudio for real: an error fails it, and it
+          # must end by itself when its stdin closes.
+          sleep 2 | "$R/py/bin/python" -I "$E/output-worker.py"
 
       # **The listener's macOS plumbing**, with real processes: the listener's
       # tests on darwin, the recorder's stop with a real child, and the steady
@@ -345,7 +348,8 @@ jobs:
       # SDL's dummy driver takes audio at a device's pace with no device. The
       # player starts ffplay on the first frame; a one-second line, pumped by
       # 30 ms frames on a real clock, must settle ended (not failed) with
-      # ffplay running, and close must end ffplay.
+      # ffplay running, and close must end ffplay. It settles in under 3 s, or
+      # the player could not read this ffplay's -stats and gave up on them.
       - name: The steady player feeds a real ffplay
         if: steps.runtime.outputs.run == 'true'
         env:
@@ -368,7 +372,7 @@ jobs:
           const line = player.play(wav);
           if (running()) throw new Error("ffplay started before the first frame");
           const clock = setInterval(() => player.pump(30), 30);
-          const outcome = await Promise.race([line.done, new Promise(r => setTimeout(() => r("timeout"), 5000))]);
+          const outcome = await Promise.race([line.done, new Promise(r => setTimeout(() => r("timeout"), 2800))]);
           if (outcome !== "ended") throw new Error("the line settled " + outcome);
           if (!running()) throw new Error("ffplay is not running after the line");
           clearInterval(clock);

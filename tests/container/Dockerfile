@@ -2,18 +2,20 @@
 # alone. It installs nothing from npm: the one npm fetch below downloads Claude
 # Code's binary and unpacks it, and runs no install.
 #
-# node:24-bookworm-slim, pinned by digest so a moved tag cannot change what runs
-# the checks without a reviewed change. Node 24 is the repository's floor. The
+# node:24-trixie-slim, pinned by digest so a moved tag cannot change what runs
+# the checks without a reviewed change. Node 24 is the repository's floor,
+# and trixie has Python 3.13 where SkillSpector needs 3.12 or later. The
 # digest is the multi-platform index; to move it, pull the tag, read its new
 # digest from `docker buildx imagetools inspect`, and review the diff here.
-FROM node:24-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
 
 # git, because athanor's boot script commits the snapshot only when the image has
-# it, and the tests and rule 2b of scripts/check.mjs need a repository. The
-# package comes from Debian's archive at build time and is not pinned, so the
-# digest above holds the base image and not git.
+# it, and the tests and rule 2b of scripts/check.mjs need a repository.
+# ca-certificates lets git fetch over https, and python3-venv runs SkillSpector.
+# The packages come from Debian's archive at build time and are not pinned, so the
+# digest above holds the base image and not git or Python.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git \
+ && apt-get install -y --no-install-recommends git ca-certificates python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
 # Claude Code, for the `validate` and `plugin-test` commands: the same pinned
@@ -40,6 +42,40 @@ RUN mkdir -p /opt/claude \
 ENV PATH="$PATH:/opt/claude/package" \
     DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+
+# SkillSpector, for the `scan` command: the commit skillspector.pin names, which
+# .github/workflows/skillspector.yml installs too, with its dependencies from
+# skillspector-deps.txt, as wheels held to their sha256. docs/security/scanners.md
+# says how to bump both.
+#
+# The install runs as a user of its own, which owns only /opt/skillspector, so
+# nothing it installs can change node, git, claude or the home of the user the
+# checks run as.
+#
+# The two RUN steps stay apart on purpose: an installed package can run code
+# whenever Python starts, so the first step only downloads, and nothing is
+# installed until the second, which has no network. Never join them. The second
+# replaces its shell with one that never had the proxy settings Docker may pass,
+# which can hold a password: after a plain `unset`, a package could still read them
+# from /proc.
+#
+# One link puts `skillspector` on PATH, and not the folder, so no package can put
+# a program of its own there.
+COPY skillspector.pin skillspector-deps.txt /opt/
+RUN useradd --system --no-create-home scanner && install -d -o scanner /opt/skillspector \
+ && ln -s /opt/skillspector/bin/skillspector /usr/local/bin/skillspector
+USER scanner
+RUN python3 -m venv /opt/skillspector \
+ && /opt/skillspector/bin/pip download --no-cache-dir --only-binary :all: --require-hashes -r /opt/skillspector-deps.txt -d /opt/skillspector/wheels \
+ && pin="$(cat /opt/skillspector.pin)" && url="${pin#git+}" \
+ && git init -q /opt/skillspector/source \
+ && git -C /opt/skillspector/source fetch -q --depth 1 "${url%@*}" "${pin##*@}" \
+ && git -C /opt/skillspector/source checkout -q FETCH_HEAD
+RUN --network=none exec env -u HTTP_PROXY -u http_proxy -u HTTPS_PROXY -u https_proxy -u FTP_PROXY -u ftp_proxy -u NO_PROXY -u no_proxy -u ALL_PROXY -u all_proxy sh -c '\
+    /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
+ && /opt/skillspector/bin/pip install --no-cache-dir --no-index --no-deps --no-build-isolation /opt/skillspector/source \
+ && rm -rf /opt/skillspector/wheels /opt/skillspector/source \
+ && /opt/skillspector/bin/skillspector --help > /dev/null'
 
 # The image's own non-root user. athanor copies the snapshot into $HOME/work and
 # runs the commands there, so the user must own its home.

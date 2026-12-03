@@ -26,10 +26,11 @@
 #
 # **Dependabot does not watch the scanner pin.** Its github-actions ecosystem
 # reads `uses:` lines, and the scanner arrives through a `run:` line with a git
-# reference in it. There is no pip manifest here for the pip ecosystem to read
-# either, and adding one would be the dependency manifest this repository
-# refuses. So the SHA below rots silently, exactly as .github/dependabot.yml
-# warns a pin does, and a bump is a reviewed pull request. That matters more
+# reference in it, read from tests/container/skillspector.pin. The one pip list
+# in this tree is the generated tests/container/skillspector-deps.txt: only
+# athanor's image installs from it, no skill, script or CI job does, and
+# Dependabot does not watch it. So the SHA in the pin file rots silently, as
+# .github/dependabot.yml warns a pin does, and a bump is a reviewed pull request. That matters more
 # here than it looks: a new scanner version can add rules, and a new rule turns
 # this gate red on prose nobody changed.
 
@@ -75,8 +76,8 @@ jobs:
       #
       # **Which skills a pull request scans (GRIM-62).** Only the skills whose
       # folder it changed; none when it changed no skill. Every skill when it
-      # changes the scanner's pin or the gate (this file, scripts/skillspector-*),
-      # the allowances or the root baseline, when its diff cannot be read, or
+      # changes the scanner's pin (tests/container/skillspector.pin) or the gate
+      # (this file, scripts/skillspector-*), the allowances or the root baseline, when its diff cannot be read, or
       # when a changed path is one git quotes. A push to main scans every skill.
       - name: List the skills to scan
         id: list
@@ -99,7 +100,7 @@ jobs:
             every=no
             while IFS= read -r p; do
               case "$p" in
-                '"'*|.github/workflows/skillspector.yml|scripts/skillspector-*|.skillspector-allowances.json|.skillspector-baseline.yaml) every=yes ;;
+                '"'*|.github/workflows/skillspector.yml|tests/container/skillspector.pin|scripts/skillspector-*|.skillspector-allowances.json|.skillspector-baseline.yaml) every=yes ;;
               esac
             done <<< "$changed"
           fi
@@ -182,15 +183,16 @@ jobs:
           node-version: '24'
 
       # pipx ships on the ubuntu-24.04 image and uv does not, so this route
-      # costs no second action. The install lands on the runner and never on a
-      # contributor's machine, which is the point: the check script runs on
-      # Node with nothing installed, and this is a Python tool.
+      # costs no second action. This step installs on the runner. athanor's image
+      # holds its own copy, for `athanor run scan`. The check script still runs
+      # on Node with nothing installed.
       #
-      # SkillSpector v2.13.0. A fork of this scanner exists under a different
-      # owner, so the owner is part of the pin, not decoration.
+      # The pin is tests/container/skillspector.pin, which the image reads too. A
+      # fork of this scanner exists under a different owner, so the owner in that
+      # file is part of the pin, not decoration.
       - name: Install SkillSpector
         run: |
-          pipx install "git+https://github.com/NVIDIA/SkillSpector.git@091a509b3d6ba8ff5be528966e1f43c2e68cf214" # v2.13.0
+          pipx install "$(cat tests/container/skillspector.pin)"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       # Verified, not assumed. An install that put no entry point on the PATH

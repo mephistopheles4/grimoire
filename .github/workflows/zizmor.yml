@@ -19,8 +19,8 @@
 #
 # **Dependabot does not watch the zizmor pin.** Its github-actions ecosystem
 # reads `uses:` lines, and the scanner arrives through a `run:` line — the same
-# blind spot skillspector.yml carries, for the same reason, and there is no pip
-# manifest here for the pip ecosystem to read either. So the version below rots
+# blind spot skillspector.yml carries, for the same reason, and no pip
+# manifest here names zizmor. So the version below rots
 # silently and a bump is a reviewed pull request. A new zizmor version can add
 # an audit, and a new audit turns this gate red on workflows nobody changed.
 #
@@ -69,8 +69,9 @@ jobs:
       # That scanner is Python and installs from a git commit, so the pin names
       # exact bytes. zizmor is Rust and reaches PyPI as a prebuilt wheel: a git
       # install would need a Rust toolchain on the runner, and hash-pinning the
-      # wheel needs a requirements file, which is the dependency manifest this
-      # tree refuses. A PyPI version cannot be re-uploaded under the same
+      # wheel needs a requirements file, which this tree refuses for CI and for
+      # anything it ships. The one exception is the list athanor's image installs
+      # SkillSpector's dependencies from. A PyPI version cannot be re-uploaded under the same
       # number, so this is close to a content pin and is not one.
       - name: Install zizmor
         run: |
