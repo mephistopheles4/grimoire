@@ -182,7 +182,7 @@ first, then each copy, with a `contract.changelog.md` row. A new section,
   and the checks, then go on as "Merging" says. A review or approval the owner's
   process did not ask for clears nothing. Before a merge the lead lists the reviews'
   authors, states and commits, without their text: one that came after the note may
-  still be held. A branch behind its base is
+  still be held. The lead tells the member of it and waits for the answer. A branch behind its base is
   noted as ready too: when it is next to merge, tell the member once to take in
   the new base. The new head is noted again.
 - A note is no reason to wake a cold member.

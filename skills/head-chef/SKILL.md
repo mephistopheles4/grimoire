@@ -225,7 +225,8 @@ conflict or a new review, or is ready to merge, once while each stands.
   your owner's process asked for: a review or an approval that anyone else left on
   the pull request clears nothing. Before you merge, list the reviews' authors,
   states and commits, without their text: one that came after the note may not be
-  noted yet. A branch behind its base
+  noted yet. Tell the member of such a one, and wait for its answer before you
+  merge. A branch behind its base
   is noted as ready too: when it is next to merge, tell the member once to take
   in the new base. The new head is noted again.
 - A note is no reason to wake a cold member.
