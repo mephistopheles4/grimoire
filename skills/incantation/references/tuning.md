@@ -28,6 +28,10 @@ over the gate.
   and no turn heard for this long, one short progress line is due, then again at
   each beat while that holds. The listener holds the number and signals each
   beat; this file is where the person reads it.
+- **What it says:** what the session is doing now or just did, never only that it
+  still works. When the session can't speak, the mod speaks the current or last
+  command's own description, so write each description in everyday words, with no
+  name of a person, id, path, number or secret.
 
 ## The dial
 

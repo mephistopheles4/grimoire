@@ -365,9 +365,12 @@ The flow for a request is: read-back, thinking, plan, working, report.
   not before. Against a listener started before this command existed it prints
   `listener: restart needed for this command`; carry on without it. While you
   work, when a delivery carries `progress-due`, speak one short line on what you
-  are doing now, in everyday words, with no id, then run `listen.mjs working`
-  again. That line is exempt from the speak gate. With your voice muted, it goes
-  to chat only.
+  are doing now or just did, never only that you still work, in everyday words,
+  with no id, then run `listen.mjs working` again. That line is exempt from the
+  speak gate. With your voice muted, it goes to chat only.
+  The mod speaks a command's own description when you can't speak, so write each
+  description in everyday words, with no name of a person, id, path, number or
+  secret.
 
 A clear yes follows these rules:
 

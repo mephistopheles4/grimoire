@@ -81,7 +81,7 @@ In `brigade/voice-relay.ts`, in a bound session and on the main thread only:
 - **The filter.** After a trim and the loss of one closing full stop: 3 to 80
   characters, starting with a letter, made only of the letters a to z in either
   case, spaces, commas, apostrophes and hyphens. Each word has at most 20 characters
-  and at most one hyphen. The first word has no capital after a small letter. A later
+  and at most one hyphen, between two letters, so a flag such as "-a" fails. The first word has no capital after a small letter. A later
   word with a capital is all capitals and at most five letters, so "Run the CI checks"
   passes and "Find the mail from Maria" does not. A path, a number, an id with digits,
   a flag, code and most names fail it. The first letter is then made small, unless the
