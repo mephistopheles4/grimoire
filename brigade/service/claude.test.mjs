@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, join, sep } from 'node:path';
 import { fetchSentence, NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
+import { accountDigest } from './account.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
 import { nodePorts } from './ports.ts';
@@ -25,7 +26,7 @@ const SHA = '0123456789abcdef0123456789abcdef01234567';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
 const bin = join(work, 'bin');
 const open = [];
-let at, folder, ran, answers, count = 0;
+let at, folder, ran, answers, sessions, count = 0;
 
 mkdirSync(bin);
 writeFileSync(join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude'), '');
@@ -45,6 +46,7 @@ beforeEach(() => {
   at = { folder: data, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-claude-${process.pid}-${count}` : join(data, 's') };
   folder = checkout(join(work, name));
   ran = [];
+  sessions = [];
   answers = {
     config: () => printed('https://github.com/owner/repo.git\n'),
     fetch: () => printed(''),
@@ -55,6 +57,7 @@ beforeEach(() => {
     status: () => printed(''),
     'rev-parse': () => printed(`${SHA}\n`),
     stop: () => printed(SECRET),
+    agents: () => printed(JSON.stringify(sessions)),
   };
 });
 
@@ -68,8 +71,9 @@ const runner = async (argv, init) => {
   ran.push({ argv, init });
   return answers[isClaude(argv) ? argv[1] : argv[3]](argv);
 };
-async function serve(settings = {}, more = []) {
-  const harnesses = new Map([['claude-code', claudeAdapter(runner)], ...more]);
+/** With `everyMs` the service follows its members' states. */
+async function serve(settings = {}, more = [], everyMs = 2 ** 30) {
+  const harnesses = new Map([['claude-code', claudeAdapter(runner, everyMs)], ...more]);
   const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses });
   open.push(service);
   return service;
@@ -269,4 +273,123 @@ test('S3.7: a member whose program the service runs cannot pass for the mod', LI
   const member = await connect(at, { member: other.members.get('inner').id });
   for (const [tool, args] of [['start', fields({ engine: engine() })], ['stop', { engine: { job: 'ab12cd34' } }]]) assert.match(await member.call(tool, args), /^Refused: input: /);
   assert.deepEqual(programs(), []);
+});
+
+const row = (id, state, more) => ({ id, kind: 'background', name: SECRET, cwd: SECRET, sessionId: SECRET, state, ...more });
+const alive = { pid: 7, status: 'idle' };
+const listings = () => programs().filter(program => program === 'claude agents').length;
+/** Waits for `n` listings that began after this call, so the answer before the last of them has been taken in. */
+const look = async (n = 2) => {
+  const before = listings();
+  await until(() => listings() >= before + n);
+};
+
+test('claim 19: a member\'s record follows the state its harness lists, through done and back, and keeps nothing else of the listing', LIMIT, async () => {
+  await serve({ maxMembers: 1 }, [], 5);
+  const lead = await asLead();
+  sessions = [row('ab12cd34', 'working', alive), row('99999999', 'stopped'), { kind: 'interactive', name: SECRET }];
+  await lead.call('start', fields());
+  const state = () => records()[0].state;
+  await look();
+  assert.equal(state(), 'working');
+  assert.deepEqual(ran.find(({ argv }) => argv[1] === 'agents').argv.slice(1), ['agents', '--json', '--all']);
+
+  const waits = lead.call('wait', { member: 'worker' });
+  sessions = [row('ab12cd34', 'blocked', alive)];
+  assert.match(await waits, /^Changed\.\n.*"state":"waiting"/);
+  const follows = async (word, wanted) => {
+    sessions = [row('ab12cd34', word, alive)];
+    await until(() => state() === wanted);
+  };
+  await follows('done', 'done');
+  // A finished member gives up its place, and can be sent back to work.
+  await follows('working', 'working');
+  await follows('failed', 'failed');
+  assert.match(await lead.call('status'), /"reason":"a turn of it broke off with an error"/);
+  await follows('working', 'working');
+  assert.equal(records()[0].reason, undefined);
+  // A word this version does not know, and a listing that cannot be read, change nothing.
+  sessions = [row('ab12cd34', 'dreaming')];
+  await look();
+  for (const broken of [() => printed('', 1), () => printed(SECRET), () => printed('{}')]) {
+    answers.agents = broken;
+    await look(3);
+  }
+  assert.equal(state(), 'working');
+  const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
+  assert.equal(log.match(/"what":"listing"/g).length, 1);
+  assert.ok(!(log + JSON.stringify(records())).includes(SECRET));
+});
+
+test('S5.4: a session that was stopped or removed outside the service ends its member, which frees its name and its place', LIMIT, async () => {
+  await serve({ maxMembers: 1 }, [], 5);
+  const lead = await asLead();
+  sessions = [row('ab12cd34', 'working', alive)];
+  await lead.call('start', fields());
+  answers.stop = () => printed('', 1);
+  assert.equal(await lead.call('stop', { member: 'worker' }), `Refused: ${stopAnswer(undefined)}`);
+  // One listing without it is not enough.
+  let without = 0;
+  answers.agents = () => printed(JSON.stringify(without++ === 0 ? [] : sessions));
+  await look(3);
+  assert.equal(records()[0].state, 'working');
+  answers.agents = () => printed('[]');
+  await until(() => records()[0].state === 'stopped');
+  rmSync(worktree('worker'), { recursive: true });
+  assert.match(await lead.call('start', fields()), /^Started worker: /);
+  // With nobody left to follow, the harness is not asked again.
+  answers.agents = () => printed(JSON.stringify([row('ab12cd34', 'stopped')]));
+  await until(() => records().every(record => record.state === 'stopped'));
+  await new Promise(done => setTimeout(done, 50));
+  const before = listings();
+  await new Promise(done => setTimeout(done, 100));
+  assert.equal(listings(), before);
+});
+
+test('S5.4: a finished member without a process is asked about again once it connects, may call then, and can be stopped', LIMIT, async () => {
+  await serve({}, [], 5);
+  const lead = await asLead();
+  sessions = [row('ab12cd34', 'done')];
+  await lead.call('start', fields());
+  await until(() => records()[0].state === 'done');
+  await new Promise(done => setTimeout(done, 50));
+  const before = listings();
+  await new Promise(done => setTimeout(done, 100));
+  assert.equal(listings(), before);
+
+  const member = await connect(at, { folder: worktree('worker') });
+  assert.ok(!(await member.tools()).includes('answer'));
+  assert.match(await member.call('wait', { member: 'other' }), /^Refused: member: /);
+  sessions = [row('ab12cd34', 'working', alive)];
+  await until(() => records()[0].state === 'working');
+  sessions = [row('ab12cd34', 'done', alive)];
+  await until(() => records()[0].state === 'done');
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.match(await member.call('wait', { member: 'other' }), /^Refused: you are a member that has ended/);
+});
+
+const DESKTOP = { ANTHROPIC_BASE_URL: 'https://api.anthropic.com/', CLAUDE_CODE_USE_POWERSHELL_TOOL: '1', CLAUDE_CODE_USER_EMAIL: 'a', CLAUDE_CODE_ACCOUNT_UUID: 'b', CLAUDE_CODE_ORGANIZATION_UUID: 'c', CLAUDE_CODE_OAUTH_TOKEN: 'd', AWS_PROFILE: 'e' };
+
+test('a start is refused from a session with another key, gateway or provider than the service has, and passes between Claude Desktop and a terminal', LIMIT, async () => {
+  await serve();
+  const other = { ANTHROPIC_API_KEY: SECRET, ANTHROPIC_AUTH_TOKEN: SECRET, ANTHROPIC_BASE_URL: 'https://gateway.example', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_USE_VERTEX: 'true' };
+  for (const [name, value] of Object.entries(other)) {
+    const who = await connect(at, { folder }, { ...DESKTOP, [name]: value });
+    assert.equal(await who.call('start', fields()), `Refused: ${REFUSALS.account}.`, name);
+    assert.deepEqual(await modStart(who), { refused: REFUSALS.account }, name);
+  }
+  assert.deepEqual(programs(), []);
+  assert.deepEqual(records(), []);
+  assert.ok(!readFileSync(join(at.folder, 'start.log'), 'utf8').includes(SECRET));
+  for (const [name, env] of Object.entries({ desktop: DESKTOP, terminal: { CLAUDE_CODE_USE_BEDROCK: '0', ANTHROPIC_API_KEY: '' } })) {
+    assert.match((await modStart(await connect(at, { folder }, env), { name })).result, /^Started /);
+  }
+});
+
+test('a provider\'s own account counts while its switch is on, and a digest holds for one key', () => {
+  const same = (a, b, key = 'k') => accountDigest('k', a) === accountDigest(key, b);
+  const on = { CLAUDE_CODE_USE_BEDROCK: '1' };
+  assert.ok(same({ AWS_PROFILE: 'a' }, { AWS_PROFILE: 'b' }));
+  assert.ok(!same({ ...on, AWS_PROFILE: 'a' }, { ...on, AWS_PROFILE: 'b' }));
+  assert.ok(!same({}, {}, 'other'));
 });

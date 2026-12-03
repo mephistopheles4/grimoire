@@ -3,17 +3,18 @@
 // message the shim passes on as it came.
 //
 //   shim     hello    { version, folder, member? }   once, first
-//   service  welcome  { version }                    the answer to hello
+//   service  welcome  { version, key }               the answer to hello
+//   shim     account  { digest }                     its session's account, made with that key (./account.ts)
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      {}                             to every shim, when it ends for a restart
 //
 // A service meets shims of later versions and a shim meets services of earlier
-// ones, so these five keep their meaning across versions.
+// ones, so these six keep their meaning across versions.
 
 import type { Socket } from 'node:net'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string }
+export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }
