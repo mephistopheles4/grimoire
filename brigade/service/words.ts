@@ -16,6 +16,7 @@ export const REFUSALS = {
   decision: 'decision: allow or deny',
   harness: 'harness: not one this service can start',
   input: 'input: exactly harness, name, repository, issue, model, effort, lead and folder, and optionally note',
+  config: "service: the Brigade service runs with another Claude Code config folder than this session's. It ends ten minutes after the owner closes the sessions of the other one",
   depth: 'members are nested as deep as the limit allows',
   full: 'as many members are live as the limit allows',
   name: 'name: a live member already has this name',

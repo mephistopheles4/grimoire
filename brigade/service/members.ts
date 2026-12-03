@@ -17,7 +17,7 @@ import { isLive, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { DispatchRecord, Request, State } from './files.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
-import { PLATFORM } from './ports.ts'
+import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
 import { FAILED, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
@@ -637,6 +637,8 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     if (engine) {
       // A member whose program the service runs has no mod, and these two pass by the limits.
       if (who.member && isOurs(who.member)) return { refused: REFUSALS.input }
+      // `claude` would start or look for the session under another account.
+      if (engine.finish === undefined && !isOwnConfig(engine.config)) return { refused: REFUSALS.config }
       if (tool === 'stop') return stopJob(engine.job)
       if (tool === 'start') {
         const given = engine.finish === undefined ? await start(who, args, signal) : await finish(who, engine.finish, signal)

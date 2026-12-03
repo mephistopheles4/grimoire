@@ -3,6 +3,8 @@
 
 import { spawn } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { StatAnswer } from '../roster.ts'
 import { resolveProgram } from '../start.ts'
@@ -15,6 +17,16 @@ export const isFile = (path: string) => statSync(path, { throwIfNoEntry: false }
 
 /** A program from the service's PATH, by its absolute path, and never one inside `folder`. */
 export const programPath = (name: string, folder: string) => resolveProgram(name, process.env.PATH, PLATFORM, folder, isFile)
+
+/** Whether a Claude Code config folder is the one `claude` uses here: it holds the account, the settings and the folders the owner trusts. */
+export function isOwnConfig(folder: unknown): boolean {
+  try {
+    const own = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+    return typeof folder === 'string' && realpathSync.native(folder) === realpathSync.native(own)
+  } catch {
+    return false
+  }
+}
 
 /** The ports of one start in `folder`. Its programs end when the signal comes. */
 export const nodePorts = (folder: string, signal: AbortSignal): InstallPorts => ({

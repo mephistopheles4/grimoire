@@ -16,6 +16,7 @@ import { nodePorts } from './ports.ts';
 import { run } from './processes.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { REFUSALS } from './words.ts';
 
 const LIMIT = { timeout: 60000 };
 const SECRET = 'PLANTED_SECRET_0123456789';
@@ -30,7 +31,10 @@ mkdirSync(bin);
 writeFileSync(join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude'), '');
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 // What the service has from the session that happened to start it.
+process.env.CLAUDE_CONFIG_DIR = work;
 Object.assign(process.env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: SECRET, CLAUDE_CODE_MESSAGING_TOKEN: SECRET, CLAUDE_JOB_DIR: SECRET });
+
+const NOT_PASSED = ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR', 'CLAUDE_CODE_SANDBOXED'];
 
 const printed = (stdout, exitCode = 0) => ({ exitCode, stdout, isStdoutTruncated: false });
 const isClaude = argv => basename(argv[0]).startsWith('claude');
@@ -74,7 +78,7 @@ const asLead = () => connect(at, { folder });
 const engine = fields => ({ session: SESSION, titles: [], sessionNames: ['Head Chef'], tried: [], isComplete: true, ...fields });
 const fields = more => request({ harness: 'claude-code', folder, ...more });
 /** A call as the mod makes it. */
-const mod = async (who, tool, args) => JSON.parse(await who.call(tool, args));
+const mod = async (who, tool, { engine, ...args }) => JSON.parse(await who.call(tool, { ...args, engine: { config: work, ...engine } }));
 const modStart = (who, more, facts) => mod(who, 'start', fields({ engine: engine(facts), ...more }));
 const programs = () => ran.map(({ argv }) => (isClaude(argv) ? `claude ${argv[1]}` : `git ${argv[3]}`));
 const records = () => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8')));
@@ -110,7 +114,7 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
   for (const { argv, init: { env } } of ran) {
     const isFetch = argv[3] === 'fetch';
     assert.deepEqual([env.GIT_TERMINAL_PROMPT, env.GCM_INTERACTIVE], isFetch ? ['0', 'never'] : [undefined, undefined]);
-    for (const name of ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR']) assert.ok(name in env && env[name] === undefined, name);
+    for (const name of NOT_PASSED) assert.ok(name in env && env[name] === undefined, name);
   }
   assert.equal(ran[2].init.env.CLAUDE_CODE_SESSION_ID, SESSION);
 
@@ -127,6 +131,7 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
   assert.equal(records()[0].state, 'stopped');
   // A session from before the service, which has no record.
   assert.deepEqual(await mod(lead, 'stop', { engine: { job: '99999999' } }), stopped);
+  for (const { init: { env } } of ran) for (const name of NOT_PASSED) assert.ok(name in env && env[name] === undefined, name);
   assert.deepEqual(ran.map(({ argv, init }) => [...argv.slice(1), init.timeoutMs]), [['stop', 'ab12cd34', 15000], ['stop', 'ab12cd34', 15000], ['stop', '99999999', 15000]]);
 });
 
@@ -135,6 +140,10 @@ test('claim 17: each check of the mod\'s start refuses by its own rule before cl
   const lead = await asLead();
   const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule });
   await refuses(NOT_MAIN, { folder: work });
+  // A session under another config folder, so perhaps another account.
+  for (const [tool, args] of [['start', fields({ engine: engine({ config: folder }) })], ['stop', { engine: { job: 'ab12cd34', config: folder } }]]) {
+    assert.equal(await lead.call(tool, args), `Refused: ${REFUSALS.config}.`);
+  }
   await refuses(NAME_REASONS.card, {}, { titles: ['Worker'] });
   await refuses(NAME_REASONS.session, {}, { sessionNames: ['worker'] });
   await refuses(NAME_REASONS.attempted, {}, { tried: ['worker'] });
@@ -194,7 +203,7 @@ test('claim 17: a program runs in its folder, and the install\'s own gives its e
 
   const spawn = (code, capMs, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
   const hangs = 'setTimeout(() => {}, 90000)';
-  assert.equal(await spawn('process.exit(7)', 15000), 7);
+  assert.equal(await spawn("process.exit(fs.existsSync('.git') ? 7 : 1)", 15000), 7);
   // Each of these outlives the test's own limit unless it is ended.
   assert.notEqual(await spawn(hangs, 100), 0);
   assert.notEqual(await spawn(hangs, 90000, AbortSignal.timeout(100)), 0);

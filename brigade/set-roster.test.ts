@@ -10572,6 +10572,10 @@ test('GRIM-96: with the service out of reach nothing runs, both tools say so, an
   expect((await call($, { cards: [card('gamma', { bgId: STOP_JOB })], todos: [] })).ok).toBe(true)
   liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }])
   w.isServed = false
+  w.isServed = true
+  w.service = () => ({ deny: 'SECRET' })
+  expect((await stopTool($)).text).toBe(stopAnswer(undefined))
+  w.isServed = false
   expect((await stopTool($)).text).toBe('stop_background_session refused: service: the brigade MCP server is not connected; the owner can look in /mcp. Nothing was stopped.')
 })
 

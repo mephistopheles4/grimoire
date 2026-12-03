@@ -81,7 +81,7 @@ import {
   engineAnswer,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './start-run.ts'
-import type { EngineAnswer, EngineFacts } from './start-run.ts'
+import type { EngineAnswer, EngineInput } from './start-run.ts'
 import type { Inputs as StartInputs } from './start.ts'
 import type { GhPr, HostOs, LinkParts, Placed, SessionRow, StatAnswer } from './roster.ts'
 import {
@@ -2834,7 +2834,7 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 // input list does not name, from this module alone.
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
-async function askService($: EngineInterface, tool: 'start' | 'stop', args: Record<string, unknown>): Promise<EngineAnswer | undefined> {
+async function askService($: EngineInterface, tool: 'start' | 'stop', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
   const server = await $.mcp.connect('brigade').catch(() => undefined)
   if (server === undefined || !server.isConnected) return { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
   return engineAnswer(await $.mcp.call(server.server, tool, args))
@@ -2881,7 +2881,7 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if ('why' in target) return refuseStop(target.why)
   // The pane's host rule, as for `gh`.
   if (!(await hostTold($))) return { result: stopAnswer(undefined) }
-  const answer = await askService($, 'stop', { engine: { job: target.jobId } }).catch(() => undefined)
+  const answer = await askService($, 'stop', { engine: { job: target.jobId, config: at.config } }).catch(() => undefined)
   if (answer === undefined) return { result: stopAnswer(undefined) }
   if ('refused' in answer) return refuseStop(answer.refused)
   return answer
@@ -2947,7 +2947,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     const own = 'error' in at ? undefined : sessions?.rows.find(r => r.sessionId === at.id)
     const checked = checkInputs(input, own === undefined ? undefined : oneLine(own.name, 80))
     if ('why' in checked) return refuseStart(checked.why)
-    return startRun($, checked.value, sessions, progress)
+    return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)
   })
   // Spec 0008 S2: the start's queue turn is over, so a second start does not wait on the install.
   if (!('member' in done) || done.member === undefined) return done
@@ -2958,9 +2958,10 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 
 // The service checks the folder, the name, the note's names, the programs and the origin, then
 // fetches and starts (brigade/start-run.ts). Its first answer comes once `claude` has run.
-async function startRun($: EngineInterface, i: StartInputs, sessions: Awaited<ReturnType<typeof readSessions>>, progress: { ran: boolean }) {
+async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: { ran: boolean }) {
   const { cards } = await read($, roster)
-  const engine: EngineFacts = {
+  const engine: EngineInput = {
+    config,
     session: await $.session.id(),
     titles: cards.map(c => c.title),
     sessionNames: sessions?.rows.map(r => r.name) ?? [],

@@ -30,6 +30,9 @@ export type Known = {
 /** What only the mod's engine holds, sent with a start (S5.2): its own session id and the names in use. It has checked that `lead` is the caller's own name. */
 export type EngineFacts = Known & { session: string }
 
+/** What the mod's `engine` input holds: it starts, waits for an install, or stops. `config` is its session's Claude Code config folder. */
+export type EngineInput = (EngineFacts & { config: string }) | { finish: string } | { job: string; config: string }
+
 /** The facts in a start's `engine` input, or undefined when it holds anything else. */
 export function engineFacts(value: unknown): EngineFacts | undefined {
   const { session, titles, sessionNames, tried, isComplete } = (value ?? {}) as { [key: string]: unknown }
