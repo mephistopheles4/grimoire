@@ -30,8 +30,9 @@ test('a change to what Antigravity reads with no version bump fails', () => {
   const git = repo(dir);
   const file = antigravityManifest(dir);
   writeJson(file, { ...readJson(file), description: 'Other words.' });
-  git('commit', '-aqm', 'change the Antigravity manifest');
-  assertFails(dir, /1 skill or mod file\(s\) changed since origin\/main, but version is still/);
+  appendFileSync(join(dir, 'mcp_config.json'), '\n');
+  git('commit', '-aqm', 'change both Antigravity files');
+  assertFails(dir, /2 skill or mod file\(s\) changed since origin\/main, but version is still/);
 });
 
 test('a change to the mod with no version bump fails', () => {

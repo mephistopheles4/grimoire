@@ -163,7 +163,7 @@ test('claim 2: a shim outside the allowed folders starts no service, and says so
 
   mkdirSync(join(work, 'allowed', 'copy'), { recursive: true });
   mkdirSync(join(work, 'allowed-not'));
-  assert.equal(mayStart(join(work, 'allowed', 'copy'), [join(work, 'allowed')]), true);
+  assert.equal(mayStart(join(work, 'allowed', 'copy'), [join(work, 'missing'), join(work, 'allowed')]), true);
   assert.equal(mayStart(join(work, 'allowed-not'), [join(work, 'allowed')]), false);
   assert.equal(mayStart(work, [join(work, 'allowed')]), false);
   assert.equal(mayStart(join(work, 'allowed'), [join(work, 'missing')]), false);

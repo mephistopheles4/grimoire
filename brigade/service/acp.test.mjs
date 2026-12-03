@@ -26,6 +26,8 @@ const open = [];
 const strays = [];
 const agents = new Set();
 let at, folder, home, seat, count = 0;
+// What a service that a member's shim started has: another member's id, which no agent may get.
+process.env.GRIMOIRE_BRIGADE_MEMBER = 'f'.repeat(32);
 
 const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 

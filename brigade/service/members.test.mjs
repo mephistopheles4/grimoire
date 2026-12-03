@@ -133,7 +133,9 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 10);
-  assert.match(await run(stranger, 'other'), /^Refused: this connection gave the id of a member the service does not know/);
+  for (const answer of [await run(stranger, 'other'), await stranger.call('take_over', { member: 'helper-a' }), await stranger.call('status')]) {
+    assert.match(answer, /^Refused: this connection gave the id of a member the service does not know/);
+  }
 });
 
 test('claim 9: only the starter sends, reads and stops, and only the lead of its chain answers', async () => {
