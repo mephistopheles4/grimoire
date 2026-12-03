@@ -43,7 +43,11 @@ function connectHost() {
   window.addEventListener('message', ({ source, data }) => {
     if (source !== window.parent || data?.jsonrpc !== '2.0') return;
     const { id, method, params } = data;
-    if (method === undefined) return waiting.get(id)?.(data.error ? { error: true } : { result: data.result ?? {} });
+    if (method === undefined) {
+      const end = waiting.get(id);
+      if (typeof end === 'function') end(data.error ? { error: true } : { result: data.result ?? {} });
+      return;
+    }
     if (method === 'ui/notifications/host-context-changed') return dress(params ?? {});
     if (id === undefined) return; // What open_brigade was given and answered: the page asks for its own data.
     if (method === 'ping' || method === 'ui/resource-teardown') return post({ id, result: {} });

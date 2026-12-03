@@ -17,7 +17,7 @@ import { PANEL_REFUSALS } from '../brigade/service/words.ts';
 
 const KEY = 'a'.repeat(32);
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
-const script = /<script>([\s\S]*)<\/script>/.exec(assemblePage())[1];
+const script = assemblePage().split('<script>')[1].split('</script>')[0];
 
 // --- a document with only what the page uses ---
 
@@ -88,7 +88,7 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
   const parent = {};
   const page = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
   const window = {
-    parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo() {},
+    parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
     matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
     ResizeObserver: class { observe() {} },
     setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
@@ -253,16 +253,18 @@ test('claim 12: a link opens only on a press, through the app, and only to the t
   const { app, find, press } = await openPage({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
   assert.deepEqual(app.links, []);
-  for (const number of [1, 2]) await press(`PR ${number}`);
+  let kept = 0;
+  for (const number of [1, 2]) await press(`PR ${number}`, { preventDefault: () => kept++ });
+  assert.equal(kept, 2, 'the page itself goes nowhere');
   assert.deepEqual(app.links, urls.slice(0, 2));
   for (const number of [3, 4, 5]) assert.equal(find(`PR ${number}`), undefined);
 });
 
 test('E6: a link that the app does not open shows its address', async () => {
   const url = 'https://linear.app/acme/issue/HAR-1';
-  const { press, seen, app } = await openPage({ todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }] }, { abilities: {} });
+  const { press, root, app } = await openPage({ todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }] }, { abilities: {} });
   await press('HAR-1');
-  assert.ok(seen().includes(url));
+  assert.deepEqual(root.querySelectorAll('.note').map(node => node.textContent), [url]);
   assert.deepEqual(app.links, []);
 });
 
@@ -270,7 +272,7 @@ test('E6: a link that the app does not open shows its address', async () => {
 
 test('claim 12: every call carries the page\'s key, and at most four are under way, a press before a poll', async () => {
   const todos = [1, 2, 3, 4, 5, 6].map(id => ({ id: `t${id}`, text: `to-do ${id}`, isDone: false }));
-  const { app, press, passed } = await openPage({ todos });
+  const { app, press, passed, asked } = await openPage({ todos });
   app.tools.panel_toggle_todo = () => ({ isTicked: true, isDone: false });
   app.holds.add('panel_toggle_todo');
   for (const id of [1, 2, 3, 4]) await press(`Done: to-do ${id}`);
@@ -282,6 +284,9 @@ test('claim 12: every call carries the page\'s key, and at most four are under w
   await settle();
   assert.equal(app.calls[before].id, 't5');
   assert.ok(app.calls.every(({ key }) => key === KEY));
+  const polls = asked();
+  await passed(31_000); // None of the four gets an answer.
+  assert.ok(asked() > polls, 'their places are free again');
 });
 
 test('claim 12: a call that the app never answers gives its place back after 30 seconds', async () => {
@@ -296,6 +301,8 @@ test('claim 12: a call that the app never answers gives its place back after 30 
   await passed(4000);
   assert.ok(asked() > before, 'the poll that got no answer holds up no other');
   app.tools.panel_toggle_todo = () => ({ isTicked: true, isDone: false });
+  await press('Done: one', { detail: 2 });
+  assert.equal(callsOf('panel_toggle_todo').length, 0, 'the second click of a double click does not untick it');
   await press('Done: one');
   await press('Done: one');
   assert.equal(callsOf('panel_toggle_todo').length, 1, 'the box is off until the answer (X7)');
@@ -343,7 +350,9 @@ test('claim 12: a refresh keeps the typing, the focus and what is open', async (
   const row = find('berth-planner');
   snapshot.cards = [card('crane-hours'), card('berth-planner', { word: 'working' })];
   snapshot.requests = [request()];
+  page.window.scrollY = 300;
   await passed(2500);
+  assert.equal(page.window.scrollY, 300);
   assert.equal(page.activeElement, box);
   assert.equal(page.getElementById('goal'), box);
   assert.equal(box.value, 'HAR-1 merged');
@@ -386,12 +395,16 @@ test('claim 12: a new request\'s buttons are off for half a second, and again wh
 });
 
 test('claim 12: buttons that moved since the last drawing take no press', async () => {
-  const { page, press, passed, callsOf, app } = await openPage({ requests: [request()] });
+  const { page, root, press, passed, callsOf, app } = await openPage({ requests: [request()] });
   app.tools.panel_answer_request = () => ({ said: 'ok' });
   await passed(HALF + 20);
   page.body.insertBefore(page.createElement('p'), page.body.firstChild);
   await press('Allow once');
   assert.equal(callsOf('panel_answer_request').length, 0);
+  await passed(HALF + 20);
+  root.querySelector('footer').offsetHeight = 40;
+  await press('Allow once');
+  assert.equal(callsOf('panel_answer_request').length, 0, 'a lower foot may have uncovered them');
   await passed(HALF + 20);
   await press('Allow once');
   assert.equal(callsOf('panel_answer_request').length, 1);
@@ -429,10 +442,10 @@ test('P7: a request whose end nobody has can only be denied', async () => {
 });
 
 test('claim 12: each hidden character is drawn, and plain text that looks the same is not', async () => {
-  const input = 'a\u202Eb\u200Bc\u00A0d\u0007e\uD800f\u{E0041}g\rh\r\n\ti \\u{202E} \u2028\u3164';
+  const input = 'a\u202Eb\u200Bc\u00A0d\u0007e\uD800f\u{E0041}g\rh\r\n\ti \\u{202E} \u2028\u3164\u2800';
   const { root, seen } = await openPage({ requests: [request(input, { title: 'Run\u202E it', kind: 'ex\u2066ec' })] });
-  assert.deepEqual(root.querySelectorAll('.hidden-char').map(node => node.textContent), ['202E', '2066', '202E', '200B', 'A0', '7', 'D800', 'E0041', 'D', '2028', '3164'].map(code => `\\u{${code}}`));
-  assert.match(seen(), /11 hidden characters, drawn in red where they stand\./);
+  assert.deepEqual(root.querySelectorAll('.hidden-char').map(node => node.textContent), ['202E', '2066', '202E', '200B', 'A0', '7', 'D800', 'E0041', 'D', '2028', '3164', '2800'].map(code => `\\u{${code}}`));
+  assert.match(seen(), /12 hidden characters, drawn in red where they stand\./);
   assert.doesNotMatch(seen(), /[\u202E\u2066\u200B\u2028]/);
   const cut = await openPage({ requests: [request(`${'x'.repeat(1999)}\u{1F600}${'x'.repeat(9)}`)] });
   assert.equal(cut.root.querySelectorAll('.hidden-char').length, 0, 'the service cut this pair in two');
@@ -449,7 +462,7 @@ test('claim 12: a quick action goes out on the second press, word for word', asy
   assert.deepEqual(app.messages, [], 'a double click does not send');
   app.holds.add('ui/message');
   await press('Send it');
-  await press('Send it').catch(() => {});
+  await press('Sending');
   assert.deepEqual(app.messages, ['What does crane-hours need from me?']);
   app.release();
   await settle();
@@ -468,6 +481,11 @@ test('claim 12: when the card changes, its question closes and nothing is sent',
     assert.match(seen(), /The card changed, so nothing was sent\./);
     assert.deepEqual(app.messages, []);
   }
+  const silent = await openPage({ cards: [ask('crane-hours')] });
+  await silent.press('Ask: crane-hours');
+  silent.app.tools.panel_snapshot = () => 'no';
+  await silent.passed(5000);
+  assert.ok(silent.isOff('Send it'), 'nobody knows whether it changed');
 });
 
 test('claim 12: where nothing can be sent, the line is there to copy and there is no Send it', async () => {
@@ -510,6 +528,25 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   await press('Stop');
   await press('Stop it');
   assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
+});
+
+test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
+  const { app, snapshot, press, seen, passed } = await openPage({ cards: [ask('crane-hours'), card('tide-tables')] });
+  app.tools.panel_stop_member = () => {
+    snapshot.cards = [card('tide-tables')];
+    return { said: 'ok' };
+  };
+  await press('Ask: crane-hours');
+  snapshot.cards = [card('crane-hours', { word: 'done', group: 'finished' }), card('tide-tables')];
+  await passed(2500);
+  snapshot.cards = [card('crane-hours'), card('tide-tables')];
+  await passed(2500);
+  await press('crane-hours');
+  await press('Stop');
+  await press('Stop it');
+  assert.equal(seen().match(/Stopped crane-hours\./g).length, 1);
+  await passed(12_500);
+  assert.doesNotMatch(seen(), /Stopped crane-hours\.|The card changed/);
 });
 
 // --- the level ---
@@ -560,6 +597,35 @@ test('claim 7: when the lead could not be told, a warning with the line stays un
   }
 });
 
+test('claim 7: nothing is sent while another lead\'s first answer is under way, and the first lead\'s warning stays', async () => {
+  const other = `77d0be41${LEAD.slice(8)}`;
+  const leads = [LEAD, other].map(lead => ({ lead, label: lead, updatedAt: 0 }));
+  const opened = await openPage({ fallbackMode: true, leads });
+  const { app, root, press } = opened;
+  levels(opened, 2);
+  app.holds.add('panel_set_autonomy').add('panel_snapshot');
+  await press('level-1');
+  await press('Change');
+  root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
+  await settle();
+  app.held.shift()();
+  await settle();
+  assert.deepEqual(app.messages, []);
+  app.release();
+  await settle();
+  assert.match(opened.seen(), /the lead was not told/);
+});
+
+test('claim 7: a level that is back where it was needs no warning when the notice gets no answer', async () => {
+  const opened = await openPage();
+  levels(opened, 2);
+  opened.app.holds.add('ui/message');
+  await opened.press('level-1');
+  await opened.press('level-2');
+  await opened.passed(31_000);
+  assert.doesNotMatch(opened.seen(), /the lead was not told/);
+});
+
 test('claim 7: the level shown is the service\'s, and a drop that it made without an answer is told too', async () => {
   const opened = await openPage();
   levels(opened, 2);
@@ -582,7 +648,7 @@ test('E1: a page that the service no longer knows says how to go on, and stops a
   const { app, seen, passed, asked } = await openPage({ cards: [card('tide-tables')] });
   app.tools.panel_snapshot = () => PANEL_REFUSALS.key;
   await passed(2500);
-  assert.match(seen(), /^Close this panel and open it again.*Open Brigade again from the side pane's \+ menu, under Plugins\./);
+  assert.match(seen(), /^Close this panel and open it again.*Open Brigade again from the side pane's \+ menu, under Plugins\..*Without one, the level and the sessions are as they were/);
   const before = asked();
   await passed(60_000);
   assert.equal(asked(), before);
@@ -666,6 +732,8 @@ test('D7: Read, next marks a question with its answer once, and is off until the
   await settle();
   assert.match(seen(), /The next one\?/);
   assert.equal(isOff('Read, next'), false);
+  for (const label of ['Read, next', 'Flag']) await press(label, { detail: 2 });
+  assert.equal(callsOf('panel_mark_decision').length, 1, 'the second click of a double click lands on the next one');
 });
 
 // --- the page's policy, in a real browser ---

@@ -68,7 +68,7 @@ Request: GRIM-111 (follow-up to GRIM-35 / `docs/spec/0017-brigade-service.md` S1
    - (e) was not measured.
    - The model's tool calls carry `conversation_id` and `root_conversation_id`. The page's carry `conversation_id` alone.
 4. **Design approval (at `panel-design`, before `panel-ui` starts):** Owner reviews and approves the `impeccable` visual design brief / `DESIGN.md`.
-5. **Live smoke check & merge (at `panel-ui` / `docs-and-contract`):** Owner verifies live `sendMessage` appearance, light/dark themes, Incantation mic polling smoothness (**P2**), live **Merge** / **Clean up** flow, and plugin version-bump merges to `main`.
+5. **Live smoke check & merge (at `panel-ui` / `docs-and-contract`):** Owner verifies live `sendMessage` appearance, light/dark themes, Incantation mic polling smoothness (**P2**), whether the app ever draws the panel inside the chat, what the app writes to disk of the panel's calls, live **Merge** / **Clean up** flow, and plugin version-bump merges to `main`.
 
 **Stop conditions:**
 - **P0 fails** (Antigravity subagents send `conversation_id === root_conversation_id`, making subagents indistinguishable in `_meta`): stop `lead-state` and bring the residual risk to the owner before merging. P0 passed on 2026-12-03, see above.

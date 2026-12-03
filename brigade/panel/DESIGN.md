@@ -241,7 +241,7 @@ P1. The card says `tide-tables asks for permission`. Below it are the request's 
 
 P2. **The whole input is drawn** at full height, with its line breaks, wrapped, and with no scrolling of its own.
 
-P3. **Half a second first.** Both buttons are off for 500 ms after the request is first drawn. The 500 ms start again when the buttons come to stand at another place without the owner's scrolling (for example because a request above them left), when the owner comes back to this view, and when the page is shown again after being hidden. A button that is off has a dashed border and cannot be pressed by mouse or by key. Focus never goes to **Allow once** by itself.
+P3. **Half a second first.** Both buttons are off for 500 ms after the request is first drawn. The 500 ms start again when the buttons come to stand at another place without the owner's scrolling (for example because a request above them left), when the foot changes its height and so may uncover them, when the owner comes back to this view, and when the page is shown again after being hidden. A button that is off has a dashed border and cannot be pressed by mouse or by key. Focus never goes to **Allow once** by itself.
 
 P4. **Over 2,000 characters** (`fullLength` is more than the length of `input`): the text ends with a dashed line and `The first 2,000 of 14,212 characters.` The buttons are **Allow once**, off; **Show all 14,212**; and **Deny**, on. Under them: `You can allow it once all of it is shown.`
 
@@ -255,7 +255,8 @@ P8. **Hidden characters are drawn.** In the input, the title and the kind, each 
 
 - the Unicode classes `Cc`, `Cf`, `Zl`, `Zp` and `Cs` (half of a pair alone);
 - every character with the property `Default_Ignorable_Code_Point`;
-- every space of class `Zs` other than the ordinary one.
+- every space of class `Zs` other than the ordinary one;
+- the empty Braille pattern `U+2800`, which looks like a space.
 
 A line feed, a tab, and a carriage return just before a line feed are not drawn this way. Neither is the first half of a pair at the very end of an input that was cut at 2,000, because the cut made it. The red box is an element of its own, so a session that writes the six letters `\u{202E}` itself gets plain text without a box.
 
@@ -309,7 +310,7 @@ D5. A question and its answer (`toReview.entry` with `toReview.answer`) are one 
 
 D6. A question without an answer in the data reads `The lead asked you`. The panel does not say that it still waits, because the answer may lie outside what was loaded.
 
-D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just above the foot while the card is in sight. **Skip** changes nothing in the log. When the last unskipped card is skipped, the panel forgets what was skipped and starts again at the first, so with one decision left **Skip** shows the same card. After a press the three are off until the refresh after it is drawn, or until the service refuses, so a double press cannot mark a card nobody read. Each new card starts at its top.
+D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just above the foot while the card is in sight. **Skip** changes nothing in the log. When the last unskipped card is skipped, the panel forgets what was skipped and starts again at the first, so with one decision left **Skip** shows the same card. After a press the three are off until the refresh after it is drawn, or until the service refuses, and the second click of a double click does nothing, so a double press cannot mark a card nobody read. Each new card starts at its top.
 
 D8. **Mark all as read** stands beside the heading `To review`. It asks in place: `Mark all 4 as read without opening them? They stay in History.` with **Mark as read** and **Cancel**. The number is `markAllCount`. While a search is on, it adds `This includes those the search hides.` If `markAllDigest` changes while the question is open, the question closes and says `The list changed, so nothing was marked.`
 
@@ -379,9 +380,9 @@ L6. Outside fallback mode the panel never names its lead. It stands beside that 
 
 ### Errors, waiting and old data
 
-E1. **The page is no longer known.** After a service restart every call is refused with `this page of the Brigade panel is no longer known: close the panel and open it again`. The whole panel becomes `Close this panel and open it again` and `The Brigade service no longer knows this page, most likely because it restarted. Open Brigade again from the side pane's + menu, under Plugins.` and, below, `Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended.` The same refusal comes to the oldest page when an eleventh is opened, so the text does not say that a restart is certain. The panel stops asking. The panel knows this case by the refusal's exact words, because a refusal has no code.
+E1. **The page is no longer known.** After a service restart every call is refused with `this page of the Brigade panel is no longer known: close the panel and open it again`. The whole panel becomes `Close this panel and open it again` and `The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the side pane's + menu, under Plugins.` and, below, `Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on.` The same refusal comes to a page that was read ten more times, by the app or by a model. So the text names both causes, and does not let the owner think that Turbo is off when it is on. The panel stops asking. The panel knows this case by the refusal's exact words, because a refusal has no code.
 
-E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two polls in a row failed, and goes after one that worked. While it shows, every button that calls the service is off.
+E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two polls in a row failed, and goes after one that worked. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
 
 E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.`
 
@@ -405,7 +406,7 @@ X5. A refresh changes only what changed. It keeps the typing, the caret, the sel
 
 X6. There is almost no movement. Nothing slides, pulses or spins.
 
-X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
+X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. Where the control is on again before a second click can come, it ignores the second click of a double click. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 
 ## Do's and Don'ts
 

@@ -123,6 +123,7 @@
   };
   /** Puts words where a row was. They show while the row itself is not in that list. */
   const leaves = (list, id, index, text) => {
+    ui.left = ui.left.filter(one => one.list !== list || one.id !== id);
     ui.left.push({ list, id, index, text, until: Date.now() + SHOWN_FOR });
     speak(text);
   };
@@ -339,7 +340,8 @@
     refused: "The app did not take the message. Copy the line and send it in the lead's chat.",
     silent: "The app did not answer. Look in the lead's chat before you send this again.",
   };
-  const canSend = () => !snap?.fallbackMode && host.canSend();
+  // Before a lead's first answer nobody knows whether the app named a conversation.
+  const canSend = () => snap?.fallbackMode === false && host.canSend();
 
   async function sendLine() {
     const of = ui;
@@ -381,19 +383,21 @@
       return;
     }
     if (data.level >= untold.get(of)) untold.delete(of);
+    if (notice?.of === of && data.level >= notice.before) notice = undefined;
     if (data.level < data.previousLevel) tell(of, data.previousLevel, data.level);
     render();
   }
 
-  let notices = 0;
+  let notice; // the newest one that the app has not answered
   /** Tells a lead that its level fell, and puts up the warning when that fails. */
   async function tell(of, before, level) {
-    const mine = ++notices;
+    const mine = (notice = { of, before: Math.max(before, untold.get(of) ?? 0) });
     const sent = canSend() ? await host.send(levelLine(level)) : 'never';
-    if (mine !== notices) return; // The level fell again meanwhile, and that notice decides.
+    if (mine !== notice) return; // The level fell again, and that notice decides, or it is back where it was.
+    notice = undefined;
     if (sent === 'taken') untold.delete(of);
     else {
-      untold.set(of, Math.max(before, untold.get(of) ?? 0));
+      untold.set(of, mine.before);
       speak(`The level is ${level} ${LEVELS[level - 1]}, but the lead was not told.`);
     }
     render();
@@ -412,10 +416,11 @@
   const still = new Map();
   function standing() {
     const places = new Map();
+    const foot = root.querySelector('footer')?.offsetHeight; // A lower foot uncovers buttons that did not move.
     for (const node of root.querySelectorAll('[data-request]')) {
       const { left, top } = node.getBoundingClientRect();
       const id = node.getAttribute('data-request');
-      const { seen = '', page = '' } = places.get(id) ?? {};
+      const { seen = '', page = `${foot}` } = places.get(id) ?? {};
       places.set(id, { seen: `${seen} ${Math.round(left)},${Math.round(top)}`, page: `${page} ${Math.round(left + scrollX)},${Math.round(top + scrollY)}` });
     }
     return places;
@@ -584,7 +589,7 @@
 
   // --- a permission request (P1 to P13) ---
 
-  const HIDDEN = /(?!\r\n|[\n\t ])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}]/gu;
+  const HIDDEN = /(?!\r\n|[\n\t ])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
   const texts = new Map(); // by request, as a long one is drawn at every poll
   /** A member's own words, with each hidden character as a red box (P8). */
   function plainly(id, part, text, isCut = false) {
@@ -652,7 +657,7 @@
     if (left > 0) isAhead(now + 1000);
     const toggle = event => {
       event.preventDefault(); // The box shows what the service answers.
-      if (!off) press(place, undefined, 'panel_toggle_todo', { id }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
+      if (!off && !(event.detail > 1)) press(place, undefined, 'panel_toggle_todo', { id }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
     };
     return h('li', { key: id, class: isTicked ? 'todo ticked' : 'todo' },
       h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
@@ -732,7 +737,7 @@
       h('p', { id: 'line-quick', class: 'line any' }, line),
       h('div', { class: 'row' }, failed
         ? [copyButton('quick'), button('Close', closeQuestion)]
-        : [button(isSending ? 'Sending' : 'Send it', sendLine, { key: 'send', off: isSending, firm: true, look: 'button main' }), button('Cancel', closeQuestion, { off: isSending })]),
+        : [button(isSending ? 'Sending' : 'Send it', sendLine, { key: 'send', off: isSending || isStale(), firm: true, look: 'button main' }), button('Cancel', closeQuestion, { off: isSending })]),
       noteAt('copy quick'));
   }
 
@@ -865,9 +870,9 @@
         ? [h('div', { key: 'head', id: 'head' }, decision(entry, answer, `${place} of ${counts.toReview}`)),
           noteAt('review'),
           h('div', { key: 'acts', class: 'acts row' },
-            button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), look: 'button main' }),
-            button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review') }),
-            button('Skip', skip, { off: isOff('review') }))]
+            button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), firm: true, look: 'button main' }),
+            button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review'), firm: true }),
+            button('Skip', skip, { off: isOff('review'), firm: true }))]
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
 
@@ -1079,8 +1084,8 @@
     if (hasEnded) {
       return whole(
         h('h2', { tabindex: '-1' }, 'Close this panel and open it again'),
-        h('p', { class: 'soft' }, "The Brigade service no longer knows this page, most likely because it restarted. Open Brigade again from the side pane's + menu, under Plugins."),
-        h('p', { class: 'soft' }, "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended."));
+        h('p', { class: 'soft' }, "The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the side pane's + menu, under Plugins."),
+        h('p', { class: 'soft' }, "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on."));
     }
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft' }, 'The Brigade service does not answer. The panel keeps trying.'));

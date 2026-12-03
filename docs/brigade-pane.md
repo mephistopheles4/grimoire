@@ -214,7 +214,8 @@ The Antigravity app has a Brigade panel in place of the pane. Open it from the s
 - The voice bar is there while Incantation runs.
 
 When the panel says that this page has ended, close it and open it again. That happens after a restart of the Brigade
-service, and after the page was read ten more times. Nothing is lost. How it looks and why:
+service, and after the page was read ten more times. Your decisions are kept. After a restart the level is 1, and
+sessions other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).
 
