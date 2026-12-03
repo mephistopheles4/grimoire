@@ -18,7 +18,7 @@ export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`
 export const keyPath = home => join(stateDir(home), 'key'); // the key the mic digests are made with (S13.5)
 export const levelsPath = home => join(runDir(home), 'levels');
 export const commandPath = home => join(runDir(home), 'command');
-export const spokenPath = home => join(runDir(home), 'spoken'); // the lines said since the person's last message, a JSON array, for the band
+export const spokenPath = home => join(runDir(home), 'spoken'); // the newest lines said and where the current group begins, as JSON, for the band
 export const typedPath = home => join(runDir(home), 'typed'); // the mod's mark that the person sent a typed message; removed when read
 
 // A file larger than this is not one of ours. A read past it fails. A caller

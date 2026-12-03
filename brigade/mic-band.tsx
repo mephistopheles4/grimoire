@@ -30,10 +30,10 @@ import {
 // runs no process and keeps nothing across sessions. With no listener, it draws
 // nothing.
 //
-// It also shows what Claude has said aloud since the person's last message, in
-// order, so a person who was away can read it. The listener keeps those lines in
-// run/spoken and takes them away when the person next speaks or types, or when
-// it stops. The band holds them in this module's memory only, and drops them
+// It also shows what Claude has said aloud, in order, so a person who was away
+// can read it. The listener keeps the newest 20 lines in run/spoken until it
+// stops. A heard turn or a typed message changes nothing on screen: the next line
+// said begins a new group, and the lines before it wait behind a button. The band holds them in this module's memory only, and drops them
 // when the file goes or no listener is writing. Every session's band shows
 // them, as it shows the wave. No lead tool reads them. In the session that
 // started the listener, the person's own typed message writes one fixed word to
@@ -65,7 +65,7 @@ let quiet = 0
 // plainly writing; a read that fails is judged against this instead.
 let seen = -Infinity
 let saidRaw = ''
-let said: string[] = []
+let said = parseSpoken('')
 
 // What run/spoken holds now. A file that is not there is no lines; one that will
 // not read (a rename mid-write on Windows) changes nothing. New lines open at the newest.
@@ -206,7 +206,7 @@ function advance(stamp: number, digits: string, ms: number): number {
 }
 
 export function registerMic(on: On) {
-  // The message goes in first, as sent; a failed mark only leaves the lines up.
+  // The message goes in first, as sent; a failed mark only starts no new group.
   on('prompt.submit', async ($, e, next) => {
     const r = await next(e)
     if (!relayBound() || r.drop !== undefined || !isTyped(e)) return r
@@ -256,7 +256,7 @@ export function registerMic(on: On) {
       const beside = body - BESIDE_TAKEN >= BESIDE_LEAST
       const lines = spokenWindow(said, beside ? body - BESIDE_TAKEN : body, Number(await read($, upAtom)))
       const spoken =
-        said.length === 0 ? null : (
+        said.lines.length === 0 ? null : (
           <Box key="mic-spoken" flexDirection="column" flexGrow={1} flexShrink={1}>
             {lines.earlier > 0 || lines.up > 0 ? (
               <Box key="spoken-move" flexDirection="row" alignItems="center" gap="sm">

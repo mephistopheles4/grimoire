@@ -7,8 +7,8 @@
 // reads that line and run/voice (`muted` or `on`), and a click on a button
 // writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`,
 // to run/command, which the listener reads once and removes. It also reads
-// run/spoken, the lines Claude has said since the person's last message, as a
-// JSON array; never the person's own words. The band holds no
+// run/spoken, the newest lines Claude has said and where the current group of
+// them begins, as JSON; never the person's own words. The band holds no
 // path of the plugin and runs no process: it only reads and writes those
 // files in the person's own folder.
 
@@ -92,7 +92,7 @@ export const commandFile = (home: string): string => runFile(home, 'command')
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 
-/** The lines said since the person's last message, written by the listener; no file is no lines. */
+/** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 
 /** The mark that the person sent a typed message, which the listener reads once and removes. */
@@ -103,14 +103,18 @@ export const typedFile = (home: string): string => runFile(home, 'typed')
 export const isTyped = (e: { origin?: { kind?: string }; isMeta?: boolean }): boolean =>
   e.isMeta !== true && ['composer', 'bridge', 'sdk'].includes(e.origin?.kind ?? '')
 
+/** The lines said, and the index of the first one said after the person's last message. */
+export type Spoken = { from: number; lines: string[] }
+
 /** That file's lines, or none for any other shape. */
-export function parseSpoken(text: unknown): string[] {
+export function parseSpoken(text: unknown): Spoken {
   try {
-    const lines: unknown = JSON.parse(String(text))
-    return Array.isArray(lines) && lines.every(l => typeof l === 'string') ? lines : []
+    const { from, lines } = JSON.parse(String(text)) as { from?: unknown; lines?: unknown }
+    if (Array.isArray(lines) && lines.every(l => typeof l === 'string')) return { from: Math.max(0, Math.trunc(Number(from)) || 0), lines }
   } catch {
-    return []
+    // Not the listener's file.
   }
+  return { from: 0, lines: [] }
 }
 
 /** This many rows of spoken lines show at once, and a press moves this many. */
@@ -142,14 +146,15 @@ function wrapLine(text: string, cols: number): string[] {
   return [...rows, row]
 }
 
-/** The rows to show, `up` rows above the newest: at most SPOKEN_ROWS, how many
- *  lines begin above them, and how far up the window really is. */
-export function spokenWindow(lines: readonly string[], cols: number, up: number): { rows: string[]; earlier: number; up: number } {
+/** The rows to show: at most SPOKEN_ROWS, opening at the newest and at no line
+ *  before the current group, then `up` rows above that. With them, how many lines
+ *  begin above them, and how far up the window really is. */
+export function spokenWindow({ from, lines }: Spoken, cols: number, up: number): { rows: string[]; earlier: number; up: number } {
   const width = Math.max(8, Math.trunc(cols) || 80) - 2
-  const all = lines.flatMap(l => wrapLine(l, width).map((text, i) => ({ text: `${i === 0 ? '› ' : '  '}${text}`, first: i === 0 })))
-  const most = Math.max(0, all.length - SPOKEN_ROWS)
-  const at = Math.min(most, Math.max(0, Math.trunc(up) || 0))
-  const start = most - at
+  const all = lines.flatMap((l, line) => wrapLine(l, width).map((text, i) => ({ text: `${i === 0 ? '› ' : '  '}${text}`, first: i === 0, line })))
+  const newest = Math.max(0, all.length - SPOKEN_ROWS, all.findIndex(r => r.line === from))
+  const at = Math.min(newest, Math.max(0, Math.trunc(up) || 0))
+  const start = newest - at
   return { rows: all.slice(start, start + SPOKEN_ROWS).map(r => r.text), earlier: all.slice(0, start).filter(r => r.first).length, up: at }
 }
 

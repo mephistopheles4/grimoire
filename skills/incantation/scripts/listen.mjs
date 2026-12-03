@@ -16,8 +16,8 @@
 // memory, on 127.0.0.1. The mic is never muted by the session: only the person
 // mutes it, by voice or through the channel (T11). It writes no audio and no
 // heard text to any file or log. Its status file holds one fixed word. The lines
-// it speaks itself are kept in run/spoken for the band, until the person next
-// speaks or types, or the listener ends. Every line it prints is fixed text, or
+// it speaks itself are kept in run/spoken for the band, the newest 20, until the
+// listener ends. Every line it prints is fixed text, or
 // the heard text a waiter asked for.
 
 import { execFile, spawn } from 'node:child_process';
@@ -44,6 +44,7 @@ class Stop extends Error {
     this.reason = reason;
   }
 }
+const SHOWN_MAX = 20; // lines said that the band can still show
 const stop = reason => {
   throw new Stop(reason);
 };
@@ -395,23 +396,28 @@ export async function startListener(options = {}) {
         // A convenience, like the status word.
       }
     }
-    // The lines said since the person's last message, for the band (GRIM-103): never what
-    // the person said, and no spinner word. No lines, no file. A write that fails (the band
+    // The newest lines said, for the band (GRIM-103): never what the person said, and no
+    // spinner word. A heard turn or a typed message only raises the group number, so the next
+    // line said begins a new group and nothing changes before it. No lines, no file. A write that fails (the band
     // reading at that moment, on Windows) is tried again on the command beat.
     let shownLines = [];
+    let shownGroup = 0;
     let shownDirty = false;
     const saveShown = () => {
       try {
-        if (shownLines.length) writeWhole(spokenPath(home), JSON.stringify(shownLines.map(l => l.text)));
-        else rmSync(spokenPath(home), { force: true });
+        if (shownLines.length) {
+          const from = shownLines.findIndex(l => l.group === shownLines.at(-1).group);
+          writeWhole(spokenPath(home), JSON.stringify({ from, lines: shownLines.map(l => l.text) }));
+        } else rmSync(spokenPath(home), { force: true });
         shownDirty = false;
       } catch {
         shownDirty = true;
       }
     };
     const showLine = text => {
-      const line = { text };
-      shownLines.push(line);
+      pollTyped(); // a message typed since the last beat comes before this line
+      const line = { text, group: shownGroup };
+      shownLines = [...shownLines, line].slice(-SHOWN_MAX);
       saveShown();
       return line;
     };
@@ -427,7 +433,7 @@ export async function startListener(options = {}) {
       } catch {
         return;
       }
-      clearShown();
+      shownGroup++;
       try {
         rmSync(typedPath(home), { force: true });
       } catch {
@@ -712,7 +718,7 @@ export async function startListener(options = {}) {
       }
       if (turn.cut) lostChains.delete(turn.chain);
       if (isStopWord(text)) spinner?.stop();
-      clearShown();
+      shownGroup++;
       // A real turn heard moves the reply on (W8): a line still playing stops,
       // every say that has not started is dropped (its caller gets say-held),
       // and the next delivery says `interrupted`.

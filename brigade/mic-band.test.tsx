@@ -157,8 +157,8 @@ describe('mic band', () => {
       const w = world(on)
       const ui = await mount($, surface, { bodyColumns })
       const rows = async () => (await ui.findAll({ type: 'Text', text: /^(?:› |  )/ } as any)).map((r: any) => String(r.text))
-      const show = async (lines: string[]) => {
-        w.files.set(spokenFile(HOME), JSON.stringify(lines))
+      const show = async (lines: string[], from = 0) => {
+        w.files.set(spokenFile(HOME), JSON.stringify({ from, lines }))
         levels(w, 'speaking')
         await w.clock.advance(500)
       }
@@ -179,6 +179,13 @@ describe('mic band', () => {
       expect(await rows()).toEqual(many.slice(0, 6).map(l => `› ${l}`))
       await ui.press({ key: 'spoken-down' })
       expect(await rows()).toEqual(many.slice(3).map(l => `› ${l}`))
+      await show([...many, 'New group.'], 9)
+      expect(await rows()).toEqual(['› New group.'])
+      expect(await ui.find({ key: 'spoken-up', label: '9 earlier lines' })).toBeDefined()
+      await ui.press({ key: 'spoken-up' })
+      expect(await rows()).toEqual([...many.slice(4), 'New group.'].map(l => `› ${l}`))
+      await ui.press({ key: 'spoken-down' })
+      expect(await rows()).toEqual(['› New group.'])
       w.files.delete(spokenFile(HOME))
       levels(w, 'listening')
       await w.clock.advance(500)

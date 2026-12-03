@@ -232,8 +232,8 @@ steps for each line:
    only. Speak only through the listener: nothing else touches the speaker or
    the mic, and the listener plays nothing that you do not hand it.
 
-- **Shown by the band.** The mic band shows each line you say, word for word, until
-  the person next speaks or types. You take no step for it.
+- **Shown by the band.** The mic band shows each line you say, word for word, and
+  keeps the newest 20 until the listener stops. You take no step for it.
 - **A held line.** `say-held` means the listener kept a turn you have not read,
   and it played nothing. The line was written without that turn, so it may no
   longer fit. Read the turn when it reaches you, then decide again: say a new

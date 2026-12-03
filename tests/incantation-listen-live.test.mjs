@@ -545,7 +545,8 @@ test('S5.6: the voice file reads on or muted while a listener runs, and goes wit
   assert.equal(existsSync(join(runDir(r.home), 'voice')), false);
 });
 
-const shownOf = home => (existsSync(join(runDir(home), 'spoken')) ? JSON.parse(readFileSync(join(runDir(home), 'spoken'), 'utf8')) : []);
+const shownFile = home => (existsSync(join(runDir(home), 'spoken')) ? JSON.parse(readFileSync(join(runDir(home), 'spoken'), 'utf8')) : { from: 0, lines: [] });
+const shownOf = home => shownFile(home).lines;
 
 test('GRIM-103: each line said is kept for the band in order, from when it starts, with the voice muted too, and goes with the listener', async t => {
   const home = makeHome();
@@ -578,20 +579,33 @@ test('GRIM-103: a line that is refused, held, not made or failed by the player i
   assert.deepEqual(shownOf(r.home), []);
 });
 
-test('GRIM-103: the lines clear when a turn is heard and when the mod marks a typed message, and a spinner word is never one', async t => {
+test('GRIM-103: a heard turn or a typed message changes nothing until the next line, which begins a new group; a spinner word is never a line', async t => {
   const r = await live(t, { knobs: { commandPollMs: 20 } });
   await wordsMade(r, 1000);
   assert.equal(await spoken(r, 'One.'), 'speaking\n');
   r.player.plays[0].end();
   await tick();
   r.turn();
-  await until(() => r.player.spinners.length > 0 && shownOf(r.home).length === 0, 'a heard turn clears the lines', 1000);
-  await wait(r.home);
+  assert.match(await wait(r.home), /^Heard/m);
+  assert.ok(r.player.spinners.length > 0);
+  assert.deepEqual(shownFile(r.home), { from: 0, lines: ['One.'] });
   assert.equal(await spoken(r, 'Two.'), 'speaking\n');
-  assert.deepEqual(shownOf(r.home), ['Two.']);
+  assert.deepEqual(shownFile(r.home), { from: 1, lines: ['One.', 'Two.'] });
+  r.player.plays[1].end();
+  await tick();
   const mark = join(runDir(r.home), 'typed');
   writeFileSync(mark, 'typed');
-  await until(() => shownOf(r.home).length === 0 && !existsSync(mark), 'a typed message clears the lines', 1000);
+  await until(() => !existsSync(mark), 'the typed mark is read', 1000);
+  assert.deepEqual(shownFile(r.home), { from: 1, lines: ['One.', 'Two.'] });
+  await spoken(r, 'Three.');
+  assert.deepEqual(shownFile(r.home), { from: 2, lines: ['One.', 'Two.', 'Three.'] });
+});
+
+test('GRIM-103: the newest 20 lines are kept', async t => {
+  const r = await live(t);
+  await cli(r.home, 'mute-voice');
+  for (let i = 1; i <= 22; i++) assert.equal(await spoken(r, `Line ${i}.`), 'speaking\n');
+  assert.deepEqual(shownOf(r.home), Array.from({ length: 20 }, (_, i) => `Line ${i + 3}.`));
 });
 
 test('claim 12 (listener side): the click file accepts mute-voice and unmute-voice, read once and removed', async t => {
