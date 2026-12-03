@@ -74,7 +74,12 @@ export type Adapter = {
    */
   outlives?(job: string): Running
   /** For such a harness: its sessions by job id, looked at again and again. Undefined when they could not be read. */
-  listing?: { everyMs: number; read(): Promise<ReadonlyMap<string, Seen> | undefined> }
+  listing?: {
+    everyMs: number
+    /** Which sessions it lists. Members of another source are not in it, and it says nothing of them. */
+    source: string
+    read(): Promise<ReadonlyMap<string, Seen> | undefined>
+  }
   /** Runs the harness's own stop for a job, whoever started it. */
   stopJob?(job: string): Promise<{ exitCode: number } | undefined>
   /** Why it would not start this one, in fixed words, before anything is made or kept: the folder's own check too. Without it the service checks the folder. */
@@ -113,6 +118,8 @@ type Member = {
   missed: number
   /** It had ended and has no process, so its harness is not asked for its sake until it connects again. */
   isResting?: boolean
+  /** When a connection last turned out to be it. */
+  calledAt: number
   asks: { request: Request; answer: Ask['answer'] }[]
   /** It was idle when it first asked, so it goes back to that. */
   wasIdle?: boolean
@@ -174,7 +181,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   let isClosing = false
 
   function add(record: DispatchRecord): Member {
-    const member: Member = { record, missed: 0, asks: [], held: [], unread: '', isUnreadCut: false, watchers: new Set(), givenUp: new AbortController() }
+    const member: Member = { record, missed: 0, calledAt: 0, asks: [], held: [], unread: '', isUnreadCut: false, watchers: new Set(), givenUp: new AbortController() }
     members.set(record.id, member)
     return member
   }
@@ -193,17 +200,21 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   // --- who is calling, and who may do what (S3.5 and S3.7) ---
 
   // A member that failed to stop may still run, so its worktree is still its own,
-  // until a live one has it.
+  // until a live one has it. So is that of one whose session its harness can open
+  // again, though that member has ended: a stopped Claude Code session can be resumed.
   const mayRun = ({ record, running }: Member) => isLive(record) || running !== undefined || record.reason === 'stop'
 
   function caller(hello: { folder?: unknown; member?: unknown }): Caller {
     const connection = `c-${randomBytes(8).toString('hex')}`
     const byId = typeof hello.member === 'string' ? members.get(hello.member) : undefined
     const launch = hello.folder
-    const inFolder = typeof launch === 'string' ? [...members.values()].filter(m => mayRun(m) && isInside(launch, m.record.worktree)) : []
-    const byFolder = inFolder.find(m => isLive(m.record)) ?? inFolder.at(-1)
+    const inFolder = typeof launch === 'string' ? [...members.values()].filter(m => (mayRun(m) || m.record.job) && isInside(launch, m.record.worktree)) : []
+    const byFolder = inFolder.find(m => isLive(m.record)) ?? inFolder.findLast(mayRun) ?? inFolder.at(-1)
     const member = hello.member === undefined ? byFolder : byId
-    if (member) member.isResting = false
+    if (member) {
+      member.isResting = false
+      member.calledAt = Date.now()
+    }
     return { connection, member, isStranger: hello.member !== undefined && !byId, isOpen: true }
   }
 
@@ -231,10 +242,13 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   const steers = (who: Caller, member: Member) =>
     member.record.starter === (who.member?.record.id ?? who.connection) || (leads(who, member) && (member.takenBy === who.connection || isOrphan(member)))
 
-  // By id, else by name. Live names differ; of ended members with one name it is the newest.
+  // By id, else by name: the live one, else the newest. Two live ones can share a name,
+  // when one that had ended went back to work, and then only an id will do.
   function find(wanted: unknown): Member | undefined {
     const named = [...members.values()].filter(m => m.record.name === wanted)
-    return members.get(wanted as string) ?? named.find(m => isLive(m.record)) ?? named.sort((a, b) => b.record.stateAt - a.record.stateAt)[0]
+    const live = named.filter(m => isLive(m.record))
+    if (!members.has(wanted as string) && live.length > 1) return undefined
+    return members.get(wanted as string) ?? live[0] ?? named.sort((a, b) => b.record.stateAt - a.record.stateAt)[0]
   }
 
   // --- a member's life ---
@@ -313,7 +327,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
 
   // Takes the states of the members that outlive the service from their harness (S5.4).
   async function follow({ listing }: Adapter): Promise<void> {
-    const followed = [...members.values()].filter(m => harnesses.get(m.record.harness)?.listing === listing && m.record.job && m.running)
+    const followed = [...members.values()].filter(m => harnesses.get(m.record.harness)?.listing === listing && m.record.config === listing?.source && m.running)
     if (!listing || followed.every(m => m.isResting)) return
     const askedAt = Date.now()
     const found = await listing.read()
@@ -321,7 +335,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     for (const member of followed) {
       const { record, running, stopping } = member
       // What changed while the harness answered is newer than the answer.
-      if (!running || stopping || record.stateAt >= askedAt) continue
+      if (!running || stopping || Math.max(record.stateAt, member.calledAt) >= askedAt) continue
       const seen = found.get(record.job as string)
       member.missed = seen ? 0 : member.missed + 1
       // One listing without it may be a slip of the harness, so it takes two.
@@ -382,6 +396,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       member.running = running
       member.record.child = running.child
       member.record.job = running.job
+      member.record.config = harnesses.get(member.record.harness)?.listing?.source
       save(member)
     },
     // A member that waits on an answer goes on by that answer, and not before.

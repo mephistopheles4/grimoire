@@ -295,6 +295,8 @@ test('claim 19: a member\'s record follows the state its harness lists, through 
   assert.deepEqual(ran.find(({ argv }) => argv[1] === 'agents').argv.slice(1), ['agents', '--json', '--all']);
 
   const waits = lead.call('wait', { member: 'worker' });
+  // Answered after the wait has begun.
+  await lead.tools();
   sessions = [row('ab12cd34', 'blocked', alive)];
   assert.match(await waits, /^Changed\.\n.*"state":"waiting"/);
   const follows = async (word, wanted) => {
@@ -328,15 +330,18 @@ test('S5.4: a session that was stopped or removed outside the service ends its m
   await lead.call('start', fields());
   answers.stop = () => printed('', 1);
   assert.equal(await lead.call('stop', { member: 'worker' }), `Refused: ${stopAnswer(undefined)}`);
-  // One listing without it is not enough.
-  let without = 0;
-  answers.agents = () => printed(JSON.stringify(without++ === 0 ? [] : sessions));
-  await look(3);
+  // One listing without it is not enough, however often: it takes two in a row.
+  let turn = 0;
+  answers.agents = () => printed(JSON.stringify(turn++ % 2 === 0 ? [] : sessions));
+  await look(5);
   assert.equal(records()[0].state, 'working');
   answers.agents = () => printed('[]');
   await until(() => records()[0].state === 'stopped');
   rmSync(worktree('worker'), { recursive: true });
+  answers.agents = () => printed(JSON.stringify(sessions));
   assert.match(await lead.call('start', fields()), /^Started worker: /);
+  await look();
+  assert.deepEqual(records().map(record => record.state).sort(), ['stopped', 'working']);
   // With nobody left to follow, the harness is not asked again.
   answers.agents = () => printed(JSON.stringify([row('ab12cd34', 'stopped')]));
   await until(() => records().every(record => record.state === 'stopped'));
@@ -357,6 +362,7 @@ test('S5.4: a finished member without a process is asked about again once it con
   await new Promise(done => setTimeout(done, 100));
   assert.equal(listings(), before);
 
+  sessions = [row('ab12cd34', 'done', alive)];
   const member = await connect(at, { folder: worktree('worker') });
   assert.ok(!(await member.tools()).includes('answer'));
   assert.match(await member.call('wait', { member: 'other' }), /^Refused: member: /);
@@ -366,22 +372,52 @@ test('S5.4: a finished member without a process is asked about again once it con
   await until(() => records()[0].state === 'done');
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.match(await member.call('wait', { member: 'other' }), /^Refused: you are a member that has ended/);
+  // Claude Code can open a stopped session again. It is that member still, and no lead.
+  const resumed = await connect(at, { folder: worktree('worker') });
+  assert.ok(!(await resumed.tools()).includes('take_over'));
+  assert.match(await resumed.call('start', fields({ name: 'helper' })), /^Refused: you are a member that has ended/);
+});
+
+test('S5.4: a service under another config folder, whose listing has none of this one\'s sessions, leaves its members as they were', LIMIT, async t => {
+  const service = await serve({}, [], 5);
+  sessions = [row('ab12cd34', 'working', alive)];
+  await (await asLead()).call('start', fields());
+  await look();
+  (await connect(at, { folder })).restart();
+  await service.done;
+
+  const own = process.env.CLAUDE_CONFIG_DIR;
+  t.after(() => (process.env.CLAUDE_CONFIG_DIR = own));
+  process.env.CLAUDE_CONFIG_DIR = join(work, 'other');
+  sessions = [];
+  const before = listings();
+  await serve({}, [], 5);
+  await new Promise(done => setTimeout(done, 100));
+  assert.equal(listings(), before);
+  assert.equal(records()[0].state, 'working');
 });
 
 const DESKTOP = { ANTHROPIC_BASE_URL: 'https://api.anthropic.com/', CLAUDE_CODE_USE_POWERSHELL_TOOL: '1', CLAUDE_CODE_USER_EMAIL: 'a', CLAUDE_CODE_ACCOUNT_UUID: 'b', CLAUDE_CODE_ORGANIZATION_UUID: 'c', CLAUDE_CODE_OAUTH_TOKEN: 'd', AWS_PROFILE: 'e' };
 
-test('a start is refused from a session with another key, gateway or provider than the service has, and passes between Claude Desktop and a terminal', LIMIT, async () => {
+test('a start is refused from a session with another key, gateway or provider than the service has, and passes between Claude Desktop and a terminal', LIMIT, async t => {
+  // The service has an account of its own here, which a session without it must not match.
+  const own = { ANTHROPIC_PROFILE: 'mine' };
+  process.env.ANTHROPIC_PROFILE = own.ANTHROPIC_PROFILE;
+  t.after(() => delete process.env.ANTHROPIC_PROFILE);
   await serve();
-  const other = { ANTHROPIC_API_KEY: SECRET, ANTHROPIC_AUTH_TOKEN: SECRET, ANTHROPIC_BASE_URL: 'https://gateway.example', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_USE_VERTEX: 'true' };
-  for (const [name, value] of Object.entries(other)) {
-    const who = await connect(at, { folder }, { ...DESKTOP, [name]: value });
+  const switches = ['BEDROCK', 'MANTLE', 'ANTHROPIC_AWS', 'VERTEX', 'ANTHROPIC_GOOGLE_CLOUD', 'FOUNDRY'].map(name => [`CLAUDE_CODE_USE_${name}`, 'true']);
+  const values = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_PROFILE'].map(name => [name, SECRET]);
+  const others = [...switches, ...values].map(([name, value]) => [name, { ...DESKTOP, ...own, [name]: value }]);
+  for (const [name, env] of [...others, ['another profile', {}], ['no account given', null]]) {
+    const who = await connect(at, { folder }, env);
     assert.equal(await who.call('start', fields()), `Refused: ${REFUSALS.account}.`, name);
     assert.deepEqual(await modStart(who), { refused: REFUSALS.account }, name);
   }
   assert.deepEqual(programs(), []);
   assert.deepEqual(records(), []);
-  assert.ok(!readFileSync(join(at.folder, 'start.log'), 'utf8').includes(SECRET));
-  for (const [name, env] of Object.entries({ desktop: DESKTOP, terminal: { CLAUDE_CODE_USE_BEDROCK: '0', ANTHROPIC_API_KEY: '' } })) {
+  // Neither a digest nor the key is in a log.
+  assert.doesNotMatch(readFileSync(join(at.folder, 'start.log'), 'utf8'), /[0-9a-f]{64}/);
+  for (const [name, env] of Object.entries({ desktop: { ...DESKTOP, ...own }, terminal: { ...own, CLAUDE_CODE_USE_BEDROCK: '0', ANTHROPIC_API_KEY: '' } })) {
     assert.match((await modStart(await connect(at, { folder }, env), { name })).result, /^Started /);
   }
 });

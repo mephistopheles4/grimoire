@@ -6,7 +6,7 @@ import { baseSentence, fetchSentence, installAfterStart, notInstalled, startAnsw
 import { startedJob, startRefusal, startRun } from '../start-run.ts'
 import { JOB } from './files.ts'
 import type { Adapter, Seen } from './members.ts'
-import { nodePorts, PLATFORM, programPath } from './ports.ts'
+import { configDigest, nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import type { RunOptions } from './processes.ts'
 import { StartFailed } from './words.ts'
@@ -82,6 +82,7 @@ export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapte
     stopJob,
     listing: {
       everyMs,
+      source: configDigest(),
       // Without --all it leaves out a finished session that has no process, which then looks like one that was removed.
       async read() {
         const ran = await ask('agents', '--json', '--all')

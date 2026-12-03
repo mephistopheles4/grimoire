@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,7 +39,7 @@ const io = {
 const save = over => {
   const record = {
     id: String(++count).padStart(32, '0'), name: 'worker', harness: 'antigravity', repository: 'o/r', worktree: SECRET, issue: '7', starter: SECRET, lead: SECRET,
-    leadGone: false, depth: 1, state: 'working', stateAt: NOW, heartbeat: NOW, answered: [],
+    leadGone: false, depth: 1, child: { pid: 7, startedAt: 1, program: SECRET }, state: 'working', stateAt: NOW, heartbeat: NOW, answered: [],
     request: { id: 'a', kind: SECRET, title: SECRET, input: SECRET, inputLength: 9, options: [SECRET] }, ...over,
   };
   assert.ok(files.save(record));
@@ -56,6 +56,8 @@ test('claim 19: a record the service wrote is read whole but for what the member
   assert.deepEqual(await load(memory), wanted);
   assert.equal(reads.length, 1);
   files.save({ ...record, state: 'waiting' });
+  // A coarse file clock can give both writes one time.
+  utimesSync(join(folder, 'records', `${id}.json`), NOW / 1000 + 5, NOW / 1000 + 5);
   assert.equal((await load(memory)).members[0].state, 'waiting');
   // One caught half-written is the last one read, until the next poll.
   const path = join(folder, 'records', `${id}.json`);
@@ -88,12 +90,15 @@ test('a roster card is matched to its member by its job, else by its title, a li
   const ended = save({ state: 'done', stateAt: NOW + 1 });
   const live = save();
   const claude = save({ harness: 'claude-code', job: 'ab12cd34' , name: 'other' });
+  save({ name: 'again', state: 'done', stateAt: NOW - DAY });
   const { members } = await load();
-  const match = card => memberOf({ title: 'worker', ...card }, members)?.id;
+  const match = card => memberOf({ title: 'worker', ...card }, members, NOW)?.id;
   assert.equal(match({}), live.id);
   assert.equal(match({ title: 'renamed', bgId: 'ab12cd34' }), claude.id);
   assert.equal(match({ bgId: '99999999' }), undefined);
   assert.equal(match({ desktopId: 'local_1' }), undefined);
+  // An old member's name may be a new card's title.
+  assert.equal(match({ title: 'again' }), undefined);
   assert.notEqual(match({}), ended.id);
 });
 

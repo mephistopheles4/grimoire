@@ -63,10 +63,10 @@ const answers = ({ address }) =>
 
 // A shim in a process of its own, as a harness runs one, and off Windows in a
 // process group of its own, so that a test can kill the group.
-function shim(at, options = {}) {
+function shim(at, options = {}, env = process.env) {
   const given = { place: at, allowedFolders: [HERE], ...options };
   const code = `import { runShim } from ${JSON.stringify(SHIM)}; await runShim(${JSON.stringify(given)}); process.exit(0);`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: work, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: work, env, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
   shims.add(child);
   const waiting = new Map();
   let id = 0;
@@ -193,11 +193,12 @@ test('S3.3: the shim sends its launch folder and member id once, its account onl
     });
   });
   await new Promise(done => server.listen(at.address, done));
-  const member = shim(at, { member: 'abc123' });
+  const env = { ...process.env, ANTHROPIC_API_KEY: 'planted' };
+  const member = shim(at, { member: 'abc123' }, env);
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
   assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, member: 'abc123' });
-  assert.deepEqual(JSON.parse(seen[1]), { brigade: 'account', digest: accountDigest('k', process.env) });
+  assert.deepEqual(JSON.parse(seen[1]), { brigade: 'account', digest: accountDigest('k', env) });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
   await until('the last message arrives', () => seen.length === 5);

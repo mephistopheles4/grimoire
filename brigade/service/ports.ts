@@ -1,6 +1,7 @@
 // The machine as the start's rules ask for it (../start.ts and ../start-run.ts): a
 // path looked at, a file read, a program found and run. The rules hold no Node.
 
+import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -18,9 +19,23 @@ export const isFile = (path: string) => statSync(path, { throwIfNoEntry: false }
 /** A program from the service's PATH, by its absolute path, and never one inside `folder`. */
 export const programPath = (name: string, folder: string) => resolveProgram(name, process.env.PATH, PLATFORM, folder, isFile)
 
+/** The Claude Code config folder `claude` uses here. */
+const ownConfig = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+
+/** That folder, as a record names it. */
+export function configDigest(): string {
+  let own = ownConfig()
+  try {
+    own = realpathSync.native(own)
+  } catch {
+    // A folder that is not there yet goes by its given path.
+  }
+  return createHash('sha256').update(own).digest('hex').slice(0, 16)
+}
+
 /** Whether a Claude Code config folder is the one `claude` uses here: it holds the account, the settings and the folders the owner trusts. */
 export function isOwnConfig(folder: unknown): boolean {
-  const own = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  const own = ownConfig()
   if (folder === own) return true
   // A caller may write any path, and no file-system call sees one spelled as a network path.
   if (typeof folder !== 'string' || 'why' in folderSpelling(folder, PLATFORM)) return false

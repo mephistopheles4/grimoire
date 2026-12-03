@@ -146,10 +146,13 @@ const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.ge
 export const memberWord = (m: Member, now: number): string =>
   m.harness !== CLAUDE_CODE && isLive(m) && now - m.heartbeat > SILENT_MS ? 'not answering' : m.state
 
-/** The member a roster card is about: the one whose job it holds, else the one with its title, a live one first and then the newest. */
-export function memberOf(card: { title: string; bgId?: string; desktopId?: string }, members: readonly Member[]): Member | undefined {
+/** Whether a member lives, or ended under a day ago. */
+const isRecent = (m: Member, now: number) => isLive(m) || now - m.stateAt < ENDED_SHOWN_MS
+
+/** The member a roster card is about: the one whose job it holds, else the recent one with its title, a live one first and then the newest. */
+export function memberOf(card: { title: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): Member | undefined {
   if (card.desktopId !== undefined) return undefined
-  const same = members.filter(m => (card.bgId === undefined ? m.name === card.title : m.job === card.bgId))
+  const same = members.filter(m => (card.bgId === undefined ? m.name === card.title && isRecent(m, now) : m.job === card.bgId))
   return same.sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.stateAt - a.stateAt)[0]
 }
 
@@ -159,7 +162,7 @@ export function memberOf(card: { title: string; bgId?: string; desktopId?: strin
  * session file while it runs, so its record says nothing there.
  */
 export function liveOf(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): { value: string; move?: 'waiting' | 'idle' } | undefined {
-  const member = memberOf(card, members)
+  const member = memberOf(card, members, now)
   if (member === undefined || member.harness === CLAUDE_CODE) return undefined
   const move = card.status === 'working' && (member.state === 'waiting' || member.state === 'idle') ? { move: member.state } as const : {}
   return { value: memberWord(member, now), ...move }
@@ -170,9 +173,9 @@ export type MemberCard = { title: string; status: Status; member: Member }
 
 /** The members with no roster card, the newest change first: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. */
 export function memberCards(cards: readonly { title: string; bgId?: string; desktopId?: string }[], members: readonly Member[], now: number): MemberCard[] {
-  const taken = new Set(cards.map(card => memberOf(card, members)?.id))
+  const taken = new Set(cards.map(card => memberOf(card, members, now)?.id))
   return members
-    .filter(m => !taken.has(m.id) && (isLive(m) || (m.state !== 'stopped' && now - m.stateAt < ENDED_SHOWN_MS)))
+    .filter(m => !taken.has(m.id) && m.state !== 'stopped' && isRecent(m, now))
     .sort((a, b) => b.stateAt - a.stateAt)
     .slice(0, MAX_CARDS)
     .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))

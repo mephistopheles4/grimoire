@@ -48,6 +48,8 @@ export type DispatchRecord = {
   child?: { pid: number; startedAt: number; program: string }
   /** The job id of a Claude Code member, which `claude stop` takes. */
   job?: string
+  /** Which Claude Code config folder the job is in, as a digest of its path: each has sessions of its own. */
+  config?: string
   request?: Request
   answered: { id: string; answer: 'allow' | 'deny'; at: number; who: string }[]
 }
@@ -92,6 +94,7 @@ const isRecord = shape({
   // To a system, the group of process 1 is every process.
   'child?': shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: text }),
   'job?': v => typeof v === 'string' && JOB.test(v),
+  'config?': v => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text) }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny', at: count, who: text })),
 })

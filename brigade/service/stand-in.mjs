@@ -49,7 +49,7 @@ export const request = fields => ({
   harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', lead: 'Head Chef', ...fields,
 });
 
-/** One connection, as a shim in a session with `env` opens it: a hello, the session's account, then JSON-RPC. */
+/** One connection, as a shim in a session with `env` opens it: a hello, the session's account, then JSON-RPC. With no `env` it gives no account. */
 export async function connect({ address }, hello, env = process.env) {
   const socket = net.connect(address);
   const waiting = new Map();
@@ -58,7 +58,7 @@ export async function connect({ address }, hello, env = process.env) {
     socket.on('error', failed);
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
-      if (message.brigade === 'welcome') socket.write(`${JSON.stringify({ brigade: 'account', digest: accountDigest(message.key, env) })}\n`);
+      if (message.brigade === 'welcome' && env) socket.write(`${JSON.stringify({ brigade: 'account', digest: accountDigest(message.key, env) })}\n`);
       if (message.brigade) return done();
       waiting.get(message.id)(message.result ?? message);
     });

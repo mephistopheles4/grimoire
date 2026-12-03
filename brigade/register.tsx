@@ -4282,7 +4282,7 @@ export const register: Register = on => {
       // The settings mark on the Desktop second line's right (issue 545, row 9): the compact
       // mark at rest (`S·M`), the full line in the popover; `?` when the card holds none.
       const settingsLine = short.text
-      const harness = harnessName(memberOf(c, members)?.harness)
+      const harness = harnessName(memberOf(c, members, now)?.harness)
       const age = ageText(c.since, now)
       const number = prNumber(c)
       const answer = prAnswer(c, ghAnswers, named)
