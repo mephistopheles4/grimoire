@@ -253,6 +253,11 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
+  newPrWatch, parseWatch, prLanded, prNote, prReleased, readDone, watchRun,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './prs.ts'
+import type { WatchedPr } from './prs.ts'
+import {
   coldRefusal, needsListing, resolveListed,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './send.ts'
@@ -1114,30 +1119,41 @@ type Named = { answers: ReadonlyMap<number, GhPr>; merged: ReadonlySet<number>; 
 const ghNamed = new Map<string, Named>()
 // The named repository run last: the next minute's turn starts after it.
 let ghLast: string | undefined
-// At most this many named runs a minute, besides the base run: 6 runs a
-// minute in all, the number README.md, SECURITY.md and the threat model's
-// detail page brigade.md (R6 and the engine-calls table) give. Change them together.
+// At most this many named repositories a minute, besides the base one. Each
+// takes one run, and a second for the pull request watch when a shown card's
+// pull request is open: 12 runs a minute in all, the number README.md,
+// SECURITY.md, docs/brigade-pane.md and the threat model's detail page
+// brigade.md (R6 and the engine-calls table) give. Change them together.
 const NAMED_RUNS = 5
 const MAX_NAMED_ROWS = 100
+// The pull request watch (spec 0019): module memory, as above. The base
+// repository's reads are counted under the empty name.
+const prWatch = newPrWatch()
 
 // The PRs the shown cards carry: the numbers of those that name no
 // repository, and, by repository, the numbers of those that name one. A card
 // whose `repo` fails the check is in neither.
-const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): { base: number[]; named: Map<string, number[]> } => {
+type ShownPr = { title: string; repo: string; n: number }
+const shownPrs = (cards: readonly Card[], hidden: ReadonlySet<unknown>, moves: Moves): { base: number[]; named: Map<string, number[]>; shown: ShownPr[] } => {
   const g = groupCards(cards, hidden, moves, waitHiddenOf(cards))
   const base: number[] = []
   const named = new Map<string, number[]>()
+  // Each with its card's title, and the empty name for the base repository.
+  const shown: ShownPr[] = []
   for (const { c } of [...g.working, ...g.finished]) {
     const n = prNumber(c)
     if (n === undefined) continue
     if (c.repo === undefined) {
       base.push(Number(n))
+      shown.push({ title: c.title, repo: '', n: Number(n) })
       continue
     }
     const repo = cardRepo(c)
-    if (repo !== undefined) named.set(repo, [...(named.get(repo) ?? []), Number(n)])
+    if (repo === undefined) continue
+    named.set(repo, [...(named.get(repo) ?? []), Number(n)])
+    shown.push({ title: c.title, repo, n: Number(n) })
   }
-  return { base, named }
+  return { base, named, shown }
 }
 // The named answers, as the view reads them.
 const namedAnswers = (): ReadonlyMap<string, ReadonlyMap<number, GhPr>> => new Map([...ghNamed].map(([r, b]) => [r, b.answers]))
@@ -1182,6 +1198,59 @@ async function runGh($: EngineInterface, repo?: string): Promise<ReadonlyMap<num
   return undefined
 }
 
+// The watch's read of one repository, after the pane's own (spec 0019): the
+// second list runs only when the first says a shown pull request is open. Either
+// list failing is a failed read. The base answer counts only for the pinned
+// repository, as `takeBase` holds it.
+async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly number[]): Promise<readonly WatchedPr[]> {
+  const b = repo === '' ? { answers: ghAnswers, down: ghDown } : ghNamed.get(repo)
+  const isOpen = (n: number) => ['open', 'draft'].includes(b?.answers.get(n)?.state ?? '')
+  if (b === undefined || b.down || !wanted.some(isOpen)) {
+    readDone(prWatch, repo, b?.down === false)
+    return []
+  }
+  let found: readonly WatchedPr[] | undefined
+  const run = watchRun(repo === '' ? undefined : repo)
+  if (run !== undefined && (await hostTold($))) {
+    if (!open()) return []
+    try {
+      const ran = await $.process.run([...run.argv], run.init)
+      if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
+        const parsed = parseWatch(ran.stdout)
+        const want = (repo === '' ? (ghRepo ?? '') : repo).toLowerCase()
+        if ('value' in parsed && parsed.value.every(p => p.repo === want)) found = parsed.value
+      }
+    } catch {
+      // A failed read.
+    }
+  }
+  if (!open()) return []
+  readDone(prWatch, repo, found !== undefined)
+  return found ?? []
+}
+
+// Hands the lead what one pass of reads found, as one fixed note, not awaited:
+// only a submit that lands with no drop marks it told. A card whose pull
+// request is known merged is not one to keep a timer for.
+function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[]) {
+  const members = new Map<string, string>()
+  const cardsOf = new Map<string, string[]>()
+  for (const { title, repo, n } of shown) {
+    const key = `${repo === '' ? (ghRepo ?? '').toLowerCase() : repo}#${n}`
+    if (!members.has(key)) members.set(key, title)
+    const merged = repo === '' ? ghMerged : ghNamed.get(repo)?.merged
+    if (merged?.has(n) !== true) cardsOf.set(repo, [...(cardsOf.get(repo) ?? []), title])
+  }
+  const note = prNote(prWatch, members, found, cardsOf)
+  if (note === undefined) return
+  void Promise.resolve($.prompt.submit({ text: note.text }))
+    .then(r => {
+      if ((r as { drop?: unknown } | undefined)?.drop === undefined) prLanded(prWatch, note)
+      else prReleased(prWatch, note)
+    })
+    .catch(() => prReleased(prWatch, note))
+}
+
 // `tick` is the timer's own call, which always runs; the call at arm waits out
 // a minute since the last one, so a quick reopen asks once. One run goes at a
 // time: the base run first, then the named repositories whose turn it is, each
@@ -1192,7 +1261,8 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
   asking = true
   try {
     const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
-    const { base, named } = shownPrs(cards, new Set(hid), moves)
+    const { base, named, shown } = shownPrs(cards, new Set(hid), moves)
+    const found: WatchedPr[] = []
     // With no shown card needing the base run, its last failure is no news.
     if (base.length === 0) ghDown = false
     // A repository no shown card names loses its rows.
@@ -1208,18 +1278,27 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
     // as down, and the turn moves past them.
     const stop = (from: number) => {
       if (!open()) return
-      for (const r of due.slice(from)) markNamedDown(r)
+      for (const r of due.slice(from)) {
+        markNamedDown(r)
+        readDone(prWatch, r, false)
+      }
       if (due.length > 0) ghLast = due[due.length - 1]
+      notePrs($, shown, found)
     }
     if (baseWanted) {
       if (!(await hostTold($))) {
-        if (open()) ghDown = true
+        if (open()) {
+          ghDown = true
+          readDone(prWatch, '', false)
+        }
         stop(0)
         return
       }
-      const found = await runGh($)
+      const listed = await runGh($)
       if (!open()) return
-      takeBase(found, base)
+      takeBase(listed, base)
+      found.push(...(await watchPrs($, open, '', base)))
+      if (!open()) return
     }
     for (const [i, r] of due.entries()) {
       if (!(await hostTold($))) {
@@ -1228,10 +1307,13 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
       }
       if (!open()) return
       ghLast = r
-      const found = await runGh($, r)
+      const listed = await runGh($, r)
       if (!open()) return
-      takeNamed(r, found, named.get(r) ?? [])
+      takeNamed(r, listed, named.get(r) ?? [])
+      found.push(...(await watchPrs($, open, r, named.get(r) ?? [])))
+      if (!open()) return
     }
+    notePrs($, shown, found)
   } finally {
     asking = false
   }

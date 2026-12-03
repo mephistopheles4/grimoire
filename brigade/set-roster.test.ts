@@ -319,6 +319,12 @@ type World = ReturnType<typeof makeFs> & {
   ghOutBy: Record<string, string>
   /** Every `gh` start, its argv, and what it was started with. */
   ghCalls: string[][]
+  /** The pull request watch's own list (spec 0019), kept apart from the
+   *  pane's: its runs, with what each was started with, its exit code, and its
+   *  answer by `GH_REPO`, the base repository's under the empty name. */
+  watchCalls: { argv: string[]; init: any }[]
+  watchExit: number
+  watchOut: Record<string, string>
   ghInits: unknown[]
   /** While true, a `gh` run waits for `releaseGh`. */
   holdGh: boolean
@@ -419,6 +425,9 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     ghDeny: '',
     ghOutBy: {} as Record<string, string>,
     ghCalls: [] as string[][],
+    watchCalls: [] as { argv: string[]; init: any }[],
+    watchExit: 0,
+    watchOut: {} as Record<string, string>,
     ghInits: [] as unknown[],
     holdGh: false,
     releaseGh: () => {},
@@ -649,6 +658,10 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     w.inits.push(e.init)
     const answered = await w.procHook?.(e)
     if (answered !== undefined) return { value: answered } as any
+    if (e.argv[0] === 'gh' && e.argv[4] === 'open') {
+      w.watchCalls.push({ argv: [...e.argv], init: e.init })
+      return { value: { exitCode: w.watchExit, stdout: w.watchOut[e.init?.env?.GH_REPO ?? ''] ?? '[]', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (e.argv[0] === 'gh') {
       w.ghCalls.push([...e.argv])
       w.ghInits.push(e.init)
@@ -12010,6 +12023,108 @@ for (const [what, interrupt] of INTERRUPTS) {
     expect(await popClient(pop)).toBeUndefined()
   })
 }
+
+// --- the pull request watch (spec 0019) ----------------------------------------
+//
+// The rules are held in tests/brigade-prs.test.mjs; these drive the wiring: when
+// the second list runs, and the submit.
+
+const PR_NOTE = /^Brigade \(plugin note\): .*"Pull request notes" says\.$/
+const prNotes = (seen: any[]) => seen.filter(e => PR_NOTE.test(String(e.text).split('\n')[0] ?? ''))
+const PR_SAYS = `as head-chef's "Pull request notes" says.`
+const watchedPr = (n: number, repo = 'o/r', over: Record<string, unknown> = {}) => ({
+  number: n,
+  url: `https://github.com/${repo}/pull/${n}`,
+  isDraft: false,
+  isCrossRepository: false,
+  headRefOid: 'a'.repeat(40),
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'CLEAN',
+  author: 'app/some-app',
+  checks: [{ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s: 'SUCCESS' }],
+  reviews: [],
+  ...over,
+})
+async function watchWorld(on: On, $: any, setup: (w: World) => void, answer?: (e: any) => unknown) {
+  const seen = submits(on, answer)
+  const w = await namedPane(on, $, [ALPHA, BETA], w => {
+    w.ghOut = JSON.stringify([ghPr(341)])
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)])
+    setup(w)
+  })
+  return { w, seen }
+}
+
+test("spec 0019 C4: an open pull request on a card is read once a minute per repository after the pane's own list, and the lead gets one note, framed as the plugin's", async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => {
+    w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(999)])
+    w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
+  })
+  expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000 }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } }])
+  expect(w.watchCalls[0]?.argv.slice(0, 7)).toEqual(['gh', 'pr', 'list', '--state', 'open', '--limit', '100'])
+  expect(w.watchCalls[1]?.argv).toEqual(w.watchCalls[0]?.argv)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): alpha PR 341 is ready to merge; beta PR 7 has a conflict. Act ${PR_SAYS}`])
+  expect(prNotes(seen)[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
+  await w.clock.advance(59000)
+  expect(w.watchCalls.length).toBe(2)
+  await w.clock.advance(1000)
+  expect(w.watchCalls.length).toBe(4)
+  expect(prNotes(seen).length).toBe(1)
+})
+
+test('spec 0019 C4: the second list does not run when no shown pull request is open', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => {
+    w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })])
+  })
+  await w.clock.advance(240000)
+  expect(w.watchCalls).toEqual([])
+  expect(prNotes(seen)).toEqual([])
+})
+
+test('spec 0019 C3: a dropped or rejected note is handed over again at the next read, then no more', async ($, on) => {
+  const answers = [() => ({ drop: 'busy' }), () => { throw new Error('no') }]
+  const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = JSON.stringify([watchedPr(341)]) }, e => (PR_NOTE.test(String(e.text)) ? answers.shift()?.() : undefined) ?? { text: e.text })
+  await w.clock.advance(60000)
+  await w.clock.advance(60000)
+  expect(prNotes(seen).length).toBe(3)
+  await w.clock.advance(120000)
+  expect(prNotes(seen).length).toBe(3)
+})
+
+for (const [label, setup, recover, who] of [
+  ['the second list', (w: World) => { w.watchExit = 1 }, (w: World) => { w.watchExit = 0 }, 'alpha, beta'],
+  ["the pane's own list", (w: World) => { w.ghExit = 1 }, (w: World) => { w.ghExit = 0 }, 'alpha, beta'],
+  ['the host check', (w: World) => { w.env = {} }, (w: World) => { macos(w) }, 'alpha, beta'],
+  ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { w.watchOut[''] = '[]' }, 'alpha'],
+] as const) {
+  test(`spec 0019 C5: ${label} failing three reads in a row is told once, and again after a recovery and three more`, async ($, on) => {
+    const { w, seen } = await watchWorld(on, $, setup)
+    const DOWN = `Brigade (plugin note): pull requests can't be read for ${who}. Keep a timer, ${PR_SAYS}`
+    await w.clock.advance(60000)
+    expect(prNotes(seen)).toEqual([])
+    await w.clock.advance(60000)
+    expect(prNotes(seen).map(e => e.text)).toEqual([DOWN])
+    await w.clock.advance(180000)
+    expect(prNotes(seen).length).toBe(1)
+    recover(w)
+    await w.clock.advance(60000)
+    w.probes = {}
+    setup(w)
+    await w.clock.advance(180000)
+    expect(prNotes(seen).map(e => e.text)).toEqual([DOWN, DOWN])
+  })
+}
+
+test('spec 0019 C4: nothing is read or noted once the pane is closed', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = '[]' })
+  w.open = false
+  await w.clock.advance(5000)
+  w.watchOut[''] = JSON.stringify([watchedPr(341)])
+  await w.clock.advance(180000)
+  expect(w.watchCalls.length).toBe(2)
+  expect(prNotes(seen)).toEqual([])
+})
 
 // --- the quiet-member watch (spec 0006) --------------------------------------
 //

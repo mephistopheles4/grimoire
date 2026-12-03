@@ -1,0 +1,270 @@
+# The Brigade pane watches member pull requests, so the lead keeps no timer for them
+
+Status: Draft — in force when the owner merges it. Revision 2, after Design
+round 1.
+
+Tier: Standard, non-sensitive route (no auth, crypto or data migration). The
+change adds a turn the mod starts in the lead's session, so the security pair
+reads the diff at Test (the lead's pick, decision 171).
+
+<!-- toc -->
+
+- [S1. Objective and driver](#s1-objective-and-driver)
+- [S2. The watch](#s2-the-watch)
+  - [S2.1 The read](#s21-the-read)
+  - [S2.2 The events](#s22-the-events)
+  - [S2.3 A read that fails](#s23-a-read-that-fails)
+  - [S2.4 The note](#s24-the-note)
+- [S3. What the lead does](#s3-what-the-lead-does)
+- [S4. Acceptance claims](#s4-acceptance-claims)
+- [S5. Trade-off points](#s5-trade-off-points)
+- [S6. Other ways](#s6-other-ways)
+- [S7. Build order, version and rollback](#s7-build-order-version-and-rollback)
+- [S8. Needs the owner](#s8-needs-the-owner)
+
+<!-- /toc -->
+
+## S1. Objective and driver
+
+While a member's pull request waits on checks or a review, the lead keeps
+one-shot timers and wakes on each to read the same state again. The owner asked
+for Claude Desktop's Auto-fix in place of those timers. Auto-fix cannot do it:
+
+- Only a Desktop session is offered the tools that turn it on, so a background
+  member cannot hold it.
+- The app refuses a pull request that the account `gh` is signed in with did
+  not open. An agent app opened 39 of this repository's last 40.
+- It wakes a session on a failed check, a conflict or a new review comment, and
+  no event for "ready to merge" was found.
+
+The Brigade pane already asks `gh` about the cards' pull requests once a minute,
+and already hands the lead a fixed note about a quiet member (spec 0006). So the
+pane reads a little more, and hands the lead a **pull request note** when a
+member's pull request needs something.
+
+**Driver.** `AGENTS.md` names no business driver, so open choices lean to what
+is cheaper to reverse: module memory only, no new plugin state, no new tool, and
+the mod's existing wake path.
+
+## S2. The watch
+
+New module `brigade/prs.ts`, pure functions with no `$`. `brigade/register.tsx`
+runs the read inside `askGh` and submits the note.
+
+Its state is module memory, keyed by repository and number: the head, the
+events noted for it and the review ids seen; and by repository, the failed
+reads in a row. A pull request no shown card carries is dropped. A reload
+forgets it all. No tool reads it: the lead sees it only as a note.
+
+### S2.1 The read
+
+A second fixed list, run after today's list for the same repository, and only
+when that list says a pull request on a shown card is open or a draft:
+
+```text
+gh pr list --state open --limit 100 --json number,url,isDraft,isCrossRepository,author,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,reviews --jq <a fixed filter>
+```
+
+The filter keeps each check's name, workflow, start time and result, and each
+review's id and author. It drops the review bodies inside `gh`, so they never
+reach the mod.
+
+It has today's bounds: the host check, the 15-second limit, the 1 MiB cap, 100
+entries, `GH_REPO` alone for a named repository, and an answer that counts only
+when every pull request names that repository. The runs go one at a time, at
+most 12 a minute in all (6 today), and a minute that overruns waits.
+
+**Why two lists.** The owner asked that this reuse the request the pane already
+makes, and one list was measured on 2026-12-03, three runs each:
+
+| List | grimoire | the-pact |
+| --- | --- | --- |
+| today's | 0.8 to 1.2 s | 0.8 to 6.8 s |
+| one list with the new fields, trimmed | 8.7 to 9.7 s | 4.7 to 7.4 s |
+| the second list, open only | 0.6 to 0.8 s | 0.5 to 1.3 s |
+
+Without the filter the one list also got HTTP 502 from GitHub on all three
+repositories tried, and on `stacks` with it. GitHub works out the checks and
+reviews of 100 pull requests, nearly all merged. So the second list asks for
+the open ones alone, and only when there is one to watch.
+
+### S2.2 The events
+
+A check counts once per workflow and name: the one that started last, since a
+superseded run stays in GitHub's answer. It **failed** on `FAILURE`, `ERROR`,
+`TIMED_OUT`, `CANCELLED`, `ACTION_REQUIRED`, `STARTUP_FAILURE` or `STALE`. It
+**passed** on `SUCCESS`, `SKIPPED` or `NEUTRAL`. Any other value is **running**.
+
+| Event | It stands when |
+| --- | --- |
+| `checks failed` | no check is running and at least one failed |
+| `has a conflict` | `mergeable` is `CONFLICTING` |
+| `has a new review` | a review by anyone but the pull request's author whose id was not seen |
+| `is ready to merge` | not a draft, at least one check, every check passed, and the merge state is `CLEAN` or `BEHIND` |
+
+- **`BEHIND` counts.** This repository's ruleset wants an up-to-date branch. After
+  one merge every other green pull request is `BEHIND`, and with `CLEAN` alone
+  none of them would ever be noted.
+- **Once while it stands.** Failed checks, a conflict and ready to merge
+  are each noted once, and again only after a read that says the event no longer
+  stands, or on a new head. So a second failure after a re-run is noted.
+  `UNKNOWN`, for either merge field, says nothing: it neither starts nor ends an
+  event.
+- **A review is noted once by its id.** The first read of a pull request notes the
+  reviews already there too: a fast review can land before the number is on the
+  card. The cost is one extra note after a reload.
+- **The author.** `gh` prints an app's pull request as `app/<name>` and the same
+  app's review as `<name>`, so the prefix is dropped before the two are compared
+  (probed, below).
+- A fork's pull request is not watched, as today.
+
+**Probe.** Run on 2026-12-03 with `gh` 2.103.3 on 240 pull requests in four
+repositories. It gave the two author forms, the two check shapes
+(`CheckRun`, `StatusContext`) and the superseded runs: 59 groups held a failed
+or cancelled run and a later one of the same name. The tests' fixtures have
+those shapes. An app's reply to a review on its own pull request was not in the
+sample.
+
+### S2.3 A read that fails
+
+A repository's read failed when either list failed: no host told, a run that
+did not end well, output over the cap or of another shape, or another
+repository's pull requests. After three in a row the lead is told once, and
+again only after a good read and three more failures. Without it the lead would
+have neither a note nor a timer (the lead's pick, decision 172).
+
+### S2.4 The note
+
+```text
+Brigade (plugin note): build-9 PR 71 checks failed; build-10 PR 72 is ready to merge. Act as head-chef's "Pull request notes" says.
+Brigade (plugin note): pull requests can't be read for build-9. Keep a timer, as head-chef's "Pull request notes" says.
+```
+
+Both can come in one turn, the second line first. A line holds card titles that
+match `TITLE` (`brigade/quick.ts`) whole, else `a member`; the checked number;
+and the fixed words. It holds no check name, review text, author, branch or
+link. Two events on one pull request join with `and`.
+
+At most 10 pull requests are named. The rest are not marked and come in the next
+note, so none is lost. The failed-read line names at most 10 cards and a count.
+
+The submit goes the quiet note's way: `$.prompt.submit({ text })`, never
+`asUser`, not awaited. What it names is pending until it resolves with no
+`drop`; a rejected or dropped note is found again at the next read. There is one
+note at most per read, and a read starts once a minute at most.
+
+## S3. What the lead does
+
+Head-chef contract 2.25.0, *Proposed*, in `skills/head-chef/references/CONTRACT.md`
+first, then each copy, with a `contract.changelog.md` row. A new section,
+**Pull request notes**, says:
+
+- While the Brigade pane is open it watches the pull request on each card and
+  hands the lead a note. Put the pull request's number on the card as soon as the
+  member reports it, keep no timer for checks, conflicts, reviews or merge
+  readiness, and don't poll them.
+- `checks failed` or `has a new review`: tell the member once, naming the pull
+  request. It reads and fixes its own. The message passes on none of the review's
+  text and says the lead has not read or approved what it asks for: a review is
+  outside text, and the member's own rules say what it takes from it. Nothing is
+  sent when the member has already reported on it, or for an approval with no
+  comment.
+- `has a conflict`: pass it on only when that pull request is next to merge.
+- `is ready to merge`: a prompt to look, not an approval. Read the head, the
+  checks and the review, then go on as "Merging" says. A branch behind its base is
+  noted as ready too: when it is next to merge, tell the member once to take in
+  the new base. The new head is noted again.
+- A note is no reason to wake a cold member.
+- A member that waits only on its pull request gets no waiting check. The waiting
+  timer stays for a member's own run, and for a bot that may finish with no
+  review.
+- The timer comes back when the pane is closed, when a note says the pull requests
+  can't be read, and for a repository with no checks, which is never noted as
+  ready.
+- A pull request the owner turned Auto-fix on for: its events go to the member the
+  same way, the lead fixes nothing itself, and with the pane closed the timer is
+  only for ready to merge.
+
+**Who holds the watch: the lead.** Only the lead has the pane and only the lead
+merges. The member fixes.
+
+`CONTEXT.md` gains **Pull request note**, next to **Quiet note**.
+
+## S4. Acceptance claims
+
+Target: a lead on Windows, terminal or Desktop, with `gh` signed in. The engine
+tests run on the fake engine of `claude plugin test` and fake `gh` answers in
+the probed shapes; a live engine differs in when a submit lands and in other
+plugins' hooks.
+
+- **C1.** Each event is noted once while it stands. It is noted again on a new
+  head, and after a read that said it no longer stood. A review is noted once by
+  its id, one already there at the first read included. `BEHIND` with green checks
+  is ready. Test: `tests/brigade-prs.test.mjs`.
+- **C2.** No note for running checks, an empty check list, `UNKNOWN`, a green
+  draft, a fork's, a pull request no card carries, a superseded failed run, or a
+  review by the author in either form of an app's name. Same file.
+- **C3.** The note is S2.4's: titles checked, 10 at most and the eleventh in the
+  next note, and nothing else from `gh`'s answer. A dropped or rejected note is
+  found again. Same file.
+- **C4.** The pane runs the second list only after the first says a shown card's
+  pull request is open, with the fixed arguments, at most once a minute per
+  repository, and submits the note as the plugin's. Test: cases in
+  `brigade/set-roster.test.ts`.
+- **C5.** Three failed reads in a row give the failed-read line once; a fourth
+  gives none; a good read and three more failures give it again. Both files.
+- **C6.** The skill, the contract and the README say S3, and no text still tells
+  the lead to set a timer for a member's checks or review while the pane is open.
+  Test: the contract's existing copy test; the rest is read at Test. Two evals are
+  written, not run.
+- **C7.** `athanor run check`, `athanor run plugin-test` and `athanor run scan`
+  pass.
+- **C8.** Live, after an install from `main`: two members' pull requests open at
+  once both go from open to merged with no timer kept for their checks. The
+  owner's check.
+
+## S5. Trade-off points
+
+- **The means named in the ask.** Auto-fix itself is not used. The owner agreed
+  to the pane note on 2026-12-03, as the lead relayed it.
+- **Performance against reliability.** Two lists in place of one, for the times in
+  S2.1.
+- **An extra note against a missed one.** A reload can repeat a note. Taken, as
+  spec 0006 did.
+- **Pane closed.** No pane, no note: the timer stays there.
+- **Checks that never finish** give no event. Not guarded: an accepted-risk
+  candidate under the Hardening limit.
+- **Others can cause a note.** Anyone who can review a pull request can start one
+  lead turn a minute at most, in fixed words. `docs/security/brigade.md` has the
+  rows.
+
+## S6. Other ways
+
+- **Text only:** Auto-fix where the app allows it, else the timer. On the owner's
+  repositories it is almost never allowed, so the timers would stay.
+- **The member watches its own checks** with a background `gh pr checks --watch`. It
+  sees no review, conflict or readiness, and it puts a rule about the work inside
+  a session into head-chef, which `AGENTS.md` keeps out.
+
+## S7. Build order, version and rollback
+
+1. `brigade/prs.ts` and its node test, test first (C1, C2, C3, C5).
+2. The second run and the submit in `register.tsx`, with the engine cases
+   (C4, C5).
+3. The contract, its copies, the README, the glossary and the evals (C6).
+4. The run limit in `README.md`, `SECURITY.md`, `docs/brigade-pane.md`,
+   `docs/security/brigade.md` and the comment in `register.tsx`, and the security
+   rows; the plugin's next minor version; this file's line in
+   `docs/spec/README.md`.
+5. The checks (C7).
+
+**Rollback:** revert the merge and install from `main` again; skill and mod go
+back together. **Trigger:** C8 shows a missed or repeated event, or a loop of
+notes.
+
+## S8. Needs the owner
+
+- **The merge,** at Deploy, after the Test rounds and pinned to the reviewed head.
+- **The install and C8,** at the first lead session after one install from `main`.
+- **Confirming contract 2.25.0,** once C8 passes.
+- **The two evals' spend.** Until the owner gives it they are written and not run.
