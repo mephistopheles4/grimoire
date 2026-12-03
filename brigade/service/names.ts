@@ -43,8 +43,10 @@ export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMemb
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
 
+export const CLAUDE_CODE = 'claude-code'
+
 /** The harness names the service keeps for its own adapters. */
-const BUILT_IN = ['antigravity', 'claude-code']
+const BUILT_IN = ['antigravity', CLAUDE_CODE]
 
 const isAgent = ([name, command]: [string, unknown]) =>
   /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')

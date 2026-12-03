@@ -4,15 +4,12 @@
 // The fetch is spec 0010's and the install spec 0008's, both by the mod's own
 // rules in ../start.ts.
 
-import { spawn } from 'node:child_process'
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
-import type { StatAnswer } from '../roster.ts'
-import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, resolveProgram, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
+import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
-import { isFile, PLATFORM } from './checkout.ts'
-import { endGroup, killTree, run } from './processes.ts'
+import { nodePorts, PLATFORM, programPath } from './ports.ts'
+import { run } from './processes.ts'
 import { StartFailed } from './words.ts'
 
 const GIT_MS = 15000
@@ -20,8 +17,6 @@ const GIT_MS = 15000
 const ADD_MS = 120000
 /** Git asks nothing, as in the fetch. */
 const QUIET = FETCH_INIT.env
-
-const programPath = (name: string, folder: string) => resolveProgram(name, process.env.PATH, PLATFORM, folder, isFile)
 
 /** Runs git in a checkout. Undefined when it did not exit 0. */
 async function git(folder: string, args: string[], timeoutMs = GIT_MS, signal?: AbortSignal): Promise<string | undefined> {
@@ -72,50 +67,9 @@ export async function unlockWorktree(folder: string, id: string): Promise<void> 
 /** Installs the worktree's packages by spec 0008. Answers what the start's answer says of the base and the install. */
 export async function install(input: Inputs, signal: AbortSignal): Promise<string> {
   const { base, sentence } = await installAfterStart(
-    {
-      aborted: () => signal.aborted,
-      stat: async path => stat(path),
-      run: (argv, { timeoutMs = GIT_MS }) => run(argv, { timeoutMs, env: QUIET, signal }),
-      spawn: (argv, { cwd }, capMs) => exitCode(argv, cwd, capMs, signal),
-      sleep: ms => sleep(ms, undefined, { signal }),
-      now: () => Date.now(),
-      read: async path => readFileSync(path, 'utf8'),
-      program: async name => programPath(name, input.folder),
-    },
+    { ...nodePorts(input.folder, signal), run: (argv, { timeoutMs = GIT_MS }) => run(argv, { timeoutMs, env: QUIET, signal }) },
     input,
     PLATFORM,
   )
   return `${baseSentence(base)} ${sentence}`
-}
-
-function stat(path: string): StatAnswer {
-  try {
-    const own = lstatSync(path, { throwIfNoEntry: false })
-    if (!own) return { missing: true }
-    const leadsTo = statSync(path)
-    const kind = leadsTo.isFile() ? 'file' : leadsTo.isDirectory() ? 'dir' : 'other'
-    return { found: { kind, size: leadsTo.size, isLink: own.isSymbolicLink(), realPath: realpathSync.native(path) } }
-  } catch {
-    return { failed: 'not read' }
-  }
-}
-
-// Runs a program with no output until it ends, the time is up or the start is given up.
-function exitCode([program, ...args]: string[], cwd: string | undefined, capMs: number, signal: AbortSignal): Promise<number | undefined> {
-  return new Promise(resolve => {
-    const child = spawn(program, args, { cwd, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' })
-    const kill = () => void (child.pid && killTree(child.pid))
-    const timer = setTimeout(kill, capMs)
-    signal.addEventListener('abort', kill, { once: true })
-    const settle = (code: number | null) => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', kill)
-      resolve(code ?? undefined)
-    }
-    child.on('error', () => settle(null))
-    child.on('exit', code => {
-      endGroup(child.pid as number)
-      settle(code)
-    })
-  })
 }

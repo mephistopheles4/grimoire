@@ -11,10 +11,11 @@ import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
-import { isFile, isInside, PLATFORM } from './checkout.ts'
+import { checkoutRefusal, isInside } from './checkout.ts'
 import type { Adapter, Events, Running } from './members.ts'
 import { SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
+import { isFile, PLATFORM } from './ports.ts'
 import { endGroup, killTree, runningAs } from './processes.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
@@ -85,8 +86,8 @@ function programOf(command: readonly string[], folder: string): string | undefin
 /** `folderRefusal` is a harness's own rule on which folders it may start in. */
 export function acpAdapter(command: readonly string[], folderRefusal?: (folder: string) => string | undefined): Adapter {
   return {
-    async refusal({ folder, name }) {
-      return folderRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program) ?? (await nameRefusal(folder, name))
+    async refusal({ folder, name, repository }) {
+      return (await checkoutRefusal(folder, repository)) ?? folderRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program) ?? (await nameRefusal(folder, name))
     },
 
     async start({ id, input, worktree, signal }, events) {

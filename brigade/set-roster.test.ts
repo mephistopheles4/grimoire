@@ -22,7 +22,10 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
-import { DESCRIPTION as START_DESCRIPTION, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED } from './start.ts'
+import { statRejection } from './roster.ts'
+import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED, resolveProgram, startAnswer } from './start.ts'
+import { NO_SERVICE, startRefusal, startRun } from './start-run.ts'
+import { stopAnswer } from './stop.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -250,6 +253,10 @@ type World = ReturnType<typeof makeFs> & {
   lists: number
   mcp: (args: Record<string, unknown>) => unknown
   mcpCalls: { server: string; tool: string; args: Record<string, unknown> }[]
+  /** Whether the plugin's own MCP server is connected. */
+  isServed: boolean
+  /** A test's own answer for the Brigade service, in place of `serviceStandIn`. */
+  service?: ($: any, e: any) => unknown
   procs: string[][]
   env: Record<string, string>
   failEnv: boolean
@@ -376,6 +383,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     lists: 0,
     mcp: (() => ({ value: { content: [{ type: 'text', text: 'Opened session in a split pane (pane 1) beside this one.' }], isError: false } })) as World['mcp'],
     mcpCalls: [] as World['mcpCalls'],
+    isServed: true,
     procs: [] as string[][],
     env: { ...WINDOWS } as Record<string, string>,
     failEnv: false,
@@ -425,7 +433,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   w.dirs(CONFIG)
   setup(w)
   w.clock = mock.clock(on)
-  on('fs.stat', async ($, e: any) => {
+  const stat = async (_: unknown, e: any) => {
     if (w.holdStat) await new Promise<void>(res => { const before = w.releaseStat; w.releaseStat = () => { before(); res() } })
     // The host probes are answered from `w.probes`, before the Windows-shaped
     // file system. On Windows the engine hands the hook an absolute Unix path
@@ -442,7 +450,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     w.log.push(`stat ${e.path}`)
     const s = w.stat(e.path)
     return s === undefined ? { deny: ENOENT } : { value: e.resolve ? s : { ...s, realPath: undefined } }
-  })
+  }
+  on('fs.stat', stat as any)
   on('fs.write', async ($, e: any) => {
     if (w.holdWrite) await new Promise<void>(res => (w.release = res))
     if (w.failWriteOnce !== undefined && e.path === w.failWriteOnce) {
@@ -624,14 +633,16 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     if (w.failEnv) return { deny: 'forced env failure' }
     return { value: Object.hasOwn(w.env, e.name) ? w.env[e.name] : undefined }
   })
+  on('mcp.connect', ($, e: any) => ({ value: w.isServed && e.server === 'brigade' ? { isConnected: true, server: BRIGADE_SERVER } : { isConnected: false, reason: 'failed', message: 'SECRET' } }) as any)
   on('mcp.call', ($, e: any) => {
+    if (e.server === BRIGADE_SERVER) return (w.service ?? service)($, e) as any
     w.order.push('mcp')
     w.mcpCalls.push({ server: e.server, tool: e.tool, args: e.args })
     return w.mcp(e.args) as any
   })
   // Every process, an opener among them, is recorded, with what it was started with. An opener can be made to fail
   // to start, or to run until released.
-  on('process.run', async ($, e: any) => {
+  const run = async (_: unknown, e: any) => {
     w.procs.push([...e.argv])
     w.inits.push(e.init)
     const answered = await w.procHook?.(e)
@@ -652,8 +663,53 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       if (w.holdRun) await new Promise<void>(res => { const before = w.releaseRun; w.releaseRun = () => { before(); res() } })
     }
     return { value: { exitCode: e.argv[0] === 'explorer.exe' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
+  }
+  on('process.run', run as any)
+  const service = serviceStandIn(w, stat, run)
   return w
+}
+
+const BRIGADE_SERVER = 'plugin:grimoire:brigade'
+
+// A stand-in for the Brigade service (docs/spec/0017-brigade-service.md, S8): the
+// service's own checks and runs, over this world's files and programs.
+function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
+  const installs = new Map<string, () => Promise<string>>()
+  const platform = ON_WINDOWS ? 'win32' : 'posix'
+  const valueOf = (answer: any) => {
+    if ('deny' in answer) throw new Error(answer.deny)
+    return answer.value
+  }
+  return async (_: unknown, { tool, args }: any) => {
+    const { harness, engine, ...input } = args
+    const said = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
+    const ports: any = {
+      aborted: () => false,
+      stat: async (path: string) => {
+        const answer = await onStat(undefined, { path, resolve: true })
+        return 'deny' in answer ? statRejection(answer.deny) : { found: answer.value }
+      },
+      run: async (argv: string[], init: unknown) => valueOf(await onRun(undefined, { argv, init })),
+      now: () => 0,
+      read: async (path: string) => w.text(path),
+      program: async (name: string) => resolveProgram(name, w.env.PATH, platform, input.folder, p => w.stat(p)?.kind === 'file'),
+    }
+    if (tool === 'stop') return said({ result: stopAnswer(await ports.run(['claude', 'stop', engine.job], { timeoutMs: 15000 }).catch(() => undefined)) })
+    if (engine.finish !== undefined) return said({ result: await installs.get(engine.finish)!() })
+    expect(harness).toBe('claude-code')
+    const refused = await startRefusal(ports, input, engine, platform)
+    if (refused !== undefined) return said({ refused })
+    const started = await startRun(ports, input)
+    if ('refused' in started) return said(started)
+    const result = startAnswer(started.ran, input, platform)
+    if (!result.startsWith('Started')) return said({ result })
+    const member = `m${installs.size}`
+    installs.set(member, async () => {
+      const { base, sentence } = await installAfterStart(ports, input, platform)
+      return startAnswer(started.ran, input, platform, [fetchSentence(started.fetched), baseSentence(base), sentence].join(' '))
+    })
+    return said({ result, member })
+  }
 }
 
 // Every tool offered, in order, but the permission warning's, the decision
@@ -10515,6 +10571,48 @@ test('543 C10: a refused start leaves no roster reminder', async ($, on) => {
   expect((await startTool($, { effort: 'turbo' })).ok).toBe(false)
   await turnEnd($)
   expect(reminders(w).length).toBe(0)
+})
+
+// --- GRIM-96: the start and the stop call the Brigade service ----------------------
+
+test('GRIM-96: with the service out of reach nothing runs, both tools say so, and the name stays free', async ($, on) => {
+  const { w, runs } = await startWorld(on, $)
+  w.isServed = false
+  expect((await startTool($)).text).toBe(refusedStart('service: the brigade MCP server is not connected; the owner can look in /mcp'))
+  w.isServed = true
+  w.service = () => ({ value: { content: [{ type: 'text', text: NO_SERVICE }], isError: true } })
+  expect((await startTool($)).text).toBe(refusedStart('The Brigade service did not start'))
+  w.service = undefined
+  expect((await startTool($)).ok).toBe(true)
+  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
+  expect((await call($, { cards: [card('gamma', { bgId: STOP_JOB })], todos: [] })).ok).toBe(true)
+  liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }])
+  w.isServed = false
+  expect((await stopTool($)).text).toBe(stopAnswer(undefined))
+})
+
+test('GRIM-96: a start the service never answered may have run: it says so, holds the name, and owes a card', async ($, on) => {
+  const { w } = await startWorld(on, $)
+  const cases = [() => ({ deny: 'SECRET' }), () => ({ value: { content: [{ type: 'text', text: 'SECRET' }], isError: true } }), () => ({ value: { content: [{ type: 'text', text: '{"SECRET":1}' }], isError: false } })]
+  for (const [n, service] of cases.entries()) {
+    w.service = service
+    expect((await startTool($, { name: `n${n}` })).text).toBe(NOT_STARTED)
+    w.service = undefined
+    expect((await startTool($, { name: `n${n}` })).text).toBe(refusedStart(NAME_REASONS.attempted))
+  }
+  await turnEnd($)
+  expect(reminders(w).length).toBe(1)
+})
+
+test('GRIM-96, 0008 S2 and S3.7: a second start does not wait on the first one\'s install, and an install with no answer leaves the first answer', async ($, on) => {
+  const { w } = await startWorld(on, $)
+  let fail = () => {}
+  const finished = new Promise<never>((_, reject) => (fail = () => reject(new Error('SECRET'))))
+  w.service = ($, { args }) => (args.engine.finish === 'one' ? finished : { value: { content: [{ type: 'text', text: JSON.stringify({ result: `Started ${args.name ?? args.engine.finish}.`, ...(args.name === 'one' ? { member: 'one' } : {}) }) }], isError: false } })
+  const first = startTool($, { name: 'one' })
+  expect((await startTool($, { name: 'two' })).text).toBe('Started two.')
+  fail()
+  expect((await first).text).toBe('Started one.')
 })
 
 // --- read_context (issue 492, spec v3 S2.1) ------------------------------------

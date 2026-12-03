@@ -12,6 +12,7 @@ import type { Adapter, Caller, Members } from './members.ts'
 import type { Place, Settings } from './names.ts'
 import { answer } from './tools.ts'
 import { onLines, parse, send } from './wire.ts'
+import type { Message } from './wire.ts'
 
 export type Ended = 'idle' | 'restart' | 'closed'
 
@@ -50,6 +51,8 @@ export async function startService({ place, version, settings, harnesses = new M
     endOrWait()
     socket.on('error', () => {})
     let who: Caller | undefined
+    /** The calls under way, by request id. Cancelling one is up to its tool. */
+    const calls = new Map<unknown, AbortController>()
     socket.on('close', () => {
       connections.delete(socket)
       if (who) members.left(who)
@@ -64,15 +67,20 @@ export async function startService({ place, version, settings, harnesses = new M
         send(socket, { brigade: 'welcome', version })
       } else if (message?.brigade === 'restart') {
         restartWanted = true
-        if (answering > 0 || members.live() > 0) send(socket, { brigade: 'waits' })
+        if (answering > 0 || members.held() > 0) send(socket, { brigade: 'waits' })
         endOrWait()
+      } else if (message?.method === 'notifications/cancelled') {
+        calls.get((message.params as Message | undefined)?.requestId)?.abort()
       } else {
+        const cancel = new AbortController()
+        calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members }, who)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
+          calls.delete(message?.id)
           endOrWait()
         }
       }
@@ -83,8 +91,8 @@ export async function startService({ place, version, settings, harnesses = new M
   // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && answering === 0 && members.live() === 0) return end('restart')
-    if (connections.size > 0 || members.live() > 0) {
+    if (restartWanted && answering === 0 && members.held() === 0) return end('restart')
+    if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
     } else {

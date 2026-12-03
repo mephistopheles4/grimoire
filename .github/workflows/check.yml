@@ -255,7 +255,7 @@ jobs:
 
       # The pipe is a socket file here, as on Linux.
       - name: The Brigade service's tests
-        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs
+        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/claude.test.mjs
 
       # The `check` job's rule, unchanged; change both together.
       - name: Does the change touch Incantation's runtime?
@@ -409,7 +409,7 @@ jobs:
 
       # The service answers on a named pipe here and on a socket file elsewhere.
       - name: The Brigade service's tests
-        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs
+        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/claude.test.mjs
 
       # The `check` job's fetch, of the Windows package, whose one executable
       # is `package/claude.exe`. Its version strings move with the `check`

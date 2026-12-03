@@ -326,9 +326,12 @@ against the harness in `brigade/service/stand-in.mjs`, and reads the files the
 service keeps. It imports `openMembers` for the one wait that needs a fake clock.
 `brigade/service/acp.test.mjs` starts members on `brigade/service/fake-agent.mjs`, a program that speaks ACP, in real
 worktrees of a checkout whose origin is a folder.
-`tests/brigade-service.test.mjs` imports all three, so the one command runs them, and CI
+`brigade/service/claude.test.mjs` gives the Claude Code adapter a runner of its own in place of `claude` and git's network, and calls the
+service as the mod does. The start's checks and runs are `brigade/start-run.ts`, which `brigade/set-roster.test.ts` also runs, as its stand-in
+for the service, over the files and programs of its own world.
+`tests/brigade-service.test.mjs` imports all four, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
-mod's eight modules above to erasable syntax (no enums, namespaces or parameter properties), so
+mod's eight modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own
@@ -605,8 +608,8 @@ places at the plugin root (`commands/`, `agents/`, `output-styles/`, `workflows/
 `SKILL.md`), and from manifest and marketplace keys that add components, run a
 command or change what installs. The check fails on a root entry named like one
 of those places, in any case, and on a key in `plugin.json` or
-`marketplace.json` outside a short allow-list of metadata and the two pointers
-it reads. It reads the root from the disk, so an untracked `.mcp.json` fails
+`marketplace.json` outside a short allow-list of metadata and the three pointers
+it reads (`hooks`, `types` and `mcpServers`, which names `brigade/mcp.json`). It reads the root from the disk, so an untracked `.mcp.json` fails
 too: the engine loads one when it loads this folder as a plugin directory, as
 `claude --plugin-dir .` does. It reads names only and never opens the file.
 The lists are in rule 6c of `scripts/check.mjs`. To use a place, take it off

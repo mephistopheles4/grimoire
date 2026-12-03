@@ -7,12 +7,17 @@ import { randomBytes } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import { oneLine, REPO } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
-import { checkInputs, folderSpelling, LEAD, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
+import { checkInputs, folderSpelling, LEAD, NOT_STARTED, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
-import { checkoutRefusal, isInside, PLATFORM } from './checkout.ts'
-import { isLive, MAX_INPUT, openFiles } from './files.ts'
+import { engineFacts } from '../start-run.ts'
+import type { EngineAnswer, Known } from '../start-run.ts'
+import { stopAnswer } from '../stop.ts'
+import { checkoutRefusal, isInside } from './checkout.ts'
+import { isLive, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { DispatchRecord, Request, State } from './files.ts'
+import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
+import { PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
 import { FAILED, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
@@ -43,21 +48,30 @@ export type Events = {
 /** A member as its adapter runs it. */
 export type Running = {
   child?: DispatchRecord['child']
+  job?: DispatchRecord['job']
   /** Fixed words the start's answer ends with. */
   said?: string
-  /** Hands it one message. The service calls this only while the member is idle. */
-  send(message: string): Promise<void>
+  /** What the mod's own start tool answers. */
+  toMod?: string
+  /** Hands it one message. The service calls this only while the member is idle. Missing for one that takes none from here. */
+  send?(message: string): Promise<void>
   stop(): Promise<void>
 }
 
 /** One harness. */
 export type Adapter = {
-  /** Its members are the harness's own and go on without the service: it neither ends them when it stops nor fails them after a crash. */
-  outlives?: true
-  /** Why it would not start this one, in fixed words, before anything is made or kept. */
-  refusal?(input: Inputs): Promise<string | undefined>
+  /**
+   * Its members are the harness's own and go on without the service: it neither
+   * ends them when it stops nor fails them after a crash, and passes no message.
+   * Answers one an earlier run of the service started, by its job id.
+   */
+  outlives?(job: string): Running
+  /** Runs the harness's own stop for a job, whoever started it. */
+  stopJob?(job: string): Promise<{ exitCode: number } | undefined>
+  /** Why it would not start this one, in fixed words, before anything is made or kept: the folder's own check too. Without it the service checks the folder. */
+  refusal?(input: Inputs, known: Known): Promise<string | undefined>
   /** Settles once the harness has taken the member. Throws when it did not, when the signal came, or a `StartFailed` that says why. */
-  start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal }, events: Events): Promise<Running>
+  start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string }, events: Events): Promise<Running>
 }
 
 /** Who is on one connection. It is settled once, when the connection says hello. */
@@ -76,6 +90,8 @@ type Member = {
   running?: Running
   /** Settles when its adapter's `start` has. Missing for a member an earlier run of the service started. */
   starting?: Promise<Running | undefined>
+  /** That `start` is still under way. */
+  isStarting?: boolean
   /** Gives up a start that is under way. */
   givenUp: AbortController
   /** Set while the service ends it, and after. From then on what its adapter reports changes no state. */
@@ -100,9 +116,10 @@ export type Members = {
   caller(hello: { folder?: unknown; member?: unknown }): Caller
   /** The connection ended. */
   left(caller: Caller): void
-  /** How many members are live or being started. */
-  live(): number
-  call(tool: string, caller: Caller, args: Args): Promise<Answer>
+  /** How many members need the service: those being started, and the live ones that end with it. */
+  held(): number
+  /** The signal ends a start or an install of the mod's own start tool, and nothing else. */
+  call(tool: string, caller: Caller, args: Args, signal: AbortSignal): Promise<Answer>
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
   close(): Promise<void>
 }
@@ -111,7 +128,7 @@ export type MembersOptions = {
   folder: string
   settings: Settings
   harnesses: ReadonlyMap<string, Adapter>
-  /** Called after `live` may have changed. */
+  /** Called after `held` may have changed. */
   changed: () => void
 }
 
@@ -289,7 +306,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   // Hands an idle member the oldest message held for it.
   function deliver(member: Member): void {
     const { record, running, held } = member
-    if (record.state !== 'idle' || !running || held.length === 0) return
+    if (record.state !== 'idle' || !running?.send || held.length === 0) return
     const message = held.shift() as string
     move(member, 'working')
     running.send(message).catch(problem => {
@@ -316,6 +333,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     runs: running => {
       member.running = running
       member.record.child = running.child
+      member.record.job = running.job
       save(member)
     },
     // A member that waits on an answer goes on by that answer, and not before.
@@ -350,10 +368,10 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
   // --- the tools (S3.6) ---
 
-  async function start(who: Caller, args: Args): Promise<Answer> {
-    const { harness, ...fields } = args
+  async function start(who: Caller, args: Args, signal: AbortSignal): Promise<Answer> {
+    const { harness, engine, ...fields } = args
     begun++
-    const answer = await begin(who, harness, fields).finally(() => begun--)
+    const answer = await begin(who, harness, fields, engine, signal).finally(() => begun--)
     changed()
     // Only a value that passed its own rule is logged: a refused start's fields may hold anything.
     const { repository, folder, lead } = fields
@@ -370,37 +388,45 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     return answer
   }
 
-  async function begin(who: Caller, harness: unknown, fields: Args): Promise<Answer> {
+  // With `engine` the mod's own start tool is calling (S5.2). It has checked what only
+  // it can, the caller's name among it, and knows no limit on members.
+  async function begin(who: Caller, harness: unknown, fields: Args, engine: unknown, signal: AbortSignal): Promise<Answer> {
     const adapter = harnesses.get(harness as string)
     if (!adapter) return { refused: REFUSALS.harness }
+    const facts = engineFacts(engine)
+    if (engine !== undefined && (!facts || !adapter.outlives)) return { refused: REFUSALS.input }
     // The service cannot know a caller's name, so the one it gives passes by its shape alone.
     const checked = checkInputs(fields, fields.lead)
     if ('why' in checked) return { refused: checked.why === NOTE_REASONS.keys ? REFUSALS.input : checked.why }
     const input = checked.value
-    const folderWhy = await checkoutRefusal(input.folder, input.repository)
-    if (folderWhy) return { refused: folderWhy }
-    const harnessWhy = await adapter.refusal?.(input)
-    if (harnessWhy) return { refused: harnessWhy }
+    const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
+    const known = facts ?? { titles: liveNames(), sessionNames: [], tried: [], isComplete: true }
+    const why = adapter.refusal ? await adapter.refusal(input, known) : await checkoutRefusal(input.folder, input.repository)
+    if (why) return { refused: why }
 
     // The checks took a while.
     if (isClosing) return { refused: REFUSALS.closing }
-    if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
+    if (facts ? signal.aborted : hasEnded(who)) return { refused: facts ? FAILED.abandoned : REFUSALS.callerEnded }
 
     // From here to the saved record nothing waits, so two starts cannot both take the last place or one name.
-    const live = [...members.values()].filter(m => isLive(m.record))
     const depth = (who.member?.record.depth ?? 0) + 1
-    if (depth > settings.maxDepth) return { refused: REFUSALS.depth }
-    if (live.length >= settings.maxMembers) return { refused: REFUSALS.full }
-    const names = live.map(m => m.record.name)
-    if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return { refused: REFUSALS.name }
-    const named = noteNames(input.note ?? '', names, [input.name, input.lead])
-    if ('why' in named) return { refused: named.why }
+    if (!facts) {
+      const names = liveNames()
+      if (depth > settings.maxDepth) return { refused: REFUSALS.depth }
+      if (names.length >= settings.maxMembers) return { refused: REFUSALS.full }
+      if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return { refused: REFUSALS.name }
+      const named = noteNames(input.note ?? '', names, [input.name, input.lead])
+      if ('why' in named) return { refused: named.why }
+    }
+    const worktree = worktreeFolder(input.folder, input.name, PLATFORM)
+    // The worktree was not there, so a member that outlived the service in it is gone.
+    for (const old of members.values()) if (old.record.worktree === worktree && !isOurs(old)) gone(old)
     const member = add({
       id: randomBytes(16).toString('hex'),
       name: input.name,
       harness: harness as string,
       repository: input.repository,
-      worktree: worktreeFolder(input.folder, input.name, PLATFORM),
+      worktree,
       issue: input.issue,
       starter: who.member?.record.id ?? who.connection,
       lead: who.member?.record.lead ?? who.connection,
@@ -417,9 +443,11 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
       return { refused: REFUSALS.record }
     }
 
+    const changes = new Promise<void>(resolve => member.watchers.add(resolve))
+    member.isStarting = true
     member.starting = (async () => {
       try {
-        const running = await adapter.start({ id: record.id, input, worktree: record.worktree, signal: member.givenUp.signal }, events(member))
+        const running = await adapter.start({ id: record.id, input, worktree, signal: facts ? AbortSignal.any([signal, member.givenUp.signal]) : member.givenUp.signal, session: facts?.session }, events(member))
         // It may have ended already.
         if (isLive(record)) events(member).runs(running)
         deliver(member)
@@ -429,11 +457,47 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
         if (reason !== 'stop') member.running = undefined
         if (member.stopping) files.error(reason, problem, record.id)
         else fail(member, reason, problem)
+      } finally {
+        member.isStarting = false
+        changed()
       }
     })()
+    if (facts) {
+      // The mod's next start need not wait for this one's install, so this answers as soon as `claude` has run.
+      await changes
+      if (record.reason === 'abandoned') return { refused: FAILED.abandoned }
+      return toMod(member.running?.toMod ? { result: member.running.toMod, member: record.id } : { result: NOT_STARTED })
+    }
     const running = await member.starting
     if (!running) return { refused: FAILED[record.reason ?? 'start'] }
     return { text: `Started ${record.name}: member ${record.id}. Folder: ${record.worktree}. ${running.said ?? ''}`.trim() }
+  }
+
+  const toMod = (answer: EngineAnswer): Answer => ({ text: JSON.stringify(answer) })
+
+  // The mod's second call for one start: it answers once the install has ended.
+  async function finish(who: Caller, id: unknown, signal: AbortSignal): Promise<Answer> {
+    const member = members.get(id as string)
+    if (!member || !steers(who, member)) return { refused: REFUSALS.member }
+    signal.addEventListener('abort', () => member.givenUp.abort(), { once: true })
+    const running = await member.starting
+    return running?.toMod ? toMod({ result: running.toMod }) : { refused: REFUSALS.ended }
+  }
+
+  // The mod's own stop tool (S5.3). It names a background session by its job, and one
+  // from before the service has no record.
+  async function stopJob(job: unknown): Promise<Answer> {
+    if (typeof job !== 'string' || !JOB.test(job)) return { refused: REFUSALS.input }
+    const ran = await harnesses.get(CLAUDE_CODE)?.stopJob?.(job)
+    if (ran?.exitCode === 0) for (const member of members.values()) if (member.record.job === job) gone(member)
+    return toMod({ result: stopAnswer(ran) })
+  }
+
+  // A member that outlives the service is known to have ended.
+  function gone(member: Member): void {
+    member.givenUp.abort()
+    member.running = undefined
+    move(member, 'stopped')
   }
 
   async function send(member: Member, message: unknown): Promise<Answer> {
@@ -516,7 +580,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   async function stop(member: Member): Promise<Answer> {
     const { record } = member
     if (!isLive(record) && !member.running) return { refused: REFUSALS.ended }
-    if (!member.starting) return { refused: REFUSALS.notHeld }
+    if (!member.starting && !member.running) return { refused: REFUSALS.notHeld }
     await end(member)
     return { text: `${record.name} is ${record.state}.` }
   }
@@ -565,12 +629,23 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
   // --- one call ---
 
-  async function route(tool: string, who: Caller, args: Args): Promise<Answer> {
+  async function route(tool: string, who: Caller, args: Args, signal: AbortSignal): Promise<Answer> {
     if (who.isStranger) return { refused: REFUSALS.stranger }
+    // The mod's own two tools are the same in every session, a member's included.
+    const engine = args.engine as Args | null | undefined
+    if (engine) {
+      // A member whose program the service runs has no mod, and these two pass by the limits.
+      if (who.member && isOurs(who.member)) return { refused: REFUSALS.input }
+      if (tool === 'stop') return stopJob(engine.job)
+      if (tool === 'start') {
+        const given = engine.finish === undefined ? await start(who, args, signal) : await finish(who, engine.finish, signal)
+        return 'refused' in given ? toMod(given) : given
+      }
+    }
     if (who.member && LEAD_ONLY.has(tool)) return { refused: REFUSALS.leadOnly }
     if (tool === 'status') return status(who, args.request)
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
-    if (tool === 'start') return start(who, args)
+    if (tool === 'start') return start(who, args, signal)
     if (tool === 'answer') return answer(who, args)
 
     const member = find(args.member)
@@ -578,6 +653,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     if (tool === 'take_over') return takeOver(who, member)
     if (tool === 'wait') return steers(who, member) || leads(who, member) ? wait(who, member) : { refused: REFUSALS.notYours }
     if (!steers(who, member)) return { refused: REFUSALS.notYours }
+    if (!isOurs(member) && tool !== 'stop') return { refused: REFUSALS.byHarness }
     if (tool === 'send') return send(member, args.message)
     if (tool === 'read') return read(member)
     return stop(member)
@@ -596,8 +672,13 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
       record.leadGone = true
       save(member)
     }
+    const outlives = harnesses.get(record.harness)?.outlives
+    if (!outlives) continue
+    if (record.job && mayRun(member)) member.running = outlives(record.job)
+    // The service has no members to look at until this function has answered.
+    else if (isLive(record)) queueMicrotask(() => fail(member, 'crash', undefined))
   }
-  for (const member of members.values()) if (member.record.reason === 'stop') void recover(member)
+  for (const member of members.values()) if (member.record.reason === 'stop' && isOurs(member)) void recover(member)
   beat()
   const beats = setInterval(beat, HEARTBEAT_MS)
   beats.unref()
@@ -605,11 +686,11 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
   return {
     caller,
     left,
-    live: () => begun + [...members.values()].filter(m => isLive(m.record)).length,
-    async call(tool, who, args) {
+    held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
+    async call(tool, who, args, signal) {
       try {
         prune()
-        return await route(tool, who, args)
+        return await route(tool, who, args, signal)
       } catch (problem) {
         files.error(`tool ${tool}`, problem, who.member?.record.id)
         return { refused: REFUSALS.service }

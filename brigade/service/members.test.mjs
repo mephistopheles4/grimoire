@@ -433,7 +433,7 @@ test('claim 14: wait returns within 60 seconds with no change', { timeout: 20000
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
   const lead = members.caller({ folder });
   const started = members.call('start', lead, request({ folder, name: 'worker' }));
-  assert.equal(members.live(), 1, 'a start under way keeps the service');
+  assert.equal(members.held(), 1, 'a start under way keeps the service');
   await started;
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const waited = members.call('wait', lead, { member: 'worker' });

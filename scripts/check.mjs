@@ -1128,7 +1128,7 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 // a key that loads or runs nothing needs only the reason, and a key that does
 // needs a rule that reads where it points, as 6b reads "hooks".
 const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md'];
-const PLUGIN_KEYS = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'types', 'hooks']);
+const PLUGIN_KEYS = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'types', 'hooks', 'mcpServers']);
 const MARKET_KEYS = new Set(['$schema', 'name', 'owner', 'description', 'plugins']);
 // version stays on the entry's list so rule 4's message to drop it still fires.
 const MARKET_ENTRY_KEYS = new Set(['name', 'source', 'description', 'category', 'keywords', 'version']);
@@ -1139,18 +1139,30 @@ const keyFail = (where, key, set) => fail(`${shown(`${where} holds "${key}"`)}, 
 for (const key of Object.keys(plugin)) if (!PLUGIN_KEYS.has(key)) keyFail('.claude-plugin/plugin.json', key, PLUGIN_KEYS);
 for (const key of Object.keys(mkt)) if (!MARKET_KEYS.has(key)) keyFail('.claude-plugin/marketplace.json', key, MARKET_KEYS);
 for (const p of mkt.plugins) for (const key of Object.keys(p)) if (!MARKET_ENTRY_KEYS.has(key)) keyFail(`.claude-plugin/marketplace.json "${String(p.name)}"`, key, MARKET_ENTRY_KEYS);
+// The one MCP server (docs/spec/0017-brigade-service.md, S5.1): the Brigade
+// service's shim, which Claude Code starts in every session of an installer. The
+// manifest names the file that registers it, and the file is compared as text, so
+// another server, command, argument or variable fails. It is no root .mcp.json:
+// Claude Code would offer that one to every session opened in this repository.
+const MCP_FILE = './brigade/mcp.json';
+const MCP_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/brigade/service/main.ts"] } } }';
+if (plugin.mcpServers !== undefined) {
+  const registered = join(root, 'brigade', 'mcp.json');
+  if (plugin.mcpServers !== MCP_FILE) fail(`.claude-plugin/plugin.json "mcpServers" is not "${MCP_FILE}", the one file rule 6c of scripts/check.mjs reads`);
+  else if (!existsSync(registered) || readFileSync(registered, 'utf8').trim() !== MCP_TEXT) fail('brigade/mcp.json is not the one line that registers the Brigade service — Claude Code runs what it names in every session. To change it, change MCP_TEXT in rule 6c of scripts/check.mjs.');
+}
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));
   if (hit) fail(`${shown(e.name)}${e.isDirectory() ? '/' : ''} at the root is a place the engine loads (${hit}) — it would load what no rule here reads. Remove it, or take it off LOAD_ROOTS in rule 6c of scripts/check.mjs and hold it to the rules the mod's folders are held to (isShipped and rule 5).`);
 }
 // The same for each plugin under plugins/<name>/ (S5 of the Incantation spec):
 // the engine loads the same default places at its root, and its manifest keys
-// are held to the same list. A second plugin has no mod, so `hooks` and `types`
-// are off its key list, and its hooks/ folder is a place the engine loads, not
+// are held to the same list. A second plugin has no mod and no MCP server, so `hooks`,
+// `types` and `mcpServers` are off its key list, and its hooks/ folder is a place the engine loads, not
 // the mod's folder it is at the repository root. Its manifest must carry a
 // version, because rule 5 reads it, and the skills/ and .claude-plugin/ names
 // are read by exact spelling, as the root's are.
-const PLUGIN_ONLY_KEYS = new Set([...PLUGIN_KEYS].filter(k => k !== 'types' && k !== 'hooks'));
+const PLUGIN_ONLY_KEYS = new Set([...PLUGIN_KEYS].filter(k => !['types', 'hooks', 'mcpServers'].includes(k)));
 const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks'];
 for (const name of pluginNames) {
   const dir = `${PLUGINS_DIR}/${name}`;

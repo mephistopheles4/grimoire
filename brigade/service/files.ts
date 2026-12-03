@@ -46,12 +46,15 @@ export type DispatchRecord = {
   reason?: FailedReason
   /** The program the service runs for it, for a harness that has one. */
   child?: { pid: number; startedAt: number; program: string }
+  /** The job id of a Claude Code member, which `claude stop` takes. */
+  job?: string
   request?: Request
   answered: { id: string; answer: 'allow' | 'deny'; at: number; who: string }[]
 }
 
 export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(record.state)
 
+export const JOB = /^[0-9a-f]{8}$/
 export const MAX_INPUT = 100000
 const MAX_RECORD_BYTES = 2 * 1024 * 1024
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000
@@ -88,6 +91,7 @@ const isRecord = shape({
   'reason?': v => typeof v === 'string' && Object.hasOwn(FAILED, v),
   // To a system, the group of process 1 is every process.
   'child?': shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: text }),
+  'job?': v => typeof v === 'string' && JOB.test(v),
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text) }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny', at: count, who: text })),
 })

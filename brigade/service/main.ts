@@ -6,7 +6,8 @@
 
 import { spawn } from 'node:child_process'
 import { acpHarnesses } from './acp.ts'
-import { readSettings, VERSION } from './names.ts'
+import { claudeAdapter } from './claude.ts'
+import { CLAUDE_CODE, readSettings, VERSION } from './names.ts'
 import { startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
 
@@ -16,7 +17,8 @@ if (role === 'launch') {
   spawn(process.execPath, [import.meta.filename, 'service', folder, address], { cwd: folder, detached: true, stdio: 'ignore', windowsHide: true }).unref()
 } else if (role === 'service') {
   const settings = readSettings(folder)
-  const service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses: acpHarnesses(settings) })
+  const harnesses = new Map([...acpHarnesses(settings), [CLAUDE_CODE, claudeAdapter()]])
+  const service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => void service?.close())
   await service?.done
   process.exit(0)

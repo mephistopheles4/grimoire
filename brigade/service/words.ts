@@ -3,6 +3,9 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
+import { NOT_STARTED } from '../start.ts'
+import { MAY_HAVE_RUN } from '../start-run.ts'
+
 export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
   callerEnded: 'you are a member that has ended or is being stopped, so you may only call status',
@@ -23,18 +26,21 @@ export const REFUSALS = {
   closing: 'the service is ending',
   ended: 'that member has ended',
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
+  byHarness: 'a Claude Code member takes no message and gives no text through this service',
   held: 'as many messages are held for that member as the limit allows',
   cold: 'that member has been idle for over an hour, so a message makes it read its whole context again: stop it and start a new one, or make the first line COLD WAKE: <reason>',
   request: 'request: no waiting request has this id',
   cut: 'the end of its input was not kept, so nobody can read all of it: it can only be denied',
   noOption: 'the request offers no option that gives this answer once, so it still waits',
   leadConnected: "that member's lead is still connected",
-  service: 'the service failed on this call, which may have run in part',
+  service: MAY_HAVE_RUN,
 } as const
 
 /** Why a member failed. */
 export const FAILED = {
   start: 'the harness did not start it',
+  abandoned: 'the call was interrupted before the harness started it',
+  claude: NOT_STARTED,
   signIn: 'the harness did not start it: the owner may have to sign in to it',
   base: "origin's default branch is not known in the folder: git remote set-head origin --auto sets it",
   worktree: 'its worktree could not be made',
