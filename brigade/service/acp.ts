@@ -5,10 +5,11 @@
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
@@ -50,16 +51,52 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
-// service looks.
+// service looks. By the owner's own rule, a project of the Antigravity app counts too.
 function trustRefusal(folder: string, home: string): string | undefined {
-  let trusted: unknown
+  const lists = [trustedWorkspaces(home), projectFolders(home)]
+  if (lists.every(list => list === undefined)) return REFUSALS.trustUnread
+  return lists.some(list => list?.some(entry => isAbsolute(entry) && leadsTo(entry, folder))) ? undefined : REFUSALS.trust
+}
+
+/** The folders the owner trusted in Antigravity's terminal, or undefined when the list can't be read. */
+function trustedWorkspaces(home: string): string[] | undefined {
   try {
-    trusted = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')).trustedWorkspaces
+    const { trustedWorkspaces: trusted } = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))
+    return Array.isArray(trusted) && trusted.every(entry => typeof entry === 'string') ? trusted : undefined
   } catch {
-    return REFUSALS.trustUnread
+    return undefined
   }
-  if (!Array.isArray(trusted) || !trusted.every(entry => typeof entry === 'string')) return REFUSALS.trustUnread
-  return trusted.some(entry => isAbsolute(entry) && leadsTo(entry, folder)) ? undefined : REFUSALS.trust
+}
+
+/**
+ * The main folder of each project in the Antigravity app, or undefined when those files
+ * cannot be found. Their format is Antigravity's own and undocumented, so one of another
+ * shape names no folder. The worktrees a project lists under `environments` don't count.
+ */
+function projectFolders(home: string): string[] | undefined {
+  const projects = join(home, '.gemini', 'config', 'projects')
+  try {
+    return readdirSync(projects).flatMap(file => {
+      try {
+        const { resources } = JSON.parse(readFileSync(join(projects, file), 'utf8')).projectResources
+        return resources.flatMap((resource: { gitFolder?: { folderUri?: unknown } } | null) => localPath(resource?.gitFolder?.folderUri))
+      } catch {
+        return []
+      }
+    })
+  } catch {
+    return undefined
+  }
+}
+
+/** The path a file address names on this machine, or none. A network share is none, so nothing connects to one. */
+function localPath(address: unknown): string[] {
+  try {
+    const path = typeof address === 'string' ? fileURLToPath(address) : ''
+    return path === '' || path.startsWith('\\\\') ? [] : [path]
+  } catch {
+    return []
+  }
 }
 
 function leadsTo(entry: string, folder: string): boolean {

@@ -119,7 +119,7 @@ async function until(what, holds) {
 }
 const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
 
-test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own list names exactly', LIMIT, async () => {
+test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
   await serve(new Map([['antigravity', antigravity(home, command())]]));
   const lead = await connect(at, { folder });
   const start = () => run(lead, { harness: 'antigravity' });
@@ -128,7 +128,8 @@ test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own l
   mkdirSync(inner);
   mkdirSync(sibling, { recursive: true });
 
-  const unread = /^Refused: folder: Antigravity's list of trusted folders could not be read/;
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Antigravity\. They must open it in Antigravity's terminal and trust it, or add it as a project in the Antigravity app/;
+  const unread = /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/;
   assert.match(await start(), unread, 'no file');
   for (const text of ['{', '{}', '{"trustedWorkspaces":"all"}', '{"trustedWorkspaces":[1]}', 'null']) {
     trust(text);
@@ -136,13 +137,40 @@ test('claim 4: an Antigravity start passes only in a folder Antigravity\'s own l
   }
   for (const list of [[], [work], [inner], [sibling], [`${folder}-x`], ['.', '']]) {
     trust(list);
-    assert.match(await start(), /^Refused: folder: Antigravity does not trust this exact folder\. The owner must open it once in Antigravity/, JSON.stringify(list));
+    assert.match(await start(), untrusted, JSON.stringify(list));
+  }
+
+  // A project of the Antigravity app, as its files name one.
+  const project = (...folders) => ({ projectResources: { resources: folders.map(path => ({ gitFolder: { folderUri: address(path) } })) } });
+  const address = path => pathToFileURL(path).href;
+  const asEnvironment = { ...project(work), environments: { environments: [{ resources: { resources: [{ folderUri: address(folder), gitFolder: { folderUri: address(folder) } }] } }] } };
+  const wrong = [
+    project(work), project(inner), project(sibling), project(`${folder}-x`), asEnvironment,
+    { projectResources: { resources: [{ folderUri: address(folder) }] } }, { projectResources: { resources: { gitFolder: { folderUri: address(folder) } } } },
+    ...[folder, address(folder).replace('file:', 'https:'), address(folder).replace('file://', 'file://elsewhere'), `${address(folder)}%2Finner`, 1, null].map(folderUri => ({ projectResources: { resources: [null, { gitFolder: { folderUri } }] } })),
+    '{', 'null', '{}',
+  ];
+  const projects = join(home, '.gemini', 'config', 'projects');
+  mkdirSync(projects, { recursive: true });
+  const write = (name, value) => writeFileSync(join(projects, name), typeof value === 'string' ? value : JSON.stringify(value));
+  trust([]);
+  for (const value of wrong) {
+    write('a.json', value);
+    assert.match(await start(), untrusted, JSON.stringify(value));
   }
   assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude'))], [[], [], false]);
 
+  // A bad project file blocks nothing the other list trusts.
+  write('a.json', '{');
   trust([work, WINDOWS ? folder.toUpperCase() : folder]);
   assert.match(await start(), /^Started worker/);
   assert.equal(recordOf().harness, 'antigravity');
+
+  // A project passes beside a bad file, and with no list of trusted folders to read.
+  // On Windows the app writes the drive as `h%3A`.
+  write('b.json', JSON.stringify(project(work, folder)).replace(/file:\/\/\/(\w):/g, (_, drive) => `file:///${drive.toLowerCase()}%3A`));
+  trust('{');
+  assert.match(await run(lead, { harness: 'antigravity', name: 'second' }), /^Started second/);
 });
 
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
@@ -306,7 +334,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   await serve(acpHarnesses(settings, home));
   const lead = await connect(at, { folder });
   for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command is not a program the service can run/);
-  assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: Antigravity's list of trusted folders could not be read/, 'the real one checks trust too');
+  assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/, 'the real one checks trust too');
   for (const harness of ['empty', 'node', process.execPath]) assert.match(await run(lead, { harness }), /^Refused: harness: not one this service can start/);
   const answers = [await run(lead), await lead.call('status')];
   assert.match(answers[0], /^Started worker/);
