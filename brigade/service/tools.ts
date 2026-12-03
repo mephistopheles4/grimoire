@@ -32,9 +32,9 @@ const MEMBER = { member: "The member's id or name." }
 const STEERING: Tool[] = [
   tool(
     'start',
-    'Starts a member: a session of its own on a harness, in a new worktree. Answers its id, or the rule that refused it. No harness is built in yet, so every start is refused.',
+    "Starts a member: a session of its own on a harness, in a new worktree. Answers its id, or the rule that refused it. It fetches origin first and installs a repository's packages after, so it can take minutes. Antigravity starts only in a folder the owner trusts there.",
     {
-      harness: 'The harness to start it on.',
+      harness: "antigravity, or the name of an agent in the service's settings file. Both take their own model and effort.",
       name: 'Its name: no live member has it.',
       repository: 'owner/name.',
       issue: 'A GitHub issue number or a Linear identifier such as PACT-12.',

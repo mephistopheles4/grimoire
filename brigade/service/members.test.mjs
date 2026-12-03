@@ -210,6 +210,30 @@ test('S3.6: a member that cannot be handed a message is ended, and a stop that f
   assert.deepEqual([stuck.stops, recordOf('stuck').state, recordOf('stuck').reason], [2, 'stopped', undefined]);
 });
 
+test('S3.5: a worktree is its live member\'s before that of an older one that could not be stopped', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  harness.members.get('worker').onStop = () => {
+    throw new Error('still there');
+  };
+  assert.match(await lead.call('stop', { member: 'worker' }), /worker is failed/);
+  await run(lead, 'worker');
+  const { id, worktree } = harness.members.get('worker');
+  await run(await connect(at, { folder: worktree }), 'helper');
+  assert.equal(recordOf('helper').starter, id);
+});
+
+test('S3.8: the heartbeat of a member the service holds goes on', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
+  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, changed: () => {} });
+  await members.call('start', members.caller({ folder }), request({ folder, name: 'worker' }));
+  const { heartbeat } = recordOf('worker');
+  t.mock.timers.tick(60000);
+  assert.ok(recordOf('worker').heartbeat >= heartbeat + 30000);
+  await members.close();
+});
+
 test('claim 6, the service\'s part: a request is answered once, by its own id, and the record keeps the answer', async () => {
   await serve();
   const lead = await asLead();
@@ -444,13 +468,13 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   const begun = Date.now();
   t.mock.timers.enable({ apis: ['Date'], now: begun + 29 * DAY });
   await run(lead, 'later');
-  harness.members.get('later').events.failed('ended', 'later');
+  harness.members.get('later').events.failed('ended', new Error('later'));
   assert.ok(recordOf('ended'));
   t.mock.timers.setTime(begun + 31 * DAY);
   await lead.call('status');
   assert.deepEqual(records().map(record => record.name).sort(), ['forged', 'later', 'worker'], 'a live member and a file that is no record stay');
   assert.deepEqual(log('start.log').length, 1);
-  assert.deepEqual(log('service.log').map(line => line.detail), ['later']);
+  assert.deepEqual(log('service.log').map(line => line.member), [recordOf('later').id]);
 
   // The next service reads what is left. No connection of the last one is there any more.
   await service.close();
@@ -459,7 +483,7 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.deepEqual([next.worker.leadGone, next.later.state, Object.keys(next).length], [true, 'failed', 2]);
 });
 
-test('claim 28: error text of a harness reaches service.log and nothing else', async () => {
+test('claim 28: error text of a harness is in nothing the service answers or keeps', async () => {
   await serve();
   const lead = await asLead();
   const answers = [];
@@ -489,6 +513,8 @@ test('claim 28: error text of a harness reaches service.log and nothing else', a
   assert.deepEqual(records().map(record => [record.name, record.state, record.reason]).sort(), [
     ['fails', 'failed', 'ended'], ['never', 'failed', 'start'], ['sends', 'failed', 'send'], ['sticks', 'failed', 'stop'], ['stops', 'stopped', undefined],
   ]);
-  for (const kept of [answers, records(), log('start.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
-  assert.equal(log('service.log').filter(line => line.detail.includes(SECRET)).length, 6);
+  for (const kept of [answers, records(), log('start.log'), log('service.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
+  const lines = log('service.log');
+  assert.deepEqual(lines.map(line => line.what), ['start', 'send', 'ended', 'ended', 'tool answer', 'stop']);
+  assert.deepEqual([lines[0].member, lines[0].error], [recordOf('never').id, 'Error']);
 });

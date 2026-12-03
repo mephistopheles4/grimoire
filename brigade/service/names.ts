@@ -34,12 +34,20 @@ export type Settings = {
   maxMembers: number
   /** How many messages may be held for one member. */
   maxHeld: number
+  /** Further ACP agents a member can start on (S4.2): each a name and its command, a program and its arguments. */
+  agents: { readonly [name: string]: readonly string[] }
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {} }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
+
+/** The harness names the service keeps for its own adapters. */
+const BUILT_IN = ['antigravity', 'claude-code']
+
+const isAgent = ([name, command]: [string, unknown]) =>
+  /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')
 
 /** The settings in the data folder's `settings.json`. A missing or unusable one keeps its default. */
 export function readSettings(folder: string): Settings {
@@ -56,5 +64,6 @@ export function readSettings(folder: string): Settings {
     maxDepth: limit('maxDepth'),
     maxMembers: limit('maxMembers'),
     maxHeld: limit('maxHeld'),
+    agents: Object.fromEntries(Object.entries(given.agents ?? {}).filter(isAgent)),
   }
 }

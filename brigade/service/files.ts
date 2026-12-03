@@ -41,7 +41,7 @@ export type DispatchRecord = {
   depth: number
   state: State
   stateAt: number
-  /** When the service last wrote this record. */
+  /** When a service that runs this member last said so. */
   heartbeat: number
   reason?: FailedReason
   /** The program the service runs for it, for a harness that has one. */
@@ -54,8 +54,6 @@ export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(recor
 
 export const MAX_INPUT = 100000
 const MAX_RECORD_BYTES = 2 * 1024 * 1024
-/** How much of one error goes to the service log. */
-const MAX_DETAIL = 10000
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 type Rule = (value: unknown) => boolean
@@ -112,10 +110,21 @@ export type Files = {
   /** Whether the record was written. */
   save(record: DispatchRecord): boolean
   started(line: StartLine): void
-  /** The one place a child's error output or an exception's text goes. */
-  error(where: string, detail: unknown): void
+  /** Logs that something failed: what, for which member, and the problem's kind, code and place in this code. Never its text. */
+  error(what: string, problem: unknown, member?: string): void
   /** Removes the records of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
+}
+
+// An error's text can quote what an agent or a request said, so none of it is
+// kept: only its class, a code of a known shape, and the first line of this
+// service's own code in its stack.
+function fixedForm(problem: unknown): object {
+  if (!(problem instanceof Error)) return {}
+  const { message, stack = '', constructor, code } = problem as Error & { code?: unknown }
+  const at = /^    at .*?([a-z]+\.ts:\d+):\d+\)?$/m.exec(stack.slice(stack.indexOf(message) + message.length))?.[1]
+  const isCode = typeof code === 'number' ? Math.abs(code) < 2 ** 32 : typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,40}$/.test(code)
+  return { error: constructor.name, ...(isCode ? { code } : {}), ...(at ? { at } : {}) }
 }
 
 export function openFiles(folder: string): Files {
@@ -154,9 +163,8 @@ export function openFiles(folder: string): Files {
     }
   }
 
-  function error(where: string, detail: unknown): void {
-    const said = detail instanceof Error ? (detail.stack ?? detail.message) : String(detail)
-    append(serviceLog, { where, detail: said.slice(0, MAX_DETAIL) })
+  function error(what: string, problem: unknown, member?: string): void {
+    append(serviceLog, { what, ...(member ? { member } : {}), ...fixedForm(problem) })
   }
 
   function load(): DispatchRecord[] {
@@ -182,7 +190,7 @@ export function openFiles(folder: string): Files {
         writeFileSync(path, body)
         return true
       } catch (problem) {
-        error('record', problem)
+        error('record', problem, record.id)
         return false
       }
     },
