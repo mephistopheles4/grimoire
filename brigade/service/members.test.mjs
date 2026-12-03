@@ -282,6 +282,24 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   assert.deepEqual([recordOf('worker').state, recordOf('worker').answered.length], ['idle', 3]);
 });
 
+test('claim 44: the answer to a denial says whom to message when the member goes idle', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  await run(member, 'helper');
+  const answer = async (name, decision) => {
+    ask(name);
+    return lead.call('answer', { request: recordOf(name).request.id, decision });
+  };
+  const toIt = /if it goes idle, send it a message/;
+  assert.match(await answer('worker', 'deny'), toIt);
+  assert.match(await answer('helper', 'deny'), /if it goes idle, send worker, which started it, a message.* Only worker may send to it/);
+  assert.doesNotMatch(await answer('worker', 'allow'), /goes idle/);
+  harness.members.get('worker').events.state('done');
+  assert.match(await answer('helper', 'deny'), toIt, 'the lead steers a helper whose starter has ended');
+});
+
 test('claim 7: a long input is shown cut with its full length, and whole by its request\'s id', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
