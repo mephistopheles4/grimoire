@@ -13,9 +13,10 @@ function npmEntry(): string | undefined {
     .find(path => statSync(path, { throwIfNoEntry: false })?.isFile())
 }
 
-// The first three hold whatever the environment and the owner's npm settings say:
-// where the packages go, and that no package's script runs.
-const FLAGS = ['--location=project', '--save', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error']
+// The environment and the owner's npm settings hold, the registry among them, but not
+// for where the packages go and whether their scripts run. A global install can be
+// asked for by two settings, and one flag does not undo both.
+const FLAGS = ['--no-global', '--location=project', '--save', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error']
 
 /** How a run of npm ended. `stopped`: in the middle, so a package may be half there. */
 export type NpmEnd = { end: 'done' | 'noNpm' } | { end: 'failed' | 'stopped'; errors: string }
