@@ -46,9 +46,11 @@ export type Settings = {
   /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
   languageServerIdleMs: number
   maxLanguageServers: number
+  /** How long one install of a language server may take. The settings file does not change it. */
+  installMs: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, installMs: 5 * 60000 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440

@@ -1,14 +1,15 @@
 // The language servers behind the code tools (docs/spec/0017-brigade-service.md,
-// S6.1 and S6.4 to S6.7): which one a file needs, whether it is installed, whose
-// code it runs, what it knows of the project, and how long it lives.
+// S6.1 and S6.4 to S6.7): which one a file needs, whether it is installed and how it
+// gets there, whose code it runs, what it knows of the project, and how long it lives.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { NoAnswer, startClient } from './lsp.ts'
 import type { Client } from './lsp.ts'
 import type { Settings } from './names.ts'
+import { npmInstall } from './npm.ts'
 
 export type Language = 'typescript' | 'python'
 
@@ -22,6 +23,8 @@ type Rules = {
   package: string
   /** The name of the server's own entry in that package's `bin`. */
   bin: string
+  /** What npm is asked to install, by package: a version, or the newest of a kind. */
+  install: { [name: string]: string }
 }
 
 const LANGUAGES: { [language in Language]: Rules } = {
@@ -31,6 +34,8 @@ const LANGUAGES: { [language in Language]: Rules } = {
     config: /^(?:[jt]sconfig.*|package)\.json$/i,
     package: 'typescript-language-server',
     bin: 'typescript-language-server',
+    // 6 is the last major with the `lib/tsserver.js` the server runs.
+    install: { 'typescript-language-server': 'latest', typescript: '6' },
   },
   python: {
     source: /\.pyi?$/i,
@@ -38,6 +43,7 @@ const LANGUAGES: { [language in Language]: Rules } = {
     config: /^(?:pyproject\.toml|pyrightconfig\.json)$/i,
     package: 'pyright',
     bin: 'pyright-langserver',
+    install: { pyright: 'latest' },
   },
 }
 
@@ -62,6 +68,8 @@ const CALL_MS = 50000
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
+export const isLanguage = (value: unknown): value is Language => typeof value === 'string' && Object.hasOwn(LANGUAGES, value)
+
 export const languageOf = (file: string) => (Object.keys(LANGUAGES) as Language[]).find(language => LANGUAGES[language].source.test(file))
 
 /** The nearest folder at or above the file, inside the worktree, that holds a marker of the language. */
@@ -77,7 +85,8 @@ export const textOf = (path: string) => readFileSync(path, 'utf8').replace(/^\uF
 
 /** How one server is started, or why not. */
 type Launch = { entry: string; given: object; configuration: { [section: string]: object } }
-export type NotRun = 'missing' | 'noPython' | 'busy' | 'slow'
+export type NotRun = 'missing' | 'noPython' | 'busy' | 'slow' | 'installing'
+export type NotInstalled = 'installing' | 'noNpm' | 'npmFailed' | 'npmStopped'
 
 function packageJson(tools: string, name: string): { version?: unknown; bin?: { [name: string]: unknown } } {
   try {
@@ -123,10 +132,13 @@ export type Ready = {
 export type LanguageServers = {
   /** Runs `work` with the project's server, which it starts first when none runs. */
   use<T>(project: { worktree: string; root: string; language: Language }, file: string, work: (server: Ready) => Promise<T>): Promise<{ value: T } | { not: NotRun }>
+  /** Installs a language's server, or brings it to its latest version. Answers each package with its version. */
+  install(language: Language): Promise<{ installed: string[] } | { not: NotInstalled }>
   close(): void
 }
 
 type Server = {
+  language: Language
   client: Client
   ready: Promise<unknown>
   /** The calls run one after another. */
@@ -142,6 +154,8 @@ type Server = {
 export function openLanguageServers({ tools, settings, failed }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void }): LanguageServers {
   const servers = new Map<string, Server>()
   let uses = 0
+  /** The language npm works on. */
+  let installing: Language | undefined
 
   function stop(key: string): void {
     const server = servers.get(key)
@@ -151,6 +165,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   }
 
   function start(key: string, language: Language, root: string): Server | NotRun {
+    if (installing === language) return 'installing'
     const how = launch(tools, language, settings.pythonInterpreter)
     if (typeof how === 'string') return how
     if (servers.size >= settings.maxLanguageServers) {
@@ -187,7 +202,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         failed(`language server ${language}`, problem)
         throw new NoAnswer('ended', 'The language server did not start.')
       })
-    const server: Server = { client, ready, last: ready.catch(() => {}), calls: 0, used: 0, known: new Map() }
+    const server: Server = { language, client, ready, last: ready.catch(() => {}), calls: 0, used: 0, known: new Map() }
     servers.set(key, server)
     return server
   }
@@ -257,6 +272,32 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
           if (--server.calls === 0 && servers.get(key) === server) server.idle = setTimeout(() => stop(key), settings.languageServerIdleMs)
         })
       return Promise.race([run, late]).finally(() => clearTimeout(timer))
+    },
+    async install(language) {
+      if (installing) return { not: 'installing' }
+      installing = language
+      try {
+        // A server that runs would go on with files of two versions.
+        for (const [key, server] of servers) if (server.language === language) stop(key)
+        const { install } = LANGUAGES[language]
+        const names = Object.keys(install)
+        const isMissing = () => launch(tools, language, settings.pythonInterpreter) === 'missing'
+        // npm takes a package that is half there, after a run that was cut short, for whole.
+        const clear = () => names.forEach(name => rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 }))
+        mkdirSync(tools, { recursive: true })
+        if (isMissing()) clear()
+        const ran = await npmInstall(tools, names.map(name => `${name}@${install[name]}`), settings.installMs)
+        if (ran.end === 'noNpm') return { not: 'noNpm' }
+        if (ran.end !== 'done') failed(`npm ${language}`, ran.errors)
+        if (ran.end === 'stopped') {
+          clear()
+          return { not: 'npmStopped' }
+        }
+        if (ran.end === 'failed' || isMissing()) return { not: 'npmFailed' }
+        return { installed: names.map(name => `${name} ${/^[\w.+-]{1,50}$/.exec(String(packageJson(tools, name).version))?.[0] ?? 'of an unknown version'}`) }
+      } finally {
+        installing = undefined
+      }
     },
     close: () => [...servers.keys()].forEach(stop),
   }
