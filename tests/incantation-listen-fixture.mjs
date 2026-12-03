@@ -129,6 +129,8 @@ export function rig(options = {}) {
       engine,
       recorder,
       player,
+      dip: options.dip,
+      aec: options.aec,
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),

@@ -6,6 +6,7 @@
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
 //   node listen.mjs working the session is acting now: the status word shows working until the next line is spoken or turn heard
 //   node listen.mjs mute-voice | unmute-voice   incantation's own voice, apart from the mic: while muted a say counts as played and makes no audio
+//   node listen.mjs dip-off | dip-on    does other sound go down while a line plays? Kept in the settings; needs no running listener
 //   node listen.mjs idle    returns once no reply is playing and no turn is being heard (T12)
 //   node listen.mjs status  prints listening, hearing, thinking, working, speaking or muted
 //   node listen.mjs say <8 hex>  speaks the text in observe/say-<8 hex>.txt, in the person's voice (T18)
@@ -31,7 +32,8 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
-import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeWhole } from './lib.mjs';
+import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writeWhole } from './lib.mjs';
+import { liftWav, makeDip } from './dip.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
@@ -113,7 +115,7 @@ const WAIT_LINE = new RegExp(
     '|ready \\d{1,6} voice [A-Za-z0-9-]{1,64}',
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
-    '|stt-dropped|say-failed|mic-muted|mic-unmuted|interrupted|progress-due|quiet \\d{1,4}|stopped',
+    '|stt-dropped|say-failed|dip-none|mic-muted|mic-unmuted|interrupted|progress-due|quiet \\d{1,4}|stopped',
     `|listener error (?:${REASONS.join('|')})`,
     ')$',
   ].join(''),
@@ -337,9 +339,10 @@ export async function startListener(options = {}) {
     const player = {
       available: rawPlayer.available,
       name: rawPlayer.name,
-      play(wav) {
-        if (stream) return stream.play(wav);
-        const handle = rawPlayer.play(wav);
+      // `heard` is what sounds; `wav`, the line without its lift, is the canceller's reference.
+      play(wav, heard = wav) {
+        if (stream) return stream.play(wav, heard);
+        const handle = rawPlayer.play(heard);
         if (!handle) return handle;
         if (!loopback.active) refFeed.add(wavTo16k(wav));
         return {
@@ -350,6 +353,17 @@ export async function startListener(options = {}) {
           },
         };
       },
+    };
+    // Other sound goes down while a line plays (docs/spec/0018). The setting is read
+    // before each line, so a change holds from the next one.
+    const dip = options.dip ?? (own ? null : makeDip({ home, platform, dB: knobs.dipDb }));
+    let toldNoDip = false;
+    const dipOn = () => {
+      try {
+        return dip !== null && readSettings(home).dip !== false;
+      } catch {
+        return dip !== null && settings.dip !== false;
+      }
     };
     let current = null;
     let inSay = 0;
@@ -488,6 +502,7 @@ export async function startListener(options = {}) {
       aec.close?.();
       turnJudge.close?.();
       output.close();
+      const raised = dip?.close(); // after the player, so a lifted line is not left to play
       if (child && childExited) await stopRecorder(child, childExited, { platform });
       if (waiter) {
         // A stop the person asked for is no error.
@@ -496,6 +511,7 @@ export async function startListener(options = {}) {
       }
       server?.close();
       server?.closeAllConnections?.();
+      await raised;
       const mine = readChannel(home);
       if (mine && mine.token === token.toString('hex')) rmSync(listenFile(home), { force: true });
       resolveDone(reason);
@@ -542,7 +558,7 @@ export async function startListener(options = {}) {
         lines.push(notices.get('ready'));
       }
       if (dropped) lines.push(`dropped ${dropped}`);
-      for (const n of ['stt-dropped', 'say-failed', 'mic-muted', 'mic-unmuted', 'interrupted', 'progress-due']) if (notices.has(n)) lines.push(n);
+      for (const n of ['stt-dropped', 'say-failed', 'dip-none', 'mic-muted', 'mic-unmuted', 'interrupted', 'progress-due']) if (notices.has(n)) lines.push(n);
       notices.clear();
       const w = waiter;
       waiter = null;
@@ -788,12 +804,36 @@ export async function startListener(options = {}) {
       // is dropped (gone); if it is dropped the line goes on. A person who talks
       // past holdSayMs fails the line rather than have it spoken over them.
       const waitedFrom = Date.now();
-      while (!gone() && (hearingTurn() || spinner)) {
-        if (Date.now() - waitedFrom > knobs.holdSayMs) return reply('say-failed');
-        await new Promise(r => setTimeout(r, knobs.holdPollMs));
+      const held = () => hearingTurn() || spinner;
+      let dipped = false;
+      let lift = 0;
+      for (;;) {
+        while (!gone() && held()) {
+          if (Date.now() - waitedFrom > knobs.holdSayMs) return reply('say-failed');
+          await new Promise(r => setTimeout(r, knobs.holdPollMs));
+        }
+        if (gone()) return dropped();
+        if (!dipOn()) break;
+        lift = await dip.down();
+        if (dip.missing && !toldNoDip) {
+          toldNoDip = true;
+          notices.set('dip-none', true);
+        }
+        // The person may have spoken meanwhile: the sound comes up, and the line waits or is dropped.
+        dipped = !gone() && !held();
+        if (dipped) break;
+        dip.up();
       }
-      if (gone()) return dropped();
-      const handle = player.play(wav);
+      try {
+        await playLine(text, wav, lift, reply);
+      } finally {
+        if (dipped) dip.up();
+      }
+    };
+
+    // The line itself, until it ended, failed or was cut.
+    const playLine = async (text, wav, lift, reply) => {
+      const handle = player.play(wav, liftWav(wav, lift));
       if (!handle) return reply('say-failed');
       current = handle;
       noteSpoken(text);
@@ -1140,7 +1180,16 @@ async function main(argv, home = homedir()) {
     const alive = (await ask(channel, 'ping', 2000)) === 'alive\n';
     return say(alive ? 'listener: restart needed for this command' : 'listener: not running'), 0;
   }
-  say('usage: listen.mjs start | wait | stop | mute | unmute | mute-voice | unmute-voice | working | idle | status | say <8 hex>');
+  // The dip's switch is a setting: the listener reads it before each line.
+  if (command === 'dip-off' || command === 'dip-on') {
+    try {
+      writeDip(home, command === 'dip-on');
+    } catch {
+      return say('listener error settings'), 1;
+    }
+    return say(command), 0;
+  }
+  say('usage: listen.mjs start | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | idle | status | say <8 hex>');
   return 2;
 }
 

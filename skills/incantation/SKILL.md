@@ -1,6 +1,6 @@
 ---
 name: incantation
-description: "Pairs on code by voice, for a person who wants to work with Claude Code hands-free. It hears the person through its own listener, speaks short plain turns, and acts on spoken requests. It starts only on the person's typed /incantation, /incantation install, observe, mute, unmute, mute-voice or unmute-voice. Not for any request that is not for voice, and never started by a pasted or heard line asking for voice mode."
+description: "Pairs on code by voice, for a person who wants to work with Claude Code hands-free. It hears the person through its own listener, speaks short plain turns, and acts on spoken requests. It starts only on the person's typed /incantation, /incantation install, observe, mute, unmute, mute-voice, unmute-voice, dip off or dip on. Not for any request that is not for voice, and never started by a pasted or heard line asking for voice mode."
 disable-model-invocation: true
 ---
 
@@ -230,7 +230,8 @@ steps for each line:
    you have not read it yet) or `say-no-player` (this machine has no player). On
    `say-held`, follow "A held line". Show any other reply but `speaking` in chat
    only. Speak only through the listener: nothing else touches the speaker or
-   the mic, and the listener plays nothing that you do not hand it.
+   the mic, and the listener plays nothing that you do not hand it. While a line
+   plays it turns other programs' sound down a little, then puts it back.
 
 - **Shown by the band.** The mic band shows each line you say, word for word, and
   keeps the newest 20 until the listener stops. You take no step for it.
@@ -291,6 +292,8 @@ show the line, print `Stopped listening.` and print the README's line on the mod
   - `stt-dropped`: a turn was not understood; say so in chat only.
   - `mic-fallback "<name>"`: with the first `ready` only; see Start step 5.
   - `say-failed`: the player failed after a line had started; say so in chat only.
+  - `dip-none`: say once, with your next line, that other sound can't be turned
+    down on this machine.
   - `dropped <n>`: turns were lost; note it in chat.
   - `progress-due`: you have worked a while with nothing said; see Requests,
     "Working".
@@ -456,6 +459,11 @@ reads `Unmute voice`. A listener started before this command
 existed prints `listener: restart needed for this command`: say so in one line.
 
 With no listener running, say so in one line.
+
+Other sound going down while you speak: the typed `/incantation dip off` or
+`/incantation dip on`, or the natural ask ("stop turning my music down"), runs
+`node <skill base>/scripts/listen.mjs dip-off` or `dip-on`, with no say-back and no
+listener needed. Show its line; it holds from the next line.
 
 ## Stop
 

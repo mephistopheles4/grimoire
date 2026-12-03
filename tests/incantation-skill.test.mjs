@@ -29,6 +29,8 @@ test('claim 1: no shipped file under skills/incantation/ or evals/incantation/, 
   for (const dir of [SKILL, EVALS].filter(existsSync)) for (const f of filesUnder(dir)) {
     if (f.endsWith('contract.changelog.md')) continue;
     let body = readFileSync(f, 'utf8').replaceAll('0003-incantation-retire-voicebox-and-kokoro.md', '');
+    // 0018: on Linux the dip goes through the sound server's own tool, in this one file.
+    if (f.endsWith('dip-worker.py')) body = body.replaceAll('/usr/bin/pactl', '');
     if (f.endsWith('README.md')) body = body.replace(/^.*runtime\/kokoro.*$/gm, '');
     assert.deepEqual(claim1(f.slice(ROOT.length), body), []);
   }
@@ -60,7 +62,7 @@ test('0016 claim 6: the skill and its contract say what a progress line says, an
 // the install's alone (T1), and takes only the person's typed pick.
 const ALLOWED = [
   /^guard\.mjs$/,
-  /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice)$/,
+  /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice|dip-off|dip-on)$/,
   /^listen\.mjs say <8 hex>$/,
   /^observe\.mjs add <8 hex>$/,
   /^observe\.mjs freeze <n>$/,
@@ -324,7 +326,7 @@ test('nothing but the idle check comes before the answer, and the session never 
 
 test('T8, T11 and T14: the notices the listener sends are the ones the skill reads', () => {
   const hearing = section('## Hearing', '## Requests');
-  for (const line of ['interrupted', 'mic-muted', 'mic-unmuted', 'quiet <n>', 'stt-dropped', 'say-failed', 'dropped <n>', 'mic-fallback', 'progress-due', 'listener error relay']) assert.ok(hearing.includes(line), line);
+  for (const line of ['interrupted', 'mic-muted', 'mic-unmuted', 'quiet <n>', 'stt-dropped', 'say-failed', 'dip-none', 'dropped <n>', 'mic-fallback', 'progress-due', 'listener error relay']) assert.ok(hearing.includes(line), line);
   assert.doesNotMatch(hearing, /`muted` means something is\s+playing/);
   assert.match(hearing, /Never mute either on your own/);
   assert.match(hearing, /The mic stays open while you speak/);

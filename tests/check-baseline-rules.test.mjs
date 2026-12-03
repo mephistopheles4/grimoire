@@ -304,11 +304,11 @@ test('each skill ships exactly its narrowed entries, none with a wildcard except
 
 // The root's own narrowed entries, pinned too: a skill entry may be narrower
 // than the root's, so dropping a root file or message would otherwise pass.
-test('the root baseline keeps its three narrowed entries', () => {
+test('the root baseline keeps its four narrowed entries', () => {
   const got = entriesOf(join(root, '.skillspector-baseline.yaml')).filter(e => e.file !== undefined || e.message !== undefined);
   assert.deepEqual(
     got.map(e => [e.rule_id, e.file, e.message].filter(v => v !== undefined)),
-    [['AS3', 'skills/*/SKILL.md'], ['MP1', '*contract.changelog.md'], ['TR2', '*SKILL.md']],
+    [['AS3', 'skills/*/SKILL.md'], ['MP1', '*contract.changelog.md'], ['AST4', '*dip-worker.py'], ['TR2', '*SKILL.md']],
   );
 });
 
@@ -379,7 +379,7 @@ test('a skill entry may pin an exact message where the root has none, never a wi
 
 // The skill's RA2 entry names its file, and dropping it, or widening it, would
 // pass every other check: pin the entries here.
-test('the incantation skill ships exactly its five entries, LP3 and RA2 with its four files', () => {
+test('the incantation skill ships exactly its six entries, LP3, RA2 with its four files and AST4 on the dip worker', () => {
   const got = entriesOf(join(root, 'skills', 'incantation', '.skillspector-baseline.yaml'));
   assert.deepEqual(
     got.map(e => [e.rule_id, e.file, e.message].filter(v => v !== undefined)),
@@ -389,6 +389,7 @@ test('the incantation skill ships exactly its five entries, LP3 and RA2 with its
       ['RA2', 'references/observe.md'],
       ['RA2', 'README.md'],
       ['RA2', 'scripts/lib.mjs'],
+      ['AST4', '*dip-worker.py'],
     ],
   );
 });
