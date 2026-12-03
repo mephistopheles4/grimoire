@@ -24,7 +24,8 @@ writer. SECURITY.md and `docs/security/brigade.md` no longer rest on it.
   first draw in a session it reads `~/.grimoire/incantation/run/levels` four
   times a second while a listener writes it and once in eight ticks otherwise,
   and a press on its button writes `mute` or `unmute` to `run/command` in that
-  folder. It holds 24 digits of loudness and nothing of what was said.
+  folder. It holds 24 digits of loudness and nothing of what the person said.
+  Since 0.213.0 it also shows the lines Claude has spoken (GRIM-103).
 
 ## What still holds
 

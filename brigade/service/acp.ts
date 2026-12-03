@@ -1,0 +1,399 @@
+// Members on harnesses that speak the Agent Client Protocol
+// (docs/spec/0017-brigade-service.md, S4): Antigravity, and the agents the owner
+// names in the settings file. Each runs as a child of the service, in a worktree
+// of its own, and gets and gives one JSON-RPC message a line.
+
+import { spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { resolveProgram, samePath, startPrompt } from '../start.ts'
+import type { Inputs } from '../start.ts'
+import { checkoutRefusal, isInside } from './checkout.ts'
+import { envFor } from './claude.ts'
+import type { Adapter, Events, Running } from './members.ts'
+import { MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
+import type { Settings } from './names.ts'
+import { isFile, PLATFORM } from './ports.ts'
+import { endGroup, killTree, runningAs } from './processes.ts'
+import { onLines, parse } from './wire.ts'
+import type { Message } from './wire.ts'
+import { REFUSALS, StartFailed } from './words.ts'
+import { install, makeWorktree, nameRefusal, unlockWorktree } from './worktree.ts'
+
+const PROTOCOL = 1
+/** How long an agent gets to start and open its session. */
+const OPEN_MS = 60000
+/** How long an agent gets to take a mode. */
+const MODE_MS = 5000
+/** How long an agent that was told to stop gets to end by itself, and then to end once it is killed. */
+const END_MS = 3000
+/** The longest line an agent may write, in characters. */
+const MAX_LINE = 64 * 1024 * 1024
+/** ACP's code for an agent that nobody is signed in to. */
+const NOT_SIGNED_IN = -32000
+
+const MAIN = join(import.meta.dirname, 'main.ts')
+const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
+const FROM_SESSION = "A message from the session that leads you, not from the owner:"
+
+/** The harnesses the service can start a member on, by name. */
+export function acpHarnesses({ agents }: Settings, home = homedir()): Map<string, Adapter> {
+  const named = Object.entries(agents).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
+  return new Map([['antigravity', antigravity(home)], ...named])
+}
+
+// --- Antigravity (S4.1) ---
+
+/** `command` is for a test: a stand-in for Antigravity's own program. */
+export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp']): Adapter =>
+  acpAdapter(command, folder => trustRefusal(folder, home), 'auto')
+
+// Over ACP, Antigravity does not look at its own list of trusted folders, and yet
+// it runs the hooks and MCP servers a repository's .agents folder names. So the
+// service looks. By the owner's own rule, a project of the Antigravity app counts too.
+function trustRefusal(folder: string, home: string): string | undefined {
+  const lists = [trustedWorkspaces(home), projectFolders(home)]
+  if (lists.every(list => list === undefined)) return REFUSALS.trustUnread
+  return lists.some(list => list?.some(entry => isAbsolute(entry) && leadsTo(entry, folder))) ? undefined : REFUSALS.trust
+}
+
+/** The folders the owner trusted in Antigravity's terminal, or undefined when the list can't be read. */
+function trustedWorkspaces(home: string): string[] | undefined {
+  try {
+    const { trustedWorkspaces: trusted } = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))
+    return Array.isArray(trusted) && trusted.every(entry => typeof entry === 'string') ? trusted : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The main folder of each project in the Antigravity app, or undefined when those files
+ * cannot be found. Their format is Antigravity's own and undocumented, so one of another
+ * shape names no folder. The worktrees a project lists under `environments` don't count.
+ */
+function projectFolders(home: string): string[] | undefined {
+  const projects = join(home, '.gemini', 'config', 'projects')
+  try {
+    return readdirSync(projects).flatMap(file => {
+      try {
+        const { resources } = JSON.parse(readFileSync(join(projects, file), 'utf8')).projectResources
+        return resources.flatMap((resource: { gitFolder?: { folderUri?: unknown } } | null) => localPath(resource?.gitFolder?.folderUri))
+      } catch {
+        return []
+      }
+    })
+  } catch {
+    return undefined
+  }
+}
+
+/** The path a file address names on this machine, or none. A network share is none, so nothing connects to one. */
+function localPath(address: unknown): string[] {
+  try {
+    const path = typeof address === 'string' ? fileURLToPath(address) : ''
+    return path === '' || path.startsWith('\\\\') ? [] : [path]
+  } catch {
+    return []
+  }
+}
+
+function leadsTo(entry: string, folder: string): boolean {
+  try {
+    return samePath(realpathSync.native(entry), realpathSync.native(folder), PLATFORM)
+  } catch {
+    return false
+  }
+}
+
+// --- any ACP agent ---
+
+function programOf(command: readonly string[], folder: string): string | undefined {
+  const [name] = command
+  if (!isAbsolute(name)) {
+    const found = resolveProgram(name, process.env.PATH, PLATFORM, folder, isFile)
+    return 'value' in found ? found.value : undefined
+  }
+  // Windows runs a .cmd launcher through a shell alone.
+  const canRun = isFile(name) && !isInside(name, folder) && (PLATFORM === 'posix' || /\.exe$/i.test(name))
+  return canRun ? name : undefined
+}
+
+/**
+ * `folderRefusal` is a harness's own rule on which folders it may start in. `mode` is the
+ * mode its members start in where it offers that one; with none they start in its own.
+ */
+export function acpAdapter(command: readonly string[], folderRefusal?: (folder: string) => string | undefined, mode?: string): Adapter {
+  return {
+    async refusal({ folder, name, repository }) {
+      return (await checkoutRefusal(folder, repository)) ?? folderRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program) ?? (await nameRefusal(folder, name))
+    },
+
+    async start({ id, input, worktree, signal }, events) {
+      const program = programOf(command, input.folder)
+      if (!program) throw new StartFailed('start')
+      try {
+        const fetched = await makeWorktree(input, id, signal)
+        const installed = await install(input, signal)
+        signal.throwIfAborted()
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, mode }, events)
+        return { ...agent, said: `${fetched} ${installed} ${NOT_PASSED}` }
+      } catch (problem) {
+        // One that could not be ended may still work there.
+        if (!(problem instanceof StartFailed && problem.reason === 'stop')) await unlockWorktree(input.folder, id)
+        throw problem
+      }
+    },
+  }
+}
+
+/** An agent's error answer, by its number alone: its text is the agent's own. */
+class AgentError extends Error {
+  code: unknown
+  constructor(code: unknown) {
+    super()
+    this.code = code
+  }
+}
+
+/** The agent's program ended. `code` is its exit code, or the signal that ended it. */
+class AgentEnded extends Error {
+  code: unknown
+  constructor(code: unknown) {
+    super()
+    this.code = code
+  }
+}
+
+type Started = { id: string; input: Inputs; worktree: string; signal: AbortSignal; mode?: string }
+
+async function openAgent([program, ...args]: string[], { id, input, worktree, signal, mode }: Started, events: Events): Promise<Running> {
+  // Its error output is the agent's own text, which the service keeps nowhere.
+  const env = { ...process.env, ...envFor(), [MEMBER_VARIABLE]: id }
+  const child = spawn(program, args, { cwd: worktree, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
+  const ended = new Promise<AgentEnded>(resolve => {
+    child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
+    child.on('exit', (code, by) => {
+      endGroup(child.pid as number)
+      resolve(new AgentEnded(code ?? by))
+    })
+  })
+  const agent = talk(child, ended, events)
+
+  /** Set once the service ends it, so that its end is no news. */
+  let isStopped = false
+  let isIdle = false
+  let isOpen = false
+
+  async function stop(): Promise<void> {
+    isStopped = true
+    if (child.pid !== undefined && !(await endsWithin(0))) {
+      if (agent.session) agent.notify('session/cancel', { sessionId: agent.session })
+      child.stdin.end()
+      if (!(await endsWithin(END_MS))) {
+        await killTree(child.pid)
+        if (!(await endsWithin(END_MS))) throw new AgentEnded('STILL_RUNS')
+      }
+    }
+    await unlockWorktree(input.folder, id)
+  }
+  const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
+  const send = async (message: string) => prompt(`${FROM_SESSION}\n\n${message}`)
+
+  // Told before the agent has opened, so that a service that crashes meanwhile
+  // leaves a record of what it ran.
+  let running: Running = { send, stop }
+  const told = (async () => {
+    const facts = child.pid === undefined ? 'none' : await runningAs(child.pid)
+    if (typeof facts === 'object') running = { child: facts, send, stop }
+    if (!isStopped) events.runs(running)
+  })()
+
+  // A turn lasts until the agent answers the prompt.
+  function prompt(text: string): void {
+    isIdle = false
+    agent.newParagraph()
+    agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
+      () => {
+        isIdle = true
+        events.state('idle')
+      },
+      async problem => {
+        // When the program itself ended, that is the news, below.
+        if (isStopped || problem instanceof AgentEnded) return
+        await stop().then(() => events.failed('turn', problem), still => events.failed('stop', still))
+      },
+    )
+  }
+
+  void ended.then(async how => {
+    if (isStopped || !isOpen) return
+    await unlockWorktree(input.folder, id)
+    // The answer to the last prompt may still be on its way through the pipe.
+    await agent.drained
+    if (how.code === 0 && isIdle) events.state('done')
+    else events.failed('ended', how)
+  })
+
+  try {
+    await within(OPEN_MS, signal, async () => {
+      const { protocolVersion } = await agent.ask('initialize', {
+        protocolVersion: PROTOCOL,
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientInfo: { name: SERVER_NAME, version: VERSION },
+      })
+      if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
+      const brigade = { name: 'brigade', command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
+      const { sessionId, modes } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
+      if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
+      agent.session = sessionId
+      if (mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === mode)) {
+        // One that does not take it works on in the mode it has.
+        const taken = agent.ask('session/set_mode', { sessionId, modeId: mode }).catch(() => {})
+        await Promise.race([taken, sleep(MODE_MS, undefined, { ref: false })])
+      }
+    })
+    await told
+    signal.throwIfAborted()
+    if (await endsWithin(0)) throw await ended
+    isOpen = true
+    events.state('working')
+    prompt(startPrompt(input))
+    return running
+  } catch (problem) {
+    await stop().catch(async () => {
+      await told
+      events.runs(running)
+      throw new StartFailed('stop')
+    })
+    throw problem instanceof AgentError && problem.code === NOT_SIGNED_IN ? new StartFailed('signIn') : problem
+  }
+}
+
+/** Runs `work`, and gives up on it when the time is up or the signal comes. */
+async function within(ms: number, signal: AbortSignal, work: () => Promise<void>): Promise<void> {
+  const over = AbortSignal.any([signal, AbortSignal.timeout(ms)])
+  const givenUp = new Promise<never>((_, reject) => over.addEventListener('abort', () => reject(over.reason), { once: true }))
+  over.throwIfAborted()
+  await Promise.race([work(), givenUp])
+}
+
+// --- the messages ---
+
+type Agent = {
+  session?: string
+  ask(method: string, params: object): Promise<Message>
+  notify(method: string, params: object): void
+  /** What the agent writes next is a message of its own. */
+  newParagraph(): void
+  /** Settles once everything the agent wrote has been read. */
+  drained: Promise<unknown>
+}
+
+const object = (value: unknown): Message => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Message) : {})
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const numberOf = (value: unknown): number | undefined => (Number.isInteger(value) ? (value as number) : undefined)
+const words = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): Agent {
+  const { stdin, stdout } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream }
+  const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
+  /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
+  const calls = new Map<unknown, Message>()
+  let asked = 0
+  let isGap = false
+  let hasSaid = false
+
+  const write = (message: object) => stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+  stdin.on('error', () => {})
+
+  const agent: Agent = {
+    ask: (method, params) =>
+      new Promise((resolve, reject) => {
+        open.set(++asked, { resolve, reject })
+        write({ id: asked, method, params })
+      }),
+    notify: (method, params) => write({ method, params }),
+    newParagraph: () => (isGap = hasSaid),
+    // A program the agent left behind may hold its output open.
+    drained: Promise.race([new Promise(resolve => stdout.on('close', resolve)), ended.then(() => sleep(1000, undefined, { ref: false }))]),
+  }
+
+  void ended.then(async how => {
+    await agent.drained
+    for (const { reject } of open.values()) reject(how)
+    open.clear()
+  })
+
+  // An agent that writes what cannot be read is ended, so that it does not end the service.
+  let isBroken = false
+  const broken = () => {
+    if (!isBroken) void killTree(child.pid as number)
+    isBroken = true
+  }
+  const onLine = (line: string) => {
+    if (isBroken) return
+    try {
+      take(line)
+    } catch {
+      broken()
+    }
+  }
+  onLines(stdout, onLine, { max: MAX_LINE, over: broken })
+
+  function take(line: string): void {
+    const message = parse(line)
+    if (!message) return
+    const { id, method, result, error } = message
+    if (typeof method !== 'string') {
+      const answered = open.get(id)
+      open.delete(id)
+      if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code)))
+      else answered?.resolve(object(result))
+    } else if (method === 'session/update') {
+      update(object(message.params))
+    } else if (method === 'session/request_permission' && id !== undefined) {
+      permission(id, object(message.params))
+    } else if (id !== undefined) {
+      write({ id, error: { code: -32601, message: 'The Brigade service offers no such method.' } })
+    }
+  }
+
+  function update({ sessionId, update: given }: Message): void {
+    const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)
+    if (kind === 'agent_message_chunk' && sessionId === agent.session) {
+      const { type, text } = object(fields.content)
+      if (type !== 'text' || typeof text !== 'string' || text === '') return
+      events.text(isGap ? `\n\n${text}` : text)
+      isGap = false
+      hasSaid = true
+    } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+      agent.newParagraph()
+      if (fields.status === 'completed' || fields.status === 'failed') calls.delete(id)
+      else calls.set(id, { ...calls.get(id), ...fields })
+    }
+  }
+
+  function permission(id: unknown, params: Message): void {
+    const given = object(params.toolCall)
+    const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
+    const options = list(params.options).map(object)
+    events.asks({
+      kind: words(kind) || 'other',
+      title: words(title),
+      input: JSON.stringify({ rawInput, locations, content }, null, 2),
+      options: options.map(option => words(option.name)),
+      answer(allow) {
+        const option = options.find(option => option.kind === (allow ? 'allow_once' : 'reject_once'))
+        if (option) write({ id, result: { outcome: { outcome: 'selected', optionId: option.optionId } } })
+        return option !== undefined
+      },
+    })
+  }
+
+  return agent
+}

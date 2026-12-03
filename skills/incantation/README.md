@@ -56,9 +56,10 @@ Claude: I'll file that as a new issue now.
 Claude files it, then says: Filed. Say if you want it closed.
 ```
 
-Each spoken line also shows in chat as a block quote, so you can tell at a
-glance what was said aloud. Your own relayed turns already show as your
-messages and are not repeated.
+The mic band above the prompt shows each line Claude speaks, word for word, and
+keeps the newest 20 until voice stops, so you can come back and read what you missed. Claude's
+closing message says in plain words what you need. Your own relayed turns already
+show as your messages and are not repeated.
 
 - **One fact per turn.** Spoken replies stay short and plain, with no markdown,
   file paths, or IDs read aloud; full details go into chat.
@@ -335,6 +336,17 @@ representing the loudest frame per quarter second — no audio, no text) and
 deletes. Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 
+**What Claude said.** The band also lists the lines Claude has spoken, in order,
+newest at the bottom. Six rows show; a button says how many earlier lines there are
+and moves up to them. When you speak or send a typed message, nothing changes until
+Claude's next spoken line. That line starts a new group, and the lines before it wait
+behind the button. Talk in the room that the mic hears as a turn does the same, so it
+never removes a line. A message from a plugin, another session or a background task
+starts no group. The listener keeps the newest 20 lines in
+`~/.grimoire/incantation/run/spoken` and deletes the file when voice stops. If
+the listener is killed, the file stays until voice next starts, and the band shows
+none of it. Every open session's band shows the list, not only the one with voice on.
+
 **Remove an old status line entry.** Earlier versions offered a status line
 command that ran `statusline.mjs`, which is gone. If your Claude Code user
 settings file has a `statusLine` entry that runs it, remove the entry, or only
@@ -372,8 +384,10 @@ settings or eval set without prompting you. Never add an allow rule for
   confirms acts as yours. `listen.mjs` writes no audio and no heard text; the
   mod writes no heard text anywhere; Claude Code keeps heard lines in the
   session transcript. A fallback mic is named in chat when opened.
-- **Run files & command line.** `listen.mjs` writes only the state word to
-  `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, and
+- **Run files & command line.** `listen.mjs` writes the state word to
+  `~/.grimoire/incantation/run/status`, `muted`/`on` to `run/voice`, the newest
+  20 lines Claude has spoken to `run/spoken` (never your own words;
+  see "Mic band"), and
   `run/nudge.stamp` (kept after stop for the 20 s permission nudge cooldown). It
   passes the mic device ID to `ffmpeg` on its command line, so anything reading
   local process command lines sees it.

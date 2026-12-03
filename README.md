@@ -55,6 +55,25 @@ claude plugin marketplace add mephistopheles4/grimoire
 claude plugin install grimoire@mephistopheles4
 ```
 
+**To lead from Antigravity,** install grimoire as a plugin there:
+
+```text
+agy plugin install https://github.com/mephistopheles4/grimoire
+```
+
+A session then has the skills and the tools of the Brigade service, the same
+background process the Claude Code plugin uses, and can start members on
+Antigravity and Claude Code. There is no pane, no mic band and no autonomy
+slider in Antigravity, head-chef's text still describes a Claude Desktop lead,
+and the service's tools that look up and rename code don't work for an
+Antigravity lead. It needs `node` 24 on your PATH.
+
+One service runs for both, so update both plugins together; for Antigravity,
+run the install again. When their versions differ, a session of the newer one
+restarts the service in its version once no member needs the old one, and works
+with the old one until then. Sessions of the older plugin go on working with the
+restarted service.
+
 **Don't open a Claude Code session in the plugin's install folder.** The
 install copies the whole repository, with a hook meant for people working on
 grimoire. A session opened in that folder loads the hook. It runs before every
@@ -103,7 +122,7 @@ skills folder, the plugin install, and a copy made by `skills`.
 </details>
 
 Every route gives you all five skill directories, each with its `SKILL.md`
-and the scripts that go with it. Only the plugin route also gives you the
+and the scripts that go with it. Only the Claude Code plugin also gives you the
 Brigade pane. Each skill carries a README of its own, which is where it is
 documented; head-chef, contract and eagle-eye also carry the `CONTRACT.md` their
 `SKILL.md` is generated from. What follows is only enough to tell you which
@@ -228,9 +247,11 @@ The repository **is** the plugin. `.claude-plugin/plugin.json` names it
 `"source": "./"`. Skills sit at `skills/<name>/`, which is the one level the
 default scan reads and the layout the `skills` installer finds first.
 
-The two manifests carry different names on purpose: the shelf is
-`mephistopheles4`, the book is `grimoire`. The version lives in `plugin.json`
-and nowhere else, because a second copy is a second place to forget.
+The shelf and the book carry different names on purpose: the shelf is
+`mephistopheles4`, the book is `grimoire`. Antigravity installs the same folder
+by a manifest of its own, `.antigravity-plugin/plugin.json`. The version lives in
+those two `plugin.json` files, and the check fails when they differ; the shelf
+carries none.
 
 This shape follows [mattpocock/skills](https://github.com/mattpocock/skills),
 which ships a marketplace manifest and a plugin manifest side by side at the
@@ -273,7 +294,8 @@ files you ask for:
   which uses your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's
-  answer, and never submits. It reads Claude Code's own session files and
+  answer, and never submits. It reads Claude Code's own session files,
+  the Brigade service's record of each member, whichever session started it, and
   the transcripts of the sessions the lead started. It writes a roster file and
   a usage summary file in the plugin's data folder; the summary file is written
   in every session, pane open or not. The roster file, unencrypted, holds each
@@ -328,6 +350,14 @@ files you ask for:
   ([ADR 0010](docs/adr/0010-the-mod-keeps-decision-text-in-plain-files.md)).
   Open in app asks the Desktop app to show a session, or opens a `claude://`
   link with your system's opener.
+- **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, and since 0.210.0 each Antigravity session with it, starts an MCP server, `brigade`, with the `node` on
+  your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
+  its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
+  A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
+  A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
+  What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
+  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
+  While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
   writes the roster file, the
   `log_decision` tool, which appends to the
@@ -354,6 +384,7 @@ What each of Brigade's hooks does with what it sees:
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
 | `turn.start` | Only after a head-chef load whose pane was open but not shown, not yet listed, or opened without its reads: looks at the pane once a turn, and once it is shown and listed, starts the pane's reads, offers `set_roster` if it was not offered yet, and adds one note saying it is ready. At a level 3, and once after it ends, it also adds one level-3 note (fixed text that, after a command 3, ends with a copy of the owner's goal). With the pane open, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. It reads no text of the conversation and passes every step on unchanged. |
+| `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |
 | `session.measure`, `session.receive` | While the pane is open, refreshes the usage numbers and keeps the first line of each report another session sends. |
 | `ui.render`, `ui.press`, `ui.message`, `ui.input`, `ui.close` | Draws the pane, the warning band, since 0.88.0 the autonomy level's line above the warning, and on Desktop a level chip under the prompt with its popover, handles their buttons and the popover's pick, and takes the Decisions tab's search text, which it keeps only to filter the tab, in plugin state, which other plugins can read until the pane next opens. |
 

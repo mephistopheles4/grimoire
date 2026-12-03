@@ -1,41 +1,98 @@
 // The Brigade service's names (docs/spec/0017-brigade-service.md, S3.1): its
-// data folder, its pipe, its version and its one setting so far. Node runs this
+// data folder, its pipe and its version, and its settings (S3.11). Node runs this
 // file as it is, so it keeps to erasable syntax, as the whole folder does.
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, sep } from 'node:path'
+import { folderId, serviceFolder } from '../dispatch.ts'
+import { hasGit, isInside } from './checkout.ts'
 
 /** Where one service lives: its data folder and the pipe it answers on. */
 export type Place = { folder: string; address: string }
 
 export const SERVER_NAME = 'grimoire-brigade'
 
-/** The version of the plugin this code ships in. */
-export const VERSION: string = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).version
+/** The variable that holds a member's id in the environment of its agent, and so of every program the agent starts. */
+export const MEMBER_VARIABLE = 'GRIMOIRE_BRIGADE_MEMBER'
 
+/** The root of the copy of the plugin this code lies in. */
+const ROOT = join(import.meta.dirname, '..', '..')
+
+/** The version of the plugin this code ships in. */
+export const VERSION: string = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version
+
+/** The folder is in the name on Windows too, where the pipes of every data folder lie in one place. */
 export function pipeAddress(folder: string, account: string, platform: string): string {
-  return platform === 'win32' ? `\\\\.\\pipe\\${SERVER_NAME}-${account}` : join(folder, 'service.sock')
+  return platform === 'win32' ? `\\\\.\\pipe\\${SERVER_NAME}-${account}-${folderId(folder)}` : join(folder, 'service.sock')
 }
 
-/** The owner's one service. */
-export function ownPlace(): Place {
-  const folder = join(homedir(), '.grimoire', 'brigade-service')
+/**
+ * The service this copy of the plugin uses (S3.2). Every installed copy shares one,
+ * wherever its app keeps it. A test copy, which is a checkout, has its own. Antigravity
+ * leaves the `.git` in a plugin it installs, so a copy in its plugins folder is installed.
+ */
+export function ownPlace(root = ROOT, home = homedir()): Place {
+  const isTest = hasGit(root) && !isInside(root, join(home, '.gemini', 'config', 'plugins'))
+  const folder = serviceFolder(home, sep, isTest ? realpathSync.native(root) : undefined)
   return { folder, address: pipeAddress(folder, userInfo().username, process.platform) }
 }
 
-const IDLE_EXIT_MINUTES = 10
-/** A day. A longer limit would be no limit, and a timer cannot hold one past 24 days. */
+/** The limits (S3.11). The settings file, which only the owner writes, may change each. */
+export type Settings = {
+  /** How long the service lives with no member and no connection. */
+  idleExitMs: number
+  /** How deep members may nest: 2 lets a lead's member start helpers. */
+  maxDepth: number
+  /** How many members may be live at once. */
+  maxMembers: number
+  /** How many messages may be held for one member. */
+  maxHeld: number
+  /** Further ACP agents a member can start on (S4.2): each a name and its command, a program and its arguments. */
+  agents: { readonly [name: string]: readonly string[] }
+  /** Whether the code tools are on (S6.1). */
+  languageServers: boolean
+  /** The Python that pyright may run to find installed packages. With none it runs none (S6.5). */
+  pythonInterpreter?: string
+  /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
+  languageServerIdleMs: number
+  maxLanguageServers: number
+  /** How long one install of a language server may take. The settings file does not change it. */
+  installMs: number
+}
+
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, installMs: 5 * 60000 }
+
+/** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
 
-/** The idle limit in milliseconds: `idleExitMinutes` in the settings file, which only the owner writes, or ten minutes. */
-export function readIdleExit(folder: string): number {
-  let minutes: unknown
+export const CLAUDE_CODE = 'claude-code'
+
+/** The harness names the service keeps for its own adapters. */
+const BUILT_IN = ['antigravity', CLAUDE_CODE]
+
+const isAgent = ([name, command]: [string, unknown]) =>
+  /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')
+
+/** The settings in the data folder's `settings.json`. A missing or unusable one keeps its default. */
+export function readSettings(folder: string): Settings {
+  let given: { [key: string]: unknown } = {}
   try {
-    minutes = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'))?.idleExitMinutes
+    given = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8')) ?? {}
   } catch {
-    // No file, or one that is not JSON: the default holds.
+    // No file, or one that is not JSON: the defaults hold.
   }
-  const good = typeof minutes === 'number' && minutes > 0 && minutes <= MAX_IDLE_EXIT_MINUTES
-  return (good ? (minutes as number) : IDLE_EXIT_MINUTES) * 60000
+  const minutes = given.idleExitMinutes
+  const limit = (key: 'maxDepth' | 'maxMembers' | 'maxHeld') => (Number.isSafeInteger(given[key]) && (given[key] as number) > 0 ? (given[key] as number) : DEFAULTS[key])
+  const python = given.pythonInterpreter
+  return {
+    ...DEFAULTS,
+    languageServers: given.languageServers !== false,
+    ...(typeof python === 'string' && isAbsolute(python) ? { pythonInterpreter: python } : {}),
+    idleExitMs: typeof minutes === 'number' && minutes > 0 && minutes <= MAX_IDLE_EXIT_MINUTES ? minutes * 60000 : DEFAULTS.idleExitMs,
+    maxDepth: limit('maxDepth'),
+    maxMembers: limit('maxMembers'),
+    maxHeld: limit('maxHeld'),
+    agents: Object.fromEntries(Object.entries(given.agents ?? {}).filter(isAgent)),
+  }
 }

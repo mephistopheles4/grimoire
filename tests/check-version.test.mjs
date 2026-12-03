@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead, modFile } from './check-fixture.mjs';
+import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, antigravityManifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead, modFile } from './check-fixture.mjs';
 
 test('a skill change with no version bump fails', () => {
   const dir = tree();
@@ -23,6 +23,16 @@ test('the same skill change passes once the version moves', () => {
   setVersion(dir, '99.0.0');
   git('commit', '-aqm', 'change the skill and bump the version');
   assertPasses(dir);
+});
+
+test('a change to what Antigravity reads with no version bump fails', () => {
+  const dir = tree();
+  const git = repo(dir);
+  const file = antigravityManifest(dir);
+  writeJson(file, { ...readJson(file), description: 'Other words.' });
+  appendFileSync(join(dir, 'mcp_config.json'), '\n');
+  git('commit', '-aqm', 'change both Antigravity files');
+  assertFails(dir, /2 skill or mod file\(s\) changed since origin\/main, but version is still/);
 });
 
 test('a change to the mod with no version bump fails', () => {
@@ -117,7 +127,8 @@ test('a base tip with no manifest says which comparison was skipped', () => {
   const git = repo(dir);
   const original = readJson(manifest(dir));
   baseMovesAhead(git, () => git('rm', '-q', '.claude-plugin/plugin.json'));
-  writeJson(manifest(dir), { ...original, version: '99.0.0' });
+  writeJson(manifest(dir), original);
+  setVersion(dir, '99.0.0');
   appendFileSync(fixtureMd(dir), '\nOne more sentence, against a base with no manifest.\n');
   git('add', '-A');
   git('commit', '-qm', 'change the skill and bump, with no manifest on the base');

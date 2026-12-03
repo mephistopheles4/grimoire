@@ -3,17 +3,18 @@
 // message the shim passes on as it came.
 //
 //   shim     hello    { version, folder, member? }   once, first
-//   service  welcome  { version }                    the answer to hello
+//   service  welcome  { version, key }               the answer to hello
+//   shim     account  { digest }                     its session's account, made with that key (./account.ts)
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      {}                             to every shim, when it ends for a restart
 //
 // A service meets shims of later versions and a shim meets services of earlier
-// ones, so these five keep their meaning across versions.
+// ones, so these six keep their meaning across versions.
 
 import type { Socket } from 'node:net'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string }
+export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }
@@ -31,11 +32,19 @@ export function send(socket: Socket, message: Control | Message): void {
   socket.write(`${JSON.stringify(message)}\n`)
 }
 
-/** Calls `each` with every whole line the stream brings, blank ones left out. */
-export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => void): void {
+/** Calls `each` with every whole line the stream brings, blank ones left out, and `over` instead for one that grows past `max` characters. */
+export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => unknown, limit?: { max: number; over(): void }): void {
   let rest = ''
   stream.setEncoding('utf8')
   stream.on('data', (chunk: string) => {
+    if (limit && rest.length + chunk.length > limit.max) {
+      rest = ''
+      return limit.over()
+    }
+    if (!chunk.includes('\n')) {
+      rest += chunk
+      return
+    }
     const lines = (rest + chunk).split('\n')
     rest = lines.pop() as string
     for (const line of lines) if (line.trim()) each(line)

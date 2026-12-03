@@ -72,7 +72,7 @@ cannot ask git which files it tracks.
 It does not check tables of contents; `check.yml` does, on Linux, macOS and Windows. After a heading change,
 or a doc crossing 100 lines, run `node scripts/toc.mjs`.
 
-You need Node 24 or later and nothing else. There is no install step, because
+You need Node 24 or later, with the npm that comes with it, and nothing else. There is no install step, because
 there are no dependencies. The skills' own scripts and the one command share
 that floor, and CI runs on it. `tests/brigade-view.test.mjs` imports the Brigade
 mod's TypeScript modules as they are, which Node 24 does by default.
@@ -257,8 +257,9 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs"
 ```
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
-script in the tree that sends anything, apart from the Brigade pane's `gh` call,
-which the mod's tests answer with a fake. `tests/audit.test.mjs` runs the audit
+script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
+which the mod's tests answer with a fake, and the Brigade service's npm install, which its tests
+answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -315,15 +316,35 @@ and reads `brigade/register.tsx`'s `pressQuick` for what it must not hold (a
 submit, a log, a store write, a tool or process call, or any read of the fill's answer but `isFilled`)
 and for its wiring: the surface gate as the press's first statement, with the event's
 surface at the call site.
-The turn-level cases run in
+The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
+`tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
+members get a card and what it says. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
-It also imports `startService`, `mayStart`, `isNewer`, `ownOptions`,
-`readIdleExit` and `pipeAddress`, for the cases a shim process can't show.
-`tests/brigade-service.test.mjs` imports it, so the one command runs it, and CI
-runs it again on Windows and macOS, where the pipe differs. Keep the service and the
-mod's eight modules above to erasable syntax (no enums, namespaces or parameter properties), so
+It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
+`readSettings` and `pipeAddress`, for the cases a shim process can't show.
+`brigade/service/members.test.mjs` drives the steering tools through the pipe,
+against the harness in `brigade/service/stand-in.mjs`, and reads the files the
+service keeps. It imports `openMembers` for the one wait that needs a fake clock.
+`brigade/service/acp.test.mjs` starts members on `brigade/service/fake-agent.mjs`, a program that speaks ACP, in real
+worktrees of a checkout whose origin is a folder.
+`brigade/service/claude.test.mjs` gives the Claude Code adapter a runner of its own in place of `claude` and git's network, and calls the
+service as the mod does. The start's checks and runs are `brigade/start-run.ts`, which `brigade/set-roster.test.ts` also runs, as its stand-in
+for the service, over the files and programs of its own world.
+`brigade/service/code.test.mjs` drives the code tools through the pipe, against
+`brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
+folder. When you change how a language server is started or asked, run the real ones by hand:
+install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
+the three tools, through a service started as `code.test.mjs` starts it, on a small TypeScript and
+a small Python project with a planted `node_modules/typescript` and a planted `python`, and check the
+answers and that neither planted program ran. `code.test.mjs` also tests `install_language_server`, with the
+real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
+change how npm is run or what it is asked for, also install both languages from the real registry
+into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
+`tests/brigade-service.test.mjs` imports all five, so the one command runs them, and CI
+runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
+mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own
@@ -585,9 +606,9 @@ holds both folders to the fixed-path rule and the version bump, as it holds
 hooks file names, every quoted `./` or `../` path in the mod's code, with either slash, and
 the manifest's `hooks` and `types` paths must land in `brigade/` or `hooks/`;
 an import line the check reads may not hold an absolute path; no shipped root
-folder (`skills/`, `.claude-plugin/`, `brigade/`, `hooks/`), nor
-`hooks/hooks.json`, nor either manifest in `.claude-plugin/`, may be spelled in
-another case; and a hooks file may
+folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `brigade/`, `hooks/`), nor
+`hooks/hooks.json`, nor `mcp_config.json`, nor either manifest in
+`.claude-plugin/`, may be spelled in another case; and a hooks file may
 hold nothing but `modules`, because a settings hook there would run a command
 no rule reads. A mod kept in any other folder is outside those rules until
 `MOD_DIRS` in `scripts/check.mjs` names it. The engine writes its own type declarations into
@@ -600,8 +621,8 @@ places at the plugin root (`commands/`, `agents/`, `output-styles/`, `workflows/
 `SKILL.md`), and from manifest and marketplace keys that add components, run a
 command or change what installs. The check fails on a root entry named like one
 of those places, in any case, and on a key in `plugin.json` or
-`marketplace.json` outside a short allow-list of metadata and the two pointers
-it reads. It reads the root from the disk, so an untracked `.mcp.json` fails
+`marketplace.json` outside a short allow-list of metadata and the three pointers
+it reads (`hooks`, `types` and `mcpServers`, which names `brigade/mcp.json`). It reads the root from the disk, so an untracked `.mcp.json` fails
 too: the engine loads one when it loads this folder as a plugin directory, as
 `claude --plugin-dir .` does. It reads names only and never opens the file.
 The lists are in rule 6c of `scripts/check.mjs`. To use a place, take it off
@@ -609,6 +630,16 @@ The lists are in rule 6c of `scripts/check.mjs`. To use a place, take it off
 key, add it to its allow-list with a reason; a key that loads or runs
 something also needs a rule that reads where it points, as the `hooks` key is
 read.
+
+**Antigravity installs the same root.** It reads `.antigravity-plugin/plugin.json`
+and `mcp_config.json`, and shares `skills/` and `brigade/` with the Claude Code
+plugin. The check fails when the two manifests differ in name or version, on a
+key outside the manifest's own short list, on any other file in
+`.antigravity-plugin/`, and when `mcp_config.json` is not the one line rule 6c
+holds. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
+`plugin.json`, `.gemini-plugin/`, `hooks.json`, `rules/`, `sidecars/`).
+`agy plugin validate .` reads the root as Antigravity does; it warns of
+`AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
 
 **Changing the export format touches three places.** The page writes it,
 `SKILL.md` specifies it, and the agent reads it back. All three in one commit,
@@ -623,9 +654,10 @@ or none.
    renderer that owns it. The check fails on such a skill with no row, because
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.
-3. Bump `version` in `.claude-plugin/plugin.json`. The check fails without it,
-   because Claude Code ships an update only when that field moves. The same
-   holds for a change to the mod. It also
+3. Bump `version` in `.claude-plugin/plugin.json`, and set the same one in
+   `.antigravity-plugin/plugin.json`. The check fails without the bump,
+   because Claude Code ships an update only when that field moves, and when the
+   two differ. The same holds for a change to the mod. It also
    fails when `main` already carries the version you bumped to, which is what
    happens when a sibling branch lands first. Rebase and bump again.
 

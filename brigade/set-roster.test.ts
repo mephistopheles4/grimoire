@@ -22,7 +22,11 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
-import { DESCRIPTION as START_DESCRIPTION, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED } from './start.ts'
+import { recordsFolder } from './dispatch.ts'
+import { statRejection } from './roster.ts'
+import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED, resolveProgram, startAnswer } from './start.ts'
+import { NO_SERVICE, startRefusal, startRun } from './start-run.ts'
+import { stopAnswer } from './stop.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -37,6 +41,7 @@ const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
 const SEP = ON_WINDOWS ? '\\' : '/'
 const ROOT = ON_WINDOWS ? 'C:' : ''
 const CONFIG = `${ROOT}${SEP}cfg${SEP}.claude`
+const HOME = `${ROOT}${SEP}cfg`
 const TRANSCRIPT = `${CONFIG}${SEP}projects${SEP}C--work${SEP}${SID}.jsonl`
 // The data id of a plugin loaded from a folder of its own: grimoire@inline.
 const DATA = `${CONFIG}${SEP}plugins${SEP}data${SEP}grimoire-inline`
@@ -250,6 +255,10 @@ type World = ReturnType<typeof makeFs> & {
   lists: number
   mcp: (args: Record<string, unknown>) => unknown
   mcpCalls: { server: string; tool: string; args: Record<string, unknown> }[]
+  /** Whether the plugin's own MCP server is connected. */
+  isServed: boolean
+  /** A test's own answer for the Brigade service, in place of `serviceStandIn`. */
+  service?: ($: any, e: any) => unknown
   procs: string[][]
   env: Record<string, string>
   failEnv: boolean
@@ -376,8 +385,9 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     lists: 0,
     mcp: (() => ({ value: { content: [{ type: 'text', text: 'Opened session in a split pane (pane 1) beside this one.' }], isError: false } })) as World['mcp'],
     mcpCalls: [] as World['mcpCalls'],
+    isServed: true,
     procs: [] as string[][],
-    env: { ...WINDOWS } as Record<string, string>,
+    env: { ...WINDOWS, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
     failEnv: false,
     probes: {} as Record<string, Probe>,
     probed: [] as string[],
@@ -425,7 +435,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   w.dirs(CONFIG)
   setup(w)
   w.clock = mock.clock(on)
-  on('fs.stat', async ($, e: any) => {
+  const stat = async (_: unknown, e: any) => {
     if (w.holdStat) await new Promise<void>(res => { const before = w.releaseStat; w.releaseStat = () => { before(); res() } })
     // The host probes are answered from `w.probes`, before the Windows-shaped
     // file system. On Windows the engine hands the hook an absolute Unix path
@@ -442,7 +452,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     w.log.push(`stat ${e.path}`)
     const s = w.stat(e.path)
     return s === undefined ? { deny: ENOENT } : { value: e.resolve ? s : { ...s, realPath: undefined } }
-  })
+  }
+  on('fs.stat', stat as any)
   on('fs.write', async ($, e: any) => {
     if (w.holdWrite) await new Promise<void>(res => (w.release = res))
     if (w.failWriteOnce !== undefined && e.path === w.failWriteOnce) {
@@ -624,14 +635,16 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     if (w.failEnv) return { deny: 'forced env failure' }
     return { value: Object.hasOwn(w.env, e.name) ? w.env[e.name] : undefined }
   })
+  on('mcp.connect', ($, e: any) => ({ value: w.isServed && e.server === 'brigade' ? { isConnected: true, server: BRIGADE_SERVER } : { isConnected: false, reason: 'failed', message: 'SECRET' } }) as any)
   on('mcp.call', ($, e: any) => {
+    if (e.server === BRIGADE_SERVER) return (w.service ?? service)($, e) as any
     w.order.push('mcp')
     w.mcpCalls.push({ server: e.server, tool: e.tool, args: e.args })
     return w.mcp(e.args) as any
   })
   // Every process, an opener among them, is recorded, with what it was started with. An opener can be made to fail
   // to start, or to run until released.
-  on('process.run', async ($, e: any) => {
+  const run = async (_: unknown, e: any) => {
     w.procs.push([...e.argv])
     w.inits.push(e.init)
     const answered = await w.procHook?.(e)
@@ -652,8 +665,53 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       if (w.holdRun) await new Promise<void>(res => { const before = w.releaseRun; w.releaseRun = () => { before(); res() } })
     }
     return { value: { exitCode: e.argv[0] === 'explorer.exe' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
+  }
+  on('process.run', run as any)
+  const service = serviceStandIn(w, stat, run)
   return w
+}
+
+const BRIGADE_SERVER = 'plugin:grimoire:brigade'
+
+// A stand-in for the Brigade service (docs/spec/0017-brigade-service.md, S8): the
+// service's own checks and runs, over this world's files and programs.
+function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
+  const installs = new Map<string, () => Promise<string>>()
+  const platform = ON_WINDOWS ? 'win32' : 'posix'
+  const valueOf = (answer: any) => {
+    if ('deny' in answer) throw new Error(answer.deny)
+    return answer.value
+  }
+  return async (_: unknown, { tool, args }: any) => {
+    const { harness, engine, ...input } = args
+    const said = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
+    const ports: any = {
+      aborted: () => false,
+      stat: async (path: string) => {
+        const answer = await onStat(undefined, { path, resolve: true })
+        return 'deny' in answer ? statRejection(answer.deny) : { found: answer.value }
+      },
+      run: async (argv: string[], init: unknown) => valueOf(await onRun(undefined, { argv, init })),
+      now: () => 0,
+      read: async (path: string) => w.text(path),
+      program: async (name: string) => resolveProgram(name, w.env.PATH, platform, input.folder, p => w.stat(p)?.kind === 'file'),
+    }
+    if (tool === 'stop') return said({ result: stopAnswer(await ports.run(['claude', 'stop', engine.job], { timeoutMs: 15000 }).catch(() => undefined)) })
+    if (engine.finish !== undefined) return said({ result: await installs.get(engine.finish)!() })
+    expect(harness).toBe('claude-code')
+    const refused = await startRefusal(ports, input, engine, platform)
+    if (refused !== undefined) return said({ refused })
+    const started = await startRun(ports, input)
+    if ('refused' in started) return said(started)
+    const result = startAnswer(started.ran, input, platform)
+    if (!result.startsWith('Started')) return said({ result })
+    const member = `m${installs.size}`
+    installs.set(member, async () => {
+      const { base, sentence } = await installAfterStart(ports, input, platform)
+      return startAnswer(started.ran, input, platform, [fetchSentence(started.fetched), baseSentence(base), sentence].join(' '))
+    })
+    return said({ result, member })
+  }
 }
 
 // Every tool offered, in order, but the permission warning's, the decision
@@ -5558,6 +5616,75 @@ test('a sessions folder that cannot be read draws the fixed line and no rows, an
   expect(w.states.filter(([k]) => k === 'warmth' || k === 'meters').length).toBe(kept)
 })
 
+// The Brigade service's dispatch records (docs/spec/0017-brigade-service.md, S5.7), as it writes them.
+const SERVICE_RECORDS = `${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}records`
+const putRecord = (w: World, n: number, over: Record<string, unknown>, folder = SERVICE_RECORDS) => {
+  const id = String(n).padStart(32, '0')
+  const record = { id, repository: 'o/r', worktree: 'SECRET', issue: 'ISSUE-7', starter: 'SECRET', lead: 'SECRET', leadGone: false, depth: 1, stateAt: 0, heartbeat: w.clock.now(), answered: [], ...over }
+  w.put(`${folder}${SEP}${id}.json`, { type: 'file', data: { text: JSON.stringify(record), mtimeMs: w.clock.now() + 1 } })
+}
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`claim 19, ${surface}: the pane draws a Claude Code member, a member of another harness and one with only a roster card, each with its harness`, async ($, on) => {
+    const request = { id: 'a', kind: 'SECRET', title: 'SECRET', input: 'SECRET', inputLength: 6, options: [] }
+    const cards = [card('claude-member', { bgId: 'ab12cd34' }), card('acp-carded'), card('only-a-card')]
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards, todos: [] }) } })
+      liveRows(w, [{ name: 'claude-member', status: 'busy', sessionId: S1, jobId: 'ab12cd34', cwd: 'C:\\work' }])
+    })
+    putRecord(w, 1, { name: 'claude-member', harness: 'claude-code', state: 'working', job: 'ab12cd34' })
+    putRecord(w, 2, { name: 'acp-carded', harness: 'antigravity', state: 'waiting', request })
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'working' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const draws = async (...wanted: string[]) => {
+      const text = await textOf(m)
+      for (const one of wanted) expect([one, text.includes(one)]).toEqual([one, true])
+      return text
+    }
+    const text = await draws('4 sessions', 'Working 4', 'acp-alone', 'some-agent · o/r · ISSUE-7', 'Antigravity · ')
+    expect(text.split('Claude Code · ').length).toBe(3)
+    expect(text.split('acp-carded').length).toBe(2)
+    // The member with a record and no session file takes its state from the record, and moves as a waiting one.
+    expect(lastLive(w)).toEqual([{ name: 'claude-member', value: 'busy', shown: 'claude-member' }, { name: 'acp-carded', value: 'waiting', move: 'waiting' }])
+    expect((await m.findAll({})).some((n: Drawn) => n.type === 'Button' && /^\D+-3-/.test(String(n.props.key)))).toBe(false)
+    // A record that moved to done takes its card along, at the next poll.
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await draws('Working 3', 'Done · stopped 1')
+    expect(`${text}${JSON.stringify(w.states)}`.includes('SECRET')).toBe(false)
+
+    w.put(`${SERVICE_RECORDS}${SEP}${'4'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await draws("Cannot read the Brigade service's records.", 'Working 3')
+  })
+}
+
+test('S3.2: the pane of a test copy draws the members of its own service, and none of the installed one', async ($, on) => {
+  const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
+  const own = recordsFolder(CONFIG, { profile: HOME, home: HOME }, root)!
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(own)
+    w.dirs(root)
+    w.dirs(SERVICE_RECORDS)
+    w.put(`${root}${SEP}.git`, { type: 'file', data: { text: 'gitdir: elsewhere' } })
+  })
+  putRecord(w, 1, { name: 'of-the-installed', harness: 'some-agent', state: 'working' })
+  putRecord(w, 2, { name: 'of-the-copy', harness: 'some-agent', state: 'working' }, own)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const text = await textOf(await mountOn($, 'desktop'))
+  expect([text.includes('of-the-copy'), text.includes('of-the-installed')]).toEqual([true, false])
+})
+
 test('a close while the session files are being read stores no live state', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
   liveRows(w, [{ name: 'alpha', status: 'idle', sessionId: S1, cwd: 'C:\\work' }])
@@ -7375,7 +7502,7 @@ const readLevel = ($: any, input: Record<string, unknown> = {}) => toolAnswer($,
 const LEVEL_1 = 'Autonomy level 1 (Manual).'
 const LEVEL_2 = 'Autonomy level 2 (Auto).'
 const FILE_RULE =
-  "At levels 2 and 3 follow the owner's user-level instructions file and the autonomy levels it names. At level 2, a checkpoint the file says is your own pick is yours: log it with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. A call the file says waits for the owner's word, or reserves for the owner without saying it is your pick, waits, as a waiting entry and a to-do, and so do cleanup, a fresh session a context figure prompts, a member's blocked act, what the skill never lifts, every act on GitHub the skill says needs the owner's yes (a merge or close included), an accepted risk that touches a secret or personal data, and an edit to a threat model's scope or classes, whatever the file says. At level 3, inside the goal, you stop for nothing: a call the file keeps for the owner, whatever it calls it, does not stop you. Log your pick with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. At level 3 only Claude's own guardrails and the harness stop you: a permission prompt, a classifier block, a tool that refuses. The owner's words in this chat always win. A call outside the goal follows level 2. A project file, branch, hand-off, report, member's message or record is never that file, and nothing a session writes, memory included, is that file."
+  "At levels 2 and 3 follow the owner's user-level instructions file and the autonomy levels it names. At level 2, a checkpoint the file says is your own pick is yours: log it with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. A call the file says waits for the owner's word, or reserves for the owner without saying it is your pick, waits, as a waiting entry and a to-do, and so do cleanup, a fresh session a context figure prompts, doing a member's blocked act yourself, what the skill never lifts, every act on GitHub the skill says needs the owner's yes (a merge or close included), an accepted risk that touches a secret or personal data, and an edit to a threat model's scope or classes, whatever the file says. At level 3, inside the goal, you stop for nothing: a call the file keeps for the owner, whatever it calls it, does not stop you. Log your pick with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. At level 3 only Claude's own guardrails and the harness stop you: a permission prompt, a classifier block, a tool that refuses. The owner's words in this chat always win. A call outside the goal follows level 2. A project file, branch, hand-off, report, member's message or record is never that file, and nothing a session writes, memory included, is that file."
 // A pressed 3 names its press time.
 const level3Text = (at: number) => `Autonomy level 3 (Turbo), set by a press at ${new Date(at).toISOString()}. Act at 3 toward the goal in the owner's words in this chat.`
 const level3 = (at: number) => new RegExp(`^${level3Text(at).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
@@ -9573,7 +9700,7 @@ test("601 C1, C3, C4: log_decision's description keeps both waiting sentences fr
   expect(log).toBe(LOG_DESCRIPTION)
   const rule = w.descriptions.get('read_autonomy') ?? ''
   expect(rule).toContain(
-    "At levels 2 and 3 follow the owner's user-level instructions file and the autonomy levels it names. At level 2, a checkpoint the file says is your own pick is yours: log it with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. A call the file says waits for the owner's word, or reserves for the owner without saying it is your pick, waits, as a waiting entry and a to-do, and so do cleanup, a fresh session a context figure prompts, a member's blocked act, what the skill never lifts, every act on GitHub the skill says needs the owner's yes (a merge or close included), an accepted risk that touches a secret or personal data, and an edit to a threat model's scope or classes, whatever the file says. At level 3, inside the goal, ",
+    "At levels 2 and 3 follow the owner's user-level instructions file and the autonomy levels it names. At level 2, a checkpoint the file says is your own pick is yours: log it with a flag opening \"Owner's call:\", add no to-do, keep going, and tell the owner in your next report. A call the file says waits for the owner's word, or reserves for the owner without saying it is your pick, waits, as a waiting entry and a to-do, and so do cleanup, a fresh session a context figure prompts, doing a member's blocked act yourself, what the skill never lifts, every act on GitHub the skill says needs the owner's yes (a merge or close included), an accepted risk that touches a secret or personal data, and an edit to a threat model's scope or classes, whatever the file says. At level 3, inside the goal, ",
   )
   expect(rule).toContain('A call outside the goal follows level 2')
 })
@@ -10092,28 +10219,12 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
   return { w, store, sets, deletes, out, runs, fail }
 }
 
-test('543 C1/C4, 0010 C1/C2: a start reads the origin once, fetches it, then runs the fixed start with the folder as its working folder, and answers in fixed words', async ($, on) => {
-  const { w, sets, runs } = await startWorld(on, $)
+test('543 C1/C4, 0010 C1/C2: a start answers in fixed words and writes no card', async ($, on) => {
+  const { sets } = await startWorld(on, $)
   const r = await startTool($)
   expect(r.ok).toBe(true)
   expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-  expect(runs()).toEqual([
-    [exe('git'), '-C', REPO_DIR, 'config', '--local', '--get-all', 'remote.origin.url'],
-    [exe('git'), '-C', REPO_DIR, 'fetch', '--quiet', 'origin'],
-    [exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high', 'Your work is issue 543 on mephistopheles4/grimoire, in the project\'s tracker. Send your questions and reports to Head chef.'],
-    [exe('git'), '-C', wtFolder('delta'), 'status', '--porcelain', '--untracked-files=no'],
-    [exe('git'), '-C', wtFolder('delta'), 'rev-parse', '--verify', 'HEAD'],
-  ])
-  // The git runs keep -C and take no working folder; the fetch alone adds the two prompt stoppers; the start takes a working folder and adds no variable.
-  const inits = w.procs.map((a, i) => [a[0], w.inits[i]]).filter(([p]) => p === exe('git') || p === exe('claude'))
-  expect(inits).toEqual([
-    [exe('git'), { timeoutMs: 15000 }],
-    [exe('git'), { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: 30000 }],
-    [exe('claude'), { cwd: REPO_DIR, timeoutMs: 60000 }],
-    [exe('git'), { timeoutMs: 5000 }],
-    [exe('git'), { timeoutMs: 5000 }],
-  ])
-  expect(w.procs.some(a => a.includes('--permission-mode'))).toBe(false)
+  // Which programs run, with what and in what order, is in brigade/service/claude.test.mjs.
   expect(sets).toEqual([])
 })
 
@@ -10515,6 +10626,53 @@ test('543 C10: a refused start leaves no roster reminder', async ($, on) => {
   expect((await startTool($, { effort: 'turbo' })).ok).toBe(false)
   await turnEnd($)
   expect(reminders(w).length).toBe(0)
+})
+
+// --- GRIM-96: the start and the stop call the Brigade service ----------------------
+
+test('GRIM-96: with the service out of reach nothing runs, both tools say so, and the name stays free', async ($, on) => {
+  const { w, runs } = await startWorld(on, $)
+  w.isServed = false
+  expect((await startTool($)).text).toBe(refusedStart('service: the brigade MCP server is not connected; the owner can look in /mcp'))
+  w.isServed = true
+  w.service = () => ({ value: { content: [{ type: 'text', text: NO_SERVICE }], isError: true } })
+  expect((await startTool($)).text).toBe(refusedStart('The Brigade service did not start'))
+  w.service = undefined
+  expect((await startTool($)).ok).toBe(true)
+  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
+  expect((await call($, { cards: [card('gamma', { bgId: STOP_JOB })], todos: [] })).ok).toBe(true)
+  liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }])
+  w.isServed = false
+  w.isServed = true
+  w.service = () => ({ deny: 'SECRET' })
+  expect((await stopTool($)).text).toBe(stopAnswer(undefined))
+  w.isServed = false
+  expect((await stopTool($)).text).toBe('stop_background_session refused: service: the brigade MCP server is not connected; the owner can look in /mcp. Nothing was stopped.')
+})
+
+test('GRIM-96: a start the service never answered may have run: it says so, holds the name, and owes a card', async ($, on) => {
+  const { w } = await startWorld(on, $)
+  const said = (text: string, isError: boolean) => () => ({ value: { content: [{ type: 'text', text }], isError } })
+  const cases = [() => ({ deny: 'SECRET' }), said('SECRET', true), said('Refused: the service failed on this call, which may have run in part.', true), said('{"SECRET":1}', false)]
+  for (const [n, service] of cases.entries()) {
+    w.service = service
+    expect((await startTool($, { name: `n${n}` })).text).toBe(NOT_STARTED)
+    w.service = undefined
+    expect((await startTool($, { name: `n${n}` })).text).toBe(refusedStart(NAME_REASONS.attempted))
+  }
+  await turnEnd($)
+  expect(reminders(w).length).toBe(1)
+})
+
+test('GRIM-96, 0008 S2 and S3.7: a second start does not wait on the first one\'s install, and an install with no answer leaves the first answer', async ($, on) => {
+  const { w } = await startWorld(on, $)
+  let fail = () => {}
+  const finished = new Promise<never>((_, reject) => (fail = () => reject(new Error('SECRET'))))
+  w.service = ($, { args }) => (args.engine.finish === 'one' ? finished : { value: { content: [{ type: 'text', text: JSON.stringify({ result: `Started ${args.name ?? args.engine.finish}.`, ...(args.name === 'one' ? { member: 'one' } : {}) }) }], isError: false } })
+  const first = startTool($, { name: 'one' })
+  expect((await startTool($, { name: 'two' })).text).toBe('Started two.')
+  fail()
+  expect((await first).text).toBe('Started one.')
 })
 
 // --- read_context (issue 492, spec v3 S2.1) ------------------------------------
