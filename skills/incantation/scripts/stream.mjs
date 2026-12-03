@@ -1,23 +1,28 @@
 // The steady output and the speech detector (docs/spec/0001, S5.8).
 //
-//   makeStreamPlayer  one ffplay for the whole session, fed silence between
-//                     lines. A new ffplay per line landed the speaker delay
-//                     somewhere new each time (391 to 466 ms), and the echo
-//                     canceller leaked the first second of every line while it
-//                     found it again. Every sample written is also handed to
-//                     `onWrite` at 16 kHz: the canceller's reference.
+//   makeStreamPlayer  one ffplay for as long as the output stays the same, fed
+//                     silence between lines (docs/spec/0012). A new ffplay per
+//                     line landed the speaker delay somewhere new each time (391
+//                     to 466 ms), and the echo canceller leaked the first second
+//                     of every line while it found it again. Every sample written
+//                     is also handed to `onWrite` at 16 kHz: the canceller's
+//                     reference.
+//   makeOutputWatch   on macOS, tells the player when the default output changes
+//   makeOutput        the player, its watcher and the reference, wired together
 //   makeSpeech        Silero VAD through sherpa-onnx: is this frame speech? A
 //                     keyboard or a click is loud but is not.
 //
-// Both are optional: with no ffplay the listener keeps its old player, and with
-// no model every frame counts as speech, as before.
+// The player and the detector are optional: with no ffplay the listener keeps
+// its old player, and with no model every frame counts as speech, as before.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { runtimeDir } from './runtime/install.mjs';
+import { fileURLToPath } from 'node:url';
+import { makeLoopback, onWords, workerOptions } from './echo.mjs';
+import { pythonExe, runtimeDir } from './runtime/install.mjs';
 
 export const OUT_RATE = 24_000;
 
@@ -46,58 +51,161 @@ export function resample(samples, from, to) {
   return out;
 }
 
-const FFPLAY_STREAM = ['-hide_banner', '-nodisp', '-loglevel', 'quiet', '-f', 's16le', '-ar', String(OUT_RATE), '-ch_layout', 'mono', '-i', 'pipe:0'];
+const FFPLAY_STREAM = ['-hide_banner', '-nodisp', '-loglevel', 'quiet', '-stats', '-f', 's16le', '-ar', String(OUT_RATE), '-ch_layout', 'mono', '-i', 'pipe:0'];
 
-/** One player for the session. `play(wav)` queues a line and returns
- *  { done, stop } like the old player; `done` resolves 'ended' once the line
- *  has been written and `latencyMs` more have passed, 'killed' on stop, or
- *  'failed' if ffplay is gone. Time comes from `now`, and `tick` is driven by
- *  the caller's timer (or a test). */
+// A line of ffplay's -stats, which ends in a carriage return: its clock, `nan`
+// until the output first takes audio, and the KB of audio waiting to be played.
+// ffplay goes on reading its input for seconds after the output stops, so this
+// is the only early sign of it.
+const STATS = /^\s*(\S+) .*\baq= *(\d+)KB/;
+// A stall: the waiting audio grew by STALL_KB over STALL_MS, with no fall and no
+// LEVEL_MS without a rise. The stream is written all the time, so waiting audio
+// that stays level is being played: a busy listener writes what it missed in one
+// burst, and that burst can wait at one level with no fall ever printed.
+const STALL_KB = 12;
+const STALL_MS = 300;
+const LEVEL_MS = 250;
+// Two kinds of level prove nothing. After a gap this long, the readings are old
+// ones that a frozen listener reads at one moment. And ffplay reads no more than
+// about 104 KB ahead, so from FULL_KB up the waiting audio cannot grow by STALL_KB.
+const GAP_MS = 100;
+const FULL_KB = 92;
+// How long an output may take to open, and a line may stay undecided past its end.
+const WAIT_MS = 3000;
+
+/** The session's player. `play(wav)` queues a line and returns { done, stop }
+ *  like the old player. `done` resolves 'ended' once the line has been written,
+ *  `latencyMs` more have passed and the output has taken its audio; 'killed' on
+ *  stop; or 'failed' if its output was lost, never opened or stopped taking
+ *  audio, or its ffplay exited (docs/spec/0012, S3).
+ *  The next line, or `changed()`, then starts a new ffplay. Time comes from
+ *  `now`, and `tick` is driven by the caller's timer (or a test). */
 export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = existsSync, now = () => Date.now(), onWrite = () => {}, latencyMs = 400, leadMs = 100, tickMs = 20, timers = true } = {}) {
   if (!ffplay || !exists(ffplay)) return null;
-  let child = null;
+  // The ffplay in use, or null:
+  //   fed     it gets the stream; a later ffplay is held at its lead until it pulls
+  //   pulled  the output has taken audio
+  //   noStats it printed none in time, so nothing is judged by them
+  //   low     the waiting KB when the output was last seen taking audio: at a fall, at
+  //           a level, or at the first pull; `lowAt` is when it was last read
+  //   roseAt  when the waiting KB last rose, or could not show a level; `readAt` is the last reading
+  let cur = null;
+  let everStarted = false;
   let dead = false;
+  let down = false; // ffplay is gone, and nothing has asked for a new one yet
+  let stale = false; // the output changed since this ffplay started
   const lines = [];
   const t0 = now();
-  let written = 0; // samples at OUT_RATE written since t0
+  let written = 0; // samples at OUT_RATE of stream time used since t0
   let released = 0; // of those, handed to onWrite as due to play
   const pending = [];
   const finishing = new Set();
-  const die = () => {
-    if (dead) return;
-    dead = true;
-    for (const l of lines.splice(0)) l.settle('failed');
+  const lineStarted = () => finishing.size > 0 || lines[0]?.pos > 0;
+  // The line being played will not be heard, so the reference gets silence for it.
+  const failStarted = () => {
+    for (const l of finishing) l.settle('failed');
+    finishing.clear();
+    if (lines[0]?.pos > 0) lines.shift().settle('failed');
+    for (const p of pending) p.fill(0);
+  };
+  const kill = (f, signal) => {
+    try {
+      f?.child?.kill(signal);
+    } catch {}
+  };
+  const gone = f => {
+    if (f !== cur) return; // an old ffplay
+    cur = null;
+    // SIGKILL: an ffplay stuck on its output may not act on SIGTERM, and it holds nothing to save.
+    kill(f, 'SIGKILL');
+    if (lineStarted()) failStarted();
+    else if (!f.fed && !stale) lines.shift()?.settle('failed'); // it waited for this output to open
+    down = !lines.length;
+  };
+  // Driven by the mic (`pump`), the player and the reference share the sound
+  // card's clock; the timer is only for a player nobody pumps.
+  let micMs = null;
+  const at = () => micMs ?? now() - t0;
+  const settleDue = () => {
+    for (const l of finishing) {
+      if (at() < l.endAt) continue;
+      if (cur.noStats || (cur.pulled && cur.waiting <= cur.low)) {
+        finishing.delete(l);
+        l.settle('ended');
+      } else if (at() - l.endAt >= WAIT_MS) return gone(cur);
+    }
+  };
+  const reading = (f, clock, kb) => {
+    if (f !== cur || f.noStats) return;
+    f.printed = true;
+    const t = now();
+    const first = !f.pulled && !/nan/i.test(clock);
+    if (first) f.pulled = f.fed = true;
+    if (kb > f.waiting || kb >= FULL_KB || t - f.readAt > GAP_MS) f.roseAt = t;
+    f.readAt = t;
+    if (first || kb < f.waiting || t - f.roseAt >= LEVEL_MS) f.low = kb;
+    if (kb === f.low) f.lowAt = t;
+    f.waiting = kb;
+    if (f.pulled && kb - f.low >= STALL_KB && t - f.lowAt >= STALL_MS) gone(f);
+    else settleDue();
   };
   // ffplay starts with the first write, not before. A pumped player's first
   // write comes with the mic's first frame, so ffplay opens the output device
   // that is in use once the mic is open. On macOS, opening a Bluetooth headset's
   // mic switches its output, and an ffplay started before that played nothing.
   const start = () => {
+    const f = { child: null, from: now(), fed: !everStarted, pulled: false, printed: false, noStats: false, waiting: 0, low: 0, lowAt: 0, roseAt: 0, readAt: 0 };
+    cur = f;
     try {
       // `cwd` is the state folder (never the session's folder, where a planted DLL could be found by name).
-      child = spawn(ffplay, FFPLAY_STREAM, { shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'], ...(cwd ? { cwd } : {}) });
+      f.child = spawn(ffplay, FFPLAY_STREAM, { shell: false, windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'], ...(cwd ? { cwd } : {}) });
     } catch {
-      return die();
+      f.fed = false; // nothing was given to it: the line that waited fails
+      return gone(f);
     }
-    child.on('error', die);
-    child.on('exit', die);
-    child.stdin.on('error', die);
+    f.child.on('error', () => gone(f));
+    f.child.on('exit', () => gone(f));
+    f.child.stdin.on('error', () => gone(f));
+    let text = '';
+    f.child.stderr.on('data', d => {
+      const parts = (text + d.toString('latin1')).split(/[\r\n]/);
+      text = parts.pop().slice(-1000);
+      for (const part of parts) {
+        const m = STATS.exec(part);
+        if (m) reading(f, m[1], Number(m[2]));
+      }
+    });
+    // A later ffplay opens on the lead alone, as silence, and gets the stream from
+    // its first pull on. Audio queued before that would stay queued, and the
+    // speaker would run that late.
+    if (everStarted) f.child.stdin.write(Buffer.alloc(Math.round((leadMs * OUT_RATE) / 1000) * 2));
+    everStarted = true;
   };
-  // Writes up to `ms` of stream time plus the lead. Driven by the mic (`pump`),
-  // the player and the reference share the sound card's clock; the timer is
-  // only for a player nobody pumps.
-  let micMs = null;
+  // An output that has not opened in time is gone, unless its ffplay prints no
+  // numbers at all: then it is taken as open and never judged.
+  const checkOpen = f => {
+    if (!f || f.pulled || f.noStats || now() - f.from < WAIT_MS) return;
+    if (f.printed) return gone(f);
+    f.noStats = f.fed = true;
+  };
+  // Writes the stream up to `at()` plus the lead.
   const tick = () => {
     if (dead) return;
-    const at = micMs ?? now() - t0;
-    const due = Math.floor(((at + leadMs) * OUT_RATE) / 1000) - written;
+    const due = Math.floor(((at() + leadMs) * OUT_RATE) / 1000) - written;
     if (due <= 0) return;
-    if (!child) start();
-    if (dead) return;
+    checkOpen(cur);
+    if (stale && !lineStarted()) {
+      const old = cur;
+      cur = null;
+      stale = down = false;
+      kill(old, 'SIGKILL');
+    }
+    if (!cur && !down) start();
     const out = new Int16Array(due);
     let k = 0;
-    while (k < due && lines.length) {
+    while (cur?.fed && k < due && lines.length) {
       const l = lines[0];
+      if (stale && !l.pos) break; // it waits for the new ffplay
       const take = Math.min(due - k, l.samples.length - l.pos);
       out.set(l.samples.subarray(l.pos, l.pos + take), k);
       l.pos += take;
@@ -110,11 +218,11 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       }
     }
     written += due;
-    child.stdin.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
+    if (cur?.fed) cur.child.stdin.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
     // The reference gets each sample when it is due to play, not when it is
     // written ahead: written ahead, it ran the lead's length early.
     pending.push(out);
-    const dueRef = Math.floor((at * OUT_RATE) / 1000) - released;
+    const dueRef = Math.floor((at() * OUT_RATE) / 1000) - released;
     if (dueRef > 0) {
       const all = pending.length === 1 ? pending[0] : Int16Array.from(pending.flatMap(a => [...a]));
       const give = all.subarray(0, Math.min(dueRef, all.length));
@@ -123,10 +231,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       released += give.length;
       onWrite(resample(give, OUT_RATE, 16_000));
     }
-    for (const l of finishing) if (at >= l.endAt) {
-      finishing.delete(l);
-      l.settle('ended');
-    }
+    settleDue();
   };
   const timer = timers ? setInterval(tick, tickMs) : null;
   timer?.unref?.();
@@ -134,6 +239,10 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
     available: true,
     name: ffplay,
     tick,
+    /** The output changed, and this player still plays to the one before. */
+    get stale() {
+      return stale;
+    },
     /** One mic frame more: the stream advances by exactly its length. */
     pump(frameMs = 30) {
       if (micMs === null) {
@@ -158,6 +267,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
         resolve(outcome);
       };
       lines.push(line);
+      down = false;
       return {
         done,
         stop() {
@@ -168,13 +278,82 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
         },
       };
     },
+    /** The default output is another one: a new ffplay before the next line. */
+    changed() {
+      stale = true;
+    },
+    /** The output used before the last change is gone: a line still playing there is not heard. */
+    lost() {
+      if (stale) failStarted();
+    },
     close() {
       clearInterval(timer);
+      dead = true;
+      const f = cur;
+      cur = null;
       try {
-        child?.stdin.end();
-        child?.kill();
+        f?.child.stdin.end();
       } catch {}
-      die();
+      kill(f);
+      failStarted();
+      for (const l of lines.splice(0)) l.settle('failed');
+    },
+  };
+}
+
+export const OUTPUT_WORKER = fileURLToPath(new URL('./engines/output-worker.py', import.meta.url));
+
+/** On macOS, engines/output-worker.py calls `changed` and `lost` as the default
+ *  output moves. Elsewhere, or when it cannot run, nothing does. */
+export function makeOutputWatch({ changed, lost, home = homedir(), platform = process.platform, env = process.env, python = pythonExe(home, platform), worker = OUTPUT_WORKER, spawn = nodeSpawn, exists = existsSync } = {}) {
+  const off = { close() {} };
+  if (platform !== 'darwin' || !exists(python) || !exists(worker)) return off;
+  let child;
+  try {
+    child = spawn(python, ['-I', worker], workerOptions({ home, env, platform }));
+  } catch {
+    return off;
+  }
+  child.on('error', () => {});
+  child.stdin.on('error', () => {});
+  onWords(child.stdout, { changed, lost });
+  return {
+    close() {
+      try {
+        child.stdin.end();
+        child.kill();
+      } catch {}
+    },
+  };
+}
+
+/** The steady player, what watches the output for it, and which samples are the
+ *  canceller's reference (docs/spec/0012, S4): on Windows what the speaker
+ *  plays, but the player's own while that capture is off, and while a line still
+ *  sounds on the output before. `stream` is null with no ffplay. */
+export function makeOutput({ refFeed, ffplay, cwd, ...rest }) {
+  let stream = null;
+  const changed = () => stream?.changed();
+  const lost = () => stream?.lost();
+  const loopback = makeLoopback({
+    ...rest,
+    changed,
+    lost,
+    onSamples: s => {
+      if (stream?.stale) return;
+      refFeed.append(s);
+      refFeed.trim(1600); // 100 ms: the reference stays just ahead of its echo
+    },
+  });
+  stream = makeStreamPlayer({ ...rest, ffplay, cwd, onWrite: s => (loopback.active && !stream.stale) || refFeed.append(s), leadMs: 300, timers: false });
+  const watch = stream ? makeOutputWatch({ ...rest, changed, lost }) : null;
+  return {
+    stream,
+    loopback,
+    close() {
+      loopback.close();
+      watch?.close();
+      stream?.close();
     },
   };
 }

@@ -208,8 +208,13 @@ never moved, and neither is a folder when the new one already exists.
   Claude Code. The listener synthesizes each reply locally with Phonon (through
   the runtime's Python worker) and plays it itself so it knows when playback starts
   and ends and can kill it on barge-in. The primary player is one `ffplay` started
-  once the mic is open and kept for the session, fed silence between lines so
-  speaker delay stays constant for AEC3. `ffplay` is resolved
+  once the mic is open and kept while the output stays the same, fed silence
+  between lines so speaker delay stays constant for AEC3. When you pick another
+  output, a line already playing finishes where it is, and the next one plays on
+  the new output. When the output is lost during a line, that line is reported as
+  failed and the next one plays where the sound now goes. On macOS the switch is
+  noticed by a small worker in the runtime's Python, and without it a switch is
+  not followed while the old output goes on working. `ffplay` is resolved
   only beside the pinned `ffmpeg`, never by searching PATH. Without `ffplay`,
   the listener falls back to `afplay` (macOS), `paplay`/`aplay` (Linux), or
   Windows PowerShell's sound player, writing one private temporary file for the
@@ -240,8 +245,11 @@ never moved, and neither is a folder when the new one already exists.
   voice, and sound from other programs (browsers, calls, media) can still be
   heard as speech. The echo stack runs together:
   WebRTC AEC3 (from `uv`) subtracting speaker playback from the mic; a Windows
-  loopback reference of everything the default speaker plays; the steady
-  `ffplay` stream; Silero VAD (`0.6 MB`) so typing or coughs make no turn;
+  loopback reference of everything the default speaker plays, which follows a
+  change of output; the steady `ffplay` stream (each change of output costs the
+  canceller one new search for the delay, so the first line after it may be
+  heard by the mic and cut itself off); Silero VAD (`0.6 MB`) so typing or coughs
+  make no turn;
   Smart Turn (`9 MB`) holding unfinished-sounding turns up to `2.5 s` more at
   most `3` times (never ending one sooner); and a text guard dropping turns made
   of words the session just spoke (unless it is a stop word).
@@ -345,7 +353,8 @@ settings or eval set without prompting you. Never add an allow rule for
 - **Loopback & Python worker isolation.** On Windows, while the listener runs
   (even muted), speaker output — including calls — is read into RAM for AEC3:
   at most `100 ms` is kept, and none is written or sent. Python workers read
-  audio from pipes only, run from the runtime's own interpreter with no shell,
+  audio from pipes only (the macOS output watcher reads none: it asks only which
+  output is the default and whether the last one is still there), run from the runtime's own interpreter with no shell,
   start in the state folder rather than your repo, and open no network
   connections.
 - **Observe logs.** In `/incantation observe`, candidate
