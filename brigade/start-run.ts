@@ -49,7 +49,6 @@ export type EngineAnswer =
   | { result: string; member?: string }
 
 /** What the shim answers when it reached no service: no call has run. */
-export const NOT_INSTALLED = 'No Brigade service is running, and this copy starts none: it is not an installed plugin.'
 export const NO_SERVICE = 'The Brigade service did not start.'
 
 export const MAY_HAVE_RUN = 'the service failed on this call, which may have run in part'
@@ -60,7 +59,7 @@ export function engineAnswer(answer: { isError?: boolean; content?: unknown }): 
   if (typeof text !== 'string') return undefined
   if (answer.isError) {
     // A refusal of the service's that is not this tool's own, such as an older service's. Its failure on a call is the one that may have run.
-    const refused = [NOT_INSTALLED, NO_SERVICE].includes(text) ? text : /^Refused: (.+)$/.exec(text)?.[1]
+    const refused = text === NO_SERVICE ? text : /^Refused: (.+)$/.exec(text)?.[1]
     return refused === undefined || refused === `${MAY_HAVE_RUN}.` ? undefined : { refused: refused.replace(/\.$/, '') }
   }
   try {

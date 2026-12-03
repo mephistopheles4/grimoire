@@ -22,6 +22,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
+import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
 import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED, resolveProgram, startAnswer } from './start.ts'
 import { NO_SERVICE, startRefusal, startRun } from './start-run.ts'
@@ -5617,10 +5618,10 @@ test('a sessions folder that cannot be read draws the fixed line and no rows, an
 
 // The Brigade service's dispatch records (docs/spec/0017-brigade-service.md, S5.7), as it writes them.
 const SERVICE_RECORDS = `${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}records`
-const putRecord = (w: World, n: number, over: Record<string, unknown>) => {
+const putRecord = (w: World, n: number, over: Record<string, unknown>, folder = SERVICE_RECORDS) => {
   const id = String(n).padStart(32, '0')
   const record = { id, repository: 'o/r', worktree: 'SECRET', issue: 'ISSUE-7', starter: 'SECRET', lead: 'SECRET', leadGone: false, depth: 1, stateAt: 0, heartbeat: w.clock.now(), answered: [], ...over }
-  w.put(`${SERVICE_RECORDS}${SEP}${id}.json`, { type: 'file', data: { text: JSON.stringify(record), mtimeMs: w.clock.now() + 1 } })
+  w.put(`${folder}${SEP}${id}.json`, { type: 'file', data: { text: JSON.stringify(record), mtimeMs: w.clock.now() + 1 } })
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
@@ -5664,6 +5665,25 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await draws("Cannot read the Brigade service's records.", 'Working 3')
   })
 }
+
+test('S3.2: the pane of a test copy draws the members of its own service, and none of the installed one', async ($, on) => {
+  const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
+  const own = recordsFolder(CONFIG, { profile: HOME, home: HOME }, root)!
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(own)
+    w.dirs(root)
+    w.dirs(SERVICE_RECORDS)
+    w.put(`${root}${SEP}.git`, { type: 'file', data: { text: 'gitdir: elsewhere' } })
+  })
+  putRecord(w, 1, { name: 'of-the-installed', harness: 'some-agent', state: 'working' })
+  putRecord(w, 2, { name: 'of-the-copy', harness: 'some-agent', state: 'working' }, own)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const text = await textOf(await mountOn($, 'desktop'))
+  expect([text.includes('of-the-copy'), text.includes('of-the-installed')]).toEqual([true, false])
+})
 
 test('a close while the session files are being read stores no live state', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))

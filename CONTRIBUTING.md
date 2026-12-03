@@ -322,7 +322,7 @@ members get a card and what it says. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
-It also imports `startService`, `mayStart`, `isNewer`, `ownOptions`,
+It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 `readSettings` and `pipeAddress`, for the cases a shim process can't show.
 `brigade/service/members.test.mjs` drives the steering tools through the pipe,
 against the harness in `brigade/service/stand-in.mjs`, and reads the files the

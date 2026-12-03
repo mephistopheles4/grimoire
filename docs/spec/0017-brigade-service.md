@@ -1,6 +1,6 @@
 # The Brigade service, version 1
 
-Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line, the contents list, the last sentence of the first point of S3.7, the first point of S3.5 and the first three sentences of S7 differ. S6.3 to S6.6 differ too, and with them the list of what was not measured, S8's "Always" line and claims 21 and 25: GRIM-94's probes and reviews showed the approved text there to be wrong or open to a better rule, and GRIM-95 added to S6.6 how an install runs. It is built in eight tickets, so a section describes code that may not exist yet.
+Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line, the contents list, the last sentence of the first point of S3.7, the first point of S3.5 and the first three sentences of S7 differ. S6.3 to S6.6 differ too, and with them the list of what was not measured, S8's "Always" line and claims 21 and 25: GRIM-94's probes and reviews showed the approved text there to be wrong or open to a better rule, and GRIM-95 added to S6.6 how an install runs. GRIM-95 also changed S3.1, S3.2 and claim 2. A list of plugin folders kept the service from starting in the Claude desktop app. The owner asked that every installed copy share one service and a test copy have its own; how the two are told apart is for them to confirm at the merge. It is built in eight tickets, so a section describes code that may not exist yet.
 
 Request: GRIM-35.
 
@@ -64,8 +64,12 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 
 ## S3. `service`
 
-1. **Names.** Data folder: `~/.grimoire/brigade-service/`, with `records/`, `start.log`, `service.log`, `settings.json` and `tools/`. Pipe: `\\.\pipe\grimoire-brigade-<account name>` on Windows; elsewhere a socket file in the data folder, removed and made again when nothing answers on it. Version: one version, the same in both plugin manifests; the check refuses a difference.
-2. **One process per user.** The shim starts it, detached, when the pipe does not answer, and only when the shim itself runs from an installed plugin's folder: Claude Code's plugin folder or Antigravity's, each named in its ticket. The list of allowed folders is an input of the start function, so a test passes its own. Both plugins ship the same service code. Two shims racing end with one service; the loser connects.
+1. **Names.** Data folder: `~/.grimoire/brigade-service/`, or a test copy's `~/.grimoire/brigade-test-<id>/` (the next point), with `records/`, `start.log`, `service.log`, `settings.json` and `tools/`. Pipe: `\\.\pipe\grimoire-brigade-<account name>-<id>` on Windows, where the id is made from the data folder's path; elsewhere a socket file in the data folder, removed and made again when nothing answers on it. Version: one version, the same in both plugin manifests; the check refuses a difference.
+2. **One process per user, and one more for each test copy.** The shim starts it, detached, when the pipe does not answer. Every installed copy of the plugin shares one service, wherever its app keeps it. A test copy has a service of its own, so a new version can be tried while a session works on the installed one. Both plugins ship the same service code. Two shims racing end with one service; the loser connects.
+   * A test copy is one whose root, the folder that holds `.claude-plugin/`, has a `.git` of its own, a folder or a file. The folders above it don't count, because a home folder can be a checkout. A copy in Antigravity's plugin folder, `~/.gemini/config/plugins`, is always an installed one: `agy plugin install` leaves the `.git` there, so a checkout installed that way counts as installed too.
+   * A test copy's data folder and pipe are named from the real path of its root. Its records, settings, tools and logs are its own, its pane reads them, and it neither connects to another copy's service nor asks it to restart.
+   * An ACP member gets the shim of the copy whose service started it. Any other shim in a member's session is that of the plugin its harness loads, most often the installed one. So under a test service a Claude Code member has the tools of the installed service, as a lead, and the shim Antigravity starts by itself brings the installed service an id it doesn't know and may call nothing.
+   * This keeps two versions from meeting by accident. It is no barrier to an attacker: a program of the owner's account can make any folder look like either kind, or connect to any pipe.
 3. **The shim** is a stdio MCP server with no dependency. It forwards each JSON-RPC message to the service and sends two facts once on connect: its launch folder and, when it was given one, a member id.
 4. **Its own name.** The service gives its real name and version in every handshake with a harness.
 5. **Who is calling.** The service makes a member id of 128 random bits at each start. In order:
@@ -162,7 +166,7 @@ The repository's root is a plugin for Antigravity as it is for Claude Code: a ma
 ## S10. Claims
 
 1. The shim, with no service running, starts it. A lead's connection lists twelve tools; a member's lists ten, without `answer` and `take_over`.
-2. Two shims at once reach one service. A shim outside the allowed folders starts none.
+2. Two shims at once reach one service. Installed copies of the plugin in different folders share one service, and each test copy starts its own.
 3. `start` with a harness name that is neither built in nor in the settings file, or a folder that fails the checkout or origin check, is refused in fixed words and writes a start-log line with no note text.
 4. An Antigravity start in a checkout `trustedWorkspaces` does not list, in a subfolder of a listed one, or in a sibling whose name extends a listed one, is refused and starts no child. An unreadable list refuses.
 5. An ACP start that passes writes a record that goes from `starting` to `working` to `idle` or `done`, in a locked worktree after the lockfile install, and its first turn is the fixed form. Model and effort are not passed, and the answer says so.

@@ -256,7 +256,7 @@ test('claims 6 and 7: a request is held whole, and answered once and never for a
 
 test('S3.5: a shim the agent starts with no id, outside the worktree, is still that member', LIMIT, async () => {
   // Antigravity starts an installed plugin's shim this way, beside the one it is given.
-  const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)}, allowedFolders: [] }); process.exit(0);`;
+  const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)} }); process.exit(0);`;
   const ask = { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS };
   plan({ ask, server: { command: [process.execPath, '--input-type=module', '-e', code], cwd: work } });
   // It stands in for Claude Code, whose start compares the caller's account with the service's first.

@@ -2,7 +2,7 @@
 // at their seams: a shim process's standard input and output, and the
 // service's pipe. It also calls the few functions a shim process can't show: the
 // start of a service with a harness, and the rules for names, versions, settings
-// and allowed folders. The members and the steering tools are in members.test.mjs.
+// and places. The members and the steering tools are in members.test.mjs.
 // The claim numbers are the spec's S10.
 //
 // Every test has a data folder and a pipe of its own, so none reaches a real
@@ -12,20 +12,20 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { recordsFolder } from '../dispatch.ts';
 import { NOT_MAIN } from '../start.ts';
 import { accountDigest } from './account.ts';
-import { DEFAULTS, pipeAddress, readSettings, VERSION } from './names.ts';
+import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
-import { isNewer, mayStart, ownOptions } from './shim.ts';
+import { isNewer, ownOptions } from './shim.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = import.meta.dirname;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
 const TOOLS = [
@@ -37,6 +37,9 @@ const TOOLS = [
 const LIMIT = { timeout: 60000 };
 const IDLE_MS = 3000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
+// The home folder of the copies of the plugin below. Its path is short, because a socket's is at most 103 bytes on macOS.
+const home = realpathSync.native(mkdtempSync(join(WINDOWS ? tmpdir() : '/tmp', 'gbh-')));
+const homePlaces = [];
 const shims = new Set();
 let places = 0;
 
@@ -64,9 +67,13 @@ const answers = ({ address }) =>
 // A shim in a process of its own, as a harness runs one, and off Windows in a
 // process group of its own, so that a test can kill the group.
 function shim(at, options = {}, env = process.env) {
-  const given = { place: at, allowedFolders: [HERE], ...options };
+  const given = { place: at, ...options };
   const code = `import { runShim } from ${JSON.stringify(SHIM)}; await runShim(${JSON.stringify(given)}); process.exit(0);`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: work, env, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
+  return shimOf(['--input-type=module', '-e', code], env);
+}
+
+function shimOf(args, env) {
+  const child = spawn(process.execPath, args, { cwd: work, env, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
   shims.add(child);
   const waiting = new Map();
   let id = 0;
@@ -102,6 +109,8 @@ after(async () => {
     const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-test-${process.pid}-${i + 1}` : join(folder, 's');
     await until(`service ${i} has ended`, async () => !(await answers({ address })), IDLE_MS + 500);
   }
+  for (const at of homePlaces) await until('the service of a copy has ended', async () => !(await answers(at)), IDLE_MS + 500);
+  rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -148,32 +157,62 @@ function leaveStaleSocket(address) {
   assert.equal(existsSync(address), true);
 }
 
-test('claim 2: a shim outside the allowed folders starts no service, and says so', async () => {
-  const at = place();
-  const stray = shim(at, { allowedFolders: [join(work, 'plugins')] });
-  const { error } = await stray.open();
-  assert.match(error.message, /not an installed plugin/);
-  assert.equal(await answers(at), false);
-  await stray.close();
+// A copy of the plugin's code, as an app or a person keeps one. `git` is what its root has under that name.
+function copyOf(root, git) {
+  const own = join(import.meta.dirname, '..', '..');
+  for (const part of ['brigade', '.claude-plugin']) cpSync(join(own, part), join(root, part), { recursive: true });
+  if (git === 'folder') mkdirSync(join(root, '.git'));
+  if (git === 'file') writeFileSync(join(root, '.git'), 'gitdir: elsewhere');
+  return root;
+}
 
-  mkdirSync(join(work, 'allowed', 'copy'), { recursive: true });
-  mkdirSync(join(work, 'allowed-not'));
-  assert.equal(mayStart(join(work, 'allowed', 'copy'), [join(work, 'missing'), join(work, 'allowed')]), true);
-  assert.equal(mayStart(join(work, 'allowed-not'), [join(work, 'allowed')]), false);
-  assert.equal(mayStart(work, [join(work, 'allowed')]), false);
-  assert.equal(mayStart(join(work, 'allowed'), [join(work, 'missing')]), false);
-  // A link in the allowed folder is judged by where it leads.
-  symlinkSync(join(work, 'allowed-not'), join(work, 'allowed', 'link'), 'junction');
-  assert.equal(mayStart(join(work, 'allowed', 'link'), [join(work, 'allowed')]), false);
+test('claim 2: every installed copy starts and shares one service, and each test copy starts its own', LIMIT, async () => {
+  const copies = {
+    desktop: copyOf(join(home, 'AppData', 'Roaming', 'Claude', 'rpm', 'a', 'b', 'plugin_1')),
+    cli: copyOf(join(home, '.claude', 'plugins', 'cache', 'm', 'grimoire', '1')),
+    antigravity: copyOf(join(home, '.gemini', 'config', 'plugins', 'grimoire'), 'folder'),
+    checkout: copyOf(join(home, 'src', 'grimoire'), 'folder'),
+    worktree: copyOf(join(home, 'src', 'grimoire', '.claude', 'worktrees', 'w'), 'file'),
+  };
+  // A home folder kept in git makes no copy a test copy.
+  mkdirSync(join(home, '.git'));
+  const owners = ['desktop', 'checkout', 'worktree'].map(name => ownPlace(copies[name], home));
+  assert.equal(owners[0].folder, join(home, '.grimoire', 'brigade-service'));
+  for (const { folder } of owners) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'settings.json'), JSON.stringify({ idleExitMinutes: IDLE_MS / 60000 }));
+  }
+  homePlaces.push(...owners);
+
+  // Each copy's own entry file, all at once. The service that takes the call logs it in its data folder.
+  // No copy is a member's: another test file of the same process can have set an id.
+  const env = { ...process.env, HOME: home, USERPROFILE: home, GRIMOIRE_BRIGADE_MEMBER: undefined };
+  await Promise.all(Object.entries(copies).map(async ([name, root]) => {
+    const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
+    assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
+    const { result } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work, lead: `from-${name}` }) });
+    assert.equal(result?.content[0].text, `Refused: ${NOT_MAIN}.`, name);
+    await lead.close();
+  }));
+  const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
+  assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'desktop'], ['checkout'], ['worktree']]);
 });
 
-test('claim 2, S3.3 and S3.5: the entry file allows only the installed plugins, and takes the member id from its flag or its environment', () => {
-  const home = join(work, 'home');
-  const other = join(work, 'config');
-  const antigravity = join(home, '.gemini', 'config', 'plugins');
-  assert.deepEqual(ownOptions([], {}, home), { allowedFolders: [join(home, '.claude', 'plugins', 'cache'), antigravity], member: undefined });
-  assert.deepEqual(ownOptions(['--member=a1=b'], { CLAUDE_CONFIG_DIR: other }, home), { allowedFolders: [join(other, 'plugins', 'cache'), antigravity], member: 'a1=b' });
-  const member = (args, given) => ownOptions(args, { GRIMOIRE_BRIGADE_MEMBER: given }, home).member;
+test('S3.2: a test copy has one place by whichever link it is reached, and the pane reads that place', () => {
+  const root = join(work, 'linked-copy');
+  mkdirSync(join(root, '.git'), { recursive: true });
+  symlinkSync(root, join(work, 'link'), 'junction');
+  const own = ownPlace(root, home);
+  const installed = ownPlace(join(work, 'none'), home);
+  assert.deepEqual(ownPlace(join(work, 'link'), home), own);
+  assert.notEqual(own.address, installed.address);
+  const records = testRoot => recordsFolder(join(home, '.claude'), { profile: home, home }, testRoot);
+  assert.deepEqual([records(root), records()], [join(own.folder, 'records'), join(installed.folder, 'records')]);
+});
+
+test('S3.3 and S3.5: the entry file takes the member id from its flag or its environment', () => {
+  const member = (args, given) => ownOptions(args, { GRIMOIRE_BRIGADE_MEMBER: given }).member;
+  assert.deepEqual([member([]), member(['--member=a1=b'])], [undefined, 'a1=b']);
   assert.deepEqual([member([], 'a1'), member(['--member=a1'], 'a1')], ['a1', 'a1']);
   // An id that is no member's: the service lets such a caller do nothing.
   assert.equal(member(['--member=a1'], 'b2'), 'two ids');
@@ -299,16 +338,6 @@ test('claim 30: with a live member the older service stays and says a restart wa
   await newer.close();
 });
 
-test('claim 30: a newer shim that may not start a service does not end the one that runs', async () => {
-  const at = place();
-  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
-  const stray = shim(at, { allowedFolders: [] });
-  assert.equal((await stray.open()).result.serverInfo.version, '0.0.2');
-  await stray.close();
-  assert.equal(await answers(at), true);
-  await old.close();
-});
-
 test('claim 30: versions compare by number, and one that is not a version is never newer', () => {
   assert.equal(isNewer('0.203.0', '0.99.9'), true);
   assert.equal(isNewer('0.99.9', '0.203.0'), false);
@@ -319,7 +348,10 @@ test('claim 30: versions compare by number, and one that is not a version is nev
   assert.equal(isNewer('1.0.0', undefined), false);
 });
 
-test('S3.1: the pipe is named for the account on Windows and is a file in the data folder elsewhere', () => {
-  assert.equal(pipeAddress('C:\\data', 'ada', 'win32'), '\\\\.\\pipe\\grimoire-brigade-ada');
+test('S3.1: the pipe is named for the account and the data folder on Windows and is a file in that folder elsewhere', () => {
+  const pipe = (folder, account = 'ada') => pipeAddress(folder, account, 'win32');
+  assert.match(pipe('C:\\data'), /^\\\\\.\\pipe\\grimoire-brigade-ada-[0-9a-f]{16}$/);
+  assert.equal(pipe('C:\\data'), pipe('c:\\Data\\'));
+  assert.equal(new Set([pipe('C:\\data'), pipe('C:\\data2'), pipe('C:\\atad'), pipe('C:\\data', 'bob')]).size, 4);
   assert.equal(pipeAddress('/data', 'ada', 'linux'), join('/data', 'service.sock'));
 });

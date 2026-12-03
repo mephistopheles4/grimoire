@@ -54,6 +54,7 @@ import {
   rosterFile,
   rotate,
   rulesAllowTool,
+  sepOf,
   serialize,
   stampSince,
   statRejection,
@@ -588,7 +589,11 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const cards = loadedCards
     const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
     const matched = matchRows(cards, rows, now)
-    const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) })
+    // A test copy of the plugin has a service of its own (docs/spec/0017-brigade-service.md, S3.2), so its pane draws that one's members.
+    const root = $.plugin.root
+    const isTest = await io.stat(`${root}${sepOf(root)}.git`).then(() => true, () => false)
+    const testRoot = isTest ? ((await io.stat(root).catch(() => undefined))?.realPath ?? root) : undefined
+    const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) }, testRoot)
     const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
     if (!open()) return
     members = records.members

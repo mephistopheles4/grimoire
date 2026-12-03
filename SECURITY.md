@@ -46,7 +46,7 @@ request.
 
 **The Brigade service is a background process that the plugin starts.**
 Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, and since 0.210.0 Antigravity can install it too, so every
-Claude Code or Antigravity session that has the plugin runs the shim, and the first one starts the service: one per user, which outlives the session, answers on a local
+Claude Code or Antigravity session that has the plugin runs the shim, and the first one starts the service: one per user, and one more for each checkout loaded as a plugin, which outlives the session, answers on a local
 pipe and opens no network port. It keeps a record of each member it starts and two logs
 in its data folder. It can start members on Claude Code, on Antigravity and on
 agents the owner names in its settings file. A member's task, its messages and the code it reads
@@ -72,7 +72,7 @@ engine's and undocumented, read as Claude Code 2.1.304 writes them (the backgrou
 fails its checks the pane says it cannot read the session files. Since 0.67.0
 the pane no longer runs `claude agents --json`, which made every running session do
 work at once. Since 0.209.0 it also reads the Brigade service's dispatch records, one file a member in
-`.grimoire/brigade-service/records` in your home folder, for each member's name, harness, repository, issue and state, whichever session started it,
+`.grimoire/brigade-service/records` in your home folder (a checkout loaded as a plugin: its own `.grimoire/brigade-test-<id>/records`), for each member's name, harness, repository, issue and state, whichever session started it,
 and keeps nothing of a permission request in them. It also reads the lead session's roster file from the plugin's
 data folder, and reads other sessions' transcripts to find a session's link
 and its model calls' usage, which gives each card its cache-warmth line and,
