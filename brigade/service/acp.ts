@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
+import { envFor } from './claude.ts'
 import type { Adapter, Events, Running } from './members.ts'
 import { MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
@@ -167,7 +168,7 @@ type Started = { id: string; input: Inputs; worktree: string; signal: AbortSigna
 
 async function openAgent([program, ...args]: string[], { id, input, worktree, signal }: Started, events: Events): Promise<Running> {
   // Its error output is the agent's own text, which the service keeps nowhere.
-  const env = { ...process.env, [MEMBER_VARIABLE]: id }
+  const env = { ...process.env, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))

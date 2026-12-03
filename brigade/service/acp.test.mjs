@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpHarnesses, antigravity } from './acp.ts';
+import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
@@ -378,6 +379,28 @@ test('claim 28: an agent\'s error text is in no answer and no file the service k
     const line = lines.find(line => line.member === recordOf(name).id);
     assert.deepEqual([line.what, line.code], [what, code]);
   }
+});
+
+test('S8: an agent gets its own id, and none of the variables of the session that started the service', LIMIT, async t => {
+  const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
+  const planted = [...names, 'GRIMOIRE_TEST_KEPT'];
+  const before = { ...process.env };
+  t.after(() => {
+    for (const name of planted) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  });
+  for (const name of planted) process.env[name] = SECRET;
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const [{ member, variables }] = seen();
+  assert.equal(member, recordOf().id);
+  assert.ok(names.includes('CLAUDE_CODE_MESSAGING_TOKEN'));
+  assert.deepEqual(names.filter(name => variables.includes(name)), []);
+  assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {

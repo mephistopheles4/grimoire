@@ -21,7 +21,7 @@ const sessionId = 'session-1';
 const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
 const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
-note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, installed: existsSync('installed.txt') });
+note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), installed: existsSync('installed.txt') });
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) setInterval(() => {}, 1000);
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
