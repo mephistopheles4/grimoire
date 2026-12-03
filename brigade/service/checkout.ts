@@ -4,7 +4,7 @@
 // the start names.
 
 import { lstatSync, realpathSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { REPO } from '../roster.ts'
 import { folderSpelling, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath } from '../start.ts'
 import { folderRefusal, originRefusal } from '../start-run.ts'
@@ -59,7 +59,8 @@ export async function originRepository(folder: string): Promise<string | undefin
     return undefined
   }
   const git = programPath('git', folder)
-  if ('why' in git) return undefined
+  // Git would read a parent with a delimiter in its name as two folders, below.
+  if ('why' in git || dirname(folder).includes(delimiter)) return undefined
   // Such a variable can make git read another repository than the folder's.
   const none = Object.fromEntries(Object.keys(process.env).filter(name => /^GIT_/i.test(name)).map(name => [name, undefined]))
   // Git passes by a `.git` that holds no repository, and would go on to the folders above.

@@ -65,7 +65,7 @@ Request: GRIM-111 (follow-up to GRIM-35 / `docs/spec/0017-brigade-service.md` S1
 5. **Live smoke check & merge (at `panel-ui` / `docs-and-contract`):** Owner verifies live `sendMessage` appearance, light/dark themes, Incantation mic polling smoothness (**P2**), live **Merge** / **Clean up** flow, and plugin version-bump merges to `main`.
 
 **Stop conditions:**
-- **P0 fails** (it passed, see above; Antigravity subagents send `conversation_id === root_conversation_id`, making subagents indistinguishable in `_meta`): stop `lead-state` and bring the residual risk to the owner before merging.
+- **P0 fails** (Antigravity subagents send `conversation_id === root_conversation_id`, making subagents indistinguishable in `_meta`): stop `lead-state` and bring the residual risk to the owner before merging. P0 passed on 2026-12-03, see above.
 - **P1 fails** (`+` → Plugins does not surface the plugin when closed, OR the model can call `resources/read` / `panel_*` directly): stop `mcp-app-server` and bring fallback options to the owner before `panel-ui` starts.
 - **`panel-design` not approved** by the owner: do not start `panel-ui`.
 

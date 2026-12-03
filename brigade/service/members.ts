@@ -106,10 +106,10 @@ export type Caller = {
 }
 
 /**
- * Who makes one call. `owner` is what a record names its lead by: the connection, and the
+ * Who makes one call. `leadKey` is what a record names its lead by: the connection, and the
  * conversation too when the call names one, because an app can have all of them on one connection.
  */
-type Acting = Caller & { owner: string }
+type Acting = Caller & { leadKey: string }
 
 type Member = {
   record: DispatchRecord
@@ -268,7 +268,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     return folder === undefined ? { refused: CODE_REFUSALS.noWorktree } : { folder }
   }
 
-  const leads = (who: Acting, { record }: Member) => record.lead === who.owner
+  const leads = (who: Acting, { record }: Member) => record.lead === who.leadKey
 
   // A member that was started by one that has ended has nobody else left to steer
   // it, so the lead of its chain does.
@@ -279,7 +279,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   }
 
   const steers = (who: Acting, member: Member) =>
-    member.record.starter === (who.member?.record.id ?? who.owner) || (leads(who, member) && (member.takenBy === who.owner || isOrphan(member)))
+    member.record.starter === (who.member?.record.id ?? who.leadKey) || (leads(who, member) && (member.takenBy === who.leadKey || isOrphan(member)))
 
   // By id, else by name: the live one, else the newest. Two live ones can share a name,
   // when one that had ended went back to work, and then only an id will do.
@@ -532,8 +532,8 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       repository: input.repository,
       worktree,
       issue: input.issue,
-      starter: who.member?.record.id ?? who.owner,
-      lead: who.member?.record.lead ?? who.owner,
+      starter: who.member?.record.id ?? who.leadKey,
+      lead: who.member?.record.lead ?? who.leadKey,
       leadGone: who.member?.record.leadGone ?? !who.isOpen,
       depth,
       state: 'starting',
@@ -674,7 +674,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
       issue: record.issue,
       worktree: record.worktree,
       depth: record.depth,
-      starter: record.starter === (who.member?.record.id ?? who.owner) ? 'you' : (members.get(record.starter)?.record.name ?? 'a lead'),
+      starter: record.starter === (who.member?.record.id ?? who.leadKey) ? 'you' : (members.get(record.starter)?.record.name ?? 'a lead'),
       state,
       since: new Date(record.stateAt).toISOString(),
       leadGone,
@@ -721,12 +721,12 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     const refused = record.leadGone ? undefined : REFUSALS.leadConnected
     if (!refused) {
       const before = record.lead
-      member.takenBy = who.owner
+      member.takenBy = who.leadKey
       // The helpers below it keep the lead at the top of their chain.
       const chain = (m: Member | undefined): boolean => m !== undefined && (m === member || chain(members.get(m.record.starter)))
       for (const m of members.values()) {
         if (m.record.lead !== before || !chain(m)) continue
-        m.record.lead = who.owner
+        m.record.lead = who.leadKey
         m.record.leadGone = false
         save(m)
       }
@@ -748,7 +748,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     const from = conversationOf(meta)
     if ('refused' in from) return from
     // It inherits, so a call under way sees its connection end.
-    const who: Acting = Object.assign(Object.create(caller), { owner: from.lead === undefined ? caller.connection : `${caller.connection}:${from.lead}` })
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: from.lead === undefined ? caller.connection : `${caller.connection}:${from.lead}` })
     if (who.isStranger) return { refused: REFUSALS.stranger }
     // The mod's own two tools are the same in every session, a member's included.
     const engine = args.engine as Args | null | undefined

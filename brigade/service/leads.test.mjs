@@ -328,7 +328,7 @@ test('claim 7: a starting service puts every level above 1 back, clears the goal
   const last = stored(A, 'decisions').entries.at(-1);
   assert.deepEqual([last.source, last.level, last.pick], ['pane', 1, '1 Manual']);
   assert.equal(readFileSync(path(B, 'decisions'), 'utf8'), full);
-  assert.deepEqual(warnings(), ['lead reset', 'lead autonomy']);
+  assert.deepEqual(warnings(), ['lead reset entry', 'lead autonomy']);
   assert.equal(readFileSync(path(C, 'autonomy'), 'utf8'), still);
   assert.equal(stored('not-a-lead', 'autonomy').level, 3);
 
@@ -340,6 +340,13 @@ test('claim 7: a starting service puts every level above 1 back, clears the goal
   chmodSync(path(D, 'autonomy'), 0o666);
   assert.equal(started.setAutonomy(D, 2).value.level, 2);
   assert.equal(started.autonomy(D).level, 2);
+
+  // Nor does one that could not be read come back when it can.
+  const raised = readFileSync(path(D, 'autonomy'), 'utf8');
+  plant(D, 'autonomy', '{');
+  const again = leadsIn();
+  plant(D, 'autonomy', raised);
+  assert.equal(again.autonomy(D).level, 1);
 });
 
 // --- who a conversation is ---

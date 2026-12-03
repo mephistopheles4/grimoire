@@ -149,7 +149,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   const home = join(folder, 'leads')
   /** The leads each connection with a panel holds. */
   const holding = new Map<string, Set<string>>()
-  /** The leads whose level could not be written last. Each is at 1 until it can, whatever its file still holds. */
+  /** The leads whose level could not be written, or not be read to put it back. Each is at 1 until a write lands, whatever its file still holds. */
   const unwritten = new Set<string>()
 
   function pathOf(lead: string, file: File): string {
@@ -366,14 +366,15 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (!isLower && 'error' in append(lead, ownerEntry(level), previousLevel, true)) return { error: LEVEL_REPLIES.notLogged }
     const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner' }
     if (!saveLevel(lead, next)) return { error: LEAD_REFUSALS.levelUnwritten }
-    if (isLower && 'error' in append(lead, ownerEntry(level), level, true)) files.error('lead level', undefined)
+    if (isLower && 'error' in append(lead, ownerEntry(level), level, true)) files.error('lead level entry', undefined)
     return { value: { ...next, previousLevel } }
   }
 
   function reset(lead: string): void {
+    if (load<Autonomy>(lead, 'autonomy', held(isAutonomy)) === 'unusable') unwritten.add(lead)
     if (autonomy(lead).level === 1) return
     saveLevel(lead, { kind: 'autonomy', v: 1, level: 1, setAt: Date.now(), source: 'pane' })
-    if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset', undefined)
+    if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
   }
 
   function seen({ connection, hasUi, member, isStranger }: Caller, lead: string): void {
