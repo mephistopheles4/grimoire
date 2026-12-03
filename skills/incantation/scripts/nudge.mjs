@@ -53,7 +53,8 @@ function stepLine(when, said) {
 
 /**
  * Says one line, or nothing: the mode's fixed line, or `line` in its place. `speak(hex)` runs
- * `listen.mjs say <hex>`; the caller injects it so a test never opens a listener. Returns what happened: `spoke`, `no-listener` or `too-soon`.
+ * `listen.mjs say <hex>`; the caller injects it so a test never opens a listener. Returns what
+ * happened: `spoke`, `no-listener` or `too-soon`.
  */
 export function nudge(home, mode, speak, now = Date.now(), line = LINES[mode]) {
   if (typeof mode !== 'string' || !Object.hasOwn(LINES, mode)) return 'no-listener';
