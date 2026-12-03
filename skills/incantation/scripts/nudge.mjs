@@ -3,8 +3,8 @@
 //   node nudge.mjs           "I need your OK on screen.", when Claude Code is about to wait on a
 //                            permission prompt; at most once every 20 seconds
 //   node nudge.mjs progress now | progress last | progress
-//                            when a progress beat found no tool call to carry it (one long call); the
-//                            mod runs it once per beat. With `now` or `last` it reads the step's words
+//                            when a progress beat found no tool call to carry it (one long call, or a
+//                            long stretch of thinking); the mod runs it once per beat. With `now` or `last` it reads the step's words
 //                            from stdin, at most 200 bytes, and says "Still working. Current step:
 //                            <words>." or "Still working. Last step: <words>."; with neither, or with
 //                            words that fail the filter below, "Still working on it."
@@ -42,7 +42,7 @@ export function stepWords(said) {
   const [first = '', ...later] = text.split(/[ ,]+/);
   if ([first, ...later].some(w => w.length > 20 || !/^[A-Za-z']*(?:[A-Za-z]-[A-Za-z][A-Za-z']*)?$/.test(w))) return undefined;
   if (/[a-z].*[A-Z]/.test(first) || later.some(w => /[A-Z]/.test(w) && !/^[A-Z]{1,5}$/.test(w))) return undefined;
-  return /^.[A-Z]/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+  return /^.['-]?[A-Z]/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 /** The progress line for a step: `when` is `now` or `last`. Words that fail the filter give the fixed line. */

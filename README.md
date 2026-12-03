@@ -374,8 +374,9 @@ it:
 
 What the pane draws, decision text included, reaches the Desktop and mobile
 apps through Claude Code's own channel. Beyond that, nothing the mod reads
-leaves the machine except the `gh` requests above and Open in app's
-two routes: the call to the Desktop app carries the
+leaves the machine except the `gh` requests above, in a voice session the
+filtered description of a command or helper, which the mod speaks aloud and a
+call's far side can hear, and Open in app's two routes: the call to the Desktop app carries the
 session's id and the fixed target `split`, and the fallback hands a checked
 `claude://` link to your system's opener.
 

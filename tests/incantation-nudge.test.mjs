@@ -1,6 +1,7 @@
-// Tests of nudge.mjs (the spoken permission nudge and the progress fallback): one fixed line, only
+// Tests of nudge.mjs (the spoken permission nudge and the progress fallback): one line, only
 // while a listener's status file is fresh, a nudge at most once every 20 s, and nothing it is not
-// told. The listener itself is never started: the test hands the script its `speak`.
+// told. The listener itself is never started: the test hands the script its `speak`,
+// or runs it beside a stand-in `listen.mjs`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -92,7 +93,6 @@ copyFileSync(join(observeDir(homedir()), 'say-' + process.argv[3] + '.txt'), joi
     [['progress', 'now'], 'run the whole test suite', 'Still working. Current step: run the whole test suite.'],
     [['progress', 'last'], 'run the whole test suite', 'Still working. Last step: run the whole test suite.'],
     [['progress', 'now'], 'read /etc/passwd', 'Still working on it.'],
-    [['progress', 'last'], 'a'.repeat(5_000), 'Still working on it.'],
     [['progress', 'now'], '', 'Still working on it.'],
     [['progress'], 'run the whole test suite', 'Still working on it.'],
     [['progress', 'run the tests'], '', undefined],

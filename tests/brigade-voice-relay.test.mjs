@@ -143,6 +143,7 @@ test('claim 4: the step filter passes plain words only, and the mod and the scri
     ['CI, then the docs', 'CI, then the docs'],
     ["Check the owner's follow-up, again", "check the owner's follow-up, again"],
     ['Fix', 'fix'],
+    ['E-Mail the weekly report', 'E-Mail the weekly report'],
     [w(20), w(20)],
     [`${`${w(19)} `.repeat(3)}${w(20)}`, `${`${w(19)} `.repeat(3)}${w(20)}`], // 80 characters
     ['Find the mail from Maria', undefined],
@@ -173,6 +174,8 @@ test('claim 4: the step filter passes plain words only, and the mod and the scri
   ]) {
     assert.equal(stepWords(said), words, String(said));
     assert.equal(scriptStepWords(said), words, `nudge.mjs: ${String(said)}`);
+    // The script filters what the mod already filtered.
+    assert.equal(scriptStepWords(words), words, `twice: ${String(said)}`);
   }
 });
 

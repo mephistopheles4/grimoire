@@ -29,9 +29,9 @@ over the gate.
   each beat while that holds. The listener holds the number and signals each
   beat; this file is where the person reads it.
 - **What it says:** what the session is doing now or just did, never only that it
-  still works. When the session can't speak, the mod speaks the current or last
-  command's own description, so write each description in everyday words, with no
-  name of a person, id, path, number or secret.
+  still works. When the session can't speak, the mod speaks the description of
+  the current or last command or helper (`Agent`) call, so write each description
+  in everyday words, with no name of a person, id, path, number or secret.
 
 ## The dial
 

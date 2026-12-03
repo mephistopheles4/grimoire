@@ -15,6 +15,8 @@
 
 > **[0016](0016-incantation-progress-says-the-step.md) replaces the fixed progress
 > line** of S6.3, "Progress during one long call", with one that names the step.
+> It also widens S4.4's progress line, and replaces "keeps only a flag" and "passes
+> no event field" wherever they stand below for the progress line.
 
 Status: Draft: in force only when the owner merges it.
 

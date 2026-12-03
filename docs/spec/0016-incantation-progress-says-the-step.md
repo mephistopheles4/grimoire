@@ -4,6 +4,7 @@ Status: Draft: in force only when the owner merges it.
 
 Base: `e2a00914`. Request: GRIM-101. Tier: Standard. Built on top of GRIM-100's
 change (spec 0013), which edits the same hook in `brigade/voice-relay.ts`.
+Its number is 0016 because specs in flight held 0014 and 0015.
 
 A delta to [0001](0001-incantation-from-the-prototype.md). It replaces the fixed
 line in 0001's S6.3, "Progress during one long call", and widens the progress line
@@ -84,8 +85,8 @@ In `brigade/voice-relay.ts`, in a bound session and on the main thread only:
   and at most one hyphen, between two letters, so a flag such as "-a" fails. The first word has no capital after a small letter. A later
   word with a capital is all capitals and at most five letters, so "Run the CI checks"
   passes and "Find the mail from Maria" does not. A path, a number, an id with digits,
-  a flag, code and most names fail it. The first letter is then made small, unless the
-  second is a capital.
+  a flag, code and most names fail it. The first letter is then made small, unless a
+  capital follows it, across a hyphen or an apostrophe too.
 - **The line.** `speakProgress` runs `nudge.mjs progress now` while the step's call
   runs, `nudge.mjs progress last` after it ended, and `nudge.mjs progress` with no
   step. The words go through `stdin`, never in the argument list: the contract says
@@ -112,8 +113,8 @@ The contract first, then `SKILL.md`:
 
 - The progress line says what the session is doing now or just did, and never only
   that it still works.
-- One new line in Requests, "Working": the mod speaks a command's own description
-  when the session can't speak, so write each description in everyday words, with
+- One new line in Requests, "Working": the mod speaks the description of a command
+  or a helper (`Agent`) call when the session can't speak, so write each description in everyday words, with
   no name of a person, id, path, number or secret.
 
 `references/tuning.md` says the same under "The progress beat", and the skill's

@@ -347,12 +347,17 @@ describe('permission nudge and progress', () => {
     const running = shell($, 'npm test', { description: 'Run the whole test suite.' })
     await tick()
     expect(await beat(w)).toEqual(['now', 'run the whole test suite'])
-    // A quick call beside it takes the step, and the long one's end does not touch it.
-    w.gate = undefined
-    await call($, 'Read', { file_path: '/x/secret.txt' })
+    // A call beside it takes the step, and the first one's end does not touch it while it still runs.
+    let openRead = () => {}
+    w.gate = new Promise<void>(res => (openRead = res))
+    const reading = call($, 'Read', { file_path: '/x/secret.txt' })
+    await tick()
     open()
     await running
-    expect(await beat(w)).toEqual(['last', 'read some files'])
+    expect(await beat(w)).toEqual(['now', 'read some files'])
+    openRead()
+    await reading
+    w.gate = undefined
     await call($, 'Agent', { description: 'Look for the cause', prompt: 'p' })
     expect(await beat(w)).toEqual(['last', 'look for the cause'])
     await turnEnd($)
@@ -391,14 +396,14 @@ describe('permission nudge and progress', () => {
     await turnStart($)
     await shell($, 'npm test', { description: 'Run the tests' })
     const script = startCommand($).replace(/ start$/, ' working')
-    await shell($, script, { description: 'Say the status word' })
+    for (const tool of ['Bash', 'PowerShell']) await shell($, script, { tool, description: 'Say the status word' })
     await call($, 'Write', { file_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}.grimoire/incantation/observe/say-0a1b2c3d.txt` })
     await shell($, 'ls', { agentId: 'a1', description: 'List the folder' })
     expect(await beat(w)).toEqual(['last', 'run the tests'])
     await turnEnd($)
     await turnStart($)
     expect(await beat(w)).toEqual([undefined])
-    await shell($, 'npm test', { description: 'Run the tests' })
+    await call($, 'Write', { file_path: '/x/notes.md' })
     await $.session.end({ reason: 'other' } as any)
     w.waits.length = 0
     await shell($, startCommand($))
