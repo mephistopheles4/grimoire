@@ -73,7 +73,7 @@ test('a root entry whose name only starts or ends like a default place passes', 
 // and two names every JavaScript object holds, which a lookup in a plain
 // object would read as present.
 const PLUGIN_OFF_LIST = [
-  'skills', 'commands', 'agents', 'mcpServers', 'lspServers', 'outputStyles', 'workflows', 'experimental',
+  'skills', 'commands', 'agents', 'lspServers', 'outputStyles', 'workflows', 'experimental',
   'themes', 'monitors', 'settings', 'dependencies', 'channels', 'userConfig', 'defaultEnabled', 'displayName',
   'metadata', 'icon', '__proto__', 'constructor',
 ];
@@ -91,6 +91,27 @@ test('every plugin.json key outside the allow-list fails, and the failure names 
   }
   // The way on, for a key: the sets allow, so the key goes onto one.
   assert.match(r.stderr, /Remove it, or add it to that list in rule 6c of scripts\/check\.mjs with a reason/);
+});
+
+test('the MCP registration passes as it is, and any other server, command or file fails', () => {
+  const dir = tree();
+  const file = join(dir, 'brigade', 'mcp.json');
+  const line = readFileSync(file, 'utf8');
+  const others = [
+    line.replace('main.ts', 'other.ts'),
+    line.replace('"command": "node"', '"command": "npx"'),
+    line.replace('"args"', '"env": { "X": "1" }, "args"'),
+    line.replace('"brigade":', '"other": { "command": "x" }, "brigade":'),
+    line.replace('{ "command"', '{ "command": "x", "command"'),
+  ];
+  for (const other of others) {
+    assert.notEqual(other, line);
+    writeFileSync(file, other);
+    assertFails(dir, /brigade\/mcp\.json is not the one line that registers the Brigade service/);
+  }
+  writeFileSync(file, line);
+  writeJson(manifest(dir), { ...readJson(manifest(dir)), mcpServers: { brigade: { command: 'x' } } });
+  assertFails(dir, /"mcpServers" is not "\.\/brigade\/mcp\.json"/);
 });
 
 // An entry accepts every plugin.json key and its own: components it appends,

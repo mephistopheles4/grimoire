@@ -328,6 +328,10 @@ files you ask for:
   ([ADR 0010](docs/adr/0010-the-mod-keeps-decision-text-in-plain-files.md)).
   Open in app asks the Desktop app to show a session, or opens a `claude://`
   link with your system's opener.
+- **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin starts an MCP server, `brigade`, with the `node` on
+  your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which runs `claude` for the start and stop tools below and keeps
+  its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
+  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
   writes the roster file, the
   `log_decision` tool, which appends to the

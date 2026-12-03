@@ -70,6 +70,10 @@ export async function connect({ address }, hello) {
     });
   return {
     tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),
+    /** Gives up on the last call. */
+    cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),
+    /** Asks as a newer shim does. */
+    restart: () => void socket.write(`${JSON.stringify({ brigade: 'restart' })}\n`),
     /** The tool's text. A refusal's starts with "Refused: ". */
     call: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).content[0].text,
     close: () => new Promise(done => (socket.on('close', done), socket.end())),

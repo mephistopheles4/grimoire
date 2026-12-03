@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { NOT_MAIN } from '../start.ts';
 import { DEFAULTS, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { isNewer, mayStart, ownOptions } from './shim.ts';
@@ -121,6 +122,9 @@ test('claim 1: a shim with no service running starts one, and a lead lists twelv
     assert.match(result.content[0].text, /not built/, name);
   }
   assert.ok((await lead.ask('tools/call', { name: 'other', arguments: {} })).error);
+  // The service as it ships starts Claude Code members: this start gets as far as its folder.
+  const start = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work }) });
+  assert.equal(start.result.content[0].text, `Refused: ${NOT_MAIN}.`);
   await lead.close();
 });
 

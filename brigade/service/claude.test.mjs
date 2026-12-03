@@ -1,0 +1,272 @@
+// Claude Code members (docs/spec/0017-brigade-service.md, S5), driven through the
+// service's pipe. No Claude Code runs: the adapter is given a runner that records
+// each program and answers for it. The claim numbers are the spec's S10.
+
+import { after, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, delimiter, join, sep } from 'node:path';
+import { fetchSentence, NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
+import { stopAnswer } from '../stop.ts';
+import { claudeAdapter } from './claude.ts';
+import { DEFAULTS } from './names.ts';
+import { nodePorts } from './ports.ts';
+import { run } from './processes.ts';
+import { startService } from './service.ts';
+import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { REFUSALS } from './words.ts';
+
+const LIMIT = { timeout: 60000 };
+const SECRET = 'PLANTED_SECRET_0123456789';
+const SESSION = '11111111-2222-3333-4444-555555555555';
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
+const bin = join(work, 'bin');
+const open = [];
+let at, folder, ran, answers, count = 0;
+
+mkdirSync(bin);
+writeFileSync(join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude'), '');
+process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
+// What the service has from the session that happened to start it.
+process.env.CLAUDE_CONFIG_DIR = work;
+Object.assign(process.env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: SECRET, CLAUDE_CODE_MESSAGING_TOKEN: SECRET, CLAUDE_JOB_DIR: SECRET });
+
+const NOT_PASSED = ['CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR', 'CLAUDE_CODE_SANDBOXED'];
+
+const printed = (stdout, exitCode = 0) => ({ exitCode, stdout, isStdoutTruncated: false });
+const isClaude = argv => basename(argv[0]).startsWith('claude');
+
+beforeEach(() => {
+  const name = `t${count++}`;
+  const data = join(work, `${name}-data`);
+  at = { folder: data, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-claude-${process.pid}-${count}` : join(data, 's') };
+  folder = checkout(join(work, name));
+  ran = [];
+  answers = {
+    config: () => printed('https://github.com/owner/repo.git\n'),
+    fetch: () => printed(''),
+    '--bg': argv => {
+      mkdirSync(worktree(argv[3]), { recursive: true });
+      return printed(`backgrounded · ab12cd34 · ${argv[3]}\n  ${SECRET}\n`);
+    },
+    status: () => printed(''),
+    'rev-parse': () => printed(`${SHA}\n`),
+    stop: () => printed(SECRET),
+  };
+});
+
+after(async () => {
+  await Promise.all(open.map(service => service.close()));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+const worktree = name => join(folder, '.claude', 'worktrees', name);
+const runner = async (argv, init) => {
+  ran.push({ argv, init });
+  return answers[isClaude(argv) ? argv[1] : argv[3]](argv);
+};
+async function serve(settings = {}, more = []) {
+  const harnesses = new Map([['claude-code', claudeAdapter(runner)], ...more]);
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses });
+  open.push(service);
+  return service;
+}
+const asLead = () => connect(at, { folder });
+const engine = fields => ({ session: SESSION, titles: [], sessionNames: ['Head Chef'], tried: [], isComplete: true, ...fields });
+const fields = more => request({ harness: 'claude-code', folder, ...more });
+/** A call as the mod makes it. */
+const mod = async (who, tool, { engine, ...args }) => JSON.parse(await who.call(tool, { ...args, engine: { config: work, ...engine } }));
+const modStart = (who, more, facts) => mod(who, 'start', fields({ engine: engine(facts), ...more }));
+const programs = () => ran.map(({ argv }) => (isClaude(argv) ? `claude ${argv[1]}` : `git ${argv[3]}`));
+const records = () => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8')));
+const held = () => {
+  let release;
+  const promise = new Promise(resolve => (release = resolve));
+  return { promise, release };
+};
+async function until(holds) {
+  for (const end = Date.now() + 10000; Date.now() < end; await new Promise(done => setTimeout(done, 10))) if (holds()) return;
+  assert.fail('timed out');
+}
+const started = (name, said) => `Started ${name}: job ab12cd34. Folder: ${worktree(name)}. Branch: worktree-${name}. ${said} Write its card with set_roster; the tool wrote none.`;
+
+test('claim 17: the mod\'s start runs the fixed programs in order, for the session that calls, and answers as it did; its stop runs claude stop', LIMIT, async () => {
+  await serve();
+  const lead = await asLead();
+  const first = await modStart(lead, { note: 'The spec is approved.' });
+  assert.deepEqual(first, { result: started('worker', 'Fetched origin. Base: not read. Not installed: the install failed, was stopped or ran past four minutes. The member starts without its packages.'), member: records()[0].id });
+  assert.deepEqual(await mod(lead, 'start', { engine: { finish: first.member } }), { result: started('worker', 'Fetched origin. Base: 0123456789ab. No install: no lockfile.') });
+
+  assert.deepEqual(ran.map(({ argv }) => argv.slice(1)), [
+    ['-C', folder, 'config', '--local', '--get-all', 'remote.origin.url'],
+    ['-C', folder, 'fetch', '--quiet', 'origin'],
+    [
+      '--bg', '--remote-control', 'worker', '-n', 'worker', '-w', 'worker', '--model', 'opus', '--effort', 'low',
+      'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef. Head Chef, not the owner, adds: The spec is approved.',
+    ],
+    ['-C', worktree('worker'), 'status', '--porcelain', '--untracked-files=no'],
+    ['-C', worktree('worker'), 'rev-parse', '--verify', 'HEAD'],
+  ]);
+  assert.deepEqual(ran.map(({ init }) => [init.cwd, init.timeoutMs]), [[undefined, 15000], [undefined, 30000], [folder, 60000], [undefined, 5000], [undefined, 5000]]);
+  for (const { argv, init: { env } } of ran) {
+    const isFetch = argv[3] === 'fetch';
+    assert.deepEqual([env.GIT_TERMINAL_PROMPT, env.GCM_INTERACTIVE], isFetch ? ['0', 'never'] : [undefined, undefined]);
+    for (const name of NOT_PASSED) assert.ok(name in env && env[name] === undefined, name);
+  }
+  assert.equal(ran[2].init.env.CLAUDE_CODE_SESSION_ID, SESSION);
+
+  const { harness, state, job, depth } = records()[0];
+  assert.deepEqual({ harness, state, job, depth }, { harness: 'claude-code', state: 'working', job: 'ab12cd34', depth: 1 });
+
+  ran = [];
+  answers.stop = () => printed('', 1);
+  assert.deepEqual(await mod(lead, 'stop', { engine: { job: 'ab12cd34' } }), { result: 'Not stopped: claude stop did not run, or did not exit 0. Tell the owner, who can stop it by hand.' });
+  assert.equal(records()[0].state, 'working');
+  answers.stop = () => printed(SECRET);
+  const stopped = { result: 'Stopped: claude stop ran and exited 0. Its worktree and branch stay.' };
+  assert.deepEqual(await mod(lead, 'stop', { engine: { job: 'ab12cd34' } }), stopped);
+  assert.equal(records()[0].state, 'stopped');
+  // A session from before the service, which has no record.
+  assert.deepEqual(await mod(lead, 'stop', { engine: { job: '99999999' } }), stopped);
+  for (const { init: { env } } of ran) for (const name of NOT_PASSED) assert.ok(name in env && env[name] === undefined, name);
+  assert.deepEqual(ran.map(({ argv, init }) => [...argv.slice(1), init.timeoutMs]), [['stop', 'ab12cd34', 15000], ['stop', 'ab12cd34', 15000], ['stop', '99999999', 15000]]);
+});
+
+test('claim 17: each check of the mod\'s start refuses by its own rule before claude runs, and keeps nothing', LIMIT, async () => {
+  await serve();
+  const lead = await asLead();
+  const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule });
+  await refuses(NOT_MAIN, { folder: work });
+  // A session under another config folder, so perhaps another account.
+  // The second is the right folder, but a path with another spelling than the start's folder may have is not opened.
+  for (const config of [folder, join(work, 't0') + `${sep}..`]) {
+    for (const [tool, args] of [['start', fields({ engine: engine({ config }) })], ['stop', { engine: { job: 'ab12cd34', config } }]]) {
+      assert.equal(await lead.call(tool, args), `Refused: ${REFUSALS.config}.`);
+    }
+  }
+  await refuses(NAME_REASONS.card, {}, { titles: ['Worker'] });
+  await refuses(NAME_REASONS.session, {}, { sessionNames: ['worker'] });
+  await refuses(NAME_REASONS.attempted, {}, { tried: ['worker'] });
+  await refuses(NAME_REASONS.incomplete, {}, { isComplete: false });
+  await refuses('note: names a session or a card', { note: 'Work with Other One.' }, { titles: ['Other one'] });
+  mkdirSync(worktree('worker'), { recursive: true });
+  await refuses(NAME_REASONS.worktree);
+  execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'x']);
+  execFileSync('git', ['-C', folder, 'branch', 'worktree-loose']);
+  await refuses(NAME_REASONS.branch, { name: 'loose' });
+  execFileSync('git', ['-C', folder, 'pack-refs', '--all']);
+  await refuses(NAME_REASONS.branch, { name: 'loose' });
+  assert.deepEqual(programs(), []);
+  answers.config = () => printed('https://github.com/owner/other.git\n');
+  await refuses(NOT_MAIN, { name: 'other' });
+  assert.deepEqual(programs(), ['git config']);
+  assert.deepEqual(records(), []);
+});
+
+test('claim 18: a start in a folder Claude Code does not trust fails in fixed words, which quote nothing it printed', LIMIT, async () => {
+  await serve();
+  const lead = await asLead();
+  answers['--bg'] = () => printed(`Workspace not trusted. Run claude in ${SECRET}`, 1);
+  assert.deepEqual(await modStart(lead), { result: NOT_STARTED });
+  assert.equal(await lead.call('start', fields({ name: 'second' })), `Refused: ${NOT_STARTED}`);
+  assert.deepEqual(records().map(record => [record.state, record.reason]), [['failed', 'claude'], ['failed', 'claude']]);
+  for (const file of ['start.log', 'service.log']) assert.ok(!readFileSync(join(at.folder, file), 'utf8').includes(SECRET), file);
+});
+
+test('claim 17: the mod\'s start answers before the install, and an interrupted call runs no claude or ends the install', LIMIT, async () => {
+  await serve();
+  const lead = await asLead();
+  const fetching = held();
+  answers.fetch = async () => (await fetching.promise, printed(''));
+  const cut = modStart(lead);
+  await until(() => programs().includes('git fetch'));
+  lead.cancel();
+  // The answer to a later message: the service has read the one before it.
+  await lead.tools();
+  fetching.release();
+  assert.match((await cut).refused, /interrupted/);
+  assert.ok(!programs().includes('claude --bg'));
+
+  // The new worktree is never clean, so its install waits.
+  answers.status = () => printed(' M file');
+  const first = await modStart(lead, { name: 'first' });
+  assert.equal((await modStart(lead, { name: 'second' })).result.startsWith('Started second: '), true);
+  const finish = mod(lead, 'start', { engine: { finish: first.member } });
+  lead.cancel();
+  assert.match((await finish).result, /^Started first: job ab12cd34\..* Not installed: the install failed, was stopped /);
+});
+
+test('claim 17: a program runs in its folder, and the install\'s own gives its exit code and ends at its time limit or when the call is interrupted', LIMIT, async () => {
+  const program = code => [process.execPath, '-e', code];
+  const { stdout } = await run(program('process.stdout.write(process.cwd())'), { timeoutMs: 15000, cwd: folder });
+  assert.equal(realpathSync.native(stdout), folder);
+
+  const spawn = (code, capMs, signal = new AbortController().signal) => nodePorts(folder, signal).spawn(program(code), { cwd: folder }, capMs);
+  const hangs = 'setTimeout(() => {}, 90000)';
+  assert.equal(await spawn("process.exit(fs.existsSync('.git') ? 7 : 1)", 15000), 7);
+  // Each of these outlives the test's own limit unless it is ended.
+  assert.notEqual(await spawn(hangs, 100), 0);
+  assert.notEqual(await spawn(hangs, 90000, AbortSignal.timeout(100)), 0);
+  const file = join(folder, 'ran');
+  assert.equal(await spawn(`fs.writeFileSync(${JSON.stringify(file)}, '')`, 15000, AbortSignal.abort()), undefined);
+  assert.ok(!existsSync(file));
+});
+
+test('S5.2 and claim 20: a lead on another harness starts by the records, under the limits, and can stop the member but not write to it', LIMIT, async () => {
+  await serve({ maxMembers: 1 });
+  const lead = await asLead();
+  const told = await lead.call('start', fields());
+  assert.equal(told, `Started worker: member ${records()[0].id}. Folder: ${worktree('worker')}. Job: ab12cd34. Branch: worktree-worker. Fetched origin. Base: 0123456789ab. No install: no lockfile.`);
+  assert.equal(ran[2].init.env.CLAUDE_CODE_SESSION_ID, undefined);
+  for (const name of ['WORKER', 'head-chef']) assert.match(await lead.call('start', fields({ name, lead: 'Head-Chef' })), /^Refused: name: /);
+  assert.match(await lead.call('start', fields({ name: 'more' })), /^Refused: as many members are live as the limit allows/);
+  // The mod's start has no such limit, and says so when origin was not fetched.
+  answers.fetch = () => printed('', 128);
+  assert.ok((await modStart(lead, { name: 'more' })).result.includes(` ${fetchSentence(false)} `));
+
+  for (const call of [['send', { message: 'Go on.' }], ['read', {}]]) {
+    assert.equal(await lead.call(call[0], { member: 'worker', ...call[1] }), 'Refused: a Claude Code member takes no message and gives no text through this service.', call[0]);
+  }
+  const other = await asLead();
+  assert.match(await other.call('stop', { member: 'worker' }), /^Refused: you did not start that member/);
+  answers.stop = () => printed('', 1);
+  assert.equal(await lead.call('stop', { member: 'worker' }), `Refused: ${stopAnswer(undefined)}`);
+  assert.equal(records().find(r => r.name === 'worker').state, 'working');
+  answers.stop = () => printed('');
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.deepEqual(ran.at(-1).argv.slice(1), ['stop', 'ab12cd34']);
+});
+
+test('S3.12: a Claude Code member goes on without the service, keeps no restart waiting, and the next service can stop it', LIMIT, async () => {
+  const service = await serve();
+  const lead = await asLead();
+  await mod(lead, 'start', { engine: { finish: (await modStart(lead)).member } });
+  const newer = await connect(at, { folder });
+  newer.restart();
+  assert.equal(await service.done, 'restart');
+  assert.ok(!programs().includes('claude stop'));
+  // A service that died while it ran `claude`.
+  const [record] = records();
+  const { job, ...cut } = { ...record, id: 'f'.repeat(32), name: 'cut', worktree: worktree('cut'), state: 'starting' };
+  writeFileSync(join(at.folder, 'records', `${cut.id}.json`), JSON.stringify(cut));
+
+  await serve();
+  const next = await asLead();
+  assert.equal(records().find(r => r.name === 'cut').reason, 'crash');
+  assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker, which is working/);
+  assert.equal(await next.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.deepEqual(ran.at(-1).argv.slice(1), ['stop', job]);
+});
+
+test('S3.7: a member whose program the service runs cannot pass for the mod', LIMIT, async () => {
+  const other = standIn();
+  await serve({ maxDepth: 1 }, [['stand-in', other]]);
+  const lead = await asLead();
+  await lead.call('start', request({ folder, name: 'inner' }));
+  const member = await connect(at, { member: other.members.get('inner').id });
+  for (const [tool, args] of [['start', fields({ engine: engine() })], ['stop', { engine: { job: 'ab12cd34' } }]]) assert.match(await member.call(tool, args), /^Refused: input: /);
+  assert.deepEqual(programs(), []);
+});

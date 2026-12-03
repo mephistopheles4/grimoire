@@ -9,6 +9,7 @@ import { homedir } from 'node:os'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { NO_SERVICE, NOT_INSTALLED } from '../start-run.ts'
 import { isInside } from './checkout.ts'
 import { ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
@@ -45,8 +46,6 @@ const GREETING_MS = 5000
 const START_AGAIN_MS = 5000
 const RETRY_MS = 50
 
-const NOT_INSTALLED = 'No Brigade service is running, and this copy starts none: it is not an installed plugin.'
-const NO_SERVICE = 'The Brigade service did not start.'
 const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.'
 
 /** Whether code in `folder` may start the service: its real path lies inside an allowed folder's. */

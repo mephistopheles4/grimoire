@@ -12,12 +12,13 @@ const WINDOWS = process.platform === 'win32'
 const SYSTEM = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
 export type Ran = { exitCode: number; stdout: string; isStdoutTruncated: false }
-export type RunOptions = { timeoutMs: number; env?: { [name: string]: string }; signal?: AbortSignal }
+/** `env` is added to the service's own environment. A name that is undefined there is taken out of it. */
+export type RunOptions = { timeoutMs: number; cwd?: string; env?: { [name: string]: string | undefined }; signal?: AbortSignal }
 
 /** Runs one program to its end. Undefined when it did not exit by itself, ran too long or printed too much. */
-export function run([program, ...args]: readonly string[], { timeoutMs, env, signal }: RunOptions): Promise<Ran | undefined> {
+export function run([program, ...args]: readonly string[], { timeoutMs, cwd, env, signal }: RunOptions): Promise<Ran | undefined> {
   return new Promise(resolve => {
-    execFile(program, args, { timeout: timeoutMs, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout) => {
+    execFile(program, args, { timeout: timeoutMs, cwd, windowsHide: true, signal, env: { ...process.env, ...env } }, (problem, stdout) => {
       const exitCode = problem ? problem.code : 0
       resolve(typeof exitCode === 'number' ? { exitCode, stdout, isStdoutTruncated: false } : undefined)
     })

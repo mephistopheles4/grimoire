@@ -441,45 +441,10 @@ const BASE_TIMEOUT_MS = 5000
 const HTTP_READ_MAX = 20 * 1024 * 1024
 export const INSTALL_CAP_MS = 250000
 
-/** The install's spawn (spec 0008 S2): its pieces are pulled and dropped, and it ends at `capMs` or on
- *  the signal, since a spawn kills its child when its loop ends. The stream's return value is
- *  `{ code, signal }`. Resolves the exit code, or undefined when it was ended, could not start or threw. */
-export async function spawnExit(
-  open: () => AsyncIterator<unknown, unknown>,
-  after: (ms: number, fn: () => void) => { cancel: () => void },
-  capMs: number,
-  signal: AbortSignal,
-): Promise<number | undefined> {
-  if (signal.aborted) return undefined
-  let end: () => void = () => undefined
-  const ended = new Promise<'ended'>(resolve => {
-    end = () => resolve('ended')
-  })
-  const timer = after(capMs, () => end())
-  signal.addEventListener('abort', end, { once: true })
-  let it: AsyncIterator<unknown, unknown> | undefined
-  try {
-    it = open()
-    for (;;) {
-      const step = await Promise.race([it.next(), ended])
-      if (step === 'ended') return undefined
-      if (!step.done) continue
-      const code = isRecord(step.value) ? step.value.code : undefined
-      return typeof code === 'number' ? code : undefined
-    }
-  } catch {
-    return undefined
-  } finally {
-    timer.cancel()
-    signal.removeEventListener('abort', end)
-    if (it !== undefined) void Promise.resolve(it.return?.()).catch(() => undefined)
-  }
-}
-
 export type InstallPorts = {
   aborted: () => boolean
   stat: (path: string) => Promise<StatAnswer>
-  run: (argv: string[], init: { cwd?: string; timeoutMs?: number }) => Promise<unknown>
+  run: (argv: string[], init: { cwd?: string; timeoutMs?: number; env?: { [name: string]: string } }) => Promise<unknown>
   /** Output pulled and dropped, ended at capMs or on the signal; the exit code, or undefined when ended, not started or thrown. */
   spawn: (argv: string[], init: { cwd?: string }, capMs: number) => Promise<number | undefined>
   sleep: (ms: number) => Promise<unknown>

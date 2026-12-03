@@ -73,34 +73,16 @@ import {
 } from './quick.ts'
 import {
   DESCRIPTION as START_DESCRIPTION,
-  baseSentence,
-  FETCH_INIT,
-  fetchArgv,
-  fetchSentence,
-  NOT_MAIN,
-  NOT_READ,
   NOT_STARTED,
-  ORIGIN_TIMEOUT_MS,
-  START_TIMEOUT_MS,
   checkInputs,
-  folderSpelling,
-  installAfterStart,
-  spawnExit,
-  notInstalled,
-  mainCheckout,
-  nameFresh,
-  noteNames,
-  originArgv,
-  originMatch,
-  resolveProgram,
-  samePath,
-  startAnswer,
-  startArgv,
-  worktreeBranch,
-  worktreeFolder,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './start.ts'
-import type { Inputs as StartInputs, Platform } from './start.ts'
+import {
+  engineAnswer,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './start-run.ts'
+import type { EngineAnswer, EngineInput } from './start-run.ts'
+import type { Inputs as StartInputs } from './start.ts'
 import type { GhPr, HostOs, LinkParts, Placed, SessionRow, StatAnswer } from './roster.ts'
 import {
   FULL,
@@ -2845,6 +2827,19 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
   return { result: contextLines(loadedCards, polledMeters, await $.clock.now()).join('\n') }
 }
 
+// --- the Brigade service (docs/spec/0017-brigade-service.md, S5.2 and S5.3) --------
+//
+// The start and stop tools are wrappers: each keeps its own guards and has the
+// service run the programs. The service's own tool takes `engine`, which its
+// input list does not name, from this module alone.
+
+/** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
+async function askService($: EngineInterface, tool: 'start' | 'stop', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
+  const server = await $.mcp.connect('brigade').catch(() => undefined)
+  if (server === undefined || !server.isConnected) return { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
+  return engineAnswer(await $.mcp.call(server.server, tool, args))
+}
+
 // --- the stop tool (issue 516; ADR 0016) -------------------------------------------
 //
 // Cleanup is the owner's words in the lead's chat. Brigade keeps no window,
@@ -2886,8 +2881,10 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if ('why' in target) return refuseStop(target.why)
   // The pane's host rule, as for `gh`.
   if (!(await hostTold($))) return { result: stopAnswer(undefined) }
-  const ran = await $.process.run(['claude', 'stop', target.jobId], { timeoutMs: 15000 }).catch(() => undefined)
-  return { result: stopAnswer(ran) }
+  const answer = await askService($, 'stop', { engine: { job: target.jobId, config: at.config } }).catch(() => undefined)
+  if (answer === undefined) return { result: stopAnswer(undefined) }
+  if ('refused' in answer) return refuseStop(answer.refused)
+  return answer
 }
 // end stopBackground
 
@@ -2896,8 +2893,9 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
 // brigade/start.ts holds the rules; this is the wiring. The tool starts one
 // background member with a fixed command, in a main checkout of the repository,
 // which the harness's folder trust refuses unless the owner trusted it. It writes no file, no store
-// key and no card: the lead writes the card with set_roster. Its runs go
-// through their own queue, so a start that takes a minute holds no roster write.
+// key and no card: the lead writes the card with set_roster. The Brigade service
+// does the rest, and starts go there one at a time, through a queue of their own,
+// so a start that takes a minute holds no roster write.
 
 const START_TOOL = 'start_background_session'
 const START_NAME = 'mcp__grimoire__start_background_session'
@@ -2932,95 +2930,6 @@ function startTurn<T>(work: () => Promise<T>): Promise<T> {
   starting = run.catch(() => undefined)
   return run
 }
-// Windows by its environment, as the pane's host rule has it; else a POSIX path style.
-async function hostPlatform($: EngineInterface): Promise<Platform> {
-  const win = windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))
-  return win ? 'win32' : 'posix'
-}
-
-const parentOf = (path: string): string | undefined => {
-  const at = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
-  return at <= 0 ? undefined : path.slice(0, at)
-}
-
-// S4 steps 2 and 3, the first reads that touch the folder: it is a directory with no
-// link or alias between the string and it, `.git` there is a directory, and no
-// directory above holds a `.git`. The caller has already checked the spelling, so
-// no file-system call sees a folder spelled as a network or badly spelled path; a link
-// or mapped drive on the way can still reach a share.
-type CheckoutReply = 'notMain' | 'unreadable'
-async function checkoutFacts($: EngineInterface, folder: string, platform: Platform): Promise<{ resolved: string } | { reply: CheckoutReply }> {
-  const dir = await statPath($, folder)
-  if ('failed' in dir) return { reply: 'unreadable' }
-  if ('missing' in dir || dir.found.kind !== 'dir') return { reply: 'notMain' }
-  if (dir.found.realPath === undefined || !samePath(dir.found.realPath, folder, platform)) return { reply: 'notMain' }
-  const sep = platform === 'win32' ? '\\' : '/'
-  const git = await statPath($, `${folder}${sep}.git`)
-  if ('failed' in git) return { reply: 'unreadable' }
-  const gitKind = 'missing' in git ? 'none' : !git.found.isLink && git.found.kind === 'dir' ? 'dir' : 'file'
-  let ancestorHasGit = false
-  for (let up = parentOf(folder), n = 0; up !== undefined && n < 100; up = parentOf(up), n++) {
-    const above = await statPath($, `${up}${sep}.git`)
-    if ('failed' in above) return { reply: 'unreadable' }
-    if ('found' in above) ancestorHasGit = true
-  }
-  // The walk stops short of the root on a POSIX path: its `.git` counts too.
-  if (platform !== 'win32') {
-    const top = await statPath($, '/.git')
-    if ('failed' in top) return { reply: 'unreadable' }
-    if ('found' in top) ancestorHasGit = true
-  }
-  if ('why' in mainCheckout(folder, { gitKind, ancestorHasGit }, platform)) return { reply: 'notMain' }
-  return { resolved: dir.found.realPath }
-}
-
-// Whether a name is held by a worktree folder or a branch of the checkout: the
-// folder by a stat, the branch by its loose ref and its line in packed-refs, with no third process.
-// Anything unreadable counts as held.
-async function nameHeld($: EngineInterface, folder: string, name: string, platform: Platform): Promise<{ worktreeExists: boolean; branchExists: boolean }> {
-  const sep = platform === 'win32' ? '\\' : '/'
-  const wt = await statPath($, worktreeFolder(folder, name, platform))
-  const loose = await statPath($, `${folder}${sep}.git${sep}refs${sep}heads${sep}${worktreeBranch(name)}`)
-  let branchExists = !('missing' in loose)
-  // A reftable keeps its branches outside the two places read here, so it holds every name.
-  const reftable = await statPath($, `${folder}${sep}.git${sep}reftable`)
-  if (!('missing' in reftable)) branchExists = true
-  if (!branchExists) {
-    const packed = await statPath($, `${folder}${sep}.git${sep}packed-refs`)
-    if ('failed' in packed) branchExists = true
-    else if ('found' in packed) {
-      if (packed.found.size > 5_000_000) branchExists = true
-      else {
-        const text = String(await $.fs.read(`${folder}${sep}.git${sep}packed-refs`).catch(() => ''))
-        // Each line is "<sha> <ref>": compared as text, with no pattern built from the name.
-        const ref = `refs/heads/${worktreeBranch(name)}`.toLowerCase()
-        branchExists = text === '' || text.split(/\r?\n/).some(l => /^[0-9a-f]+ /i.test(l) && l.slice(l.indexOf(' ') + 1).toLowerCase() === ref)
-      }
-    }
-  }
-  return { worktreeExists: !('missing' in wt), branchExists }
-}
-
-// A program from the session's PATH, as an absolute path. The lookup is the rules module's, which
-// asks whether a file exists; the answers are fetched first, from every candidate it names.
-async function programPath($: EngineInterface, name: string, platform: Platform, folder: string): Promise<{ value: string } | { why: string }> {
-  const pathValue = (await $.env.get('PATH')) ?? (await $.env.get('Path'))
-  const known = new Map<string, boolean>()
-  const wanted = new Set<string>()
-  const lookup = () =>
-    resolveProgram(name, pathValue, platform, folder, p => {
-      const hit = known.get(p)
-      if (hit === undefined) wanted.add(p)
-      return hit === true
-    })
-  lookup()
-  for (const p of [...wanted].slice(0, 200)) {
-    const found = await statPath($, p)
-    known.set(p, 'found' in found && found.found.kind === 'file')
-  }
-  return lookup()
-}
-
 // The start. Every refusal is fixed words; nothing of a run is shown.
 async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: { ran: boolean }) {
   if (e.agentId !== undefined) return refuseStart("subagent: only the lead session's own turns start a session")
@@ -3038,91 +2947,40 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     const own = 'error' in at ? undefined : sessions?.rows.find(r => r.sessionId === at.id)
     const checked = checkInputs(input, own === undefined ? undefined : oneLine(own.name, 80))
     if ('why' in checked) return refuseStart(checked.why)
-    return startRun($, checked.value, sessions, signal, progress)
+    return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)
   })
   // Spec 0008 S2: the start's queue turn is over, so a second start does not wait on the install.
-  if (!('install' in done) || done.install === undefined) return done
-  return { result: await installAfter($, done.install, signal) }
+  if (!('member' in done) || done.member === undefined) return done
+  // The member runs: with no answer about its install, the first one stands (S3.7).
+  const end = await askService($, 'start', { engine: { finish: done.member } }).catch(() => undefined)
+  return { result: end !== undefined && 'result' in end ? end.result : done.result }
 }
 
-async function startRun($: EngineInterface, i: StartInputs, sessions: Awaited<ReturnType<typeof readSessions>>, signal: AbortSignal, progress: { ran: boolean }) {
-  // (1) the host's platform and the folder's spelling: strings only, no file system.
-  const platform = await hostPlatform($)
-  const spelled = folderSpelling(i.folder, platform)
-  if ('why' in spelled) return refuseStart(spelled.why)
-  // (2) the first reads under the folder
-  const facts = await checkoutFacts($, i.folder, platform)
-  if ('reply' in facts) return refuseStart(facts.reply === 'unreadable' ? NOT_READ : NOT_MAIN)
-  // (3) the name is fresh
+// The service checks the folder, the name, the note's names, the programs and the origin, then
+// fetches and starts (brigade/start-run.ts). Its first answer comes once `claude` has run.
+async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: { ran: boolean }) {
   const { cards } = await read($, roster)
-  const held = await nameHeld($, i.folder, i.name, platform)
-  const fresh = nameFresh(i.name, {
+  const engine: EngineInput = {
+    config,
+    session: await $.session.id(),
     titles: cards.map(c => c.title),
     sessionNames: sessions?.rows.map(r => r.name) ?? [],
-    attempted,
-    worktreeExists: held.worktreeExists,
-    branchExists: held.branchExists,
-    sessionsComplete: sessions !== undefined && sessions.complete && !sessions.fileGone,
-  })
-  if ('why' in fresh) return refuseStart(fresh.why)
-  // (3b) a note names no live session and no card (issue 578, rule 5); the lists are the ones read above, before any state is kept
-  if (i.note !== undefined) {
-    const named = noteNames(i.note, [...cards.map(c => c.title), ...(sessions?.rows.map(r => r.name) ?? [])], [i.name, i.lead])
-    if ('why' in named) return refuseStart(named.why)
+    tried: [...attempted],
+    isComplete: sessions !== undefined && sessions.complete && !sessions.fileGone,
   }
-  // (4) the pane's host rule
+  // The pane's host rule
   if (!(await hostTold($))) return refuseStart('host: the host could not be told, so no program is looked up')
-  // (5) the programs, by absolute path
-  const git = await programPath($, 'git', platform, i.folder)
-  if ('why' in git) return refuseStart(git.why)
-  const claude = await programPath($, 'claude', platform, i.folder)
-  if ('why' in claude) return refuseStart(claude.why)
-  // (6) the origin read and its match: git keeps -C and takes no working folder
-  const origin = await $.process.run(originArgv(git.value, i.folder), { timeoutMs: ORIGIN_TIMEOUT_MS }).catch(() => undefined)
-  const matched = originMatch(origin, i.repository)
-  if ('why' in matched) return refuseStart(matched.why)
-  // (6b) the fetch (spec 0010 S2): it never refuses, and nothing of its output is read
-  let fetched = false
-  try {
-    fetched = (await $.process.run(fetchArgv(git.value, i.folder), FETCH_INIT)).exitCode === 0
-  } catch {
-    // A rejected or thrown run is a failed fetch.
-  }
-  // (7) the start: held against a second try before it runs, whatever it answers
-  if (signal.aborted) return refuseStart('abandoned: the call ran out of time or was interrupted before its run')
-  attempted.add(i.name.toLowerCase())
+  // Held against a second try before the call, whatever comes of it but a refusal.
+  const name = i.name.toLowerCase()
+  const isNew = !attempted.has(name)
+  attempted.add(name)
   progress.ran = true
-  const ran = await $.process.run(startArgv(i, claude.value), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
-  const result = startAnswer(ran, i, platform)
-  // Spec 0008 S3.1: only a `Started` answer goes on to the install, which startBackground runs after the queue turn.
-  if (!result.startsWith('Started')) return { result }
-  return { result, install: { input: i, platform, ran, fetched } }
-}
-
-// Spec 0008 S3 and S4, spec 0010 S3 and S4: the base read and the install after a start. The answer is `Started` whatever happens here (S3.7):
-// a throw in the ports or the rules leaves the answer with the one fixed `install` sentence.
-async function installAfter($: EngineInterface, start: { input: StartInputs; platform: Platform; ran: unknown; fetched: boolean }, signal: AbortSignal): Promise<string> {
-  let base: string | undefined
-  let sentence: string
-  try {
-    ;({ base, sentence } = await installAfterStart(
-      {
-        aborted: () => signal.aborted,
-        stat: path => statPath($, path),
-        run: (argv, init) => $.process.run(argv, init),
-        spawn: (argv, init, capMs) => spawnExit(() => $.process.spawn({ argv, ...init }), (ms, fn) => $.clock.after(ms, fn), capMs, signal),
-        sleep: ms => $.clock.sleep(ms),
-        now: () => $.clock.now(),
-        read: async path => String(await $.fs.read(path)),
-        program: name => programPath($, name, start.platform, start.input.folder),
-      },
-      start.input,
-      start.platform,
-    ))
-  } catch {
-    sentence = notInstalled({ install: 'the install' })
-  }
-  return startAnswer(start.ran, start.input, start.platform, [fetchSentence(start.fetched), baseSentence(base), sentence].join(' '))
+  const answer = await askService($, 'start', { ...i, harness: 'claude-code', engine })
+  if (answer === undefined) return { result: NOT_STARTED }
+  if ('result' in answer) return answer
+  if (isNew) attempted.delete(name)
+  progress.ran = false
+  return refuseStart(answer.refused)
 }
 
 // end startBackground

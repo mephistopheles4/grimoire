@@ -88,10 +88,10 @@ const between = (from, to) => {
 // The statements of a slice: each line trimmed, comments and blank lines left out.
 const live = text => text.split('\n').map(l => l.trim()).filter(l => l !== '' && !l.startsWith('//'));
 
-test('C2: the stop tool refuses a subagent, reads the files live, runs `claude stop` alone, and answers only through stopAnswer', () => {
+test('C2: the stop tool refuses a subagent, reads the files live, has the service stop its job alone, and answers only in fixed words', () => {
   const stop = between('async function stopBackground', '// end stopBackground');
   // Every live line, in order, up to each refusal's fixed rule: no guard can be
-  // commented out, no exit added, and nothing but stopAnswer answers after the run.
+  // commented out, no exit added, and only stopAnswer or the service answers after the call.
   const lines = live(stop).map(l => l.replace(/return refuseStop\(.*\)$/, 'return refuseStop(…)'));
   assert.deepEqual(lines, [
     'async function stopBackground($: EngineInterface, e: Record<string, unknown>) {',
@@ -110,12 +110,14 @@ test('C2: the stop tool refuses a subagent, reads the files live, runs `claude s
     'const target = stopTarget(oneLine(title, 80), cards, sessions)',
     "if ('why' in target) return refuseStop(…)",
     'if (!(await hostTold($))) return { result: stopAnswer(undefined) }',
-    "const ran = await $.process.run(['claude', 'stop', target.jobId], { timeoutMs: 15000 }).catch(() => undefined)",
-    'return { result: stopAnswer(ran) }',
+    "const answer = await askService($, 'stop', { engine: { job: target.jobId, config: at.config } }).catch(() => undefined)",
+    'if (answer === undefined) return { result: stopAnswer(undefined) }',
+    "if ('refused' in answer) return refuseStop(…)",
+    'return answer',
     '}',
   ]);
   // Each refusal's rule is a fixed string, or stopTarget's fixed reason: no typed value reaches it.
-  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|target\.why)\)$/, l);
+  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|target\.why|answer\.refused)\)$/, l);
   assert.ok(!/["'`]rm["'`]/.test(stop), 'no claude rm');
   const handler = between("on('tool.call', { tool: STOP_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /return await stopBackground\(\$, e as unknown as Record<string, unknown>\)/);
@@ -140,30 +142,23 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
     "const own = 'error' in at ? undefined : sessions?.rows.find(r => r.sessionId === at.id)",
     'const checked = checkInputs(input, own === undefined ? undefined : oneLine(own.name, 80))',
     "if ('why' in checked) return refuseStart(…)",
-    'return startRun($, checked.value, sessions, signal, progress)',
+    "return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)",
     '})',
-    "if (!('install' in done) || done.install === undefined) return done",
-    'return { result: await installAfter($, done.install, signal) }',
+    "if (!('member' in done) || done.member === undefined) return done",
+    "const end = await askService($, 'start', { engine: { finish: done.member } }).catch(() => undefined)",
+    "return { result: end !== undefined && 'result' in end ? end.result : done.result }",
     '}',
   ]);
   for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|checked\.why)\)$/, l);
   const handler = between("on('tool.call', { tool: START_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /startBackground\(\$, e as unknown as Record<string, unknown>, next\.signal, progress\)/, "the handler passes the call's own signal");
-  // The run's steps, in the order of S2.2: the platform, the spelling, the folder, the name, the host, the programs, the origin, then the start.
+  // The service checks and runs (brigade/start-run.ts); its order is tested beside it, in claude.test.mjs.
   const run = start.slice(start.indexOf('async function startRun'));
-  const order = ['hostPlatform($)', 'folderSpelling(i.folder', 'checkoutFacts($, i.folder', 'nameHeld($', 'hostTold($)', "programPath($, 'git'", "programPath($, 'claude'", 'originArgv(git.value', 'originMatch(', 'fetchArgv(git.value', 'abandoned: the call ran out of time or was interrupted before its run', 'attempted.add(', 'progress.ran = true', 'startArgv(i, claude.value', 'installAfterStart('];
-  assert.match(run, /originArgv\(git\.value[\s\S]*if \(signal\.aborted\) return refuseStart\('abandoned: the call ran out of time or was interrupted before its run'\)\n\s*attempted\.add\(/, 'a call abandoned before its run is refused before the name is held');
+  const order = ['tried: [...attempted]', 'hostTold($)', 'attempted.add(', 'progress.ran = true', "askService($, 'start'"];
   const at = order.map(s => run.indexOf(s));
   assert.ok(at.every(n => n >= 0), `a step is missing: ${order.filter((s, k) => at[k] < 0)}`);
   assert.deepEqual(at, [...at].sort((a, b) => a - b), 'the steps are out of order');
-  // Spec 0008 C10: the start run is as it was and holds no install; the install runs in startBackground after the queue turn is left.
-  assert.ok(!run.slice(0, run.indexOf('async function installAfter')).includes('installAfterStart('), 'the install is not in the start run');
-  assert.ok(start.indexOf('await startTurn(') < start.indexOf('await installAfter('), 'the install comes after the queue turn');
-  // Spec 0008 S3.1 and S3.7: only a `Started` answer carries an install, and the install's answer is the start's own answer plus its sentence.
-  const runLines = live(run.slice(0, run.indexOf('async function installAfter')));
-  const gate = runLines.indexOf("if (!result.startsWith('Started')) return { result }");
-  assert.ok(gate >= 0 && runLines[gate + 1] === 'return { result, install: { input: i, platform, ran, fetched } }', "the install is handed on only past the Started gate");
-  assert.ok(live(run.slice(run.indexOf('async function installAfter'))).includes("return startAnswer(start.ran, start.input, start.platform, [fetchSentence(start.fetched), baseSentence(base), sentence].join(' '))"), "the install's answer is startAnswer with the sentence");
+  assert.ok(start.indexOf('await startTurn(') < start.indexOf('finish: done.member'), 'the install comes after the queue turn');
   // Issue 579: the start reads no store and holds no list check.
   assert.doesNotMatch(run, /\$\.store\.get|listed\(/);
 });
