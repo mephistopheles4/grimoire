@@ -1,6 +1,7 @@
-// The mic band's data for the Brigade panel (GRIM-111, S5): Incantation's listener
-// writes its loudness and its voice switch to files in the person's own folder, and
-// reads one word back from a file there. No audio and no text is in any of them.
+// The mic band's data for the Brigade panel an Antigravity lead opens (GRIM-111, S5),
+// not for the mod's own band in ../mic-band.tsx. Incantation's listener writes its
+// loudness and its voice switch to files in the person's own folder, and reads one
+// word back from a file there. No audio and no text is in any of them.
 
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -15,7 +16,7 @@ const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-vo
 
 export type Mic = MicFrame & { voice: 'muted' | 'on' }
 
-/** A plain file's text, or undefined for one over the cap. A link is followed, as in files.ts. */
+/** A plain file's text, or undefined when it is no plain file or over the cap. Throws when it is absent. A link is followed, as in files.ts. */
 function readSmall(path: string, maxBytes: number): string | undefined {
   const stats = statSync(path)
   return stats.isFile() && stats.size <= maxBytes ? readFileSync(path, 'utf8') : undefined

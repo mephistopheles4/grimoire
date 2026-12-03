@@ -3,7 +3,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FRESH_MS } from '../mic-view.ts';
@@ -82,4 +82,9 @@ test('a command path that is no plain file is refused and left as it was', () =>
   mkdirSync(join(run, 'command'));
   assert.match(writeMicCommand('mute', home).refused, /could not be written/);
   assert.deepEqual(readdirSync(join(run, 'command')), []);
+  if (process.platform === 'win32') return;
+  // A folder fails the write by itself. This device would take it.
+  rmSync(join(run, 'command'), { recursive: true });
+  symlinkSync('/dev/null', join(run, 'command'));
+  assert.match(writeMicCommand('mute', home).refused, /could not be written/);
 });
