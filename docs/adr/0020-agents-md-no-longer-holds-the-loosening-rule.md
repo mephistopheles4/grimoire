@@ -19,7 +19,7 @@ those checks, was the owner's decision.
 
 **What this changes.** The threat-model line in `AGENTS.md` is now only the
 pointer: "This repository's threat model is
-[`docs/security/threat-model.md`](docs/security/threat-model.md); hand it to any
+[`docs/security/threat-model.md`](../security/threat-model.md); hand it to any
 security review." It no longer holds the rule, and this ADR does not move it
 elsewhere. A change that loosens the cleaner's checks, the deny and ask rules
 or the head chef's gates is no longer a spec change by that rule.
