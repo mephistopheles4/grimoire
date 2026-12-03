@@ -59,8 +59,8 @@ Claude Code version, and fails on any field the schema does not recognise in
 either manifest; its check of `skills/` is weaker. It and the `windows` job
 run the Brigade mod's tests, `claude plugin test .`, on Linux and on Windows. They
 put their tools on the runner and never on your machine
-(athanor's image, below, fetches the same Claude Code into the container), so the command above
-stays the only one you need for them. See [`docs/security/scanners.md`](docs/security/scanners.md) for what each one
+(athanor's image, below, holds the same Claude Code and SkillSpector in the container), so you install
+nothing for them. Before you push a change to a skill, also run `athanor run scan`. See [`docs/security/scanners.md`](docs/security/scanners.md) for what each one
 covers, what it suppresses, and why.
 
 It walks what `.gitignore` does not exclude, so a worktree under
@@ -90,13 +90,14 @@ temporary folders. Where `athanor` is not on your PATH, or produces no result, r
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The repository has no root `package.json`. `athanor.json`
 names the Dockerfile in `tests/container/`, which is the whole build context,
-and four commands:
+and five commands:
 
 ```bash
 athanor run check
 athanor run fast
 athanor run validate
 athanor run plugin-test
+athanor run scan
 ```
 
 `check` runs the same contract as `node scripts/check.mjs`, and it is the one
@@ -108,6 +109,12 @@ run on the host with `node --test`. `validate` runs `claude plugin validate
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
 tests, `claude plugin test .`, with the same Claude Code. On Linux the case
 that builds a junction does not run: junctions exist only on Windows.
+
+`scan` runs SkillSpector over every skill, with CI's pin, baselines and gate, and
+takes two to three minutes. Run it before you push a change under `skills/` or to a file with
+`skillspector` in its path. `athanor run scan -- skills/<name>` scans one skill, in
+under a minute. CI's `scan` decides when the two differ: see
+[Run it locally](docs/security/scanners.md#run-it-locally).
 
 To install athanor, clone its source repository outside this repository's tree
 and check out commit `42ce945`, the commit this configuration was tested with:
@@ -128,16 +135,18 @@ such a package without asking when no one is at a terminal.
   also covers the version-bump check and the SkillSpector allowance change
   notice, which compare with it. athanor never fetches, so run `git fetch origin`
   first, or the comparison is against a base as old as your last fetch. A
-  shallow or partial clone, or a repo with no `origin/main`, exits 125. The
-  plugin validator, SkillSpector and zizmor are not covered: they stay in CI. A
-  container pass does not cover them.
+  shallow or partial clone, or a repo with no `origin/main`, exits 125. `check`
+  does not cover the plugin validator, SkillSpector or zizmor. `validate` runs the
+  first and `scan` the second; zizmor stays in CI.
 - Exit 124, 125 and 137 mean athanor produced no result, whether from a time
-  limit, Docker or its configuration. An older athanor refuses every command
+  limit, Docker or its configuration. A run is stopped, with exit 124, after 10
+  minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
+  free slot and building the image do not count. An older athanor refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install the commit above, and use the host check until you have. Run `node scripts/check.mjs` on the host,
   with `--host-fallback=<reason>` if you are an agent (see "The agent guard").
-  A sha512 mismatch in the image build also exits 125; it is not a Docker
-  fault, so stop and tell the owner.
+  A hash mismatch in the image build, Claude Code's sha512 or pip's, also exits
+  125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
   you change it. It caps athanor runs only: a run of `node scripts/check.mjs`
   on the host, including the one after an athanor run with no result, is outside it.
@@ -159,8 +168,12 @@ such a package without asking when no one is at a terminal.
   stay.
   The folder is safe to delete.
 - The image build has network access, unlike the run. It pulls the base image
-  from Docker Hub with the machine's registry login and installs git from
-  Debian's package archive, which is not pinned. It receives the tracked files
+  from Docker Hub with the machine's registry login and installs git and Python from
+  Debian's package archive, which is not pinned. It fetches SkillSpector from GitHub, at the
+  commit `tests/container/skillspector.pin` names, and its dependencies from PyPI, held
+  to the hashes in `tests/container/skillspector-deps.txt`. That list is generated:
+  review a change to it by checking the pin against its tag, then generating the list
+  again with its cut-off and comparing, not by reading it ([how](docs/security/scanners.md#bumping-the-scanner)). The build receives the tracked files
   under the folder that `athanor.json`'s `context` names, as they are in your
   working tree with your uncommitted edits, and never an ignored or untracked
   file: `--untracked` widens the run's snapshot and not the build. The check holds that folder to `tests/container/`, but it runs after the
@@ -181,7 +194,7 @@ plain, `./` and backslash paths, quoted or not, behind `cd`, `;`, `&&`, `&`,
 `FOO=1` or `timeout`) and `athanor` works on the machine, the hook refuses it
 and tells the agent to run `athanor run check`. The host check stays the
 fallback for when athanor is missing or its run exits 124, 125 or 137, but
-not for a sha512 mismatch, which also exits 125: stop and tell the owner. When
+not for a hash mismatch (Claude Code's sha512 or pip's), which also exits 125: stop and tell the owner. When
 athanor is missing the hook lets the plain host check through, and there is
 nothing to name. When a run exits 124, 125 or 137, it adds
 `--host-fallback=<reason>` to the same command, last, after any test files, with the reason and the exit

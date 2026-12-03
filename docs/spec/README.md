@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0015-scan-skills-locally](0015-scan-skills-locally.md) — a draft: `athanor run scan` runs SkillSpector on the skills before a push, as CI does, from one shared version pin
 - [0014-head-chef-same-files-in-order](0014-head-chef-same-files-in-order.md) — a draft: the lead holds a member only when its work and another's rewrite the same part of a file, or one needs the other's result, and has a member take in the new base once, when its own pull request is next to merge
 - [0013-incantation-start-and-status-line](0013-incantation-start-and-status-line.md) — a draft: `/incantation` anywhere in the person's message starts voice, the mod refuses no start, and the install offers no status line
 - [0012-incantation-follows-the-output](0012-incantation-follows-the-output.md) — a draft: the steady player moves to the output in use at the next line, and a line the output lost is reported failed
