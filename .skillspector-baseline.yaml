@@ -6,14 +6,13 @@
 # them are wrong. Two are right and accepted: E1, since eagle-eye's optional edge
 # audit sends a box's text to a model provider, by design, after the user says
 # yes, and AST4, since Incantation's dip worker runs the sound server's tool on
-# Linux. Eleven are listed below: two fire nowhere at the root today and are kept
-# because a scan rooted at the skill sees them. This file says which eleven and
-# why, so a stranger reading it can disagree with a named reason rather than
-# with silence.
+# Linux. Some listed below fire nowhere at the root today and are kept because a
+# scan rooted at the skill sees them. This file says which rules and why, so a
+# stranger reading it can disagree with a named reason rather than with silence.
 #
 # Every entry is keyed by rule identifier; MP1, AST4, TR2 and AS3 are also
-# narrowed, MP1 and AST4 by a file glob, TR2 by the exact clause it is about, and AS3 by a message
-# glob that matches only a skill's file path. For the rest, two
+# narrowed, MP1 and AST4 by a file glob, TR2 by the exact clause it is about, and
+# AS3 by a message glob that matches only a skill's file path. For the rest, two
 # consequences, both deliberate:
 #
 #   - It survives a rewording. The prose under these findings is edited

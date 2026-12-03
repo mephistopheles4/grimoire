@@ -141,6 +141,18 @@ class Claim1(Case):
                 self.assertEqual(saved(self.folder), [])
 
 
+    def test_a_level_the_system_rounds_is_not_taken_for_the_persons(self):
+        system, dip = self.make(MadeMac, {"speakers": {"level": [-10.5]}})
+        system.put = lambda stream, level: Made.put(system, stream, [round(v) + 0.5 for v in level])
+        system.dB = 6.2
+        dip.down()
+        low = system.rows["speakers"]["level"][0]
+        self.assertGreater(abs(low - -16.7), 0.05, "it was rounded")
+        dip.beat()
+        dip.up()
+        self.near(system, {"speakers": [-9.5]})
+
+
 class Claim2(Case):
     def test_a_level_moved_in_a_dip_is_kept_and_lowered_from_there_in_the_next(self):
         system, dip = self.make(MadeLinux, {"1": app("music"), "2": app("music")})
@@ -248,6 +260,13 @@ class Claim4(Case):
         system.rows["7"] = first  # it closed, and is back later
         dip.up()
         self.near(system, {"7": [65536, 65536], "2": [40000, 40000]})
+        # Both closed, and back in the other order: only the level tells them apart.
+        dip.down()
+        first, second = system.rows.pop("7"), system.rows.pop("2")
+        dip.beat()
+        system.rows.update({"8": first, "9": second})
+        dip.up()
+        self.near(system, {"8": [65536, 65536], "9": [40000, 40000]})
 
     def test_a_second_stream_the_system_opens_at_the_lowered_level_is_not_lowered_twice(self):
         system, dip = self.make(MadeLinux, {"1": app("browser")})
@@ -268,6 +287,16 @@ class Claim4(Case):
         w.serve(dip, words, said.append)
         self.assertEqual(said, ["ready", "down 1 0", "down 2 0"])
         self.near(system, {"a": [1.0], "b": [1.0]})
+
+    def test_a_stream_that_cannot_be_put_back_is_tried_again(self):
+        system, dip = self.make(MadeWindows, {"a": {"program": "music.exe", "level": [1.0]}})
+        dip.down()
+        system.refuse = {"a"}
+        dip.up()
+        self.near(system, {"a": [0.501]})
+        system.refuse = set()
+        dip.beat()
+        self.near(system, {"a": [1.0]})
 
     def test_a_system_that_stops_answering_is_tried_again(self):
         system, dip = self.make(MadeLinux, {"1": app("music")})
@@ -314,7 +343,9 @@ class Claim5(Case):
         dip.down()
         self.assertEqual({k: system.rows[k]["level"] for k in was}, once)
         self.near(system, {k: was[k] if once[k] == was[k] else system.lowered(was[k]) for k in was})
-        return {k for k in was if once[k] != was[k]}
+        low = {k for k in was if once[k] != was[k]}
+        self.assertEqual(len(dip.entries), len(low), "nothing else has an entry, as one at level 0 would")
+        return low
 
     def windows(self, rows, **more):
         return self.make(MadeWindows, {k: {"program": k + ".exe", "level": [1.0], **r} for k, r in rows.items()}, **more)
@@ -401,10 +432,25 @@ class Claim5(Case):
 
     def test_a_program_that_starts_during_a_line(self):
         system, dip = self.windows({"music": {}})
-        dip.down()
-        system.rows["late"] = {"program": "late.exe", "level": [1.0]}
-        dip.beat()
-        self.near(system, {"late": [0.501]})
+        pauses, words = [], ["down 1", queue.Empty, None]
+
+        class Words:
+            """Nothing is said for one pause, and the program starts in it."""
+
+            def get(self, timeout):
+                pauses.append(timeout)
+                word = words.pop(0)
+                if word is queue.Empty:
+                    system.rows["late"] = {"program": "late.exe", "level": [1.0]}
+                    raise queue.Empty
+                if word is None:
+                    test.near(system, {"late": [0.501]})
+                return word
+
+        test = self
+        w.serve(dip, Words(), lambda text: None)
+        self.assertEqual(pauses, [None, 0.5, 0.5])
+        self.near(system, {"late": [1.0]})
 
     def test_a_mac_output_that_appears_during_a_line_waits_for_the_next(self):
         system, dip = self.make(MadeMac, {"speakers": {"level": [-10.0]}})

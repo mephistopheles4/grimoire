@@ -64,7 +64,11 @@ test('0018 claim 6: a late answer lifts nothing and is not taken for the next on
   say('down 1 6');
   say('down 2 5.98');
   assert.equal(await second, 5.98);
-  assert.deepEqual(sent, ['down 1', 'up', 'down 2']);
+  const third = dip.down();
+  t.mock.timers.tick(249);
+  say('down 3 6');
+  assert.equal(await third, 6, 'it waits that long');
+  assert.deepEqual(sent, ['down 1', 'up', 'down 2', 'down 3']);
   assert.equal(dip.missing, false);
 });
 
@@ -144,7 +148,7 @@ test('0018 claim 8: the lift is exact below the knee and never reaches past full
   const got = [...wavSamples(liftWav(wav(plain), 6)).samples];
   const gain = 10 ** (6 / 20);
   for (const i of [0, 1, 2, 3, 4]) assert.equal(got[i], Math.round(plain[i] * gain));
-  assert.ok(got[5] < 16000 * gain && got[5] > 0.8 * 32768, 'above the knee it bends');
+  assert.ok(got[5] < 31500 && got[5] > 0.8 * 32768, 'above the knee it bends');
   assert.ok(got[6] > got[5] && got[8] >= got[6] && got[8] <= 32767);
   assert.ok(got[7] < got[4] && got[9] >= -32767);
   assert.equal(got.length, plain.length);

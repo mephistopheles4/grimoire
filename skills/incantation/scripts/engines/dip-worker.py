@@ -304,7 +304,18 @@ class Windows:
     def valid(self, level):
         return len(level) == 1 and 0 <= level[0] <= 1
 
-    # COM through ctypes: a method is called by its place in the object's table.
+    # COM through ctypes: a method is called by its place in the object's table, so
+    # each number below belongs to one interface. On every one, 0 is QueryInterface
+    # and 2 is Release.
+    #   IMMDeviceEnumerator      3 EnumAudioEndpoints, 4 GetDefaultAudioEndpoint
+    #   IMMDeviceCollection      3 GetCount, 4 Item
+    #   IMMDevice                3 Activate, 4 OpenPropertyStore
+    #   IPropertyStore           5 GetValue
+    #   IAudioSessionManager2    5 GetSessionEnumerator
+    #   IAudioSessionEnumerator  3 GetCount, 4 GetSession
+    #   IAudioSessionControl2    3 GetState, 12 GetSessionIdentifier,
+    #                            13 GetSessionInstanceIdentifier, 14 GetProcessId
+    #   ISimpleAudioVolume       3 SetMasterVolume, 4 GetMasterVolume, 6 GetMute
     @staticmethod
     def guid(text):
         return (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
@@ -347,7 +358,7 @@ class Windows:
         except OSError:
             pass  # already set up on this thread
         com = ctypes.c_void_p()
-        a, b = self.guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), self.guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
+        a, b = self.guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), self.guid("A95664D2-9614-4F35-A746-DE8DB63617E6")  # MMDeviceEnumerator and its interface
         self.ole.CoCreateInstance(a, None, 23, b, ctypes.byref(com))
         self.com = com
 
@@ -361,7 +372,7 @@ class Windows:
             _fields_ = [("type", ctypes.c_ushort), ("pad", ctypes.c_ushort * 3), ("p", ctypes.c_void_p), ("q", ctypes.c_void_p)]
 
         store = self.hold(self.get(device, 4, (ctypes.c_ulong, 0)))
-        key, value = Key(self.guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24), Value()
+        key, value = Key(self.guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24), Value()  # PKEY_Device_EnumeratorName
         self.call(store, 5, (ctypes.c_void_p, ctypes.addressof(key)), (ctypes.c_void_p, ctypes.addressof(value)))
         try:
             return ctypes.wstring_at(value.p) if value.type == 31 and value.p else ""
@@ -374,7 +385,7 @@ class Windows:
         for i in range(self.get(devices, 3, kind=ctypes.c_uint).value):
             try:
                 device = self.hold(self.get(devices, 4, (ctypes.c_uint, i)))
-                g = self.guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
+                g = self.guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")  # IAudioSessionManager2
                 manager = self.hold(self.get(device, 3, (ctypes.c_void_p, ctypes.addressof(g)), (ctypes.c_ulong, 23), (ctypes.c_void_p, None)))
                 every = self.hold(self.get(manager, 5))
                 count = self.get(every, 3, kind=ctypes.c_int).value
@@ -382,7 +393,7 @@ class Windows:
                 continue  # the device went away
             for j in range(count):
                 try:
-                    yield device, self.query(self.hold(self.get(every, 4, (ctypes.c_int, j))), "bfb7ff88-7239-4fc9-8fa2-07c950be9c6d")
+                    yield device, self.query(self.hold(self.get(every, 4, (ctypes.c_int, j))), "bfb7ff88-7239-4fc9-8fa2-07c950be9c6d")  # IAudioSessionControl2
                 except OSError:
                     continue
 
@@ -403,7 +414,7 @@ class Windows:
                 live = self.text(session, 13)
                 process = self.get(session, 14, kind=ctypes.c_ulong).value
                 active = self.get(session, 3, kind=ctypes.c_int).value == 1
-                volume = self.query(session, "87CE5498-68D6-44E5-9215-6DA47EF883D8")
+                volume = self.query(session, "87CE5498-68D6-44E5-9215-6DA47EF883D8")  # ISimpleAudioVolume
                 level = self.get(volume, 4, kind=ctypes.c_float).value
                 muted = bool(self.get(volume, 6, kind=ctypes.c_int).value)
             except OSError:

@@ -827,7 +827,7 @@ a claim says otherwise.
    turn hold joins a turn judged unfinished and never ends one sooner; every
    worker spawn has no shell, `-I`, the runtime's own interpreter, the named
    environment, the state folder as its working folder, and PowerShell by its
-   absolute system path; every Python worker but the output watcher imports
+   absolute system path; every Python worker but the output watcher and the dip worker imports
    `onnxruntime` and calls `disable_telemetry_events()` before importing
    anything else.
 10. The installer (S5.9), against a fake server: a file whose size or sha256

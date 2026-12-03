@@ -159,8 +159,8 @@ these places differ by platform:
   - Linux: a program that records what the speakers play, such as a screen
     recorder. With plain ALSA, or PulseAudio's tools older than version 15,
     nothing is turned down, and Claude says so once.
-  - macOS: a screen, an HDMI output or a sound card with no volume of its own. As
-    the default output, nothing is turned down, and Claude says so once. With a
+  - macOS: a screen, an HDMI output or a sound card with no volume of its own. When
+    one is the default output, nothing is turned down, and Claude says so once. With a
     software output as the default, the sound on any other output stays as it is.
 
   If the voice goes down too, your mixer was not recognised: type
@@ -254,7 +254,7 @@ never moved, and neither is a folder when the new one already exists.
   file under `~/.grimoire/incantation/observe/`, read once and deleted, never via
   a command line.
 - **The dip.** While a line plays, all other sound goes down by 6 dB, heard as
-  about a third quieter, and comes back `0.6 s` after. Lines said back to back
+  about a third quieter (the exceptions are under "What stays loud", in Platforms), and comes back `0.6 s` after. Lines said back to back
   keep it down. The short spinner word changes nothing. A volume you move during a
   line stays where you put it. A small worker in the runtime's Python writes each
   level to `~/.grimoire/incantation/run/dip.json` before it changes it, and puts
@@ -395,7 +395,8 @@ settings or eval set without prompting you. Never add an allow rule for
   start in the state folder rather than your repo, and open no network
   connections.
 - **The dip worker.** It reads which programs have sound open and how loud each
-  is, also which record the speakers or have a microphone open, in memory only.
+  is. It also reads which programs are recording the speakers or have a microphone
+  open. It keeps all of that in memory only.
   On macOS it reads the outputs and their volumes. `run/dip.json` holds levels and
   keyed digests, no program or device name, and is gone once every level is back.
   Nothing it reads reaches the session.
@@ -416,7 +417,7 @@ settings or eval set without prompting you. Never add an allow rule for
 - **If other sound stays low.** When the listener and its worker are both killed
   in the middle of a line, the sound that was down stays down until voice next
   starts. Type `/incantation`, or turn the programs up in your system's volume
-  mixer. Programs remember the lower level, so do this before you delete the
+  mixer. On a Mac, turn the output's volume up instead. The lower level is remembered, so do this before you delete the
   folder.
 - **Tuning.** Speak-gate thresholds, urgency weights, pause threshold, and
   backchannel lists live in `skills/incantation/references/tuning.md` (edit and

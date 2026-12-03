@@ -6,6 +6,22 @@ Base: `26e06326`. Request: GRIM-102. Tier: Standard. A delta on
 [0001](0001-incantation-from-the-prototype.md), S5.8, and
 [0012](0012-incantation-follows-the-output.md). What it does not name stays.
 
+<!-- toc -->
+
+- [S1. Objective](#s1-objective)
+- [S2. What was measured](#s2-what-was-measured)
+- [S3. The route on each system](#s3-the-route-on-each-system)
+- [S4. The worker, `engines/dip-worker.py`](#s4-the-worker-enginesdip-workerpy)
+- [S5. The listener](#s5-the-listener)
+- [S6. The echo canceller and a change of output](#s6-the-echo-canceller-and-a-change-of-output)
+- [S7. Turning it off](#s7-turning-it-off)
+- [S8. Text that changes](#s8-text-that-changes)
+- [S9. Acceptance claims](#s9-acceptance-claims)
+- [S10. Trade-offs](#s10-trade-offs)
+- [S11. Out of scope](#s11-out-of-scope)
+
+<!-- /toc -->
+
 ## S1. Objective
 
 While incantation speaks a line, the other sound on the machine goes down a little, so the
@@ -194,6 +210,8 @@ then.
 - It ignores SIGHUP and SIGBREAK too, so closing the terminal does not end it first.
 - `pactl` answers in JSON, which needs PulseAudio's tools from version 15. Older ones mean
   no way.
+- The skill scanner's `AST4` (a program is run) is accepted for `dip-worker.py`, which runs
+  `pactl`, in both baselines, their pinned test and `docs/security/`.
 
 ## S5. The listener
 
