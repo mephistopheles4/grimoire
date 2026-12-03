@@ -339,6 +339,10 @@ by hand, and their output goes in the pull request.
 
 ## S8. Needs the owner
 
+The owner accepted the first two rows on 2026-12-03, in their own words: "Accept all
+three" (Python, PyPI and the scanner's output). The decision is on GRIM-28. The marks
+are out, and the merge is a separate yes.
+
 | Step | When |
 | --- | --- |
 | Accept the Debian class widened by Python, and PyPI in the scope's list of third parties, in their own words (relayed words do not count). The recommendation is yes: it is the same archive, in the same build, as git. With a yes, the marks "pending the owner's words" for this spec come out of `threat-model.md` and `checks.md`, row 20. With a no, the merge waits, and the way out is Python from an image pinned by digest | At the merge decision |
