@@ -3,8 +3,8 @@
 // one (S3.6): a main checkout, reached by no link, whose origin is the repository
 // the start names.
 
-import { realpathSync } from 'node:fs'
-import { isAbsolute, relative, sep } from 'node:path'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { folderRefusal, originRefusal } from '../start-run.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 
@@ -15,6 +15,32 @@ export function isInside(folder: string, outer: string): boolean {
     return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
   } catch {
     return false
+  }
+}
+
+const hasGit = (folder: string) => lstatSync(join(folder, '.git'), { throwIfNoEntry: false }) !== undefined
+
+/** The git worktree that holds a folder: the nearest one, at its real path or above, with a `.git` in it. */
+export function holdingWorktree(folder: string): string | undefined {
+  try {
+    for (let at = realpathSync.native(folder); ; at = dirname(at)) {
+      if (hasGit(at)) return at
+      if (at === dirname(at)) return undefined
+    }
+  } catch {
+    return undefined
+  }
+}
+
+/** The real path of a worktree's own file, or undefined: for one outside it, or in another worktree inside it. */
+export function ownFile(path: string, worktree: string): string | undefined {
+  try {
+    const real = realpathSync.native(path)
+    if (!statSync(real).isFile() || !isInside(real, worktree)) return undefined
+    for (let at = dirname(real); relative(worktree, at) !== ''; at = dirname(at)) if (hasGit(at)) return undefined
+    return real
+  } catch {
+    return undefined
   }
 }
 

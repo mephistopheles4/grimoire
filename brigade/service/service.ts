@@ -9,6 +9,8 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { accountDigest } from './account.ts'
+import { openCode } from './code.ts'
+import type { Code } from './code.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
 import type { Place, Settings } from './names.ts'
@@ -47,6 +49,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let answering = 0
   // Set once the pipe is this service's, and before any connection on it is read.
   let members: Members
+  let code: Code
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -82,7 +85,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -110,6 +113,7 @@ export async function startService({ place, version, settings, harnesses = new M
     if (ending) return
     ending = true
     clearTimeout(idle)
+    code.close()
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
       server.close(() => finish(why))
@@ -124,6 +128,7 @@ export async function startService({ place, version, settings, harnesses = new M
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
   members = openMembers({ folder: place.folder, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
+  code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()
   return {

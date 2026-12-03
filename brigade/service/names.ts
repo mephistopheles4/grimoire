@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 /** Where one service lives: its data folder and the pipe it answers on. */
 export type Place = { folder: string; address: string }
@@ -39,9 +39,16 @@ export type Settings = {
   maxHeld: number
   /** Further ACP agents a member can start on (S4.2): each a name and its command, a program and its arguments. */
   agents: { readonly [name: string]: readonly string[] }
+  /** Whether the code tools are on (S6.1). */
+  languageServers: boolean
+  /** The Python that pyright may run to find installed packages. With none it runs none (S6.5). */
+  pythonInterpreter?: string
+  /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
+  languageServerIdleMs: number
+  maxLanguageServers: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {} }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
@@ -64,7 +71,11 @@ export function readSettings(folder: string): Settings {
   }
   const minutes = given.idleExitMinutes
   const limit = (key: 'maxDepth' | 'maxMembers' | 'maxHeld') => (Number.isSafeInteger(given[key]) && (given[key] as number) > 0 ? (given[key] as number) : DEFAULTS[key])
+  const python = given.pythonInterpreter
   return {
+    ...DEFAULTS,
+    languageServers: given.languageServers !== false,
+    ...(typeof python === 'string' && isAbsolute(python) ? { pythonInterpreter: python } : {}),
     idleExitMs: typeof minutes === 'number' && minutes > 0 && minutes <= MAX_IDLE_EXIT_MINUTES ? minutes * 60000 : DEFAULTS.idleExitMs,
     maxDepth: limit('maxDepth'),
     maxMembers: limit('maxMembers'),
