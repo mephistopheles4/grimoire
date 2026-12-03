@@ -190,13 +190,21 @@ test('S3.6: a member that cannot be handed a message is ended, and a stop that f
   let cutOff;
   busy.problem = { then: (_, reject) => (cutOff = reject) };
   await lead.call('send', { member: 'busy', message: 'x' });
-  busy.onStop = () => cutOff(new Error('closed'));
+  const helper = await connect(at, { folder, member: busy.id });
+  let during;
+  busy.onStop = async () => {
+    cutOff(new Error('closed'));
+    during = [await run(helper, 'late'), recordOf('busy').state];
+  };
   assert.match(await lead.call('stop', { member: 'busy' }), /busy is stopped/);
+  assert.match(during[0], /^Refused: you are a member that has ended or is being stopped/);
+  assert.equal(during[1], 'working');
 
   stuck.onStop = () => {
     throw new Error('still there');
   };
   assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is failed/);
+  assert.equal((await (await connect(at, { folder: stuck.worktree })).tools()).length, 10, 'it may still run, so its worktree is no lead\'s');
   stuck.onStop = () => {};
   assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is stopped/);
   assert.deepEqual([stuck.stops, recordOf('stuck').state, recordOf('stuck').reason], [2, 'stopped', undefined]);

@@ -281,8 +281,10 @@ test('claim 30: with a live member the older service stays and says a restart wa
   assert.equal(result.serverInfo.version, '0.0.2');
   assert.match(result.instructions, /restart waits/);
 
-  // The call that ends the last member is still answered.
-  assert.match(await lead.call('stop', { member: 'keeper' }), /keeper is stopped/);
+  // Every call open when the last member ends is still answered.
+  const [waited, stopped] = await Promise.all([lead.call('wait', { member: 'keeper' }), lead.call('stop', { member: 'keeper' })]);
+  assert.match(waited, /^Changed./);
+  assert.match(stopped, /keeper is stopped/);
   assert.equal(await old.done, 'restart');
   await until('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);

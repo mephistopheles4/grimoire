@@ -28,7 +28,7 @@ export function standIn() {
         },
         stop: async () => {
           member.stops++;
-          member.onStop();
+          await member.onStop();
         },
       };
     },

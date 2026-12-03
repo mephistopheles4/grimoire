@@ -147,11 +147,12 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
 
   // --- who is calling, and who may do what (S3.5 and S3.7) ---
 
+  // A member that failed to stop may still run, so its worktree is still its own.
   function caller(hello: { folder?: unknown; member?: unknown }): Caller {
     const connection = `c-${randomBytes(8).toString('hex')}`
     const byId = typeof hello.member === 'string' ? members.get(hello.member) : undefined
     const launch = hello.folder
-    const byFolder = typeof launch === 'string' ? [...members.values()].find(m => isLive(m.record) && isInside(launch, m.record.worktree)) : undefined
+    const byFolder = typeof launch === 'string' ? [...members.values()].find(m => (isLive(m.record) || m.running) && isInside(launch, m.record.worktree)) : undefined
     const member = hello.member === undefined ? byFolder : byId
     return { connection, member, isStranger: hello.member !== undefined && !byId, isOpen: true }
   }
@@ -164,6 +165,8 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
       save(member)
     }
   }
+
+  const hasEnded = ({ member }: Caller) => member !== undefined && (!isLive(member.record) || member.stopping !== undefined)
 
   const leads = (who: Caller, { record }: Member) => record.lead === who.connection
 
@@ -319,6 +322,9 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     const input = checked.value
     const folderWhy = await checkoutRefusal(input.folder, input.repository)
     if (folderWhy) return { refused: folderWhy }
+
+    // The check of the folder took a while.
+    if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
 
     // From here to the saved record nothing waits, so two starts cannot both take the last place or one name.
     const live = [...members.values()].filter(m => isLive(m.record))
@@ -501,7 +507,7 @@ export function openMembers({ folder, settings, harnesses, changed }: MembersOpt
     if (who.isStranger) return { refused: REFUSALS.stranger }
     if (who.member && LEAD_ONLY.has(tool)) return { refused: REFUSALS.leadOnly }
     if (tool === 'status') return status(who, args.request)
-    if (who.member && !isLive(who.member.record)) return { refused: REFUSALS.callerEnded }
+    if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
     if (tool === 'start') return start(who, args)
     if (tool === 'answer') return answer(who, args)
 

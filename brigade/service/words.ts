@@ -5,7 +5,7 @@
 
 export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
-  callerEnded: 'you are a member that has ended, so you may only call status',
+  callerEnded: 'you are a member that has ended or is being stopped, so you may only call status',
   leadOnly: "only a lead may call this, never a member's connection",
   member: 'member: not the id or the name of a member',
   notYours: 'you did not start that member and did not take it over',
