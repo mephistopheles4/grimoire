@@ -324,6 +324,9 @@ type World = ReturnType<typeof makeFs> & {
    *  answer by `GH_REPO`, the base repository's under the empty name. */
   watchCalls: { argv: string[]; init: any }[]
   watchExit: number
+  /** While true, one of its runs waits for `releaseWatch`. */
+  holdWatch: boolean
+  releaseWatch: () => void
   watchOut: Record<string, string>
   ghInits: unknown[]
   /** While true, a `gh` run waits for `releaseGh`. */
@@ -427,6 +430,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     ghCalls: [] as string[][],
     watchCalls: [] as { argv: string[]; init: any }[],
     watchExit: 0,
+    holdWatch: false,
+    releaseWatch: () => {},
     watchOut: {} as Record<string, string>,
     ghInits: [] as unknown[],
     holdGh: false,
@@ -660,7 +665,12 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     if (answered !== undefined) return { value: answered } as any
     if (e.argv[0] === 'gh' && e.argv[4] === 'open') {
       w.watchCalls.push({ argv: [...e.argv], init: e.init })
-      return { value: { exitCode: w.watchExit, stdout: w.watchOut[e.init?.env?.GH_REPO ?? ''] ?? '[]', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      const repo = e.init?.env?.GH_REPO
+      // Unless a test says otherwise, what the pane's own list gave, with nothing to note.
+      const same = () => JSON.stringify(JSON.parse(repo === undefined ? w.ghOut : (w.ghOutBy[repo] ?? w.ghOut)).map((p: any) => watchedPr(p.number, 'o/r', { url: p.url, isDraft: p.isDraft === true, mergeStateStatus: 'BLOCKED' })))
+      const stdout = w.watchOut[repo ?? ''] ?? same()
+      if (w.holdWatch) await new Promise<void>(res => { w.releaseWatch = res })
+      return { value: { exitCode: w.watchExit, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (e.argv[0] === 'gh') {
       w.ghCalls.push([...e.argv])
@@ -12058,7 +12068,9 @@ async function watchWorld(on: On, $: any, setup: (w: World) => void, answer?: (e
 test("spec 0019 C4: an open pull request on a card is read once a minute per repository after the pane's own list, and the lead gets one note, framed as the plugin's", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(999)])
-    w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj', { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
+    // A draft is watched too.
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { isDraft: true })])
+    w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj', { isDraft: true, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
   expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000 }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } }])
   expect(w.watchCalls[0]?.argv.slice(0, 7)).toEqual(['gh', 'pr', 'list', '--state', 'open', '--limit', '100'])
@@ -12096,7 +12108,8 @@ for (const [label, setup, recover, who] of [
   ['the second list', (w: World) => { w.watchExit = 1 }, (w: World) => { w.watchExit = 0 }, 'alpha, beta'],
   ["the pane's own list", (w: World) => { w.ghExit = 1 }, (w: World) => { w.ghExit = 0 }, 'alpha, beta'],
   ['the host check', (w: World) => { w.env = {} }, (w: World) => { macos(w) }, 'alpha, beta'],
-  ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { w.watchOut[''] = '[]' }, 'alpha'],
+  ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
+  ['an entry of another shape for an open pull request', (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'o/r', { headRefOid: 5 })]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
 ] as const) {
   test(`spec 0019 C5: ${label} failing three reads in a row is told once, and again after a recovery and three more`, async ($, on) => {
     const { w, seen } = await watchWorld(on, $, setup)
@@ -12116,13 +12129,18 @@ for (const [label, setup, recover, who] of [
   })
 }
 
-test('spec 0019 C4: nothing is read or noted once the pane is closed', async ($, on) => {
-  const { w, seen } = await watchWorld(on, $, w => { w.watchOut[''] = '[]' })
+test('spec 0019 C4: a pane closed while the second list runs gives no note', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => {
+    w.watchOut[''] = JSON.stringify([watchedPr(341)])
+    w.holdWatch = true
+  })
+  expect(w.watchCalls.length).toBe(1)
   w.open = false
   await w.clock.advance(5000)
-  w.watchOut[''] = JSON.stringify([watchedPr(341)])
-  await w.clock.advance(180000)
-  expect(w.watchCalls.length).toBe(2)
+  w.holdWatch = false
+  w.releaseWatch()
+  await w.clock.settle()
+  expect(w.watchCalls.length).toBe(1)
   expect(prNotes(seen)).toEqual([])
 })
 

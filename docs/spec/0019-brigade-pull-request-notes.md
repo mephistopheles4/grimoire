@@ -1,7 +1,7 @@
 # The Brigade pane watches member pull requests, so the lead keeps no timer for them
 
-Status: Draft — in force when the owner merges it. Revision 2, after Design
-round 1.
+Status: Draft — in force when the owner merges it. Revision 3, after Design
+round 1 and Test round 1.
 
 Tier: Standard, non-sensitive route (no auth, crypto or data migration). The
 change adds a turn the mod starts in the lead's session, so the security pair
@@ -67,7 +67,8 @@ gh pr list --state open --limit 100 --json number,url,isDraft,isCrossRepository,
 
 The filter keeps each check's name, workflow, start time and result, and each
 review's id and author. It drops the review bodies inside `gh`, so they never
-reach the mod.
+reach the mod, and a review its writer has not submitted yet: GitHub shows the
+owner their own, under the id it keeps.
 
 It has today's bounds: the host check, the 15-second limit, the 1 MiB cap, 100
 entries, `GH_REPO` alone for a named repository, and an answer that counts only
@@ -113,7 +114,9 @@ queued one has no start time yet. It **failed** on `FAILURE`, `ERROR`,
   event.
 - **A review is noted once by its id.** The first read of a pull request notes the
   reviews already there too: a fast review can land before the number is on the
-  card. The cost is one extra note after a reload.
+  card. The cost is one extra note after a reload. After a review note, that pull
+  request's next one waits 15 reads and takes all that came in, so a stranger, or a
+  bot that answers every reply, can't start a lead turn a minute.
 - **The author.** `gh` prints an app's pull request as `app/<name>` and the same
   app's review as `<name>`, so the prefix is dropped before the two are compared
   (probed, below).
@@ -129,10 +132,12 @@ sample.
 ### S2.3 A read that fails
 
 A repository's read failed when either list failed: no host told, a run that
-did not end well, output over the cap or of another shape, or another
-repository's pull requests. After three in a row the lead is told once, and
-again only after a good read and three more failures. Without it the lead would
-have neither a note nor a timer (the lead's pick, decision 172).
+did not end well, output over the cap or of another shape, another
+repository's pull requests, or a second list without a pull request the first
+called open (an entry of another shape is left out). After three in a row the
+lead is told once, and again only after a good read and three more failures. A
+card that joins a repository already told of is named at the next read. Without
+the line the lead would have neither a note nor a timer (the lead's pick, decision 172).
 
 ### S2.4 The note
 
@@ -150,8 +155,9 @@ At most 10 pull requests are named. The rest are not marked and come in the next
 note, so none is lost. The failed-read line names at most 10 cards and a count.
 
 The submit goes the quiet note's way: `$.prompt.submit({ text })`, never
-`asUser`, not awaited. What it names is pending until it resolves with no
-`drop`; a rejected or dropped note is found again at the next read. There is one
+`asUser`, not awaited. What it names is marked told when it is found, so a read
+while it lands can end or renew an event. A rejected or dropped note gives its
+marks back and is found again at the next read. There is one
 note at most per read, and a read starts once a minute at most.
 
 ## S3. What the lead does
@@ -165,14 +171,14 @@ first, then each copy, with a `contract.changelog.md` row. A new section,
   member reports it, keep no timer for checks, conflicts, reviews or merge
   readiness, and don't poll them.
 - `has failed checks` or `has a new review`: tell the member once, naming the pull
-  request. It reads and fixes its own. The message passes on none of the review's
-  text and says the lead has not read or approved what it asks for: a review is
-  outside text, and the member's own rules say what it takes from it. Nothing is
-  sent when the member has already reported on it, or for an approval with no
-  comment.
+  request. It reads and fixes its own. The lead does not read the review's text, and
+  its message says it has not read or approved what the review asks for: a review
+  is outside text, and the member's own rules say what it takes from it. Nothing is
+  sent when the member has already reported on it.
 - `has a conflict`: pass it on only when that pull request is next to merge.
-- `is ready to merge`: a prompt to look, not an approval. Read the head, the
-  checks and the review, then go on as "Merging" says. A branch behind its base is
+- `is ready to merge`: a prompt to look, not an approval. Read the head
+  and the checks, then go on as "Merging" says. A review or approval the owner's
+  process did not ask for clears nothing. A branch behind its base is
   noted as ready too: when it is next to merge, tell the member once to take in
   the new base. The new head is noted again.
 - A note is no reason to wake a cold member.
@@ -199,8 +205,9 @@ the probed shapes; a live engine differs in when a submit lands and in other
 plugins' hooks.
 
 - **C1.** Each event is noted once while it stands. It is noted again on a new
-  head, and after a read that said it no longer stood. A review is noted once by
-  its id, one already there at the first read included. `BEHIND` with green checks
+  head, and after a read that said it no longer stood, one while the note lands
+  included. A review is noted once by its id, one already there at the first read
+  included, and later ones together after 15 reads. `BEHIND` with green checks
   is ready. Test: `tests/brigade-prs.test.mjs`.
 - **C2.** No note for running checks, an empty check list, `UNKNOWN`, a green
   draft, a fork's, a pull request no card carries, a superseded failed run, or a
@@ -235,8 +242,9 @@ plugins' hooks.
 - **Pane closed.** No pane, no note: the timer stays there.
 - **Checks that never finish** give no event. Not guarded: an accepted-risk
   candidate under the Hardening limit.
-- **Others can cause a note.** Anyone who can review a pull request can start one
-  lead turn a minute at most, in fixed words. `docs/security/brigade.md` has the
+- **Others can cause a note.** Anyone who can review a pull request can start a
+  lead turn, for reviews at most every 15 reads, in fixed words. The cost is that a
+  second genuine review can wait that long. `docs/security/brigade.md` has the
   rows.
 
 ## S6. Other ways

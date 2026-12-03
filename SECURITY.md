@@ -152,7 +152,8 @@ bodies a fixed filter drops inside `gh`. Together that is at most 12 runs a
 minute. From it the pane hands the lead one note, in fixed words, when a
 member's pull request has failed checks, a conflict or a new review, is ready to
 merge, or can't be read: so anyone who can review a pull request on a card can
-start a lead turn, one a minute at most, with none of their own text in it. Since 0.122.0 a press of a pull request
+start a lead turn, at most one every 15 reads on each pull request, with none of
+their own text in it. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
 pill also runs `gh pr view <number> --web`, a second fixed list: its one
 variable argument is the card's checked pull request number, on the command
 line, and the repository `gh` answered with is its `GH_REPO`, behind a constant `github.com/` host. It has the

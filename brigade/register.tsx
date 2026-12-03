@@ -253,7 +253,7 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
-  newPrWatch, parseWatch, prLanded, prNote, prReleased, readDone, watchRun,
+  newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
@@ -1200,8 +1200,10 @@ async function runGh($: EngineInterface, repo?: string): Promise<ReadonlyMap<num
 
 // The watch's read of one repository, after the pane's own (spec 0019): the
 // second list runs only when the first says a shown pull request is open. Either
-// list failing is a failed read. The base answer counts only for the pinned
-// repository, as `takeBase` holds it.
+// list failing is a failed read, and so is a second one without a pull request the
+// first called open: an entry of another shape is left out, and the lead would
+// have neither a note nor a timer for it. The base answer counts only for the
+// pinned repository, as `takeBase` holds it.
 async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly number[]): Promise<readonly WatchedPr[]> {
   const b = repo === '' ? { answers: ghAnswers, down: ghDown } : ghNamed.get(repo)
   const isOpen = (n: number) => ['open', 'draft'].includes(b?.answers.get(n)?.state ?? '')
@@ -1209,7 +1211,7 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
     readDone(prWatch, repo, b?.down === false)
     return []
   }
-  let found: readonly WatchedPr[] | undefined
+  let found: readonly WatchedPr[] = []
   const run = watchRun(repo === '' ? undefined : repo)
   if (run !== undefined && (await hostTold($))) {
     if (!open()) return []
@@ -1225,12 +1227,12 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
     }
   }
   if (!open()) return []
-  readDone(prWatch, repo, found !== undefined)
-  return found ?? []
+  readDone(prWatch, repo, wanted.filter(isOpen).every(n => found.some(p => p.number === n)))
+  return found
 }
 
-// Hands the lead what one pass of reads found, as one fixed note, not awaited:
-// only a submit that lands with no drop marks it told. A card whose pull
+// Hands the lead what one pass of reads found, as one fixed note, not awaited: a
+// submit that is dropped or rejected leaves it for the next read. A card whose pull
 // request is known merged is not one to keep a timer for.
 function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[]) {
   const members = new Map<string, string>()
@@ -1245,8 +1247,7 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
   if (note === undefined) return
   void Promise.resolve($.prompt.submit({ text: note.text }))
     .then(r => {
-      if ((r as { drop?: unknown } | undefined)?.drop === undefined) prLanded(prWatch, note)
-      else prReleased(prWatch, note)
+      if ((r as { drop?: unknown } | undefined)?.drop !== undefined) prReleased(prWatch, note)
     })
     .catch(() => prReleased(prWatch, note))
 }
@@ -1269,7 +1270,11 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
     for (const r of [...ghNamed.keys()]) if (!named.has(r)) ghNamed.delete(r)
     const baseWanted = base.length > 0 && !base.every(n => ghMerged.has(n))
     const namedWanted = [...named].filter(([r, ns]) => !ns.every(n => ghNamed.get(r)?.merged.has(n) === true)).map(([r]) => r)
-    if (!baseWanted && namedWanted.length === 0) return
+    if (!baseWanted && namedWanted.length === 0) {
+      // Nothing to read, but the watch forgets what no card carries.
+      notePrs($, shown, found)
+      return
+    }
     const now = await $.clock.now()
     if (!tick && ghAt !== undefined && now - ghAt < GH_MS) return
     ghAt = now

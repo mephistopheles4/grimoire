@@ -24,13 +24,17 @@ import type { Checked, GhRun } from './roster.ts'
 const MAX_FAILS = 3
 /** The most pull requests, and the most cards, one note names. */
 const MAX_NAMED = 10
+/** The reads of a pull request after a review note before its next one, so a
+ *  stranger or a bot that answers every reply can't start a lead turn a minute. */
+const REVIEW_GAP = 15
 const MAX_ENTRIES = 100
 
-// `gh` applies the filter itself, so no review body reaches the mod.
+// `gh` applies the filter itself, so no review body reaches the mod. GitHub also
+// gives the owner their own review before they submit it, under the same id.
 const FILTER =
   '[.[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,author:.author.login,' +
   'checks:[.statusCheckRollup[]?|{n:(.name // .context),w:.workflowName,at:.startedAt,s:(.conclusion // .state)}],' +
-  'reviews:[.reviews[]?|{id,by:.author.login}]}]'
+  'reviews:[.reviews[]?|select(.state != "PENDING")|{id,by:.author.login}]}]'
 
 /** The watch's list: the open pull requests alone, since GitHub takes many
  *  seconds to work out the checks and reviews of the pane's hundred. */
@@ -142,23 +146,23 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
 /** The watch's state. Pull requests are keyed by `owner/name#number` and
  *  repositories by `owner/name`, both in lower case. */
 export type PrWatch = {
-  prs: Map<string, { head: string; noted: Set<Standing>; seen: Set<string> }>
+  /** `hold` is the reads left before its next review note. */
+  prs: Map<string, { head: string; noted: Set<Standing>; seen: Set<string>; hold: number }>
   /** The failed reads in a row, by repository. */
   fails: Map<string, number>
-  /** The repositories whose failure was told and has not recovered. */
-  told: Set<string>
-  /** The pull requests and repositories a note names while it is landing. */
-  pending: Set<string>
+  /** The card titles told of a repository's failure, until a good read. */
+  told: Map<string, Set<string>>
 }
 
-export const newPrWatch = (): PrWatch => ({ prs: new Map(), fails: new Map(), told: new Set(), pending: new Set() })
+export const newPrWatch = (): PrWatch => ({ prs: new Map(), fails: new Map(), told: new Map() })
 
-/** A note the read found: its text, and what it names. The caller marks them
- *  with `prLanded` once the submit resolves with no drop, else `prReleased`. */
+/** A note the read found: its text, and what it names. All of it is marked told
+ *  when found, so a read while it lands can end or renew an event; `prReleased`
+ *  takes the marks back when the submit is dropped or rejected. */
 export type PrNote = {
   text: string
-  prs: readonly { key: string; head: string; events: readonly Standing[]; reviews: readonly string[] }[]
-  down: readonly string[]
+  prs: readonly { key: string; events: readonly Standing[]; reviews: readonly string[] }[]
+  down: readonly { repo: string; titles: readonly string[] }[]
 }
 
 /** One read of a repository ended, well or not. */
@@ -185,55 +189,61 @@ export function prNote(
   cardsOf: ReadonlyMap<string, readonly string[]>,
 ): PrNote | undefined {
   for (const k of [...w.prs.keys()]) if (!members.has(k)) w.prs.delete(k)
+  for (const r of [...w.fails.keys()]) if (!cardsOf.has(r)) readDone(w, r, true)
 
-  const down = [...w.fails].filter(([r, n]) => n >= MAX_FAILS && cardsOf.has(r) && !w.told.has(r) && !w.pending.has(r)).map(([r]) => r)
+  const down: PrNote['down'][number][] = []
+  for (const [repo, n] of w.fails) {
+    const told = w.told.get(repo) ?? new Set<string>()
+    const titles = (cardsOf.get(repo) ?? []).filter(t => !told.has(t))
+    if (n < MAX_FAILS || titles.length === 0) continue
+    w.told.set(repo, new Set([...told, ...titles]))
+    down.push({ repo, titles })
+  }
+
   const prs: PrNote['prs'][number][] = []
   const lines: string[] = []
   for (const p of found) {
     const key = `${p.repo}#${p.number}`
     const title = members.get(key)
     if (title === undefined) continue
-    const was = w.prs.get(key) ?? { head: p.head, noted: new Set<Standing>(), seen: new Set<string>() }
+    const was = w.prs.get(key) ?? { head: p.head, noted: new Set<Standing>(), seen: new Set<string>(), hold: 0 }
     if (was.head !== p.head) was.noted.clear()
     was.head = p.head
+    if (was.hold > 0) was.hold--
     w.prs.set(key, was)
     for (const [event, stands] of p.standing) if (stands === false) was.noted.delete(event)
-    if (w.pending.has(key) || prs.length === MAX_NAMED) continue
+    if (prs.length === MAX_NAMED) continue
     const events = [...p.standing].filter(([event, stands]) => stands === true && !was.noted.has(event)).map(([event]) => event)
-    const reviews = p.reviews.filter(id => !was.seen.has(id))
+    const reviews = was.hold > 0 ? [] : p.reviews.filter(id => !was.seen.has(id))
     if (events.length === 0 && reviews.length === 0) continue
+    for (const e of events) was.noted.add(e)
+    for (const id of reviews) was.seen.add(id)
+    if (reviews.length > 0) was.hold = REVIEW_GAP
     // Ready comes last, after a review the lead should know of first.
     const words: string[] = [...events.filter(e => e !== 'is ready to merge'), ...(reviews.length === 0 ? [] : ['has a new review']), ...events.filter(e => e === 'is ready to merge')]
-    prs.push({ key, head: p.head, events, reviews })
+    prs.push({ key, events, reviews })
     lines.push(`${named(title)} PR ${p.number} ${words.join(' and ')}`)
   }
   if (down.length === 0 && prs.length === 0) return undefined
 
   const text: string[] = []
   if (down.length > 0) {
-    const who = down.flatMap(r => cardsOf.get(r) ?? [])
+    const who = down.flatMap(d => d.titles)
     const rest = who.length - MAX_NAMED
     text.push(`Brigade (plugin note): pull requests can't be read for ${who.slice(0, MAX_NAMED).map(named).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}. Keep a timer, ${says}`)
   }
   if (prs.length > 0) text.push(`Brigade (plugin note): ${lines.join('; ')}. Act ${says}`)
-  for (const k of [...down, ...prs.map(p => p.key)]) w.pending.add(k)
   return { text: text.join('\n'), prs, down }
-}
-
-/** The note landed: what it named is noted, unless the pull request has a new
- *  head by now or the repository has been read again. */
-export function prLanded(w: PrWatch, note: PrNote): void {
-  prReleased(w, note)
-  for (const r of note.down) if (w.fails.has(r)) w.told.add(r)
-  for (const p of note.prs) {
-    const now = w.prs.get(p.key)
-    if (now === undefined) continue
-    for (const id of p.reviews) now.seen.add(id)
-    if (now.head === p.head) for (const e of p.events) now.noted.add(e)
-  }
 }
 
 /** The note was dropped or rejected: the next read finds it again. */
 export function prReleased(w: PrWatch, note: PrNote): void {
-  for (const k of [...note.down, ...note.prs.map(p => p.key)]) w.pending.delete(k)
+  for (const d of note.down) for (const t of d.titles) w.told.get(d.repo)?.delete(t)
+  for (const p of note.prs) {
+    const was = w.prs.get(p.key)
+    if (was === undefined) continue
+    for (const e of p.events) was.noted.delete(e)
+    for (const id of p.reviews) was.seen.delete(id)
+    if (p.reviews.length > 0) was.hold = 0
+  }
 }
