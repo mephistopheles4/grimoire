@@ -363,7 +363,9 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   await until('its program is in the record', () => recordOf('opening')?.child);
   const opening = recordOf('opening');
   await end('SIGKILL');
-  assert.deepEqual([isRunning(pid), isLocked(), isRunning(opening.child.pid)], [true, true, true], 'the crash left them');
+  assert.ok(isLocked(), 'the crash left the lock');
+  // Windows ends a program's children with it, so there only the one `unstopped` stands for is left to end.
+  if (!WINDOWS) assert.deepEqual([pid, opening.child.pid].map(isRunning), [true, true], 'the crash left them');
 
   const crashed = recordOf();
   assert.equal(crashed.child.pid, pid);
