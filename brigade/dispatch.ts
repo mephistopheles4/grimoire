@@ -1,0 +1,179 @@
+import {
+  foldsCase, oneLine, pathKey, sepOf,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './roster.ts'
+
+// The members the Brigade service started, as the pane draws them: one for each
+// dispatch record in the service's data folder (docs/spec/0017-brigade-service.md,
+// S5.7; brigade/service/files.ts writes them). A member of another harness has no
+// session file, so its record is all the pane has of it. No engine or Node import.
+//
+// A record also holds a member's permission request, which is the member's own
+// text. None of that is kept here, nor a path, a connection or a process id.
+
+/** What the pane keeps of one dispatch record. Times are in milliseconds. */
+export type Member = {
+  id: string
+  name: string
+  harness: string
+  repository: string
+  issue: string
+  state: string
+  stateAt: number
+  heartbeat: number
+  /** A Claude Code member's job id, which a roster card may hold as `bgId`. */
+  job?: string
+}
+
+type Status = 'working' | 'idle' | 'done' | 'stopped'
+
+/** The card status each state draws as. A state outside this list is not a record's. */
+const DRAWN_AS: ReadonlyMap<unknown, Status> = new Map([
+  ['starting', 'working'],
+  ['working', 'working'],
+  ['waiting', 'idle'],
+  ['idle', 'idle'],
+  ['done', 'done'],
+  ['failed', 'stopped'],
+  ['stopped', 'stopped'],
+] as const)
+
+const CLAUDE_CODE = 'claude-code'
+const HARNESS_NAMES: ReadonlyMap<string, string> = new Map([
+  [CLAUDE_CODE, 'Claude Code'],
+  ['antigravity', 'Antigravity'],
+])
+
+/** The harness as a card names it. One from the service's settings file has the name it has there. */
+export const harnessName = (harness = CLAUDE_CODE): string => HARNESS_NAMES.get(harness) ?? oneLine(harness, 40)
+
+const RECORD_FILE = /^[0-9a-f]{32}\.json$/
+const MAX_RECORD_BYTES = 2 * 1024 * 1024
+const MAX_RECORDS = 2000
+const MAX_CARDS = 50
+// A service that runs a member says so every 30 seconds, and fails one that is silent for 2 minutes.
+const SILENT_MS = 2 * 60 * 1000
+const ENDED_SHOWN_MS = 24 * 60 * 60 * 1000
+
+/** The service's records folder, from the home folder in the engine's environment. `config` tells the host: a path with a `\` is a Windows one. */
+export function recordsFolder(config: string, env: { profile: unknown; home: unknown }): string | undefined {
+  const isWindows = sepOf(config) === '\\'
+  const home = isWindows ? env.profile : env.home
+  if (typeof home !== 'string' || home.length > 260 || /[\0\r\n]/.test(home) || !(isWindows ? /^[A-Za-z]:[\\/]/ : /^\//).test(home)) return undefined
+  return [home.replace(/[\\/]+$/, ''), '.grimoire', 'brigade-service', 'records'].join(sepOf(config))
+}
+
+function memberIn(text: string, id: string): Member | undefined {
+  const r = JSON.parse(text)
+  const isText = (v: unknown) => typeof v === 'string' && v !== ''
+  const isTime = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
+  if (r?.id !== id || ![r.name, r.harness, r.repository, r.issue].every(isText) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
+  return {
+    id,
+    name: oneLine(r.name, 80),
+    harness: oneLine(r.harness, 80),
+    repository: oneLine(r.repository, 140),
+    issue: oneLine(r.issue, 40),
+    state: r.state,
+    stateAt: r.stateAt,
+    heartbeat: r.heartbeat,
+    ...(isText(r.job) ? { job: r.job } : {}),
+  }
+}
+
+type Entry = { name: string; kind: string; isLink?: boolean; size: number; mtimeMs: number }
+type Io = {
+  stat(path: string): Promise<{ kind: string; size: number; isLink?: boolean; realPath?: string }>
+  list(path: string): Promise<unknown>
+  read(path: string): Promise<string>
+}
+
+/** The line the pane draws when a record, or their folder, cannot be read. */
+export const RECORDS_UNREAD = "Cannot read the Brigade service's records."
+
+/** What a read keeps by file name, so a record that did not change is not read again. */
+export type RecordMemory = Map<string, { size: number; mtimeMs: number; member?: Member }>
+
+/**
+ * Every member there is a record of, and whether each record was read. No folder is
+ * no service yet, so no members. A file counts only as a plain file at its own place
+ * in the folder, as for the session files (`readSessions`). Never rejects.
+ */
+export async function readMembers(folder: string, io: Io, memory: RecordMemory): Promise<{ members: Member[]; complete: boolean }> {
+  const isGone = (problem: unknown) => /\bENOENT\b/.test(String(problem instanceof Error ? problem.message : problem))
+  const fold = foldsCase(folder)
+  let real: string
+  let entries: Entry[]
+  try {
+    const at = await io.stat(folder)
+    const listed = await io.list(folder)
+    if (at.kind !== 'dir' || at.isLink !== false || !at.realPath || !Array.isArray(listed)) return { members: [], complete: false }
+    real = at.realPath
+    entries = listed.filter(e => RECORD_FILE.test(e?.name))
+  } catch (problem) {
+    memory.clear()
+    return { members: [], complete: isGone(problem) }
+  }
+  let complete = entries.length <= MAX_RECORDS
+  const members: Member[] = []
+  const names = new Set(entries.map(e => e.name))
+  for (const name of [...memory.keys()]) if (!names.has(name)) memory.delete(name)
+  for (const { name, kind, isLink, size, mtimeMs } of entries.slice(0, MAX_RECORDS)) {
+    const held = memory.get(name)
+    let member = held?.member
+    if (held === undefined || held.size !== size || held.mtimeMs !== mtimeMs) {
+      const path = `${folder}${sepOf(folder)}${name}`
+      try {
+        const at = await io.stat(path)
+        const isInPlace = kind === 'file' && isLink === false && at.kind === 'file' && at.isLink === false && at.realPath !== undefined && pathKey(at.realPath, fold) === pathKey(`${real}/${name}`, fold)
+        member = isInPlace && at.size <= MAX_RECORD_BYTES ? memberIn(await io.read(path), name.slice(0, 32)) : undefined
+        memory.set(name, { size, mtimeMs, member })
+      } catch (problem) {
+        memory.delete(name)
+        // The service writes a record in place, so one caught half-written is the last one read until the next poll.
+        if (isGone(problem)) continue
+      }
+    }
+    if (member) members.push(member)
+    else complete = false
+  }
+  return { members, complete }
+}
+
+const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.get(m.state) === 'idle'
+
+/** A member's state as its card says it. The service follows a Claude Code member without running it, so only another one's silence says the service has gone. */
+export const memberWord = (m: Member, now: number): string =>
+  m.harness !== CLAUDE_CODE && isLive(m) && now - m.heartbeat > SILENT_MS ? 'not answering' : m.state
+
+/** The member a roster card is about: the one whose job it holds, else the one with its title, a live one first and then the newest. */
+export function memberOf(card: { title: string; bgId?: string; desktopId?: string }, members: readonly Member[]): Member | undefined {
+  if (card.desktopId !== undefined) return undefined
+  const same = members.filter(m => (card.bgId === undefined ? m.name === card.title : m.job === card.bgId))
+  return same.sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.stateAt - a.stateAt)[0]
+}
+
+/**
+ * What a poll says of a roster card that no session file is about: its member's state,
+ * and where that moves a card the head chef marked working. A Claude Code member has a
+ * session file while it runs, so its record says nothing there.
+ */
+export function liveOf(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): { value: string; move?: 'waiting' | 'idle' } | undefined {
+  const member = memberOf(card, members)
+  if (member === undefined || member.harness === CLAUDE_CODE) return undefined
+  const move = card.status === 'working' && (member.state === 'waiting' || member.state === 'idle') ? { move: member.state } as const : {}
+  return { value: memberWord(member, now), ...move }
+}
+
+/** A card of the pane's own for a member with no roster card. Its title is the record's id, which no roster card has. */
+export type MemberCard = { title: string; status: Status; member: Member }
+
+/** The members with no roster card, the newest change first: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. */
+export function memberCards(cards: readonly { title: string; bgId?: string; desktopId?: string }[], members: readonly Member[], now: number): MemberCard[] {
+  const taken = new Set(cards.map(card => memberOf(card, members)?.id))
+  return members
+    .filter(m => !taken.has(m.id) && (isLive(m) || (m.state !== 'stopped' && now - m.stateAt < ENDED_SHOWN_MS)))
+    .sort((a, b) => b.stateAt - a.stateAt)
+    .slice(0, MAX_CARDS)
+    .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))
+}

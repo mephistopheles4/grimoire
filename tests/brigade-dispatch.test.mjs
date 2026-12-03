@@ -1,0 +1,121 @@
+// The dispatch records as the Brigade pane reads them (docs/spec/0017-brigade-service.md,
+// S5.7), tested at their own seam: brigade/dispatch.ts has no engine import. The records
+// here are written by the service's own brigade/service/files.ts, so a change to one
+// without the other fails. The cards themselves are drawn in brigade/set-roster.test.ts.
+
+import { afterEach, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } = await import('../brigade/dispatch.ts');
+const { openFiles } = await import('../brigade/service/files.ts');
+
+const NOW = Date.now();
+const MINUTE = 60000;
+const DAY = 24 * 60 * MINUTE;
+const SECRET = 'what the member asks';
+
+let folder, files, count, reads;
+beforeEach(() => {
+  folder = realpathSync(mkdtempSync(join(tmpdir(), 'dispatch-')));
+  files = openFiles(folder);
+  count = 0;
+  reads = [];
+});
+afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+const kindOf = s => (s.isDirectory() ? 'dir' : 'file');
+const io = {
+  stat: async path => ({ kind: kindOf(statSync(path)), size: statSync(path).size, isLink: false, realPath: realpathSync(path) }),
+  list: async path => readdirSync(path).map(name => ({ name, kind: kindOf(statSync(join(path, name))), isLink: false, size: statSync(join(path, name)).size, mtimeMs: statSync(join(path, name)).mtimeMs })),
+  read: async path => {
+    reads.push(path);
+    return readFileSync(path, 'utf8');
+  },
+};
+
+const save = over => {
+  const record = {
+    id: String(++count).padStart(32, '0'), name: 'worker', harness: 'antigravity', repository: 'o/r', worktree: SECRET, issue: '7', starter: SECRET, lead: SECRET,
+    leadGone: false, depth: 1, state: 'working', stateAt: NOW, heartbeat: NOW, answered: [],
+    request: { id: 'a', kind: SECRET, title: SECRET, input: SECRET, inputLength: 9, options: [SECRET] }, ...over,
+  };
+  assert.ok(files.save(record));
+  return record;
+};
+const load = async (memory = new Map(), more = {}) => readMembers(join(folder, 'records'), { ...io, ...more }, memory);
+
+test('claim 19: a record the service wrote is read whole but for what the member or a session said, and only again once it changed', async () => {
+  const record = save({ job: 'ab12cd34' });
+  const memory = new Map();
+  const { id, name, harness, repository, issue, state, stateAt, heartbeat, job } = record;
+  const wanted = { members: [{ id, name, harness, repository, issue, state, stateAt, heartbeat, job }], complete: true };
+  assert.deepEqual(await load(memory), wanted);
+  assert.deepEqual(await load(memory), wanted);
+  assert.equal(reads.length, 1);
+  files.save({ ...record, state: 'waiting' });
+  assert.equal((await load(memory)).members[0].state, 'waiting');
+  // One caught half-written is the last one read, until the next poll.
+  const path = join(folder, 'records', `${id}.json`);
+  const text = readFileSync(path, 'utf8');
+  writeFileSync(path, text.slice(0, 30));
+  assert.equal((await load(memory)).members[0].state, 'waiting');
+  writeFileSync(path, text);
+  assert.equal((await load(memory)).members[0].state, 'waiting');
+});
+
+test('a records folder that is not there has no members, and one that cannot be read, a file that is no record or one at another place says so', async () => {
+  assert.deepEqual(await readMembers(join(folder, 'none'), { ...io, stat: async () => Promise.reject(new Error('ENOENT: no such file')) }, new Map()), { members: [], complete: true });
+  assert.deepEqual(await load(new Map(), { list: async () => Promise.reject(new Error('EACCES')) }), { members: [], complete: false });
+  const { id } = save();
+  const path = join(folder, 'records', `${id}.json`);
+  const elsewhere = async at => ({ ...(await io.stat(at)), ...(at === path ? { realPath: join(folder, 'other.json') } : {}) });
+  assert.deepEqual(await load(new Map(), { stat: elsewhere }), { members: [], complete: false });
+  writeFileSync(path, JSON.stringify({ id, name: 'worker' }));
+  assert.deepEqual(await load(), { members: [], complete: false });
+});
+
+test('the records are under the home folder of the host the config folder is on', () => {
+  const env = { profile: 'C:\\Users\\a', home: '/home/a' };
+  assert.equal(recordsFolder('C:\\Users\\a\\.claude', env), 'C:\\Users\\a\\.grimoire\\brigade-service\\records');
+  assert.equal(recordsFolder('/home/a/.claude', env), '/home/a/.grimoire/brigade-service/records');
+  for (const home of [undefined, '', 'a', '/a\nb']) assert.equal(recordsFolder('/home/a/.claude', { home }), undefined);
+});
+
+test('a roster card is matched to its member by its job, else by its title, a live one before an ended one', async () => {
+  const ended = save({ state: 'done', stateAt: NOW + 1 });
+  const live = save();
+  const claude = save({ harness: 'claude-code', job: 'ab12cd34' , name: 'other' });
+  const { members } = await load();
+  const match = card => memberOf({ title: 'worker', ...card }, members)?.id;
+  assert.equal(match({}), live.id);
+  assert.equal(match({ title: 'renamed', bgId: 'ab12cd34' }), claude.id);
+  assert.equal(match({ bgId: '99999999' }), undefined);
+  assert.equal(match({ desktopId: 'local_1' }), undefined);
+  assert.notEqual(match({}), ended.id);
+});
+
+test('claim 19: a member with no roster card has a card while it lives and for a day after it ended by itself', async () => {
+  for (const [name, over] of Object.entries({
+    starting: { state: 'starting' }, waiting: { state: 'waiting' }, done: { state: 'done' }, failed: { state: 'failed', reason: 'turn' },
+    long: { state: 'working', stateAt: NOW - 3 * DAY }, old: { state: 'done', stateAt: NOW - DAY }, stopped: { state: 'stopped' }, carded: {},
+  })) save({ name, ...over });
+  const { members } = await load();
+  const drawn = memberCards([{ title: 'carded' }], members, NOW).map(({ member, status }) => [member.name, status]);
+  assert.deepEqual(drawn, [['starting', 'working'], ['waiting', 'idle'], ['done', 'done'], ['failed', 'stopped'], ['long', 'working']]);
+});
+
+test("a roster card takes its member's state when no session file can give one, and a member whose service went silent says so", async () => {
+  save({ state: 'waiting' });
+  save({ name: 'silent', heartbeat: NOW - 3 * MINUTE });
+  save({ name: 'claude', harness: 'claude-code', heartbeat: NOW - 3 * MINUTE });
+  const { members } = await load();
+  const said = (title, status = 'working') => liveOf({ title, status }, members, NOW);
+  assert.deepEqual(said('worker'), { value: 'waiting', move: 'waiting' });
+  assert.deepEqual(said('worker', 'done'), { value: 'waiting' });
+  assert.deepEqual(said('silent'), { value: 'not answering' });
+  assert.equal(said('claude'), undefined);
+  assert.equal(memberWord(members.find(m => m.name === 'claude'), NOW), 'working');
+});

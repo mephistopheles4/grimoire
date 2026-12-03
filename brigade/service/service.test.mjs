@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { NOT_MAIN } from '../start.ts';
+import { accountDigest } from './account.ts';
 import { DEFAULTS, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { isNewer, mayStart, ownOptions } from './shim.ts';
@@ -178,7 +179,7 @@ test('claim 2 and S3.3: the entry file allows only the installed plugins, and ta
   assert.deepEqual(ownOptions(['--member=a1=b'], { CLAUDE_CONFIG_DIR: other }, home), { allowedFolders: [join(other, 'plugins', 'cache')], member: 'a1=b' });
 });
 
-test('S3.3: the shim sends its launch folder and member id once, then each message as it came, and answers for a service that is cut off', async () => {
+test('S3.3: the shim sends its launch folder and member id once, its account only as a digest, then each message as it came, and answers for a service that is cut off', async () => {
   const at = place();
   const seen = [];
   const server = net.createServer(socket => {
@@ -187,7 +188,8 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
       seen.push(line);
       const { id, brigade, method } = JSON.parse(line);
       if (method === 'cut') return socket.destroy();
-      socket.write(`${JSON.stringify(brigade ? { brigade: 'welcome', version: VERSION } : { jsonrpc: '2.0', id, result: {} })}\n`);
+      if (brigade === 'account') return;
+      socket.write(`${JSON.stringify(brigade ? { brigade: 'welcome', version: VERSION, key: 'k' } : { jsonrpc: '2.0', id, result: {} })}\n`);
     });
   });
   await new Promise(done => server.listen(at.address, done));
@@ -195,10 +197,11 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
   assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, member: 'abc123' });
+  assert.deepEqual(JSON.parse(seen[1]), { brigade: 'account', digest: accountDigest('k', process.env) });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
-  await until('the last message arrives', () => seen.length === 4);
-  assert.deepEqual(seen.slice(1), [
+  await until('the last message arrives', () => seen.length === 5);
+  assert.deepEqual(seen.slice(2), [
     '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"odd":"é"}}',
     '{"jsonrpc":"2.0","id":2,"method":"ping","params":{}}',
     spaced,

@@ -50,7 +50,7 @@ Claude Code session that has the plugin runs the shim, and the first one starts 
 pipe and opens no network port. It keeps a record of each member it starts and two logs
 in its data folder. It can start members on Claude Code, on Antigravity and on
 agents the owner names in its settings file. A member's task, its messages and the code it reads
-go to that agent's provider. The service has the environment of the session that started it for as long as it runs, secrets included, and gives it to the members it starts for any session. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+go to that agent's provider. The service has the environment of the session that started it for as long as it runs, secrets included, and gives it to the members it starts for any session. It refuses to start a Claude Code member for a session whose API key, gateway or provider settings differ from its own, and runs `claude agents --json` every 15 seconds while it has a Claude Code member to follow. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
 
 **The Brigade mod is code Claude Code runs in every session that has the
 plugin.** It is a hooks module, `brigade/register.tsx`, named by
@@ -70,8 +70,10 @@ beside each by name; a hard link to it is not caught, as for transcripts, and
 nothing is kept from a file that is not a session file. The files are the
 engine's and undocumented, read as Claude Code 2.1.304 writes them (the background-session fields were measured on 2.1.302); when one
 fails its checks the pane says it cannot read the session files. Since 0.67.0
-it no longer runs `claude agents --json`, which made every running session do
-work at once. It also reads the lead session's roster file from the plugin's
+the pane no longer runs `claude agents --json`, which made every running session do
+work at once. Since 0.209.0 it also reads the Brigade service's dispatch records, one file a member in
+`.grimoire/brigade-service/records` in your home folder, for each member's name, harness, repository, issue and state, whichever session started it,
+and keeps nothing of a permission request in them. It also reads the lead session's roster file from the plugin's
 data folder, and reads other sessions' transcripts to find a session's link
 and its model calls' usage, which gives each card its cache-warmth line and,
 since 0.55.0, its context meter, and since 0.56.0, its burn rate and context

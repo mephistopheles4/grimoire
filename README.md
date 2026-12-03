@@ -273,7 +273,8 @@ files you ask for:
   which uses your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's
-  answer, and never submits. It reads Claude Code's own session files and
+  answer, and never submits. It reads Claude Code's own session files,
+  the Brigade service's record of each member, whichever session started it, and
   the transcripts of the sessions the lead started. It writes a roster file and
   a usage summary file in the plugin's data folder; the summary file is written
   in every session, pane open or not. The roster file, unencrypted, holds each
@@ -331,7 +332,8 @@ files you ask for:
 - **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin starts an MCP server, `brigade`, with the `node` on
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
-  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one.
+  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
+  While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
   writes the roster file, the
   `log_decision` tool, which appends to the

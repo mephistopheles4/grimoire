@@ -44,6 +44,10 @@ effort show as the settings line the lead wrote, at the right of the pull reques
 popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; in the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser.
+Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
+row has one of its own, from the service's record of it, with its state, repository and issue and no buttons:
+while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
+and one whose service stopped without ending it says `not answering`.
 Since 0.144.0, on Desktop only, a row that fits one of three actions shows a
 button left of the `⋯`: **Ask** on an idle row, **Merge** on a done
 row with no `repo` whose pull request `gh` says is open, and **Clean up** on a

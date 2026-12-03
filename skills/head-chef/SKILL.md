@@ -227,6 +227,8 @@ line and the owner sets it in that session.
   over, answers it. Log the answer by member, request and kind; never copy the
   request's input into a log, a report or a post. Check `status` for members
   whose lead has gone, and decide stop or continue at your level.
+  `status` also gives each member's state, a Claude Code member's within about
+  15 seconds, and the pane draws the same.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.
