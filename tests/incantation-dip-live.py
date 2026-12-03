@@ -49,7 +49,7 @@ else:
 
     def stream():
         got = subprocess.run(["pactl", "--format=json", "list", "sink-inputs"], capture_output=True, check=True)
-        return next(s for s in json.loads(got.stdout) if s["properties"]["application.process.binary"] == "other")
+        return next(s for s in json.loads(got.stdout) if s["properties"].get("application.process.binary") == "other")
 
     def level():
         values = {v["value"] for v in stream()["volume"].values()}

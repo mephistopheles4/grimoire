@@ -474,7 +474,14 @@ def linux_streams(inputs, clients, recorders, sources):
     def properties(item):
         return item.get("properties") or {}
 
+    def owner(item):
+        module = str(item.get("owner_module"))
+        return None if module in ("None", "", "n/a", "4294967295") else module
+
     binary = {str(c.get("index")): properties(c).get("application.process.binary") for c in clients}
+    # PulseAudio gives a program's stream the module its client came in through. A
+    # stream with any other module was made by that module, a loopback for one.
+    came_by = {str(c.get("index")): owner(c) for c in clients}
 
     def program(item):
         return properties(item).get("application.process.binary") or binary.get(str(item.get("client")))
@@ -487,7 +494,7 @@ def linux_streams(inputs, clients, recorders, sources):
         if not level:
             continue  # it has no level to set
         who = program(item)
-        server = item.get("owner_module") not in (None, "", "n/a", "4294967295", 4294967295) or bool(properties(item).get("node.link-group"))
+        server = owner(item) not in (None, came_by.get(str(item.get("client")))) or bool(properties(item).get("node.link-group"))
         named = not server and bool(who) and who not in ("ffplay", "pacat", "aplay") and who not in mixers and not item.get("mute") and max(level) > 0
         text = properties(item).get("module-stream-restore.id") or f"{properties(item).get('application.name')}\n{who}"
         out.append(Stream(str(item["index"]), text, level, named))

@@ -399,13 +399,14 @@ class Claim5(Case):
             "8": {**bare(**{"node.name": "alsa"}), "client": "80"},  # aplay, on its client
             "9": app("loop", owner="536870915"), "10": bare(**{"node.link-group": "loopback-1", "application.process.binary": "pw-loopback"}),
             "11": bare(**{"node.name": "nobody"}), "12": app("easyeffects"), "13": app("recorder"), "14": app("unowned", owner="4294967295"),
+            "15": app("pulse", owner="7", client="95"), "16": app("pulse-loop", owner="8", client="95"),  # as PulseAudio lists them
         }
         made = self.make(
-            MadeLinux, rows, clients=[named(63, "pw-cat"), named(80, "aplay"), named(90, "easyeffects")],
+            MadeLinux, rows, clients=[named(63, "pw-cat"), named(80, "aplay"), named(90, "easyeffects"), {**named(95, "pulse"), "owner_module": "7"}],
             recorders=[{"client": "90", "source": 45, "properties": {}}, {"client": None, "source": 46, "properties": {"application.process.binary": "recorder"}}],
             sources=[{"index": 45, "name": "sink.monitor"}, {"index": 46, "name": "mic"}],
         )
-        self.assertEqual(self.lowered(*made), {"1", "2", "7", "13", "14"}, "12 records what plays, 13 records a mic")
+        self.assertEqual(self.lowered(*made), {"1", "2", "7", "13", "14", "15"}, "12 records what plays, 13 records a mic")
 
     def outputs(self):
         return {

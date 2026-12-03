@@ -208,6 +208,9 @@ then.
 - `none` is said only while no pass has ever worked, or on macOS when the default has no
   volume. A later pass that fails answers `down <n> 0`.
 - It ignores SIGHUP and SIGBREAK too, so closing the terminal does not end it first.
+- S3's "owner module" is one that differs from the client's own. PulseAudio gives every
+  program's stream the module its client came in through, so the rule as planned lowered
+  nothing there. The CI step found it.
 - `pactl` answers in JSON, which needs PulseAudio's tools from version 15. Older ones mean
   no way.
 - The skill scanner's `AST4` (a program is run) is accepted for `dip-worker.py`, which runs
