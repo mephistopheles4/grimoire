@@ -53,6 +53,31 @@ This is the visual design that `panel-ui` (GRIM-118) builds. It covers [spec 002
 Each rule has a letter and a number, so a review or a test can name it.
 
 <!-- toc -->
+
+- [Overview](#overview)
+- [Colors](#colors)
+- [Typography](#typography)
+- [Layout](#layout)
+  - [The frame](#the-frame)
+  - [The wide page](#the-wide-page)
+- [Elevation & Depth](#elevation--depth)
+- [Shapes](#shapes)
+- [Components](#components)
+  - [Sessions](#sessions)
+  - [A permission request](#a-permission-request)
+  - [Ask, Merge and Clean up](#ask-merge-and-clean-up)
+  - [Decisions](#decisions)
+  - [Pull requests](#pull-requests)
+  - [The Autonomy control](#the-autonomy-control)
+  - [The mic band](#the-mic-band)
+  - [The lead picker](#the-lead-picker)
+  - [Errors, waiting and old data](#errors-waiting-and-old-data)
+  - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
+- [Do's and Don'ts](#dos-and-donts)
+- [What the data cannot show](#what-the-data-cannot-show)
+- [Where the spec's safety rules are](#where-the-specs-safety-rules-are)
+- [What the owner approves](#what-the-owner-approves)
+
 <!-- /toc -->
 
 ## Overview
@@ -73,7 +98,7 @@ K2. **Amber** is Turbo, a flag from the lead, and a warning. **Red** is a failed
 
 K3. **The main button is solid and neutral**, never blue. Each decision has at most one solid button.
 
-K4. **The panel uses the app's colours as a full set or not at all.** The app may send any part of the standard MCP Apps variables. The panel uses its own colours from the top of this file unless the app sent all 18 of these:
+K4. **The panel uses the app's colours as a full set or not at all.** The app may send any part of the standard MCP Apps variables. The panel uses its own colours from the top of this file unless the app sent all 17 of these. An 18th, `--color-text-success`, is used for `good` when the set is on and the app sent it too.
 
 | Panel | App variable |
 | --- | --- |
@@ -84,9 +109,8 @@ K4. **The panel uses the app's colours as a full set or not at all.** The app ma
 | `you`, `you-bg`, `you-line` | `--color-text-info`, `--color-background-info`, `--color-border-info` |
 | `warn`, `warn-bg`, `warn-line` | `--color-text-warning`, `--color-background-warning`, `--color-border-warning` |
 | `bad`, `bad-bg`, `bad-line` | `--color-text-danger`, `--color-background-danger`, `--color-border-danger` |
-| `good` (a 19th, optional; else the panel's own) | `--color-text-success` |
 
-K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element, as S7.2 says. So an app variable cannot replace a panel colour by having the same name. A class on `body` turns the app's set on. When the app's values change, the panel counts the 18 again.
+K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element, as S7.2 says. So an app variable cannot replace a panel colour by having the same name. A class on `body` turns the app's set on. When the app's values change, the panel checks the set again.
 
 K6. Light or dark follows `hostContext.theme`, through `color-scheme` on the root element. Without it, the computer's setting decides.
 
@@ -122,7 +146,9 @@ F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel o
 | Decisions | `counts.toReviewInAll`, which a search does not change |
 | Pull requests | never a number |
 
-F4. The foot holds the [mic band](#the-mic-band), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the Autonomy explanation, but never the control, the goal at Turbo or a warning.
+A decision that the lead flagged is in no number, because it holds nothing up: the lead acts on its pick. It stands under `Flagged to revisit`, whose heading shows the count.
+
+F4. The foot holds the [mic band](#the-mic-band), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. Groups are 18 px apart. A thin line separates rows, and a row has no box. Only a permission request is a card.
 
@@ -177,9 +203,12 @@ C5. A **session row** has, from left to right: a status icon; the title, the wor
 | `member.state` waiting | as its `word` | adds `waits for a permission` |
 | `member.state` starting | as its `word` | adds `starting` |
 | `member.state` failed or not answering | a ring with `!`, red | `failed` or `not answering`, in place of the `word` |
+| `member.state` done or stopped, with another `word` | that of the state | the state, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
 
-C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same.
+The lead writes the card and the service writes the member's state, so the two can differ for a while. When the member has ended (`isLive` is false), the member's state wins: the row stands in `Done and stopped`, and what it offers follows that state.
+
+C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it.
 
 C7. The PR is a small icon of its state and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
 
@@ -189,9 +218,9 @@ C8. Pressing a title **opens** the row: the whole work text, the settings, the r
 | --- | --- |
 | has a live member, and the member has a lead | **Stop** |
 | has a live member with `leadGone` | **Take over**, with `This session lost its lead when the service restarted. What it waits for shows once you take it over.` |
-| is idle, done or stopped | **Dismiss** |
+| is drawn as idle, done, stopped or failed | **Dismiss** |
 
-C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. **Take over** needs one press.
+C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped` and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
 
 C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done or stopped card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 
@@ -221,7 +250,7 @@ P8. **Hidden characters are drawn.** In the input, the title and the kind, each 
 - every character with the property `Default_Ignorable_Code_Point`;
 - every space of class `Zs` other than the ordinary one.
 
-A line feed, a tab, and a carriage return just before a line feed are not drawn this way. The red box is an element of its own, so a session that writes the six letters `\u{202E}` itself gets plain text without a box.
+A line feed, a tab, and a carriage return just before a line feed are not drawn this way. Neither is the first half of a pair at the very end of an input that was cut at 2,000, because the cut made it. The red box is an element of its own, so a session that writes the six letters `\u{202E}` itself gets plain text without a box.
 
 P9. Under the input, when there are any: `3 hidden characters, drawn in red where they stand.` They do not turn **Allow once** off.
 
@@ -246,7 +275,7 @@ Q3. **When it cannot be sent** there is no **Send it**. The line stays, with **C
 | fallback mode, or the app cannot take messages | `The panel can't send from here. Copy this into the lead's chat:` |
 | the app was asked and refused | `The app did not take the message. Copy the line and send it in the lead's chat.` |
 
-Q4. A sent line closes the question and shows `Sent to the lead.` for 10 seconds.
+Q4. After a press on **Send it**, both buttons are off until the app answers, as X7 says for every press. A sent line closes the question and shows `Sent to the lead.` for 10 seconds.
 
 Q5. **Copy** reads `Copied` for 2 seconds. The line can always be selected by hand, and if copying is refused the panel selects it and says `Press Ctrl+C to copy.` (`Cmd+C` on a Mac).
 
@@ -272,7 +301,7 @@ D5. A question and its answer (`toReview.entry` with `toReview.answer`) are one 
 
 D6. A question without an answer in the data reads `The lead asked you`. The panel does not say that it still waits, because the answer may lie outside what was loaded.
 
-D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just above the foot while the card is in sight. **Skip** changes nothing in the log, and the decision comes back when the panel is opened again. After a press the three are off until the next card is drawn, so a double press cannot mark a card nobody read. Each new card starts at its top.
+D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just above the foot while the card is in sight. **Skip** changes nothing in the log. When the last unskipped card is skipped, the panel forgets what was skipped and starts again at the first, so with one decision left **Skip** shows the same card. After a press the three are off until the refresh after it is drawn, or until the service refuses, so a double press cannot mark a card nobody read. Each new card starts at its top.
 
 D8. **Mark all as read** stands beside the heading `To review`. It asks in place: `Mark all 4 as read without opening them? They stay in History.` with **Mark as read** and **Cancel**. The number is `markAllCount`. While a search is on, it adds `This includes those the search hides.` If `markAllDigest` changes while the question is open, the question closes and says `The list changed, so nothing was marked.`
 
@@ -302,7 +331,7 @@ A1. Always in the foot: three choices side by side, `1 Manual`, `2 Auto`, `3 Tur
 | 2 Auto | `The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.` |
 | 3 Turbo | `The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.` |
 
-A2. Manual and Auto act on one press. **Turbo takes two.** The first opens the goal box under the control, and the level does not change yet. The box holds up to 300 characters, shows how many are left, and says `Name the work by repository and issue. With no goal, the lead asks you for one in its chat.` Its buttons are **Set Turbo** and **Cancel**. An empty goal is allowed.
+A2. Manual and Auto act on one press. **Turbo takes two.** The first opens the goal box under the control, and the level does not change yet. The box holds up to 300 characters, shows how many are left, and says `Name the work by repository and issue. With no goal, the lead asks you for one in its chat.` Above the buttons stands Turbo's explanation from A1, in amber, so the owner reads what Turbo does before setting it. Its buttons are **Set Turbo** and **Cancel**. An empty goal is allowed.
 
 A3. **At Turbo** the whole Autonomy part is amber, with `since 14:14`, the explanation, and `Goal: …` with **Change goal**. With no goal: `No goal set here, so the lead asks you for one in its chat.` with **Add a goal**. Either opens the goal box again, with **Save goal** in place of **Set Turbo**.
 
@@ -310,17 +339,17 @@ A4. At Auto a goal can be in the data too. The panel then shows `Goal: …` unde
 
 A5. The control shows the level the service answers with, never the one just pressed. While the call runs, the three choices are off.
 
-A6. **Lowering the level** tells the lead with the spec's fixed notice. If the app refuses the notice, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level, or lowers it again with a notice that is taken.
+A6. **Lowering the level** tells the lead with the spec's fixed notice. If the app refuses the notice, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level, or lowers it again with a notice that is taken. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
 
-A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level.
+A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
-A8. The level falls to 1 by itself when the app or the service restarts. The control then just shows Manual. Nothing marks the change, because the data does not say why it happened.
+A8. The level falls to 1 by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is 1 and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, or with no such entry among the loaded rows, it does not.
 
 ### The mic band
 
 M1. It shows only while `mic` holds a frame: the state word (`Listening`, `Hearing`, `Thinking`, `Working`, `Speaking`, `Muted`), a wave of 24 bars from `digits`, **Mute mic** or **Unmute mic**, and **Mute voice** or **Unmute voice**.
 
-M2. One poll without a frame keeps the last frame. After two in a row the band goes away.
+M2. One poll with `mic: null` keeps the last frame. After two in a row the band goes away. A refresh after a press does not ask for the mic, so its answer has no `mic` at all, and that changes nothing.
 
 M3. The bars change height at once, with no movement between frames. With reduced motion the wave is left out and the word stays.
 
@@ -336,19 +365,19 @@ L3. After the choice a bar at the top shows the name, the short id and **Change*
 
 L4. **Change** forgets what was open, chosen, skipped, searched and typed, so nothing of one lead can act on another.
 
-L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the picker comes back.
+L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the service refuses the next poll with `lead: none of the leads the panel shows, or not the conversation this call comes from`. In fallback mode the panel then asks again without a lead, and the picker comes back.
 
 L6. Outside fallback mode the panel never names its lead. It stands beside that conversation.
 
 ### Errors, waiting and old data
 
-E1. **The page is no longer known.** After a service restart every call is refused with `this page of the Brigade panel is no longer known: close the panel and open it again`. The whole panel becomes `Close this panel and open it again` and `The Brigade service restarted and no longer knows this page. Your sessions and decisions are kept. Open Brigade from the side pane's + menu, under Plugins.` The panel stops asking. The panel knows this case by the refusal's exact words, because a refusal has no code.
+E1. **The page is no longer known.** After a service restart every call is refused with `this page of the Brigade panel is no longer known: close the panel and open it again`. The whole panel becomes `Close this panel and open it again` and `The Brigade service no longer knows this page, most likely because it restarted. Open Brigade again from the side pane's + menu, under Plugins.` and, below, `Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended.` The same refusal comes to the oldest page when an eleventh is opened, so the text does not say that a restart is certain. The panel stops asking. The panel knows this case by the refusal's exact words, because a refusal has no code.
 
 E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two polls in a row failed, and goes after one that worked. While it shows, every button that calls the service is off.
 
 E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.`
 
-E4. **A damaged file.** The view that needs it shows a red box with the service's words. The other views work. With `errors.sessions` the box starts `To-dos and cards can't be shown: ` and ends `Sessions that the service runs are still listed.`, and `Waiting on you` shows requests only. With `errors.decisions` it starts `Decisions can't be shown: `. With `errors.pullRequests` it starts `Pull requests can't be shown: `.
+E4. **A damaged file.** The view that needs it shows a red box with the service's words. The other views work. With both `errors.sessions` and `errors.pullRequests` the roster is damaged: the box in Sessions starts `To-dos and cards can't be shown: ` and ends `Sessions that the service runs are still listed.`, and `Waiting on you` shows requests only. With `errors.sessions` alone only the ticks are damaged: cards and to-dos are drawn, the boxes of the to-dos are off, and the red box starts `Ticks can't be read, so done to-dos may show again: `. With `errors.decisions` it starts `Decisions can't be shown: `. With `errors.pullRequests` it starts `Pull requests can't be shown: `.
 
 E5. **A refused press.** The service's words stand beside the control that was pressed, until the next press there or for 10 seconds, whichever is later. The panel never shows a message that floats over the page.
 
@@ -368,11 +397,14 @@ X5. A refresh changes only what changed. It keeps the typing, the caret, the sel
 
 X6. There is almost no movement. Nothing slides, pulses or spins.
 
+X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing.
+
 ## Do's and Don'ts
 
 **Do**
 
-- draw all text from the data as text, and build every link with the spec's own rules;
+- draw all text from the data as text;
+- make a link only from a `url` in the data, which the service has rebuilt by the spec's rules, and open it only when it starts with one of the two addresses that S7.2 allows;
 - let each session have one row and each request one card;
 - say what a press will do before it does it, whenever it cannot be undone;
 - say in plain words what is not known.
@@ -396,8 +428,8 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Why a session failed | It says `failed` only. |
 | Which repository GitHub did not answer for | One sentence for all of them (G3). |
 | A later answer to a waiting question that is not loaded | It says `The lead asked you` (D6). |
-| A code on a refusal | It compares the exact words of one refusal (E1). |
-| Why the level fell to 1 | It shows Manual (A8). |
+| A code on a refusal | It compares the exact words of two refusals (E1, L5). |
+| Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
 | Use, context and cache meters | Left out on purpose by S1 of the spec. |
 | Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
@@ -427,3 +459,4 @@ These are choices that the spec does not make. Each is easy to change before `pa
 5. The half second starts again when the buttons move or the page comes back (P3).
 6. **Allow once** stands after the whole input, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).
+8. A decision that the lead flagged adds no number to the Decisions tab (F3).
