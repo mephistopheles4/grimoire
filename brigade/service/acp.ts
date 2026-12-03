@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -217,7 +217,7 @@ type Own = {
   withheld?: RegExp
   /** Variables it gets, for a start in this folder. */
   given?: (folder: string) => NodeJS.ProcessEnv
-  /** Where each member gets a temp folder of its own, which goes when it ends. With none it has the service's. */
+  /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
   temps?: string
   /** How long a member waits before its first prompt. */
   pauseMs?: number
@@ -245,8 +245,9 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
         await unlockWorktree(input.folder, id)
-        // A link in it goes, and not what it leads to. A folder that cannot be removed stays.
-        if (temp) await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
+        // Only an empty one goes. Node deletes what is in a folder by its path, so a program that
+        // outlived the member could swap a folder there for a link and lead the deletion outside.
+        if (temp) await rmdir(temp).catch(() => {})
       }
       try {
         const fetched = await makeWorktree(input, id, signal)

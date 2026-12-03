@@ -1,7 +1,7 @@
 // An ACP agent for the tests: node fake-agent.mjs <folder>. It writes what it is
 // and gets to <folder>/seen.jsonl. <folder>/plan.json, when there is one, may
 // name an error for a method, a method it never answers, the modes it offers, the models and efforts
-// it offers (below), a folder to link to from its temp folder, text for its error output, whether the agent stays when it should end, and whether it starts a
+// it offers (below), a folder that a program which outlives it keeps linking to from its temp folder, text for its error output, whether the agent stays when it should end, and whether it starts a
 // helper that does. It may name a program the agent starts with its own
 // environment, as a harness starts a server the owner installed: each line of
 // <folder>/lines.jsonl goes to it, and what it answers goes to seen.jsonl. The
@@ -9,7 +9,7 @@
 // message's last line says.
 
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, symlinkSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -22,7 +22,14 @@ const update = fields => write({ method: 'session/update', params: { sessionId, 
 const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
 note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
-if (plan.link) symlinkSync(plan.link, join(process.env.TEMP, 'link'), 'junction');
+if (plan.swaps) {
+  writeFileSync(join(process.env.TEMP, 'loose'), '');
+  mkdirSync(join(process.env.TEMP, 'inner'));
+  for (const name of plan.swaps.names) writeFileSync(join(process.env.TEMP, 'inner', name), '');
+  const survivor = spawn(process.execPath, [join(import.meta.dirname, 'fake-survivor.mjs'), process.env.TEMP, plan.swaps.outside], { stdio: 'ignore', detached: true, windowsHide: true });
+  survivor.unref();
+  note({ pid: survivor.pid });
+}
 if (plan.stderr) console.error(plan.stderr);
 if (plan.stays) setInterval(() => {}, 1000);
 if (plan.helper) note({ pid: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid });
