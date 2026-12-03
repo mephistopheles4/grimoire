@@ -545,6 +545,55 @@ test('S5.6: the voice file reads on or muted while a listener runs, and goes wit
   assert.equal(existsSync(join(runDir(r.home), 'voice')), false);
 });
 
+const shownOf = home => (existsSync(join(runDir(home), 'spoken')) ? JSON.parse(readFileSync(join(runDir(home), 'spoken'), 'utf8')) : []);
+
+test('GRIM-103: each line said is kept for the band in order, from when it starts, with the voice muted too, and goes with the listener', async t => {
+  const home = makeHome();
+  writeFileSync(join(runDir(home), 'spoken'), '["left by a killed listener"]');
+  const r = rig({ home });
+  t.after(r.cleanup);
+  const l = await r.start();
+  assert.deepEqual(shownOf(home), []);
+  assert.equal(await spoken(r, 'The first "line".'), 'speaking\n');
+  assert.deepEqual(shownOf(home), ['The first "line".'], 'while it plays');
+  r.player.plays[0].end();
+  await tick();
+  assert.equal(await cli(home, 'mute-voice'), 'voice-muted\n');
+  assert.equal(await spoken(r, 'The second line.'), 'speaking\n');
+  assert.deepEqual(shownOf(home), ['The first "line".', 'The second line.']);
+  await l.stop();
+  assert.equal(existsSync(join(runDir(home), 'spoken')), false);
+});
+
+test('GRIM-103: a line that is refused, held, not made or failed by the player is not kept', async t => {
+  const r = await live(t, { engineOptions: { synth: text => (text === 'No audio.' ? null : Buffer.from('RIFF-made-up-audio')) } });
+  assert.equal(await say(readChannel(r.home), 'x'.repeat(801), 3000), 'say-refused\n');
+  assert.equal(await spoken(r, 'No audio.'), 'say-failed\n');
+  assert.equal(await spoken(r, 'The player fails.'), 'speaking\n');
+  r.player.plays[0].end('failed');
+  await until(() => shownOf(r.home).length === 0, 'the failed line goes', 1000);
+  r.turn();
+  await tick(80);
+  assert.equal(await say(readChannel(r.home), 'Held.', 3000), 'say-held\n');
+  assert.deepEqual(shownOf(r.home), []);
+});
+
+test('GRIM-103: the lines clear when a turn is heard and when the mod marks a typed message, and a spinner word is never one', async t => {
+  const r = await live(t, { knobs: { commandPollMs: 20 } });
+  await wordsMade(r, 1000);
+  assert.equal(await spoken(r, 'One.'), 'speaking\n');
+  r.player.plays[0].end();
+  await tick();
+  r.turn();
+  await until(() => r.player.spinners.length > 0 && shownOf(r.home).length === 0, 'a heard turn clears the lines', 1000);
+  await wait(r.home);
+  assert.equal(await spoken(r, 'Two.'), 'speaking\n');
+  assert.deepEqual(shownOf(r.home), ['Two.']);
+  const mark = join(runDir(r.home), 'typed');
+  writeFileSync(mark, 'typed');
+  await until(() => shownOf(r.home).length === 0 && !existsSync(mark), 'a typed message clears the lines', 1000);
+});
+
 test('claim 12 (listener side): the click file accepts mute-voice and unmute-voice, read once and removed', async t => {
   const r = await live(t);
   const click = join(runDir(r.home), 'command');

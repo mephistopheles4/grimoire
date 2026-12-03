@@ -2,10 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, labelOf, levelsFile, parseLevels, toggleFor, voiceFile, voiceToggleFor,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { Line, MicFrame, MicWord } from './mic-view.ts'
+import {
+  relayBound,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './voice-relay.ts'
 import {
   orbSvg,
 // @ts-expect-error TS5097: Node needs the extension.
@@ -22,17 +26,35 @@ import {
 // It reads one file the listener writes, run/levels, four times a second while
 // a listener is writing and once in eight ticks while none is, and it writes
 // one word, mute or unmute, to run/command when the button is pressed. It
-// holds the mic's loudness as 24 digits and nothing of what was said, runs no
-// process and keeps nothing across sessions. With no listener, it draws nothing.
+// holds the mic's loudness as 24 digits and nothing of what the person said,
+// runs no process and keeps nothing across sessions. With no listener, it draws
+// nothing.
+//
+// It also shows what Claude has said aloud since the person's last message, in
+// order, so a person who was away can read it. The listener keeps those lines in
+// run/spoken and takes them away when the person next speaks or types, or when
+// it stops. The band holds them in this module's memory only, and drops them
+// when the file goes or no listener is writing. Every session's band shows
+// them, as it shows the wave. No lead tool reads them. In the session that
+// started the listener, the person's own typed message writes one fixed word to
+// run/typed; only where the message came from is read, never its text.
 
 const frameAtom = atom({ plugin: 'grimoire', key: 'micFrame' } as const, null)
 const prevAtom = atom({ plugin: 'grimoire', key: 'micPrev' } as const, '')
 const voiceAtom = atom({ plugin: 'grimoire', key: 'micVoiceMuted' } as const, false)
+// The lines themselves are in `said` below; state holds only a count that redraws the band, and the scroll.
+const spokenAtom = atom({ plugin: 'grimoire', key: 'micSpoken' } as const, 0)
+const upAtom = atom({ plugin: 'grimoire', key: 'micSpokenUp' } as const, 0)
 const easeAtom = atom({ plugin: 'grimoire', key: 'micEase' } as const, { from: 'listening', to: 'listening', step: EASE_STEPS })
 
 /** How far ahead of the clock each picture is laid out, ms: the desktop starts
  *  a picture's animations a moment after the draw. Fixed, from a live trial. */
 const LEAD_MS = 100
+
+/** Cells the word and the two buttons take of the band's first row, and the
+ *  least that must be left between them for the spoken lines to sit there. */
+const BESIDE_TAKEN = 52
+const BESIDE_LEAST = 40
 
 let timer: Timer | undefined
 let eases: Timer[] = []
@@ -42,6 +64,28 @@ let quiet = 0
 // redrawn, so the drawn frame's own stamp can be old while the listener is
 // plainly writing; a read that fails is judged against this instead.
 let seen = -Infinity
+let saidRaw = ''
+let said: string[] = []
+
+// What run/spoken holds now. A file that is not there is no lines; one that will
+// not read (a rename mid-write on Windows) changes nothing. New lines open at the newest.
+async function readSpoken($: EngineInterface, dir: string, live: () => boolean, listening: boolean) {
+  let raw = ''
+  if (listening) {
+    try {
+      raw = String(await $.fs.read(spokenFile(dir)))
+    } catch (e) {
+      if (!isGone(e)) return
+    }
+  }
+  if (!live() || raw === saidRaw) return
+  saidRaw = raw
+  said = parseSpoken(raw)
+  await update($, upAtom, () => 0)
+  await update($, spokenAtom, n => (Number(n) || 0) + 1)
+}
+
+const isGone = (e: unknown): boolean => /ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e))
 
 const wordOf = (v: unknown): MicWord => ((WORDS as readonly unknown[]).includes(v) ? (v as MicWord) : 'listening')
 
@@ -59,7 +103,7 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   try {
     next = parseLevels(String(await $.fs.read(path)), now)
   } catch (e) {
-    next = /ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e)) ? null : undefined
+    next = isGone(e) ? null : undefined
   }
   if (!live()) return
   // The voice's own switch: a missing or unreadable file is a voice that is on.
@@ -74,6 +118,8 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   if (next) seen = now
   if (next === undefined) next = was !== null && Math.abs(now - seen) <= 10_000 ? was : null
   quiet = next === null ? quiet + 1 : 0
+  await readSpoken($, dir, live, next !== null)
+  if (!live()) return
   if (next === null && was === null) return
   if (next !== null && was !== null && next.word === was.word && next.digits === was.digits) return
   // While Claude speaks the picture draws no loudness, so a new reading changes
@@ -160,6 +206,19 @@ function advance(stamp: number, digits: string, ms: number): number {
 }
 
 export function registerMic(on: On) {
+  // The message goes in first, as sent; a failed mark only leaves the lines up.
+  on('prompt.submit', async ($, e, next) => {
+    const r = await next(e)
+    if (!relayBound() || r.drop !== undefined || !isTyped(e)) return r
+    try {
+      const dir = await homeOf($)
+      if (dir !== undefined) await $.fs.write(typedFile(dir), 'typed')
+    } catch {
+      // The next message marks it.
+    }
+    return r
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // With nothing to draw the hook hands the chain on untouched, so a session
     // with no listener sees the band exactly as it was.
@@ -191,14 +250,34 @@ export function registerMic(on: On) {
       const { Box, Button, Text } = $.ui.resolve(e)
       const Svg = els.Svg as any
       const columns = (e as { viewport?: { columns?: number } }).viewport?.columns
+      // The spoken lines: between the word and the buttons where there is room, else in a row of their own.
+      await read($, spokenAtom)
+      const body = Number(e.props.bodyColumns) || columns || 80
+      const beside = body - BESIDE_TAKEN >= BESIDE_LEAST
+      const lines = spokenWindow(said, beside ? body - BESIDE_TAKEN : body, Number(await read($, upAtom)))
+      const spoken =
+        said.length === 0 ? null : (
+          <Box key="mic-spoken" flexDirection="column" flexGrow={1} flexShrink={1}>
+            {lines.earlier > 0 || lines.up > 0 ? (
+              <Box key="spoken-move" flexDirection="row" alignItems="center" gap="sm">
+                {lines.earlier > 0 ? <Button key="spoken-up" label={`${lines.earlier} earlier ${lines.earlier === 1 ? 'line' : 'lines'}`} onPress={() => update($, upAtom, () => lines.up + SPOKEN_STEP)} /> : null}
+                {lines.up > 0 ? <Button key="spoken-down" label="Newer" onPress={() => update($, upAtom, () => Math.max(0, lines.up - SPOKEN_STEP))} /> : null}
+              </Box>
+            ) : null}
+            {lines.rows.map((row, i) => (
+              <Text key={`spoken-${i}`}>{row}</Text>
+            ))}
+          </Box>
+        )
       // Every animation in the picture begins this far in the past.
       const el = Number(await $.clock.now()) - shown.at
       return (
         <Box key="mic-band" flexDirection="column">
-          <Box key="mic-row" flexDirection="row" alignItems="center" justifyContent="space-between" gap="md">
+          <Box key="mic-row" flexDirection="row" alignItems={spoken !== null && beside ? 'flex-start' : 'center'} justifyContent="space-between" gap="md">
             <Text color={color} bold>
               {labelOf(word)}
             </Text>
+            {beside ? spoken : null}
             <Box key="mic-buttons" flexDirection="row" alignItems="center" gap="sm">
               <Button
                 key="mic-toggle"
@@ -223,6 +302,7 @@ export function registerMic(on: On) {
               />
             </Box>
           </Box>
+          {beside ? null : spoken}
           {!picture ? (
             <Box key="mic-wave" flexDirection="column" overflow="hidden">
               {fullWidth(frame.digits, word, columns ?? 80).map((row, i) => (

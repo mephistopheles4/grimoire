@@ -6,7 +6,9 @@
 // loudness, 0 to 8, one per quarter second: no audio and no text. The band
 // reads that line and run/voice (`muted` or `on`), and a click on a button
 // writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`,
-// to run/command, which the listener reads once and removes. The band holds no
+// to run/command, which the listener reads once and removes. It also reads
+// run/spoken, the lines Claude has said since the person's last message, as a
+// JSON array; never the person's own words. The band holds no
 // path of the plugin and runs no process: it only reads and writes those
 // files in the person's own folder.
 
@@ -89,6 +91,67 @@ export const levelsFile = (home: string): string => runFile(home, 'levels')
 export const commandFile = (home: string): string => runFile(home, 'command')
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
+
+/** The lines said since the person's last message, written by the listener; no file is no lines. */
+export const spokenFile = (home: string): string => runFile(home, 'spoken')
+
+/** The mark that the person sent a typed message, which the listener reads once and removes. */
+export const typedFile = (home: string): string => runFile(home, 'typed')
+
+/** Whether a prompt is the person's own message: typed here, on the phone, or in an app that hosts the
+ *  session. A plugin's (a heard turn's included), another session's, a task's and a hidden one are not. */
+export const isTyped = (e: { origin?: { kind?: string }; isMeta?: boolean }): boolean =>
+  e.isMeta !== true && ['composer', 'bridge', 'sdk'].includes(e.origin?.kind ?? '')
+
+/** That file's lines, or none for any other shape. */
+export function parseSpoken(text: unknown): string[] {
+  try {
+    const lines: unknown = JSON.parse(String(text))
+    return Array.isArray(lines) && lines.every(l => typeof l === 'string') ? lines : []
+  } catch {
+    return []
+  }
+}
+
+/** This many rows of spoken lines show at once, and a press moves this many. */
+export const SPOKEN_ROWS = 6
+export const SPOKEN_STEP = 5
+
+const cells = (s: string): number => [...s].reduce((n, c) => n + (c.codePointAt(0)! >= 0x1100 ? 2 : 1), 0)
+
+/** One line as rows of at most `cols` cells, broken at spaces, a longer word broken inside. */
+function wrapLine(text: string, cols: number): string[] {
+  const rows: string[] = []
+  let row = ''
+  for (const word of text.split(' ')) {
+    const joined = row === '' ? word : `${row} ${word}`
+    if (cells(joined) <= cols) {
+      row = joined
+      continue
+    }
+    if (row !== '') rows.push(row)
+    row = ''
+    for (const c of word) {
+      if (cells(row + c) > cols) {
+        rows.push(row)
+        row = ''
+      }
+      row += c
+    }
+  }
+  return [...rows, row]
+}
+
+/** The rows to show, `up` rows above the newest: at most SPOKEN_ROWS, how many
+ *  lines begin above them, and how far up the window really is. */
+export function spokenWindow(lines: readonly string[], cols: number, up: number): { rows: string[]; earlier: number; up: number } {
+  const width = Math.max(8, Math.trunc(cols) || 80) - 2
+  const all = lines.flatMap(l => wrapLine(l, width).map((text, i) => ({ text: `${i === 0 ? '› ' : '  '}${text}`, first: i === 0 })))
+  const most = Math.max(0, all.length - SPOKEN_ROWS)
+  const at = Math.min(most, Math.max(0, Math.trunc(up) || 0))
+  const start = most - at
+  return { rows: all.slice(start, start + SPOKEN_ROWS).map(r => r.text), earlier: all.slice(0, start).filter(r => r.first).length, up: at }
+}
 
 /** The person's home folder from the engine's environment: an absolute path
  *  of sane length, else undefined. */
