@@ -45,12 +45,12 @@ renderer on your machine, and neither the renderer nor the page makes a network
 request.
 
 **The Brigade service is a background process that the plugin starts.**
-Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, so every
-Claude Code session that has the plugin runs the shim, and the first one starts the service: one per user, which outlives the session, answers on a local
+Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, and since 0.210.0 Antigravity can install it too, so every
+Claude Code or Antigravity session that has the plugin runs the shim, and the first one starts the service: one per user, which outlives the session, answers on a local
 pipe and opens no network port. It keeps a record of each member it starts and two logs
 in its data folder. It can start members on Claude Code, on Antigravity and on
 agents the owner names in its settings file. A member's task, its messages and the code it reads
-go to that agent's provider. The service has the environment of the session that started it for as long as it runs, secrets included, and gives it to the members it starts for any session. It refuses to start a Claude Code member for a session whose API key, gateway or provider settings differ from its own, and runs `claude agents --json` every 15 seconds while it has a Claude Code member to follow. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+go to that agent's provider. What a member writes and asks for also goes to its lead's provider: Google for a lead in Antigravity. The service has the environment of the session that started it for as long as it runs, secrets included, and gives it to the members it starts for any session. It refuses to start a Claude Code member for a session whose API key, gateway or provider settings differ from its own, and runs `claude agents --json` every 15 seconds while it has a Claude Code member to follow. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
 
 **The Brigade mod is code Claude Code runs in every session that has the
 plugin.** It is a hooks module, `brigade/register.tsx`, named by

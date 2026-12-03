@@ -1,6 +1,6 @@
 # The Brigade service, version 1
 
-Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line, the contents list and the last sentence of the first point of S3.7 differ. It is built in eight tickets, so a section describes code that may not exist yet.
+Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line, the contents list, the last sentence of the first point of S3.7, the first point of S3.5 and the first three sentences of S7 differ. It is built in eight tickets, so a section describes code that may not exist yet.
 
 Request: GRIM-35.
 
@@ -69,7 +69,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 3. **The shim** is a stdio MCP server with no dependency. It forwards each JSON-RPC message to the service and sends two facts once on connect: its launch folder and, when it was given one, a member id.
 4. **Its own name.** The service gives its real name and version in every handshake with a harness.
 5. **Who is calling.** The service makes a member id of 128 random bits at each start. In order:
-   * A connection that brings a member id is that member, at its recorded depth. An ACP member's shim gets its id in the server entry of `session/new`.
+   * A connection that brings a member id is that member, at its recorded depth. An ACP member's shim gets its id in the server entry of `session/new`. Its agent also has the id in its environment, so a shim the agent starts by itself, such as an installed plugin's, brings it too. Two ids that differ make a caller that may call nothing.
    * A connection with no id whose launch folder lies inside a live member's recorded worktree is that member, at that member's depth.
    * Any other connection is a lead, at depth 0.
 
@@ -130,7 +130,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 
 ## S7. `antigravity-plugin`
 
-A plugin under `plugins/`, with a manifest and an MCP entry that starts the shim, so an Antigravity session lists the service's tools and can lead. It ships the same service code and the same version as the Claude Code plugin. The check gains rules for the two files. *Probes first:* Antigravity loads the plugin's `skills/` folder, which is how head-chef's skill reaches a lead there; if it does not, the ticket stops and comes to the owner. And whether its Node runs TypeScript as it is; if not, the shim ships as plain JavaScript. The pane in Antigravity is not part of this version.
+The repository's root is a plugin for Antigravity as it is for Claude Code: a manifest, `.antigravity-plugin/plugin.json`, and an MCP entry, `mcp_config.json`, that starts the shim, so an Antigravity session lists the service's tools and can lead. So there is one copy of the service code and of the skills, and the version is the same as the Claude Code plugin's. The check gains rules for the two files. *Probes first:* Antigravity loads the plugin's `skills/` folder, which is how head-chef's skill reaches a lead there; if it does not, the ticket stops and comes to the owner. And whether its Node runs TypeScript as it is; if not, the shim ships as plain JavaScript. The pane in Antigravity is not part of this version.
 
 ## S8. How it is built
 

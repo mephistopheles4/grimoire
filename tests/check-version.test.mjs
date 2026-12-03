@@ -126,7 +126,8 @@ test('a base tip with no manifest says which comparison was skipped', () => {
   const git = repo(dir);
   const original = readJson(manifest(dir));
   baseMovesAhead(git, () => git('rm', '-q', '.claude-plugin/plugin.json'));
-  writeJson(manifest(dir), { ...original, version: '99.0.0' });
+  writeJson(manifest(dir), original);
+  setVersion(dir, '99.0.0');
   appendFileSync(fixtureMd(dir), '\nOne more sentence, against a base with no manifest.\n');
   git('add', '-A');
   git('commit', '-qm', 'change the skill and bump, with no manifest on the base');

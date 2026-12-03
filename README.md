@@ -55,6 +55,24 @@ claude plugin marketplace add mephistopheles4/grimoire
 claude plugin install grimoire@mephistopheles4
 ```
 
+**To lead from Antigravity,** install grimoire as a plugin there:
+
+```text
+agy plugin install https://github.com/mephistopheles4/grimoire
+```
+
+A session then has the skills and the tools of the Brigade service, the same
+background process the Claude Code plugin uses, and can start members on
+Antigravity and Claude Code. There is no pane, no mic band and no autonomy
+slider in Antigravity, head-chef's text still describes a Claude Desktop lead,
+and the service's code tools refuse an Antigravity lead's files. It needs
+`node` 24 on your PATH.
+
+One service runs for both, so update both plugins together; for Antigravity,
+run the install again. When their versions differ, a session of the newer one restarts the service in
+its version once no member needs the old one, and works with the old one until
+then. Sessions of the older plugin go on working with the restarted service.
+
 **Don't open a Claude Code session in the plugin's install folder.** The
 install copies the whole repository, with a hook meant for people working on
 grimoire. A session opened in that folder loads the hook. It runs before every
@@ -103,7 +121,7 @@ skills folder, the plugin install, and a copy made by `skills`.
 </details>
 
 Every route gives you all five skill directories, each with its `SKILL.md`
-and the scripts that go with it. Only the plugin route also gives you the
+and the scripts that go with it. Only the Claude Code plugin also gives you the
 Brigade pane. Each skill carries a README of its own, which is where it is
 documented; head-chef, contract and eagle-eye also carry the `CONTRACT.md` their
 `SKILL.md` is generated from. What follows is only enough to tell you which
