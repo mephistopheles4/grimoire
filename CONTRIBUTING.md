@@ -596,8 +596,8 @@ hooks file names, every quoted `./` or `../` path in the mod's code, with either
 the manifest's `hooks` and `types` paths must land in `brigade/` or `hooks/`;
 an import line the check reads may not hold an absolute path; no shipped root
 folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `brigade/`, `hooks/`), nor
-`hooks/hooks.json`, nor either manifest in `.claude-plugin/`, may be spelled in
-another case; and a hooks file may
+`hooks/hooks.json`, nor `mcp_config.json`, nor either manifest in
+`.claude-plugin/`, may be spelled in another case; and a hooks file may
 hold nothing but `modules`, because a settings hook there would run a command
 no rule reads. A mod kept in any other folder is outside those rules until
 `MOD_DIRS` in `scripts/check.mjs` names it. The engine writes its own type declarations into

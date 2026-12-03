@@ -106,12 +106,12 @@ const isSkillPath = src => src.startsWith('skills/') || /^plugins\/[^/]+\/skills
 const pluginNames = existsSync(join(root, PLUGINS_DIR))
   ? readdirSync(join(root, PLUGINS_DIR), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
   : [];
-// Every other place the engine loads from is refused by rule 6c, so none of
-// them is read here.
 // What Antigravity reads of the root plugin, which it installs from the same
 // folder: its manifest and its MCP registration. Rule 6c holds both.
 const ANTIGRAVITY_DIR = '.antigravity-plugin';
 const ANTIGRAVITY_MCP = 'mcp_config.json';
+// Every other place the engine loads from is refused by rule 6c, so none of
+// them is read here.
 const isShipped = src => src.startsWith('skills/') || underMod(src) || underPlugin(src);
 // Code: every suffix Node or the engine loads a module from. The rules that
 // read code read all of them, so a suffix is never a way round one. In any
@@ -530,8 +530,9 @@ for (const md of files.filter(f => f.endsWith('.md'))) {
 // "./"; plugin.json is the book and sits at the same root. That pairing is not
 // in the docs, and mattpocock/skills ships it, which is the evidence it works.
 //
-// The version lives in plugin.json only. A version in a marketplace entry would
-// be a second place to forget, so this check rejects one rather than compare it.
+// The version lives in the two plugin.json files, Claude Code's and
+// Antigravity's, which rule 6c holds equal. A version in a marketplace entry
+// would be one more place to forget, so this check rejects it.
 const mkt = JSON.parse(readFileSync(join(root, '.claude-plugin', 'marketplace.json'), 'utf8'));
 const pluginManifestPath = join(root, '.claude-plugin', 'plugin.json');
 const plugin = JSON.parse(readFileSync(pluginManifestPath, 'utf8'));
@@ -1127,7 +1128,7 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 // does. It reads names only and never opens the file.
 //
 // The lists read names, never values. LOAD_ROOTS lists what is refused, and
-// the three key sets list what is allowed. To use a place, take it off
+// the four key sets list what is allowed. To use a place, take it off
 // LOAD_ROOTS and hold what it loads to the rules: add it to isShipped and rule
 // 5's pathspec, as MOD_DIRS is. To use a key, add it to its set with a reason:
 // a key that loads or runs nothing needs only the reason, and a key that does
@@ -1165,6 +1166,8 @@ if (plugin.mcpServers !== undefined) {
 // compared as text, as Claude Code's is. Its working folder is the plugin's data
 // folder: in the plugin's own, an open session would stop an update on Windows.
 // Its time limit is longer than the longest start, which Antigravity's own is not.
+// The manifest's displayName and logo are what Antigravity shows for the plugin;
+// they load and run nothing.
 const ANTIGRAVITY_MANIFEST = `${ANTIGRAVITY_DIR}/plugin.json`;
 const ANTIGRAVITY_KEYS = new Set(['$schema', 'name', 'displayName', 'version', 'description', 'logo', 'author', 'homepage', 'repository', 'license', 'keywords']);
 const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 } } }';
