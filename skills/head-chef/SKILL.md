@@ -232,10 +232,10 @@ line and the owner sets it in that session.
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
-- **A merge under a running member.** When you learn that a merge changed a
-  file a running member also changes, by more than a version, a number or a
-  list line, tell that member once, naming the pull request: take in the new
-  base before its next review starts, not during one.
+- **A merge under a running member.** Leave a member on its base while it
+  works and is reviewed. When its own pull request is next to merge, tell it
+  once to take in the new base. Only when a merge breaks what it is building,
+  tell it at once, naming that merge's pull request.
 - **A rename.** Before you are renamed, tell each member the new name, and
   tell the owner. A cold member is not told.
 - Say a pending decision once, not every turn.

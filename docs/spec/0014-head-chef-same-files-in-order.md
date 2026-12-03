@@ -1,7 +1,7 @@
 # Head-chef: members that change the same files run in order
 
-Status: Draft — in force when the owner merges it. Revision 3,
-after the build's first review.
+Status: Draft — in force when the owner merges it. Revision 4:
+the merge rule changed after the build's review.
 
 Tier: Standard, non-sensitive route (the lead's pick, not yet the owner's).
 It changes the head-chef contract, its `SKILL.md`, `references/starting.md`,
@@ -32,7 +32,8 @@ spec number. Head-chef's text on `main` says nothing about members whose files
 overlap, or about a merge that lands under a running member.
 
 The lead orders members whose work meets in the same files, keeps the rest in
-parallel, and tells a running member once when a merge touches its files.
+parallel, and has a member take in the new base once, when its own pull request
+is next to merge.
 
 **Driver.** `AGENTS.md` names none. Open choices lean to what is cheaper to
 reverse: skill text, with no tool and no stored list of files.
@@ -64,10 +65,10 @@ starts a fresh session":
 In `SKILL.md`, "Between the owner and the sessions", a new bullet after "Plan
 and close":
 
-> - **A merge under a running member.** When you learn that a merge changed a
->   file a running member also changes, by more than a version, a number or a
->   list line, tell that member once, naming the pull request: take in the new
->   base before its next review starts, not during one.
+> - **A merge under a running member.** Leave a member on its base while it
+>   works and is reviewed. When its own pull request is next to merge, tell it
+>   once to take in the new base. Only when a merge breaks what it is building,
+>   tell it at once, naming that merge's pull request.
 
 ## S4. What the existing rules already cover
 
@@ -75,12 +76,12 @@ These need no new text, and the build adds none:
 
 - **The files are not known at the start.** The check runs again when the lead
   sends the member on from planning, so the plan corrects a wrong guess. A file
-  that first comes up after that is not caught until a merge, when S3 applies;
-  that is accepted.
+  that first comes up after that is not caught until the member takes in the new
+  base, or a merge breaks its work, when S3 applies; that is accepted.
 - **A start that should only plan.** The start prompt's note can say so.
 - **A held member goes cold.** "Sending and idle notices" starts a fresh
-  session from the record on the issue. The same default keeps the merge
-  message from a cold member.
+  session from the record on the issue. The same default holds for
+  the merge message: a fresh session takes in the new base for a cold member.
 - **How a member takes in the base, or reviews.** That is the member's own
   rules.
 
@@ -131,10 +132,12 @@ Rollback: a revert commit with a new plugin version.
   repository's shipped changes in one line, since each raises the plugin
   version. Taken: a version, number or list line holds nobody, at the cost of
   a small conflict at merge.
-- **Who is told of a merge.** Only a member whose files it changed by more
-  than a small shared edit, not every running member. The item said any merge
-  that moves the base; that would message every member at each merge for
-  nothing.
+- **When a member takes in the base.** Once, when its pull request is next to
+  merge. The item said before its next review, after any merge that moves the
+  base; with several members that means taking in the base over and over. The
+  cost is that conflicts show up late, and what the member takes in then comes
+  after its reviews. The lead's pick, from the owner's words: "I just don't
+  want to keep spinning in circles and rebasing over and over."
 
 ## S8. Needs the owner
 

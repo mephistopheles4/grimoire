@@ -89,7 +89,7 @@ need, without overwhelming me or showing me too much.
 **A fresh session for a new model.** When the next piece of work needs a different model, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only as the skill's stops list says.
 *Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1.
 
-**Members that change the same files.** It works out which files a member will change before it starts the member or sends it on to its changes. Members whose changes meet in the same file run in order, the later one's changes held until the earlier one's are merged, closed or dropped; the rest run in parallel, and a small shared edit, such as a version, holds nobody. When a merge changes a running member's files by more than that, it tells the member once, to take in the new base between reviews, not during one.
+**Members that change the same files.** It works out which files a member will change before it starts the member or sends it on to its changes. Members whose changes meet in the same file run in order, the later one's changes held until the earlier one's are merged, closed or dropped; the rest run in parallel, and a small shared edit, such as a version, holds nobody. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
 *Proposed*: new (GRIM-9).
 
 **Sending and listening.** It sends to every session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision.
@@ -544,10 +544,10 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
-- **A merge under a running member.** When you learn that a merge changed a
-  file a running member also changes, by more than a version, a number or a
-  list line, tell that member once, naming the pull request: take in the new
-  base before its next review starts, not during one.
+- **A merge under a running member.** Leave a member on its base while it
+  works and is reviewed. When its own pull request is next to merge, tell it
+  once to take in the new base. Only when a merge breaks what it is building,
+  tell it at once, naming that merge's pull request.
 - **A rename.** Before you are renamed, tell each member the new name, and
   tell the owner. A cold member is not told.
 - Say a pending decision once, not every turn.
