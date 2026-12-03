@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, join } from 'node:path';
+import { basename, delimiter, join, sep } from 'node:path';
 import { fetchSentence, NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
 import { claudeAdapter } from './claude.ts';
@@ -141,8 +141,11 @@ test('claim 17: each check of the mod\'s start refuses by its own rule before cl
   const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule });
   await refuses(NOT_MAIN, { folder: work });
   // A session under another config folder, so perhaps another account.
-  for (const [tool, args] of [['start', fields({ engine: engine({ config: folder }) })], ['stop', { engine: { job: 'ab12cd34', config: folder } }]]) {
-    assert.equal(await lead.call(tool, args), `Refused: ${REFUSALS.config}.`);
+  // The second is the right folder, but a path with another spelling than the start's folder may have is not opened.
+  for (const config of [folder, join(work, 't0') + `${sep}..`]) {
+    for (const [tool, args] of [['start', fields({ engine: engine({ config }) })], ['stop', { engine: { job: 'ab12cd34', config } }]]) {
+      assert.equal(await lead.call(tool, args), `Refused: ${REFUSALS.config}.`);
+    }
   }
   await refuses(NAME_REASONS.card, {}, { titles: ['Worker'] });
   await refuses(NAME_REASONS.session, {}, { sessionNames: ['worker'] });

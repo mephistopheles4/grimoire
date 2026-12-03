@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { StatAnswer } from '../roster.ts'
-import { resolveProgram } from '../start.ts'
+import { folderSpelling, resolveProgram } from '../start.ts'
 import type { InstallPorts, Platform } from '../start.ts'
 import { endGroup, killTree, run } from './processes.ts'
 
@@ -20,9 +20,12 @@ export const programPath = (name: string, folder: string) => resolveProgram(name
 
 /** Whether a Claude Code config folder is the one `claude` uses here: it holds the account, the settings and the folders the owner trusts. */
 export function isOwnConfig(folder: unknown): boolean {
+  const own = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  if (folder === own) return true
+  // A caller may write any path, and no file-system call sees one spelled as a network path.
+  if (typeof folder !== 'string' || 'why' in folderSpelling(folder, PLATFORM)) return false
   try {
-    const own = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
-    return typeof folder === 'string' && realpathSync.native(folder) === realpathSync.native(own)
+    return realpathSync.native(folder) === realpathSync.native(own)
   } catch {
     return false
   }
