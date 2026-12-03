@@ -123,13 +123,13 @@ test('claim 10: the polls go on for 2 minutes after the last look, and start aga
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
   pulls.look(APP, A);
-  await pass(t, 30);
+  await pass(t, 1);
   pulls.look(APP, A);
   await pass(t, 600);
   assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE]);
   pulls.look(APP, A);
-  await settled();
-  assert.equal(asked.length, 4);
+  await pass(t, 600);
+  assert.equal(asked.length, 5);
 });
 
 test('claim 10: at most 6 runs a minute, and more repositories than that take turns', async t => {
@@ -165,6 +165,22 @@ test('claim 10: one that gh does not list has ended when its card says so, once 
   github['owner/repo'] = [];
   await pass(t, 300, () => pulls.look(APP, A));
   assert.equal(asked.length, 3);
+  // One whose card says nothing is asked about, and what gh lists outranks the card.
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  github['owner/repo'] = [pull('owner/repo', 1)];
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(asked.length, 4);
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo', prState: 'merged' })]);
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(asked.length, 5);
+  // After a failure it is asked until gh answers.
+  delete github['owner/repo'];
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(pulls.look(APP, A).isDown, true);
+  plant(A, [card('m2', { pr: '2', repo: 'owner/repo', prState: 'merged' })]);
+  github['owner/repo'] = [];
+  await pass(t, 300, () => pulls.look(APP, A));
+  assert.deepEqual([asked.length, pulls.look(APP, A).isDown], [7, false]);
 });
 
 // --- what each lead is told ---
@@ -232,18 +248,21 @@ test('claim 10: a run that fails keeps what was known, says so, and is logged on
   const look = () => [pulls.look(APP, A), pulls.look(APP, B)];
   assert.deepEqual(look().map(({ isDown }) => isDown), [false, false]);
   await settled();
-  for (const broken of [Object.assign(new Error('secret'), { code: 'ETXTBSY' }), { exitCode: 4, stdout: 'secret', isStdoutTruncated: false }, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
+  const refused = { exitCode: 4, stdout: 'secret', isStdoutTruncated: false };
+  for (const broken of [Object.assign(new Error('secret'), { code: 'ETXTBSY' }), refused, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
     github['owner/repo'] = broken;
     await pass(t, 60, look);
     const [now, other] = look();
     assert.deepEqual([now.isDown, other.isDown, now.answers.named.get('owner/repo').get(1).title], [true, false, 'PR 1']);
   }
-  const [line, ...more] = warnings();
-  assert.deepEqual([line.what, line.code, more.length], ['pull-requests', 'ETXTBSY', 0]);
-  assert.ok(!JSON.stringify(line).includes('secret'));
+  assert.deepEqual(warnings().map(({ what, code }) => [what, code]), [['pull-requests', 'ETXTBSY']]);
   github['owner/repo'] = [pull('owner/repo', 1)];
   await pass(t, 60, look);
   assert.equal(look()[0].isDown, false);
+  github['owner/repo'] = refused;
+  await pass(t, 60, look);
+  assert.deepEqual(warnings().map(({ code }) => code), ['ETXTBSY', 4]);
+  assert.ok(!JSON.stringify(warnings()).includes('secret'));
 });
 
 test('claim 10: a conversation\'s members are its own and those it left behind', async () => {

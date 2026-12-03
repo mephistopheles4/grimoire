@@ -114,10 +114,11 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
   // Of the repositories looked at that have a pull request not known to have ended, the one asked longest ago.
   function nextRepo(): string | undefined {
     const open = new Set<string>()
-    // One that `gh` does not list, a fork's or an old one, has ended when its card says so.
+    // One that `gh` does not list, a fork's or an old one, has ended when its card says so. After a
+    // failure the repository is asked until `gh` answers, or `isDown` would stay true.
     const isOpen = (repo: string, number: number, said: Card['prState']) => {
-      const rows = known.get(repo)?.rows
-      return !rows || !hasEnded(rows.get(number)?.state ?? said)
+      const { rows, isDown } = known.get(repo) ?? {}
+      return !rows || isDown || !hasEnded(rows.get(number)?.state ?? said)
     }
     for (const [key, { at, wanted }] of looks) {
       if (Date.now() - at >= LOOK_LASTS_MS) looks.delete(key)
