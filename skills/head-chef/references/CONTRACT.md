@@ -89,7 +89,7 @@ need, without overwhelming me or showing me too much.
 **A fresh session for a new model.** When the next piece of work needs a different model, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only as the skill's stops list says.
 *Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1.
 
-**Members that change the same files.** It works out which files a member will change before it starts the member or sends it on to its changes. Members whose changes meet in the same file run in order, the later one's changes held until the earlier one's are merged, closed or dropped; the rest run in parallel, and a small shared edit, such as a version, holds nobody. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
+**Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, or when one needs the other's result, until the other's are merged, closed or dropped. Everything else runs in parallel, and small conflicts are settled when a member takes in the new base. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
 *Proposed*: new (GRIM-9).
 
 **Sending and listening.** It sends to every session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision.
@@ -403,21 +403,19 @@ tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
 
 **Members that change the same files.** Before you start a member, or send
-one on from planning to making its changes, work out from its issue or plan
-which files it will change. Compare them with the files of your other
-members in that repository whose changes are not merged yet. When two share
-a file, hold the later one's changes until the earlier one's pull request
-merges or closes, or its work is dropped; its planning may go on. Changes
-already under way go first; between two not yet begun, the order is your
-pick, and at level 1 the owner's. Tell the owner in one line which work waits
-for which. While work is held, read that pull request's state each time you
-take a report or the owner writes, and start the held work, or send it on, as
-soon as it is free. A file where each only raises a version, takes the next
-number in a series, such as a spec number, or adds a line to a list holds
-nobody: give each member its own number where there is one. Members that
-share no other file run in parallel. Run held work early only when the
-owner's words say to run the two together, or at level 3 on your own logged
-pick; an ask that only names both does not say so.
+one on to its changes, compare what it will change, from its issue or plan,
+with your other members' unmerged changes in that repository. Hold its
+changes only when both will rewrite the same part of a file, or when it needs
+the other's result; its planning may go on. Everything else runs in parallel,
+and small conflicts are settled when a member takes in the new base. When
+both rewrite the same part, changes already under way go first; between two
+not yet begun, the order is your pick, and at level 1 the owner's. Tell the
+owner in one line which work waits for which. While work is held, read the
+other's pull request each time you take a report or the owner writes, and
+start the held work, or send it on, once that merges or closes, or its work
+is dropped. Run held work early only when the owner's words say to run the
+two together, or at level 3 on your own logged pick; an ask that only names
+both does not say so.
 
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not

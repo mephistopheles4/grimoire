@@ -97,21 +97,19 @@ tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
 
 **Members that change the same files.** Before you start a member, or send
-one on from planning to making its changes, work out from its issue or plan
-which files it will change. Compare them with the files of your other
-members in that repository whose changes are not merged yet. When two share
-a file, hold the later one's changes until the earlier one's pull request
-merges or closes, or its work is dropped; its planning may go on. Changes
-already under way go first; between two not yet begun, the order is your
-pick, and at level 1 the owner's. Tell the owner in one line which work waits
-for which. While work is held, read that pull request's state each time you
-take a report or the owner writes, and start the held work, or send it on, as
-soon as it is free. A file where each only raises a version, takes the next
-number in a series, such as a spec number, or adds a line to a list holds
-nobody: give each member its own number where there is one. Members that
-share no other file run in parallel. Run held work early only when the
-owner's words say to run the two together, or at level 3 on your own logged
-pick; an ask that only names both does not say so.
+one on to its changes, compare what it will change, from its issue or plan,
+with your other members' unmerged changes in that repository. Hold its
+changes only when both will rewrite the same part of a file, or when it needs
+the other's result; its planning may go on. Everything else runs in parallel,
+and small conflicts are settled when a member takes in the new base. When
+both rewrite the same part, changes already under way go first; between two
+not yet begun, the order is your pick, and at level 1 the owner's. Tell the
+owner in one line which work waits for which. While work is held, read the
+other's pull request each time you take a report or the owner writes, and
+start the held work, or send it on, once that merges or closes, or its work
+is dropped. Run held work early only when the owner's words say to run the
+two together, or at level 3 on your own logged pick; an ask that only names
+both does not say so.
 
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not

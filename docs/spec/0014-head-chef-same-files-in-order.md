@@ -1,6 +1,6 @@
 # Head-chef: members that change the same files run in order
 
-Status: Draft — in force when the owner merges it. Revision 4.
+Status: Draft — in force when the owner merges it. Revision 5.
 
 Tier: Standard, non-sensitive route (the lead's pick, not yet the owner's).
 It changes the head-chef contract, its `SKILL.md`, `references/starting.md`,
@@ -30,7 +30,14 @@ members changed the same scanner baselines, the plugin version and the next
 spec number. Head-chef's text on `main` says nothing about members whose files
 overlap, or about a merge that lands under a running member.
 
-The lead orders members whose work meets in the same files, keeps the rest in
+The lead later replayed 238 past merges of `main` into a pull request. 102 had
+no conflict. 54 clashed only in a version, a change log, a README or an index.
+82, across 59 pull requests, had a real clash in another file, and 40 of those
+fell on four days (2026-10-27, 10-31, 11-08 and 11-11). Branches that were
+rebased are not counted. So most merges cost little, and the real clashes come in
+bursts.
+
+The lead orders only members whose work really meets, keeps the rest in
 parallel, and has a member take in the new base once, when its own pull request
 is next to merge.
 
@@ -43,21 +50,19 @@ In `SKILL.md`, "Starting a session", a new paragraph before "A model change
 starts a fresh session":
 
 > **Members that change the same files.** Before you start a member, or send
-> one on from planning to making its changes, work out from its issue or plan
-> which files it will change. Compare them with the files of your other
-> members in that repository whose changes are not merged yet. When two share
-> a file, hold the later one's changes until the earlier one's pull request
-> merges or closes, or its work is dropped; its planning may go on. Changes
-> already under way go first; between two not yet begun, the order is your
-> pick, and at level 1 the owner's. Tell the owner in one line which work waits
-> for which. While work is held, read that pull request's state each time you
-> take a report or the owner writes, and start the held work, or send it on, as
-> soon as it is free. A file where each only raises a version, takes the next
-> number in a series, such as a spec number, or adds a line to a list holds
-> nobody: give each member its own number where there is one. Members that
-> share no other file run in parallel. Run held work early only when the
-> owner's words say to run the two together, or at level 3 on your own logged
-> pick; an ask that only names both does not say so.
+> one on to its changes, compare what it will change, from its issue or plan,
+> with your other members' unmerged changes in that repository. Hold its
+> changes only when both will rewrite the same part of a file, or when it needs
+> the other's result; its planning may go on. Everything else runs in parallel,
+> and small conflicts are settled when a member takes in the new base. When
+> both rewrite the same part, changes already under way go first; between two
+> not yet begun, the order is your pick, and at level 1 the owner's. Tell the
+> owner in one line which work waits for which. While work is held, read the
+> other's pull request each time you take a report or the owner writes, and
+> start the held work, or send it on, once that merges or closes, or its work
+> is dropped. Run held work early only when the owner's words say to run the
+> two together, or at level 3 on your own logged pick; an ask that only names
+> both does not say so.
 
 ## S3. The merge rule
 
@@ -73,10 +78,10 @@ and close":
 
 These need no new text, and the build adds none:
 
-- **The files are not known at the start.** The check runs again when the lead
-  sends the member on from planning, so the plan corrects a wrong guess. A file
-  that first comes up after that is not caught until the member takes in the new
-  base, or a merge breaks its work, when S3 applies; that is accepted.
+- **The changes are not known at the start.** The check runs again when the
+  lead sends the member on from planning, so the plan corrects a wrong guess. A
+  clash that first shows after that is settled when the member takes in the new
+  base; that is accepted.
 - **A start that should only plan.** The start prompt's note can say so.
 - **A held member goes cold.** "Sending and idle notices" starts a fresh
   session from the record on the issue. The same default holds for
@@ -107,11 +112,12 @@ Rollback: a revert commit with a new plugin version.
 - **C1.** `SKILL.md` and the contract's schedules hold S2 and S3 word for
   word. Check: `tests/contract-schedules.test.mjs`, and a read of the diff
   against this spec.
-- **C2.** The text orders the starts as S1 asks: a lead that follows it holds
-  work that rewrites a file an open pull request also rewrites, says what it
-  waits for, and starts work that shares only a version, or nothing. Check: a
-  read of the text. No eval case covers it, on the owner's word, so the
-  behaviour is checked by reading only, and the pull request says so.
+- **C2.** A lead that follows the text holds work only when it and another
+  member's unmerged work rewrite the same part of a file, or when it needs the
+  other's result. It says what that work waits for, and starts all other work,
+  also work that shares a file. Check: a read of the text. No eval case covers
+  it, on the owner's word, so the behaviour is checked by reading only, and the
+  pull request says so.
 - **C3.** The new text uses no word that belongs to one person's
   configuration (a tier, a lens, a stage name). Check: a read of the diff.
 - **C4.** `athanor run check` passes on the final head.
@@ -127,10 +133,11 @@ Rollback: a revert commit with a new plugin version.
 - **A merge nobody reports.** The lead reads a blocking pull request only when
   it takes a report or the owner writes, so held work can sit for a while after
   a merge on GitHub. Taken: accept that, because a timer would be polling.
-- **Small shared edits.** Holding for every shared file would put all of this
-  repository's shipped changes in one line, since each raises the plugin
-  version. Taken: a version, number or list line holds nobody, at the cost of
-  a small conflict at merge.
+- **What holds a member.** Holding for every shared file would hold work for
+  nothing: on 2026-12-02 two pull requests shared three files and conflicted on
+  one line of the spec index. Taken: hold only for the same part of a file, or a
+  needed result. The cost is that a wrong guess means a larger conflict when the
+  member takes in the base. The owner's decision, by voice, relayed.
 - **When a member takes in the base.** Once, when its pull request is next to
   merge. The item said before its next review, after any merge that moves the
   base; with several members that means taking in the base over and over. The
