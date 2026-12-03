@@ -342,7 +342,8 @@ answers and that neither planted program ran. `code.test.mjs` also tests `instal
 real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
-`tests/brigade-service.test.mjs` imports all five, so the one command runs them, and CI
+`brigade/service/mic.test.mjs` calls `readMic` and `writeMicCommand` on a throwaway home folder.
+`tests/brigade-service.test.mjs` imports all six, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The

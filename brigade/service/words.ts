@@ -44,6 +44,13 @@ export const REFUSALS = {
   service: MAY_HAVE_RUN,
 } as const
 
+/** The refusals of the panel's mic buttons (GRIM-111, S5). */
+export const MIC_REFUSALS = {
+  command: 'command: mute, unmute, mute-voice or unmute-voice',
+  noFolder: 'Incantation has not run on this machine, so there is no mic to command',
+  unwritten: 'the command could not be written',
+} as const
+
 /** The refusals of the code tools (S6). */
 export const CODE_REFUSALS = {
   input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name',
