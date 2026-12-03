@@ -322,11 +322,11 @@ const contractsIn = () => {
   return out;
 };
 
-test('head-chef has a schedules part: 37 schedules, one for each section of SKILL.md and its five references', () => {
+test('head-chef has a schedules part: 38 schedules, one for each section of SKILL.md and its five references', () => {
   const chef = contractsIn().find(c => c.name === 'head-chef');
   assert.ok(chef, 'the head-chef contract holds a schedules part');
   const found = schedulesOf(lf(readFileSync(chef.file, 'utf8')));
-  assert.equal(found.schedules.length, 37);
+  assert.equal(found.schedules.length, 38);
   assert.match(readFileSync(chef.file, 'utf8'), /^Version: 2\.\d+\.\d+$/m, 'the contract is 2.x');
   // Every schedule listed as Proposed or pending at 1.36.1 is one of them and is Proposed; every
   // other schedule is Confirmed. The count is exact, so a shortened list fails here.

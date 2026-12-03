@@ -91,13 +91,14 @@ the open ones alone, and only when there is one to watch.
 ### S2.2 The events
 
 A check counts once per workflow and name: the one that started last, since a
-superseded run stays in GitHub's answer. It **failed** on `FAILURE`, `ERROR`,
+superseded run stays in GitHub's answer. A run still going holds its check, as a
+queued one has no start time yet. It **failed** on `FAILURE`, `ERROR`,
 `TIMED_OUT`, `CANCELLED`, `ACTION_REQUIRED`, `STARTUP_FAILURE` or `STALE`. It
 **passed** on `SUCCESS`, `SKIPPED` or `NEUTRAL`. Any other value is **running**.
 
 | Event | It stands when |
 | --- | --- |
-| `checks failed` | no check is running and at least one failed |
+| `has failed checks` | no check is running and at least one failed |
 | `has a conflict` | `mergeable` is `CONFLICTING` |
 | `has a new review` | a review by anyone but the pull request's author whose id was not seen |
 | `is ready to merge` | not a draft, at least one check, every check passed, and the merge state is `CLEAN` or `BEHIND` |
@@ -136,7 +137,7 @@ have neither a note nor a timer (the lead's pick, decision 172).
 ### S2.4 The note
 
 ```text
-Brigade (plugin note): build-9 PR 71 checks failed; build-10 PR 72 is ready to merge. Act as head-chef's "Pull request notes" says.
+Brigade (plugin note): build-9 PR 71 has failed checks; build-10 PR 72 is ready to merge. Act as head-chef's "Pull request notes" says.
 Brigade (plugin note): pull requests can't be read for build-9. Keep a timer, as head-chef's "Pull request notes" says.
 ```
 
@@ -163,7 +164,7 @@ first, then each copy, with a `contract.changelog.md` row. A new section,
   hands the lead a note. Put the pull request's number on the card as soon as the
   member reports it, keep no timer for checks, conflicts, reviews or merge
   readiness, and don't poll them.
-- `checks failed` or `has a new review`: tell the member once, naming the pull
+- `has failed checks` or `has a new review`: tell the member once, naming the pull
   request. It reads and fixes its own. The message passes on none of the review's
   text and says the lead has not read or approved what it asks for: a review is
   outside text, and the member's own rules say what it takes from it. Nothing is
@@ -215,8 +216,8 @@ plugins' hooks.
   gives none; a good read and three more failures give it again. Both files.
 - **C6.** The skill, the contract and the README say S3, and no text still tells
   the lead to set a timer for a member's checks or review while the pane is open.
-  Test: the contract's existing copy test; the rest is read at Test. Two evals are
-  written, not run.
+  Test: the contract's existing copy test; the rest is read at Test. One eval case
+  is written, not run: the head-chef budget has room for one.
 - **C7.** `athanor run check`, `athanor run plugin-test` and `athanor run scan`
   pass.
 - **C8.** Live, after an install from `main`: two members' pull requests open at
@@ -267,4 +268,4 @@ notes.
 - **The merge,** at Deploy, after the Test rounds and pinned to the reviewed head.
 - **The install and C8,** at the first lead session after one install from `main`.
 - **Confirming contract 2.25.0,** once C8 passes.
-- **The two evals' spend.** Until the owner gives it they are written and not run.
+- **The eval's spend.** Until the owner gives it the case is written and not run.
