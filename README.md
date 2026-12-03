@@ -107,7 +107,9 @@ On a recent Windows 11, set `sandbox = "mxc"` under `[windows]` in Codex's
 `config.toml`. In our test that sandbox changed no account, firewall rule or
 folder right that we compared, and Codex's older one changed all three. Also set `web_search = "live"`
 at the top of that file: commands in the sandbox have no network, and with it a
-member can still open a page. The service sets neither.
+member can still open a page. The price: pages from the open web reach the member,
+and what it puts in a search or an address leaves your machine without passing the
+sandbox. The service sets neither.
 
 A member works in Codex's `agent` mode, where Codex's own reviewer approves most
 of what it asks for. Read [what that means](docs/security/brigade.md#codex-members)
@@ -390,7 +392,7 @@ files you ask for:
   A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
   The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
-  Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it.
+  Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it. Git then uses the settings in your home folder, so a member may commit and push as you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
   writes the roster file, the

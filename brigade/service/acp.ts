@@ -150,12 +150,15 @@ function codexCommandRefusal(command: readonly string[], folder: string): string
   return programOf(['codex'], folder) ? undefined : REFUSALS.codexProgram
 }
 
+/** A network share, which no start's folder is, so nothing connects to one. `\\?\C:\` is a local path. */
+const ON_NETWORK = /^[\\/]{2}(?!\?\\[A-Za-z]:)/
+
 // The protocol has no trust step, and the adapter marks every folder as trusted, so
 // the service looks. CODEX_HOME is not followed: whoever set it would choose the list.
 function codexTrustRefusal(folder: string, home: string): string | undefined {
   const projects = codexProjects(home)
   if (!projects) return REFUSALS.codexUnread
-  const own = projects.filter(({ path }) => isAbsolute(path) && leadsTo(path, folder))
+  const own = projects.filter(({ path }) => isAbsolute(path) && !ON_NETWORK.test(path) && leadsTo(path, folder))
   return own.length > 0 && own.every(({ isTrusted }) => isTrusted) ? undefined : REFUSALS.codexTrust
 }
 

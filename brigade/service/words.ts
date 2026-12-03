@@ -26,7 +26,7 @@ export const REFUSALS = {
   trustUnread: "folder: neither Antigravity's list of trusted folders nor its projects could be read, so no folder passes",
   codexTrust: 'folder: the owner has not trusted this exact folder in Codex. They must open it in Codex and trust it',
   codexUnread: "folder: Codex's settings file is missing or in a form the service does not read, so no folder passes",
-  codexUnset: "harness: the service's settings file names no command for codex. The owner must install the adapter and name it there, as grimoire's README says",
+  codexUnset: "harness: the service's settings file names no usable command for codex. The owner must install the adapter and name it there, as grimoire's README says",
   codexShape: "harness: the command for codex is not a program and one full path, that of the adapter's file",
   codexAdapter: "harness: the adapter's file in the command for codex is not there, or is inside the folder",
   codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',

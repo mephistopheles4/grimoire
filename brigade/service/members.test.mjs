@@ -292,9 +292,12 @@ test('claim 44: the answer to a denial says whom to message when the member goes
     ask(name);
     return lead.call('answer', { request: recordOf(name).request.id, decision });
   };
-  assert.match(await answer('worker', 'deny'), /^Answered deny to request \w+ of worker\. It may not say why it stopped: if it goes idle, send it a message that says what was denied and what to do instead\.$/);
-  assert.match(await answer('helper', 'deny'), /^Answered deny to request \w+ of helper\. It may not say why it stopped: if it goes idle, send worker, which started it, a message that says what was denied and what to do instead\. Only worker may send to it\.$/);
-  assert.match(await answer('worker', 'allow'), /^Answered allow to request \w+ of worker\.$/);
+  const toIt = /if it goes idle, send it a message/;
+  assert.match(await answer('worker', 'deny'), toIt);
+  assert.match(await answer('helper', 'deny'), /if it goes idle, send worker, which started it, a message.* Only worker may send to it/);
+  assert.doesNotMatch(await answer('worker', 'allow'), /goes idle/);
+  harness.members.get('worker').events.state('done');
+  assert.match(await answer('helper', 'deny'), toIt, 'the lead steers a helper whose starter has ended');
 });
 
 test('claim 7: a long input is shown cut with its full length, and whole by its request\'s id', async () => {

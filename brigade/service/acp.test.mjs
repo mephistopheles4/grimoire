@@ -536,13 +536,15 @@ test('S8: an agent gets its own id, and none of the variables or the git setting
   });
   for (const name of planted) process.env[name] = SECRET;
   const lead = await ready({});
-  await run(lead, { harness: 'antigravity' });
-  await becomes('idle');
-  const [{ member, variables }] = seen();
-  assert.equal(member, recordOf().id);
   assert.ok(names.includes('CLAUDE_CODE_MESSAGING_TOKEN'));
-  assert.deepEqual([...names, ...gits].filter(name => variables.includes(name)), []);
-  assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
+  for (const harness of ['antigravity', 'fake']) {
+    await run(lead, { harness, name: harness });
+    await becomes('idle', harness);
+    const { member, variables } = seen().findLast(({ pid }) => pid);
+    assert.equal(member, recordOf(harness).id);
+    assert.deepEqual([...names, ...gits].filter(name => variables.includes(name)), [], harness);
+    assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
+  }
 });
 
 // --- Codex ---
@@ -597,6 +599,7 @@ test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s sett
     // Codex's adapter writes an entry for the worktree a member runs in.
     [entry(work) + entry(sibling) + entry(worktree), untrusted],
     [entry(folder) + inDouble(folder, 'untrusted'), untrusted],
+    [entry(folder, 'untrusted') + inDouble(folder), untrusted],
     [`[projects.'${folder}']\n[other]\ntrust_level = "trusted"\n`, untrusted],
     [`${entry(folder)}trust_level = "trusted"\n`, untrusted],
     // An escape the service does not read, though it names the folder.
@@ -630,7 +633,7 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
     await lead.close();
     await service.close();
   };
-  await refused({}, /^Refused: harness: the service's settings file names no command for codex/);
+  await refused({}, /^Refused: harness: the service's settings file names no usable command for codex/);
   for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused({ codex: wrong }, /^Refused: harness: the command for codex is not a program and one full path/);
   for (const file of [`${adapter}x`, inside]) await refused({ codex: [node, file] }, /^Refused: harness: the adapter's file in the command for codex is not there, or is inside the folder/);
   rmSync(codex);
@@ -641,7 +644,7 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
 
 test('claim 42: a Codex member gets agent mode, the installed Codex, no variable that steers it, and a temp folder that goes when it ends', LIMIT, async t => {
   const { command, codex } = codexSetup(t);
-  const steering = ['CODEX_HOME', 'CODEX_CONFIG', 'OPENAI_API_KEY', 'MODEL_PROVIDER', 'DEFAULT_AUTH_REQUEST', 'INITIAL_AGENT_MODE', 'DISABLE_MCP_CONFIG_FILTERING', 'APP_SERVER_LOGS', 'GIT_CONFIG_GLOBAL'];
+  const steering = ['CODEX_HOME', 'CODEX_CONFIG', 'OPENAI_API_KEY', 'MODEL_PROVIDER', 'DEFAULT_AUTH_REQUEST', 'INITIAL_AGENT_MODE', 'DISABLE_MCP_CONFIG_FILTERING', 'APP_SERVER_LOGS', 'GIT_CONFIG_GLOBAL', 'CODEX_TEST_ANY', 'Openai_Test_Any'];
   const planted = [...steering, 'CODEX_PATH'];
   const before = { ...process.env };
   t.after(() => {
@@ -698,12 +701,17 @@ for (const [what, planned] of [
 
 test('claim 45: the same adapter under another name starts with no trust check and none of Codex\'s rules', LIMIT, async t => {
   const { command } = codexSetup(t);
+  const planted = ['CODEX_PATH', 'OPENAI_API_KEY'];
+  const before = planted.map(name => process.env[name]);
+  t.after(() => planted.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i]))));
+  for (const name of planted) process.env[name] = SECRET;
   plan({ modes: CODEX_MODES });
   await serve(harnessesOf({ other: command }));
   const lead = await connect(at, { folder });
   assert.match(await run(lead, { harness: 'other' }), /^Started worker/);
   await becomes('idle');
-  assert.deepEqual([got('session/set_mode'), seen()[0].codex, existsSync(join(at.folder, 'tmp'))], [[], process.env.CODEX_PATH, false]);
+  const [{ codex, variables }] = seen();
+  assert.deepEqual([got('session/set_mode'), codex, variables.includes('OPENAI_API_KEY'), existsSync(join(at.folder, 'tmp'))], [[], SECRET, true, false]);
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
