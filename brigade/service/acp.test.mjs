@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpHarnesses, antigravity } from './acp.ts';
 import { envFor } from './claude.ts';
@@ -82,7 +82,9 @@ const command = () => [process.execPath, AGENT, seat, SECRET];
 const plan = value => writeFileSync(join(seat, 'plan.json'), JSON.stringify(value));
 const trust = value => writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), typeof value === 'string' ? value : JSON.stringify({ trustedWorkspaces: value }));
 
-async function serve(harnesses = acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home)) {
+const harnessesOf = agents => acpHarnesses({ ...DEFAULTS, agents }, at.folder, home);
+
+async function serve(harnesses = harnessesOf({ fake: command() })) {
   const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses });
   open.push(service);
   return service;
@@ -244,7 +246,7 @@ const OFFERED = modes('default', 'accept-edits', 'auto', 'plan');
 async function ready(planned, pauseMs = 1) {
   plan(planned);
   trust([folder]);
-  await serve(acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home).set('antigravity', antigravity(home, command(), pauseMs)));
+  await serve(harnessesOf({ fake: command() }).set('antigravity', antigravity(home, command(), pauseMs)));
   return connect(at, { folder });
 }
 
@@ -430,7 +432,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   plan({ ask, server: { command: [process.execPath, '--input-type=module', '-e', code], cwd: work } });
   // It stands in for Claude Code, whose start compares the caller's account with the service's first.
   const claude = { outlives() {}, refusal: async () => 'past the account' };
-  await serve(new Map([...acpHarnesses({ ...DEFAULTS, agents: { fake: command() } }, home), ['claude-code', claude]]));
+  await serve(new Map([...harnessesOf({ fake: command() }), ['claude-code', claude]]));
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
@@ -472,7 +474,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents }));
   const settings = readSettings(at.folder);
   assert.deepEqual(Object.keys(settings.agents), ['fake', 'missing', 'inside']);
-  await serve(acpHarnesses(settings, home));
+  await serve(acpHarnesses(settings, at.folder, home));
   const lead = await connect(at, { folder });
   for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command is not a program the service can run/);
   assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/, 'the real one checks trust too');
@@ -521,9 +523,10 @@ test('claim 28: an agent\'s error text is in no answer and no file the service k
   }
 });
 
-test('S8: an agent gets its own id, and none of the variables of the session that started the service', LIMIT, async t => {
+test('S8: an agent gets its own id, and none of the variables or the git settings of the session that started the service', LIMIT, async t => {
   const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
-  const planted = [...names, 'GRIMOIRE_TEST_KEPT'];
+  const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
+  const planted = [...names, ...gits, 'GRIMOIRE_TEST_KEPT'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -532,15 +535,183 @@ test('S8: an agent gets its own id, and none of the variables of the session tha
     }
   });
   for (const name of planted) process.env[name] = SECRET;
-  await serve();
-  const lead = await connect(at, { folder });
-  await run(lead);
-  await becomes('idle');
-  const [{ member, variables }] = seen();
-  assert.equal(member, recordOf().id);
+  const lead = await ready({});
   assert.ok(names.includes('CLAUDE_CODE_MESSAGING_TOKEN'));
-  assert.deepEqual(names.filter(name => variables.includes(name)), []);
-  assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
+  for (const harness of ['antigravity', 'fake']) {
+    await run(lead, { harness, name: harness });
+    await becomes('idle', harness);
+    const { member, variables } = seen().findLast(({ pid }) => pid);
+    assert.equal(member, recordOf(harness).id);
+    assert.deepEqual([...names, ...gits].filter(name => variables.includes(name)), [], harness);
+    assert.ok(variables.includes('GRIMOIRE_TEST_KEPT'), 'the rest of the environment stays');
+  }
+});
+
+// --- Codex ---
+
+const PROGRAM = WINDOWS ? 'codex.exe' : 'codex';
+const CODEX_MODES = modes('read-only', 'workspace-write', 'agent', 'agent-full-access');
+const codexTrust = text => {
+  mkdirSync(join(home, '.codex'), { recursive: true });
+  writeFileSync(join(home, '.codex', 'config.toml'), text);
+};
+/** One project's entry, in single quotes as Codex writes a Windows path, or in double quotes. */
+const entry = (path, level = 'trusted') => `[projects.'${path}']\ntrust_level = "${level}"\n`;
+const inDouble = (path, level = 'trusted') => `[projects.${JSON.stringify(path)}]\ntrust_level = "${level}"\n`;
+
+/** The command of a Codex member: a file that becomes the fake agent. The only `codex` on PATH is the test's own. */
+function codexSetup(t) {
+  const bin = join(seat, 'bin');
+  const codex = join(bin, PROGRAM);
+  const adapter = join(seat, 'adapter.mjs');
+  mkdirSync(bin);
+  writeFileSync(codex, '');
+  writeFileSync(adapter, `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`);
+  const before = process.env.PATH;
+  t.after(() => (process.env.PATH = before));
+  const others = before.split(delimiter).filter(folder => !['codex', 'codex.exe', 'codex.cmd'].some(file => existsSync(join(folder, file))));
+  process.env.PATH = [bin, ...others].join(delimiter);
+  return { codex, adapter, command: [process.execPath, adapter] };
+}
+
+const tempOf = name => join(at.folder, 'tmp', recordOf(name).id);
+
+test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s settings name exactly and trust', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  plan({ modes: CODEX_MODES });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  const answers = [];
+  const start = async name => answers[answers.push(await run(lead, { harness: 'codex', name })) - 1];
+  const worktree = join(folder, '.claude', 'worktrees', 'old');
+  const sibling = `${folder}-x`;
+  for (const made of [worktree, sibling]) mkdirSync(made, { recursive: true });
+
+  const unread = /^Refused: folder: Codex's settings file is missing or in a form the service does not read, so no folder passes/;
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Codex/;
+  assert.match(await start('worker'), unread, 'no file');
+  const key = `[mcp_servers.x.env]\nKEY = "${SECRET}"\n`;
+  for (const [text, says] of [
+    [`${entry(folder)}note = """\n"""\n`, unread],
+    [`${entry(folder)}note = '''\n'''\n`, unread],
+    ['', untrusted],
+    [entry(folder, 'untrusted'), untrusted],
+    // Codex's adapter writes an entry for the worktree a member runs in.
+    [entry(work) + entry(sibling) + entry(worktree), untrusted],
+    [entry(folder) + inDouble(folder, 'untrusted'), untrusted],
+    [entry(folder, 'untrusted') + inDouble(folder), untrusted],
+    [`[projects.'${folder}']\n[other]\ntrust_level = "trusted"\n`, untrusted],
+    [`${entry(folder)}trust_level = "trusted"\n`, untrusted],
+    // An escape the service does not read, though it names the folder.
+    [inDouble(folder).replace(/(.)"\]/, (_, last) => `\\u00${last.charCodeAt(0).toString(16)}"]`), untrusted],
+  ]) {
+    codexTrust(key + text);
+    assert.match(await start('worker'), says, text);
+  }
+  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'worker')), existsSync(join(at.folder, 'tmp'))], [[], [], false, false]);
+  assert.equal(git(folder, 'log', '-1', '--format=%s', 'origin/trunk').trim(), 'old', 'nothing was fetched');
+
+  const given = WINDOWS ? folder.toUpperCase() : folder;
+  codexTrust(`${key}${entry(work)}[projects.'${given}'] # mine\r\ntrust_level = "trusted" # yes\r\n`);
+  assert.match(await start('single'), /^Started single/);
+  codexTrust(key + inDouble(folder));
+  assert.match(await start('double'), /^Started double/);
+  const logs = readdirSync(at.folder).filter(file => file.endsWith('.log')).map(file => readFileSync(join(at.folder, file), 'utf8'));
+  assert.ok(!JSON.stringify([answers, records(), logs]).includes(SECRET));
+});
+
+test('claim 41: a Codex start with no command, one of the wrong shape, no adapter file or no Codex is refused with which', LIMIT, async t => {
+  const { command: [node, adapter], codex } = codexSetup(t);
+  codexTrust(entry(folder));
+  const inside = join(folder, 'adapter.mjs');
+  writeFileSync(inside, '');
+  const refused = async (agents, says) => {
+    writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents }));
+    const service = await serve(acpHarnesses(readSettings(at.folder), at.folder, home));
+    const lead = await connect(at, { folder });
+    assert.match(await run(lead, { harness: 'codex' }), says, JSON.stringify(agents));
+    await lead.close();
+    await service.close();
+  };
+  await refused({}, /^Refused: harness: the service's settings file names no usable command for codex/);
+  for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused({ codex: wrong }, /^Refused: harness: the command for codex is not a program and one full path/);
+  for (const file of [`${adapter}x`, inside]) await refused({ codex: [node, file] }, /^Refused: harness: the adapter's file in the command for codex is not there, or is inside the folder/);
+  rmSync(codex);
+  if (WINDOWS) writeFileSync(join(dirname(codex), 'codex.cmd'), '');
+  await refused({ codex: [node, adapter] }, /^Refused: harness: Codex itself was not found/);
+  assert.deepEqual([seen(), records()], [[], []]);
+});
+
+test('claim 42: a Codex member gets agent mode, the installed Codex, no variable that steers it, and a temp folder that goes when it ends', LIMIT, async t => {
+  const { command, codex } = codexSetup(t);
+  const steering = ['CODEX_HOME', 'CODEX_CONFIG', 'OPENAI_API_KEY', 'MODEL_PROVIDER', 'DEFAULT_AUTH_REQUEST', 'INITIAL_AGENT_MODE', 'DISABLE_MCP_CONFIG_FILTERING', 'APP_SERVER_LOGS', 'GIT_CONFIG_GLOBAL', 'CODEX_TEST_ANY', 'Openai_Test_Any'];
+  const planted = [...steering, 'CODEX_PATH'];
+  const before = { ...process.env };
+  t.after(() => {
+    for (const name of planted) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  });
+  for (const name of planted) process.env[name] = SECRET;
+  codexTrust(entry(folder));
+  const outside = join(work, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'kept.txt'), '');
+  plan({ modes: CODEX_MODES, link: outside });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
+  await becomes('idle');
+
+  const [first] = seen();
+  assert.deepEqual(seen().flatMap(({ method }) => method ?? []), ['initialize', 'session/new', 'session/set_mode', 'session/prompt']);
+  assert.equal(got('session/set_mode')[0].params.modeId, 'agent');
+  assert.equal(first.codex, codex);
+  assert.deepEqual(steering.filter(name => first.variables.includes(name)), []);
+  const temp = tempOf('worker');
+  assert.deepEqual(first.temps, [temp, temp, temp]);
+  assert.ok(existsSync(join(temp, 'link', 'kept.txt')));
+  await lead.call('stop', { member: 'worker' });
+  assert.deepEqual([existsSync(temp), existsSync(join(outside, 'kept.txt'))], [false, true], 'a link goes, and not what it leads to');
+
+  // One that ends by itself.
+  await run(lead, { harness: 'codex', name: 'leaves' });
+  await becomes('idle', 'leaves');
+  await lead.call('send', { member: 'leaves', message: 'idleExit' });
+  await becomes('done', 'leaves');
+  assert.equal(existsSync(tempOf('leaves')), false);
+});
+
+for (const [what, planned] of [
+  ['is not offered', { modes: modes('read-only', 'agent-full-access') }],
+  ['is refused', { modes: CODEX_MODES, errors: { 'session/set_mode': { code: -32603, message: SECRET } } }],
+  ['gets no answer', { modes: CODEX_MODES, hangs: 'session/set_mode' }],
+]) {
+  test(`claim 43: a Codex start fails when agent mode ${what}`, LIMIT, async t => {
+    const { command } = codexSetup(t);
+    codexTrust(entry(folder));
+    plan(planned);
+    await serve(harnessesOf({ codex: command }));
+    const lead = await connect(at, { folder });
+    assert.equal(await run(lead, { harness: 'codex' }), `Refused: its harness did not take the mode its members start in. ${AGAIN}`);
+    assert.deepEqual([recordOf().state, recordOf().reason, prompts(), isRunning(seen()[0].pid), isLocked(), existsSync(tempOf('worker'))], ['failed', 'mode', [], false, false, false]);
+  });
+}
+
+test('claim 45: the same adapter under another name starts with no trust check and none of Codex\'s rules', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  const planted = ['CODEX_PATH', 'OPENAI_API_KEY'];
+  const before = planted.map(name => process.env[name]);
+  t.after(() => planted.forEach((name, i) => (before[i] === undefined ? delete process.env[name] : (process.env[name] = before[i]))));
+  for (const name of planted) process.env[name] = SECRET;
+  plan({ modes: CODEX_MODES });
+  await serve(harnessesOf({ other: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'other' }), /^Started worker/);
+  await becomes('idle');
+  const [{ codex, variables }] = seen();
+  assert.deepEqual([got('session/set_mode'), codex, variables.includes('OPENAI_API_KEY'), existsSync(join(at.folder, 'tmp'))], [[], SECRET, true, false]);
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {

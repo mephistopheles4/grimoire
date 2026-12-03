@@ -225,7 +225,10 @@ line and the owner sets it in that session.
   that the service shows is a member's blocked act. Handle it at your autonomy
   level, as any other act; only the lead that started the member, or took it
   over, answers it. Log the answer by member, request and kind; never copy the
-  request's input into a log, a report or a post. Check `status` for members
+  request's input into a log, a report or a post. A denial, yours or its
+  harness's own, can end a member's turn with no report. When it goes idle that
+  way, send it what was denied and what to do instead; for a helper, send that
+  to the member that started it. Check `status` for members
   whose lead has gone, and decide stop or continue at your level.
   `status` also gives each member's state, a Claude Code member's within about
   15 seconds, and the pane draws the same.
