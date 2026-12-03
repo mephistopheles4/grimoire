@@ -86,7 +86,8 @@ const isRecord = shape({
   stateAt: count,
   heartbeat: count,
   'reason?': v => typeof v === 'string' && Object.hasOwn(FAILED, v),
-  'child?': shape({ pid: count, startedAt: count, program: text }),
+  // To a system, the group of process 1 is every process.
+  'child?': shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: text }),
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text) }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny', at: count, who: text })),
 })

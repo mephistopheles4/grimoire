@@ -12,7 +12,7 @@ import type { StatAnswer } from '../roster.ts'
 import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, resolveProgram, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { isFile, PLATFORM } from './checkout.ts'
-import { killTree, run } from './processes.ts'
+import { endGroup, killTree, run } from './processes.ts'
 import { StartFailed } from './words.ts'
 
 const GIT_MS = 15000
@@ -77,7 +77,7 @@ export async function install(input: Inputs, signal: AbortSignal): Promise<strin
       stat: async path => stat(path),
       run: (argv, { timeoutMs = GIT_MS }) => run(argv, { timeoutMs, env: QUIET, signal }),
       spawn: (argv, { cwd }, capMs) => exitCode(argv, cwd, capMs, signal),
-      sleep: ms => sleep(ms),
+      sleep: ms => sleep(ms, undefined, { signal }),
       now: () => Date.now(),
       read: async path => readFileSync(path, 'utf8'),
       program: async name => programPath(name, input.folder),
@@ -113,6 +113,9 @@ function exitCode([program, ...args]: string[], cwd: string | undefined, capMs: 
       resolve(code ?? undefined)
     }
     child.on('error', () => settle(null))
-    child.on('exit', settle)
+    child.on('exit', code => {
+      endGroup(child.pid as number)
+      settle(code)
+    })
   })
 }

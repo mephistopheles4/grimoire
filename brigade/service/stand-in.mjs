@@ -20,7 +20,7 @@ export function standIn() {
       const member = { id, input, worktree, events, sent: [], stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
       return {
-        child: { pid: 1, startedAt: 2, program: 'stand-in' },
+        child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' },
         send: async message => {
           if (member.problem instanceof Error) throw member.problem;
           if (member.problem) await member.problem;

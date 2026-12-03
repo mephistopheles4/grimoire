@@ -468,7 +468,7 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.ok(heartbeat >= stateAt);
   assert.deepEqual(rest, {
     name: 'worker', harness: 'stand-in', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', 'worker'), issue: 'GRIM-92',
-    lead: starter, leadGone: false, depth: 1, state: 'starting', child: { pid: 1, startedAt: 2, program: 'stand-in' }, answered: [],
+    lead: starter, leadGone: false, depth: 1, state: 'starting', child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' }, answered: [],
   });
   await run(lead, 'ended');
   harness.members.get('ended').events.failed('ended', 'why');
