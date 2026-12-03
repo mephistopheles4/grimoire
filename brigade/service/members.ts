@@ -209,7 +209,12 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
   function prune(): void {
     if (Date.now() - prunedAt < DAY_MS) return
     prunedAt = Date.now()
-    for (const id of files.prune()) members.delete(id)
+    // A connection's end can ask for this too, where nothing else catches what it throws.
+    try {
+      for (const id of files.prune()) members.delete(id)
+    } catch (problem) {
+      files.error('prune', problem)
+    }
   }
 
   function save(member: Member): boolean {

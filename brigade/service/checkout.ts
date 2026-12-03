@@ -61,7 +61,9 @@ export async function originRepository(folder: string): Promise<string | undefin
   const git = programPath('git', folder)
   if ('why' in git) return undefined
   // Such a variable can make git read another repository than the folder's.
-  const env = Object.fromEntries(Object.keys(process.env).filter(name => /^GIT_/i.test(name)).map(name => [name, undefined]))
+  const none = Object.fromEntries(Object.keys(process.env).filter(name => /^GIT_/i.test(name)).map(name => [name, undefined]))
+  // Git passes by a `.git` that holds no repository, and would go on to the folders above.
+  const env = { ...none, GIT_CEILING_DIRECTORIES: dirname(folder) }
   const ran = await run(originArgv(git.value, folder), { timeoutMs: ORIGIN_TIMEOUT_MS, env })
   const named = /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?\s*$/i.exec(ran?.stdout ?? '')?.[1]
   return named !== undefined && REPO.test(named) && 'value' in originMatch(ran, named) ? named : undefined

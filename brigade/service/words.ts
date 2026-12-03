@@ -60,6 +60,7 @@ export const LEAD_REFUSALS = {
   changed: 'what is to review has changed since: look again',
   marksFull: 'no more marks fit without losing one that still counts',
   level: 'level: 1, 2 or 3',
+  levelUnwritten: 'the level could not be written, so it is 1 until it can be, whatever the decision log says',
 } as const
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */

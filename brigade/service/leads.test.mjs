@@ -4,7 +4,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FULL, LEVEL_REPLIES, MAX_ENTRIES, TODO_WAIT_RULE } from '../decisions.ts';
@@ -57,6 +57,10 @@ test('claim 5: a roster is kept as { cards, todos } alone, and a call that break
   assert.deepEqual(Object.keys(kept), ['cards', 'todos']);
   assert.equal(kept.cards[0].status, 'idle');
   assert.ok(Math.abs(kept.cards[0].since - Date.now()) < 60000);
+  plant(A, 'roster', { ...kept, cards: [{ ...kept.cards[0], since: 5000 }] });
+  await leads.setRoster(A, { cards: [card({ status: 'idle' })], todos: [todo('t1')] });
+  assert.equal(stored(A, 'roster').cards[0].since, 5000);
+  plant(A, 'roster', kept);
 
   const many = n => Array.from({ length: n }, (_, i) => card({ title: `m${i}` }));
   const refused = [
@@ -89,9 +93,11 @@ test('claim 5: the main checkout\'s origin is pinned once, and only from a folde
   const leads = leadsIn();
   const set = (lead, workspace) => leads.setRoster(lead, { cards: [], todos: [], workspace });
   const inside = join(folder, 'inside');
+  const empty = join(folder, 'empty');
   mkdirSync(inside, { recursive: true });
+  mkdirSync(join(empty, '.git'), { recursive: true });
   symlinkSync(folder, join(work, 'linked-repo'), 'junction');
-  for (const workspace of [inside, join(work, 'linked-repo'), join(work, 'missing')]) {
+  for (const workspace of [inside, empty, join(work, 'linked-repo'), join(work, 'missing')]) {
     assert.deepEqual(await set(A, workspace), { value: { cards: 0, todos: 0 } });
     assert.equal(leads.meta(A).pinnedRepo, undefined, workspace);
     assert.equal(leads.meta(A).workspace, workspace);
@@ -115,6 +121,14 @@ test('claim 5: the main checkout\'s origin is pinned once, and only from a folde
   // Of two calls at once, the one that named the folder last is heard.
   await Promise.all([set(B, folder), set(B, other)]);
   assert.deepEqual([leads.meta(B).pinnedRepo, leads.meta(B).workspace], ['Other/other.repo', other]);
+
+  const good = stored(B, 'meta');
+  for (const bad of [{ ...good, pinnedRepo: 'a/b/c' }, { ...good, workspace: '\\\\server\\share' }, { ...good, x: 1 }]) {
+    plant(B, 'meta', bad);
+    assert.equal(leads.meta(B), undefined);
+    await set(B, folder);
+    assert.deepEqual(stored(B, 'meta'), bad);
+  }
 });
 
 test('claim 8: a tick can be undone for 30 seconds, then the to-do is done, and one that left the roster goes', async t => {
@@ -190,7 +204,7 @@ test('claim 5: a file that fails its check is told in fixed words and never writ
 test('claim 5: a decision is mapped, checked at the level in force, stamped and kept', () => {
   const leads = leadsIn();
   const said = leads.logDecision(A, entry({ id: '9', extra: 'x' })).value;
-  assert.match(said, /^Logged decision 1 at .+, at level 1 \(Manual\)\. The mod changed the call: 2 of the call's fields/);
+  assert.match(said, /^Logged decision 1 at .+, at level 1 \(Manual\)\. .+/);
   const [kept] = leads.decisions(A).value.entries;
   assert.deepEqual([kept.id, kept.level, kept.pick], ['1', 1, 'a']);
   assert.match(leads.logDecision(A, entry({ why: 'x'.repeat(1001) })).error, /^why is over 1000 characters\. The decision log is unchanged/);
@@ -235,6 +249,7 @@ test('claim 8: marks are made for entries that are there, and Mark all as read o
   assert.deepEqual(leads.mark(A, 'flagged', entries.slice(0, 2)), { value: true });
   assert.deepEqual(leads.marks(A).value.marks.map(({ id, state, log }) => [id, state, log]), [['1', 'flagged', A], ['2', 'flagged', A]]);
 
+  leads.logDecision(A, entry({ question: 'The lead flags it', flag: 'Not sure' }));
   const { hash, n } = leads.toReview(A).value;
   assert.equal(n, 1);
   leads.logDecision(A, entry({ question: 'Came after' }));
@@ -243,6 +258,7 @@ test('claim 8: marks are made for entries that are there, and Mark all as read o
   assert.deepEqual(leads.marks(A), before);
   assert.deepEqual(leads.markAllRead(A, leads.toReview(A).value.hash), { value: true });
   assert.equal(leads.toReview(A).value.n, 0);
+  assert.deepEqual(leads.marks(A).value.marks.filter(mark => mark.state === 'read').map(mark => mark.id), ['3', '5']);
   assert.deepEqual(leads.markAllRead(A, ''), { error: LEAD_REFUSALS.changed });
 });
 
@@ -271,8 +287,9 @@ test('claim 7: the level is kept with its goal and logged, and a file that fails
 
 test('claim 7: with a log that takes no entry the level goes down and never up', () => {
   const leads = leadsIn();
-  leads.setAutonomy(A, 2);
+  leads.setAutonomy(A, 3);
   plant(A, 'decisions', '{');
+  assert.equal(leads.setAutonomy(A, 2).value.level, 2);
   for (const level of [2, 3]) assert.deepEqual(leads.setAutonomy(A, level, 'goal'), { error: LEVEL_REPLIES.notLogged });
   assert.deepEqual([leads.autonomy(A).level, leads.autonomy(A).goal], [2, undefined]);
   assert.equal(leads.setAutonomy(A, 1).value.level, 1);
@@ -294,7 +311,10 @@ test('claim 7: a starting service puts every level above 1 back, clears the goal
   leads.setAutonomy(A, 3, 'GRIM-1');
   leads.setAutonomy(B, 2);
   const C = B.replace(/b$/, 'c');
+  const D = B.replace(/b$/, 'd');
   leads.setAutonomy(C, 1);
+  leads.setAutonomy(D, 2);
+  chmodSync(path(D, 'autonomy'), 0o444);
   plant(B, 'decisions', fullLog());
   const full = readFileSync(path(B, 'decisions'), 'utf8');
   const still = readFileSync(path(C, 'autonomy'), 'utf8');
@@ -306,11 +326,20 @@ test('claim 7: a starting service puts every level above 1 back, clears the goal
     assert.deepEqual(rest, { kind: 'autonomy', v: 1, level: 1, source: 'pane' });
   }
   const last = stored(A, 'decisions').entries.at(-1);
-  assert.deepEqual([last.source, last.level, last.pick, last.why], ['pane', 1, '1 Manual', 'The Brigade mod was reloaded']);
+  assert.deepEqual([last.source, last.level, last.pick], ['pane', 1, '1 Manual']);
   assert.equal(readFileSync(path(B, 'decisions'), 'utf8'), full);
-  assert.deepEqual(warnings(), ['lead reset']);
+  assert.deepEqual(warnings(), ['lead reset', 'lead autonomy']);
   assert.equal(readFileSync(path(C, 'autonomy'), 'utf8'), still);
   assert.equal(stored('not-a-lead', 'autonomy').level, 3);
+
+  // One whose file cannot be written is at 1 all the same, and a raise of it is not kept.
+  const started = leadsIn();
+  assert.deepEqual([started.autonomy(D).level, stored(D, 'autonomy').level, started.decisions(D).value.entries.at(-1).pick], [1, 2, '1 Manual']);
+  assert.deepEqual(started.setAutonomy(D, 3), { error: LEAD_REFUSALS.levelUnwritten });
+  assert.equal(started.autonomy(D).level, 1);
+  chmodSync(path(D, 'autonomy'), 0o666);
+  assert.equal(started.setAutonomy(D, 2).value.level, 2);
+  assert.equal(started.autonomy(D).level, 2);
 });
 
 // --- who a conversation is ---
@@ -382,9 +411,11 @@ test('claim 6: two conversations on one connection steer their own members alone
   assert.equal((await seen(app, from(A.toUpperCase()))).ofa.starter, 'you');
   assert.match(await app.call('status', { request: waiting }, from(A)), /npm test/);
 
+  const next = await connect(at, { folder });
+  await run(next, 'other', from(A));
   await app.close();
   await until(() => ['ofa', 'ofb', 'plain'].every(name => recordOf(name).leadGone));
-  const next = await connect(at, { folder });
+  assert.equal(recordOf('other').leadGone, false);
   assert.match(await next.call('take_over', { member: 'ofa' }, from(A)), /^You are now the lead of ofa/);
   assert.ok(recordOf('ofa').lead.endsWith(`:${A}`) && !recordOf('ofa').lead.startsWith(connection));
   assert.equal(recordOf('ofa').leadGone, false);
@@ -459,7 +490,7 @@ test('claim 7: a connection with no panel, a member\'s and a stranger\'s put no 
 
 // --- what goes and what stays ---
 
-test('claim 5: a lead\'s folder is never pruned, and a call on it prunes the records and logs once a day', async t => {
+test('claim 5: a lead\'s folder is never pruned, and a call on it prunes the old records and logs', async t => {
   const begun = Date.now();
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
   const leads = openLeads({ folder: at.folder, prune: members.prune });

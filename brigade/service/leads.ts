@@ -149,6 +149,8 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   const home = join(folder, 'leads')
   /** The leads each connection with a panel holds. */
   const holding = new Map<string, Set<string>>()
+  /** The leads whose level could not be written last. Each is at 1 until it can, whatever its file still holds. */
+  const unwritten = new Set<string>()
 
   function pathOf(lead: string, file: File): string {
     if (!SESSION_ID.test(lead)) throw new Error('Not a conversation id.')
@@ -243,7 +245,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
 
   // --- what the lead works in (S3.1) ---
 
-  // One that fails its check is started anew.
+  // One that fails its check reads as none, and is never written over: its pin may still be good.
   function meta(lead: string): Meta | undefined {
     const found = load<Meta>(lead, 'meta', held(isMeta))
     return found === 'unusable' ? undefined : found
@@ -251,7 +253,9 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
 
   function saveMeta(lead: string, changes: Partial<Meta>): void {
     const now = Date.now()
-    save(lead, 'meta', { id: lead, createdAt: now, ...meta(lead), ...changes, updatedAt: now })
+    const found = load<Meta>(lead, 'meta', held(isMeta))
+    if (found === 'unusable') files.error('lead meta', undefined)
+    else save(lead, 'meta', { id: lead, createdAt: now, ...found, ...changes, updatedAt: now })
   }
 
   async function pin(lead: string, workspace: string): Promise<void> {
@@ -341,8 +345,15 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   // --- the autonomy level (S3.1, S3.5) ---
 
   function autonomy(lead: string): Autonomy {
-    const found = load<Autonomy>(lead, 'autonomy', held(isAutonomy))
+    const found = unwritten.has(lead) ? undefined : load<Autonomy>(lead, 'autonomy', held(isAutonomy))
     return found === undefined || found === 'unusable' ? { kind: 'autonomy', v: 1, level: 1, setAt: 0, source: 'pane' } : found
+  }
+
+  function saveLevel(lead: string, next: Autonomy): boolean {
+    const isSaved = save(lead, 'autonomy', next)
+    if (isSaved) unwritten.delete(lead)
+    else unwritten.add(lead)
+    return isSaved
   }
 
   function setAutonomy(lead: string, level: unknown, goal = ''): Checked<Autonomy & { previousLevel: Level }> {
@@ -354,14 +365,14 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     // A lower level is never held up by the log. Anything else needs its entry there first.
     if (!isLower && 'error' in append(lead, ownerEntry(level), previousLevel, true)) return { error: LEVEL_REPLIES.notLogged }
     const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner' }
-    if (!save(lead, 'autonomy', next)) return { error: LEAD_REFUSALS.unwritten }
+    if (!saveLevel(lead, next)) return { error: LEAD_REFUSALS.levelUnwritten }
     if (isLower && 'error' in append(lead, ownerEntry(level), level, true)) files.error('lead level', undefined)
     return { value: { ...next, previousLevel } }
   }
 
   function reset(lead: string): void {
     if (autonomy(lead).level === 1) return
-    save(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 1, setAt: Date.now(), source: 'pane' })
+    saveLevel(lead, { kind: 'autonomy', v: 1, level: 1, setAt: Date.now(), source: 'pane' })
     if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset', undefined)
   }
 
