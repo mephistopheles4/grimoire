@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.20.0
+Version: 2.21.0
 Kind: skill
 Level: Thorough
 
@@ -88,6 +88,9 @@ need, without overwhelming me or showing me too much.
 
 **A fresh session for a new model.** When the next piece of work needs a different model, it starts a fresh session from the record on the issue and never changes a running session's model with a setter. It names the fresh session as the one that carries the issue, sends the old one nothing more, and archives or stops it only as the skill's stops list says.
 *Proposed*: restates 1.36.1 "A model change starts a fresh session", Proposed; pending at 1.36.1.
+
+**Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
+*Proposed*: new (GRIM-9).
 
 **Sending and listening.** It sends to every session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision.
 *Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed.
@@ -368,7 +371,7 @@ must do, or every rule and step shown at once. A Desktop start reports as
 
 ### SKILL.md: Starting a session
 
-Home: `SKILL.md`, the section "Starting a session". Carries out: "Starting a session", "A fresh session for a new model", "The start prompt and its note".
+Home: `SKILL.md`, the section "Starting a session". Carries out: "Starting a session", "A fresh session for a new model", "Members that change the same files", "The start prompt and its note".
 *Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A model change starts a fresh session"; "A start at levels 2 and 3".
 
 A start needs the owner's ask, in any form and anywhere, or a goal that names
@@ -398,6 +401,23 @@ reads `claude agents`, not you. Without the tool
 `/brigade` or the Desktop route: never type the command. When Desktop's start
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
+
+**Members that change the same files.** Before you start a member, or send
+one on to its changes, compare what it will change, from its issue or plan,
+with your other members' unmerged changes in that repository. Hold its
+changes only when both will rewrite the same part of a file, by more than a
+version, a number or a list line, or when it needs the other's result; its
+planning may go on. Everything else runs in parallel, and small conflicts are
+settled when a member takes in the new base. When both rewrite the same part,
+changes already under way go first; between two not yet begun, the order is
+your pick, and at level 1 the owner's. Tell the owner in one line which work
+waits for which. While work is held, read the other's pull request each time
+you take a report or the owner writes. Once it merges or closes, or its work
+is dropped, start the held work, or send it on with the new base taken in; if
+a result it needs never merged, first settle what it does instead, as your
+level says. Run held work early only when the owner's words say to run the
+two together, or at level 3 on your own logged pick; an ask that only names
+both does not say so.
 
 A model change starts a fresh session. When the model for the next piece of
 work on an existing session differs from that session's own model, do not
@@ -491,7 +511,7 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
 
 ### SKILL.md: Between the owner and the sessions
 
-Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out: "Relaying", "Working with the owner".
+Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out: "Relaying", "Members that change the same files", "Working with the owner".
 *Proposed*: pending at 1.36.1 in "a session sends its questions to the lead".
 
 - Relay questions and answers between sessions and the owner, quoting each
@@ -524,6 +544,10 @@ Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out:
   To close a member, ask it to wrap up: commit, push, report, and say it is
   ready to close. A cold member is not asked: ask the owner to stop or
   archive it.
+- **A merge under a running member.** Leave a member on its base while it
+  works and is reviewed. When its own pull request is next to merge, tell it
+  once to take in the new base. Only when a merge breaks what it is building,
+  tell it of that merge at once, naming the pull request.
 - **A rename.** Before you are renamed, tell each member the new name, and
   tell the owner. A cold member is not told.
 - Say a pending decision once, not every turn.
@@ -1040,7 +1064,7 @@ Home: `SKILL.md`, the section "Additional resources". Carries out: "Starting a s
 
 ### references/starting.md: Starting a session
 
-Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "The permission warning", "The start prompt and its note".
+Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "Members that change the same files", "The permission warning", "The start prompt and its note".
 *Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3".
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
@@ -1058,7 +1082,7 @@ A start whose route the owner's words did not name is a background session with 
    this name.
 3. **Settle what the tool cannot know.** The tool checks the shapes, the
    owner's rules, the folder, the repository's origin and the name, and
-   refuses in fixed words that name the rule. It cannot know the three
+   refuses in fixed words that name the rule. It cannot know the four
    points below, so settle them before you call it, and start nothing until
    each holds:
    - the owner asked for this work, in any form and anywhere, or a goal
@@ -1070,6 +1094,9 @@ A start whose route the owner's words did not name is a background session with 
    - the owner's words name no permission mode. The tool takes none: say so
      in one line, start nothing in the background, and offer the Desktop
      start.
+   - no other member's unmerged changes hold this work, as "Members that
+     change the same files" in `SKILL.md` says. A start only to plan is not
+     held.
 4. **Start it** by calling the Brigade mod's `start_background_session`,
    loading it first if it is deferred, with `name`, `repository` (one
    `owner/name`), `issue` (a GitHub issue number, digits only, or a Linear

@@ -55,6 +55,13 @@ claude plugin marketplace add mephistopheles4/grimoire
 claude plugin install grimoire@mephistopheles4
 ```
 
+**Don't open a Claude Code session in the plugin's install folder.** The
+install copies the whole repository, with a hook meant for people working on
+grimoire. A session opened in that folder loads the hook. It runs before every
+shell command and, when the command is this repository's check or tests, starts
+the first `athanor` on your PATH with that session's environment, keys included.
+Using the plugin from any other folder never loads it.
+
 <details>
 <summary><strong>Other ways to install</strong></summary>
 
@@ -243,8 +250,9 @@ a signed-in `gh`.
 Everything the plugin runs, sends or writes beyond reading and writing the
 files you ask for:
 
-- **incantation**, only after you type `/incantation`, opens your microphone
-  through ffmpeg and processes what it hears locally on your own machine with
+- **incantation** opens your microphone through ffmpeg. The skill is told to
+  start only when you ask with `/incantation`; the mod does not enforce that. It
+  processes what it hears locally on your own machine with
   Parakeet and Phonon (`uv` Python). It keeps its runtime, settings, and state
   under `~/.grimoire/incantation`. Nothing it hears leaves your machine until
   the listener hands transcribed words to Claude.

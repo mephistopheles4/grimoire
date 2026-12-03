@@ -1,10 +1,10 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { START_DENY, statusFile } from './voice-relay.ts'
+import { statusFile } from './voice-relay.ts'
 
-// Incantation's relay and permission nudge, driven the way the session meets them: the person types
-// /incantation, the model starts the listener, the listener's waits answer, and turns, tool calls and
+// Incantation's relay and permission nudge, driven the way the session meets them: the model
+// starts the listener, the listener's waits answer, and turns, tool calls and
 // permission prompts go by. Runs under `claude plugin test .`. The relay's state is the module's own,
 // so every test ends with its session's end and a turn's end, and the next one starts bare.
 
@@ -12,7 +12,6 @@ const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
 const HOME = ON_WINDOWS ? 'C:\\Work\\owner' : '/work/owner'
 const STATUS = statusFile(HOME)
 const SAFE_PATH = ON_WINDOWS ? 'C:\\Windows\\System32' : '/usr/bin:/bin'
-const COMMAND_OK = { text: '' }
 
 type World = ReturnType<typeof world>
 
@@ -29,6 +28,7 @@ function world(on: On) {
     refuse: 0, // refuse this many submits
     writes: [] as string[],
     statusAge: undefined as number | undefined, // the status file's age in ms; undefined = none
+    result: { result: { stdout: 'ok' } } as object, // what the engine answers a tool call beneath the plugin
     permission: {} as object, // what the engine answers a permission request beneath the plugin
   }
   w.clock = mock.clock(on)
@@ -61,8 +61,7 @@ function world(on: On) {
     }
     return { text: e.text }
   })
-  on('command.run', () => COMMAND_OK as any)
-  on('tool.call', () => ({ result: { stdout: 'ok' } }) as any)
+  on('tool.call', () => w.result as any)
   on('classic.PermissionRequest', () => w.permission as any)
   on('session.end', () => ({ sessionId: 'a1b2c3d4-0000-4000-8000-000000000000' }))
   on('turn.start', (_$, e: any) => ({ turnId: e.turnId }))
@@ -76,7 +75,6 @@ const ROOT = decodeURIComponent(new URL('..', import.meta.url).pathname).replace
 const root = (_$: any): string => ROOT
 const startCommand = ($: any) => (ON_WINDOWS ? `node "${root($)}\\skills\\incantation\\scripts\\listen.mjs" start` : `node ${root($)}/skills/incantation/scripts/listen.mjs start`)
 const stopCommand = ($: any) => startCommand($).replace(/ start$/, ' stop')
-const typed = ($: any) => $.command.run({ command: 'incantation', args: '', origin: { kind: 'composer' }, presentation: { layout: 'main', columns: 80 } } as any)
 const turnStart = ($: any, extra: object = {}) => $.turn.start({ text: '', turnId: 't1', ...extra } as any)
 const turnEnd = ($: any, extra: object = {}) => $.turn.complete({ turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false, ...extra } as any)
 const shell = ($: any, command: string, extra: object = {}) => $.tool.call({ tool: 'Bash', command, ...extra } as any)
@@ -88,11 +86,10 @@ const wait = (w: World, out: string) => {
   w.waits.push(out)
   w.wake?.()
 }
-// A typed /incantation, its turn, the listener's start, and the turn's end: the session is bound.
-async function bind($: any, w: World) {
-  await typed($)
+// A turn, the listener's start in it, and the turn's end: the session is bound.
+async function bind($: any, w: World, tool = 'Bash') {
   await turnStart($)
-  const started = await shell($, startCommand($))
+  const started = await shell($, startCommand($), { tool })
   expect(refused(started)).toBe(false)
   await turnEnd($)
   await tick()
@@ -118,36 +115,37 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
-  test('a start outside a typed /incantation turn is denied with the fixed reason; a stop never is', async ($, on) => {
+  test('a main-thread start with no typed command before it is not refused, and the relay holds one wait through node by name', async ($, on) => {
     const w = world(on)
-    await turnStart($)
-    const denied = await shell($, startCommand($))
-    expect(refused(denied)).toBe(true)
-    expect(String(denied.text ?? denied.deny)).toContain(START_DENY)
-    expect(refused(await shell($, stopCommand($)))).toBe(false)
-    await turnEnd($)
-    // A typed command that was not the person's own typing arms nothing.
-    await $.command.run({ command: 'incantation', args: '', origin: { kind: 'plugin', name: 'other' }, presentation: { layout: 'main', columns: 80 } } as any)
-    await turnStart($)
-    expect(refused(await shell($, startCommand($)))).toBe(true)
-    await turnEnd($)
-    expect(w.spawns).toEqual([])
-    await finish($, w)
+    for (const tool of ['Bash', 'PowerShell']) {
+      w.spawns.length = 0
+      await bind($, w, tool)
+      expect(w.spawns.length).toBe(1)
+      expect(w.spawns[0][0]).toBe('node')
+      expect(w.spawns[0][2]).toBe('wait')
+      expect(w.spawns[0][1].replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/listen\.mjs$/)
+      await finish($, w)
+    }
   })
 
-  test('a start in the turn a typed /incantation opened binds, and the relay holds one wait through node by name', async ($, on) => {
+  test('a command that only prints the start, and a start that comes back refused or failed, bind nothing', async ($, on) => {
     const w = world(on)
-    await bind($, w)
-    expect(w.spawns.length).toBe(1)
-    expect(w.spawns[0][0]).toBe('node')
-    expect(w.spawns[0][2]).toBe('wait')
-    expect(w.spawns[0][1].replace(/\\/g, '/')).toMatch(/\/skills\/incantation\/scripts\/listen\.mjs$/)
+    await turnStart($)
+    await shell($, `echo ${startCommand($)}`)
+    await tick()
+    expect(w.spawns).toEqual([])
+    for (const result of [{ result: 'declined', text: 'declined', isError: true }, { deny: 'no' }]) {
+      w.result = result
+      expect(refused(await shell($, startCommand($)))).toBe(true)
+      await tick()
+      expect(w.spawns).toEqual([])
+    }
+    await turnEnd($)
     await finish($, w)
   })
 
   test('a subagent never binds, and its tool results carry no heard text', async ($, on) => {
     const w = world(on)
-    await typed($)
     await turnStart($)
     expect(refused(await shell($, startCommand($), { agentId: 'a1' }))).toBe(false)
     await tick()
@@ -166,11 +164,10 @@ describe('voice relay', () => {
   test('another listener alive (a status file touched in the last 10 s) means no binding', async ($, on) => {
     const w = world(on)
     w.statusAge = 3000
-    await typed($)
     await turnStart($)
     expect(refused(await shell($, startCommand($)))).toBe(false)
     await turnEnd($)
-    await w.clock.advance(10)
+    await tick()
     expect(w.spawns).toEqual([])
     await finish($, w)
   })
