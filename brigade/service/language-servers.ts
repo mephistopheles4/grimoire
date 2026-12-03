@@ -2,7 +2,7 @@
 // S6.1 and S6.4 to S6.7): which one a file needs, whether it is installed and how it
 // gets there, whose code it runs, what it knows of the project, and how long it lives.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -23,7 +23,7 @@ type Rules = {
   package: string
   /** The name of the server's own entry in that package's `bin`. */
   bin: string
-  /** What npm is asked to install, by package: a version, or the newest of a kind. */
+  /** What npm is asked to install, by package: `latest`, or the major version to take the newest of. */
   install: { [name: string]: string }
 }
 
@@ -88,6 +88,9 @@ type Launch = { entry: string; given: object; configuration: { [section: string]
 export type NotRun = 'missing' | 'noPython' | 'busy' | 'slow' | 'installing'
 export type NotInstalled = 'installing' | 'noNpm' | 'npmFailed' | 'npmStopped'
 
+/** A file that is there from an install's start until npm has ended by itself. */
+const unfinished = (tools: string, language: Language) => join(tools, `unfinished-${language}`)
+
 function packageJson(tools: string, name: string): { version?: unknown; bin?: { [name: string]: unknown } } {
   try {
     return JSON.parse(readFileSync(join(tools, 'node_modules', name, 'package.json'), 'utf8')) ?? {}
@@ -100,6 +103,7 @@ function packageJson(tools: string, name: string): { version?: unknown; bin?: { 
 // they are not given the service's own, so a server whose own part is missing is
 // not started at all.
 function launch(tools: string, language: Language, pythonInterpreter: string | undefined): Launch | NotRun {
+  if (existsSync(unfinished(tools, language))) return 'missing'
   const { package: name, bin } = LANGUAGES[language]
   const path = packageJson(tools, name).bin?.[bin]
   const entry = typeof path === 'string' ? resolve(tools, 'node_modules', name, path) : undefined
@@ -282,18 +286,20 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         const { install } = LANGUAGES[language]
         const names = Object.keys(install)
         const isMissing = () => launch(tools, language, settings.pythonInterpreter) === 'missing'
-        // npm takes a package that is half there, after a run that was cut short, for whole.
-        const clear = () => names.forEach(name => rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 }))
         mkdirSync(tools, { recursive: true })
-        if (isMissing()) clear()
+        // npm takes a package that is half there, after a run that was cut short, for whole.
+        if (isMissing()) for (const name of names) rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 })
+        writeFileSync(unfinished(tools, language), '')
         const ran = await npmInstall(tools, names.map(name => `${name}@${install[name]}`), settings.installMs)
+        if ('errors' in ran) failed(`npm ${language}`, ran.errors)
+        if (ran.end === 'stopped') return { not: 'npmStopped' }
+        rmSync(unfinished(tools, language))
         if (ran.end === 'noNpm') return { not: 'noNpm' }
-        if (ran.end !== 'done') failed(`npm ${language}`, ran.errors)
-        if (ran.end === 'stopped') {
-          clear()
-          return { not: 'npmStopped' }
+        if (ran.end === 'failed') return { not: 'npmFailed' }
+        if (isMissing()) {
+          failed(`npm ${language}`, 'npm reported no error, and the language server is not there.')
+          return { not: 'npmFailed' }
         }
-        if (ran.end === 'failed' || isMissing()) return { not: 'npmFailed' }
         return { installed: names.map(name => `${name} ${/^[\w.+-]{1,50}$/.exec(String(packageJson(tools, name).version))?.[0] ?? 'of an unknown version'}`) }
       } finally {
         installing = undefined

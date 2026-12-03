@@ -41,7 +41,7 @@ export async function openRegistry(folder) {
     asked.push(request.url);
     const [, name, , file] = request.url.split('/');
     const versions = packages.get(name);
-    if (!versions) return void response.writeHead(404).end('{"error":"SECRET-404"}');
+    if (!versions) return void response.writeHead(404).end('{}');
     if (file) {
       await registry.held;
       return void response.end(versions.get(file.replace(/\.tgz$/, ''))?.file);

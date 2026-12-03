@@ -167,7 +167,7 @@ test('claim 22: with no marker file, or with the setting off, the code tools are
   await serve(readSettings(at.folder));
   write(repo, TS);
   const off = await connect(at, { folder: repo });
-  for (const tool of ['code_diagnostics', 'code_references', 'code_rename']) assert.equal(await off.call(tool, { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' }), 'Refused: the code tools are off in the settings.');
+  for (const tool of ['code_diagnostics', 'code_references', 'code_rename', 'install_language_server']) assert.equal(await off.call(tool, { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' }), 'Refused: the code tools are off in the settings.');
   assert.equal(started().length, 0);
 });
 
@@ -373,7 +373,7 @@ async function openNpm(t) {
   const registry = await openRegistry(work);
   const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1' };
   // A session that npm started can have such settings in its environment. An install must not follow them.
-  const theirs = { location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false' };
+  const theirs = { global: 'true', location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false', save: 'false', save_dev: 'true', omit: 'dev' };
   const before = { ...process.env };
   for (const [key, value] of Object.entries({ ...own, ...theirs })) process.env[`npm_config_${key}`] = value;
   t.after(async () => {
@@ -447,6 +447,8 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   assert.match(await coder.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.equal(started().length, 3);
 
+  // No audit request went out.
+  assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|pyright)(?:$|\/-\/)/.test(path)), []);
   // npm writes this only for an install that is not global.
   assert.ok(existsSync(join(tools, 'package-lock.json')));
   assert.deepEqual([join(tools, MARK), join(work, 'elsewhere'), join(at.folder, 'node_modules')].filter(path => existsSync(path)), []);
@@ -458,7 +460,7 @@ test('S3.9: an install that fails says so in fixed words, and what was installed
   await serve();
   write(repo, PY);
   const lead = await connect(at, { folder: repo });
-  assert.equal(await lead.call('install_language_server', { language: 'python' }), 'Refused: npm could not install it.');
+  assert.equal(await lead.call('install_language_server', { language: 'python' }), 'Refused: npm could not install it, and a language server that worked before still does: ask again later, and tell the owner when it fails again.');
   assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /E404/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
@@ -467,23 +469,26 @@ test('while npm works, its language waits and no second install starts; one that
   const registry = await openNpm(t);
   registry.publish('typescript-language-server', '6.1.0');
   registry.publish('typescript', '6.0.3');
-  registry.publish('pyright', '1.1.415');
-  await serve({ installMs: 8000 });
+  registry.publish('pyright', '1.1.414');
+  await serve({ installMs: 10000 });
   write(repo, { ...TS, ...PY });
   const lead = await connect(at, { folder: repo });
   const install = language => lead.call('install_language_server', { language });
-  assert.match(await install('typescript'), /^Installed/);
+  for (const language of ['typescript', 'python']) assert.match(await install(language), /^Installed/);
+  // A server that runs does not go on answering during the install.
+  assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 
+  registry.publish('pyright', '1.1.415');
   let release;
   registry.held = new Promise(done => (release = done));
   const stopped = install('python');
-  await until(() => registry.asked.some(path => path.startsWith('/pyright/-/')));
+  await until(() => registry.asked.some(path => path === '/pyright/-/1.1.415.tgz'));
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: a language server is being installed/);
   assert.match(await install('typescript'), /^Refused: a language server is being installed/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   // As if npm had written the package's entry file and not yet the rest.
   installFakes(tools);
-  assert.match(await stopped, /^Refused: npm took too long and was stopped/);
+  assert.match(await stopped, /^Refused: npm was stopped before it was done/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: no language server for Python is installed/);
 
   release();
@@ -491,7 +496,7 @@ test('while npm works, its language waits and no second install starts; one that
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
 
-test('an install mends a package that lacks a file, as an install that died with the service can leave it', async t => {
+test('what an install that died with the service left is not run, and the next install mends it', async t => {
   const registry = await openNpm(t);
   registry.publish('typescript-language-server', '6.1.0');
   registry.publish('typescript', '6.0.3');
@@ -500,8 +505,12 @@ test('an install mends a package that lacks a file, as an install that died with
   const lead = await connect(at, { folder: repo });
   const install = () => lead.call('install_language_server', { language: 'typescript' });
   assert.match(await install(), /^Installed/);
-  // npm alone takes this package for whole.
-  rmSync(join(tools, 'node_modules', 'typescript', 'lib', 'tsserver.js'));
+  // A file the service doesn't look for, so that only the mark of an unfinished install tells. npm alone takes the package for whole.
+  const lost = join(tools, 'node_modules', 'typescript', 'mark.js');
+  rmSync(lost);
+  write(tools, { 'unfinished-typescript': '' });
+  assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^Refused: no language server for TypeScript is installed/);
   assert.match(await install(), /^Installed/);
+  assert.ok(existsSync(lost));
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
 });

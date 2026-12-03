@@ -47,7 +47,7 @@ export const CODE_TOOLS = [
   ),
   tool(
     INSTALL,
-    "Installs the language server the code tools need for a language, or updates it to the latest version. It downloads packages from npm into the service's own folder, which the code tools then run; no version is pinned and no install script runs. Ask the owner first where your rules make a download theirs to allow. It can take minutes, and goes on when your call times out. The language's running servers stop.",
+    "Installs the language server the code tools need for a language, or updates it to the latest version. It downloads packages from npm into the service's own folder, and the code tools then run them; no version is pinned and no install script runs. If your rules say the owner must allow a download, ask the owner first. It can take minutes, and goes on when your call times out. The language's running servers stop.",
     { language: { type: 'string', enum: ['typescript', 'python'], description: 'typescript is for JavaScript too.' } },
   ),
 ]

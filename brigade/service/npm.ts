@@ -14,11 +14,12 @@ function npmEntry(): string | undefined {
 }
 
 // The environment and the owner's npm settings hold, the registry among them, but not
-// for where the packages go and whether their scripts run. A global install can be
-// asked for by two settings, and one flag does not undo both.
-const FLAGS = ['--no-global', '--location=project', '--save', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error']
+// for where the packages go, how they are saved and whether their scripts run. A global
+// install can be asked for by two settings, and one flag does not undo both. Saved as
+// anything but `prod`, a package can be one that the settings say to leave out.
+const FLAGS = ['--no-global', '--location=project', '--save', '--save-prod', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error']
 
-/** How a run of npm ended. `stopped`: in the middle, so a package may be half there. */
+/** How a run of npm ended. `stopped`: by the time limit or from outside, so a package may be half there. */
 export type NpmEnd = { end: 'done' | 'noNpm' } | { end: 'failed' | 'stopped'; errors: string }
 
 /** Installs packages into a folder's `node_modules`. */
