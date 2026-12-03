@@ -4,11 +4,12 @@
 // when none answers.
 
 import { spawn } from 'node:child_process'
-import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import net from 'node:net'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { isInside } from './checkout.ts'
 import { ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { onLines, parse, send } from './wire.ts'
@@ -50,14 +51,7 @@ const CUT_OFF = 'The Brigade service ended before it answered. The call may or m
 
 /** Whether code in `folder` may start the service: its real path lies inside an allowed folder's. */
 export function mayStart(folder: string, allowedFolders: string[]): boolean {
-  return allowedFolders.some(allowed => {
-    try {
-      const path = relative(realpathSync.native(allowed), realpathSync.native(folder))
-      return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
-    } catch {
-      return false
-    }
-  })
+  return allowedFolders.some(allowed => isInside(folder, allowed))
 }
 
 /** Whether version `a` is newer than `b`. Text that is no version is never newer, nor older. */

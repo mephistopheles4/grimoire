@@ -320,9 +320,12 @@ The turn-level cases run in
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
 It also imports `startService`, `mayStart`, `isNewer`, `ownOptions`,
-`readIdleExit` and `pipeAddress`, for the cases a shim process can't show.
-`tests/brigade-service.test.mjs` imports it, so the one command runs it, and CI
-runs it again on Windows and macOS, where the pipe differs. Keep the service and the
+`readSettings` and `pipeAddress`, for the cases a shim process can't show.
+`brigade/service/members.test.mjs` drives the steering tools through the pipe,
+against the harness in `brigade/service/stand-in.mjs`, and reads the files the
+service keeps. It imports `openMembers` for the one wait that needs a fake clock.
+`tests/brigade-service.test.mjs` imports both, so the one command runs them, and CI
+runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's eight modules above to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`

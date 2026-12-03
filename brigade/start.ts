@@ -140,7 +140,7 @@ const ISSUE = /^[1-9][0-9]{0,6}$/
 /** The issue input's refusal, in fixed words that never quote it. */
 export const ISSUE_REASON = 'issue: a GitHub issue number or a Linear identifier such as PACT-12'
 // No full stop: the lead's name sits in the member's first sentence, and a full stop would let a second one in.
-const LEAD = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$/
+export const LEAD = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$/
 
 const goodName = (v: string): boolean => NAME.test(v) && !v.includes('..') && !v.endsWith('.') && !v.endsWith('.lock')
 

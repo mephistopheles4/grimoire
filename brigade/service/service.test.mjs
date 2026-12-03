@@ -1,8 +1,9 @@
 // The Brigade service and its shim (docs/spec/0017-brigade-service.md), driven
 // at their seams: a shim process's standard input and output, and the
 // service's pipe. It also calls the few functions a shim process can't show: the
-// start of a service with a live member, and the rules for names, versions,
-// settings and allowed folders. The claim numbers are the spec's S10.
+// start of a service with a harness, and the rules for names, versions, settings
+// and allowed folders. The members and the steering tools are in members.test.mjs.
+// The claim numbers are the spec's S10.
 //
 // Every test has a data folder and a pipe of its own, so none reaches a real
 // service. A service a shim starts here exits three seconds after its last
@@ -17,9 +18,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { pipeAddress, readIdleExit, VERSION } from './names.ts';
+import { DEFAULTS, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { isNewer, mayStart, ownOptions } from './shim.ts';
+import { checkout, connect, request, standIn } from './stand-in.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SHIM = new URL('./shim.ts', import.meta.url).href;
@@ -32,7 +34,7 @@ const TOOLS = [
 // For the tests that wait for a service to end: one that never does fails them.
 const LIMIT = { timeout: 60000 };
 const IDLE_MS = 3000;
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'gbs-')));
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbs-')));
 const shims = new Set();
 let places = 0;
 
@@ -101,7 +103,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists twelve tools, each not built', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists twelve tools, the code tools not built yet', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);
@@ -113,7 +115,7 @@ test('claim 1: a shim with no service running starts one, and a lead lists twelv
 
   const listed = await lead.ask('tools/list');
   assert.deepEqual(listed.result.tools.map(t => t.name), TOOLS);
-  for (const name of TOOLS) {
+  for (const name of TOOLS.slice(8)) {
     const { result } = await lead.ask('tools/call', { name, arguments: {} });
     assert.equal(result.isError, true, name);
     assert.match(result.content[0].text, /not built/, name);
@@ -132,7 +134,7 @@ test('claim 2: two shims at once both reach a service, and of services started a
     const at = place();
     // What a service killed in the middle leaves behind where the pipe is a file.
     if (!WINDOWS) leaveStaleSocket(at.address);
-    const started = await Promise.all([1, 2, 3, 4].map(() => startService({ place: at, version: VERSION, idleExitMs: 60000 })));
+    const started = await Promise.all([1, 2, 3, 4].map(() => startService({ place: at, version: VERSION, settings: DEFAULTS })));
     const holders = started.filter(Boolean);
     assert.equal(holders.length, 1);
     assert.equal(await answers(at), true);
@@ -217,43 +219,44 @@ test('S3.12: the service outlives the shim that started it, when the whole proce
 
 test('claim 29: the service exits when idle, and a connection or a live member keeps it', LIMIT, async () => {
   const at = place();
-  let live = 0;
-  const service = await startService({ place: at, version: VERSION, idleExitMs: 300, live: () => live });
+  const harness = standIn();
+  const folder = checkout(join(work, 'idle'));
+  const service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, idleExitMs: 300 }, harnesses: new Map([['stand-in', harness]]) });
   let ended;
   service.done.then(why => (ended = why));
 
-  const socket = net.connect(at.address);
-  await new Promise(done => socket.on('connect', done));
+  const lead = await connect(at, { folder: work });
   await sleep(900);
   assert.equal(ended, undefined, 'a connection keeps it');
 
-  live = 1;
-  service.membersChanged();
-  socket.destroy();
+  await lead.call('start', request({ folder, name: 'idler' }));
+  await lead.close();
   await sleep(900);
   assert.equal(ended, undefined, 'a live member keeps it');
 
-  live = 0;
-  service.membersChanged();
+  harness.members.get('idler').events.state('done');
   assert.equal(await service.done, 'idle');
   assert.equal(await answers(at), false);
 });
 
-test('claim 29: the idle limit is ten minutes unless the settings file gives another', () => {
+test('claim 29 and S3.11: each limit has its default unless the settings file gives another that can be used', () => {
   const { folder } = place();
   const settings = join(folder, 'settings.json');
-  assert.equal(readIdleExit(folder), IDLE_MS);
-  for (const text of ['{"idleExitMinutes":0}', '{"idleExitMinutes":"5"}', '{"idleExitMinutes":1e9}', '[]', 'null', '{']) {
+  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20 };
+  assert.deepEqual(readSettings(folder), { ...defaults, idleExitMs: IDLE_MS });
+  writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5}');
+  assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5 });
+  for (const text of ['{"idleExitMinutes":0}', '{"idleExitMinutes":"5"}', '{"idleExitMinutes":1e9}', '{"maxDepth":0,"maxMembers":1.5,"maxHeld":"9"}', '[]', 'null', '{']) {
     writeFileSync(settings, text);
-    assert.equal(readIdleExit(folder), 600000, text);
+    assert.deepEqual(readSettings(folder), defaults, text);
   }
   rmSync(settings);
-  assert.equal(readIdleExit(folder), 600000);
+  assert.deepEqual(readSettings(folder), defaults);
 });
 
 test('claim 30: a newer shim gets a restarted service of its version when no member lives, and an older shim is still served', LIMIT, async () => {
   const at = place();
-  const old = await startService({ place: at, version: '0.0.2', idleExitMs: 60000 });
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
   const older = shim(at, { version: '0.0.1' });
   assert.equal((await older.open()).result.serverInfo.version, '0.0.2');
 
@@ -269,15 +272,16 @@ test('claim 30: a newer shim gets a restarted service of its version when no mem
 
 test('claim 30: with a live member the older service stays and says a restart waits, then restarts when the member ends', LIMIT, async () => {
   const at = place();
-  let live = 1;
-  const old = await startService({ place: at, version: '0.0.2', idleExitMs: 60000, live: () => live });
+  const harness = standIn();
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  const lead = await connect(at, { folder: work });
+  await lead.call('start', request({ folder: checkout(join(work, 'waits')), name: 'keeper' }));
   const newer = shim(at);
   const { result } = await newer.open();
   assert.equal(result.serverInfo.version, '0.0.2');
   assert.match(result.instructions, /restart waits/);
 
-  live = 0;
-  old.membersChanged();
+  harness.members.get('keeper').events.state('done');
   assert.equal(await old.done, 'restart');
   await until('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
@@ -286,7 +290,7 @@ test('claim 30: with a live member the older service stays and says a restart wa
 
 test('claim 30: a newer shim that may not start a service does not end the one that runs', async () => {
   const at = place();
-  const old = await startService({ place: at, version: '0.0.2', idleExitMs: 60000 });
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
   const stray = shim(at, { allowedFolders: [] });
   assert.equal((await stray.open()).result.serverInfo.version, '0.0.2');
   await stray.close();

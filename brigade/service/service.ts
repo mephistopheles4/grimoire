@@ -7,7 +7,9 @@ import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Place } from './names.ts'
+import { openMembers } from './members.ts'
+import type { Adapter, Caller, Members } from './members.ts'
+import type { Place, Settings } from './names.ts'
 import { answer } from './tools.ts'
 import { onLines, parse, send } from './wire.ts'
 
@@ -16,28 +18,28 @@ export type Ended = 'idle' | 'restart' | 'closed'
 export type Service = {
   /** Why the service ended, once the pipe is free again. */
   done: Promise<Ended>
-  /** To call when a member starts or ends. */
-  membersChanged(): void
   close(): Promise<Ended>
 }
 
 export type ServiceOptions = {
   place: Place
   version: string
-  idleExitMs: number
-  /** How many members live now. None can yet. */
-  live?: () => number
+  settings: Settings
+  /** The harnesses a member can start on, by name. None is built in yet. */
+  harnesses?: ReadonlyMap<string, Adapter>
 }
 
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, idleExitMs, live = () => 0 }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map() }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   let restartWanted = false
   let ending = false
   let idle: NodeJS.Timeout | undefined
+  // Set once the pipe is this service's, and before any connection on it is read.
+  let members: Members
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -45,24 +47,25 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
     connections.add(socket)
     endOrWait()
     socket.on('error', () => {})
+    let who: Caller | undefined
     socket.on('close', () => {
       connections.delete(socket)
+      if (who) members.left(who)
       endOrWait()
     })
-    let greeted = false
-    onLines(socket, line => {
+    onLines(socket, async line => {
       if (ending) return
       const message = parse(line)
-      if (!greeted) {
+      if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
-        greeted = true
+        who = members.caller(message)
         send(socket, { brigade: 'welcome', version })
       } else if (message?.brigade === 'restart') {
         restartWanted = true
-        if (live() > 0) send(socket, { brigade: 'waits' })
+        if (members.live() > 0) send(socket, { brigade: 'waits' })
         endOrWait()
       } else {
-        const reply = answer(message, { version, restartWaits: restartWanted })
+        const reply = await answer(message, { version, restartWaits: restartWanted, members }, who)
         if (reply) send(socket, reply)
       }
     })
@@ -72,12 +75,12 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
   // came or went, each member that did, and each restart asked for.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && live() === 0) return end('restart')
-    if (connections.size > 0 || live() > 0) {
+    if (restartWanted && members.live() === 0) return end('restart')
+    if (connections.size > 0 || members.live() > 0) {
       clearTimeout(idle)
       idle = undefined
     } else {
-      idle ??= setTimeout(() => end('idle'), idleExitMs)
+      idle ??= setTimeout(() => end('idle'), settings.idleExitMs)
     }
   }
 
@@ -95,11 +98,11 @@ export async function startService({ place, version, idleExitMs, live = () => 0 
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
+  members = openMembers({ folder: place.folder, settings, harnesses, changed: endOrWait })
   server.on('error', () => {})
   endOrWait()
   return {
     done,
-    membersChanged: endOrWait,
     close: () => {
       end('closed')
       return done

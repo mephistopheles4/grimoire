@@ -1,0 +1,76 @@
+// What the service's tests share: a harness that is none, a checkout a member may
+// start from, and a bare connection to the service's pipe.
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import net from 'node:net';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+/** A harness whose members do only what a test tells them, through `members.get(<name>).events`. */
+export function standIn() {
+  const members = new Map();
+  return {
+    members,
+    /** Set to make the next starts throw it. */
+    problem: undefined,
+    async start({ id, input, worktree }, events) {
+      if (this.problem) throw this.problem;
+      mkdirSync(join(worktree, 'src'), { recursive: true });
+      const member = { id, input, worktree, events, sent: [], stops: 0, problem: undefined, onStop: () => {} };
+      members.set(input.name, member);
+      return {
+        child: { pid: 1, startedAt: 2, program: 'stand-in' },
+        send: async message => {
+          if (member.problem) throw member.problem;
+          member.sent.push(message);
+        },
+        stop: async () => {
+          member.stops++;
+          member.onStop();
+        },
+      };
+    },
+  };
+}
+
+/** A main checkout of `owner/repo`, with no commit in it. */
+export function checkout(folder, origin = 'https://github.com/owner/repo.git') {
+  mkdirSync(folder, { recursive: true });
+  execFileSync('git', ['init', '--quiet', folder]);
+  execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', origin]);
+  return folder;
+}
+
+/** The fields of a start that passes, with some of them changed. */
+export const request = fields => ({
+  harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', lead: 'Head Chef', ...fields,
+});
+
+/** One connection, as a shim opens it: a hello, then JSON-RPC. */
+export async function connect({ address }, hello) {
+  const socket = net.connect(address);
+  const waiting = new Map();
+  let id = 0;
+  const welcomed = new Promise((done, failed) => {
+    socket.on('error', failed);
+    createInterface({ input: socket }).on('line', line => {
+      const message = JSON.parse(line);
+      if (message.brigade) return done();
+      waiting.get(message.id)(message.result ?? message);
+    });
+  });
+  socket.write(`${JSON.stringify({ brigade: 'hello', version: '0.0.1', ...hello })}\n`);
+  await welcomed;
+  const ask = (method, params = {}) =>
+    new Promise(done => {
+      waiting.set(++id, done);
+      socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    });
+  return {
+    tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),
+    /** The tool's text. A refusal's starts with "Refused: ". */
+    call: async (name, args = {}) => (await ask('tools/call', { name, arguments: args })).content[0].text,
+    close: () => new Promise(done => (socket.on('close', done), socket.end())),
+  };
+}
