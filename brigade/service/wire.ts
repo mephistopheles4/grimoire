@@ -1,0 +1,43 @@
+// What crosses the pipe: one JSON value a line. A line with a `brigade` key is
+// the shim and the service talking to each other; any other line is a JSON-RPC
+// message the shim passes on as it came.
+//
+//   shim     hello    { version, folder, member? }   once, first
+//   service  welcome  { version }                    the answer to hello
+//   shim     restart  {}                             the shim is newer
+//   service  waits    {}                             a member lives; the restart waits
+//   service  bye      {}                             to every shim, when it ends for a restart
+//
+// A service meets shims of later versions and a shim meets services of earlier
+// ones, so these five keep their meaning across versions.
+
+import type { Socket } from 'node:net'
+
+export type Control = { brigade: 'hello' | 'welcome' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string }
+
+/** Any JSON object that came over the wire, or undefined for a line that is none. */
+export type Message = { [key: string]: unknown }
+
+export function parse(line: string): Message | undefined {
+  try {
+    const value = JSON.parse(line)
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function send(socket: Socket, message: Control | Message): void {
+  socket.write(`${JSON.stringify(message)}\n`)
+}
+
+/** Calls `each` with every whole line the stream brings, blank ones left out. */
+export function onLines(stream: NodeJS.ReadableStream, each: (line: string) => void): void {
+  let rest = ''
+  stream.setEncoding('utf8')
+  stream.on('data', (chunk: string) => {
+    const lines = (rest + chunk).split('\n')
+    rest = lines.pop() as string
+    for (const line of lines) if (line.trim()) each(line)
+  })
+}

@@ -1,0 +1,209 @@
+# The Brigade service, version 1
+
+Status: Draft. It is in force when the owner merges it. The text below is revision 3 as the owner approved it on 2026-12-01; only the title, this paragraph, the request line and the contents list differ. It is built in eight tickets, so a section describes code that may not exist yet.
+
+Request: GRIM-35.
+
+<!-- toc -->
+
+- [S1. Objective, driver and trade-offs](#s1-objective-driver-and-trade-offs)
+- [S2. Capability map (approved by the owner)](#s2-capability-map-approved-by-the-owner)
+- [S3. `service`](#s3-service)
+- [S4. `acp-adapter`](#s4-acp-adapter)
+- [S5. `claude-adapter`](#s5-claude-adapter)
+- [S6. `language-servers`](#s6-language-servers)
+- [S7. `antigravity-plugin`](#s7-antigravity-plugin)
+- [S8. How it is built](#s8-how-it-is-built)
+- [S9. The owner](#s9-the-owner)
+- [S10. Claims](#s10-claims)
+- [S11. Out of scope](#s11-out-of-scope)
+
+<!-- /toc -->
+
+What changed from revision 2, in short: a connection from inside a member's worktree is that member; `answer` is back with the lead that started the member or took it over; a takeover is its own logged call, `take_over`; `status` shows a lead only its own members in full; a request's whole input is kept and the short view is marked as cut; crash recovery checks a process before it ends it; more claims; every ticket takes the standard review route.
+
+## S1. Objective, driver and trade-offs
+
+**Objective.** Head-chef can lead from any harness that can reach the service. One local service starts, follows and steers members on Claude Code, on Antigravity CLI and on any ACP agent the owner names, and gives every session the same language-server tools. The Claude Code mod becomes a wrapper around the service.
+
+**Done when** a lead in Claude Code starts one Claude Code member and one Antigravity member, follows both to done in the pane, and a member renames a TypeScript symbol through the service.
+
+**Driver** (the owner, in chat): one user, so the lowest upkeep wins. Keep one start path. Do what editors and existing orchestrators do; a guard with no counterpart there and no finding behind it stays out. The service is not a sandbox. The lead is autonomous within head-chef's three levels.
+
+**Trade-off points.**
+
+* **Maintainability against reliability.** The mod's start moves in version 1. Side taken: move it, so two start paths are not kept. The driver decides.
+* **Security against interaction capability.** A language server installs unpinned on request, and child programs inherit the service's environment. Side taken: as editors do. The owner ruled both.
+* **Security against autonomy.** The lead answers a member's permission request at its own autonomy level. Side taken: autonomy. The owner ruled it and heard the risk.
+* **Security against upkeep.** The service does not authenticate its callers. It tells a member from a lead by the member id or by the worktree the connection comes from, as other orchestrators fix a worker's role when it starts. Side taken: upkeep. The owner ruled it; what it leaves open is in S9's threat-model lines.
+* **Performance against interaction capability.** A language server starts on the first call and stops when idle.
+
+**Target.** Windows 11 is the owner's machine and the measured one. The check also runs on Linux and macOS in CI, so the pipe has a POSIX form (S3.1). Node 24 is on PATH; each harness is signed in by the owner.
+
+**Rollback.** Each module lands alone. Reverting `claude-adapter` restores the mod's own start; the older mod ignores dispatch records.
+
+**Stop conditions.** A failed probe in S3.12, S5.1, S5.4, S5.8, S6.5 or S7 stops that ticket and comes to the owner.
+
+**Measured** on 2026-12-01 (Node 24.22.0, `agy` 1.5.20, Claude Code 2.1.333): `agy acp` is an ACP stdio server on the existing sign-in that sends permission requests to its caller and applies no folder trust; Antigravity lists trusted folders in `trustedWorkspaces`; `claude --bg` refuses an untrusted folder with exit 1; Claude Code has no command that messages a background session.
+
+**Not measured; each is a probe in the ticket named:** the service outliving the session that started it on Windows (`service`); the mod calling the plugin's own MCP server, the state words of `claude agents --json`, and a background member's shim reporting its worktree as its launch folder (`claude-adapter`); whether `agy acp` loads a workspace's own config, where Antigravity keeps its settings file, and whether `agy` resolves to an executable (`acp-adapter`); the TypeScript server's lookup order, and that pyright with no interpreter runs none (`language-servers`); whether Antigravity loads a plugin's `skills/` folder and whether its Node runs TypeScript as it is (`antigravity-plugin`).
+
+## S2. Capability map (approved by the owner)
+
+| Module id | Responsibility | Depends on |
+| -- | -- | -- |
+| `service` | The service process, the shim, the pipe, the tools, the dispatch record, the start log | none |
+| `acp-adapter` | Antigravity members and owner-named ACP agents | `service` |
+| `language-servers` | The client, the three code tools, detection and install | `service` |
+| `claude-adapter` | Claude Code members in background mode, the MCP registration, and the mod as a wrapper | `service` |
+| `antigravity-plugin` | A plugin that lets an Antigravity session reach the service | `service` |
+
+Build order: `service`, then `acp-adapter` and `language-servers` side by side, then `claude-adapter`, then `antigravity-plugin`. Until an adapter lands, `start` refuses its harness, and Claude Code members start the old way.
+
+The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60, 33, 23, 15, 14, 12, 10), whether a ticket absorbs it, needs it first, or leaves it alone.
+
+## S3. `service`
+
+1. **Names.** Data folder: `~/.grimoire/brigade-service/`, with `records/`, `start.log`, `service.log`, `settings.json` and `tools/`. Pipe: `\\.\pipe\grimoire-brigade-<account name>` on Windows; elsewhere a socket file in the data folder, removed and made again when nothing answers on it. Version: one version, the same in both plugin manifests; the check refuses a difference.
+2. **One process per user.** The shim starts it, detached, when the pipe does not answer, and only when the shim itself runs from an installed plugin's folder: Claude Code's plugin folder or Antigravity's, each named in its ticket. The list of allowed folders is an input of the start function, so a test passes its own. Both plugins ship the same service code. Two shims racing end with one service; the loser connects.
+3. **The shim** is a stdio MCP server with no dependency. It forwards each JSON-RPC message to the service and sends two facts once on connect: its launch folder and, when it was given one, a member id.
+4. **Its own name.** The service gives its real name and version in every handshake with a harness.
+5. **Who is calling.** The service makes a member id of 128 random bits at each start. In order:
+   * A connection that brings a member id is that member, at its recorded depth. An ACP member's shim gets its id in the server entry of `session/new`.
+   * A connection with no id whose launch folder lies inside a live member's recorded worktree is that member, at that member's depth.
+   * Any other connection is a lead, at depth 0.
+
+   A member's connection is never offered `answer` or `take_over`. The caller's worktree is the member's recorded worktree, or for a lead the worktree that holds its launch folder. A self-reported name is logged and decides nothing.
+6. **Tools,** on server `brigade`: `start`, `send`, `read`, `wait`, `status`, `stop`, `answer`, `take_over`, and the four of S6.
+   * `start` takes the mod's fields unchanged (name, repository, issue, model, effort, lead, folder, one optional note under the mod's note rules) plus `harness`: `claude-code`, `antigravity`, or an agent's name from the settings file. Through the wrapper, `lead` is compared with the caller's engine name, as today. From any other caller it is checked by its shape and logged as the claimed name. `start` answers the member's id, or a refusal. Model and effort are not passed to an ACP member, and the answer says so.
+   * `send` delivers when the member is idle and otherwise holds the message, answering `delivered` or `held`. It holds at most 20 for one member, in order, and refuses the next. It refuses a member idle for over an hour unless the message's first line is `COLD WAKE: <reason>`, as the mod does.
+   * `read` answers one member's agent message text since the last read, capped at 20,000 characters and marked as a member's text. It never carries thoughts, tool-call content or terminal output.
+   * `wait` watches one member and returns on a state change, or after at most 60 seconds.
+   * `status` answers from the dispatch records. To a lead: its own and taken-over members in full; for every other member the name, harness, repository, state and whether its lead has gone, and never a request's title or input. To a member: itself and the members it started. With a request's id, it answers that request's whole input, only to the lead that may answer it.
+   * `stop` ends one member.
+   * `answer` gives allow or deny to one held permission request, named by its id (S4.5).
+   * `take_over` makes the calling lead the lead of one member whose lead has gone.
+7. **Who may steer a member.**
+   * `send`, `read` and `stop`: only the connection that started the member, or the lead that took it over.
+   * `wait`: the same, and the lead at the top of the member's chain, so a lead can watch a helper.
+   * `answer`: only the lead that started the member or took it over. For a helper, that is the lead at the top of its chain.
+   * A member may start helpers and steer them.
+   * `take_over` works only on a member whose lead's connection has ended, and never from a member's connection. It writes a start-log line with the connection's id. No other call takes a member over.
+8. **The dispatch record** is one file per member and the authority on its state. Fields: id, name, harness, repository, worktree, issue, starter, lead, lead gone, depth, state, state time, heartbeat, for an ACP member the child's process id, start time and program path, pending request (id, kind, title, input, option labels), answered requests (id, answer, time, who). It holds no note, no Remote Control link and no error text. States: `starting`, `working`, `waiting`, `idle`, `done`, `failed`, `stopped`. Writes follow the mod's rules: one at a time, shape-checked, capped, a path check first. Records of ended members are removed after 30 days.
+9. **Fixed words.** Every refusal, `failed` reason and log outcome comes from a closed list. A child's error output, a JSON-RPC error message and an exception's text are never shown or stored outside `service.log`. No tool reads `service.log`, no fixed word points a session to it, and its lines are dropped after 30 days.
+10. **The start log** gets one line a start or takeover: time, harness, repository, the folder's name, the connection's id, the member id when a member called, the claimed name and the outcome. No tool reads it. Lines older than 30 days are dropped.
+11. **Limits,** each a setting: depth 2; 8 live members; 20 held messages; the service exits after 10 minutes with no member and no connection.
+12. **Lifetime.** A member outlives its lead. When the service stops, it ends its ACP members; background Claude Code members belong to Claude Code and go on. *Probe first:* the service, started by a shim inside a harness session, still answers after that session closes.
+13. **After a crash.** On start, the service marks `failed` each ACP record it does not hold whose heartbeat is older than 2 minutes, and unlocks its worktree. It ends the recorded child only when a running process has the recorded id, start time and program path. Otherwise it ends nothing.
+14. **Version check.** On connect the shim compares versions. An older service restarts as soon as it holds no member; until then it serves and says a restart waits. An older shim is served as it is.
+
+## S4. `acp-adapter`
+
+1. **The trust check,** for `antigravity`. The service reads `trustedWorkspaces` from Antigravity's own settings file; the ticket records where that file is. A main checkout passes only on an exact match of resolved paths, case-folded on Windows as the mod's `samePath` does; an entry covers only itself. An unreadable list refuses. The refusal tells the lead the owner must open the folder once in Antigravity.
+2. **Agents the owner adds.** `settings.json` may name further ACP agents, each a name and a command. No tool writes that file. `start` takes the name, never a command; only the name appears in a record, a log, an answer or a card. The service keeps no trust list of its own, so such an agent starts wherever the checkout and origin checks pass.
+3. **The start.** The service runs the mod's checkout and origin checks and the fetch of spec 0010, makes a worktree under `<main checkout>/.claude/worktrees/` on a branch named as the mod names one, from the fetched default branch, and locks it with `git worktree lock`, with a reason that carries the member id, while the member lives. It runs spec 0008's lockfile install there, as the mod's start does. It runs the agent there as a child with no shell, found by absolute path outside the worktree; a program found only as a `.cmd` launcher refuses, as the mod's lookup does. It sends the mod's fixed-form start prompt as the first `session/prompt`, over stdio, never on a command line.
+4. **The mode.** The service passes no mode flag, so the owner's configured mode applies.
+5. **A permission request** sets the record to `waiting` and stores its id, kind, title as one cleaned line, option labels, and its whole input up to 100,000 characters, marked as the member's text. `status` and `wait` show the first 2,000 characters; a longer input is marked as cut, with its full length. The lead reads it and answers at its autonomy level. Allow maps only to an allow-once option; with none, `answer` refuses and the request stays held. Deny maps to a reject-once option. The record keeps each answer.
+6. **Send, read, stop** map to `session/prompt` with a fixed first line that names the text as a session's message, the collected agent message chunks, and `session/cancel` followed by the end of the child. A member's reply to its lead is its message text; the lead gets it with `read`.
+7. **Probe first:** whether `agy acp` loads config files from the worktree. If it does, the ticket brings a check rule for those files to the owner.
+
+## S5. `claude-adapter`
+
+1. **The route.** The plugin registers the shim as an ordinary MCP server. The check gains one rule that admits that registration file. *Probe first:* the mod can call the plugin's own server with `$.mcp.call`.
+2. **The start core moves** into the service with no change in behaviour: the same fields, checks, fetch, `claude --bg -w`, refusals and answer text. The wrapper passes in the facts only the engine holds: the caller's name, roster titles, live session names and names tried since the pane loaded. A start from another harness checks the name against dispatch records instead.
+3. **The mod is a wrapper.** `start_background_session` and `stop_background_session` keep their names and inputs and call the service.
+4. **State.** The adapter polls `claude agents --json` every 15 seconds for the members it started and maps its states onto the record's. *Probe first:* that command's state words. `read` for a Claude Code member answers that this harness cannot do it.
+5. **Sends stay in the wrapper,** through the mod's `SendMessage` route. `send` for a Claude Code member from another harness answers that this harness cannot do it.
+6. **Permission prompts** of a background Claude Code member are Claude Code's own and are not relayed.
+7. **The pane** draws members of every harness from dispatch records, each card naming its harness, and still draws a member that has only a roster card. Roster cards stay as they are.
+8. **Probe first:** a background member's shim reports that member's worktree as its launch folder, so S3.5's second rule holds for it.
+
+## S6. `language-servers`
+
+1. **Detection.** The module acts only when the file's project root, the nearest folder at or above it inside the worktree, holds a marker: `tsconfig.json` or `package.json` for TypeScript, `pyproject.toml` for Python. One setting turns the module off.
+2. **Tools:** `code_diagnostics`, `code_references`, `code_rename`. A call names a file, a line and the symbol's text; the service finds the column and takes the first match on the line unless the call's `occurrence` says which. All three refuse a file outside the caller's worktree (S3.5), checked on the real path; a link out is refused.
+3. **Rename** applies the server's edits itself. It checks each edit's target on its real path. If one target is outside the worktree or is a link, it changes nothing and says so. It answers the files changed and the count.
+4. **Servers** are keyed by worktree, project root and language. One starts on the first call and stops after 15 idle minutes. At most 6 run; the longest idle stops first. A file watcher that skips `node_modules` and `.git` sends changes, and changed files are synced before each answer.
+5. **Whose code runs.** The service always runs its own installed TypeScript, never the worktree's copy, with plugin loads from the project off and automatic type downloads off. Each server runs as `node <the package's JS entry> --stdio`, by absolute path, with its working folder in the tools folder, never in a worktree. pyright takes its Python interpreter only from the service's settings; with none set it is given none, and the answer says so. *Probes first:* the TypeScript server does not load the worktree's copy, and pyright with no interpreter runs no program.
+6. **Install.** With no server installed, a code tool names the missing language and starts no download. `install_language_server` takes a language from S6.7, never a package name, and runs npm through its JS entry with its working folder and prefix in the tools folder. The TypeScript install includes `typescript`. A repeat call takes the latest version. Who asks follows the lead's autonomy level.
+7. **First languages:** TypeScript through `typescript-language-server`, Python through `pyright`.
+
+## S7. `antigravity-plugin`
+
+A plugin under `plugins/`, with a manifest and an MCP entry that starts the shim, so an Antigravity session lists the service's tools and can lead. It ships the same service code and the same version as the Claude Code plugin. The check gains rules for the two files. *Probes first:* Antigravity loads the plugin's `skills/` folder, which is how head-chef's skill reaches a lead there; if it does not, the ticket stops and comes to the owner. And whether its Node runs TypeScript as it is; if not, the shim ships as plain JavaScript. The pane in Antigravity is not part of this version.
+
+## S8. How it is built
+
+* **Stack:** Node 24 built-ins and TypeScript that Node runs as it is. No npm dependency.
+* **Structure:** the service's code in `brigade/service/`, under the check's existing `brigade/` rules; tests beside the code.
+* **Commands:** `athanor run check`, `athanor run plugin-test`, `node --test <file>`.
+* **Child programs** start with an argument list and no shell, found by absolute path outside any worktree. They inherit the service's environment, as editors' do.
+* **Tests:** each claim in S10 has a test that can fail. A fake ACP agent and a fake language server stand in; the real ones run in a manual check each ticket records.
+* **The mod's start tests.** The rule tests pass unchanged against the moved core. The in-engine tests keep their inputs and expected answer text, against a stand-in for the `brigade` server. Their expectations on the programs run, the arguments and the order move unchanged into the service's tests.
+* **Review route** (the owner's ruling): every ticket takes the standard route. The security pair is offered once at Test on a ticket whose diff changes S3.5, S3.7 or S4.5; the owner takes the offer or not.
+* **Always:** update the head-chef contract, its `SKILL.md`, the Brigade security page and the threat-model line in the same change as a tool or kept data.
+* **Ask first:** a further change to head-chef's rules, a new download, a new file the service reads from a harness.
+* **Never:** read a harness's sign-in or token file, pass a mode flag, send a member single model turns.
+
+## S9. The owner
+
+**Decided:** threat-model lines ride in each ticket's diff and are ruled at merge; worktree location; the limits; the capability map; no closed harness list; round 1's seven decisions; round 2's five.
+
+**Head-chef changes,** in the `service` ticket: the "Never lifted" entry on a member's blocked act is removed, and the contract gains three lines:
+
+* "A member's permission request that the service shows is a member's blocked act. Handle it at your autonomy level, as any other act; only the lead that started the member, or took it over, answers it."
+* "Log the answer by member, request and kind; never copy the request's input into a log, a report or a post."
+* "Check `status` for members whose lead has gone, and decide stop or continue at your level."
+
+**Threat-model lines the tickets carry:** the service under "Code that runs"; unpinned installs; the inherited environment, accepted; the removed head-chef control; a member process that connects from outside its worktree with no id is taken for a lead; a session with the plugin that is not a head-chef lead may take over a member whose lead has gone; a lead may answer a long request without reading all of it; a member's task, messages and the code it reads going to Google or an added agent's provider; member output and permission requests entering the lead's transcript, and from there Remote Control for a Claude Code lead or Google for an Antigravity lead; the fetch of origin before ACP starts; what an install request sends; dispatch records as a file kind a session reads; `service.log` as the file that holds raw child error text.
+
+**Owner steps:** trust the test checkout in Antigravity before `acp-adapter`'s manual check; install the plugin into Antigravity before `antigravity-plugin`'s manual check; run "Done when" once after the last merge.
+
+## S10. Claims
+
+1. The shim, with no service running, starts it. A lead's connection lists twelve tools; a member's lists ten, without `answer` and `take_over`.
+2. Two shims at once reach one service. A shim outside the allowed folders starts none.
+3. `start` with a harness name that is neither built in nor in the settings file, or a folder that fails the checkout or origin check, is refused in fixed words and writes a start-log line with no note text.
+4. An Antigravity start in a checkout `trustedWorkspaces` does not list, in a subfolder of a listed one, or in a sibling whose name extends a listed one, is refused and starts no child. An unreadable list refuses.
+5. An ACP start that passes writes a record that goes from `starting` to `working` to `idle` or `done`, in a locked worktree after the lockfile install, and its first turn is the fixed form. Model and effort are not passed, and the answer says so.
+6. A permission request sets the record to `waiting`; `answer` deny ends the tool call; allow never picks an always option; an `answer` naming another request is refused; the record keeps the answer.
+7. An input longer than 2,000 characters is shown marked as cut with its full length, and `status` with the request's id answers it whole.
+8. A connection with no id from inside a live member's worktree is that member: `answer` and `take_over` from it are refused, and a start from it lands one deeper than that member.
+9. `answer` from a lead that neither started the member nor took it over is refused. `send`, `read` or `stop` from a connection that did not start the member is refused.
+10. `take_over` is refused while the member's lead is connected. After that connection ends, `status` marks the member, `take_over` writes a start-log line, and the new lead then steers and answers.
+11. `status` to a lead that did not start a member carries no request title or input for it. `status` to a member carries only itself and the members it started.
+12. `send` to a working member answers `held` and arrives in order once it is idle; the 21st is refused; a send to a member idle over an hour is refused without the `COLD WAKE:` line.
+13. `read` answers at most 20,000 characters of agent message text and no thought, tool-call content or terminal output.
+14. `wait` returns within 60 seconds with no change, and at once on a change.
+15. A start at depth 3, or past the live-member limit, is refused.
+16. A record holds no note, no Remote Control link and no error text. Records, start-log lines and `service.log` lines older than 30 days are dropped.
+17. The mod's start and stop tests pass as S8 places them, with inputs, answer text and expected programs unchanged.
+18. A Claude Code start in an untrusted folder returns the harness's refusal to the lead.
+19. A Claude Code member's record moves from `working` to `done` from the polled listing. The pane shows it, an ACP member and a member that has only a roster card, each with its harness.
+20. `read` for a Claude Code member, and `send` to one from another harness, answer that this harness cannot do it.
+21. `code_rename` changes every reference inside the worktree. It changes nothing when one edit's real path is outside it or is a link. A code tool refuses a file outside the caller's worktree and a link out of it.
+22. With no marker file, or with the module's setting off, the code tools answer that the module is off.
+23. With no server installed, a code tool names the missing language and starts no download; a diagnostics call on a JavaScript project starts no npm process.
+24. A TypeScript copy planted in the worktree, an interpreter the project's config names, and a `python.exe` at the project root never run.
+25. `install_language_server` refuses anything but a listed language and runs npm in the tools folder; a repeat call takes the latest version.
+26. `code_diagnostics` and `code_references` answer for a TypeScript file and a Python file against the fake server. A seventh server stops the one idle longest.
+27. An agent named in the settings file starts over ACP by its name; its command appears in no record, log or answer.
+28. A fake agent that fails with secret-shaped error text leaves that text in no answer, record or start-log line.
+29. With no member and no connection, the service exits after its idle limit; a language server stops after its own. A service that stops ends its ACP members.
+30. A newer shim with no live member gets a restarted service of its version; with one, the service stays and says a restart waits. An older shim is served.
+31. After a crash, a stale ACP record is `failed` and its worktree is unlocked on the next start. The recorded child is ended when id, start time and program path match; a process that reuses the id is left alone.
+32. An Antigravity session with the plugin lists the service's tools and starts a member.
+33. The check passes (`athanor run check`) with no dependency added, and refuses two manifests whose versions differ.
+
+## S11. Out of scope
+
+* A Codex adapter and a Codex plugin.
+* Session resume after the service restarts.
+* The pane as an MCP App inside Antigravity.
+* A message to a Claude Code member from a lead on another harness.
+* A hook that hands a Claude Code member's own permission prompt to the lead.
+* Authenticating callers of the service.
+* Mutation testing.
+* Shared machines, and any isolation of the service's own.
+
+Signed: brainstorm-brigade-mcp

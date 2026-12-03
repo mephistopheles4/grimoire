@@ -316,8 +316,14 @@ submit, a log, a store write, a tool or process call, or any read of the fill's 
 and for its wiring: the surface gate as the press's first statement, with the event's
 surface at the call site.
 The turn-level cases run in
-`brigade/set-roster.test.ts`. Keep all
-eight to erasable syntax (no enums, namespaces or parameter properties), so
+`brigade/set-roster.test.ts`. The Brigade
+service has a seam of its own: `brigade/service/service.test.mjs`, beside the
+code, drives a shim process's standard input and output and the service's pipe.
+It also imports `startService`, `mayStart`, `isNewer`, `ownOptions`,
+`readIdleExit` and `pipeAddress`, for the cases a shim process can't show.
+`tests/brigade-service.test.mjs` imports it, so the one command runs it, and CI
+runs it again on Windows and macOS, where the pipe differs. Keep the service and the
+mod's eight modules above to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own
