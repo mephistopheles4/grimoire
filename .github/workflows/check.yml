@@ -182,7 +182,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -232,6 +232,17 @@ jobs:
           test "$("$R/py/bin/python" -I "$E/turn-worker.py" "$R/smart-turn/smart-turn-v3.2-cpu.onnx" </dev/null | head -c 4)" = TRN1
           test "$("$R/py/bin/python" -I "$E/aec-worker.py" </dev/null | head -c 4)" = AEC1
           HF_HOME="$R/hf" HF_HUB_OFFLINE=1 "$R/py/bin/python" -I "$E/phonon-worker.py" </dev/null | grep -q '"ready": true'
+      # The dip (docs/spec/0018) against a real sound server: PulseAudio, installed
+      # on the runner only, with a null sink and a real stream.
+      - name: Other sound goes down and comes back, on PulseAudio
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=dip
+          pactl set-default-sink dip
+          "$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py
 
   macos:
     # Apple Silicon only.
@@ -265,7 +276,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -309,6 +320,10 @@ jobs:
           # The output watcher asks CoreAudio for real: an error fails it, and it
           # must end by itself when its stdin closes.
           sleep 2 | "$R/py/bin/python" -I "$E/output-worker.py"
+      # The dip (docs/spec/0018) against the volume of the runner's own output.
+      - name: Other sound goes down and comes back, through CoreAudio
+        if: steps.runtime.outputs.run == 'true'
+        run: '"$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py'
 
       # **The listener's macOS plumbing**, with real processes: the listener's
       # tests on darwin, the recorder's stop with a real child, and the steady

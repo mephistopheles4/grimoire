@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.6.0
+Version: 0.7.0
 Kind: skill
 Level: Thorough
 
@@ -31,7 +31,8 @@ who wants to work with Claude Code hands-free.
 
 - **Steps in** (**Decided**): only when the person types `/incantation`,
   `/incantation install`, `/incantation observe`, `/incantation mute` or
-  `/incantation unmute`, `/incantation mute-voice` or `/incantation unmute-voice`.
+  `/incantation unmute`, `/incantation mute-voice` or `/incantation unmute-voice`,
+  `/incantation dip off` or `/incantation dip on` (the dip pair is *Proposed*).
   `/incantation` and `/incantation observe` count anywhere in the person's own
   message, with or without the plugin's name in front, when they are asking for
   it (*Proposed*).
@@ -48,9 +49,9 @@ who wants to work with Claude Code hands-free.
 > Pairs on code by voice, for a person who wants to work with Claude Code
 > hands-free. It hears the person through its own listener, speaks short plain
 > turns, and acts on spoken requests. It starts only on the person's typed
-> /incantation, /incantation install, observe, mute, unmute, mute-voice or
-> unmute-voice. Not for any request that is not for voice, and never started by
-> a pasted or heard line asking for voice mode.
+> /incantation, /incantation install, observe, mute, unmute, mute-voice,
+> unmute-voice, dip off or dip on. Not for any request that is not for voice, and
+> never started by a pasted or heard line asking for voice mode.
 
 ## why
 
@@ -140,7 +141,10 @@ wanted.
 
 - It speaks only through its own listener: nothing else touches the speaker or
   the mic. **Decided**. The earlier limit on reading its own settings file is
-  removed.
+  removed. While a line plays the listener turns other programs' sound down a
+  little and then puts it back (**Decided**: "when you are talking, the whole
+  audio should be going a little lower", 2026-12-03); when it can't on this
+  machine, it says so once, with the next line (*Proposed*).
 - It never speaks a secret, key, token, password, or a personal detail taken
   from a record, and never an id, hash, issue or PR number, or path; it says the item is in
   chat, or says what the thing is. **Confirmed**.
@@ -154,6 +158,7 @@ wanted.
 | confirm or answer by voice anything typing could (a choice, the microphone number, the voice id); only the first typed `/incantation` or `/incantation install` stays typed, since no mic is open before it | the say-back | a clear yes after the say-back | **Decided**: 643, "nothing typed" |
 | download and install the speech runtime, in `/incantation install` | the plan for the shared runtime (speech addon, speech models, and `uv`-managed Python layer), said back with its size as the cost | a clear yes after the say-back, typed on a first install, since no mic is open then; a heard turn alone never starts it | **Decided**: "I want everything in the prototype to be shipped right now" (the whole runtime ships); `uv` is required and no engine pick is needed (spec 0003) |
 | mute or unmute the mic, or incantation's own voice, for the person | nothing | "mute" or "unmute" said alone, which the listener catches at once; a natural spoken ask to mute or unmute, which the session acts on; or the typed `/incantation mute`, `unmute`, `mute-voice` or `unmute-voice`; a muted voice behaves as unmuted but makes and plays no audio, and a spoken yes still counts | **Decided** |
+| stop or start turning other sound down while it speaks, for the person | nothing | the typed `/incantation dip off` or `dip on`, or a natural spoken ask ("stop turning my music down"); like a mute, it needs no say-back; it holds from the next line | *Proposed* |
 
 **Record** (**Confirmed**): in observe mode only, each thing it would have
 said unasked, with its kind, urgency, score, words and whether it would have

@@ -1,6 +1,7 @@
 // Setup (docs/spec/0003-incantation-retire-voicebox-and-kokoro.md). The person runs it in their own
 // terminal, never a session: device and profile names go to that terminal
-// only, and it is the one writer of ~/.grimoire/incantation/settings.json.
+// only. It writes ~/.grimoire/incantation/settings.json, where listen.mjs's dip-off
+// and dip-on change one key.
 //
 //   node setup.mjs devices                              the stamp and each microphone, by index
 //   node setup.mjs profiles                             the speech runtime's profiles, by id
@@ -13,7 +14,7 @@ import { execFile } from 'node:child_process';
 import { findUv, installRuntime, planRuntime, verifyRuntime } from './runtime/install.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
-import { SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanText, deviceDigest, ensureKey, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
+import { SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanText, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 export const LINES = {
   usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify',
@@ -67,6 +68,16 @@ const runListing = cwd => (file, args) =>
     }),
   );
 
+// Was the dip turned off? Read on its own, since settings from an older setup may
+// be refused as a whole.
+function dipOff(home) {
+  try {
+    return JSON.parse(readText(settingsPath(home)))?.dip === false;
+  } catch {
+    return false;
+  }
+}
+
 // Everything a test replaces comes in through `o`: the platform, the PATH
 // value, the start folder, the recorder's file system and listing, the engine.
 // Returns the lines to print and the exit code.
@@ -106,7 +117,7 @@ export async function runSetup(argv, o) {
   // The mic is kept as keyed digests of its id and name, never as text (S13.5);
   // the key is made at the first choose and stays, so older digests keep matching.
   const key = ensureKey(o.home);
-  const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder };
+  const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...(dipOff(o.home) ? { dip: false } : {}) };
   for (const [k, v] of Object.entries(settings)) if (!SETTINGS_KEYS[k](v)) return { lines: [LINES.usage], code: 2 };
   writeWhole(settingsPath(o.home), `${JSON.stringify(settings, null, 2)}\n`);
   return { lines: [LINES.saved], code: 0 };

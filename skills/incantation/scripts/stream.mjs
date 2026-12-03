@@ -73,8 +73,9 @@ const FULL_KB = 92;
 // How long an output may take to open, and a line may stay undecided past its end.
 const WAIT_MS = 3000;
 
-/** The session's player. `play(wav)` queues a line and returns { done, stop }
- *  like the old player. `done` resolves 'ended' once the line has been written,
+/** The session's player. `play(wav, heard)` queues a line and returns { done, stop }
+ *  like the old player. `heard` is what sounds and `wav`, of the same length, is
+ *  what `onWrite` gets: they differ when the line is lifted (docs/spec/0018, S5). `done` resolves 'ended' once the line has been written,
  *  `latencyMs` more have passed and the output has taken its audio; 'killed' on
  *  stop; or 'failed' if its output was lost, never opened or stopped taking
  *  audio, or its ffplay exited (docs/spec/0012, S3).
@@ -202,12 +203,14 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
     }
     if (!cur && !down) start();
     const out = new Int16Array(due);
+    const ref = new Int16Array(due);
     let k = 0;
     while (cur?.fed && k < due && lines.length) {
       const l = lines[0];
       if (stale && !l.pos) break; // it waits for the new ffplay
       const take = Math.min(due - k, l.samples.length - l.pos);
-      out.set(l.samples.subarray(l.pos, l.pos + take), k);
+      out.set(l.heard.subarray(l.pos, l.pos + take), k);
+      ref.set(l.samples.subarray(l.pos, l.pos + take), k);
       l.pos += take;
       k += take;
       if (l.pos >= l.samples.length) {
@@ -221,7 +224,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
     if (cur?.fed) cur.child.stdin.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
     // The reference gets each sample when it is due to play, not when it is
     // written ahead: written ahead, it ran the lead's length early.
-    pending.push(out);
+    pending.push(ref);
     const dueRef = Math.floor((at() * OUT_RATE) / 1000) - released;
     if (dueRef > 0) {
       const all = pending.length === 1 ? pending[0] : Int16Array.from(pending.flatMap(a => [...a]));
@@ -254,13 +257,15 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       micMs += frameMs;
       tick();
     },
-    play(wav) {
+    play(wav, heard = wav) {
       if (dead) return null;
       const w = wavSamples(wav);
-      if (!w) return null;
+      const h = heard === wav ? w : wavSamples(heard);
+      if (!w || !h) return null;
       let resolve;
       const done = new Promise(r => (resolve = r));
-      const line = { samples: resample(w.samples, w.rate, OUT_RATE), pos: 0, settled: false };
+      const samples = resample(w.samples, w.rate, OUT_RATE);
+      const line = { samples, heard: h === w ? samples : resample(h.samples, h.rate, OUT_RATE), pos: 0, settled: false };
       line.settle = outcome => {
         if (line.settled) return;
         line.settled = true;

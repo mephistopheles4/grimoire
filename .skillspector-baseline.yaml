@@ -2,16 +2,17 @@
 #
 # SkillSpector scans a skill the way this project describes the risk in
 # SECURITY.md: a skill is prose an agent obeys on somebody else's computer.
-# Scanned at the repository root it reports findings from eight rules. Seven of
-# them are wrong. One, E1, is right and accepted: eagle-eye's optional edge
+# Scanned at the repository root it reports findings from nine rules. Seven of
+# them are wrong. Two are right and accepted: E1, since eagle-eye's optional edge
 # audit sends a box's text to a model provider, by design, after the user says
-# yes. Ten are listed below: two fire nowhere at the root today and are kept
-# because a scan rooted at the skill sees them. This file says which ten and
+# yes, and AST4, since Incantation's dip worker runs the sound server's tool on
+# Linux. Eleven are listed below: two fire nowhere at the root today and are kept
+# because a scan rooted at the skill sees them. This file says which eleven and
 # why, so a stranger reading it can disagree with a named reason rather than
 # with silence.
 #
-# Every entry is keyed by rule identifier; MP1, TR2 and AS3 are also narrowed,
-# MP1 by a file glob, TR2 by the exact clause it is about, and AS3 by a message
+# Every entry is keyed by rule identifier; MP1, AST4, TR2 and AS3 are also
+# narrowed, MP1 and AST4 by a file glob, TR2 by the exact clause it is about, and AS3 by a message
 # glob that matches only a skill's file path. For the rest, two
 # consequences, both deliberate:
 #
@@ -67,6 +68,9 @@ rules:
   - rule_id: "MP1"
     file: "*contract.changelog.md"
     reason: "False positive. The words a permanent rule in the contract skill's change log, in the row that records why the skill was rebuilt: every earlier review finding had become a permanent rule, and nothing let one be dropped. It describes the skill's past for a person reading its history, and the skill tells an agent to read the change log only when someone asks what changed."
+  - rule_id: "AST4"
+    file: "*dip-worker.py"
+    reason: "Not a false positive, and accepted. On Linux, Incantation's dip worker runs the sound server's own command-line tool to read and set how loud each program's sound is (GRIM-102). The tool's path is fixed and absolute, there is no shell, each call has a time limit, and each argument is a fixed word or a number the sound server gave."
   - rule_id: "TR2"
     file: "*SKILL.md"
     reason: "False positive. The rule reads a skill description as taking over a built-in command when one clause holds a common command word and a slash command. The head-chef skill is for someone who asks for work to run in another session, or to start one, or who types /head-chef: run and start are verbs about sessions there, and the only slash command is the skill's own name. The incantation skill is for someone who types its own /incantation commands or asks in their own typed words in this chat to pair by voice: chat is a word in that sentence, not the built-in command. Neither skill takes over a built-in command."
