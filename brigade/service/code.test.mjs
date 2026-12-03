@@ -4,6 +4,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -373,7 +374,7 @@ async function openNpm(t) {
   const registry = await openRegistry(work);
   const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1' };
   // A session that npm started can have such settings in its environment. An install must not follow them.
-  const theirs = { global: 'true', location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false', save: 'false', save_dev: 'true', omit: 'dev', dry_run: 'true', package_lock_only: 'true', usage: 'true' };
+  const theirs = { global: 'true', location: 'global', prefix: join(work, 'elsewhere'), ignore_scripts: 'false', save: 'false', save_dev: 'true', omit: 'dev', dry_run: 'true', package_lock_only: 'true', usage: 'true', color: 'always' };
   const before = { ...process.env };
   // npm fills in a variable it has, and leaves the name of one it has not.
   process.env.npm_config_user_agent = '${GRIMOIRE_BRIGADE_MEMBER}';
@@ -509,6 +510,26 @@ test('while npm works, its language waits and no second install starts; one that
   release();
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.415.');
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
+});
+
+test('npm that is ended from outside was cut short, whatever it had written', async t => {
+  const registry = await openNpm(t);
+  registry.publish('pyright', '1.1.414');
+  registry.held = new Promise(() => {});
+  // Node warns of a file that is not there, so npm's error output is not empty.
+  const before = process.env.NODE_EXTRA_CA_CERTS;
+  process.env.NODE_EXTRA_CA_CERTS = join(work, 'no-certificates');
+  t.after(() => (before === undefined ? delete process.env.NODE_EXTRA_CA_CERTS : (process.env.NODE_EXTRA_CA_CERTS = before)));
+  await serve();
+  const lead = await connect(at, { folder: repo });
+  const stopped = lead.call('install_language_server', { language: 'python' });
+  await until(() => registry.asked.some(path => path.endsWith('.tgz')));
+  // The service runs in this process, so npm is a child of it.
+  const npm = process._getActiveHandles().find(handle => handle.spawnargs?.some(arg => arg.endsWith('npm-cli.js')));
+  // By another program, as this process would know of a signal it sent itself.
+  execFileSync(process.execPath, ['-e', `process.kill(${npm.pid}, 'SIGKILL')`]);
+  assert.match(await stopped, /^Refused: npm was stopped before it was done/);
+  assert.ok(existsSync(join(tools, 'unfinished-python')));
 });
 
 test('an install ends with the service', async t => {
