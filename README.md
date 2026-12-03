@@ -354,7 +354,7 @@ files you ask for:
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
-  A checkout you install with `agy plugin install` counts as installed.
+  A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
   The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
