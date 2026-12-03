@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  callWords,
   homeOf,
   joinPending,
   listenScript,
@@ -15,8 +16,10 @@ import {
   relayText,
   runsStart,
   statusFile,
+  stepWords,
   worthATurn,
 } from '../brigade/voice-relay.ts';
+import { stepWords as scriptStepWords } from '../skills/incantation/scripts/nudge.mjs';
 
 const SOURCE = readFileSync(new URL('../brigade/voice-relay.ts', import.meta.url), 'utf8');
 
@@ -130,6 +133,72 @@ test('the relay writes no file, reads no file, and keeps no heard text: its only
   }
   // The one file it names is the listener's status file, which it stats and never opens.
   assert.match(SOURCE, /\$\.fs\.stat\(statusFile/);
+});
+
+test('claim 4: the step filter passes plain words only, and the mod and the script give the same answers', () => {
+  const w = n => 'a'.repeat(n);
+  for (const [said, words] of [
+    ['Run the whole test suite', 'run the whole test suite'],
+    ['  Run the CI checks.  ', 'run the CI checks'],
+    ['CI, then the docs', 'CI, then the docs'],
+    ["Check the owner's follow-up, again", "check the owner's follow-up, again"],
+    ['Fix', 'fix'],
+    ['E-Mail the weekly report', 'E-Mail the weekly report'],
+    [w(20), w(20)],
+    [`${`${w(19)} `.repeat(3)}${w(20)}`, `${`${w(19)} `.repeat(3)}${w(20)}`], // 80 characters
+    ['Find the mail from Maria', undefined],
+    ['Find the mail,Maria', undefined],
+    ['GitHub search', undefined],
+    ['Check the SECRET', undefined],
+    ['Read src/app', undefined],
+    ['Read src\\app', undefined],
+    ['Open issue 12', undefined],
+    ['Run with --force', undefined],
+    ['Run it --all', undefined],
+    ['Run a | b', undefined],
+    ['Run $HOME', undefined],
+    ['Run `ls`', undefined],
+    ['Run it; stop', undefined],
+    ['Run it\nnow', undefined],
+    ['Run it..', undefined],
+    ['Lire le résumé', undefined],
+    ['a-b-c word', undefined],
+    ['-a word', undefined],
+    ['List it -a', undefined],
+    ['Go', undefined],
+    [w(21), undefined],
+    [`${`${w(19)} `.repeat(4)}a`, undefined], // 81 characters
+    ['', undefined],
+    [undefined, undefined],
+    [{ toString: () => 'Run it' }, undefined],
+  ]) {
+    assert.equal(stepWords(said), words, String(said));
+    assert.equal(scriptStepWords(said), words, `nudge.mjs: ${String(said)}`);
+    // The script filters what the mod already filtered.
+    assert.equal(scriptStepWords(words), words, `twice: ${String(said)}`);
+  }
+});
+
+test('claim 3: a call is named by its description where it has one, else by its tool, and a tool not in the table has no words', () => {
+  for (const [tool, described, stopped] of [
+    ['Bash', 'look around', 'run a command'],
+    ['PowerShell', 'look around', 'run a command'],
+    ['Agent', 'look around', 'hand work to a helper'],
+    ['Edit', 'change a file', 'change a file'],
+    ['Write', 'change a file', 'change a file'],
+    ['NotebookEdit', 'change a file', 'change a file'],
+    ['Read', 'read some files', 'read some files'],
+    ['Grep', 'read some files', 'read some files'],
+    ['Glob', 'read some files', 'read some files'],
+    ['WebFetch', 'look something up', 'look something up'],
+    ['WebSearch', 'look something up', 'look something up'],
+    ['TaskList', undefined, undefined],
+    ['toString', undefined, undefined],
+    [undefined, undefined, undefined],
+  ]) {
+    assert.equal(callWords(tool, 'Look around'), described, String(tool));
+    assert.equal(callWords(tool, 'Read /etc/passwd'), stopped, String(tool));
+  }
 });
 
 test('every spawn and run is node by name with no shell, and the spawn is a stdout-only wait', () => {

@@ -9,11 +9,18 @@ import type { EngineInterface, On } from 'claude-code'
 //      every hook that reads prompts sees it.
 //   2. The permission nudge speaks one fixed line when Claude Code is about to wait on a permission
 //      prompt. It never answers the prompt.
-//   3. The progress fallback speaks one fixed line when a progress beat found no tool call to ride on.
+//   3. The progress fallback speaks one line when a progress beat found no tool call to ride on: the
+//      session's current or last step, or a fixed line when none is known.
 //
 // All three act only in a bound session: the main thread of the one whose own `tool.call` ran
 // incantation's `listen.mjs start`, in any turn. No heard text is written anywhere; the only counts
 // kept are three numbers in this module's memory.
+//
+// The step is the one thing read from a tool call to be said aloud. In the bound session each
+// main-thread call's tool name is read, and the `description` of a shell or Agent call. Only words that
+// pass `stepWords` are kept, or fixed words for the tool: one step, in memory only, until the next call,
+// the turn's start, end or abort, or the binding's end. `nudge.mjs` gets them on stdin and speaks them,
+// to the room and to a call's far side. No lead tool reads the step.
 //
 // Only the listener's own grammar passes (`listen.mjs wait` filters its output to it); the relay adds
 // one short tag, a join, and nothing else. Erasable syntax only (no enums, namespaces or parameter
@@ -21,8 +28,9 @@ import type { EngineInterface, On } from 'claude-code'
 
 export const LABEL = '[voice]'
 
-const SCRIPT_TAIL = '/skills/incantation/scripts/listen.mjs'
-const NUDGE_TAIL = '/skills/incantation/scripts/nudge.mjs'
+const SCRIPTS = '/skills/incantation/scripts/'
+const SCRIPT_TAIL = `${SCRIPTS}listen.mjs`
+const NUDGE_TAIL = `${SCRIPTS}nudge.mjs`
 /** A listener's status file is touched every 2 s; this old is a listener that is gone. */
 export const STATUS_FRESH_MS = 10_000
 /** A delivery refused by the engine is tried again this often, up to MAX_TRIES times. */
@@ -102,6 +110,56 @@ export function statusFile(home: string): string {
 export const nudgeScript = (root: string): string => flat(root).replace(/\/+$/, '') + NUDGE_TAIL
 export const listenScript = (root: string): string => flat(root).replace(/\/+$/, '') + SCRIPT_TAIL
 
+// What a step is called by its tool; a tool not here has no words.
+const COMMAND = 'run a command'
+const FILE_CHANGE = 'change a file'
+const FILE_READ = 'read some files'
+const LOOKUP = 'look something up'
+const TOOL_WORDS = new Map([
+  ['Bash', COMMAND],
+  ['PowerShell', COMMAND],
+  ['Agent', 'hand work to a helper'],
+  ['Edit', FILE_CHANGE],
+  ['Write', FILE_CHANGE],
+  ['NotebookEdit', FILE_CHANGE],
+  ['Read', FILE_READ],
+  ['Grep', FILE_READ],
+  ['Glob', FILE_READ],
+  ['WebFetch', LOOKUP],
+  ['WebSearch', LOOKUP],
+])
+const DESCRIBED = new Set(['Bash', 'PowerShell', 'Agent'])
+
+/**
+ * A step's description as it may be spoken, or undefined: 3 to 80 characters of plain words, with no
+ * path, digit, flag or code, and no capitalised name after the first word. `nudge.mjs` holds the same
+ * filter, since the mod imports nothing from a skill; a test holds the two to the same answers.
+ */
+export function stepWords(said: unknown): string | undefined {
+  if (typeof said !== 'string') return undefined
+  const text = said.trim().replace(/\.$/, '')
+  if (text.length < 3 || text.length > 80 || !/^[A-Za-z][A-Za-z ,'-]*$/.test(text)) return undefined
+  const [first = '', ...later] = text.split(/[ ,]+/)
+  if ([first, ...later].some(w => w.length > 20 || !/^[A-Za-z']*(?:[A-Za-z]-[A-Za-z][A-Za-z']*)?$/.test(w))) return undefined
+  if (/[a-z].*[A-Z]/.test(first) || later.some(w => /[A-Z]/.test(w) && !/^[A-Z]{1,5}$/.test(w))) return undefined
+  return /^.['-]?[A-Z]/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1)
+}
+
+/** A call's words: its own description when it has one that passes, else its tool's, else none. */
+export const callWords = (tool: string | undefined, description: unknown): string | undefined =>
+  (DESCRIBED.has(tool ?? '') ? stepWords(description) : undefined) ?? TOOL_WORDS.get(tool ?? '')
+
+type Call = { agentId?: string; tool?: string; command?: unknown; description?: unknown; file_path?: unknown }
+
+// Incantation's own calls: a shell command that holds this plugin's scripts folder, and the write of a
+// say file. They are how the session speaks, not what it works on.
+function isOwnCall(e: Call, root: unknown): boolean {
+  if (e.tool === 'Write') return typeof e.file_path === 'string' && /(?:^|\/)\.grimoire\/incantation\/observe\/say-[^/]*$/.test(flat(e.file_path))
+  if ((e.tool !== 'Bash' && e.tool !== 'PowerShell') || typeof e.command !== 'string' || typeof root !== 'string' || root === '') return false
+  const base = flat(root).replace(/\/+$/, '')
+  const command = flat(e.command)
+  return (/^[A-Za-z]:/.test(base) ? command.toLowerCase() : command).includes(fold(base) + SCRIPTS)
+}
 
 type Piece = { stream?: unknown; text?: unknown }
 type Held = { text: string; progress: boolean }
@@ -121,6 +179,9 @@ let pending: Held[] = []
 let draining = false
 let droppedOwed = 0
 let progressTimer: { cancel: () => void } | undefined
+// What the session does now or did last, in words that may be spoken. A new call replaces it.
+type Step = { words: string; running: boolean }
+let step: Step | undefined
 
 /** The counts, for the tests. */
 export const relayStats = (): Readonly<RelayStats> => stats
@@ -157,6 +218,7 @@ async function nameFindable($: EngineInterface): Promise<boolean> {
 // held is dropped.
 function unbind(flush = false): void {
   bound = false
+  step = undefined
   generation++
   if (!flush) pending = []
   progressTimer?.cancel()
@@ -200,14 +262,18 @@ async function drain($: EngineInterface): Promise<void> {
   }
 }
 
-// A `progress-due` that no tool call carried: the mod speaks the fixed line itself, and drops it.
+// A `progress-due` that no tool call carried: the mod speaks the step itself, or the fixed
+// line with none, and drops it. The words go on stdin: spoken words never pass through a command line.
 async function speakProgress($: EngineInterface): Promise<void> {
   progressTimer = undefined
   if (!bound || !pending.some(p => p.progress)) return
   pending = pending.filter(p => !p.progress)
   const root = $.plugin.root
   if (typeof root !== 'string' || !(await nameFindable($))) return
-  void $.process.run(['node', nudgeScript(root), 'progress'], { timeoutMs: 120_000 }).catch(() => undefined)
+  const said = step
+  const when = said === undefined ? [] : [said.running ? 'now' : 'last']
+  const options = { timeoutMs: 120_000, ...(said && { stdin: said.words }) }
+  void $.process.run(['node', nudgeScript(root), 'progress', ...when], options).catch(() => undefined)
 }
 
 function hold($: EngineInterface, text: string, progress: boolean): void {
@@ -273,12 +339,14 @@ async function relayLoop($: EngineInterface, mine: number): Promise<void> {
 export function relayTurnStart(e: { agentId?: string }): void {
   if (e.agentId !== undefined) return
   busy = true
+  step = undefined
 }
 
 /** The lead's turn end (the writer's turn-end hook and the abort hook call it): what was heard after the last tool step goes now. */
 export function relayTurnEnd($: EngineInterface, e: { agentId?: string }): void {
   if (e.agentId !== undefined) return
   busy = false
+  step = undefined
   // What reported on work that is over is dropped; the rest goes as a prompt.
   pending = pending.filter(p => !p.progress)
   void drain($)
@@ -303,6 +371,23 @@ async function willBind($: EngineInterface, e: { agentId?: string; tool?: string
   } catch {
     return false
   }
+}
+
+// Before a main-thread call in the bound session: it becomes the step, or clears it when its tool has
+// no words. Returns the call's own step, for `stepDone`.
+function takeStep($: EngineInterface, e: Call): Step | undefined {
+  if (!bound || isOwnCall(e, $.plugin.root)) return undefined
+  const words = callWords(e.tool, e.description)
+  step = words === undefined ? undefined : { words, running: true }
+  return step
+}
+
+// After it: the step is done, or cleared when the call was refused or failed, so a refused act is never
+// spoken as done. Only the call's own step: a later call's stays.
+function stepDone(mine: Step | undefined, ok: boolean): void {
+  if (mine === undefined || step !== mine) return
+  if (ok) mine.running = false
+  else step = undefined
 }
 
 // After the call: a start that went through binds, and one the person refused or that failed does not;
@@ -347,12 +432,18 @@ export function registerRelay(on: On): void {
     return r
   })
 
-  // The start's binding and the mid-turn ride: one hook, main thread only.
-  on('tool.call', async ($, e: { agentId?: string; tool?: string; command?: unknown }, next) => {
+  // The start's binding, the step and the mid-turn ride: one hook, main thread only.
+  on('tool.call', async ($, e: Call, next) => {
     // A subagent's tool result never carries heard text, and a subagent never binds.
     if (e.agentId !== undefined) return next(e as never)
     const bind = await willBind($, e)
-    const r = (await next(e as never)) as Record<string, unknown> | undefined
+    const mine = takeStep($, e)
+    let r: Record<string, unknown> | undefined
+    try {
+      r = (await next(e as never)) as Record<string, unknown> | undefined
+    } finally {
+      stepDone(mine, r !== undefined && !r.deny && r.isError !== true)
+    }
     return finishCall($, bind, r) as never
   })
 

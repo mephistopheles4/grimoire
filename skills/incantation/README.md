@@ -76,8 +76,15 @@ messages and are not repeated.
 - **Talk over it any time.** The mic stays open while Claude speaks. Talking over
   a reply stops playback immediately and drops any lines queued behind it.
 - **Instant feedback & nudges.** A heard turn gets a short spinner word right
-  away; long work speaks a progress line every `90 s` (or `"Still working on it."`
-  during one long tool call), and a waiting permission prompt nudges
+  away; long work speaks a progress line every `90 s` on what Claude is doing or
+  just did. During one long tool call or a long stretch of thinking the mod speaks
+  it from the short description Claude writes for each command or helper
+  (`"Still working. Current step: run the whole test suite."`, or `Last step` once
+  it has ended). When the description holds a path, a number, code or a name the
+  filter catches, the mod says plain words for the kind of step instead. A name can
+  still be spoken when it is in small letters, comes first or is in up to five
+  capitals, and so can a secret made only of letters. With no step known it says
+  `"Still working on it."` A waiting permission prompt nudges
   `"I need your OK on screen."` at most once every `20 s`. Voice never answers
   permission prompts on screen.
 

@@ -46,6 +46,16 @@ test('claim 1: the check fails on each name it forbids', () => {
   assert.equal(claim1('x', 'reads no proxy setting').length, 0);
 });
 
+test('0016 claim 6: the skill and its contract say what a progress line says, and how a description is written', () => {
+  const contract = readFileSync(join(SKILL, 'references', 'CONTRACT.md'), 'utf8');
+  for (const [name, body] of [['SKILL.md', section('- **Working.**', 'A clear yes follows these rules')], ['CONTRACT.md', contract]]) {
+    const flat = body.replace(/\s+/g, ' ');
+    assert.match(flat, /what (you are|it is) doing now or just did/, name);
+    assert.match(flat, /never only that (you|it) still works?/, name);
+    assert.match(flat, /description in everyday words, with no name of a person, id, path, number or secret/, name);
+  }
+});
+
 // Claim 15: every command the skill runs, and what it may hold. setup.mjs is
 // the install's alone (T1), and takes only the person's typed pick.
 const ALLOWED = [
