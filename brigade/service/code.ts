@@ -1,10 +1,12 @@
-// The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2): which
-// file a caller may ask about, where its symbol is, and what each tool answers.
+// The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2 and
+// S6.3): which file a caller may ask about, where its symbol is, and what each tool
+// answers. A rename is applied here, after each edit's file is checked.
 
-import { realpathSync } from 'node:fs'
+import { closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { ownFile } from './checkout.ts'
+import { samePath } from '../start.ts'
+import { isInside, ownFile } from './checkout.ts'
 import { openFiles } from './files.ts'
 import { languageOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
 import type { Language, NotRun, Ready } from './language-servers.ts'
@@ -12,6 +14,7 @@ import { NoAnswer } from './lsp.ts'
 import type { Location, Position, Range } from './lsp.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Settings } from './names.ts'
+import { PLATFORM } from './ports.ts'
 import { CODE_REFUSALS, REFUSALS } from './words.ts'
 
 const FILE = { file: { type: 'string', description: "The file: an absolute path, or one from your worktree's top." } }
@@ -34,6 +37,12 @@ const SEARCHED = "The project is the nearest folder above the file that holds on
 export const CODE_TOOLS = [
   tool('code_diagnostics', `Lists the errors and warnings of one file of your worktree, from its language server. ${FOR}`, FILE),
   tool('code_references', `Lists every reference to a symbol in its project in your worktree, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence']),
+  tool(
+    'code_rename',
+    `Renames a symbol everywhere in its project in your worktree, and writes the files. It changes nothing when one edit would be outside your worktree or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
+    { ...SYMBOL, new_name: { type: 'string', description: 'The new name: one identifier.' } },
+    ['occurrence'],
+  ),
 ]
 
 export type Code = {
@@ -42,6 +51,9 @@ export type Code = {
   close(): void
 }
 
+type Edit = { range: Range; newText: string }
+/** One file of a rename, open since it was checked. */
+type Write = { path: string; file: number; before: Buffer; after: Buffer; count: number }
 type Problem = { line: number; column: number; severity: string; code: unknown; text: string }
 
 /** One call that passed its checks. `worktree` and `file` are real paths. */
@@ -51,6 +63,7 @@ const MAX_LINES = 200
 const MAX_LINE = 200
 const MAX_MESSAGE = 500
 
+const IDENTIFIER = { typescript: /^#?[$_\p{ID_Start}][$\p{ID_Continue}]*$/u, python: /^[_\p{ID_Start}]\p{ID_Continue}*$/u }
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1
 
 /** A refusal in fixed words, from anywhere below a call. */
@@ -76,6 +89,11 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
     const file = ownFile(resolve(worktree, args.file), worktree) ?? refuse(CODE_REFUSALS.file)
     const language = languageOf(file) ?? refuse(CODE_REFUSALS.language)
     const root = projectRoot(file, worktree, language) ?? refuse(CODE_REFUSALS.noMarker)
+    if (tool === 'code_rename') {
+      const { symbol, new_name: name } = args as { symbol: string; new_name: unknown }
+      // Only a private name starts with #, and it stays one.
+      if (typeof name !== 'string' || !IDENTIFIER[language].test(name) || name.startsWith('#') !== symbol.startsWith('#')) return refuse(CODE_REFUSALS.newName)
+    }
     return { worktree, file, root, language, args }
   }
 
@@ -126,7 +144,45 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
     ].join('\n')
   }
 
-  const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references }
+  async function rename(asked: Asked, server: Ready): Promise<string> {
+    const { symbol, new_name: newName } = asked.args as { symbol: string; new_name: string }
+    const start = await definitionOf(asked, server)
+    const changes = editsOf(await server.ask('textDocument/rename', { ...start.at, newName }))
+    if (changes.size === 0) return refuse(CODE_REFUSALS.refused)
+    const isKept = ({ newText }: Edit) => newText !== newName
+    const writes: Write[] = []
+    try {
+      // Every file is opened and checked, and its new text made, before the first is written.
+      for (const [uri, edits] of changes) {
+        const path = pathOf(uri) ?? refuse(CODE_REFUSALS.outside)
+        const write: Write = { path, file: openOwn(path, asked.worktree), before: Buffer.alloc(0), after: Buffer.alloc(0), count: edits.length }
+        writes.push(write)
+        // A method that overrides one of another project, say: that project's other files are not searched.
+        if (!isInside(path, asked.root)) return refuse(CODE_REFUSALS.definition)
+        // The old name stays in the caller's own file, so this is a new name for an import.
+        if (start.isMissed && samePath(path, asked.file, PLATFORM) && edits.some(isKept)) return refuse(CODE_REFUSALS.definition)
+        write.before = readFileSync(write.file)
+        write.after = applied(write.before, edits, symbol)
+      }
+      // The caller was told that nothing was changed.
+      if (server.isLate()) return refuse(CODE_REFUSALS.slow)
+      writeAll(writes)
+    } finally {
+      for (const { file } of writes) closeSync(file)
+    }
+    const count = writes.reduce((sum, write) => sum + write.count, 0)
+    const lines = writes.map(write => `${named(asked, write.path)}: ${write.count}`).sort()
+    const kept = [...changes.values()].flat().filter(isKept).length
+    return [
+      `Renamed ${symbol} to ${newName}: ${count} ${count === 1 ? 'edit' : 'edits'} in ${writes.length} ${writes.length === 1 ? 'file' : 'files'}, in ${place(asked)}.`,
+      ...listed(lines),
+      ...(kept > 0 ? [`${kept} of the edits ${kept === 1 ? 'keeps' : 'keep'} ${symbol} as the name others use there, as in "${newName} as ${symbol}" or "${symbol}: ${newName}".`] : []),
+      ...unsearched(asked),
+      ...limits(asked, server),
+    ].join('\n')
+  }
+
+  const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references, code_rename: rename }
 
   function notRun(why: NotRun, language: Language): string {
     return why === 'missing' ? (language === 'python' ? CODE_REFUSALS.noPyright : CODE_REFUSALS.noTypescript) : CODE_REFUSALS[why]
@@ -173,6 +229,28 @@ function symbolAt({ file, args }: Asked): { textDocument: { uri: string }; posit
   return { textDocument: { uri: pathToFileURL(file).href }, position: { line, character } }
 }
 
+// From a file that imports a symbol, TypeScript renames it in that file alone, with
+// an "as" in the import. Asked at the definition, it renames the symbol itself.
+// A definition in another project is refused: that project's other files are not
+// searched. `isMissed`: the worktree holds the definition, but by another name.
+async function definitionOf(asked: Asked, server: Ready): Promise<{ at: ReturnType<typeof symbolAt>; isMissed: boolean }> {
+  const here = symbolAt(asked)
+  if (asked.language !== 'typescript') return { at: here, isMissed: false }
+  const found = ((await server.ask('textDocument/definition', here)) ?? []) as Location | Location[]
+  let isMissed = false
+  let isElsewhere = false
+  for (const { uri, range } of [found].flat()) {
+    const path = pathOf(uri)
+    const real = path === undefined ? undefined : ownFile(path, asked.worktree)
+    if (real === undefined) continue
+    const name = linesOf(textOf(real))[range.start.line]?.slice(range.start.character, range.end.character)
+    if (name !== asked.args.symbol) isMissed = true
+    else if (!isInside(real, asked.root)) isElsewhere = true
+    else return { at: { textDocument: { uri: pathToFileURL(real).href }, position: range.start }, isMissed: false }
+  }
+  return isElsewhere ? refuse(CODE_REFUSALS.definition) : { at: here, isMissed }
+}
+
 // The protocol has no request for the diagnostics of one file that TypeScript's
 // server answers, so it is asked to pass on two of TypeScript's own.
 async function typescriptProblems(file: string, server: Ready): Promise<Problem[]> {
@@ -199,4 +277,86 @@ async function pythonProblems(file: string, server: Ready): Promise<Problem[]> {
   return answer.items.flatMap(({ range: { start }, severity = 1, code, message }) =>
     SEVERITIES[severity - 1] ? [{ line: start.line + 1, column: start.character + 1, severity: SEVERITIES[severity - 1], code, text: message }] : [],
   )
+}
+
+/** A rename's edits by file, in either of the protocol's two shapes. */
+function editsOf(answer: unknown): Map<string, Edit[]> {
+  const { changes, documentChanges } = (answer ?? {}) as { changes?: { [uri: string]: Edit[] }; documentChanges?: { textDocument?: { uri: string }; edits?: Edit[] }[] }
+  const all: [string, Edit[]][] = documentChanges
+    ? // Without a document it is a file to make, move or delete, which no rename of a symbol needs.
+      documentChanges.map(({ textDocument, edits }) => (textDocument && edits ? [textDocument.uri, edits] : refuse(CODE_REFUSALS.refused)))
+    : Object.entries(changes ?? {})
+  const byFile = new Map<string, Edit[]>()
+  for (const [uri, edits] of all) byFile.set(uri, [...(byFile.get(uri) ?? []), ...edits])
+  for (const [uri, edits] of byFile) if (edits.length === 0) byFile.delete(uri)
+  return byFile
+}
+
+/** Whether a path is a file of the worktree's own and no link leads to it or from it. */
+function isPlain(path: string, worktree: string): boolean {
+  const real = ownFile(path, worktree)
+  return real !== undefined && samePath(real, path, PLATFORM) && lstatSync(real).nlink === 1
+}
+
+// Opens a file to write. What is open is the very file that passed, so a link put
+// in its place later is never followed.
+function openOwn(path: string, worktree: string): number {
+  if (!isPlain(path, worktree)) return refuse(CODE_REFUSALS.outside)
+  let file: number
+  try {
+    file = openSync(path, 'r+')
+  } catch {
+    return refuse(CODE_REFUSALS.unwritten)
+  }
+  const held = fstatSync(file, { bigint: true })
+  const there = lstatSync(path, { bigint: true, throwIfNoEntry: false })
+  if (held.ino === there?.ino && held.dev === there.dev && isPlain(path, worktree)) return file
+  closeSync(file)
+  return refuse(CODE_REFUSALS.outside)
+}
+
+/** The file with the edits made. Each must replace the symbol, so none can be at a place that has moved. */
+function applied(before: Buffer, edits: Edit[], symbol: string): Buffer {
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(before)
+  } catch {
+    return refuse(CODE_REFUSALS.unfit)
+  }
+  const mark = text.startsWith('\uFEFF') ? 1 : 0
+  const starts = [mark, ...[...text.matchAll(/\r\n|\r|\n/g)].map(end => end.index + end[0].length)]
+  const at = ({ line, character }: Position) => (starts[line] ?? NaN) + character
+  let end = text.length
+  for (const { range, newText } of [...edits].sort((a, b) => at(b.range.start) - at(a.range.start))) {
+    const [from, to] = [at(range.start), at(range.end)]
+    if (!(to <= end) || text.slice(from, to) !== symbol) return refuse(CODE_REFUSALS.unfit)
+    text = text.slice(0, from) + newText + text.slice(to)
+    end = from
+  }
+  return Buffer.from(text)
+}
+
+/** Writes every file, or puts back what was written. */
+function writeAll(writes: Write[]): void {
+  const put = (file: number, text: Buffer) => {
+    for (let at = 0; at < text.length; ) at += writeSync(file, text, at, text.length - at, at)
+    ftruncateSync(file, text.length)
+  }
+  const touched: Write[] = []
+  try {
+    for (const write of writes) {
+      touched.push(write)
+      put(write.file, write.after)
+    }
+  } catch {
+    let isBack = true
+    for (const { file, before } of touched) {
+      try {
+        put(file, before)
+      } catch {
+        isBack = false
+      }
+    }
+    refuse(isBack ? CODE_REFUSALS.unwritten : CODE_REFUSALS.halfWritten)
+  }
 }

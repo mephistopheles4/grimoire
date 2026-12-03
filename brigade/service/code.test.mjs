@@ -4,7 +4,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { installFakes } from './fake-language-server.mjs';
@@ -47,6 +47,7 @@ function write(folder, files) {
     writeFileSync(join(folder, path), text);
   }
 }
+const read = path => readFileSync(join(repo, path), 'utf8');
 const log = () => (existsSync(join(tools, 'servers.log')) ? readFileSync(join(tools, 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 /** The servers that were started, in order. */
 const started = () => log().filter(line => line.root);
@@ -132,7 +133,7 @@ test("claim 21: a code tool refuses a file outside the caller's worktree, and a 
   write(worktree, TS);
   const member = await connect(at, { folder: worktree });
 
-  const calls = { code_diagnostics: {}, code_references: { line: 1, symbol: 'foo' } };
+  const calls = { code_diagnostics: {}, code_references: { line: 1, symbol: 'foo' }, code_rename: { line: 1, symbol: 'foo', new_name: 'bar' } };
   for (const [tool, fields] of Object.entries(calls)) {
     for (const file of [join(outside, 'x.js'), '../outside/x.js', 'link/x.js', 'other/c.ts', 'missing.ts', 'lib', '']) assert.match(await lead.call(tool, { file, ...fields }), NOT_A_FILE, `${tool} ${file}`);
     assert.match(await member.call(tool, { file: join(repo, 'a.ts'), ...fields }), NOT_A_FILE);
@@ -165,7 +166,7 @@ test('claim 22: with no marker file, or with the setting off, the code tools are
   await serve(readSettings(at.folder));
   write(repo, TS);
   const off = await connect(at, { folder: repo });
-  for (const tool of ['code_diagnostics', 'code_references']) assert.equal(await off.call(tool, { file: 'a.ts', line: 1, symbol: 'foo' }), 'Refused: the code tools are off in the settings.');
+  for (const tool of ['code_diagnostics', 'code_references', 'code_rename']) assert.equal(await off.call(tool, { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' }), 'Refused: the code tools are off in the settings.');
   assert.equal(started().length, 0);
 });
 
@@ -291,4 +292,76 @@ test('a server that ends by itself is refused in fixed words, and the next call 
   assert.match(kept, /"what":"language server typescript","error":"Error","code":3/);
   assert.ok(!kept.includes('secret'));
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
+});
+
+test('claim 21: a rename changes every reference inside the project', async () => {
+  await serve();
+  write(repo, { ...TS, 'crlf.ts': '\uFEFFfoo\r\nfoobar foo foo\r\n', ...PY });
+  const lead = await connect(at, { folder: repo });
+  assert.equal(
+    await lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'renamed' }),
+    'Renamed foo to renamed: 6 edits in 3 files, in the project at the top of the worktree.\na.ts: 2\ncrlf.ts: 3\nlib/b.ts: 1',
+  );
+  assert.equal(read('a.ts'), 'export const renamed = 1\nconst b = renamed + BAD\n');
+  assert.equal(read('lib/b.ts'), "import { renamed } from '../a'\n");
+  assert.equal(read('crlf.ts'), '\uFEFFrenamed\r\nfoobar renamed renamed\r\n');
+  // From a file that imports it, and from its own.
+  assert.match(await lead.call('code_rename', { file: 'lib/b.ts', line: 1, symbol: 'renamed', new_name: 'again' }), /6 edits in 3 files/);
+  assert.equal(read('a.ts'), 'export const again = 1\nconst b = again + BAD\n');
+  assert.match(await lead.call('code_rename', { file: 'a.py', line: 1, symbol: 'foo', new_name: 'bar' }), /^Renamed foo to bar: 3 edits in 2 files/);
+  assert.equal(read('lib/b.py'), 'from a import bar\n');
+});
+
+test('claim 21: a rename that cannot reach the symbol in another project changes nothing, and one that can says where it did not look', async () => {
+  await serve();
+  const from = `//from ${join(repo, 'a', 'i.ts')}\n`;
+  // A member of the other project, an import of it, and an import of another name for it.
+  const unreached = { 'b/i.ts': `x.foo ${from}`, 'b/k.ts': `import { foo } from '../a/i' ${from}`, 'b/l.ts': `import { other } from '../a/i' ${from}` };
+  write(repo, { 'a/package.json': '{}', 'a/i.ts': 'export const foo = 1\n', 'b/package.json': '{}', ...unreached, 'b/j.ts': `mine ${from}` });
+  const lead = await connect(at, { folder: repo });
+  for (const [file, text] of Object.entries(unreached)) {
+    const symbol = file === 'b/l.ts' ? 'other' : 'foo';
+    assert.match(await lead.call('code_rename', { file, line: 1, symbol, new_name: 'bar' }), /^Refused: nothing was changed: a rename from here would not reach the symbol itself/, file);
+    assert.equal(read(file), text);
+  }
+  // An import's own name for it is this project's.
+  assert.match(await lead.call('code_rename', { file: 'b/j.ts', line: 1, symbol: 'mine', new_name: 'yours' }), /^Renamed mine to yours: 1 edit in 1 file/);
+  assert.match(await lead.call('code_rename', { file: 'a/i.ts', line: 1, symbol: 'foo', new_name: 'bar' }), /^Renamed foo to bar: 1 edit in 1 file, in the project a\.[^]*\nFiles of the worktree outside that project were not searched\.$/);
+  // A method of this project that overrides one of the other.
+  write(repo, { 'a/m.ts': 'go\n', 'b/m.ts': `go //also ${join(repo, 'a', 'm.ts')}\n` });
+  assert.match(await lead.call('code_rename', { file: 'b/m.ts', line: 1, symbol: 'go', new_name: 'run' }), /^Refused: nothing was changed: a rename from here would not reach the symbol itself/);
+  assert.deepEqual([read('a/m.ts'), read('b/m.ts').slice(0, 3)], ['go\n', 'go ']);
+});
+
+test('claim 21: a rename changes nothing when one edit is outside the worktree, or its file is a link', async () => {
+  await serve();
+  const outside = join(work, 'outside-rename');
+  // No source file, so that its edit is in its own case alone.
+  write(outside, { 'x.ts': 'foo', 'hard.txt': 'foo' });
+  write(repo, { 'real/y.ts': 'foo', 'other/.git': 'gitdir: elsewhere', 'other/z.ts': 'foo' });
+  symlinkSync(outside, join(repo, 'out'), 'junction');
+  symlinkSync(join(repo, 'real'), join(repo, 'in'), 'junction');
+  linkSync(join(outside, 'hard.txt'), join(repo, 'hard.txt'));
+  const lead = await connect(at, { folder: repo });
+  const files = ['out/x.ts', 'in/y.ts', 'hard.txt', 'other/z.ts', 'missing.ts'].map(path => join(repo, path));
+  for (const target of [join(outside, 'x.ts'), ...files]) {
+    const text = `foo\nfoo //also ${target}\n`;
+    write(repo, { 'tsconfig.json': '{}', 'a.ts': text });
+    assert.match(await lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' }), /^Refused: an edit is in a file outside your worktree, or in a link/, target);
+    assert.equal(read('a.ts'), text);
+  }
+  for (const path of [join(outside, 'x.ts'), join(outside, 'hard.txt'), join(repo, 'real', 'y.ts'), join(repo, 'other', 'z.ts')]) assert.equal(readFileSync(path, 'utf8'), 'foo');
+});
+
+test('a rename the server refuses, an edit that fits no text and a bad name change nothing', async () => {
+  await serve();
+  write(repo, { 'tsconfig.json': '{}', 'b.ts': 'else\n', 'a.ts': `foo fixed //also ${join(repo, 'b.ts')}\n` });
+  const before = read('a.ts');
+  const lead = await connect(at, { folder: repo });
+  const rename = fields => lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar', ...fields });
+  assert.equal(await rename({ symbol: 'fixed' }), 'Refused: the language server cannot do this here.');
+  assert.match(await rename(), /^Refused: an edit does not fit the text of its file/);
+  for (const name of ['', 'a b', '1a', 'a;b', '#a', 1]) assert.match(await rename({ new_name: name }), /^Refused: (?:new_name|input): /);
+  assert.equal(read('a.ts'), before);
+  assert.equal(read('b.ts'), 'else\n');
 });

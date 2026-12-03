@@ -47,6 +47,7 @@ export const CODE_REFUSALS = {
   language: 'file: neither TypeScript, JavaScript nor Python',
   noMarker: 'the code tools are off for this file: no folder from its own up to the top of your worktree holds a tsconfig.json or a package.json, or for Python a pyproject.toml',
   symbol: 'symbol: not on that line as a whole word, or not that often',
+  newName: 'new_name: not an identifier of the language, or only one of it and the symbol starts with #',
   noTypescript: 'no language server for TypeScript is installed, or no TypeScript 6 beside it',
   noPyright: 'no language server for Python is installed',
   noPython: "Python's language server is not started while the service's tools folder holds something named no-python, with any ending",
@@ -54,6 +55,11 @@ export const CODE_REFUSALS = {
   slow: 'the language server took too long, so nothing was changed or answered: ask again, for it goes on working',
   ended: 'the language server ended before it answered',
   refused: 'the language server cannot do this here',
+  definition: 'nothing was changed: a rename from here would not reach the symbol itself, for it, or one it overrides or implements, is defined in another project of your worktree, or it gets this name at an export. Ask there',
+  outside: 'an edit is in a file outside your worktree, or in a link, so nothing was changed',
+  unfit: 'an edit does not fit the text of its file, so nothing was changed',
+  unwritten: 'a file could not be written, so every file is as it was',
+  halfWritten: 'a file could not be written, and not every other could be put back: look at what changed',
 } as const
 
 /** Why a member failed. */

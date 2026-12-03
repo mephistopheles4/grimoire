@@ -1,6 +1,6 @@
 // The service's side of the Model Context Protocol: the handshake, the tool list
 // and the tool calls. The steering tools go to ./members.ts and the code tools to
-// ./code.ts. Rename and install are stubs: a call answers that they are not built.
+// ./code.ts. The install tool is a stub: a call answers that it is not built.
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
@@ -61,7 +61,6 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
-const RENAME = tool('code_rename', 'Not built yet: a call does nothing and says so. It will rename a symbol everywhere in the worktree.')
 const INSTALL = tool('install_language_server', 'Not built yet: a call does nothing and says so. It will install the language server for a language.')
 
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
@@ -92,10 +91,10 @@ export async function answer(
       return result({})
     case 'tools/list': {
       const isLead = !who.member && !who.isStranger
-      return result({ tools: [...STEERING, ...CODE_TOOLS, RENAME, INSTALL].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
+      return result({ tools: [...STEERING, ...CODE_TOOLS, INSTALL].filter(({ name }) => isLead || !LEAD_ONLY.has(name)) })
     }
     case 'tools/call': {
-      if (params.name === RENAME.name || params.name === INSTALL.name) return result(said(NOT_BUILT, true))
+      if (params.name === INSTALL.name) return result(said(NOT_BUILT, true))
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       if (!isCode && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args

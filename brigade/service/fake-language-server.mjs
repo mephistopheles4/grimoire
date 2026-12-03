@@ -2,13 +2,16 @@
 // with the names and entries of the real ones, whose language server is this file.
 //
 // It stands in for typescript-language-server and pyright. It knows words, not
-// code: a reference is the same word in a file the client opened. It picks whose
-// code to run as the real ones were measured to (GRIM-94): TypeScript from the path it
-// was given, else from the project; Python from the path it was given, else `python`.
+// code: a reference is the same word in a file the client opened. Two things it does
+// as the real ones were measured to (GRIM-94). It picks whose code to run: TypeScript
+// from the path it was given, else from the project; Python from the path it was given,
+// else `python`. And asked to rename a word on a line that imports it, TypeScript's
+// renames it in that file alone.
 //
 // Text in a file steers it:
 //
-//   //also <path>   a reference at the start of that file too
+//   //also <path>   a reference, and an edit, at the start of that file too
+//   //from <path>  the word's definition is in that file's first line, after `export const`
 //   BAD, WORSE      an error on that word, for TypeScript the second one of syntax
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
@@ -100,6 +103,25 @@ export function serve(language) {
     'textDocument/didChange': ({ textDocument, contentChanges }) => void open.set(textDocument.uri, contentChanges[0].text),
     'textDocument/didClose': ({ textDocument }) => void open.delete(textDocument.uri),
     'textDocument/references': params => (log({ position: params.position }), uses(wordAt(params))),
+    'textDocument/definition': params => {
+      const word = wordAt(params);
+      const line = open.get(params.textDocument.uri).split('\n')[params.position.line];
+      const from = /\/\/from (.+?)\r?$/.exec(line)?.[1];
+      if (from) return [{ uri: pathToFileURL(from).href, range: range(0, 13, word.length) }];
+      return uses(word).filter(({ uri, range }) => open.get(uri)?.split('\n')[range.start.line].startsWith(`export const ${word}`));
+    },
+    'textDocument/rename': params => {
+      const word = wordAt(params);
+      if (word === 'fixed') throw new Error('You cannot rename this element.');
+      const { uri } = params.textDocument;
+      const isImport = open.get(uri).split('\n')[params.position.line].startsWith('import');
+      if (isImport) return { changes: { [uri]: uses(word).filter(use => use.uri === uri).map(({ range }) => ({ range, newText: `${word} as ${params.newName}` })) } };
+      const edits = Map.groupBy(uses(word), use => use.uri);
+      const of = uri => edits.get(uri).map(use => ({ range: use.range, newText: params.newName }));
+      return language === 'python'
+        ? { documentChanges: [...edits.keys()].map(uri => ({ textDocument: { uri, version: null }, edits: of(uri) })) }
+        : { changes: Object.fromEntries([...edits.keys()].map(uri => [uri, of(uri)])) };
+    },
     'textDocument/diagnostic': ({ textDocument }) => ({
       kind: 'full',
       items: problems(textDocument.uri).map(at => ({ range: at, severity: 1, code: 'fake', message: 'This is\nBAD.' })),
