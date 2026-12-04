@@ -236,7 +236,7 @@ test('claim 19: the Codex manifest holds listed keys only, its folder no third f
 
 test('a file in a skill that can name a server for Codex to install fails, in any case', () => {
   const dir = tree();
-  const places = ['skills/contract/agents/openai.yaml', 'skills/eagle-eye/Agents/OpenAI.yaml'];
+  const places = ['skills/contract/agents/openai.yaml', 'skills/eagle-eye/Agents/OpenAI.yaml', 'skills/agents/openai.yaml'];
   for (const file of places) modFile(dir, file, 'dependencies:\n');
   const r = assertFails(dir, /is a file Codex reads with the skill/);
   for (const file of places) assert.match(r.stderr, new RegExp(`- ${esc(file)} is a file Codex reads with the skill`), file);

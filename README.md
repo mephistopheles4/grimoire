@@ -109,9 +109,10 @@ for the members that your Claude Code and Antigravity sessions start:
 
 - A fetch that needs one of those fails, and so does a Claude Code start from a session
   that has an API key, a gateway or a provider setting.
-- A Claude Code member that a Codex chat starts uses the sign-in in your Claude config
-  folder, also where you chose a key, a gateway or a provider by a variable. Its task and
-  the code it reads go to that account, with no error.
+- A Claude Code member that a Codex chat starts, or that another member starts as its
+  helper, uses the sign-in in your Claude config folder, also where you chose a key, a
+  gateway or a provider by a variable. Its task and the code it reads go to that account,
+  with no error.
 - `gh` and a push use the sign-in in your home folder, which can be your own account
   where you meant a limited one. A Claude Code member's commits can carry your own
   name and email, in a public repository too, and a git guard that you set through a

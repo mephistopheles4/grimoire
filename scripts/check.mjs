@@ -1243,7 +1243,7 @@ if (!existsSync(join(root, CODEX_DIR, 'mcp.json')) || readFileSync(join(root, CO
 // MCP server to install in the person's global settings, with nobody asked where
 // Codex approves by itself (core/src/mcp_skill_dependencies.rs at 8e5955eb).
 for (const f of files.map(f => relRaw(f))) {
-  if (/^(plugins\/[^/]+\/)?skills\/.*\/agents\/openai\.yaml$/i.test(f)) fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it.`);
+  if (/^(plugins\/[^/]+\/)?skills\/(.*\/)?agents\/openai\.yaml$/i.test(f)) fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it.`);
 }
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));
