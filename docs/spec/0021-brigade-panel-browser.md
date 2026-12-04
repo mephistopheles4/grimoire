@@ -145,7 +145,7 @@ Checks, in this order:
 3. For a `POST`: `Origin` is there and is exactly `http://127.0.0.1:<port>`; `Sec-Fetch-Site`, when it is there, is `same-origin`; `Content-Type` is `application/json`; and the body is at most 64 KiB, read whole before it is used.
 4. For `/call` and `/sign-out`: the token is that of the page that is signed in.
 
-A failure of 1 to 3 is a `403`, `404`, `405`, `413` or `415` with an empty body. A failure of 4, and a code that is refused, is a `401` whose body is one fixed word that says which of S3.2's cases it is, and nothing else. Every answer has `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin`. A request has 10 seconds to arrive, and 32 connections may be open.
+A failure of 1 to 3 is a `403`, `404`, `405`, `413` or `415` with an empty body. A failure of 4, and a code that is refused, is a `401` whose body is one fixed word that says which of S3.2's cases it is, and nothing else. Every answer has `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin`. A request has 10 seconds to arrive, and 32 connections may be open. Each carries one request: a second one ends it, for a page never sends one.
 
 Checks 1 to 3 hold browsers. A program can send any header it likes, so against a program only the token counts.
 

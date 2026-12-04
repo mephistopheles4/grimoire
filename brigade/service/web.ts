@@ -7,7 +7,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Socket } from 'node:net'
 import { win32 } from 'node:path'
 import { finished } from 'node:stream/promises'
 
@@ -117,11 +117,12 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
       timer = setTimeout(end, ms)
     }
 
-    /** Takes nothing more at once. The connections end at once too, or after a last answer, which another end does not wait for. */
+    /** Takes nothing more at once. The connections end at once too, or after a last answer. */
     function end(last?: Promise<void>): void {
-      if (!isOver) server.close()
+      if (isOver) return
       isOver = true
       clearTimeout(timer)
+      server.close()
       if (last) void last.then(() => server.closeAllConnections())
       else server.closeAllConnections()
     }
@@ -155,9 +156,15 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
       return answerCall(body, response)
     }
 
-    server.on('request', (request, response) => void receive(request, response).catch(() => response.destroy()))
+    const asked = new WeakSet<Socket>()
+    server.on('request', (request, response) => {
+      // Each answer closes its connection, so no page sends a second request on one. Its answer would wait behind the first, for as long as a program does not take that.
+      if (asked.has(request.socket)) return void request.socket.destroy()
+      asked.add(request.socket)
+      void receive(request, response).catch(() => response.destroy())
+    })
     endIn(LINK_MS)
-    return { address: `http://${own}/#${code}`, end: () => end() }
+    return { address: `http://${own}/#${code}`, end }
   }
 
   async function answerCall(body: string, response: ServerResponse): Promise<void> {

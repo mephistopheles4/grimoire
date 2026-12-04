@@ -18,6 +18,8 @@ import { connect } from './stand-in.mjs';
 import { WEB_SAYS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
+/** The connection was refused or cut, so no answer came. */
+const UNCONNECTED = { code: /^ECONN/ };
 const LIMIT = { timeout: 60000 };
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
@@ -201,7 +203,7 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   await says(200, '{}', ask(before.port, '/call', { token }));
   await sleep(100);
   held.push(await hold(before.port));
-  await assert.rejects(ask(before.port, '/call', { token }), 'a 33rd connection is closed');
+  await assert.rejects(ask(before.port, '/call', { token }), UNCONNECTED, 'a 33rd connection is closed');
 
   const next = await link();
   // Long before they would be cut off for sending nothing.
@@ -219,26 +221,23 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   assert.equal(left.filter(Boolean).length, 1);
 });
 
-test('claim 2: a new link also ends a connection that takes no answer, when its page has signed out', LIMIT, async () => {
-  let release;
-  const { service, link } = await serve({ answer: () => new Promise(done => (release = () => done({ long: 'a'.repeat(50 * 1024 * 1024) }))) });
+test('claim 6: a connection carries one request, so none is left waiting behind an answer that nobody takes', LIMIT, async () => {
+  const releases = [];
+  const { service, link } = await serve({ answer: () => new Promise(done => releases.push(done)) });
   const { port, code } = await link();
   const { token } = await signIn({ port, code });
   const request = path => `POST ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nAuthorization: Bearer ${token}\r\nContent-Length: 2\r\n\r\n{}`;
-  const { socket, ended } = await hold(port);
-  socket.pause();
-  socket.write(request('/call') + request('/sign-out'));
-  await closes(port);
-  release();
-  await sleep(500);
-  // Windows takes an answer of any length at once, so there nothing waits for the reader.
-  assert.equal(service.web.answering(), WINDOWS ? 0 : 1);
-  await link();
-  // The client still reads nothing, so only the service can have ended it.
-  await sleep(500);
+  for (const second of ['/call', '/sign-out']) {
+    const { socket, ended } = await hold(port);
+    socket.write(request('/call') + request(second));
+    // Before the first has its answer.
+    await soon(ended);
+  }
+  for (const release of releases) release({});
+  await sleep(100);
   assert.equal(service.web.answering(), 0);
-  socket.resume();
-  await soon(ended);
+  // The second one was not done.
+  assert.equal(await takes(port), true);
 });
 
 test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, async () => {
@@ -247,7 +246,7 @@ test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, 
   const begun = Date.now();
   const silent = await hold(port);
   const half = ask(port, '/sign-in', { headers: { 'Content-Length': 100 } });
-  await Promise.all([silent.ended, assert.rejects(half)]);
+  await Promise.all([silent.ended, assert.rejects(half, UNCONNECTED)]);
   const took = Date.now() - begun;
   assert.ok(took >= 9000, `${took} ms`);
 });
@@ -382,7 +381,7 @@ test('claim 5: a token ends at sign-out, and 12 hours after its sign-in although
   const out = await link();
   const first = await signIn(out);
   await says(204, '', ask(out.port, '/sign-out', { token: first.token }));
-  await assert.rejects(ask(out.port, '/call', { token: first.token }));
+  await assert.rejects(ask(out.port, '/call', { token: first.token }), UNCONNECTED);
 
   for (const apis of [['setTimeout', 'Date'], ['Date']]) {
     t.mock.timers.enable({ apis, now: Date.now() });
@@ -393,7 +392,7 @@ test('claim 5: a token ends at sign-out, and 12 hours after its sign-in although
       await says(200, '{}', ask(made.port, '/call', { token }));
     }
     t.mock.timers.tick(HOUR);
-    if (apis.includes('setTimeout')) await assert.rejects(ask(made.port, '/call', { token }));
+    if (apis.includes('setTimeout')) await assert.rejects(ask(made.port, '/call', { token }), UNCONNECTED);
     // With late timers the first call is refused, and that ends the port.
     else await says(401, 'ended', ask(made.port, '/call', { token }));
     t.mock.timers.reset();
