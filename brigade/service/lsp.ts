@@ -28,6 +28,8 @@ export type Client = {
 export type ClientOptions = {
   /** The server's JavaScript file, by absolute path. */
   entry: string
+  /** The URL of a module of the service's own that the process loads first. */
+  before?: string
   /** Its working folder. */
   folder: string
   /** What it gets when it asks for a section of the settings. */
@@ -41,9 +43,9 @@ type Message = { id?: number | string; method?: string; params?: unknown; result
 /** A server that does not answer one request for this long hangs, and is ended. */
 const HUNG_MS = 5 * 60000
 
-export function startClient({ entry, folder, configuration, ended }: ClientOptions): Client {
+export function startClient({ entry, before, folder, configuration, ended }: ClientOptions): Client {
   // It leads a process group of its own, so that the programs it starts can be ended with it.
-  const child = spawn(process.execPath, [entry, '--stdio'], { cwd: folder, env: { ...process.env, ...envFor() }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: process.platform !== 'win32' })
+  const child = spawn(process.execPath, [...(before ? ['--import', before] : []), entry, '--stdio'], { cwd: folder, env: { ...process.env, ...envFor() }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: process.platform !== 'win32' })
   const waiting = new Map<number, { done: (result: unknown) => void; failed: (problem: NoAnswer) => void; timer: NodeJS.Timeout }>()
   let id = 0
   let hasEnded = false
