@@ -58,11 +58,11 @@ differs in three ways:
 - **It has an address,** on `127.0.0.1`, which only this machine can reach. It is
   still not hosted, not published, and loads nothing from the network.
 - **Its answers are stored for that address,** unencrypted as before, and apart
-  from those of pages opened from disk. The port is the same each time, so a
+  from those of pages opened from disk. The port is the same each time, unless another program has it, so a
   half-done interview is there again at the next link. Other pages from disk
   cannot read them. An extension that may read every site can, and so can a
-  program that takes the port after the link has ended, when the person then loads
-  that address. Reset clears them, and the skill asks for it before it closes the
+  program that takes the port after the link has ended, once the browser loads that
+  address, which another page can make it do. Reset clears them, and the skill asks for it before it closes the
   link. The browser's data for `127.0.0.1` is the last way.
 - **It needs no paste.** The button sends the same block to the agent, and the
   script checks it as it checks a pasted one.

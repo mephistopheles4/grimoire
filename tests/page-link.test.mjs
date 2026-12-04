@@ -145,13 +145,16 @@ test('claims 1, 7 and 11: open shows the file, a second open loads a changed one
   assert.ok(existsSync(folder));
   // A browser keeps a spare connection, and may use it for the next address. Only the next server may answer that.
   const spare = connect(tab.port, '127.0.0.1');
-  await new Promise(done => spare.on('connect', done));
-  await sleep(100);
-  const closed = await command(['close', page]);
   const late = new Promise(done => { let text = ''; spare.setEncoding('utf8').on('data', part => (text += part)).on('error', () => {}).on('close', () => done(text)); });
+  await new Promise(done => spare.on('connect', done));
+  const waiting = command(['wait', page]);
+  await until('the page is told that the agent listens', () => tab.heard.at(-1)?.listening === true);
+  const closed = await command(['close', page]);
   spare.write(['GET /next/ HTTP/1.1', 'Host: 127.0.0.1:' + tab.port, '', ''].join('\r\n'));
   assert.equal(closed.code, 0, closed.text);
   assert.equal(await late, '', 'the ended server answers nothing');
+  const ended = await waiting;
+  assert.deepEqual([ended.code, /^The link has ended\./.test(ended.text)], [1, true], ended.text);
   assert.equal(await listens(tab.port), false);
   assert.equal(existsSync(folder), false);
   assert.equal(readFileSync(page, 'utf8'), '<!doctype html><title>t</title><h1>Two</h1>', 'nor does a close');
@@ -356,6 +359,8 @@ async function browser() {
       return {
         js,
         reload: () => tell('Page.reload', {}, sessionId),
+        /** The keys of a person, to whatever has the focus. */
+        type: text => tell('Input.insertText', { text }, sessionId),
         requests: () => events.filter(event => event.sessionId === sessionId && event.method === 'Network.requestWillBeSent').map(event => event.params.request.url),
         /** A real press by a person, on the middle of what the selector finds. */
         async click(selector) {
@@ -523,16 +528,30 @@ const readAnswers = file => {
   return { code, stdout, stderr };
 };
 
-test('claims 4 and 5, on the contract skill\'s page: the agent agrees a term, shows everything, fills a field, reads it back, and cannot send', IN_CHROME, async () => {
+test('claims 4 and 5, on the contract skill\'s page: the agent agrees a term, picks an option, fills a field, reads it back, leaves the caret where the person types, and cannot send', IN_CHROME, async () => {
   const page = interview();
-  await openChrome(page);
+  const tab = await openChrome(page);
   // These two are inside a heading.
   const unsigned = /^\[field\] The name: release-notes\n\[button\] Agree$/m;
-  assert.match((await command(['read', page])).text, unsigned);
-  assert.match((await command(['press', page, 'Agree'])).text, /^Pressed “Agree”\.\n/);
-  assert.doesNotMatch((await command(['read', page])).text, unsigned, 'the term is agreed');
+  const first = (await command(['read', page])).text;
+  assert.match(first, unsigned);
+  assert.match(first, /^This page is linked to your agent\. It can read all of the page/m);
   const everything = await command(['press', page, 'Show everything']);
   assert.equal(everything.code, 0, everything.text);
+  // The person types while the agent agrees one term and opens and picks in another.
+  await tab.click('.fill[contenteditable]');
+  await tab.type('one');
+  assert.match((await command(['press', page, 'Agree'])).text, /^Pressed “Agree”\.\n/);
+  await tab.type(' two');
+  assert.equal((await command(['press', page, 'A pull request renames'])).code, 0);
+  assert.equal((await command(['pick', page, 'I decide what counts'])).code, 0);
+  await tab.type(' three');
+  const typed = (await command(['read', page])).text;
+  assert.match(typed, /^\[field\] We are hiring because: one two three$/m);
+  assert.match(typed, /^\[field\] The name: release-notes$/m);
+  assert.doesNotMatch(typed, unsigned, 'the term is agreed');
+  assert.match(typed, /^\[radio, ticked\] I decide what counts as breaking/m);
+  assert.equal((await command(['scroll', page, 'Actions for schedule M'])).code, 0);
   assert.match(everything.text, /^\[field\] We are hiring because: \(empty\)$/m);
   assert.match(everything.text, /^\[button, closed\] Actions for schedule A$/m, 'one inside a summary');
   assert.match((await fillWhy(page)).text, /^Filled in “We are hiring because”\.\n/);
@@ -554,7 +573,9 @@ test('claim 6, on the contract skill\'s page: an answer is there after a reload,
   };
   assert.equal(await why(), '(empty)');
   await fillWhy(page);
+  await tab.js('void (window.before = true)');
   await tab.reload();
+  await until('it is loaded again', () => tab.js('!window.before'));
   await until('the page is linked again with its answer', async () => (await why()) === 'the old notes were late');
 
   assert.equal((await command(['close', page])).code, 0);
@@ -596,11 +617,7 @@ test('claims 7 and 11, on the contract skill\'s page: a sent block reads back as
   await tab.click('[data-send]');
   await until('it copied', () => tab.js('!!window.copied'));
   assert.equal(await tab.js(STATUS), 'Copied. Paste it in the chat.');
-  assert.equal(await tab.js('copied'), block);
-  const pasted = page + '.answers.json';
-  writeFileSync(pasted, await tab.js('copied'));
-  assert.deepEqual(readAnswers(pasted), read);
-  await sleep(4000);
+  assert.equal(await tab.js('copied'), block, 'the pasted block is the sent one, so --answers reads both the same');
   assert.equal(tab.requests().length, before, 'no more requests');
   assert.deepEqual(readFileSync(page), file);
 });
@@ -620,7 +637,7 @@ test('claim 11, on the contract skill\'s page: the file works without a link, it
   await tab.js(`void (document.execCommand = () => false)`);
   await tab.click('[data-send]');
   await until('it says so', async () => /^Copying did not work here\./.test(await tab.js(STATUS)));
-  assert.equal(await tab.js(`(el => el.checkVisibility() && el.value.slice(el.selectionStart, el.selectionEnd))(document.querySelector('textarea.block'))`), await tab.js('copied'));
+  assert.equal(await tab.js(`(el => el.checkVisibility() && document.activeElement === el && el.value.slice(el.selectionStart, el.selectionEnd))(document.querySelector('textarea.block'))`), await tab.js('copied'));
 });
 
 test('claims 1 and 7, in the tab: a second open shows the changed file, and after close it makes no more requests, says so, and the button copies', IN_CHROME, async () => {

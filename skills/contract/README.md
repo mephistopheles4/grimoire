@@ -132,7 +132,7 @@ and a small server there gives it. Know who can read such a page:
 
 - **Your agent can read all of it, before you press Send,** what you typed and
   did not send too. What it reads goes to its model's provider, as your chat
-  does.
+  does, and to your other devices if Remote Control is on.
 - **A browser extension that may read every site can read it and press the
   button,** and so can a model that drives your browser. For a page opened as a
   file, Chrome keeps extensions out until you allow it.
@@ -143,6 +143,9 @@ and a small server there gives it. Know who can read such a page:
 - **The browser keeps your answers for that address.** A half-done interview is
   there again when the skill opens the page again. Press **Reset** before the link
   is closed to clear them. The skill asks you to, and never presses it for you.
+  Without Reset, a program on your computer that takes the address after the link
+  has ended can read them, once your browser loads that address. Another web page
+  can make it do that.
 - The browser keeps the page's title and address in its history, and may sync
   them. Your answers are not in that address.
 

@@ -217,9 +217,10 @@ their own browser. It is the same page: its button copies the answer block, and
 they paste it in chat.
 
 **Where the answers are kept.** With a link, the browser keeps them for the
-page's address on `127.0.0.1`. The address has the same port each time, so a
-half-done interview is there again at the next `open`. When `open` says that
-another program has the port, the answers are not there this time. A page opened
+page's address on `127.0.0.1`. The address has the same port each time, unless
+another program has it, so a half-done interview is there again at the next
+`open`. When `open` says that another program has the port, the answers are not
+there this time. A page opened
 as a file keeps its answers apart, with those of other pages opened from disk.
 
 ## The answer block
@@ -284,11 +285,21 @@ said that Reset here does not clear earlier answers, render that earlier
 draft too, and ask for Reset there.
 
 On a linked page, ask for Reset while the link is there, and `close` the link
-after it. Reset clears the answers of the address it is pressed at. When the
-person opened the page as a file too, ask for Reset there as well. When the link
-has ended and the page still shows, `open` it again first. `close` also deletes
-the sent blocks. When the person declines Reset, the browser's stored data for
-`127.0.0.1` is the last way to clear the answers, once the draft is gone.
+after it. `close` also deletes the sent blocks. Reset clears the answers of the
+address it is pressed at, and no others:
+
+- When the page shows in more than one tab, ask the person to close the others
+  first. An old tab can save its answers again.
+- When the link has ended and a tab still shows the page, Reset works there.
+  `open` the page again only when no tab shows it.
+- When the person opened the page as a file too, ask for Reset there as well.
+- When `open` said at any time that another program had the port, or when an
+  earlier interview for this contract was linked from another folder, answers
+  can be left that this Reset does not reach. Say so, and name the browser's
+  stored data for `127.0.0.1` as the way to clear them.
+
+When the person declines Reset, that stored data is the last way too, once the
+draft is gone.
 
 Then delete the page, the answers file and the text for a field:
 

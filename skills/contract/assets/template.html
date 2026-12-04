@@ -130,6 +130,8 @@ span.warn{display:block}
 .sched>summary::after{justify-self:center;margin:0}
 /* A fold clips what is in it: leave room for the focus ring of a field at its edge. */
 .sched::details-content{overflow-clip-margin:4px}
+/* This one opens at once: what is still hidden takes no focus, and the block is focused and selected as it opens. */
+.signing>.vl-disclosure::details-content{transition:none}
 .sched-letter,.count{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);font-weight:400;color:var(--vl-ink-70);white-space:nowrap;font-variant-numeric:tabular-nums}
 .sum-main{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .sum-main b{font-size:var(--vl-t-body);font-weight:600}
@@ -472,10 +474,31 @@ const app = document.getElementById('app');
 /* True while a redraw puts the focus back where it was, which is no move of
  * the person's. */
 let refocusing = false;
-/** Redraw everything, and put the focus back on the element that had it. */
+/** Where the caret or the selection is in a text field, as two counts of
+ *  characters. Null for what is no text field. */
+function caretOf(el) {
+  if (!el.isContentEditable) return typeof el.selectionStart === 'number' ? [el.selectionStart, el.selectionEnd] : null;
+  const s = getSelection();
+  if (!s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return null;
+  const at = s.getRangeAt(0), before = document.createRange();
+  before.selectNodeContents(el);
+  return [[at.startContainer, at.startOffset], [at.endContainer, at.endOffset]].map(([node, n]) => {
+    before.setEnd(node, n);
+    return before.toString().length + before.cloneContents().querySelectorAll('br').length;
+  });
+}
+/** Puts it back, in the field as it is drawn again: one run of text. */
+function putCaret(el, [from, to]) {
+  if (!el.isContentEditable) return el.setSelectionRange(from, to);
+  const text = el.firstChild;
+  if (text) getSelection().setBaseAndExtent(text, Math.min(from, text.length), text, Math.min(to, text.length));
+}
+/** Redraw everything, and put the focus back on the element that had it. The
+ *  agent can press something while the person types: the caret then stays
+ *  where they type, and does not go where the press would take it. */
 function render() {
   const active = document.activeElement && document.activeElement.pageKey;
-  const sel = active && document.activeElement.selectionStart !== undefined ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const sel = active && caretOf(document.activeElement);
   refreshers.length = 0;
   V = Interview.view(draft, kinds, hashes, S);
   const keyed = new Map();
@@ -503,9 +526,10 @@ function render() {
   try {
     if (back) {
       back.focus();
-      if (sel && back.setSelectionRange) try { back.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text control */ }
+      if (sel) putCaret(back, sel);
     }
-    if (S.fresh) { const f = keyed.get(S.fresh); S.fresh = null; if (f) f.focus(); }
+    const typing = sel && back && document.activeElement === back;
+    if (S.fresh) { const f = keyed.get(S.fresh); S.fresh = null; if (f && !typing) f.focus(); }
   } finally { refocusing = false; }
 }
 const size = el => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; };
@@ -579,7 +603,7 @@ function noticesEl() {
   const box = h('section', { class: 'notices fade-in', id: 'notices', aria: { label: 'Notices' } });
   if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
   else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
-  if ('pageLink' in window) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider.'));
+  if ('pageLink' in window) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
   box.append(h('p', null, 'Dictation sends your speech to your system\'s maker. A copied block stays on your clipboard, and in its history or sync if you turned them on. Your browser\'s online spell check, if on, sends what you type.'));
   return box;
 }
@@ -638,7 +662,7 @@ function resetButton() {
       cleared = true;
       S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
       notes.length = 0;
-      S.status = 'Reset: every answer is cleared from this page and this browser.';
+      S.status = 'Reset: every answer is cleared from this page, and from what this browser keeps for its address.';
       if (had) armUndo(before);
       render();
     } } });
