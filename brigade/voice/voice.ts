@@ -1,0 +1,507 @@
+// One voice session: from the owner's press to the last line that the chat gets
+// (docs/spec/0023-incantation-page.md, S5.5 to S5.7 and S8). It holds the listener, hands what
+// was heard to the page one line at a time, and lets the model speak or act only when it has
+// read every line. After its end it goes on answering for the lines that it gave out.
+
+import { randomInt } from 'node:crypto'
+import type { Mic } from '../service/mic.ts'
+import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS, stepWords } from '../voice-relay.ts'
+import type { Listener } from './listener.ts'
+
+/** How long the page's open call waits for a line. */
+const NEXT_MS = 20_000
+/** With no such call open for this long, the page is gone. */
+const PAGE_GONE_MS = 10_000
+/** A line that the page says nothing about for this long may or may not have arrived. */
+const SILENT_MS = 35_000
+const BEAT_MS = 1000
+/** The clock moved on by this much between two beats: the computer slept. */
+const SLEPT_MS = 60_000
+/** A whole `say`, in the five minutes that an app gives a call. */
+const SAY_MS = 280_000
+/** A little over the minute after which the listener gives up an `idle` itself. */
+const IDLE_MS = 65_000
+const GOODBYE_MS = 20_000
+const MAX_SAID = 20
+const MAX_PROGRESS = 3
+
+const HEARD = /^Heard(?: \(after reply\))?: "(.*)"$/
+const CLOSING = ['stop', 'thats all', 'goodbye', 'were done']
+const isClosing = (heard: string) => CLOSING.includes(heard.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim())
+
+/** Why voice ended: for the chat and the page, whether the owner asked for it, and whether it is said aloud. */
+export type End = { why: string; isAsked?: boolean; isSilent?: boolean }
+export const ENDS = {
+  phrase: { why: 'the owner said so', isAsked: true },
+  chat: { why: 'the chat stopped it', isAsked: true },
+  button: { why: 'the owner pressed Stop', isSilent: true },
+  page: { why: 'its page was closed' },
+  sleep: { why: 'the computer slept' },
+  marks: { why: 'the app has changed how it marks calls' },
+} satisfies { [name: string]: End }
+
+const SETUP = 'the setup is not complete'
+const MIC = 'the microphone was lost or did not open'
+const ENGINE = 'the speech engine failed'
+/** The reasons a listener gives, as `REASONS` in the skill's listen.mjs has them. */
+const ENDED: { [reason: string]: string } = {
+  recorder: MIC, device: MIC, mic: MIC, engine: ENGINE, stt: ENGINE, warm: ENGINE, settings: SETUP, state: SETUP,
+  busy: 'voice is on in another chat or app', ended: 'nothing was heard for a long time', stopped: ENDS.button.why,
+}
+
+const PROGRESS = 'Still working on it.'
+const SILENCE = "I haven't heard from the chat for a while. Please look at the screen."
+
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
+/** Random letters and digits that nobody can guess. */
+export const randomMark = (length: number) => Array.from({ length }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+
+/** A line that went out to the chat, without its words. A lost one may not have arrived. */
+type Line = { n: number; id: string; hasWords: boolean; isLost: boolean; isTold: boolean }
+/** The line the page is sending. `dropped` is how many lost ones it tells of. */
+type Current = { line: Line; text: string; heard: string[]; dropped: number; isGiven: boolean; tries: number; timer?: NodeJS.Timeout }
+/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. */
+type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean }
+
+export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
+
+export type Voice = {
+  chat: string
+  key: string
+  /** Whether it hears. */
+  isOn(): boolean
+  /** Whether it stands in the way of another start. */
+  isActive(): boolean
+  next(signal: AbortSignal): Promise<object>
+  sent(line: unknown, how: 'taken' | 'refused' | 'silent'): void
+  view(): object
+  mute(act: string): Promise<string>
+  say(given: Say): Promise<string>
+  working(after: string, step?: string): Promise<string>
+  dip(act: string): Promise<string>
+  close(end: End): void
+  /** Ends the listener with nothing said and nobody told. */
+  drop(): void
+}
+
+/** `label` is the beginning of each line: in Codex it holds the chat's code. */
+export function startVoice({ chat, key, label, listener, readMic }: { chat: string; key: string; label: string; listener: Listener; readMic: () => Mic | null }): Voice {
+  let phase: 'starting' | 'on' | 'closing' | 'over' = 'starting'
+  let end: End | undefined
+  let isListening = true
+
+  const lines: Line[] = []
+  const pending: Pending[] = []
+  /** Notices that go with the next line. */
+  let notices: string[] = []
+  let current: Current | undefined
+  /** Lost lines that no line has told of. */
+  let dropped = 0
+  /** The newest line that the model has given the mark of. */
+  let read = 0
+  /** The last line of a closing session may be made, and then that it was. */
+  let last: 'waits' | 'due' | 'made' = 'waits'
+
+  /** The page's open call. */
+  let open: ((data: object) => void) | undefined
+  let isPageGone = false
+  let gone: NodeJS.Timeout | undefined
+
+  let turns = 0
+  /** A say-back waits for a yes from a turn after this one. */
+  let asked: number | undefined
+  let isWorking = false
+  let step: string | undefined
+  let progress = 0
+  /** A progress line ended the listener's own `working`, which has to be said again. */
+  let owesWorking = false
+  /** This server's own lines that have played since the last heard words, and those to take out of the next `plays`. */
+  let own = 0
+  let takenOut = 0
+  let lastBeat = Date.now()
+
+  let heard = ''
+  let said: string[] = []
+  let missed: { id: string; text: string }[] = []
+
+  const isOn = () => phase === 'starting' || phase === 'on'
+  const hasSlept = () => Date.now() - lastBeat > SLEPT_MS
+
+  // --- what the listener gives (S5.5) ---
+
+  async function hear(): Promise<void> {
+    for (;;) {
+      const out = await listener.ask('wait', {}, Infinity)
+      // What was on its way before a closing mic was muted still counts.
+      if (out === undefined || (!isOn() && last !== 'waits') || /^(stopped|listener error .*)$/m.test(out)) return
+      take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:')))
+    }
+  }
+
+  function take(given: string[]): void {
+    const words = given.flatMap(line => HEARD.exec(line)?.[1] ?? []).map(text => text.replace(/\\(["\\])/g, '$1'))
+    notices.push(...given.filter(line => line !== 'progress-due').map(line => line.replace(/^plays (\d+)$/, (_, plays) => `plays ${Math.max(0, Number(plays) - takenOut)}`)))
+    if (words.length > 0) {
+      turns++
+      own = takenOut = 0
+      isWorking = false
+      heard = words.join(' ')
+    }
+    const isReady = given.some(line => line.startsWith('ready '))
+    if (isReady && phase === 'starting') phase = 'on'
+    const isLostTurn = given.includes('stt-dropped')
+    if (words.length > 0 || isReady || isLostTurn) {
+      pending.push({ text: relayText(notices.join('\n')), heard: words, turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn })
+      notices = []
+    } else {
+      notices = [...new Set(notices)]
+    }
+    if (words.some(isClosing)) return close(ENDS.phrase)
+    offer()
+    if (given.includes('progress-due')) void sayProgress()
+  }
+
+  // --- one line at a time, to the page (S5.5) ---
+
+  function offer(): void {
+    if (!current) {
+      const isLast = phase === 'closing' && last === 'due'
+      if (pending.length === 0 && !isLast) return
+      if (phase === 'closing' && !isLast) return
+      // Until the page can take it, what comes in still joins it.
+      if (!open) return
+      current = make(isLast)
+    }
+    if (!open || current.isGiven || current.timer) return
+    const given = current
+    given.isGiven = true
+    given.timer = setTimeout(lose, SILENT_MS)
+    open({ state: phase, line: { id: given.line.id, text: given.text } })
+  }
+
+  function make(isLast: boolean): Current {
+    const batch = pending.splice(0)
+    if (asked !== undefined && batch.some(({ turn }) => turn > (asked as number))) asked = undefined
+    const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), isLost: false, isTold: false }
+    lines.push(line)
+    const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
+    const body = [...(texts.length > 0 ? [joinPending(texts).slice(LABEL.length + 1)] : []), ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
+    const made = { line, text: `${label} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, isGiven: false, tries: 0 }
+    dropped = 0
+    if (isLast) last = 'made'
+    return made
+  }
+
+  function settle(): void {
+    clearTimeout(current?.timer)
+    current = undefined
+    if (last === 'made') finish()
+    else offer()
+  }
+
+  /** The app did not say what it did with the line. It is not sent again: a doubled yes is worse than a lost one. */
+  function lose(): void {
+    if (!current) return
+    const { line } = current
+    line.isLost = true
+    // One that held no words leaves nothing to ask about.
+    line.isTold = !line.hasWords
+    dropped += current.dropped + (line.hasWords ? 1 : 0)
+    if (current.heard.length > 0) missed = [...missed, { id: line.id, text: current.heard.join(' ') }].slice(-MAX_SAID)
+    settle()
+  }
+
+  /** Words that the listener threw away before any line held them. They count as a lost line. */
+  function loseUnseen(): void {
+    lines.push({ n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: true, isLost: true, isTold: false })
+    dropped++
+  }
+
+  function sent(id: unknown, how: 'taken' | 'refused' | 'silent'): void {
+    if (how === 'taken') missed = missed.filter(line => line.id !== id)
+    if (!current?.isGiven || current.line.id !== id) return
+    if (how === 'taken') return settle()
+    if (how === 'silent' || current.tries >= MAX_TRIES) return lose()
+    const again = current
+    clearTimeout(again.timer)
+    again.tries++
+    again.isGiven = false
+    again.timer = setTimeout(() => {
+      again.timer = undefined
+      offer()
+    }, RETRY_MS)
+  }
+
+  function next(signal: AbortSignal): Promise<object> {
+    if (phase === 'over') return Promise.resolve(view())
+    open?.({ state: phase })
+    clearTimeout(gone)
+    isPageGone = false
+    return new Promise(done => {
+      const answer = (data: object) => {
+        if (open !== answer) return
+        clearTimeout(timer)
+        open = undefined
+        awaitPage()
+        done(data)
+      }
+      const timer = setTimeout(() => answer({ state: phase }), NEXT_MS)
+      signal.addEventListener('abort', () => answer({ state: phase }))
+      open = answer
+      offer()
+    })
+  }
+
+  function awaitPage(): void {
+    clearTimeout(gone)
+    if (phase === 'over') return
+    gone = setTimeout(() => {
+      isPageGone = true
+      if (isOn()) close(hasSlept() ? ENDS.sleep : ENDS.page)
+      else if (last !== 'waits') finish()
+    }, PAGE_GONE_MS)
+  }
+
+  // --- no act over words that the model has not read (S5.6) ---
+
+  /** What stands between the model and its act: undefined when it has read all. Tells of a lost line once. */
+  function unread(after: string): string | undefined {
+    const line = lines.find(({ id }) => id === after)
+    if (after !== '' && !line) return 'unknown'
+    if (line?.isLost) {
+      line.isTold = true
+      return 'lost'
+    }
+    if (line) acknowledge(line)
+    if (current || pending.length > 0) return 'held'
+    if (lines.findLast(({ isLost }) => !isLost) !== line) return 'held'
+    const lost = lines.find(({ n, isLost, isTold }) => isLost && !isTold && n > (line?.n ?? 0))
+    if (!lost) return undefined
+    lost.isTold = true
+    return 'lost'
+  }
+
+  /** The model gave a line's mark, which it can only have from the line. */
+  function acknowledge(line: Line): void {
+    read = Math.max(read, line.n)
+    if (current?.line === line) settle()
+  }
+
+  /** The answer while voice is off in this chat. */
+  function off(after: string): string {
+    const line = lines.find(({ id }) => id === after)
+    if (line && !line.isLost) acknowledge(line)
+    if (current || pending.length > 0 || lines.some(({ n, isLost }) => !isLost && n > read)) return 'held'
+    const lost = lines.filter(({ n, isLost, isTold }) => isLost && !isTold && n > read)
+    for (const one of lost) one.isTold = true
+    return lost.length > 0 ? 'lost' : 'off'
+  }
+
+  async function say(given: Say): Promise<string> {
+    if (!isOn()) return off(given.after)
+    progress = 0
+    const call = { isOver: false }
+    let late: NodeJS.Timeout | undefined
+    const patience = new Promise<string>(done => (late = setTimeout(done, SAY_MS, 'not heard')))
+    try {
+      return await Promise.race([speak(given, call), patience])
+    } finally {
+      call.isOver = true
+      clearTimeout(late)
+    }
+  }
+
+  async function speak({ line, after, goOn, ask }: Say, call: { isOver: boolean }): Promise<string> {
+    // An answer that nobody waits for may not use up the one time that a lost line is told.
+    const stops = () => (call.isOver ? 'not heard' : isOn() ? unread(after) : off(after))
+    const before = stops()
+    if (before) return before
+    const idle = await listener.ask('idle', {}, IDLE_MS)
+    const meanwhile = stops()
+    if (meanwhile) return meanwhile
+    if (ask) asked = turns
+    if (idle !== 'idle') return 'not heard'
+
+    // The lines of this server that played before this one don't count as the model's.
+    const moved = own
+    const turn = turns
+    own = 0
+    takenOut += moved
+    const answer = await listener.ask('say', { text: line, ...(goOn ? { end: true } : {}) }, SAY_MS)
+    const hasPlayed = ['speaking', 'played', 'cut', 'muted'].includes(answer ?? '')
+    if (hasPlayed) {
+      isWorking = false
+      if (isOn()) show(line)
+      if (ask) asked = turns
+      else asked = undefined
+    } else if (turn === turns) {
+      own += moved
+      takenOut -= moved
+    }
+    if (answer === 'say-held' && isOn()) return 'held'
+    if (!goOn) {
+      const late = (hasPlayed || !isOn()) && stops()
+      return late || (answer === 'speaking' && readMic()?.voice === 'muted' ? 'muted' : (answer ?? 'not heard'))
+    }
+    // Words that cut the line are still being written out.
+    if (answer === 'played' || answer === 'cut') await listener.ask('idle', {}, IDLE_MS)
+    const late = stops()
+    if (late) return late
+    if (answer !== 'played') return ['cut', 'say-failed', undefined].includes(answer) ? 'not heard' : (answer as string)
+    return (await goesOn(after)) ?? 'go on'
+  }
+
+  /** Has the listener show that the model acts. Undefined when it may. */
+  async function goesOn(after: string): Promise<string | undefined> {
+    const answer = await listener.ask('working')
+    if (!isOn()) return off(after)
+    const late = unread(after)
+    if (late) return late
+    if (answer !== 'working') return 'held'
+    isWorking = true
+    owesWorking = false
+    return undefined
+  }
+
+  async function working(after: string, what?: string): Promise<string> {
+    if (!isOn()) return off(after)
+    progress = 0
+    const before = unread(after)
+    if (before) return before
+    if (asked !== undefined) return 'waiting'
+    const stops = await goesOn(after)
+    if (stops) return stops
+    if (what) step = what
+    return 'working'
+  }
+
+  // --- progress, and how many lines were the model's (S5.7) ---
+
+  function show(line: string): void {
+    said = [...said, line].slice(-MAX_SAID)
+  }
+
+  async function sayProgress(): Promise<void> {
+    if (!isWorking || progress >= MAX_PROGRESS) return
+    const count = ++progress
+    const words = stepWords(step)
+    const known = words === undefined ? PROGRESS : `Still working. Current step: ${words}.`
+    const line = [known, `${known} There may be a question on your screen.`, SILENCE][count - 1] as string
+    if ((await listener.ask('say', { text: line }, SAY_MS)) !== 'speaking') {
+      if (progress === count) progress--
+      return
+    }
+    own++
+    if (isOn()) show(line)
+    if (!isWorking) return
+    if (count === MAX_PROGRESS) isWorking = false
+    else owesWorking = true
+    await resumeWorking()
+  }
+
+  async function resumeWorking(): Promise<void> {
+    if (!owesWorking || !isWorking || !isOn()) return
+    if ((await listener.ask('working')) === 'working') owesWorking = false
+  }
+
+  // --- the mutes ---
+
+  /** A mute throws away what was heard and not delivered, so the listener is asked for that first, in the same moment. */
+  function muteMic(): { hadWords: Promise<boolean>; answer: Promise<string | undefined> } {
+    const hadWords = listener.ask('working').then(answer => answer === 'held')
+    return { hadWords, answer: listener.ask('mute') }
+  }
+
+  async function mute(act: string): Promise<string> {
+    if (act !== 'mute') return (await listener.ask(act)) ?? 'failed'
+    const { hadWords, answer } = muteMic()
+    if ((await hadWords) && isOn()) loseUnseen()
+    return (await answer) ?? 'failed'
+  }
+
+  // --- the end (S8) ---
+
+  function close(why: End): void {
+    if (!isOn()) return
+    const wasReady = phase === 'on'
+    phase = 'closing'
+    end = why
+    void endListener(why, wasReady)
+  }
+
+  async function endListener({ why, isAsked, isSilent }: End, wasReady: boolean): Promise<void> {
+    const { hadWords, answer } = muteMic()
+    if (isSilent || !wasReady) void listener.ask('stop')
+    if (await hadWords) loseUnseen()
+    last = 'due'
+    if (isPageGone) finish()
+    else offer()
+    await answer
+    if (!isSilent && wasReady) {
+      const reason = isAsked ? '' : ` ${why.charAt(0).toUpperCase()}${why.slice(1)}.`
+      await listener.ask('say', { text: `Voice is off.${reason}`, end: true }, GOODBYE_MS)
+      await listener.ask('stop')
+    }
+    listener.close()
+  }
+
+  void listener.ended.then(reason => {
+    isListening = false
+    if (!isOn()) return
+    const hadLines = phase === 'on' || lines.length > 0 || pending.length > 0
+    phase = 'closing'
+    end = { why: ENDED[reason] ?? 'the listener ended' }
+    last = 'due'
+    // A start that came to nothing is the page's to tell.
+    if (isPageGone || !hadLines) finish()
+    else offer()
+  })
+
+  function finish(): void {
+    if (phase === 'over') return
+    if (current) {
+      current.line.isLost = true
+      current.line.isTold = !current.line.hasWords
+    }
+    if (pending.some(({ hasWords }) => hasWords)) loseUnseen()
+    clearTimeout(current?.timer)
+    clearTimeout(gone)
+    clearInterval(beat)
+    phase = 'over'
+    current = undefined
+    pending.length = 0
+    notices = []
+    heard = ''
+    said = []
+    missed = []
+    step = undefined
+    open?.(view())
+  }
+
+  function view(): object {
+    const reason = end ? { reason: end.why } : {}
+    if (!isOn()) return { state: phase, ...reason }
+    const mic = readMic()
+    // The listener is asked for `working` before a mute too, when the model does nothing.
+    const shown = mic?.word === 'working' && !isWorking ? { ...mic, word: 'listening' } : mic
+    return { state: phase, mic: shown, heard, said, missed: missed.map(({ text }) => text) }
+  }
+
+  const beat = setInterval(() => {
+    if (isOn() && hasSlept()) close(ENDS.sleep)
+    lastBeat = Date.now()
+    void resumeWorking()
+  }, BEAT_MS)
+  awaitPage()
+  void hear()
+
+  return {
+    chat, key, isOn, next, sent, view, mute, say, working, close,
+    isActive: () => phase !== 'over' || isListening,
+    dip: async act => (await listener.ask(act)) ?? 'failed',
+    drop() {
+      finish()
+      listener.close()
+    },
+  }
+}

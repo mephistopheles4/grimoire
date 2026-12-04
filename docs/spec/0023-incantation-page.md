@@ -1,6 +1,6 @@
 # Spec: Incantation in the Antigravity and Codex apps, with a page of its own
 
-Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, only `voice-pipe` (S4) is built.
+Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, `voice-pipe` (S4) and `voice-server` (S5) are built. No app starts the server yet, and its page is an empty one until `voice-page` (S6).
 
 Request: GRIM-122. It follows [0001](0001-incantation-from-the-prototype.md) and its amendments, whose listener it uses, and [0020](0020-brigade-panel-antigravity.md) and [0022](0022-brigade-panel-codex.md), whose rules for a page and for whose call it is it takes over.
 
@@ -122,7 +122,7 @@ A new server, `brigade/voice/main.ts`, that the app starts and that talks with t
 | The model, with the listener's commands | M5, and Codex has no background command that could hold the mic open |
 | The Brigade panel | The owner: voice must not need it |
 
-It lies under `brigade/`, where the mod's relay lies, because the repository's checks hold the code that an app runs to that folder and `hooks/`. It uses nothing of the service but two files: `hosts.ts` for whose call it is (S5.2) and `mic.ts` for the listener's state (S5.3).
+It lies under `brigade/`, where the mod's relay lies, because the repository's checks hold the code that an app runs to that folder and `hooks/`. Of the service it uses `hosts.ts` for whose call it is (S5.2), `mic.ts` for the listener's state (S5.3), and two small files for the protocol: `wire.ts` for its lines and what an app announces, and `names.ts` for the version and the name of the member variable. It neither starts the service nor talks with it.
 
 ## S4. `voice-pipe`: the listener held by its starter
 
@@ -156,7 +156,7 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 
 ### S5.2 Whose call it is
 
-1. The chat and the kind of a call come from its `_meta` alone: `conversationOf` and `isOfModel` of `brigade/service/leads.ts` for Antigravity, and 0022's S4.4 for Codex. Both go into one file, `brigade/service/hosts.ts`, which `leads.ts` and this server use. Whichever of the two specs is built first makes that file.
+1. The chat and the kind of a call come from its `_meta` alone: Antigravity's marks as 0020, S3 has them, and Codex's as 0022, S4.4 has them. Both are in one file, `brigade/service/hosts.ts`, which the service and this server use.
 2. A call is **the model's**, **the page's**, or neither. Neither is refused, and so is a helper agent's. A call that names no chat is refused: there is no list of chats to pick from, as the Brigade panel has.
 3. Each reading of the page gets a random 128-bit key, and the newest ten of a connection count, as in 0020. The key of the page that started voice stays good until voice ends, however many pages are read after it.
 4. **Voice belongs to one chat and one page.** While it is on, `voice_next` and `voice_sent` work only with the key of the page that started it. `voice_view`, `voice_mute` and `voice_stop` work only in a call from that chat. Any other page gets the one word `elsewhere`, with no heard and no spoken text. `say` and `voice_control` work only for the model of that chat, and answer `off` to any other.
@@ -369,7 +369,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 
 ## S8. What ends it
 
-**How the server closes the mic.** It mutes the mic at once, so nothing more is heard. It has the listener say one fixed line, `Voice is off.`, with the reason when the owner did not ask for it (`Voice is off. Its page was closed.`), unless the voice is muted. Then it stops the listener. The page's **Stop** skips the spoken line.
+**How the server closes the mic.** It mutes the mic at once, so nothing more is heard. A mute throws away what the listener holds and has not given, so the server asks `working` in the same moment, just before it. The answer `held` means that words were lost. The page's **Mute** and the model's `mute` do the same while voice is on, and count such words as one lost line (S5.6). A mute from elsewhere, spoken or from a bar, is not asked about. It has the listener say one fixed line, `Voice is off.`, with the reason when the owner did not ask for it (`Voice is off. Its page was closed.`), unless the voice is muted. Then it stops the listener. The page's **Stop** skips the spoken line.
 
 **The last line has to travel after that,** so there is a state `closing`. The mic is off. Whatever was heard before the end and not sent yet goes with the last line, joined, so that an earlier "don't" is not lost. Words that can't go any more, because the page is gone or because the listener still held them, count as one lost line (S5.6). `say` and `working` answer as with voice off (S5.6). Only `voice_next` and `voice_sent` of the page that started voice still work, and a new `voice_start` is refused. It ends when the last line is settled, or when no `voice_next` is open for 10 seconds. Then the server forgets the words (S5.2).
 
@@ -384,7 +384,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 | The computer sleeps | The server sees that its clock jumped by over a minute, and closes the mic as it wakes. So a computer that somebody else opens is not listening | Seconds after it wakes |
 | The app quits or crashes, or ends the server | The server's input closes, and with it the listener's. Nothing is said aloud | A second |
 | The server crashes | The listener's input closes, and its parent is gone. Nothing is said aloud | A second |
-| The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. Nothing is said aloud | At once |
+| The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. When it ended before its `ready`, only the page is told. Nothing is said aloud | At once |
 | The plugin is updated | As when the app ends the server | |
 
 **When the page is gone, the chat is not told,** because only the page could. The next `say` or `working` answers `off`.
