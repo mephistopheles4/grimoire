@@ -74,7 +74,7 @@ back when the pane sees it working or idle again, and **Show N dismissed** under
 groups brings them all back. Dismiss only hides a row: it stops nothing and deletes
 nothing. A new lead session starts with nothing dismissed.
 
- The pane's section bars, hover and selection bar are drawn
+The pane's section bars, hover and selection bar are drawn
 for Desktop's dark theme, so in a light theme they look darker than the rest of
 the app.
 

@@ -4327,12 +4327,12 @@ const itemKeys = async (m: any) =>
   (await nodes(m)).filter(n => n.type === 'Button' && /^(openlink|split|dismiss)-/.test(String(n.props.key))).map(n => String(n.props.key))
 const layerRows = async (m: any) => (await nodes(m)).filter(n => n.type === 'Button' && String(n.props.key).startsWith('outside-')).length
 
-test('desktop, C4: every card with an action to hold has `⋯`, with Open, Split and Dismiss only where each applies, in that order; the Dismiss of a finished card is on its row', async ($, on) => {
+test('desktop, C4: every card in all three groups has `⋯`, holding Open, Split and Dismiss only where each applies, in that order; the Dismiss of a finished card is on its row', async ($, on) => {
   await grouped(on, $, MENU_CARDS)
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'grp-finished' })
   const openers = (await nodes(m)).filter(n => n.type === 'Button' && String(n.props.key).startsWith('menu-')).map(n => String(n.props.key))
-  expect(openers).toEqual(['menu-0-waiter', 'menu-1-worker', 'menu-2-linked'])
+  expect(openers).toEqual(['menu-0-waiter', 'menu-1-worker', 'menu-2-linked', 'menu-3-finisher'])
   // Closed: no item is drawn, and the finished card's Dismiss needs no menu (GRIM-170).
   expect(await itemKeys(m)).toEqual(['dismiss-3-finisher'])
   await m.press({ key: 'grp-finished' })
