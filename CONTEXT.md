@@ -21,6 +21,12 @@ The one turn the Brigade mod hands the lead naming `working` members that went
 idle or stopped with no report since its last message to them.
 _Avoid_: silent stop, nudge
 
+**Pull request note**:
+The one turn the Brigade mod hands the lead naming members whose pull request
+has failed checks, a conflict or a new review, is ready to merge, or can't be
+read.
+_Avoid_: PR alert, Auto-fix event
+
 **Autonomy level**:
 How far the lead may decide on its own in one lead session: 1 Manual, 2 Auto
 or 3 Turbo. Only the owner sets it: by a
