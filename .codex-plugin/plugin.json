@@ -1,6 +1,6 @@
 {
   "name": "grimoire",
-  "version": "0.239.0",
+  "version": "0.249.0",
   "skills": "./.codex-plugin/",
   "mcpServers": {},
   "hooks": {}

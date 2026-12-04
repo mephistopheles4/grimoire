@@ -23,6 +23,7 @@ import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
+import type { Host } from './wire.ts'
 import { CODE_REFUSALS, FAILED, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
@@ -104,8 +105,8 @@ export type Caller = {
   isOpen: boolean
   /** The folder it was launched in, as it says. */
   folder?: string
-  /** Its client can show the Brigade panel, as it says when it initializes. */
-  hasUi?: boolean
+  /** The app its client is, as its shim and its `initialize` say. Missing for any other client. */
+  host?: Host
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
   /** It initialized on this connection, or was told of its older copy in an answer. */

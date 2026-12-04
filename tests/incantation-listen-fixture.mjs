@@ -131,6 +131,7 @@ export function rig(options = {}) {
       player,
       dip: options.dip,
       aec: options.aec,
+      pipe: options.pipe,
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),
@@ -149,6 +150,35 @@ export function rig(options = {}) {
     r.push(1000, 15); // the end of the turn
   };
   r.cleanup = () => rmSync(home, { recursive: true, force: true });
+  return r;
+}
+
+// A listener held by a pipe (docs/spec/0023, S4), with the test as its holder. `ask`
+// sends one line and resolves its answer; `lines` is all the listener wrote, parsed.
+export function heldRig(options = {}) {
+  const pipe = { input: new PassThrough(), output: new PassThrough() };
+  const r = rig({ ...options, pipe });
+  const waiting = new Map();
+  let next = 0;
+  let rest = '';
+  r.pipe = pipe;
+  r.lines = [];
+  pipe.output.setEncoding('utf8');
+  pipe.output.on('data', d => {
+    const parts = (rest + d).split('\n');
+    rest = parts.pop();
+    for (const line of parts.map(l => JSON.parse(l))) {
+      r.lines.push(line);
+      waiting.get(line.id)?.(line.answer);
+    }
+  });
+  r.ask = (verb, more = {}) => {
+    const id = ++next;
+    const answer = new Promise(resolve => waiting.set(id, resolve));
+    // As over a real pipe, an ask never comes in the same turn of the loop as the answer before it.
+    setImmediate(() => pipe.input.write(`${JSON.stringify({ id, do: verb, ...more })}\n`));
+    return within(answer, 5000, 'no answer');
+  };
   return r;
 }
 

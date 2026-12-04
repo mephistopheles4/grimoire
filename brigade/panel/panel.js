@@ -1,7 +1,7 @@
 // The Brigade panel: what one lead's owner sees and presses. DESIGN.md beside this file says
 // how it looks and what each part does, and the letter and number in a comment here name its
 // rule. Everything that reaches the page is drawn as text, through `h` and `fill` alone. How
-// the page reaches the service and the chat is in bridge.js.
+// the page reaches the service and the chat is in bridge.js, or in browser.js for a browser.
 (() => {
   'use strict';
 
@@ -11,8 +11,7 @@
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   const LEVELS = ['Manual', 'Auto', 'Turbo'];
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
-  // A refusal has no code, so these two are known by their words (brigade/service/words.ts).
-  const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
+  // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
 
   const host = connectHost();
@@ -91,7 +90,7 @@
   let ui = fresh();
   let snap; // the newest answer of panel_snapshot
   let snapAt = 0;
-  let lead; // the owner's choice, in fallback mode alone
+  let lead; // the lead that the page was opened for or the owner chose, in fallback mode alone
   let mustPick = false;
   let hasEnded = false;
   let mic;
@@ -173,7 +172,7 @@
   async function refresh(isPoll = false) {
     const mine = ++turn;
     const of = ui;
-    const { data, refused } = await host.call('panel_snapshot', {
+    const { data, refused, hasEnded: isOver } = await host.call('panel_snapshot', {
       ...(lead === undefined ? {} : { lead }),
       ...(ui.pages > 1 ? { historyPages: ui.pages } : {}),
       ...(ui.search.trim() === '' ? {} : { search: ui.search }),
@@ -181,7 +180,7 @@
       ...(isPoll ? { includeMic: true } : {}),
     }, isPoll);
     if (of !== ui || hasEnded) return;
-    if (refused === KEY_GONE) return end();
+    if (isOver) return end();
     if (refused === LEAD_GONE && lead !== undefined) return change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
@@ -249,7 +248,7 @@
   function end() {
     hasEnded = true;
     clearTimeout(pollTimer);
-    speak('Close this panel and open it again');
+    speak(host.words.end.title);
     render();
   }
 
@@ -284,9 +283,9 @@
     if (old) old.until = old.at + SHOWN_FOR;
     ui.busy.set(place, { word, after: Infinity });
     render();
-    const { data, refused } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
+    const { data, refused, hasEnded: isOver } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
     const answeredAt = turn;
-    if (refused === KEY_GONE) end();
+    if (isOver) end();
     if (hasEnded || of !== ui) return { data, answeredAt };
     if (data) taken?.(data);
     else note(place, refused ?? NO_ANSWER, { stays: tool !== 'panel_mic_command', tone: 'warn' });
@@ -522,9 +521,10 @@
   const facts = (...kids) => h('p', { class: 'facts small soft' }, kids.filter(Boolean).map(kid => (kid.tag ? kid : h('span', { class: 'any' }, kid))));
   const damaged = text => h('div', { key: 'damaged', class: 'notice bad' }, icon('warning'), h('p', { class: 'any' }, text));
 
-  /** A link when its address may be opened, else plain text. The app opens it, never the page itself. */
+  /** A link when its address may be opened, else plain text. An app opens it, never the page itself. */
   const link = (place, url, look, ...kids) => {
     if (!host.isLink(url)) return h('span', { class: look }, kids);
+    if (!host.open) return h('a', { class: look, href: url, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
     const open = async event => {
       event.preventDefault();
       const of = ui;
@@ -833,6 +833,8 @@
 
   const waitingOnYou = () => snap.requests.length + snap.todos.filter(({ isDone, tickedAt }) => !isDone && tickedAt === undefined).length;
 
+  const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
+
   function sessions() {
     const { errors, requests } = snap;
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
@@ -862,6 +864,8 @@
       finished.length > 0 && group('finished', 'Done and stopped', finished.length, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, top, choosing.box)), uidsOf(finished))),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
+      snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isOff('browser'), look: 'text-button' }),
+      noteAt('browser'),
     ];
   }
 
@@ -1120,8 +1124,9 @@
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
     const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane'; // A8
     const off = isOff('level');
+    const isTooHigh = one => !host.canRaise && one > level; // B4
     const pressLevel = one => () => {
-      if (off) return;
+      if (off || isTooHigh(one) || (!host.canRaise && one === level)) return;
       if (one === 3) return openGoal();
       setLevel(one);
     };
@@ -1133,13 +1138,14 @@
       h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
       h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
         const isSet = level === index + 1;
-        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
+        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off || isTooHigh(index + 1) ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
       })),
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
+          isTooHigh(3) && h('p', { key: 'raise' }, host.words.raise),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
-            level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
+            level === 3 && host.canRaise && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
           h('label', { for: 'goal', class: 'strong' }, 'Goal for Turbo'),
           h('textarea', { id: 'goal', maxlength: '300', rows: '3', value: ui.goal, oninput: typeGoal }),
@@ -1178,20 +1184,32 @@
 
   function leadBar() {
     const id = snap.activeLead;
-    const name = nameOf(id, snap.leads.find(one => one.lead === id)?.label ?? shortOf(id));
-    return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, name || 'No name'), h('span', { class: 'id' }, shortOf(id)), button('Change', change, { look: 'text-button' }));
+    const { label, harness } = snap.leads.find(one => one.lead === id) ?? { label: shortOf(id) };
+    return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
+      button('Change', change, { look: 'text-button' }), signOut());
   }
+
+  /** Where the page has signed in, it can sign out (B5). */
+  const signOut = () => {
+    const leave = () => {
+      host.leave();
+      end();
+    };
+    return host.leave && button('Sign out', leave, { look: 'text-button' });
+  };
 
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
+  const passage = ({ title, says }) => [h('h2', { tabindex: '-1' }, title), says.map(text => h('p', { class: 'soft' }, text))];
+
   const picker = () => whole(
-    h('h2', { tabindex: '-1' }, 'Which lead?'),
-    h('p', { class: 'soft' }, 'The app did not say which conversation this panel belongs to.'),
-    h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt }) => {
+    passage(host.words.pick),
+    h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt, harness }) => {
       const name = nameOf(id, label);
       return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
-        h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, age(updatedAt))));
-    })));
+        h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && age(updatedAt))));
+    })),
+    signOut());
 
   function notTold() {
     const { level } = snap.autonomy;
@@ -1207,20 +1225,12 @@
   }
 
   function page() {
-    if (hasEnded) {
-      return whole(
-        h('h2', { tabindex: '-1' }, 'Close this panel and open it again'),
-        h('p', { class: 'soft' }, "The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the side pane's + menu, under Plugins."),
-        h('p', { class: 'soft' }, "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on."));
-    }
+    if (hasEnded) return whole(passage(host.words.end));
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft' }, 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) {
-      if (snap.leads?.length) return picker();
-      return whole(h('h2', { tabindex: '-1' }, 'No lead yet'), h('p', { class: 'soft' }, 'In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.'));
-    }
+    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none), signOut());
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
@@ -1255,5 +1265,8 @@
   });
   window.addEventListener('resize', render);
   render();
-  poll();
+  (async () => {
+    lead = await host.opened;
+    poll();
+  })();
 })();

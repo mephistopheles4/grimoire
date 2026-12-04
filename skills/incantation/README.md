@@ -279,6 +279,13 @@ never moved, and neither is a folder when the new one already exists.
   that is not bound the mod spawns nothing. A start with other shell text
   in front of it does not bind, so it ends with `listener error relay` too. A
   second session gets `listener error busy`.
+- **Held by another program.** `listen.mjs start pipe` runs the same listener for
+  the program that starts it, and no app uses it yet. That program alone hears and
+  speaks, over the listener's own input and output, so no file and no command line
+  holds the text of what is heard or said (without `ffplay`, a line's audio is in a file
+  while it plays, as above). When it closes the input or ends, the mic
+  closes. Others on this machine can still mute, unmute and stop the listener, and an
+  open Claude Code session's band shows that a mic is open, but not what is said.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be
   heard as speech. The echo stack runs together:
