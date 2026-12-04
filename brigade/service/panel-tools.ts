@@ -4,6 +4,7 @@
 
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO, STATUSES, TODO_LINK_ANY } from '../roster.ts'
+import { PLAN_HARNESSES } from './usage.ts'
 
 export type Tool = { name: string; description: string; inputSchema: { properties: { [input: string]: object }; additionalProperties: boolean }; _meta?: object }
 
@@ -116,5 +117,6 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_answer_request', 'Allows or denies one permission request, once.', { request: text, decision: { type: 'string', enum: ['allow', 'deny'] } }),
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the service restarted.', { member: text }),
+  appOnly('panel_open_plan', 'Keeps whether the plan usage of one harness is open.', { harness: { type: 'string', enum: PLAN_HARNESSES }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_mic_command', "Switches Incantation's mic or voice.", { command: { type: 'string', enum: ['mute', 'unmute', 'mute-voice', 'unmute-voice'] } }, {}, false),
 ]

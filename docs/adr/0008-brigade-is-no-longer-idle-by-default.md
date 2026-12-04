@@ -38,6 +38,9 @@ session has to write them down.
 - The `set_roster` tool is still offered only once the pane is open.
 - The writer makes no session usage call, so no cost, rate limit or context
   breakdown enters it. It keeps numbers only, from one exact list of keys.
+  (Superseded by GRIM-126: since 0.228.0 the writer makes the plain usage call at
+  a turn end and writes the account's two limits to a file of their own. The
+  summary file is as it was, and no step makes that call.)
 - No step waits for the writer. The step is passed on first, the writer
   awaits no engine call on the step's path, and its own time on a step stays
   within the owner's approved ceiling of 2 ms at the 95th percentile

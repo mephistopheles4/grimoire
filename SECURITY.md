@@ -195,12 +195,25 @@ the end of that minute), the time of the last call and its context size, the con
 the last 30 minutes, the model family's window size from the fixed table (the
 one key a file may leave out, when the table has no row for the model), and
 whether any call wrote or read cache, and, since the card's model line reads it, the last call's model family as one word from the fixed list (the one other key a file may leave out). Never a model id, message id, text,
-path, cost, rate limit or cache window; the writer makes no session usage call
-at all. The write goes only where the roster's path rule allows,
+path, cost, rate limit or cache window. The write goes only where the roster's path rule allows,
 in a folder apart from the rosters, and overwrites whatever plain file is at its
 place without reading it. On any refusal the writer
 stops until the plugin reloads, a clear included, with one toast in fixed
-words. It asks no permission. What follows from it:
+words. It asks no permission.
+
+**Since 0.228.0 every such session also writes the account's plan limits** to
+`brigade/plan.json` in the same data folder (GRIM-126), at the end of a turn that
+called the model: how many percent of the 5-hour and the weekly limit are used,
+when each resets, and when that was read. It asks Claude Code for them with the
+plain session usage call, which sends no request, and drops the rest of the
+answer, its cost included. The file holds numbers only, one file for all sessions
+of an install, and each turn overwrites it. With no such limits, as off a
+claude.ai subscription, nothing is written. The Brigade service reads it, and the
+usage summaries of a lead's sessions, for the Brigade panel in the Antigravity
+app; no tool gives either to a model. The points below hold for this file too,
+except that it does not pile up.
+
+What follows from the summary file:
 - **What the file reveals:** when each session last worked, its context size
   and its minute-by-minute burn, for every session the plugin ran in. The
   files are named by session id, so the folder is a lasting list of every

@@ -538,9 +538,9 @@ export type Placed = { file: string; existing?: { size: number } } | { refused: 
 // the mod may create the rest.
 // The decision log and the owner's marks (spec 402) each take a folder of
 // their own beside `usage`.
-type Place = 'roster' | 'summary' | 'decisions' | 'marks'
+type Place = 'roster' | 'summary' | 'decisions' | 'marks' | 'plan'
 const FOLDERS = (plugin: string, place: Place) =>
-  place === 'roster' ? ['plugins', 'data', plugin, 'brigade'] : ['plugins', 'data', plugin, 'brigade', place === 'summary' ? 'usage' : place]
+  place === 'roster' || place === 'plan' ? ['plugins', 'data', plugin, 'brigade'] : ['plugins', 'data', plugin, 'brigade', place === 'summary' ? 'usage' : place]
 
 /** A path as the real-path compare reads it: one separator, no trailing one,
  *  and case folded where the file system ignores it. The transcript finder's
@@ -601,6 +601,12 @@ export function placeMarks(config: string, plugin: string, sessionId: string, st
   return placeFile(config, plugin, sessionId, stat, 'marks')
 }
 
+/** Decides whether the plan file, which every session writes, may be written:
+ *  the same rule, beside the rosters under a name that is no session id. */
+export function placePlan(config: string, plugin: string, stat: (path: string) => Promise<StatAnswer>): Promise<Placed> {
+  return placeFile(config, plugin, 'plan', stat, 'plan')
+}
+
 async function placeFile(
   config: string,
   plugin: string,
@@ -609,7 +615,7 @@ async function placeFile(
   place: Place,
 ): Promise<Placed> {
   const leaf = `${sessionId}.json`
-  if (!SESSION_ID.test(sessionId)) return { refused: 'path: the session id is not the engine\'s shape' }
+  if (place !== 'plan' && !SESSION_ID.test(sessionId)) return { refused: 'path: the session id is not the engine\'s shape' }
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(plugin)) return { refused: 'path: the plugin\'s data id is not of its shape' }
   const sep = sepOf(config)
   const top = await stat(config)

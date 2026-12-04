@@ -3504,7 +3504,7 @@ async function begin($: any, w: World) {
 const usageWrites = (w: World) => w.log.filter(l => l.toLowerCase().startsWith(`write ${USAGE_DIR.toLowerCase()}`))
 const writerToasts = (w: World) => w.toasts.filter(t => t.includes('usage summary'))
 
-test('every session writes its usage summary at the turn end, numbers only, with no pane and no session usage call', async ($, on) => {
+test('every session writes its usage summary at the turn end, numbers only, with no pane', async ($, on) => {
   const w = world(on)
   await begin($, w)
   w.stepUsage = STEP_USAGE
@@ -3526,8 +3526,63 @@ test('every session writes its usage summary at the turn end, numbers only, with
   expect(text).not.toContain('claude-opus')
   expect(w.open).toBe(false)
   expect(rosterOffers(w)).toEqual([])
-  expect(w.usageCalls).toBe(0)
   expect(writerToasts(w)).toEqual([])
+})
+
+const PLAN = `${BRIGADE}${SEP}plan.json`
+const planWrites = (w: World) => w.log.filter(l => l.toLowerCase().startsWith(`write ${PLAN.toLowerCase()}`)).length
+const planReading = (percentUsed: number) => ({
+  rateLimits: [{ kind: 'five_hour', percentUsed, resetsAt: '2026-12-04T18:00:00Z' }, { kind: 'seven_day', percentUsed: 32, resetsAt: '2026-12-08T09:00:00Z' }, { kind: 'spend_limit', percentUsed: 5 }],
+  context: { window: 200000, tokens: 46000 },
+  cost: { usd: 7 },
+})
+
+test('a main-loop turn end writes the account\'s two limits, and only after a new call of the model (GRIM-126)', async ($, on) => {
+  const w = world(on)
+  await begin($, w)
+  w.usage = planReading(18.5)
+  await turnEnd($)
+  await w.clock.settle()
+  expect(w.usageCalls).toBe(0)
+  w.stepUsage = STEP_USAGE
+  await raiseStep($)
+  await turnEnd($, { agentId: 'agent-1' })
+  await w.clock.settle()
+  expect(planWrites(w)).toBe(0)
+  await turnEnd($)
+  await w.clock.settle()
+  const { at, ...plan } = JSON.parse(w.text(PLAN) ?? '{}')
+  expect(plan).toEqual({ version: 1, five_hour: { percent: 18.5, resetsAt: Date.parse('2026-12-04T18:00:00Z') }, seven_day: { percent: 32, resetsAt: Date.parse('2026-12-08T09:00:00Z') } })
+  expect(Math.abs(at - w.clock.now())).toBeLessThan(1000)
+  expect(w.usageArgs).toEqual([undefined])
+  await turnEnd($)
+  await w.clock.settle()
+  expect(planWrites(w)).toBe(1)
+  w.usage = planReading(19)
+  await raiseStep($)
+  await turnEnd($)
+  await w.clock.settle()
+  expect(JSON.parse(w.text(PLAN) ?? '{}').five_hour.percent).toBe(19)
+})
+
+test('with no limits, or a plan path that fails its check, a turn end writes no plan and says nothing, and the usage summary goes on', async ($, on) => {
+  const w = world(on)
+  await begin($, w)
+  w.stepUsage = STEP_USAGE
+  for (const usage of [{ rateLimits: [], context: { window: 200000 } }, 'fail', planReading(20)] as any[]) {
+    if (usage !== 'fail' && usage.rateLimits.length > 0) {
+      w.dirs(BRIGADE)
+      w.put(PLAN, { type: 'dir' } as any)
+    }
+    w.usage = usage
+    await raiseStep($)
+    await turnEnd($)
+    await w.clock.settle()
+  }
+  expect(w.usageCalls).toBe(3)
+  expect(planWrites(w)).toBe(0)
+  expect(w.toasts).toEqual([])
+  expect(JSON.parse(w.text(USAGE) ?? '{}').context.length).toBe(3)
 })
 
 test('a step with wrong usage values is passed on unchanged, and a turn end with no counted call writes nothing', async ($, on) => {
