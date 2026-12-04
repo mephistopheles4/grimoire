@@ -28,7 +28,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -140,7 +140,7 @@ test('claim 2: the page is one document whose policy names its own script and st
   // The addresses that are there: what a link may start with, and the name of SVG's elements. Nothing is loaded from them.
   assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https://github.com/', 'https://linear.app/']);
   assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
-  assert.ok(page.text.length < 100 * 1024);
+  assert.ok(page.text.length < 120 * 1024);
   const keys = [lead.key, lead.keyIn(page), lead.keyIn(await lead.read())];
   for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);
   assert.equal(new Set(keys).size, 3);
@@ -374,6 +374,36 @@ test('claim 9: the owner answers a request once, and allows a long one only afte
   await lead.press('panel_answer_request', { request: denied.request, decision: 'deny' });
   assert.deepEqual(denied.given, [false]);
   assert.deepEqual(recordOf('worker').answered.map(({ answer, who }) => [answer, who]), [['allow', 'owner'], ['allow', 'owner'], ['deny', 'owner']]);
+});
+
+test("0026 claim 5: the page gets its own lead's members' messages, from the one it names on, also after the member and the service ended", async () => {
+  const service = await serve();
+  const lead = await app();
+  await run(lead, 'ofa');
+  await run(lead, 'ofb', ofModel(B));
+  const { events } = harness.members.get('ofa');
+  events.text('First.');
+  events.text('Second.', true);
+  const [member, ofB] = [recordOf('ofa').id, recordOf('ofb').id];
+  const asked = async (args, who = lead) => (await who.press('panel_member_messages', { member, ...args })).structuredContent;
+  const texts = ({ messages }) => messages.map(({ n, text }) => [n, text]);
+  const all = await asked();
+  assert.deepEqual([texts(all), all.isCut, all.isUntrusted], [[[1, 'First.'], [2, 'Second.']], false, true]);
+  events.text(' It grew.');
+  assert.deepEqual(texts(await asked({ from: 2 })), [[2, 'Second. It grew.']]);
+  assert.equal((await lead.snapshot()).cards[0].member.hasMessages, true);
+  for (const other of [ofB, 'ofa', undefined]) isRefused(await lead.press('panel_member_messages', { member: other }), REFUSALS.member);
+  isRefused(await lead.press('panel_member_messages', { member, from: '2' }), PANEL_REFUSALS.input);
+
+  events.failed('ended', 'why');
+  assert.equal((await asked()).messages.length, 2);
+  await service.close();
+  await serve();
+  const next = await app();
+  assert.deepEqual(texts(await asked({}, next)), [[1, 'First.'], [2, 'Second. It grew.']]);
+  // One of before this version has no file.
+  rmSync(join(at.folder, 'messages', `${member}.json`));
+  assert.deepEqual(await asked({}, next), { messages: [], isCut: false, isUntrusted: true });
 });
 
 test('claim 9: what one connection loaded allows nothing on another', async () => {
@@ -733,14 +763,14 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the eight tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the nine tools, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
   const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 8);
+  assert.equal(allowed.length, 9);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });
@@ -755,6 +785,9 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   assert.deepEqual((await page.snapshot({ lead: A })).requests.map(({ name }) => name), ['ofa']);
   says(await page.call('panel_answer_request', { lead: A, request: ofB.request, decision: 'allow' }), REFUSALS.request);
   says(await page.call('panel_request_detail', { lead: A, request: ofB.request }), REFUSALS.request);
+  harness.members.get('ofa').events.text('Done.');
+  assert.equal((await page.call('panel_member_messages', { lead: A, member: recordOf('ofa').id })).data.messages[0].text, 'Done.');
+  says(await page.call('panel_member_messages', { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
   for (const tool of ['panel_stop_member', 'panel_take_over']) says(await page.call(tool, { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
   await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'allow' });
   assert.deepEqual([ofA.given, ofB.given, recordOf('ofa').answered[0].who], [[true], [], 'owner']);

@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0026-brigade-member-messages](0026-brigade-member-messages.md) — a draft: the owner reads what an Antigravity, Codex or named-agent member wrote, in its row of the Brigade panel and the pane, from a file the service keeps
 - [0024-page-channel](0024-page-channel.md) — the page link, one shared file by which a button on a page sends to the agent and the agent reads and changes the open page; built for eagle-eye and for the contract skill
 - [0023-incantation-page](0023-incantation-page.md) — a draft: voice with a chat in the Antigravity and Codex apps, through a page and a small server of its own, with a mic that only the owner's press opens
 - [0022-brigade-panel-codex](0022-brigade-panel-codex.md) — a draft: a chat in the Codex app leads a brigade with the Brigade panel beside it, first to read, then with the owner's buttons, which go off when the app changes how it marks calls

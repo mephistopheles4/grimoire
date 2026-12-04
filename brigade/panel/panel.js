@@ -28,7 +28,7 @@
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     plans: new Map(), question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
-    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [],
+    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(),
   });
 
   let ui = fresh();
@@ -156,9 +156,31 @@
     const mine = moves;
     await refresh(true);
     if (mine !== moves) return;
+    readWritten();
     isPolling = false;
     clearTimeout(pollTimer);
     if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
+  }
+
+  let reading = []; // the members whose messages are drawn
+  /** Asks for what those members wrote since the last answer, and for the newest message again, because it may have grown (C17). */
+  function readWritten() {
+    const of = ui;
+    for (const { id, isLive } of hasEnded ? [] : reading) {
+      const its = of.written.get(id) ?? { messages: [], shown: 3, askedAt: 0 };
+      of.written.set(id, its);
+      if (its.isAsking || its.isWhole || Date.now() - its.askedAt < 2500) continue;
+      Object.assign(its, { isAsking: true, askedAt: Date.now() });
+      const from = its.messages.at(-1)?.n;
+      host.call('panel_member_messages', { ...(lead === undefined ? {} : { lead }), member: id, ...(from === undefined ? {} : { from }) }, true).then(({ data, hasEnded: isOver }) => {
+        its.isAsking = false;
+        if (of !== ui || hasEnded) return;
+        if (isOver) return end();
+        its.isLost = !data;
+        if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, isWhole: !isLive });
+        render();
+      });
+    }
   }
 
   function drop() {
@@ -443,6 +465,7 @@
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
+    reading = [];
     for (const [place, { until }] of ui.notes) if (until !== Infinity && !isAhead(until)) ui.notes.delete(place);
     ui.left = ui.left.filter(({ until }) => isAhead(until));
     fill(root, page());
@@ -752,6 +775,7 @@
     const open = () => {
       if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
       show(`card-${uid}`);
+      readWritten();
     };
     const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
     const askStop = () => ask({ kind: 'stop', uid, opener: `stop-${uid}`, member: member.id });
@@ -790,7 +814,26 @@
             button(doing ?? 'Stop it', stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
-        noteAt(place)));
+        noteAt(place),
+        isOpen && member?.hasMessages && written(member)));
+  }
+
+  /** What a member wrote, the newest first (C17). */
+  function written(member) {
+    reading.push(member);
+    const { messages = [], shown, isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
+    const older = messages.length - shown;
+    const more = () => {
+      ui.written.get(member.id).shown += 10;
+      render();
+    };
+    const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
+    return h('div', { key: 'written', class: 'messages' },
+      h('h4', {}, 'Messages'),
+      messages.length === 0 ? none && small(none) : h('ul', {}, messages.slice(-shown).reverse().map(({ n, at, text }) =>
+        h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text)))),
+      older > 0 && button(`Show ${Math.min(older, 10)} older`, more, { key: 'older', look: 'text-button' }),
+      older <= 0 && isCut && small('Older text is no longer kept.'));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
