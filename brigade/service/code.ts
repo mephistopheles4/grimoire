@@ -190,6 +190,7 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
       ...listed(lines),
       ...(kept > 0 ? [`${kept} of the edits ${kept === 1 ? 'keeps' : 'keep'} ${symbol} as the name others use there, as in "${newName} as ${symbol}" or "${symbol}: ${newName}".`] : []),
       ...unsearched(asked),
+      ...(asked.language === 'python' ? ['In Python, a method that overrides one outside the project is renamed here alone, leaving its base class unchanged.'] : []),
       ...limits(asked, server),
     ].join('\n')
   }
