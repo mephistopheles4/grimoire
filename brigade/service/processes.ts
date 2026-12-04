@@ -84,8 +84,8 @@ export async function killTree(pid: number): Promise<void> {
 }
 
 /**
- * Ends what a program that has just ended left running, in the process group it
- * led. Windows has no such group.
+ * Ends the process group a program leads: the program, if it still runs, and
+ * what it started. Windows has no such group.
  */
 export function endGroup(pid: number): void {
   if (WINDOWS) return
