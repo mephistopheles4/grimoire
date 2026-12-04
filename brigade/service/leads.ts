@@ -1,4 +1,4 @@
-// What the Brigade service keeps for each lead (docs/spec/0019-brigade-panel-antigravity.md,
+// What the Brigade service keeps for each lead (docs/spec/0020-brigade-panel-antigravity.md,
 // S3): its roster, ticks, decision log, marks and autonomy level, in a folder named by
 // its conversation's id. The shapes and their rules are the mod's own. Every read and
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).

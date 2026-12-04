@@ -158,6 +158,8 @@ export type Members = {
   call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
   /** The members whose lead was this conversation, on a connection that has ended. */
   leftBy(lead: string): DispatchRecord[]
+  /** The members this conversation leads on this connection, and those it left behind. */
+  of(connection: string, lead: string): DispatchRecord[]
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -257,6 +259,11 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     const ending = `:${lead.toLowerCase()}`
     return [...members.values()].map(({ record }) => record).filter(record => record.leadGone && record.lead.toLowerCase().endsWith(ending))
   }
+
+  const of = (connection: string, lead: string) => [
+    ...[...members.values()].map(({ record }) => record).filter(record => !record.leadGone && record.lead === `${connection}:${lead}`),
+    ...leftBy(lead),
+  ]
 
   const hasEnded = ({ member }: Caller) => member !== undefined && (isOver(member) || member.stopping !== undefined)
 
@@ -830,6 +837,7 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     worktree,
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
     leftBy,
+    of,
     prune,
     async call(tool, who, args, signal, meta, whoOverride) {
       try {

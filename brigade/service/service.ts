@@ -16,6 +16,8 @@ import type { Leads } from './leads.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
 import type { Place, Settings } from './names.ts'
+import { openPullRequests } from './pulls.ts'
+import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
 import { onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
@@ -26,6 +28,8 @@ export type Service = {
   /** Why the service ended, once the pipe is free again. */
   done: Promise<Ended>
   close(): Promise<Ended>
+  /** Here for the tests: no tool reaches it yet. */
+  pullRequests: PullRequests
 }
 
 export type ServiceOptions = {
@@ -53,6 +57,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let members: Members
   let code: Code
   let leads: Leads
+  let pullRequests: PullRequests
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -119,6 +124,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ending = true
     clearTimeout(idle)
     code.close()
+    pullRequests.close()
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
       server.close(() => finish(why))
@@ -134,11 +140,13 @@ export async function startService({ place, version, settings, harnesses = new M
   if (!(await takePipe(server, place))) return null
   members = openMembers({ folder: place.folder, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
+  pullRequests = openPullRequests({ folder: place.folder, leads, members })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()
   return {
     done,
+    pullRequests,
     close: () => {
       end('closed')
       return done

@@ -1,0 +1,370 @@
+// The pull requests of the Brigade panel (docs/spec/0020-brigade-panel-antigravity.md,
+// S4 and claim 10): when the service runs `gh`, how, and what each lead is told. Most
+// tests give it a runner of their own in place of `gh`, and a clock.
+
+import { after, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { quickAction } from '../quick.ts';
+import { GH_ARGV } from '../roster.ts';
+import { prRows } from '../view.ts';
+import { openLeads } from './leads.ts';
+import { openMembers } from './members.ts';
+import { DEFAULTS } from './names.ts';
+import { openPullRequests } from './pulls.ts';
+import { startService } from './service.ts';
+import { checkout, request, standIn } from './stand-in.mjs';
+
+const A = '0a1b2c3d-0000-4000-8000-00000000000a';
+const B = '0a1b2c3d-0000-4000-8000-00000000000b';
+const APP = 'c-app';
+const MINUTE = 60000;
+const PROGRAM = process.platform === 'win32' ? 'gh.exe' : 'gh';
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
+const bin = join(work, 'bin');
+const open = [];
+let data, count = 0;
+
+// The program a test finds as `gh` is Node itself. `gh pr list` then runs the script `pr` of its working folder.
+function plantGh(folder) {
+  mkdirSync(folder, { recursive: true });
+  try {
+    linkSync(process.execPath, join(folder, PROGRAM));
+  } catch {
+    copyFileSync(process.execPath, join(folder, PROGRAM));
+  }
+}
+plantGh(bin);
+
+beforeEach(() => {
+  data = join(work, `data-${count++}`);
+  mkdirSync(data);
+});
+
+after(async () => {
+  await Promise.all(open.map(each => each.close()));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+/** Gives the service other variables for one test. The other files' tests run in this process too. */
+function withEnv(t, changes) {
+  const before = Object.keys(changes).map(name => [name, process.env[name]]);
+  Object.assign(process.env, changes);
+  t.after(() => {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+}
+
+const pull = (repo, number, fields) => ({
+  number, title: `PR ${number}`, state: 'OPEN', isDraft: false, additions: 1, deletions: 2, updatedAt: '2026-12-01T00:00:00Z',
+  url: `https://github.com/${repo}/pull/${number}`, isCrossRepository: false, ...fields,
+});
+const printed = rows => ({ exitCode: 0, stdout: JSON.stringify(rows), isStdoutTruncated: false });
+const card = (title, fields) => ({ title, work: 'GRIM-1', settings: 'opus', status: 'working', ...fields });
+const record = fields => ({ id: '1'.repeat(32), name: 'm1', harness: 'codex', repository: 'owner/repo', issue: '', state: 'working', stateAt: Date.now(), heartbeat: Date.now(), ...fields });
+const warnings = () => (existsSync(join(data, 'service.log')) ? readFileSync(join(data, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
+
+/** Puts a lead's roster there, and what its `meta.json` says of its repository. */
+function plant(lead, cards, meta) {
+  const folder = join(data, 'leads', lead);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'roster.json'), JSON.stringify({ cards, todos: [] }));
+  if (meta) writeFileSync(join(folder, 'meta.json'), JSON.stringify({ id: lead, createdAt: 1, updatedAt: 1, ...meta }));
+}
+
+/** The pull requests of a service whose `gh` prints what `github` has for a repository, by its name in lower case. */
+function opened(t, github, of = () => []) {
+  withEnv(t, { PATH: bin });
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
+  const asked = [];
+  const runs = async (argv, options) => {
+    const repo = options.env.GH_REPO.replace('github.com/', '');
+    asked.push({ repo, at: Date.now(), argv, options });
+    const given = github[repo];
+    if (given instanceof Error) throw given;
+    return Array.isArray(given) ? printed(given) : given;
+  };
+  const pulls = openPullRequests({ folder: data, leads: openLeads({ folder: data, prune: () => {} }), members: { of }, runs });
+  open.push(pulls);
+  return { pulls, asked, repos: () => asked.map(({ repo }) => repo) };
+}
+
+const settled = async () => {
+  for (let i = 0; i < 30; i++) await new Promise(done => setImmediate(done));
+};
+
+/** Lets time pass a second at a time, with a look each second when `look` is given. */
+async function pass(t, seconds, look = () => {}) {
+  for (let i = 0; i < seconds; i++) {
+    t.mock.timers.tick(1000);
+    look();
+    await settled();
+  }
+}
+
+// --- when gh runs ---
+
+test('claim 10: nothing runs before a panel looks, and a repository is asked once a minute while one does', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'Owner/Repo' }), card('m3')]);
+  const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1), pull('owner/repo', 2)] });
+  await pass(t, 120);
+  assert.equal(asked.length, 0);
+  await pass(t, 181, () => pulls.look(APP, A));
+  assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE, 3 * MINUTE]);
+});
+
+test('claim 10: the polls go on for 2 minutes after the last look, and start again with the next', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
+  pulls.look(APP, A);
+  await pass(t, 1);
+  pulls.look(APP, A);
+  await pass(t, 600);
+  assert.deepEqual(asked.map(({ at }) => at - asked[0].at), [0, MINUTE, 2 * MINUTE]);
+  pulls.look(APP, A);
+  await pass(t, 600);
+  assert.equal(asked.length, 5);
+});
+
+test('claim 10: at most 6 runs a minute, and more repositories than that take turns', async t => {
+  const names = Array.from({ length: 8 }, (_, i) => `owner/r${i}`);
+  plant(A, names.slice(0, 5).map((repo, i) => card(`a${i}`, { pr: '1', repo })));
+  plant(B, names.slice(5).map((repo, i) => card(`b${i}`, { pr: '1', repo })));
+  const { pulls, asked, repos } = opened(t, Object.fromEntries(names.map(repo => [repo, [pull(repo, 1)]])));
+  await pass(t, 240, () => (pulls.look(APP, A), pulls.look(APP, B)));
+  for (const { at } of asked) assert.ok(asked.filter(other => other.at >= at && other.at < at + MINUTE).length <= 6);
+  assert.equal(asked.length, 24);
+  for (const name of names) assert.equal(repos().filter(repo => repo === name).length, 3, name);
+});
+
+test('claim 10: a repository is left alone once each of its pull requests has ended', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' }), card('m3', { pr: '1', repo: 'owner/other' })]);
+  const github = { 'owner/repo': [pull('owner/repo', 1, { state: 'MERGED' }), pull('owner/repo', 2)], 'owner/other': [pull('owner/other', 1, { state: 'CLOSED' })] };
+  const { pulls, repos } = opened(t, github);
+  await pass(t, 62, () => pulls.look(APP, A));
+  assert.deepEqual(repos(), ['owner/repo', 'owner/other', 'owner/repo']);
+  // The list is the newest 100, so a merged one can leave it. It is still merged.
+  github['owner/repo'] = [pull('owner/repo', 2, { state: 'CLOSED' })];
+  await pass(t, 300, () => pulls.look(APP, A));
+  assert.equal(repos().length, 4);
+  assert.equal(pulls.look(APP, A).answers.named.get('owner/repo').get(1).state, 'merged');
+});
+
+test('claim 10: one that gh does not list has ended when its card says so, once gh has answered', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo', prState: 'merged' }), card('m2', { pr: '2', repo: 'owner/repo', prState: 'closed' })]);
+  const github = {};
+  const { pulls, asked } = opened(t, github);
+  await pass(t, 62, () => pulls.look(APP, A));
+  assert.equal(asked.length, 2);
+  github['owner/repo'] = [];
+  await pass(t, 300, () => pulls.look(APP, A));
+  assert.equal(asked.length, 3);
+  // One whose card says nothing is asked about, and what gh lists outranks the card.
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  github['owner/repo'] = [pull('owner/repo', 1)];
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(asked.length, 4);
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo', prState: 'merged' })]);
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(asked.length, 5);
+  // After a failure it is asked until gh answers.
+  delete github['owner/repo'];
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.equal(pulls.look(APP, A).isDown, true);
+  plant(A, [card('m2', { pr: '2', repo: 'owner/repo', prState: 'merged' })]);
+  github['owner/repo'] = [];
+  await pass(t, 300, () => pulls.look(APP, A));
+  assert.deepEqual([asked.length, pulls.look(APP, A).isDown], [7, false]);
+});
+
+// --- what each lead is told ---
+
+test('claim 10: a card with no repository takes the lead\'s pinned one, and Merge names it as GitHub does', async t => {
+  plant(A, [card('m1', { pr: '1', status: 'done' }), card('m2', { pr: '7', repo: 'owner/other', status: 'done' })], { pinnedRepo: 'owner/repo' });
+  const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 1), pull('Owner/Repo', 2)], 'owner/other': [pull('owner/other', 7)] });
+  assert.equal(pulls.look(APP, A).answers.pinned, 'owner/repo');
+  await settled();
+  assert.deepEqual(repos(), ['owner/repo', 'owner/other']);
+  const { answers, cards } = pulls.look(APP, A);
+  assert.equal(answers.pinned, 'Owner/Repo');
+  assert.deepEqual([[...answers.base.keys()], [...answers.named.keys()], [...answers.named.get('owner/other').keys()]], [[1], ['owner/other'], [7]]);
+  assert.equal(quickAction(cards[0], answers).line, 'Merge PR #1 in Owner/Repo.');
+  assert.equal(quickAction(cards[1], answers), undefined);
+});
+
+test('claim 10: with nothing pinned a card takes the repository of its member, for its row and not for Merge', async t => {
+  const cards = [card('m1', { pr: '1', status: 'done' }), card('m2', { pr: '2', status: 'done' })];
+  plant(A, cards);
+  const seen = [];
+  const { pulls, repos } = opened(t, { 'owner/repo': [pull('owner/repo', 1), pull('owner/repo', 2)] }, (...of) => (seen.push(of), [record()]));
+  pulls.look(APP, A);
+  await settled();
+  const now = pulls.look(APP, A);
+  assert.deepEqual(seen[0], [APP, A]);
+  assert.deepEqual(repos(), ['owner/repo']);
+  assert.equal(prRows(now.cards, new Set(), now.answers.base, Date.now(), undefined, now.answers.named).open[0].href, 'https://github.com/owner/repo/pull/1');
+  assert.deepEqual([now.answers.pinned, now.answers.base.size, now.cards[1].repo], [undefined, 0, undefined]);
+  assert.deepEqual([...now.answers.named.get('owner/repo').keys()], [1]);
+  assert.equal(quickAction(cards[0], now.answers), undefined);
+
+  plant(A, cards, { pinnedRepo: 'owner/pinned' });
+  assert.equal(pulls.look(APP, A).cards[0].repo, undefined);
+});
+
+test('claim 10: a lead is told of the pull requests on its own roster alone', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  plant(B, [card('m1', { pr: '2', repo: 'owner/repo' }), card('m2', { pr: '3', repo: 'owner/secret' })]);
+  const { pulls } = opened(t, { 'owner/repo': [pull('owner/repo', 1), pull('owner/repo', 2)], 'owner/secret': [pull('owner/secret', 3)] });
+  pulls.look(APP, A);
+  pulls.look(APP, B);
+  await settled();
+  const { answers } = pulls.look(APP, A);
+  assert.deepEqual([...answers.named].map(([repo, rows]) => [repo, [...rows.keys()]]), [['owner/repo', [1]]]);
+  assert.equal(answers.base.size, 0);
+  assert.equal(pulls.look(APP, B).answers.named.size, 2);
+});
+
+test('claim 10: a fork\'s pull request and another repository\'s are never shown', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  plant(B, [card('m2', { pr: '2', repo: 'owner/other' })]);
+  const { pulls } = opened(t, { 'owner/repo': [pull('owner/repo', 1, { isCrossRepository: true })], 'owner/other': [pull('someone/else', 2)] });
+  const look = () => [pulls.look(APP, A), pulls.look(APP, B)];
+  look();
+  await settled();
+  assert.deepEqual(look().map(({ answers, isDown }) => [answers.named.size, isDown]), [[0, false], [0, true]]);
+});
+
+test('claim 10: a run that fails keeps what was known, says so, and is logged once in fixed words', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  plant(B, [card('m1', { pr: '1', repo: 'owner/fine' })]);
+  const github = { 'owner/repo': [pull('owner/repo', 1)], 'owner/fine': [pull('owner/fine', 1)] };
+  const { pulls } = opened(t, github);
+  const look = () => [pulls.look(APP, A), pulls.look(APP, B)];
+  assert.deepEqual(look().map(({ isDown }) => isDown), [false, false]);
+  await settled();
+  const refused = { exitCode: 4, stdout: 'secret', isStdoutTruncated: false };
+  for (const broken of [Object.assign(new Error('secret'), { code: 'ETXTBSY' }), refused, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
+    github['owner/repo'] = broken;
+    await pass(t, 60, look);
+    const [now, other] = look();
+    assert.deepEqual([now.isDown, other.isDown, now.answers.named.get('owner/repo').get(1).title], [true, false, 'PR 1']);
+  }
+  assert.deepEqual(warnings().map(({ what, code }) => [what, code]), [['pull-requests', 'ETXTBSY']]);
+  github['owner/repo'] = [pull('owner/repo', 1)];
+  await pass(t, 60, look);
+  assert.equal(look()[0].isDown, false);
+  github['owner/repo'] = refused;
+  await pass(t, 60, look);
+  assert.deepEqual(warnings().map(({ code }) => code), ['ETXTBSY', 4]);
+  assert.ok(!JSON.stringify(warnings()).includes('secret'));
+});
+
+test('claim 10: a conversation\'s members are its own and those it left behind', async () => {
+  const folder = checkout(join(work, 'repo'));
+  const members = openMembers({ folder: data, settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]), changed: () => {} });
+  const [gone, app] = [members.caller({ folder }), members.caller({ folder })];
+  const start = (who, lead, name) => members.call('start', who, request({ folder, name }), new AbortController().signal, { 'antigravity.google/conversation_id': lead });
+  await start(gone, A, 'left');
+  await start(gone, B, 'other-left');
+  await start(app, A, 'own');
+  await start(app, B, 'other');
+  const names = () => members.of(app.connection, A).map(({ name }) => name).sort();
+  assert.deepEqual(names(), ['own']);
+  members.left(gone);
+  assert.deepEqual(names(), ['left', 'own']);
+  await members.close();
+});
+
+// --- how gh runs ---
+
+test('claim 10: a gh in a linked worktree or in the checkout of a lead is not run', async t => {
+  const [lead, linked, other] = ['lead', 'linked', 'other'].map(name => join(work, name));
+  for (const folder of [lead, linked, other]) plantGh(join(folder, 'bin'));
+  for (const folder of [lead, other]) mkdirSync(join(folder, '.git'));
+  writeFileSync(join(linked, '.git'), 'gitdir: elsewhere');
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })], { workspace: lead });
+  const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
+  const paths = [join(lead, 'bin'), join(linked, 'bin'), join(work, 'nothing')];
+  // Windows lets few accounts make a link to a file.
+  if (process.platform !== 'win32') {
+    mkdirSync(join(work, 'links'));
+    symlinkSync(join(lead, 'bin', PROGRAM), join(work, 'links', PROGRAM));
+    paths.push(join(work, 'links'));
+  }
+  for (const path of paths) {
+    process.env.PATH = path;
+    await pass(t, 60, () => pulls.look(APP, A));
+    assert.deepEqual([pulls.look(APP, A).isDown, asked.length], [true, 0], path);
+  }
+  process.env.PATH = join(other, 'bin');
+  await pass(t, 60, () => pulls.look(APP, A));
+  assert.deepEqual(asked.map(({ argv }) => argv), [[join(other, 'bin', PROGRAM), ...GH_ARGV.slice(1)]]);
+  assert.equal(asked[0].options.timeoutMs, 15000);
+});
+
+/** A service whose `gh` runs this script, which lies in the service's folder and is found only from there. */
+async function serving(t, script) {
+  withEnv(t, { PATH: bin });
+  writeFileSync(join(data, 'pr'), script);
+  const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-pulls-${process.pid}-${count}` : join(data, 's');
+  const service = await startService({ place: { folder: data, address }, version: '1.0.0', settings: DEFAULTS });
+  open.push(service);
+  return service;
+}
+
+const until = async isSo => {
+  for (const deadline = Date.now() + 20000; !isSo(); await sleep(20)) assert.ok(Date.now() < deadline, 'it took too long');
+};
+
+test('claim 10: gh runs in the service\'s folder, for one named repository on github.com, without the session\'s variables', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  const unwanted = { GH_HOST: 'ghe.example.com', GH_FORCE_TTY: '80', CLICOLOR_FORCE: '1', CLAUDE_CODE_SESSION_ID: 'x', GRIMOIRE_BRIGADE_MEMBER: 'x' };
+  withEnv(t, { ...unwanted, GH_REPO: 'someone/else' });
+  const rows = JSON.stringify([pull('owner/repo', 1)]);
+  const { pullRequests } = await serving(t, `require('node:fs').writeFileSync('got', JSON.stringify({ env: process.env, args: process.argv.slice(2) })); console.log(${JSON.stringify(rows)})`);
+  pullRequests.look(APP, A);
+  await until(() => pullRequests.look(APP, A).answers.named.size === 1);
+  const { env, args } = JSON.parse(readFileSync(join(data, 'got'), 'utf8'));
+  assert.equal(env.GH_REPO, 'github.com/owner/repo');
+  for (const name of Object.keys(unwanted)) assert.equal(env[name], undefined, name);
+  assert.deepEqual(args, GH_ARGV.slice(2));
+});
+
+test('claim 10: once it is closed, no run starts', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '1', repo: 'owner/second' })]);
+  const { pulls, asked } = opened(t, {});
+  pulls.look(APP, A);
+  pulls.close();
+  await settled();
+  pulls.look(APP, A);
+  await pass(t, 120);
+  assert.equal(asked.length, 1);
+});
+
+test('claim 10: a gh under way ends with the service, and that is no failure', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
+  const service = await serving(t, "require('node:fs').appendFileSync('pids', process.pid + ' '); setInterval(() => {}, 1000)");
+  service.pullRequests.look(APP, A);
+  const pids = () => (existsSync(join(data, 'pids')) ? readFileSync(join(data, 'pids'), 'utf8').split(' ').filter(Boolean).map(Number) : []);
+  const isRunning = () => {
+    try {
+      return process.kill(pids()[0], 0);
+    } catch {
+      return false;
+    }
+  };
+  await until(() => pids().length === 1);
+  assert.ok(isRunning());
+  const closedAt = Date.now();
+  await service.close();
+  await until(() => !isRunning());
+  // Well before the run's own limit would end it.
+  assert.ok(Date.now() - closedAt < 10000);
+  assert.deepEqual(warnings(), []);
+});

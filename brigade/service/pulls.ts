@@ -1,0 +1,182 @@
+// The pull requests the Brigade panel shows (docs/spec/0020-brigade-panel-antigravity.md,
+// S4): the service asks `gh` about those on the rosters of the leads whose panels are
+// looked at, and tells each lead of its own alone. What `gh` answered is kept in memory.
+
+import { lstatSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { memberOf } from '../dispatch.ts'
+import type { QuickAnswers } from '../quick.ts'
+import { answerFor, GH_ARGV, parsePrList } from '../roster.ts'
+import type { GhPr } from '../roster.ts'
+import type { Card } from '../types'
+import { cardRepo, prNumber } from '../view.ts'
+import { holdingWorktree } from './checkout.ts'
+import { envFor } from './claude.ts'
+import { openFiles } from './files.ts'
+import type { Leads } from './leads.ts'
+import type { Members } from './members.ts'
+import { programPath } from './ports.ts'
+import { run } from './processes.ts'
+
+export type Looked = {
+  /**
+   * The roster's cards in their order, for `prRows`, and none when the roster cannot be read.
+   * With nothing pinned, one that names no repository has its member's here. `quickAction`
+   * takes the cards as `leads.roster` gives them.
+   */
+  cards: Card[]
+  /** The answers for these cards, and for no other lead's. */
+  answers: QuickAnswers
+  /** The last run for one of their repositories gave no answer. */
+  isDown: boolean
+}
+
+export type PullRequests = {
+  /** What is known of a conversation's pull requests. The service asks about them from now on, until nobody has looked for a while. */
+  look(connection: string, lead: string): Looked
+  /** Ends the run under way, and starts no other. */
+  close(): void
+}
+
+/** A repository is asked once in this time, and all of them together `MAX_RUNS` times. */
+const EVERY_MS = 60000
+const MAX_RUNS = 6
+/** How long the polls go on after a panel's last look. */
+const LOOK_LASTS_MS = 2 * 60000
+const RUN_MS = 15000
+
+/** One repository, as `gh` last answered for it. It has no rows before the first answer. */
+type Known = { askedAt: number; rows?: ReadonlyMap<number, GhPr>; isDown: boolean }
+
+/** What one conversation's panel last looked at: by repository, in lower case, its pull requests and what their cards say of them. */
+type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>>; workspace?: string }
+
+const hasEnded = (state: Card['prState']) => state === 'merged' || state === 'closed'
+
+/** `runs` is for a test, which has no `gh`. */
+export function openPullRequests({ folder, leads, members, runs = run }: { folder: string; leads: Leads; members: Pick<Members, 'of'>; runs?: typeof run }): PullRequests {
+  const files = openFiles(folder)
+  /** The one asked longest ago comes first. */
+  const known = new Map<string, Known>()
+  const looks = new Map<string, Look>()
+  const closing = new AbortController()
+  /** When the last runs started, at most `MAX_RUNS` of them. */
+  let startedAt: number[] = []
+  let isPolling = false
+  let timer: NodeJS.Timeout | undefined
+
+  function look(connection: string, lead: string): Looked {
+    const list = leads.roster(lead)
+    const { pinnedRepo, workspace } = leads.meta(lead) ?? {}
+    const base = pinnedRepo?.toLowerCase()
+    const own = base === undefined ? members.of(connection, lead) : []
+    const cards = ('value' in list && list.value ? list.value.cards : []).map(card => {
+      const member = card.repo === undefined ? memberOf(card, own, Date.now()) : undefined
+      return member ? { ...card, repo: member.repository } : card
+    })
+    const wanted = new Map<string, Map<number, Card['prState']>>()
+    const answers = { base: new Map<number, GhPr>(), named: new Map<string, Map<number, GhPr>>() }
+    for (const card of cards) {
+      const repo = card.repo === undefined ? base : cardRepo(card)
+      const number = Number(prNumber(card))
+      if (repo === undefined || !number) continue
+      wanted.set(repo, (wanted.get(repo) ?? new Map()).set(number, card.prState))
+      const row = known.get(repo)?.rows?.get(number)
+      if (!row) continue
+      if (card.repo === undefined) answers.base.set(number, row)
+      else answers.named.set(repo, (answers.named.get(repo) ?? new Map()).set(number, row))
+    }
+    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted, workspace })
+    void poll()
+    // Merge compares the pinned name with a row's, so it is spelled as `gh` spells it once there is a row.
+    const [row] = known.get(base ?? '')?.rows?.values() ?? []
+    return { cards, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) }
+  }
+
+  // One run at a time, each for the repository that has waited longest, so that they take turns.
+  async function poll(): Promise<void> {
+    if (isPolling) return
+    isPolling = true
+    clearTimeout(timer)
+    while (!closing.signal.aborted) {
+      const repo = nextRepo()
+      if (repo === undefined) break
+      const mayStartAt = EVERY_MS + Math.max(known.get(repo)?.askedAt ?? 0, startedAt.length < MAX_RUNS ? 0 : startedAt[0])
+      if (mayStartAt > Date.now()) {
+        timer = setTimeout(poll, mayStartAt - Date.now()).unref()
+        break
+      }
+      await ask(repo)
+    }
+    isPolling = false
+  }
+
+  // Of the repositories looked at that have a pull request not known to have ended, the one asked longest ago.
+  function nextRepo(): string | undefined {
+    const open = new Set<string>()
+    // One that `gh` does not list, a fork's or an old one, has ended when its card says so. After a
+    // failure the repository is asked until `gh` answers, or `isDown` would stay true.
+    const isOpen = (repo: string, number: number, said: Card['prState']) => {
+      const { rows, isDown } = known.get(repo) ?? {}
+      return !rows || isDown || !hasEnded(rows.get(number)?.state ?? said)
+    }
+    for (const [key, { at, wanted }] of looks) {
+      if (Date.now() - at >= LOOK_LASTS_MS) looks.delete(key)
+      else for (const [repo, numbers] of wanted) if ([...numbers].some(([number, said]) => isOpen(repo, number, said))) open.add(repo)
+    }
+    const asked = [...known.keys()]
+    return [...open].sort((a, b) => asked.indexOf(a) - asked.indexOf(b))[0]
+  }
+
+  async function ask(repo: string): Promise<void> {
+    const before = known.get(repo)
+    const now: Known = { askedAt: Date.now(), rows: before?.rows, isDown: before?.isDown ?? false }
+    known.delete(repo)
+    known.set(repo, now)
+    startedAt = [...startedAt, now.askedAt].slice(-MAX_RUNS)
+    const gh = ghPath()
+    // The last two would put colours in what it prints.
+    const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
+    // Some programs cannot even be started, and then it throws.
+    let problem: unknown
+    const ran = gh === undefined ? undefined : await runs([gh, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }).catch(thrown => void (problem = thrown))
+    if (closing.signal.aborted) return
+    const listed = ran?.exitCode === 0 ? parsePrList(ran.stdout) : undefined
+    const rows = listed && 'value' in listed ? answerFor(repo, listed.value) : undefined
+    if (rows) {
+      // `gh` lists the newest 100, so one that has ended can leave the list while a card still has it.
+      const isWanted = (number: number) => [...looks.values()].some(({ wanted }) => wanted.get(repo)?.has(number))
+      const left = [...(now.rows ?? [])].filter(([number, row]) => hasEnded(row.state) && isWanted(number))
+      known.set(repo, { ...now, rows: new Map([...left, ...rows]), isDown: false })
+    } else {
+      known.set(repo, { ...now, isDown: true })
+      if (!now.isDown) files.error('pull-requests', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
+    }
+  }
+
+  // Never one in a linked worktree or in the checkout of a lead, where a session writes, nor
+  // a link into one. Any other checkout may hold it, for Homebrew's own folder is one.
+  function ghPath(): string | undefined {
+    try {
+      const gh = programPath('gh', folder)
+      if ('why' in gh) return undefined
+      const isRefused = [gh.value, realpathSync.native(gh.value)].some(path => {
+        const worktree = holdingWorktree(dirname(path))
+        if (worktree === undefined) return false
+        const isLeads = [...looks.values()].some(({ workspace }) => workspace !== undefined && holdingWorktree(workspace) === worktree)
+        return isLeads || lstatSync(join(worktree, '.git')).isFile()
+      })
+      return isRefused ? undefined : gh.value
+    } catch {
+      return undefined
+    }
+  }
+
+  return {
+    look,
+    close() {
+      clearTimeout(timer)
+      closing.abort()
+    },
+  }
+}

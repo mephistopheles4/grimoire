@@ -47,7 +47,7 @@ export const REFUSALS = {
 
 const damaged = (file: string) => `the ${file} on disk failed its check, so it was neither used nor changed: the owner can mend or delete it`
 
-/** Why a lead's state could not be read or changed (docs/spec/0019-brigade-panel-antigravity.md, S3). The mod's own rules have words of their own. */
+/** Why a lead's state could not be read or changed (docs/spec/0020-brigade-panel-antigravity.md, S3). The mod's own rules have words of their own. */
 export const LEAD_REFUSALS = {
   roster: damaged('roster'),
   ticks: damaged('list of ticked to-dos'),

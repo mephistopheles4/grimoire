@@ -1,4 +1,4 @@
-// The lead state (docs/spec/0019-brigade-panel-antigravity.md, S3): the files of each
+// The lead state (docs/spec/0020-brigade-panel-antigravity.md, S3): the files of each
 // lead, through `openLeads`, and who a conversation is and what it may steer, through
 // the service's pipe. The claim numbers are that spec's S11.
 

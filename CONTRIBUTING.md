@@ -258,8 +258,8 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs"
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, the Brigade pane's `gh` call,
-which the mod's tests answer with a fake, and the Brigade service's npm install, which its tests
-answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the
+service's npm install, which its tests answer with a registry on `127.0.0.1`. `tests/audit.test.mjs` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -344,7 +344,8 @@ change how npm is run or what it is asked for, also install both languages from 
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
 `brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` for what no tool reaches yet: the members a conversation left behind, an answer by the owner, and the prune.
 `brigade/service/mic.test.mjs` calls `readMic` and `writeMicCommand` on a throwaway home folder.
-`tests/brigade-service.test.mjs` imports all seven, so the one command runs them, and CI
+`brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
+`tests/brigade-service.test.mjs` imports all eight, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
