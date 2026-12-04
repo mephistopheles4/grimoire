@@ -2265,7 +2265,7 @@ test('the page reads its graph through an accessor, not off the file root', () =
 
 /** The plan pane's markup, and the rail head's, sliced out of the page for the
  *  reason headOf gives: only the markup can say where a control is. */
-const planOf = html => between(html, '<div class="plan"', '<div class="side"');
+const planOf = html => between(html, '<div class="plan vl-grid"', '<div class="side"');
 const railHeadOf = html => between(html, '<div class="side-head"', '<div class="blk"');
 
 test('no tool sits on the plan pane: the drawing and the tree own all of it', () => {
@@ -2518,11 +2518,10 @@ test('author text reaches the page as text, in every field the page shows', () =
   // escape writes every "<" in the file as its JSON escape, so neither a
   // closing tag nor a comment opener reaches the block as markup.
   //
-  // Three closers, not two. The third is the scheme script in <head>, which
-  // reads prefers-color-scheme before first paint and carries no author text
-  // at all. Raise this number only for another block the page ships itself;
+  // Four closers: the module, the player, the scheme script in <head> and
+  // Vellum's behaviours. The last two carry no author text at all. Raise this number only for another block the page ships itself;
   // a closer that arrives from the flightpath file is the bug this counts.
-  assert.equal((html.match(/<\/script>/g) || []).length, 3, 'the page has exactly the three closers it ships');
+  assert.equal((html.match(/<\/script>/g) || []).length, 4, 'the page has exactly the four closers it ships');
   assert.ok(html.includes('\\u003c/script>'), 'the payload carries the closing tag escaped');
 
   // Every poisoned string reaches the markup escaped, and the raw tag appears

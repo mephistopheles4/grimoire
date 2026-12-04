@@ -189,7 +189,7 @@ const Groundtrack = (() => {
       .join('');
     return (
       '<label class="vl-label" for="sheet">sheet</label>' +
-      '<select class="vl-select" id="sheet" data-vl-help="Which graph of this change to draw. One change, one file: each entry point is a sheet, and each sheet keeps its own run, cursor, layer, view and open node.">' +
+      '<select id="sheet" class="vl-select" data-vl-help="Which graph of this change to draw. One change, one file: each entry point is a sheet, and each sheet keeps its own run, cursor, layer, view and open node.">' +
       options +
       '</select>'
     );

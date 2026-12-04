@@ -2013,7 +2013,9 @@ test('a file that states no changed files says so instead of drawing a tree', ()
  * of the window — the drawing, the rail — so the card tries below, above,
  * right and left of it, and only when none has room sits inside its corner. */
 
+const WIN = { width: 1280, height: 820 };
 const CARD = { width: 360, height: 150 };
+const boxAt = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height });
 
 test('a tour card hangs below its region, from the region\'s left edge', () => {
   const at = G.tourCardAt(boxAt(316, 76, 561, 30), CARD, WIN);
