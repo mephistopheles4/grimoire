@@ -249,7 +249,6 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
   }
 
   codexList([worktree.slice(0, -1)]);
-  const LOOKS = [['from.ts', 'three', 'definition'], ['look.ts', 'one', 'implementations'], ['calls.ts', 'five', 'calls']];
   const answers = [];
   const seen = await opened(async () => answers.push(await rename(lead, worktree, ofChat(A))));
   assert.deepEqual([answers, seen.filter(path => path.startsWith(repo))], [[untrusted(worktree)], []]);

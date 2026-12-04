@@ -266,8 +266,8 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         initializationOptions: how.given,
         capabilities: {
           workspace: { configuration: true, workspaceFolders: true, didChangeWatchedFiles: { dynamicRegistration: true } },
-          // pyright answers a request for diagnostics only to a client that says this.
           textDocument: {
+            // pyright answers a request for diagnostics only to a client that says this.
             diagnostic: { dynamicRegistration: true },
             // In plain text, TypeScript 7 puts nothing between a type and its documentation.
             hover: { contentFormat: [language === 'python' ? 'plaintext' : 'markdown'] },

@@ -21,6 +21,7 @@
 //   //from <path>  the word's definition, and that of what the line calls, is in that file's first line, after `export const`
 //   //doc <text>    what the line declares has this documentation
 //   BAD, WORSE      an error on that word, for TypeScript the second one of syntax
+//   LONG, HINT      a warning from that word to the start of the next line, and a hint
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
@@ -141,16 +142,20 @@ export function serve(language, native) {
   /** The file itself calls what stands in no function. Version 7 names it by its path. */
   const fileItem = uri => ({ uri, name: native ? fileURLToPath(uri) : basename(fileURLToPath(uri)), kind: 2, range: range(0, 0, 0), selectionRange: range(0, 0, 0) });
   const callsIn = (line, at) => [...line.matchAll(/\b(\w+)\(/g)].filter(m => !/(?:function|def) $/.test(line.slice(0, m.index))).map(m => ({ name: m[1], range: range(at, m.index, m[1].length) }));
-  const orNothing = found => (native && found.length === 0 ? null : found);
+  const orNothing = found => ((native || language === 'python') && found.length === 0 ? null : found);
 
-  const problems = (uri, word = /\bBAD\b/g) =>
+  const SEVERITY = { BAD: 1, WORSE: 1, LONG: 2, HINT: 4 };
+  const problems = (uri, word = /\b(?:BAD|LONG|HINT)\b/g) =>
     open.get(uri).split('\n').flatMap((line, at) => {
       if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid });
       if (line.includes('CRASH')) {
         writeSync(2, line);
         process.exit(3);
       }
-      return [...line.matchAll(word)].map(m => range(at, m.index, m[0].length));
+      return [...line.matchAll(word)].map(({ 0: found, index }) => {
+        const on = range(at, index, found.length);
+        return { range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] };
+      });
     });
 
   function initialize({ rootUri, initializationOptions: given, capabilities }) {
@@ -202,7 +207,8 @@ export function serve(language, native) {
   const methods = {
     initialize: params => {
       initialize(params);
-      const all = { definitionProvider: true, hoverProvider: true, callHierarchyProvider: client.callHierarchy !== undefined, workspaceSymbolProvider: true };
+      const can = language === 'python' ? { workDoneProgress: true } : true;
+      const all = { definitionProvider: can, hoverProvider: can, callHierarchyProvider: client.callHierarchy !== undefined, workspaceSymbolProvider: can };
       return { capabilities: language === 'python' ? all : { ...all, implementationProvider: true } };
     },
     initialized,
@@ -231,12 +237,16 @@ export function serve(language, native) {
     },
     'textDocument/implementation': params => {
       const word = wordAt(params);
-      return [...declared().filter(({ line }) => new RegExp(`\\bimplements ${word}\\b`).test(line)), ...also(word)].map(({ uri, range }) => ({ uri, range }));
+      // What is no interface implements itself.
+      const itself = named(word).filter(({ kind }) => kind !== 'interface');
+      return [...itself, ...declared().filter(({ line }) => new RegExp(`\\bimplements ${word}\\b`).test(line)), ...also(word)].map(({ uri, range }) => ({ uri, range }));
     },
     'textDocument/prepareCallHierarchy': params => {
-      const isImport = language === 'typescript' && open.get(params.textDocument.uri)?.split('\n')[params.position.line].startsWith('import');
+      const { textDocument: { uri }, position: { line } } = params;
+      const isImport = language === 'typescript' && open.get(uri)?.split('\n')[line].startsWith('import');
       const found = isImport ? [] : named(wordAt(params)).filter(isCalled);
-      return found.length > 0 ? found.map(item) : null;
+      const one = found.find(one => one.uri === uri && one.range.start.line === line) ?? found[0];
+      return one ? [item(one)] : null;
     },
     'callHierarchy/incomingCalls': ({ item: { name } }) =>
       orNothing([...open].flatMap(([uri, text]) => {
@@ -244,15 +254,14 @@ export function serve(language, native) {
         const inFile = lines.filter(([by]) => !by).flatMap(([, ranges]) => ranges);
         return [
           ...lines.filter(([by, ranges]) => by && ranges.length > 0).map(([by, ranges]) => ({ from: item(by), fromRanges: ranges })),
-          // Version 6 says some twice.
-          ...(inFile.length > 0 ? [{ from: fileItem(uri), fromRanges: native ? inFile : [...inFile, ...inFile] }] : []),
+          ...(inFile.length > 0 ? [{ from: fileItem(uri), fromRanges: inFile }] : []),
         ];
       })),
     'callHierarchy/outgoingCalls': ({ item: { uri, range } }) => {
       const line = lineAt({ uri, range });
-      return orNothing(callsIn(line, range.start.line).flatMap(call => {
-        const elsewhere = from(line, call.name).map(({ uri, range }) => ({ uri, name: call.name, kind: 12, range, selectionRange: range }));
-        return [...named(call.name).filter(isCalled).map(item), ...elsewhere].map(to => ({ to, fromRanges: [call.range] }));
+      return orNothing([...Map.groupBy(callsIn(line, range.start.line), call => call.name)].flatMap(([name, calls]) => {
+        const elsewhere = from(line, name).map(({ uri, range }) => ({ uri, name, kind: 12, range, selectionRange: range }));
+        return [...named(name).filter(isCalled).map(item), ...elsewhere].map(to => ({ to, fromRanges: calls.map(({ range }) => range) }));
       }));
     },
     'workspace/symbol': ({ query }) => {
@@ -278,14 +287,14 @@ export function serve(language, native) {
     },
     'textDocument/diagnostic': ({ textDocument }) => ({
       kind: 'full',
-      items: problems(textDocument.uri).map(at => ({ range: at, severity: 1, code: native ? 7 : 'fake', message: 'This is\nBAD.' })),
+      items: problems(textDocument.uri).map(one => ({ ...one, code: native ? 7 : 'fake', message: 'This is\nBAD.' })),
     }),
     'workspace/executeCommand': ({ command, arguments: [name, { file, searchValue }] }) => ({
       success: !native && command === 'typescript.tsserverRequest',
-      body: name === 'navto' ? navto(searchValue) : problems(pathToFileURL(file).href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).map(({ start, end }) => ({
+      body: name === 'navto' ? navto(searchValue) : problems(pathToFileURL(file).href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).filter(({ severity }) => severity < 4).map(({ range: { start, end }, severity }) => ({
         start: { line: start.line + 1, offset: start.character + 1 },
         end: { line: end.line + 1, offset: end.character + 1 },
-        category: 'error',
+        category: severity === 1 ? 'error' : 'warning',
         code: 1,
         text: 'This is\nBAD.',
       })),

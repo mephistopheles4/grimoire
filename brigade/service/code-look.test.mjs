@@ -59,7 +59,7 @@ function useSeven() {
 
 const TS = {
   'tsconfig.json': '{}',
-  'a.ts': ['export function total() { add(); add(); gone() } //doc Adds up.', 'function add() {}', 'export interface Shape {}', 'function lonely() {}', 'const value = 1'].join('\n'),
+  'a.ts': ['export function total() { add(); add(); gone() } //doc Adds up.', 'function add() {}', 'export interface Shape {}', 'function lonely() {}', 'const value = 1', 'interface Nobody {}'].join('\n'),
   'lib/b.ts': ["import { total } from '../a'", 'function use() { total(); total() }', 'total()', 'class Square implements Shape {}'].join('\n'),
 };
 const PY = { 'pyproject.toml': '', 'a.py': 'def total(): add() //doc Adds up.\ndef add(): pass\ndef lonely(): pass', 'lib/b.py': 'from a import total\ndef use(): total()\ntotal()' };
@@ -100,10 +100,23 @@ test('S6.4: no result is an answer of its own, and so is a symbol that nothing c
     assert.equal(await look('callers', 'a.ts', 4, 'lonely'), `lonely has no callers ${IN}.`);
     assert.equal(await look('calls', 'a.ts', 4, 'lonely'), 'lonely calls nothing in the worktree.');
     assert.equal(await look('definition', 'a.ts', 1, 'gone'), 'gone has no definitions in the worktree.');
-    assert.equal(await look('implementations', 'a.ts', 4, 'lonely'), `lonely has no implementations ${IN}.`);
+    assert.equal(await look('implementations', 'a.ts', 6, 'Nobody'), `Nobody has no implementations ${IN}.`);
     assert.equal(await look('about', 'a.ts', 1, 'gone'), 'The language server says nothing about gone.');
     for (const kind of ['callers', 'calls']) assert.equal(await look(kind, 'a.ts', 5, 'value'), 'The language server finds no function, class or method at this value. Where it is imported from a package, ask at a call of it.');
   }
+});
+
+test('S6.3: a call is listed once, also when the function has a definition for each of its forms', async () => {
+  write({ ...TS, 'over.ts': 'export function over(a: string): void\nexport function over(a: number): void\nexport function over(a: any) {}', 'lib/c.ts': "import { over } from '../over'\nover(1)" });
+  assert.equal(await look('callers', 'lib/c.ts', 1, 'over'), `over has callers at 1 place ${IN}.\nlib/c.ts:2:1 in no function: over(1)`);
+});
+
+test('S6.3: at most 200 places are listed, and the answer says what was not searched', async () => {
+  write({ 'sub/tsconfig.json': '{}', 'sub/a.ts': ['function busy() {}', ...Array(300).fill('busy()')].join('\n') });
+  const NOT = 'Files of the worktree outside that project were not searched.';
+  const lines = (await look('callers', 'sub/a.ts', 1, 'busy')).split('\n');
+  assert.deepEqual([lines[0], lines.length, ...lines.slice(-2)], ['busy has callers at 300 places in the project sub.', 203, '100 more are left out.', NOT]);
+  assert.equal(await lead.call('code_find', { file: 'sub/a.ts', name: 'busy' }), `1 symbol matches busy in the project sub.\nsub/a.ts:1:10 function: function busy() {}\n${NOT}`);
 });
 
 test('S6: a type and its documentation are cut at 4,000 characters', async () => {
@@ -153,22 +166,23 @@ test('a kind or a name that is none is refused', async () => {
 });
 
 test("claim 23: a file's problems are there as data, with their first and last places, and code_diagnostics prints the same ones", async () => {
-  write({ ...PY, 'tsconfig.json': '{}', 'bad.ts': 'ok\nBAD WORSE BAD', 'bad.py': 'ok\nBAD ok BAD' });
+  write({ ...PY, 'tsconfig.json': '{}', 'bad.ts': 'ok\nBAD WORSE BAD LONG HINT\nok', 'bad.py': 'ok\nBAD ok BAD LONG HINT\nok' });
   const servers = openLanguageServers({ tools: join(at.folder, 'tools'), settings: DEFAULTS, failed: () => {} });
   try {
     const find = async (file, language, own) => (await servers.use({ worktree: repo, root: repo, language, own }, join(repo, file), server => problemsOf(join(repo, file), language, server))).value;
     const one = (from, length, code) => ({ start: { line: 2, column: from }, end: { line: 2, column: from + length }, severity: 'error', code, text: 'This is\nBAD.' });
+    const long = (from, code) => ({ ...one(from, 0, code), end: { line: 3, column: 1 }, severity: 'warning' });
     const expected = {
-      'bad.ts': [await find('bad.ts', 'typescript'), [one(1, 3, 1), one(5, 5, 1), one(11, 3, 1)]],
-      'bad.py': [await find('bad.py', 'python'), [one(1, 3, 'fake'), one(8, 3, 'fake')]],
+      'bad.ts': [await find('bad.ts', 'typescript'), [one(1, 3, 1), one(5, 5, 1), one(11, 3, 1), long(15, 1)]],
+      'bad.py': [await find('bad.py', 'python'), [one(1, 3, 'fake'), one(8, 3, 'fake'), long(12, 'fake')]],
     };
-    const printed = async (file, problems) => assert.ok((await lead.call('code_diagnostics', { file })).startsWith([`${file} has ${problems.length} problems.`, ...problems.map(({ start, code }) => `${file}:${start.line}:${start.column} error: This is BAD. (${code})`)].join('\n')), file);
+    const printed = async (file, problems) => assert.ok((await lead.call('code_diagnostics', { file })).startsWith([`${file} has ${problems.length} problems.`, ...problems.map(({ start, severity, code }) => `${file}:${start.line}:${start.column} ${severity}: This is BAD. (${code})`)].join('\n')), file);
     for (const [file, [found, problems]] of Object.entries(expected)) {
       assert.deepEqual(found, problems);
       await printed(file, problems);
     }
     useSeven();
-    const seven = [one(1, 3, 7), one(11, 3, 7)];
+    const seven = [one(1, 3, 7), one(11, 3, 7), long(15, 7)];
     assert.deepEqual(await find('bad.ts', 'typescript', typescriptOf(repo, repo)), seven);
     await printed('bad.ts', seven);
   } finally {

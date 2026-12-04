@@ -68,10 +68,10 @@ export const CODE_TOOLS = [
   ),
   tool(
     'code_find',
-    `Use it when you know a symbol's name, or a part of it, and not its file: it finds where the project defines it, with its kind. ${FOR}`,
+    `Use it when you know a symbol's name, or how it or a word in it starts, and not its file: it finds where the project defines it, with its kind. ${FOR}`,
     {
-      file: { type: 'string', description: 'Any source file of the project, named as for the other code tools.' },
-      name: { type: 'string', description: 'The name, or the start of it or of a word in it, such as Count for totalCount.' },
+      file: { type: 'string', description: 'Any source file of the project: a full path, or one from the top of your own worktree when your session has one.' },
+      name: { type: 'string', description: 'The name, or the start of it or of a word in it, such as count for totalCount. Small letters find capitals too.' },
     },
     [],
     READS_ONLY,
@@ -204,7 +204,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
 
   const listed = (lines: string[], more = 'more') => [...lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? [`${lines.length - MAX_LINES} ${more} are left out.`] : [])]
 
-  const place = (asked: Asked) => (asked.root === asked.worktree ? 'the project at the top of the worktree' : `the project ${named(asked, asked.root)}`)
+  const projectOf = (asked: Asked) => (asked.root === asked.worktree ? 'the project at the top of the worktree' : `the project ${named(asked, asked.root)}`)
 
   const unsearched = (asked: Asked) => (asked.root === asked.worktree ? [] : ['Files of the worktree outside that project were not searched.'])
 
@@ -245,7 +245,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const found = ((await server.ask('textDocument/references', { ...symbolAt(asked), context: { includeDeclaration: true } })) ?? []) as Location[]
     const { places, outside } = placesOf(asked, found)
     const count = places.length
-    return [`${asked.args.symbol} has ${count} ${count === 1 ? 'reference' : 'references'} in ${place(asked)}.`, ...listed(sorted(places)), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
+    return [`${asked.args.symbol} has ${count} ${count === 1 ? 'reference' : 'references'} in ${projectOf(asked)}.`, ...listed(sorted(places)), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
   }
 
   async function about(asked: Asked, server: Ready): Promise<string> {
@@ -269,14 +269,14 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     }
     const { places, outside } = placesOf(asked, found)
     const count = places.length
-    const says = {
+    const first = {
       definition: `${symbol} has ${counted(count, 'definition')} in the worktree.`,
-      implementations: `${symbol} has ${counted(count, 'implementation')} in ${place(asked)}.`,
-      callers: `${symbol} has ${count === 0 ? 'no callers' : `callers at ${counted(count, 'place')}`} in ${place(asked)}.`,
+      implementations: `${symbol} has ${counted(count, 'implementation')} in ${projectOf(asked)}.`,
+      callers: `${symbol} has ${count === 0 ? 'no callers' : `callers at ${counted(count, 'place')}`} in ${projectOf(asked)}.`,
       calls: `${symbol} calls ${count === 0 ? 'nothing' : counted(count, 'symbol')} in the worktree.`,
     }
     const isSearch = kind === 'implementations' || kind === 'callers'
-    return [says[kind], ...listed(sorted(places)), ...left(outside, count), ...(isSearch ? unsearched(asked) : []), ...limits(asked, server)].join('\n')
+    return [first[kind], ...listed(sorted(places)), ...left(outside, count), ...(isSearch ? unsearched(asked) : []), ...limits(asked, server)].join('\n')
   }
 
   async function find(asked: Asked, server: Ready): Promise<string> {
@@ -285,8 +285,8 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const { places, outside } = placesOf(asked, found)
     const count = places.length
     const isCut = server.typescript?.isNative === true && found.length >= MAX_NATIVE_FOUND
-    const says = count === 0 ? 'No symbol matches' : count === 1 ? '1 symbol matches' : `${count}${isCut ? ' or more' : ''} symbols match`
-    return [`${says} ${name} in ${place(asked)}.`, ...listed(places.map(({ line }) => line), isCut ? 'or more' : 'more'), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
+    const first = count === 0 ? 'No symbol matches' : count === 1 ? '1 symbol matches' : `${count}${isCut ? ' or more' : ''} symbols match`
+    return [`${first} ${name} in ${projectOf(asked)}.`, ...listed(places.map(({ line }) => line), isCut ? 'or more' : 'more'), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
   }
 
   async function rename(asked: Asked, server: Ready): Promise<string> {
@@ -319,7 +319,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const lines = writes.map(write => `${named(asked, write.path)}: ${write.count}`).sort()
     const kept = [...changes.values()].flat().filter(isKept).length
     return [
-      `Renamed ${symbol} to ${newName}: ${count} ${count === 1 ? 'edit' : 'edits'} in ${writes.length} ${writes.length === 1 ? 'file' : 'files'}, in ${place(asked)}.`,
+      `Renamed ${symbol} to ${newName}: ${count} ${count === 1 ? 'edit' : 'edits'} in ${writes.length} ${writes.length === 1 ? 'file' : 'files'}, in ${projectOf(asked)}.`,
       ...listed(lines),
       ...(kept > 0 ? [`${kept} of the edits ${kept === 1 ? 'keeps' : 'keep'} ${symbol} as the name others use there, as in "${newName} as ${symbol}" or "${symbol}: ${newName}".`] : []),
       ...unsearched(asked),
@@ -439,7 +439,7 @@ async function callItemsOf(here: At, server: Ready): Promise<CallItem[]> {
   return items
 }
 
-/** A server can give one place more than once. */
+/** An import can lead to a definition for each form of an overloaded function, and each of them has all the calls. */
 const unique = (found: Found[]) => [...new Map(found.map(one => [JSON.stringify([one.uri, one.range.start]), one])).values()]
 
 async function callersOf(items: CallItem[], server: Ready): Promise<Found[]> {

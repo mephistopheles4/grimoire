@@ -7,7 +7,7 @@ import type { Position, Range } from './lsp.ts'
 
 /** Both count from 1. */
 export type Place = { line: number; column: number }
-/** `end` is the place after the last one. */
+/** `end` is the place just after the problem's last character. */
 export type Problem = { start: Place; end: Place; severity: string; code?: string | number; text: string }
 
 /** The file's problems, in the order of their places. */

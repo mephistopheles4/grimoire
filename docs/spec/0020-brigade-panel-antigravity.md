@@ -49,7 +49,7 @@ Request: GRIM-111 (follow-up to GRIM-35 / `docs/spec/0017-brigade-service.md` S1
 
 **Target.** Windows 11 (owner's machine, measured on Antigravity 2.37.0) and Linux/macOS in CI (`athanor run check`, Node 24 built-ins only, zero npm dependencies).
 
-**Rollback.** Each module lands independently behind the `com.google.antigravity/ui` client gate. Removing the gate/resources reverts the server to spec 0017's 12 tools; `brigade/register.tsx` and every file it imports remain untouched.
+**Rollback.** Each module lands independently behind the `com.google.antigravity/ui` client gate. Removing the gate/resources reverts the server to spec 0017's tools (its claim 1); `brigade/register.tsx` and every file it imports remain untouched.
 
 **Measured on 2026-12-03 (Antigravity 2.37.0, `agy` 1.5.23, Claude Code 2.1.335, prototype by `eval-panel-111`):**
 - Antigravity 2.37.0 advertises `com.google.antigravity/ui` and `io.modelcontextprotocol/ui` in `initialize`; renders the zero-dep panel and pinned CSP + Trusted Types in the Auxiliary Pane; hides `visibility: ["app"]` tools (`panel_set_autonomy`) from the model's tool list; sends `antigravity.google/conversation_id` on panel calls and both `root_conversation_id` and `conversation_id` on model calls (distinct per conversation); delivers `sendMessage` level-drop notices to the lead; pauses background panel polling while hidden (not when the owner looks at another conversation, as P2 below found); sends `server/discover` before `initialize` (accepts `-32601`).
@@ -157,7 +157,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
 1. **Client capability gate, and shim replay (`brigade/service/shim.ts` and `tools.ts`).**
    - During `initialize`, inspect `params.capabilities` for `com.google.antigravity/ui` (both `capabilities.extensions?.['com.google.antigravity/ui']` and top-level `capabilities['com.google.antigravity/ui']`).
    - `shim.ts` caches `hasUi` from `initialize` and replays `{ brigade: 'client', ui: true }` after `hello`/`account` on every connect/reconnect.
-   - **When `who.hasUi` is false (Claude Code, `agy` CLI, other clients):** `initialize` returns `capabilities: { tools: {} }`; `tools/list` returns today's exact 12 tools (10 for members); `tools/call` refuses `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, and all `panel_*` tools; `resources/list` and `resources/read` return `-32601`.
+   - **When `who.hasUi` is false (Claude Code, `agy` CLI, other clients):** `initialize` returns `capabilities: { tools: {} }`; `tools/list` returns exactly spec 0017's tools (its claim 1); `tools/call` refuses `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, and all `panel_*` tools; `resources/list` and `resources/read` return `-32601`.
    - **When `who.hasUi` is true (lead connection only; members/strangers never get UI tools or `resources`):**
      - `initialize` returns `capabilities: { tools: {}, resources: {} }` (and `server/discover` before `initialize` returns `-32601`).
      - `resources/list` returns `[{ uri: "ui://brigade/panel.html", name: "Brigade panel", mimeType: "text/html;profile=mcp-app", _meta: { ui: { prefersBorder: false } } }]`.
@@ -257,7 +257,7 @@ New surfaces added to `docs/security/threat-model.md` and `docs/security/brigade
 
 ## S11. Claims
 
-1. A client whose `initialize` does not advertise `com.google.antigravity/ui` receives `capabilities: { tools: {} }`, today's exact 12-tool list (10 for members), `-32601` on `resources/*`, and refusals on `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, and all `panel_*` tools; a UI client keeps access across service restarts via `shim.ts` capability replay. `server/discover` before `initialize` returns `-32601`.
+1. A client whose `initialize` does not advertise `com.google.antigravity/ui` receives `capabilities: { tools: {} }`, exactly spec 0017's tools (its claim 1), `-32601` on `resources/*`, and refusals on `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, and all `panel_*` tools; a UI client keeps access across service restarts via `shim.ts` capability replay. `server/discover` before `initialize` returns `-32601`.
 2. For a UI-capable lead, `resources/list` lists `ui://brigade/panel.html` (`text/html;profile=mcp-app`), and `resources/read` returns a self-contained HTML document under 10 MiB with a `<meta http-equiv="Content-Security-Policy">` pinning matching SHA-256 script/style hashes and `require-trusted-types-for 'script'`, nothing loaded from outside, and no `BRIGADE_PANEL_HTML` env read.
 3. `open_brigade` declares `_meta.ui.resourceUri` and `com.google.antigravity/ui.entrypoints` (`aux_pane`, title `"Brigade"`), accepts `{}` only (`additionalProperties: false`), returns a slim `content` line naming `+` → Brigade and `structuredContent: { lead: uuid }` when `_meta` has a UUID, and returns only the manual-open line with `structuredContent: { lead: null }` (no counts) when `_meta` has no UUID.
 4. Every `panel_*` tool carries `_meta.ui.visibility: ["app"]` and is refused to non-UI, member, and stranger connections, and refused whenever `_meta` carries `root_conversation_id`. No model-visible tool can set Autonomy level, write `marks.json`/`ticks.json`, or read another conversation's state.
