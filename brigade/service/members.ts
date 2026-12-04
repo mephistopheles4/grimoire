@@ -153,7 +153,7 @@ export type Members = {
   held(): number
   /**
    * The signal ends a start or an install of the mod's own start tool, and nothing else.
-   * `meta` is the request's `_meta`. `whoOverride` is who the record says gave an answer, and no caller sends it.
+   * `meta` is the request's `_meta`. `whoOverride` is for a press in the Brigade panel: the record names the owner for an answer, and a stop reaches every member under the lead. No caller sends it.
    */
   call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
   /** The members whose lead was this conversation, on a connection that has ended. */
@@ -780,7 +780,8 @@ export function openMembers({ folder, settings, harnesses, account, changed }: M
     if (!member) return { refused: REFUSALS.member }
     if (tool === 'take_over') return takeOver(who, member)
     if (tool === 'wait') return steers(who, member) || leads(who, member) ? wait(who, member) : { refused: REFUSALS.notYours }
-    if (!steers(who, member)) return { refused: REFUSALS.notYours }
+    const isOwnersStop = whoOverride === 'owner' && tool === 'stop' && leads(who, member)
+    if (!steers(who, member) && !isOwnersStop) return { refused: REFUSALS.notYours }
     if (!isOurs(member) && tool !== 'stop') return { refused: REFUSALS.byHarness }
     if (tool === 'send') return send(member, args.message)
     if (tool === 'read') return read(member)

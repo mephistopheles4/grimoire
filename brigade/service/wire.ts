@@ -5,16 +5,17 @@
 //   shim     hello    { version, folder, member? }   once, first
 //   service  welcome  { version, key }               the answer to hello
 //   shim     account  { digest }                     its session's account, made with that key (./account.ts)
+//   shim     client   { ui }                         its client can show the Brigade panel, said at each connection
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      {}                             to every shim, when it ends for a restart
 //
 // A service meets shims of later versions and a shim meets services of earlier
-// ones, so these six keep their meaning across versions.
+// ones, so these seven keep their meaning across versions.
 
 import type { Socket } from 'node:net'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string }
+export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }
@@ -26,6 +27,14 @@ export function parse(line: string): Message | undefined {
   } catch {
     return undefined
   }
+}
+
+const UI = 'com.google.antigravity/ui'
+
+/** Whether a client says in its `initialize` that it can show the Brigade panel, in either place it may say so. */
+export function showsPanel(params: unknown): boolean {
+  const capabilities = ((params as Message | undefined)?.capabilities ?? {}) as Message
+  return Boolean(capabilities[UI] ?? (capabilities.extensions as Message | undefined)?.[UI])
 }
 
 export function send(socket: Socket, message: Control | Message): void {

@@ -63,6 +63,17 @@ export const LEAD_REFUSALS = {
   levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says: set it again',
 } as const
 
+/** Why a tool for the panel, or one of the panel itself, was refused (S6). */
+export const PANEL_REFUSALS = {
+  input: 'input: it holds something this tool does not take',
+  noConversation: 'this call names no conversation, so there is no lead to keep it for',
+  ownerOnly: 'only the Brigade panel may call this, when the owner presses something there',
+  key: 'this page of the Brigade panel is no longer known: close the panel and open it again',
+  lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
+  unread: 'its input is longer than the panel shows at first: load the whole input before you allow it',
+  action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
+} as const
+
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
 export const MIC_REFUSALS = {
   command: 'command: mute, unmute, mute-voice or unmute-voice',

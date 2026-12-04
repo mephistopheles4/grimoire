@@ -94,7 +94,7 @@ function shimOf(args, env) {
   return {
     child,
     ask,
-    open: () => ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } }),
+    open: (capabilities = {}) => ask('initialize', { protocolVersion: '2025-06-18', capabilities, clientInfo: { name: 'test', version: '0' } }),
     close: () => new Promise(done => (child.once('exit', done), child.stdin.end())),
   };
 }
@@ -315,6 +315,21 @@ test('claim 30: a newer shim gets a restarted service of its version when no mem
   assert.deepEqual((await older.ask('tools/list')).result.tools.map(t => t.name), TOOLS);
   assert.equal((await older.open()).result.serverInfo.version, VERSION);
   await Promise.all([older.close(), newer.close()]);
+});
+
+test('spec 0020, claim 1: an app that can show the Brigade panel still gets it from the service that replaces its own', LIMIT, async () => {
+  const at = place();
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
+  const app = shim(at, { version: '0.0.1' });
+  await app.open({ extensions: { 'com.google.antigravity/ui': {} } });
+  const other = shim(at);
+  await other.open();
+  assert.equal(await old.done, 'restart');
+  // The app greets only once. Its shim tells the new service what it said.
+  const page = await app.ask('resources/read', { uri: 'ui://brigade/panel.html' });
+  assert.equal(page.result?.contents.length, 1);
+  assert.deepEqual((await other.ask('tools/list')).result.tools.map(t => t.name), TOOLS);
+  await Promise.all([app.close(), other.close()]);
 });
 
 test('claim 30: with a live member the older service stays and says a restart waits, then restarts when the member ends', LIMIT, async () => {

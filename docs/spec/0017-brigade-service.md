@@ -157,7 +157,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 
 ## S7. `antigravity-plugin`
 
-The repository's root is a plugin for Antigravity as it is for Claude Code: a manifest, `.antigravity-plugin/plugin.json`, and an MCP entry, `mcp_config.json`, that starts the shim, so an Antigravity session lists the service's tools and can lead. So there is one copy of the service code and of the skills, and the version is the same as the Claude Code plugin's. The check gains rules for the two files. *Probes first:* Antigravity loads the plugin's `skills/` folder, which is how head-chef's skill reaches a lead there; if it does not, the ticket stops and comes to the owner. And whether its Node runs TypeScript as it is; if not, the shim ships as plain JavaScript. The pane in Antigravity is not part of this version.
+The repository's root is a plugin for Antigravity as it is for Claude Code: a manifest, `.antigravity-plugin/plugin.json`, and an MCP entry, `mcp_config.json`, that starts the shim, so an Antigravity session lists the service's tools and can lead. So there is one copy of the service code and of the skills, and the version is the same as the Claude Code plugin's. The check gains rules for the two files. *Probes first:* Antigravity loads the plugin's `skills/` folder, which is how head-chef's skill reaches a lead there; if it does not, the ticket stops and comes to the owner. And whether its Node runs TypeScript as it is; if not, the shim ships as plain JavaScript. The pane in Antigravity is not part of this version; [spec 0020](0020-brigade-panel-antigravity.md) adds a panel there.
 
 ## S8. How it is built
 
