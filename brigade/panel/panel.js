@@ -690,7 +690,7 @@
       h('p', { class: 'any' }, title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
-      h('div', { key: 'buttons', class: 'row', 'data-request': id },
+      (hasActs() || (!isLost && !isWhole)) && h('div', { key: 'buttons', class: 'row', 'data-request': id },
         hasActs() && !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isOff(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
         !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
         hasActs() && deny()),
