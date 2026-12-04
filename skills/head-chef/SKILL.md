@@ -228,8 +228,12 @@ and from a fresh read, so a minute or more after your turn.
   that pull request come together, after 15 reads or with its next other note.
 - **Has a conflict:** judge whether the member should solve it now.
 - **Has an approval by the repository's owner:** that account approved, at the
-  commit the review names. Go on as "Merging" says, and don't send the member to
-  it. One that is **not by the repository's owner** is a new review, as above.
+  commit the review names. It names the account and not the person: a session
+  signed in as the owner can leave it, and in someone else's repository it is not
+  your owner. So it is not your owner's yes, and clears no merge by itself:
+  "Merging" says what does. Check whether it holds text, without reading it: one
+  that does goes to the member, as a new review. An approval that is **not by the
+  repository's owner** is a new review, as above.
 - **Is ready to merge:** a prompt to look, not an approval. Read the head and the
   checks, then go on as "Merging" says. The member may still be changing it: the
   checks are green for the head they ran on. The review that counts there is the one

@@ -291,11 +291,11 @@ export function prNote(
       was.move !== undefined && (was.move.reads === 0 || (was.move.reads < MOVE_WAIT && p.standing.get(CONFLICT) === undefined)) ? [target(p)] : [],
     ),
   )
-  const moves: string[] = []
+  const moves: { text: string; conflict: boolean }[] = []
   for (const { key, p, was, who } of read) {
     const move = was.move
     if (move === undefined || waits.has(target(p))) continue
-    moves.push(`${who}${afterMove(p, move)}`)
+    moves.push({ text: `${who}${afterMove(p, move)}`, conflict: p.standing.get(CONFLICT) === true })
     const events = ([CONFLICT, BEHIND] as const).filter(e => p.standing.get(e) === true && !was.noted.has(e))
     for (const e of events) was.noted.add(e)
     was.move = undefined
@@ -324,7 +324,9 @@ export function prNote(
 
   const text: string[] = []
   if (down.length > 0) text.push(`pull requests can't be read for ${listed(down.flatMap(d => d.titles).map(named))}. Keep a timer, ${says}`)
-  if (moves.length > 0) text.push(`the target branch moved for ${listed(moves)}. A reminder, ${says}`)
+  // Conflicts first, so the count of the rest hides none while others are named.
+  moves.sort((a, b) => Number(b.conflict) - Number(a.conflict))
+  if (moves.length > 0) text.push(`the target branch moved for ${listed(moves.map(m => m.text))}. A reminder, ${says}`)
   if (lines.length > 0) text.push(`${lines.join('; ')}. Act ${says}`)
   if (text.length === 0) return undefined
   return { text: text.map(t => `Brigade (plugin note): ${t}`).join('\n'), prs, down }

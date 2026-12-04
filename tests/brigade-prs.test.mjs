@@ -177,6 +177,9 @@ test('C3: a note still landing is not named again, and one that did not land is 
   assert.equal(found(w, RED), undefined, 'still landing');
   prReleased(w, n);
   assert.equal(read(w, RED), says('has failed checks'));
+  const reviewed = { ...RED, reviews: [review('PRR_1')] };
+  prReleased(w, found(w, reviewed));
+  assert.equal(read(w, reviewed), says('has a new review'), 'a review too, with no wait');
 });
 
 test('C1: a read that ends an event while its note lands is not lost, and one pull request read twice in a pass is named once', () => {
@@ -243,15 +246,15 @@ const moved = (what) => `Brigade (plugin note): the target branch moved for ${wh
 
 test('C9: one move gives one reminder, with what each pull request is now, and its conflicts and waiting branches start no other note', () => {
   const w = newPrWatch();
-  const members = cards([71, 'build-9'], [72, 'build-10'], [73, 'build-11'], [74, 'build-12']);
+  const members = cards([71, 'build-9'], [72, 'build-10'], [73, 'build-11'], [74, 'build-12'], [75, 'build-13']);
   const all = (...overs) => prNote(w, members, parsed(...overs.map((o, i) => pr(71 + i, o))), new Map(), true)?.text;
-  assert.equal(all({}, {}, {}, {}), undefined, 'the first read only learns where the branch is');
+  assert.equal(all({}, {}, {}, {}, {}), undefined, 'the first read only learns where the branch is');
   // GitHub still gives the old answer at the read that finds the move.
-  assert.equal(all(...Array(4).fill({ ...MOVED, ...READY })), undefined, 'nothing yet');
-  assert.equal(all({ ...MOVED, ...BEHIND }, { ...MOVED, ...UNKNOWN }, MOVED, MOVED), undefined, 'GitHub is still working one out');
+  assert.equal(all(...Array(5).fill({ ...MOVED, ...READY })), undefined, 'nothing yet');
+  assert.equal(all({ ...MOVED, ...BEHIND }, { ...MOVED, ...UNKNOWN }, { ...MOVED, ...CONFLICT }, MOVED), undefined, 'GitHub is still working one out');
   const pushed = { ...MOVED, headRefOid: 'b'.repeat(40) };
-  const now = [{ ...MOVED, ...BEHIND }, { ...MOVED, ...CONFLICT }, MOVED, pushed];
-  assert.equal(all(...now), moved('build-9 PR 71 (green, behind), build-10 PR 72 (conflict), build-11 PR 73 (behind), build-12 PR 74'));
+  const now = [{ ...MOVED, ...BEHIND }, { ...MOVED, ...CONFLICT }, MOVED, pushed, { ...pushed, ...BEHIND, checks: [check(null)] }];
+  assert.equal(all(...now), moved('build-10 PR 72 (conflict), build-9 PR 71 (green, behind), build-11 PR 73 (behind), build-12 PR 74, build-13 PR 75 (behind)'));
   for (let i = 0; i < 4; i++) assert.equal(all(...now), undefined, 'once');
 });
 
@@ -269,8 +272,9 @@ test('C9: a second move before the reminder joins it, and one after it gives ano
   assert.equal(read(w, at('2')), undefined);
   assert.equal(read(w, at('3')), undefined);
   assert.equal(read(w, at('3')), moved('build-9 PR 71 (behind)'));
+  assert.equal(read(w, { ...at('3'), ...READY }), says('is ready to merge'));
   assert.equal(read(w, at('4')), undefined);
-  assert.equal(read(w, at('4')), moved('build-9 PR 71 (behind)'));
+  assert.equal(read(w, { ...at('4'), ...READY }), moved('build-9 PR 71 (behind)'), 'the read that finds a move ends no event');
 });
 
 test('C9: one branch that GitHub is still working out holds no other', () => {
@@ -287,27 +291,29 @@ test('C9: another target branch, and a target branch that is gone, are no move',
   const w = newPrWatch();
   const other = { ...MOVED, base: 'release' };
   read(w, {});
-  for (let i = 0; i < 3; i++) assert.equal(read(w, other), undefined);
+  read(w, MOVED);
+  for (let i = 0; i < 3; i++) assert.equal(read(w, other), undefined, 'a move of the old one is dropped too');
   assert.equal(read(w, { ...other, ...CONFLICT }), says('has a conflict'));
   for (let i = 0; i < 3; i++) assert.equal(read(w, { ...other, tip: null }), undefined);
 });
 
-test('C9: a failed check found while a move is untold is noted on its own', () => {
+test('C9: a failed check found while a move is untold is noted on its own, and ready to merge comes beside the reminder', () => {
   const w = newPrWatch();
   read(w, {});
   assert.equal(read(w, { ...MOVED, ...RED }), says('has failed checks'));
-  assert.equal(read(w, { ...MOVED, ...RED }), moved('build-9 PR 71 (behind)'));
+  assert.equal(read(w, { ...MOVED, ...READY }), `${moved('build-9 PR 71 (behind)')}\n${says('is ready to merge')}`);
 });
 
-test('C9: the reminder names ten pull requests and counts the rest', () => {
+test('C9: the reminder names ten pull requests, those in conflict first, and counts the rest', () => {
   const w = newPrWatch();
   const numbers = Array.from({ length: 12 }, (_, i) => i + 1);
   const members = cards(...numbers.map(n => [n, `build-${n}`]));
-  const all = (over) => prNote(w, members, parsed(...numbers.map(n => pr(n, over))), new Map(), true)?.text;
+  const all = (over, last = over) => prNote(w, members, parsed(...numbers.map(n => pr(n, n === 12 ? last : over))), new Map(), true)?.text;
   all({});
   all(MOVED);
-  assert.equal(all({ ...MOVED, ...CONFLICT }), moved(`${numbers.slice(0, 10).map(n => `build-${n} PR ${n} (conflict)`).join(', ')} and 2 more`));
-  assert.equal(all({ ...MOVED, ...CONFLICT }), undefined);
+  const now = [MOVED, { ...MOVED, ...CONFLICT }];
+  assert.equal(all(...now), moved(`build-12 PR 12 (conflict), ${numbers.slice(0, 9).map(n => `build-${n} PR ${n} (behind)`).join(', ')} and 2 more`));
+  assert.equal(all(...now), undefined);
 });
 
 test('C3: a reminder that did not land is given again at the next read, its conflict with it', () => {

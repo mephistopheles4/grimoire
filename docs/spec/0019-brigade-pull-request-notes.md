@@ -180,7 +180,7 @@ the open pull requests on the cards that target the branch, with what each is no
 - **No turn of its own.** A conflict or a green branch behind its base, found while a
   move is untold, comes in the reminder alone and counts as noted.
 - A pull request given another target branch has no move: its conflict is an event.
-- The reminder names 10 pull requests and counts the rest.
+- The reminder names 10 pull requests, those in conflict first, and counts the rest.
 
 ### S2.3 A read that fails
 
@@ -196,7 +196,7 @@ the line the lead would have neither a note nor a timer (the lead's pick, decisi
 
 ```text
 Brigade (plugin note): pull requests can't be read for build-8. Keep a timer, as head-chef's "Pull request notes" says.
-Brigade (plugin note): the target branch moved for build-10 PR 72 (green, behind), build-11 PR 73 (conflict), build-12 PR 74. A reminder, as head-chef's "Pull request notes" says.
+Brigade (plugin note): the target branch moved for build-11 PR 73 (conflict), build-10 PR 72 (green, behind), build-12 PR 74. A reminder, as head-chef's "Pull request notes" says.
 Brigade (plugin note): build-9 PR 71 has failed checks; build-13 PR 75 has an approval by the repository's owner and is ready to merge. Act as head-chef's "Pull request notes" says.
 ```
 
@@ -242,7 +242,10 @@ first, then each copy, with a `contract.changelog.md` row. The section
   sent when the member has already reported on it.
 - `has a conflict`: the lead judges whether the member should solve it now.
 - An approval by the repository's owner: that account approved, at the commit the
-  review names. It counts as "Merging" says, and the member is not sent to it. An
+  review names. The member is sent to it only when it holds text, which the lead checks
+  without reading it. It is not the owner's yes and clears no
+  merge by itself: a session signed in as the owner can leave it, and in someone
+  else's repository it is another person's. An
   approval that is not the owner's is handled as a new review, and clears nothing.
 - `is ready to merge`: a prompt to look, not an approval. Read the head
   and the checks, then go on as "Merging" says. The member may still be changing
@@ -283,7 +286,7 @@ plugins' hooks.
   its own, and so has each kind of review. Test: `tests/brigade-prs.test.mjs`.
 - **C2.** No note for running checks, an empty check list, `UNKNOWN`, a green
   draft, a fork's, a pull request no card carries, a superseded failed run, or a
-  review by the author in either form of an app's name. Same file.
+  review by the author. Same file.
 - **C3.** The note is S2.4's: titles checked, 10 at most and the eleventh in the
   next note, and nothing else from `gh`'s answer. A dropped or rejected note is
   found again. Same file.
@@ -327,6 +330,10 @@ plugins' hooks.
 - **A reminder for each move against quiet.** The owner asked for a plain reminder and
   no rule on what is next. So a member that pushes often to a branch others are
   stacked on can start a lead turn every few minutes.
+- **A settled note against a sure one.** A target branch that moves at every read holds
+  its reminder, and its pull requests' conflict, behind and ready events, until it
+  rests for one read. Failed checks and reviews still come. Not guarded: an
+  accepted-risk candidate under the Hardening limit.
 - **Others can cause a note.** Anyone who can review a pull request can start a
   lead turn, for reviews at most every 15 reads, in fixed words. The cost is that a
   second genuine review can wait that long. `docs/security/brigade.md` has the

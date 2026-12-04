@@ -12155,6 +12155,8 @@ test("spec 0019 C10: no note while the lead's turn runs; after it a fresh pass n
   const { w, seen } = await watchWorld(on, $, () => {})
   const turn = leadTurn($)
   await turn.start()
+  // A helper that ends does not end the lead's own turn.
+  await leadTurn($, { agentId: 'helper', turnId: 'sub-1' }).end()
   w.watchOut[''] = JSON.stringify([watchedPr(341)])
   w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj')])
   await w.clock.advance(180000)
