@@ -112,7 +112,7 @@ flowchart LR
 
 ### Merges and acts
 
-**Crosses:** a merge to `main`, which reaches every installer; a GitHub act, such as a post, merge, close or branch delete, that the head chef or the pane makes on the owner's word, a twice-pressed quick action in the Antigravity app's Brigade panel included; a permission request's answer, a stop, a takeover and the level that the owner presses there or in the Codex app's, where the owner pastes a quick action's line and sends it; in the Brigade panel in a browser a permission request's answer, a stop, a takeover, a lower level, a mark and a tick, and no GitHub act; a release.
+**Crosses:** a merge to `main`, which reaches every installer; a GitHub act, such as a post, merge, close or branch delete, that the head chef or the pane makes on the owner's word, a twice-pressed quick action in the Antigravity app's Brigade panel included; a permission request's answer, a stop, a takeover and the level that the owner presses there or in the Codex app's, where the owner pastes a quick action's line and sends it; in the Brigade panel in a browser a permission request's answer, a stop, a takeover, a lower level, a mark, a tick and a Codex member's chat opened in the Codex app, and no GitHub act; a release.
 
 **Controls:**
 
