@@ -98,7 +98,7 @@ test('the contract skill\'s example interview publishes with --site, and its pag
   assert.match(page, /"site":true/);
   assert.match(page, /"folder":null/);
   const keys = [...page.matchAll(/localStorage\.(?:getItem|setItem|removeItem)\(\s*'([^']*)'/g)].map(m => m[1]);
-  assert.deepEqual([...new Set(keys)], ['aviation-scheme']);
+  assert.deepEqual([...new Set(keys)], ['vellum-scheme']);
   assert.match(page, /const store = D\.site \? null : /);
 });
 
