@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto'
 import { LEVEL_NAMES, markKey, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry } from '../decisions.ts'
 import { assemblePage, HOST_MARK, KEY_MARK } from '../panel/assemble.ts'
+import { chatLink } from '../dispatch.ts'
 import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
@@ -17,6 +18,7 @@ import { hasPanel, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { readMic, stopMic, writeMicCommand } from './mic.ts'
+import type { Opener } from './opener.ts'
 import { FILE_RULE, LEAD_TOOLS, PANEL_URI, SHOWING, TOOLS_FOR } from './panel-tools.ts'
 import type { Tool } from './panel-tools.ts'
 import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
@@ -59,7 +61,7 @@ const MAX_KEYS = 10
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -103,9 +105,9 @@ export type Asker = {
   press?: SeatLead['press']
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; seats: Pick<Seats, 'live' | 'of'> }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'> }
 
-export function openPanel({ folder, leads, members, pullRequests, usage, web, seats }: Parts): Panel {
+export function openPanel({ folder, leads, members, pullRequests, usage, web, opener, seats }: Parts): Panel {
   const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
@@ -248,6 +250,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, se
         // Only what the panel shows, by its id: a name can be another lead's member's.
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
         return steer(tool === 'panel_stop_member' ? 'stop' : 'take_over', { member: args.member })
+      case 'panel_open_member':
+        return openChat(own.find(({ id }) => id === args.member))
       case 'panel_request_detail':
         return detail(asker, own, args.request)
       case 'panel_member_messages':
@@ -262,6 +266,20 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, se
     }
   }
 
+  /** Opens a Codex member's chat in the Codex app, as the link there. The page never has the chat's id, only whether there is one. */
+  async function openChat(member: DispatchRecord | undefined): Promise<PanelAnswer> {
+    if (!member) return { refused: REFUSALS.member }
+    const link = chatLink(member)
+    if (link === undefined || !opener.canOpen()) return { refused: PANEL_REFUSALS.noChat }
+    try {
+      await opener.open(link)
+      return done({})
+    } catch (problem) {
+      files.error('codex app', problem)
+      return { refused: PANEL_REFUSALS.unopened }
+    }
+  }
+
   /** The panel shows no loudness (docs/spec/0023-incantation-page.md, S8), so it gets none. */
   function shownMic() {
     const mic = readMic()
@@ -273,7 +291,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, se
     const linearSlug = ownSlug() ?? null
     if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
     const { lead, who, acts, sources } = asker
-    return { activeLead: lead, linearSlug, acts, ...viewOf(sources, who.connection, lead, args as Wanted), requests: shownRequests(asker) }
+    return { activeLead: lead, linearSlug, acts, ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpen()), requests: shownRequests(asker) }
   }
 
   function shownRequests({ who, lead, asked, sources }: Asker) {

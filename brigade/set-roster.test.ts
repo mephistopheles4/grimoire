@@ -5752,6 +5752,48 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+const CHAT = '0a1b2c3d-0000-4000-8000-0000000000cc'
+const CHAT_LINK = `codex://threads/${CHAT}`
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-159 claim 5, ${surface}: Open of a Codex member's card, of one with no roster card and of a to-do's session opens its chat, and no other member has one`, async ($, on) => {
+    const cards = [card('carded'), card('ended', { status: 'done' }), card('agy')]
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards, todos: [{ id: 't1', text: 'look', session: 'carded' }, { id: 't2', text: 'look', session: 'agy' }] }) } })
+    })
+    const other = CHAT_LINK.replace(/cc$/, 'dd')
+    putRecord(w, 1, { name: 'carded', harness: 'codex', state: 'working', session: CHAT })
+    putRecord(w, 2, { name: 'ended', harness: 'codex', state: 'done', stateAt: w.clock.now(), session: other.slice(-36) })
+    putRecord(w, 3, { name: 'agy', harness: 'antigravity', state: 'working', session: CHAT })
+    putRecord(w, 4, { name: 'alone', harness: 'codex', state: 'working', session: CHAT.toUpperCase() })
+    putRecord(w, 5, { name: 'agy-alone', harness: 'antigravity', state: 'working', session: CHAT })
+    putRecord(w, 6, { name: 'no-chat-yet', harness: 'codex', state: 'starting' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const opens = async (link: string, press: Promise<unknown>) => {
+      await press
+      expect(explorer(w)).toEqual([['explorer.exe', link]])
+      w.procs.length = 0
+    }
+    const [alone, ...more] = (await m.findAll({})).map((n: Drawn) => String(n.props.key)).filter((key: string) => key.startsWith('chat-'))
+    expect([alone?.endsWith(`-${'4'.padStart(32, '0')}`), more]).toEqual([true, []])
+    await opens(CHAT_LINK, act(m, surface, 'open-0-carded'))
+    expect(w.toasts.at(-1)).toBe('Opening carded in Codex. Branch chat there works in the same folder.')
+    await m.press({ key: 'grp-finished' })
+    await opens(other, act(m, surface, 'open-1-ended'))
+    expect(w.toasts.at(-1)).toBe('Opening ended in Codex. What you write there works in the same folder, and Brigade does not see it.')
+    expect(await has(m, surface, 'open-2-agy')).toBeUndefined()
+    await opens(CHAT_LINK, m.press({ key: alone }))
+    await opens(CHAT_LINK, m.press({ key: 'go-0-t1' }))
+    expect(await m.find({ key: 'go-1-t2' })).toBeUndefined()
+    expect(`${await textOf(m)}${JSON.stringify(w.states)}`.toLowerCase().includes(CHAT)).toBe(false)
+  })
+}
+
 // What such a member wrote (docs/spec/0026-brigade-member-messages.md, S5), as the service writes it.
 const putMessages = (w: World, n: number, texts: string[]) =>
   w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${String(n).padStart(32, '0')}.json`, {

@@ -120,6 +120,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_answer_request', 'Allows or denies one permission request, once.', { request: text, decision: { type: 'string', enum: ['allow', 'deny'] } }),
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the service restarted.', { member: text }),
+  appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),
   appOnly('panel_open_plan', 'Keeps whether the plan usage of one harness is open.', { harness: { type: 'string', enum: PLAN_HARNESSES }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   appOnly('panel_mic_command', "Mutes or unmutes Incantation's mic, or ends voice.", { command: { type: 'string', enum: ['mute', 'unmute', 'stop'] } }, {}, false),

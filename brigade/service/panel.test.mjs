@@ -7,6 +7,7 @@ import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +29,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -50,7 +51,7 @@ after(async () => {
 });
 
 async function serve(options) {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options });
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness], ['codex', harness]]), ...options });
   open.push(service);
   return service;
 }
@@ -763,14 +764,14 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the nine tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the ten tools, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
   const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 9);
+  assert.equal(allowed.length, 10);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });
@@ -809,6 +810,96 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   assert.equal((await page.snapshot({ lead: A })).decisions.toReview, null);
 });
 
+// --- a Codex member's chat in the Codex app (GRIM-159) ---
+
+const CHAT = '0a1b2c3d-0000-4000-8000-0000000000cc';
+const CHAT_LINK = `codex://threads/${CHAT}`;
+
+/** A service whose opener only notes what it was given. */
+async function serveOpener(t, { platform = 'win32', fails = false } = {}) {
+  process.env.SystemRoot ??= 'C:\\Windows';
+  const opened = [];
+  const start = (program, args, { shell = false }) => {
+    opened.push({ program, args, shell });
+    const opener = new EventEmitter();
+    setImmediate(() => (fails ? opener.emit('error', new Error('none')) : opener.emit('spawn')));
+    return opener;
+  };
+  const service = await serve({ web: { platform, start } });
+  t.after(() => service.close());
+  return opened;
+}
+/** Starts a Codex member whose agent gives `session` as its own, and answers the member's id. */
+async function runCodex(who, name, session = CHAT, params = ofModel(A)) {
+  await who.call('start', request({ folder, name, harness: 'codex' }), params);
+  if (session !== null) harness.members.get(name).events.session(session);
+  return recordOf(name).id;
+}
+
+test("GRIM-159 claim 1: the panel can open the chat of a Codex member, live or ended, and is never told the chat's id", async t => {
+  await serveOpener(t);
+  const lead = await app();
+  await runCodex(lead, 'live');
+  await runCodex(lead, 'ended');
+  harness.members.get('ended').events.state('done');
+  await runCodex(lead, 'without', null);
+  await runCodex(lead, 'odd', 'no-chat-id');
+  await run(lead, 'other');
+  harness.members.get('other').events.session(CHAT);
+  const shown = await lead.snapshot();
+  const canOpen = Object.fromEntries(shown.cards.map(({ member }) => [member.name, member.canOpen]));
+  assert.deepEqual(canOpen, { live: true, ended: true, without: undefined, odd: undefined, other: undefined });
+  for (const given of [shown, await lead.call('status', {}, ofModel(A))]) assert.ok(!JSON.stringify(given).includes(CHAT));
+});
+
+test("GRIM-159 claims 2 and 3: a press starts the opener once, with the chat's link alone, for a member of this lead", async t => {
+  const opened = await serveOpener(t);
+  const lead = await app();
+  const own = await runCodex(lead, 'own');
+  const ofOther = await runCodex(lead, 'of-other', CHAT, ofModel(B));
+  const without = await runCodex(lead, 'without', null);
+  for (const member of [ofOther, 'own', 'f'.repeat(32)]) isRefused(await lead.press('panel_open_member', { member }), REFUSALS.member);
+  isRefused(await lead.press('panel_open_member', { member: without }), PANEL_REFUSALS.noChat);
+  isRefused(await lead.tool('panel_open_member', { key: lead.key, member: own }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+  assert.deepEqual(opened, []);
+  assert.equal((await lead.press('panel_open_member', { member: own })).isError ?? false, false);
+  assert.deepEqual(opened, [{ program: `${process.env.SystemRoot}\\explorer.exe`, args: [CHAT_LINK], shell: false }]);
+});
+
+test('GRIM-159 claim 2: on macOS its own opener gets the link, and on Linux there is nothing to press', async t => {
+  for (const [platform, canOpen, wanted] of [['darwin', true, [{ program: '/usr/bin/open', args: [CHAT_LINK], shell: false }]], ['linux', undefined, []]]) {
+    // Each service has a place of its own.
+    mkdirSync(at.folder, { recursive: true });
+    at = { folder: join(at.folder, platform), address: `${at.address}x` };
+    rmSync(join(folder, '.claude'), { recursive: true, force: true });
+    const opened = await serveOpener(t, { platform });
+    const lead = await app();
+    const member = await runCodex(lead, 'own');
+    assert.equal((await lead.snapshot()).cards[0].member.canOpen, canOpen);
+    const given = await lead.press('panel_open_member', { member });
+    if (!canOpen) isRefused(given, PANEL_REFUSALS.noChat);
+    assert.deepEqual(opened, wanted);
+  }
+});
+
+test('GRIM-159 claim 2: an opener that cannot be started says so', async t => {
+  await serveOpener(t, { fails: true });
+  const lead = await app();
+  isRefused(await lead.press('panel_open_member', { member: await runCodex(lead, 'own') }), PANEL_REFUSALS.unopened);
+});
+
+test('GRIM-159 claim 2: a page in a browser opens the chat of the chosen lead\'s member', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  const [own, ofOther] = [await runCodex(lead, 'own'), await runCodex(lead, 'of-other', CHAT, ofModel(B))];
+  const page = await inBrowser(web, lead);
+  assert.equal((await page.snapshot({ lead: A })).cards[0].member.canOpen, true);
+  says(await page.call('panel_open_member', { lead: A, member: ofOther }), REFUSALS.member);
+  assert.equal(web.links.length, 1);
+  assert.equal((await page.call('panel_open_member', { lead: A, member: own })).refused, undefined);
+  assert.deepEqual(web.links.slice(1).map(String), [CHAT_LINK]);
+});
+
 test('S8: a Codex chat is a live lead in a browser too, where the owner acts for it', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -820,8 +911,14 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   const page = await inBrowser(web, lead);
   const { leads } = await page.snapshot();
   const key = /id="page-key">"([^"]*)"</.exec((await codex.ask('resources/read', { uri: 'ui://brigade/panel.html' })).contents[0].text)[1];
-  const { structuredContent: own } = await codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name: 'panel_snapshot', arguments: { key } });
+  const press = (name, args) => codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name, arguments: { key, ...args } });
+  const { structuredContent: own } = await press('panel_snapshot');
   assert.deepEqual([own.activeLead, own.acts, own.canOpenBrowser], [B, 'on', undefined], 'the app itself has no way into the browser');
+  // GRIM-159, claim 2: but one to a member's chat.
+  const member = await runCodex(codex, 'with-chat', CHAT, ofChat(B));
+  assert.deepEqual((await press('panel_open_member', { member })).structuredContent, {});
+  assert.deepEqual(web.links.slice(1).map(String), [CHAT_LINK]);
+  await codex.call('stop', { member: 'with-chat' }, ofChat(B));
   assert.deepEqual(leads.map(({ lead: id, harness: name }) => [id, name]).sort(), [[A, 'Antigravity'], [B, 'Codex']]);
   const shown = await page.snapshot({ lead: B });
   assert.deepEqual([shown.acts, shown.requests.map(({ name }) => name)], ['on', ['ofb']]);
