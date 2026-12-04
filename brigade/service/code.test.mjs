@@ -285,6 +285,18 @@ test('claim 29: a language server stops after its idle limit, counted from its l
   assert.equal(started().length, 2);
 });
 
+test('a program that a language server started ends with it, even one that hangs', async t => {
+  await serve();
+  write(repo, { 'tsconfig.json': '{}', 'a.ts': 'HANG' });
+  const lead = await connect(at, { folder: repo });
+  await lead.call('code_diagnostics', { file: 'a.ts' });
+  const hung = log().flatMap(line => line.hung ?? []);
+  t.after(() => hung.filter(runs).forEach(pid => process.kill(pid, 'SIGKILL')));
+  assert.ok(hung.length > 0 && hung.every(runs));
+  await open.at(-1).close();
+  await until(() => !hung.some(runs));
+});
+
 test('a server that ends by itself is refused in fixed words, and the next call starts another', async () => {
   await serve();
   write(repo, { ...TS, 'crash.ts': 'CRASH secret' });
