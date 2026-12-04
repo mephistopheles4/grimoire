@@ -1,7 +1,9 @@
 // What the mod tells the Brigade service for the panel in a browser, and what it takes from it
-// (docs/spec/0021-brigade-panel-browser.md, S5). The calls and the writes are register.tsx's. No
-// engine import, and erasable syntax, so Node can run it as it is.
+// (docs/spec/0021-brigade-panel-browser.md, S5). The writes are register.tsx's. No runtime import
+// from the engine, and erasable syntax, so Node can run it as it is. `askPage` is the one call,
+// also for the Incantation page (./voice-page.ts).
 
+import type { EngineInterface } from 'claude-code'
 import {
   markKey,
 // @ts-expect-error TS5097: Node needs the extension.
@@ -12,7 +14,11 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr } from './roster.ts'
-import type { LeadState, Press } from './start-run.ts'
+import {
+  browserAnswer,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './start-run.ts'
+import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
 import type { Pair, Roster } from './types'
 import {
   prAnswer,
@@ -30,6 +36,23 @@ export const BROWSER_SAYS = {
   noAnswer: 'The Brigade service did not answer, so a browser may or may not have opened. Try again.',
   failed: '/brigade browser failed. Try again.',
 } as const
+
+export const NOT_CONNECTED = { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
+
+/**
+ * One call for a page in a browser. Undefined when it failed on its way or in the service.
+ * `$.mcp.call` throws only for a call that never left: one that did answers with `isError`, after a
+ * crash or a timeout too (measured on 2.1.336).
+ */
+export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string } | undefined> {
+  try {
+    const server = await $.mcp.connect('brigade')
+    if (!server.isConnected) return NOT_CONNECTED
+    return browserAnswer(await $.mcp.call(server.server, 'status', { engine }))
+  } catch (err) {
+    return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
+  }
+}
 
 /** Whether `/brigade`'s args ask for the panel in a browser. Any other text opens the pane, as it did before. */
 export const isBrowserCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'browser'

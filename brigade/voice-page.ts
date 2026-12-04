@@ -1,0 +1,139 @@
+import { atom, read } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
+
+import {
+  BROWSER_SAYS, askPage,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './browser-panel.ts'
+import {
+  parseStart, startFile,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './mic-view.ts'
+import {
+  SESSION_ID, dataPlace,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './roster.ts'
+import type { VoiceInput } from './start-run.ts'
+
+// The Incantation page in a browser, as the mod opens it and answers it
+// (docs/spec/0028-voice-page-in-a-browser.md, S4 and S5). The Brigade service answers the page. It
+// opens by itself when this chat has started voice, from the mic band's button, and when the owner
+// types /incantation browser. The mod gives the page's one-time link to the app's own tool for the
+// Browser pane, and keeps it nowhere.
+//
+// A press on Start listening comes as a file that names one chat. That chat's mod then runs the
+// skill's own command, as if the owner had typed it. No lead tool reads any of this.
+
+/** What the mod answers the owner, beside what it says of every page in a browser. */
+export const VOICE_SAYS = {
+  beside: 'Opened the Incantation page beside the chat.',
+  on: 'The Incantation page opens by itself when voice starts.',
+  off: 'The Incantation page no longer opens by itself. Open page in the mic band and /incantation browser still open it.',
+  unkept: 'That could not be kept, so it is as it was. Try again.',
+  failed: '/incantation browser failed. Try again.',
+} as const
+
+/** The app's own tools: one opens an address in a new tab of the Browser pane, and the other shows that pane. A chat outside Claude Desktop has none. */
+export const PANE_TOOL = 'mcp__Claude_Browser__preview_start'
+export const SHOW_TOOL = 'mcp__ccd_view__show_pane'
+
+/** In `$.store`, so for every chat: `true` when the page does not open by itself. */
+const PAGE_OFF = 'voicePageOff'
+
+const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
+
+/** What `/incantation`'s args ask of the mod: the page, or whether it opens by itself. Any other text is the skill's. */
+export function voicePageCommand(args: unknown): 'open' | 'on' | 'off' | undefined {
+  const asked = typeof args === 'string' ? /^\s*browser(?:\s+(on|off))?\s*$/i.exec(args) : null
+  return asked ? ((asked[1]?.toLowerCase() as 'on' | 'off' | undefined) ?? 'open') : undefined
+}
+
+/** The ids of this chat that the service was given. A page from before a clear still names the old one. */
+const given = new Set<string>()
+
+type Place = { id: string; config: string }
+
+async function place($: EngineInterface): Promise<Place | undefined> {
+  const id = await $.session.id()
+  const { config } = dataPlace($.plugin.root, $.plugin.name, await read($, started))
+  if (config === undefined || !SESSION_ID.test(id)) return undefined
+  given.add(id)
+  return { id, config }
+}
+
+function ask($: EngineInterface, { config }: Place, voice: VoiceInput) {
+  return askPage($, { config, voice })
+}
+
+/** Calls a tool of the app's own, which asks nobody. Answers whether it did what it is for. */
+async function callTool($: EngineInterface, call: { tool: string } & Record<string, unknown>): Promise<boolean> {
+  const { deny, isError } = (await $.tool.call(call as never)) as { deny?: unknown; isError?: unknown }
+  return deny === undefined && isError !== true
+}
+
+/** Opens the link that the service answers in the Browser pane. False when the app lacks one of the two tools, or one refused: a page that nobody sees is none. */
+async function openInPane($: EngineInterface, at: Place): Promise<boolean> {
+  try {
+    const tools = new Set((await $.tool.list()).map(({ name }) => name))
+    if (!tools.has(PANE_TOOL) || !tools.has(SHOW_TOOL)) return false
+    const answer = await ask($, at, { open: { session: at.id, isInPane: true } })
+    if (answer === undefined || 'refused' in answer || answer.link === undefined) return false
+    return (await callTool($, { tool: PANE_TOOL, url: answer.link })) && (await callTool($, { tool: SHOW_TOOL, pane: 'preview' }))
+  } catch {
+    return false
+  }
+}
+
+/** Opens a new page: beside the chat, and else in the default browser. Answers what the owner is told. */
+export async function openVoicePage($: EngineInterface): Promise<string> {
+  const at = await place($)
+  if (at === undefined) return BROWSER_SAYS.noFolder
+  if (await openInPane($, at)) return VOICE_SAYS.beside
+  const answer = await ask($, at, { open: { session: at.id } })
+  if (answer === undefined) return BROWSER_SAYS.noAnswer
+  if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
+  return answer.said ?? BROWSER_SAYS.updating
+}
+
+/** Voice has started in this chat: a page that is there goes on, and with none one opens. */
+export async function showVoicePage($: EngineInterface): Promise<void> {
+  const at = await place($)
+  if (at === undefined) return
+  const answer = await ask($, at, { started: { session: at.id } })
+  // An older service says nothing of a page.
+  if (answer === undefined || 'refused' in answer || answer.isThere !== false) return
+  if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($)
+}
+
+/** The time of the last request that was taken. */
+let taken = 0
+
+/** While no listener runs: a press on Start listening for this chat runs the skill's command, once. */
+export async function takeStart($: EngineInterface, home: string, now: number): Promise<void> {
+  if (given.size === 0) return
+  const asked = parseStart(await $.fs.read(startFile(home)).then(String, () => ''), now)
+  if (asked === null || asked.stamp === taken || !given.has(asked.chat)) return
+  taken = asked.stamp
+  await $.command.run({ command: 'grimoire:incantation' })
+}
+
+/** Typed at this computer, at the prompt or in an app that hosts the chat. From a phone the page would open where nobody is. */
+const isHere = (origin: { kind?: string } | undefined) => origin?.kind === 'composer' || origin?.kind === 'sdk'
+
+async function reply($: EngineInterface, asked: 'open' | 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
+  if (asked === 'open') return isHere(origin) ? openVoicePage($) : BROWSER_SAYS.elsewhere
+  try {
+    await $.store.set(PAGE_OFF, asked === 'off')
+    return VOICE_SAYS[asked]
+  } catch {
+    return VOICE_SAYS.unkept
+  }
+}
+
+export function registerVoicePage(on: On): void {
+  // `browser`, with `on` and `off`, is the mod's. All else goes on to the skill.
+  on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
+    const asked = voicePageCommand(e.args)
+    return asked === undefined ? next(e) : { text: await reply($, asked, e.origin) }
+  }).catch(($, e, next) => (voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
+}

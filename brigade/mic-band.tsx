@@ -11,6 +11,10 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
+  openVoicePage, showVoicePage, takeStart,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './voice-page.ts'
+import {
   orbSvg,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './mic-svg.ts'
@@ -39,6 +43,10 @@ import {
 // started the listener, the person's own typed message writes one fixed word to
 // run/typed; only where the message came from is read, never its text.
 
+//
+// The Incantation page in a browser is voice-page.ts's. The band has the button that opens it, and
+// its beat tells that file that this chat has started voice, or that none is on.
+
 const frameAtom = atom({ plugin: 'grimoire', key: 'micFrame' } as const, null)
 const prevAtom = atom({ plugin: 'grimoire', key: 'micPrev' } as const, '')
 const voiceAtom = atom({ plugin: 'grimoire', key: 'micVoiceMuted' } as const, false)
@@ -51,9 +59,9 @@ const easeAtom = atom({ plugin: 'grimoire', key: 'micEase' } as const, { from: '
  *  a picture's animations a moment after the draw. Fixed, from a live trial. */
 const LEAD_MS = 100
 
-/** Cells the word and the two buttons take of the band's first row, and the
+/** Cells the word and the three buttons take of the band's first row, and the
  *  least that must be left between them for the spoken lines to sit there. */
-const BESIDE_TAKEN = 52
+const BESIDE_TAKEN = 65
 const BESIDE_LEAST = 40
 
 let timer: Timer | undefined
@@ -64,6 +72,8 @@ let quiet = 0
 // redrawn, so the drawn frame's own stamp can be old while the listener is
 // plainly writing; a read that fails is judged against this instead.
 let seen = -Infinity
+// Whether this chat's own voice was on at the last beat.
+let wasBound = false
 let saidRaw = ''
 let said = parseSpoken('')
 
@@ -95,6 +105,11 @@ const homeOf = async ($: EngineInterface): Promise<string | undefined> => homeFr
 // will not read leaves what it showed until its stamp goes stale.
 async function tick($: EngineInterface, dir: string, live: () => boolean) {
   if (!live()) return
+  if (relayBound() !== wasBound) {
+    wasBound = !wasBound
+    // Voice goes on whatever comes of the page.
+    if (wasBound) void showVoicePage($).catch(() => undefined)
+  }
   const path = levelsFile(dir)
   const now = await $.clock.now()
   // A file that is not there is no listener: null at once. Any other read
@@ -120,7 +135,7 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   quiet = next === null ? quiet + 1 : 0
   await readSpoken($, dir, live, next !== null)
   if (!live()) return
-  if (next === null && was === null) return
+  if (next === null && was === null) return wasBound ? undefined : takeStart($, dir, now)
   if (next !== null && was !== null && next.word === was.word && next.digits === was.digits) return
   // While Claude speaks the picture draws no loudness, so a new reading changes
   // nothing in it; redrawing it anyway restarted its ripple four times a second,
@@ -300,6 +315,8 @@ export function registerMic(on: On) {
                   await $.fs.write(commandFile(dir), voiceToggleFor(Boolean(await read($, voiceAtom))).command)
                 }}
               />
+              {/* From a phone it would open where nobody is. */}
+              {e.surface === 'mobile' ? null : <Button key="open-page" label="Open page" onPress={async () => $.ui.toast(await openVoicePage($))} />}
             </Box>
           </Box>
           {beside ? null : spoken}
