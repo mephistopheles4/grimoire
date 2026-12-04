@@ -67,6 +67,7 @@ test('claim 9: the page opens its next call before it sends the line, and tells 
   app.takes = () => ({ isError: true });
   await server.give({ state: 'on', line: LINE });
   assert.equal(callsOf('voice_sent').at(-1).how, 'refused');
+  assert.deepEqual(app.messages, [LINE.text, LINE.text], 'the page itself sends a refused line only once');
 });
 
 test('claim 9: while the app leaves a line unanswered the page goes on asking, says so after 30 seconds, and tells a late answer', async () => {
@@ -223,7 +224,7 @@ const over = why => ({ state: 'over', why });
 const STATES = [
   [{ state: 'unopened' }, typed => `Type ${typed} in this chat first.`],
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
-  [{ state: 'guard', guard: REFUSED.unopened.replace(/.*/, 'guard: the check took too long. See README step 1.') }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
+  [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
   [{ state: 'changed' }, () => `Voice is off${REFUSED.changed}`],
   [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Stop'],
@@ -239,6 +240,22 @@ const STATES = [
 test('claim 16: the page shows each state', async () => {
   for (const [view, words] of STATES) assert.equal((await openPage(view)).seen(), words('/incantation'));
   assert.equal((await openPage({ state: 'ready' })).seen(), `Voice is ready${OPEN_MIC}Start listening`);
+});
+
+test('claim 10: voice that is over says why, in plain words', async () => {
+  const reasons = {
+    button: 'You stopped it.', phrase: 'You ended it by voice.', chat: 'The chat ended it.',
+    outside: 'It was stopped from outside this chat, for example in the Brigade panel.',
+    page: 'This page stopped asking for your words, so the mic was closed.', sleep: 'The computer slept, so the mic was closed.',
+    ended: 'Voice ended by itself. It does that after 30 minutes with nothing heard.',
+    mic: 'The mic gave no sound. Close other programs that use it, or allow it in the settings of the system.',
+    device: 'No mic was found. Plug one in, then start again.', recorder: 'The recording broke off. Start again.',
+    stt: 'Your words could not be written out, several times in a row. Start again.', warm: 'The voice did not warm up in time. Start again.',
+    engine: 'The setup has a problem. Type /incantation to check it.', settings: 'The setup has a problem. Type /incantation to check it.',
+    state: 'The setup has a problem. Type /incantation to check it.', error: 'Voice ended with an error. Type /incantation to check the setup.',
+    marks: 'Voice ended with an error. Type /incantation to check the setup.',
+  };
+  for (const [why, words] of Object.entries(reasons)) assert.equal((await openPage(over(why))).seen(), `Voice is off${words}Start listening`);
 });
 
 test('claim 16: in Codex it shows them too, with the sentence to send', async () => {
@@ -277,6 +294,7 @@ test('claim 10: the page says what went wrong, and speaks it once', async () => 
   assert.match(seen(), /The mic from your setup was not found\. It listens with “USB Audio”\.Something you said could not be written out\. Say it again\.The chat’s last line could not be played\. You can read it below\.Last heard/);
   await passed(100);
   assert.match(page.getElementById('live').textContent, /USB Audio.*written out.*could not be played/);
+  assert.match((await openPage(on({ notices: [{ what: 'say-no-player' }] }))).seen(), /could not be played/);
   page.getElementById('live').textContent = '';
   server.view = on({ heard: 'a new line', notices: [] });
   await passed(1000);
@@ -315,9 +333,22 @@ test('I20: a server that answers twice with nothing leaves Stop on and the mutes
   await press('Stop');
   assert.equal(callsOf('voice_stop').length, 1);
   assert.match(seen(), /No answer came\. Close this tab to be sure that the mic closes\./);
+  app.holds.add('voice_stop');
+  await press('Stop');
+  assert.equal(isOff('Stop'), false, 'also while its own call waits');
+  await press('Stop');
+  assert.equal(callsOf('voice_stop').length, 3);
   app.tools.voice_view = () => server.view;
   await passed(500);
   assert.match(seen(), /^Listening/);
+});
+
+test('a server that does not answer the first look is asked again with Check again', async () => {
+  const { app, page, server, seen, press } = await openPage(undefined);
+  assert.equal(seen(), 'The voice server does not answerCheck again');
+  server.view = { state: 'ready' };
+  await press('Check again');
+  assert.match(seen(), /^Voice is ready/);
 });
 
 test('a page that the server no longer knows, or whose calls it does not recognise, says so', async () => {
@@ -367,6 +398,10 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
   assert.equal(await small(on({ mic: mic('muted') })), 'Voice is on. The mic is mutedPress Expand to use voice.');
   await server.give({ state: 'on', line: LINE });
   assert.deepEqual(app.messages, [LINE.text]);
+  app.tools.voice_view = () => undefined;
+  await passed(500);
+  assert.equal(await small(undefined), 'The voice server does not answerPress Expand to use voice.');
+  app.tools.voice_view = () => server.view;
   assert.equal(await small({ state: 'closing', why: 'chat' }), 'Voice is stoppingPress Expand to use voice.');
   assert.equal(await small({ state: 'over', why: 'chat', sentence: SENTENCE }), 'Voice is offPress Expand to use voice.');
   await passed(5000);
@@ -421,12 +456,14 @@ test('S6.4: while voice is off the page asks once when it opens, when it comes b
   app.say('ui/notifications/tool-result', {});
   await settle();
   assert.equal(asked(), 3);
+  await press('Check again');
+  assert.match(seen(), /It is still on there\./);
   server.view = { state: 'ready' };
   await press('Check again');
-  assert.equal(asked(), 4);
+  assert.equal(asked(), 5);
   assert.match(seen(), /^Voice is ready/);
   await passed(60_000);
-  assert.equal(asked(), 4);
+  assert.equal(asked(), 5);
 });
 
 test('a start that is refused says why, and one that meets a voice that still closes says to wait', async () => {
@@ -446,6 +483,52 @@ test('a start that is refused says why, and one that meets a voice that still cl
   assert.equal(callsOf('voice_next').length, 1);
 });
 
+for (const [name, answer] of [['answered', { state: 'starting' }], ['not answered', undefined]]) {
+  test(`claim 16: after a start that was ${name}, Stop is there at once, also when the server does not answer the look`, async () => {
+    const { app, server, press, passed, seen, find, isOff } = await openPage({ state: 'ready' });
+    await passed(520);
+    app.tools.voice_start = () => answer;
+    app.tools.voice_view = () => undefined;
+    await press('Start listening');
+    assert.match(seen(), /^Starting/);
+    assert.equal(isOff('Stop'), false);
+    await passed(1000);
+    assert.match(seen(), /^No answerThe mic may be open/);
+    app.tools.voice_view = () => server.view;
+    server.view = on();
+    await passed(500);
+    assert.match(seen(), /^Listening/);
+    assert.ok(find('Stop'));
+  });
+}
+
+test('claim 10: a start that ends before the first look drops the old words and says why', async () => {
+  const { app, server, press, passed, seen, page } = await openPage(on({ missed: ['a lost line'] }));
+  server.view = over('device');
+  await passed(1000);
+  page.getElementById('live').textContent = '';
+  app.tools.voice_start = () => ({ state: 'starting' });
+  await press('Start listening');
+  await passed(100);
+  assert.equal(seen(), 'Voice is offNo mic was found. Plug one in, then start again.Start listening');
+  assert.match(page.getElementById('live').textContent, /No mic was found/);
+});
+
+test('S6.4: an opening that is answered while a look is under way gets a look of its own', async () => {
+  const { app, server, seen, turnTo } = await openPage({ state: 'unopened' });
+  const answers = [];
+  app.tools.voice_view = () => new Promise(done => answers.push(done));
+  await turnTo(true);
+  await turnTo(false);
+  app.say('ui/notifications/tool-result', {});
+  answers.shift()({ state: 'unopened' });
+  await settle();
+  assert.equal(answers.length, 1);
+  answers.shift()({ state: 'ready' });
+  await settle();
+  assert.match(seen(), /^Voice is ready/);
+});
+
 test('an app that takes no messages gets no Start listening', async () => {
   const { seen, find } = await openPage({ state: 'ready' }, { abilities: {} });
   assert.match(seen(), /This app takes no messages from a page, so voice can’t work here\./);
@@ -462,6 +545,7 @@ const PROBE = `
   const tried = {};
   try { document.createElement('p').innerHTML = '<img src=x>'; tried.markup = 'made'; } catch (problem) { tried.markup = problem.name; }
   try { const other = document.createElement('script'); other.append("document.body.dataset.other = 'ran'"); document.body.append(other); } catch {}
+  fetch('/loaded').then(() => (tried.load = 'came'), problem => (tried.load = problem.name));
   addEventListener('message', ({ data }) => {
     if (data.press) [...document.querySelectorAll('button')].find(node => node.textContent === data.press)?.click();
     if (!data.look) return;
@@ -470,7 +554,7 @@ const PROBE = `
     parent.postMessage({ shown: {
       ...tried, other: document.body.dataset.other, text: root.textContent, made: root.querySelectorAll('img').length,
       hidden: [...root.querySelectorAll('.hidden-char')].filter(shown).map(node => node.textContent),
-      button: [...root.querySelectorAll('button')].filter(shown).at(-1)?.textContent,
+      buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent), isAtTop: scrollY === 0,
     } }, '*');
   });
 `;
@@ -505,6 +589,7 @@ async function beTheApp(html, steps) {
   document.body.append(frame);
   await loaded;
   for (const step of steps) {
+    if (step.height) frame.height = step.height;
     if (step.view) {
       view = step.view;
       say({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: {} });
@@ -529,6 +614,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     const inputs = JSON.stringify([html, steps]).replaceAll('<', '\\u003c');
     const seen = Promise.withResolvers();
     const server = createServer(async (request, response) => {
+      if (request.url === '/loaded') return response.setHeader('Access-Control-Allow-Origin', '*').end();
       if (request.method !== 'POST') return response.setHeader('Content-Type', 'text/html; charset=utf-8').end(`<!doctype html><body><script>(${beTheApp})(...${inputs})</script>`);
       seen.resolve(JSON.parse(Buffer.concat(await request.toArray()).toString()));
       response.end();
@@ -552,6 +638,8 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   };
 
   const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
+  const much = { heard: 'a long line '.repeat(40), said: Array.from({ length: 20 }, (_, n) => `line ${n}`) };
+  const more = { ...much, said: [...much.said.slice(1), 'line 20'] };
   await Promise.all(APPS.map(async name => {
     const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
     const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
@@ -561,14 +649,26 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
       { press: 'Start listening', wait: 900 },
       { view: on({ heard: hostile }), press: 'Start listening' },
       { line: LINE },
+      { view: on(much), height: 360 },
+      { view: on({ ...much, missed: ['a lost line'] }) },
+      { view: on({ ...more, missed: ['a lost line'] }) },
+      { press: 'Show all' },
+      { press: '1 newer line' },
     ]);
     // Voice that is over keeps the words of the states before it, so only a state's beginning is its own.
     STATES.forEach(([, words], n) => assert.equal(shown[n].text.slice(0, 40), words(name === 'codex' ? '$incantation' : '/incantation').slice(0, 40)));
-    const [, early, , , last] = shown.slice(STATES.length);
-    assert.deepEqual([early.markup, early.other, early.button], ['TypeError', undefined, 'Start listening']);
+    const [, early, , , last, low, warned, newer, opened, atEnd] = shown.slice(STATES.length);
+    assert.deepEqual([early.markup, early.other, early.load, early.buttons.at(-1)], ['TypeError', undefined, 'TypeError', 'Start listening']);
     assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
+    const MORE = ['Show all', 'Show less', '1 newer line'];
+    const part = one => [one.isAtTop, ...one.buttons.filter(label => MORE.includes(label))];
+    assert.deepEqual(part(low), [false, 'Show all'], 'I9 and I11: a long line is cut, and the page stands at the newest line said');
+    assert.deepEqual(part(warned), [true, 'Show all'], 'I8: a new notice is in sight in a low pane');
+    assert.deepEqual(part(newer), [true, 'Show all', '1 newer line']);
+    assert.deepEqual(part(opened), [true, 'Show less', '1 newer line']);
+    assert.deepEqual(part(atEnd), [false, 'Show less']);
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
   const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'unopened' } }]);
-  assert.deepEqual([bare.markup, bare.other], ['made', 'ran'], 'the control: the policy is what stops them');
+  assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
 });

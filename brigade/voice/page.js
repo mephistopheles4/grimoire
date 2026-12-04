@@ -92,6 +92,7 @@
   let turn = 0; // the number of the newest look
   let drawnTurn = 0; // and of the one whose answer is drawn
   let isPolling = false;
+  let isLookDue = false; // a look was asked for while another one was under way
   let pollTimer;
 
   async function look() {
@@ -110,9 +111,13 @@
   /** Looks again and again while voice is on and the page can be seen, and else once. */
   async function poll() {
     clearTimeout(pollTimer);
-    if (isPolling || document.hidden) return;
+    if (document.hidden) return;
+    if (isPolling) return void (isLookDue = true);
     isPolling = true;
-    await look();
+    do {
+      isLookDue = false;
+      await look();
+    } while (isLookDue);
     isPolling = false;
     pollLater();
   }
@@ -181,15 +186,22 @@
     return data;
   }
 
+  /** Voice may be on from here, so Stop is there and the page goes on looking, whatever the first look says. */
+  function begin() {
+    drawnTurn = ++turn; // A look from before the press is out of date.
+    take({ state: 'starting', mic: null, ...nothing(), notices: [], sentence: view.sentence });
+    render();
+    relay();
+  }
+
   async function start() {
     if (placeOf() !== still?.place) return render(); // It moved after the last drawing.
     const data = await press('start', 'voice_start', {}, {
       taken: ({ state }) => {
-        if (state !== 'elsewhere') relay();
+        if (state !== 'elsewhere') begin();
       },
-      // It may have started, and then it needs somebody who asks for its lines.
       silent: () => {
-        relay();
+        begin();
         return NO_ANSWER;
       },
     });
