@@ -237,7 +237,9 @@ its `SKILL.md` is generated from:
 ## Usage summaries, and the limits of what the pane draws
 
 Since 0.60.0 every session with the plugin writes its own usage numbers to a
-small summary file. Since 0.61.0 the pane draws a member's card from that file
+small summary file. Since 0.228.0 the Brigade panel in the Antigravity app draws its Claude Code
+sessions from these files too, and Claude's plan limits from `plan.json` beside them, which the
+pane does not read. Since 0.61.0 the pane draws a member's card from that file
 whenever it passes its checks, so a member whose transcript is too large to
 read keeps its cache line, context meter and views. A card that reads "summary
 path refused" or "not a summary file" is drawn from its transcript instead:
