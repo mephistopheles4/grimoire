@@ -26,7 +26,7 @@ const browserScript = scriptOf(assembleBrowserPage().html);
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', ...options } = {}) {
+async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), ...options } = {}) {
   const snapshot = {
     fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
     pullRequests: { open: [], draft: [], merged: [], closed: [] },
@@ -41,6 +41,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
     };
     Object.assign(app, { posts: [], addresses: [] });
     Object.assign(window, {
+      sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
       location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
       fetch: async (path, { headers, body, ...options }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
@@ -1051,33 +1052,15 @@ test('S4.2: a lead that has gone brings the list back, also when it is the one t
   assert.match(opened.seen(), /^No lead is open/);
 });
 
-test('claim 9: in a browser the higher levels are off, and a lower one shows the line for the lead', async () => {
-  const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0, goal: 'HAR-1 merged' } });
+test('claim 9: in a browser the level goes up and down, with a goal, and a lower one shows the line for the lead', async () => {
+  const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0 } });
   levels(opened, 2);
-  assert.deepEqual([1, 2, 3].map(level => opened.isOff(`level-${level}`)), [false, false, true]);
-  assert.match(opened.seen(), /To raise it, use the Brigade panel in the Antigravity app\./);
-  for (const level of [2, 3]) await opened.press(`level-${level}`);
-  assert.deepEqual(opened.callsOf('panel_set_autonomy'), []);
-  assert.equal(opened.find('goal'), undefined);
+  await opened.press('level-3');
+  await opened.type('goal', 'HAR-1 merged');
+  await opened.press('Set Turbo');
   await opened.press('level-1');
-  assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
+  assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 3, goal: 'HAR-1 merged', lead: LEAD }, { tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
-
-  const codex = await openInBrowser({ leads: [{ ...LIVE[0], harness: 'Codex' }], autonomy: { level: 1, setAt: 0 } });
-  assert.match(codex.seen(), /To raise it, use the Brigade panel in the Codex app\./);
-
-  const turbo = await openInBrowser({ autonomy: { level: 3, setAt: 0, goal: 'HAR-1 merged' } });
-  assert.match(turbo.seen(), /Goal: HAR-1 merged/);
-  assert.equal(turbo.find('Change goal'), undefined);
-  assert.doesNotMatch(turbo.seen(), /To raise it/);
-});
-
-test('S4.4: for a Claude Code lead the foot has the commands that raise the level, each to copy', async () => {
-  const leads = [{ ...LIVE[0], harness: 'Claude Code' }];
-  const { seen } = await openInBrowser({ leads, autonomy: { level: 1, setAt: 0 } });
-  assert.match(seen(), /To raise it, type this in the lead's chat:\/brigade autoCopy\/brigade turbo and your goalCopy/);
-  const auto = await openInBrowser({ leads, autonomy: { level: 2, setAt: 0 } });
-  assert.match(auto.seen(), /in the lead's chat:\/brigade turbo /);
 });
 
 test('S4.1: in a browser a link is the page\'s own, only to the two places, and tells them nothing of the page', async () => {
@@ -1096,13 +1079,14 @@ test('S4.3: in a browser the page itself remembers which plan is open', async ()
   assert.deepEqual(callsOf('panel_open_plan'), []);
 });
 
-test('S4.1: the page ends after two failed connections in a row or one 401, and then never asks again', async () => {
+test('S4.1: the page ends after twelve failed connections in a row or one 401, and then never asks again', async () => {
   const cut = () => { throw new TypeError('Failed to fetch'); };
   const ways = [
-    { name: 'a 401', polls: [() => ({ status: 401, body: 'ended' })], ends: true },
-    { name: 'two cuts', polls: [cut, cut], ends: true },
-    { name: 'a cut between answers', polls: [cut, () => undefined, cut, () => undefined], ends: false },
-    { name: 'two that took too long', polls: [1, 2].map(() => () => { throw new DOMException('', 'TimeoutError'); }), ends: false },
+    { name: 'a 401', polls: [() => ({ status: 401 })], ends: true },
+    { name: 'twelve cuts', polls: Array(12).fill(cut), ends: true },
+    { name: 'eleven', polls: Array(11).fill(cut), ends: false },
+    { name: 'twelve with an answer between', polls: [...Array(11).fill(cut), () => undefined, cut], ends: false },
+    { name: 'twelve that took too long', polls: Array(12).fill(() => { throw new DOMException('', 'TimeoutError'); }), ends: false },
   ];
   for (const { name, polls, ends } of ways) {
     let next;
@@ -1116,27 +1100,30 @@ test('S4.1: the page ends after two failed connections in a row or one 401, and 
   }
 });
 
-test('S3.2: a link that does not sign in says why, and sends nothing more', async () => {
-  const USED = /^This link was used already\.If you did not just use it yourself, open the panel again from your lead: that ends the other page\.$/;
-  const refuse = word => () => ({ status: 401, body: word });
-  for (const [answers, hash, says, sent] of [[refuse('used'), '#c', USED, 1], [refuse('ended'), '#c', ENDED, 1], [() => undefined, '', ENDED, 0]]) {
-    const { app, seen, passed } = await openInBrowser({}, answers, { hash });
+test('S3.2: a link that does not sign in ends the page, which sends nothing more', async () => {
+  for (const [hash, sent] of [['#c', 1], ['', 0]]) {
+    const { app, seen, passed } = await openInBrowser({}, () => ({ status: 401 }), { hash });
     await passed(10_000);
-    assert.match(seen(), says);
+    assert.match(seen(), ENDED);
     assert.equal(app.posts.length, sent);
   }
 });
 
-test('S3.2: Sign out and leaving the page sign it out, with a request that outlives it', async () => {
-  for (const go of [({ press }) => press('Sign out'), ({ leave }) => leave()]) {
-    const opened = await openInBrowser();
-    await go(opened);
-    assert.deepEqual(opened.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
-    const sent = opened.app.posts.length;
-    await opened.passed(10_000);
-    assert.match(opened.seen(), ENDED);
-    assert.equal(opened.app.posts.length, sent);
-  }
+test('S3.2: a page that is loaded again goes on with its token and its lead, until Sign out', async () => {
+  const kept = new Map();
+  const first = await openInBrowser({}, undefined, { kept });
+  assert.deepEqual([...kept], [['token', 'the-token'], ['lead', LEAD]]);
+  const again = await openInBrowser({}, undefined, { kept, hash: '' });
+  assert.deepEqual(again.app.posts.map(({ path, token, body }) => [path, token, body.inputs.lead]), [['/call', 'Bearer the-token', LEAD]]);
+  assert.match(again.seen(), /^harbour/);
+  await again.press('Sign out');
+  assert.deepEqual(again.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
+  const sent = again.app.posts.length;
+  await again.passed(10_000);
+  assert.match(again.seen(), ENDED);
+  assert.equal(again.app.posts.length, sent);
+  assert.equal(kept.size, 0);
+  assert.equal(first.app.posts.some(({ path }) => path === '/sign-out'), false);
 });
 
 // --- the page's policy, in a real browser ---

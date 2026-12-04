@@ -2,7 +2,7 @@
 // S6.1 and S6.4 to S6.7): which one a file needs, whether it is installed and how it
 // gets there, whose code it runs, what it knows of the project, and how long it lives.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -58,7 +58,7 @@ const DIALECTS: { [extension: string]: string } = {
   '.cjs': 'javascript',
 }
 
-/** With no interpreter in the settings, pyright gets this path, in the tools folder, where nothing may lie. */
+/** With no interpreter in the settings, pyright gets this path, in the tools folder, where nothing lies. */
 const NO_PYTHON = 'no-python'
 
 /** How many source files of one project a server is given, and how large one may be. */
@@ -87,7 +87,7 @@ export const textOf = (path: string) => readFileSync(path, 'utf8').replace(/^\uF
 
 /** How one server is started, or why not. */
 type Launch = { entry: string; given: object; configuration: { [section: string]: object } }
-export type NotRun = 'missing' | 'noPython' | 'busy' | 'slow' | 'installing'
+export type NotRun = 'missing' | 'busy' | 'slow' | 'installing'
 export type NotInstalled = 'installing' | 'noNpm' | 'npmFailed' | 'npmStopped'
 
 /** A file that is there from an install's start until npm has ended by itself. */
@@ -120,16 +120,14 @@ function launch(tools: string, language: Language, pythonInterpreter: string | u
   }
 
   // With no interpreter, pyright runs the `python` it finds. With a path that leads
-  // nowhere it runs none. Windows also tries the path with an ending.
-  const isTaken = !pythonInterpreter && readdirSync(tools).some(entry => basename(entry, extname(entry)).toLowerCase() === NO_PYTHON)
-  if (isTaken) return 'noPython'
+  // nowhere it runs none.
   return { entry, given: {}, configuration: { python: { pythonPath: pythonInterpreter ?? join(tools, NO_PYTHON) } } }
 }
 
 /** The module that tells pyright of the environment's packages, with what it needs to know. */
-function answerFor({ folder, packages }: Environment, worktree: string): string {
+function answerFor({ folder, packages }: Environment): string {
   const module = new URL('./python-answer.ts', import.meta.url)
-  module.searchParams.set('environment', JSON.stringify({ folder, packages, worktree }))
+  module.searchParams.set('environment', JSON.stringify({ folder, packages }))
   return module.href
 }
 
@@ -198,7 +196,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     }
     const client = startClient({
       entry: how.entry,
-      before: environment && answerFor(environment, worktree),
+      before: environment && answerFor(environment),
       folder: tools,
       configuration: how.configuration,
       ended: problem => {

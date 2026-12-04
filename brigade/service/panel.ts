@@ -2,7 +2,7 @@
 // and for Codex docs/spec/0022-brigade-panel-codex.md, S5 and S6):
 // its page, the lead's tools that go with it, and the tools that only the page may call.
 // The owner's own acts come through here, so none may come from the model. A page in a browser
-// has signed in (docs/spec/0021-brigade-panel-browser.md, S4), and may do less.
+// has signed in (docs/spec/0021-brigade-panel-browser.md, S4).
 
 import { LEVEL_NAMES, markKey, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry } from '../decisions.ts'
@@ -12,7 +12,7 @@ import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { metaOfChat } from './hosts.ts'
-import { hasPanel, isOfModel, metaOf } from './leads.ts'
+import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { readMic, stopMic, writeMicCommand } from './mic.ts'
@@ -78,8 +78,6 @@ export type Asker = {
   /** What names the lead to members.ts in a call on that connection. */
   meta: unknown
   asked: Asked
-  /** Why the level may only go down from this page. */
-  onlyDown?: string
   /** Where what it shows comes from. */
   sources: Sources
   /** Takes what is pressed, for a Claude Code lead, whose mod keeps its state. */
@@ -182,11 +180,10 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const lead = args.lead as string
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
-    const { onlyDown } = PANEL_REFUSALS
     const asker: Asker | undefined = who
-      ? { lead, who, meta: metaFor(who, lead), asked, onlyDown, sources }
+      ? { lead, who, meta: metaFor(who, lead), asked, sources }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
-        seat && { lead, who: seat.who, meta: undefined, asked, onlyDown, sources: { usage, ...seat.sources }, press: seat.press }
+        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press }
     if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
     if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...snapshot(asker, args) })
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
@@ -294,13 +291,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     return done({ messages: messages.filter(({ n }) => n >= (from as number)), isCut, isUntrusted: true })
   }
 
-  const isLower = (level: unknown, now: number) => typeof level === 'number' && level < now
-
-  function setLevel({ who, lead, onlyDown }: Asker, { level, goal }: Args): PanelAnswer {
+  function setLevel({ who, lead }: Asker, { level, goal }: Args): PanelAnswer {
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
-    // Nothing runs between this look at the level and the change, so it cannot become a raise.
-    const goesDown = isLower(level, leads.autonomy(lead).level)
-    if (onlyDown && (goal !== undefined || !goesDown)) return { refused: onlyDown }
     // It can be the first that is kept of a chat.
     if (who.host === 'codex') leads.noteCodex(lead)
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
@@ -333,9 +325,11 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
 
   function actOf(tool: string, { lead, sources }: Asker, args: Args): Checked<PressAct> {
     if (tool === 'panel_set_autonomy') {
-      const { level, goal } = args
-      const isDown = goal === undefined && (level === 1 || level === 2) && isLower(level, sources.leads.autonomy(lead).level)
-      return isDown ? { value: { act: 'level', level } } : { error: PANEL_REFUSALS.onlyDown }
+      const { level, goal = '' } = args
+      if (typeof goal !== 'string') return { error: PANEL_REFUSALS.input }
+      if (!isLevel(level)) return { error: LEAD_REFUSALS.level }
+      const kept = goalFor(level, goal)
+      return 'error' in kept ? kept : { value: { act: 'level', level, ...(kept.value ? { goal: kept.value } : {}) } }
     }
     if (tool === 'panel_toggle_todo') {
       const [list, ticks] = [sources.leads.roster(lead), sources.leads.ticks(lead)]
@@ -362,7 +356,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const came = await press(act)
     if (!came) return { text: 'no answer' }
     return kept(came, () => {
-      if (act.act === 'level') return { level: act.level, previousLevel: before.level, setAt: Date.now() }
+      if (act.act === 'level') return { level: act.level, previousLevel: before.level, setAt: Date.now(), ...(act.goal === undefined ? {} : { goal: act.goal }) }
       return act.act === 'tick' ? { isTicked: act.isTicked, isDone: false } : {}
     })
   }

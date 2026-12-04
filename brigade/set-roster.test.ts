@@ -1234,13 +1234,14 @@ const MENU_KEY = /^(open|openlink|split|dismiss)-(\d+)-(.+)$/
 const menuItem = (verb: string) => (verb === 'open' ? 'openlink' : verb)
 async function act(m: any, surface: string, key: string) {
   const k = MENU_KEY.exec(key)
-  if (surface !== 'desktop' || k === null) return m.press({ key })
+  // A finished card's Dismiss is on its row (GRIM-170), so no menu is opened for it.
+  if (surface !== 'desktop' || k === null || (await m.find({ key })) !== undefined) return m.press({ key })
   await m.press({ key: `menu-${k[2]}-${k[3]}` })
   return m.press({ key: `${menuItem(k[1])}-${k[2]}-${k[3]}` })
 }
 async function has(m: any, surface: string, key: string) {
   const k = MENU_KEY.exec(key)
-  if (surface !== 'desktop' || k === null) return m.find({ key })
+  if (surface !== 'desktop' || k === null || (await m.find({ key })) !== undefined) return m.find({ key })
   const opener = `menu-${k[2]}-${k[3]}`
   if ((await m.find({ key: opener })) === undefined) return undefined
   await m.press({ key: opener })
@@ -4326,19 +4327,19 @@ const itemKeys = async (m: any) =>
   (await nodes(m)).filter(n => n.type === 'Button' && /^(openlink|split|dismiss)-/.test(String(n.props.key))).map(n => String(n.props.key))
 const layerRows = async (m: any) => (await nodes(m)).filter(n => n.type === 'Button' && String(n.props.key).startsWith('outside-')).length
 
-test('desktop, C4: every card in all three groups has `⋯`, holding Open, Split and Dismiss only where each applies, in that order', async ($, on) => {
+test('desktop, C4: every card in all three groups has `⋯`, holding Open, Split and Dismiss only where each applies, in that order; the Dismiss of a finished card is on its row', async ($, on) => {
   await grouped(on, $, MENU_CARDS)
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'grp-finished' })
   const openers = (await nodes(m)).filter(n => n.type === 'Button' && String(n.props.key).startsWith('menu-')).map(n => String(n.props.key))
   expect(openers).toEqual(['menu-0-waiter', 'menu-1-worker', 'menu-2-linked', 'menu-3-finisher'])
-  // Closed: no item is drawn.
-  expect(await itemKeys(m)).toEqual([])
+  // Closed: no item is drawn, and the finished card's Dismiss needs no menu (GRIM-170).
+  expect(await itemKeys(m)).toEqual(['dismiss-3-finisher'])
+  await m.press({ key: 'grp-finished' })
   const want: [string, string[]][] = [
     ['menu-0-waiter', ['dismiss-0-waiter']],
     ['menu-1-worker', ['openlink-1-worker', 'split-1-worker', 'dismiss-1-worker']],
     ['menu-2-linked', ['openlink-2-linked', 'dismiss-2-linked']],
-    ['menu-3-finisher', ['dismiss-3-finisher']],
   ]
   for (const [opener, items] of want) {
     await m.press({ key: opener })
@@ -4467,10 +4468,11 @@ test('desktop, C6: a card that changed group closes its popover, and so does a p
   // The card sits under Done · stopped, folded on open; open it, then its menu.
   await m.press({ key: 'grp-finished' })
   await m.press({ key: 'menu-1-worker' })
-  expect((await itemKeys(m)).length).toBe(3)
+  expect((await itemKeys(m)).sort()).toEqual(['dismiss-1-worker', 'dismiss-3-finisher', 'openlink-1-worker', 'split-1-worker'])
   await brigade($)
   await w.clock.settle()
-  expect(await itemKeys(m)).toEqual([])
+  await m.press({ key: 'grp-finished' })
+  expect(await itemKeys(m)).not.toContain('split-1-worker')
 })
 
 // The popover is the one absolute box at the card's right edge that sits one row off its opener.
@@ -5424,14 +5426,14 @@ for (const surface of SURFACES) {
     const stored = w.states.filter(([k]: [string, string]) => k === 'dismissed').at(-1)?.[1] ?? ''
     expect(stored).toContain('work-one')
     expect(stored).not.toContain('need-one')
-    // Reopening brings the dismissed cards back and clears the selection.
+    // Reopening brings the working card back, leaves the finished one away (GRIM-170) and clears the selection.
     w.open = false
     await w.clock.advance(5000)
     await brigade($)
     await w.clock.settle()
     const back = await textOf(m)
     expect(back.includes('work-one')).toBe(true)
-    expect(back.includes('▸ Done · stopped 2')).toBe(true)
+    expect(back.includes('▸ Done · stopped 1')).toBe(true)
   })
 
   test(`${surface}: Dismiss is on working, done and stopped cards, and on a waiting one on Desktop only; a card dismissed while working shows again, under Working, when it turns idle`, async ($, on) => {
@@ -5849,6 +5851,111 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect((await textOf(m)).includes("The messages can't be read now.")).toBe(true)
     // None of it is in plugin state, where another tool of the session could read it.
     expect(JSON.stringify(w.states).includes('Hello.')).toBe(false)
+  })
+}
+
+// GRIM-170: a finished row is dismissed from the pane, whether or not the lead has a card for it.
+const AWAY_ID = (n: number) => String(n).padStart(32, '0')
+const awayPane = async (on: On, $: any, surface: 'terminal' | 'desktop') => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card'), card('done-card', { status: 'done' }), card('carded', { status: 'done' })], todos: [] }) } })
+  })
+  putRecord(w, 1, { name: 'carded', harness: 'some-agent', state: 'done' })
+  putRecord(w, 2, { name: 'first-alone', harness: 'some-agent', state: 'done', stateAt: 3 })
+  putRecord(w, 3, { name: 'second-alone', harness: 'some-agent', state: 'failed', stateAt: 2 })
+  putRecord(w, 4, { name: 'busy-alone', harness: 'some-agent', state: 'working', stateAt: 1 })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, surface)
+  await m.press({ key: 'grp-finished' })
+  const shown = async () => {
+    const text = await textOf(m)
+    return ['done-card', 'carded', 'first-alone', 'second-alone', 'busy-card', 'busy-alone'].filter(name => text.includes(name))
+  }
+  const poll = async () => {
+    await w.clock.advance(10000)
+    await w.clock.settle()
+  }
+  const reopen = async () => {
+    w.open = false
+    await w.clock.advance(5000)
+    await brigade($)
+    await w.clock.settle()
+    if ((await textOf(m)).includes('▸ Done')) await m.press({ key: 'grp-finished' })
+  }
+  return { w, m, shown, poll, reopen }
+}
+const BUSY = ['busy-card', 'busy-alone']
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-170 claims 1 and 5, ${surface}: one press on a finished member's row puts it away, and it is back when it works again and stays when it then ends`, async ($, on) => {
+    const { w, m, shown, poll } = await awayPane(on, $, surface)
+    expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+    // The working member has neither button.
+    expect((await m.findAll({})).filter((n: Drawn) => /^(pick|dismiss)-.*0004$/.test(String(n.props.key))).length).toBe(0)
+    await m.press({ key: `dismiss-4-${AWAY_ID(2)}` })
+    expect(await shown()).toEqual(['done-card', 'carded', 'second-alone', ...BUSY])
+    await poll()
+    expect(await shown()).toEqual(['done-card', 'carded', 'second-alone', ...BUSY])
+
+    putRecord(w, 2, { name: 'first-alone', harness: 'some-agent', state: 'working', stateAt: 4 })
+    await poll()
+    expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+    putRecord(w, 2, { name: 'first-alone', harness: 'some-agent', state: 'done', stateAt: 5 })
+    await poll()
+    expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+
+    // A roster card too, though the lead still has it as done.
+    await m.press({ key: 'dismiss-2-carded' })
+    expect(await shown()).toEqual(['done-card', 'first-alone', 'second-alone', ...BUSY])
+    putRecord(w, 1, { name: 'carded', harness: 'some-agent', state: 'working', stateAt: 6 })
+    await poll()
+    expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+
+    // And one with no member's record, once the lead says that it works again.
+    await m.press({ key: 'dismiss-1-donecard' })
+    expect(await shown()).toEqual(['carded', 'first-alone', 'second-alone', ...BUSY])
+    for (const status of ['working', 'done']) {
+      expect((await call($, { cards: [card('busy-card'), card('done-card', { status }), card('carded', { status: 'done' })], todos: [] })).ok).toBe(true)
+      expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+    }
+  })
+
+  test(`GRIM-170 claims 2, 4 and 6, ${surface}: picked rows go together, stay away when the pane is opened again and when the card leaves the roster, and Show brings them back`, async ($, on) => {
+    const { w, m, shown, poll, reopen } = await awayPane(on, $, surface)
+    await m.press({ key: 'pick-2-carded' })
+    await m.press({ key: `pick-5-${AWAY_ID(3)}` })
+    expect((await textOf(m)).includes('2 selected')).toBe(true)
+    await m.press({ key: 'bardismiss' })
+    const left = ['done-card', 'first-alone', ...BUSY]
+    expect(await shown()).toEqual(left)
+    await reopen()
+    expect(await shown()).toEqual(left)
+    // Without its card, the member would have a row of its own.
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card'), card('done-card', { status: 'done' })], todos: [] }) } })
+    await poll()
+    expect(await shown()).toEqual(left)
+    expect((await textOf(m)).includes('Show 2 dismissed')).toBe(true)
+    await m.press({ key: 'showdismissed' })
+    expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+    expect(await m.find({ key: 'showdismissed' })).toBeUndefined()
+  })
+
+  test(`GRIM-170 claims 3 and 4, ${surface}: Dismiss all empties Done · stopped and no other group, and it stays empty after a reload`, async ($, on) => {
+    const { w, m, shown, poll } = await awayPane(on, $, surface)
+    await m.press({ key: 'dismissall' })
+    expect(await shown()).toEqual(BUSY)
+    expect((await textOf(m)).includes('Done · stopped 0')).toBe(true)
+    expect(await m.find({ key: 'dismissall' })).toBeUndefined()
+    // The list is in plugin state, which a reload keeps; the module's own memory goes with it.
+    expect(JSON.parse(w.states.filter(([k]) => k === 'putAway').at(-1)?.[1] ?? '[]')).toEqual(['done-card', 'carded', AWAY_ID(1), AWAY_ID(2), AWAY_ID(3)])
+    await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
+    await w.clock.settle()
+    await poll()
+    expect(await shown()).toEqual(BUSY)
   })
 }
 
@@ -11021,14 +11128,32 @@ test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the
   expect(parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').length).toBe(2)
 })
 
-test('0021 claim 16: a lower level that has become a raise changes nothing, and any other act is refused', async ($, on) => {
+test('0021 claim 16: a level and a goal from the browser are set and logged as a press, also with the pane not shown, and what else the press holds is left', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  w.unplaced = true
+  const level = (n: number, more: Record<string, unknown>) => browserPress(w, s, { id: pressIdOf(n), act: 'level', ...more })
+  const now = () => [s.states.at(-1).level.level, s.states.at(-1).level.goal]
+  expect(await level(1, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  expect(await level(2, { level: 3, goal: 'GRIM-1', more: 1 })).toEqual(['done'])
+  expect(now()).toEqual([3, 'GRIM-1'])
+  expect((await readLevel($)).text).toContain('GRIM-1')
+  expect(await level(3, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  const entries = parsed(w, LOG).entries.filter((e: any) => e.source === 'owner')
+  expect(entries.map((e: any) => e.pick[0])).toEqual(['2', '3', '2'])
+  expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
+})
+
+test('0021 claim 16: an act that the mod does not know is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
   const before = w.text(LOG)
-  expect(await browserPress(w, s, { id: pressIdOf(1), act: 'level', level: 2 })).toEqual(['changed'])
   const others = [
-    { act: 'level', level: 3 }, { act: 'level', level: 1, goal: 'SECRET' }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
+    { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
     { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
   ]
   expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))

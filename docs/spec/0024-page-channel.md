@@ -4,7 +4,9 @@ Status: In force, revision 5. Built: `page-link` and eagle-eye's page (ticket 1 
 
 Request: GRIM-63. Related: GRIM-138 and GRIM-139, which the build waits for, and PACT-154.
 
-Route: sensitive, for it has two secrets and a local listener. Thorough, with the security pair on this spec and on the diff of ticket 1.
+GRIM-168 took out what only held the owner's own programs: the second secret, the file that led to the address, and the early end of a page whose stream broke (S3.2, S3.3, S6, claims 8, 9 and 14).
+
+Route: sensitive, for it has a secret and a local listener. Thorough, with the security pair on this spec and on the diff of ticket 1.
 
 <!-- toc -->
 
@@ -85,14 +87,14 @@ Every command names the page by its file, so an agent that lost its memory of th
 ### S3.2 The server
 
 1. **Life.** `open` starts it as a process of its own, so it outlives a turn. It ends at `close`, after 30 minutes with no tab and no `wait`, and after 12 hours with no send and no command. So a closed tab can be opened again, and a link that everyone forgot ends by itself.
-2. **Its folder** is in the owner's own part of the disk, one for each page: under `%LOCALAPPDATA%\page-link\` on Windows and `~/.cache/page-link/` elsewhere, readable by the owner's account only. It has the port, the agent's secret, the file that the browser is started with, the number of the last send that was handed over, and the sends. `open` deletes folders that nothing used for 7 days.
-3. **The address** is `http://127.0.0.1:<port>/<page secret>/`. The port is worked out from the page's path, so the same page has the same one at each link, also after `close`. When it is taken, the system picks one, and `open` says that what the page kept in the browser is not there this time. Both secrets are random, 256 bits, and new at each start.
-4. **How the browser gets it.** The server writes a small file that leads to the address, and `open` starts the browser with that file. So the secret is on no command line and in no output of a command.
+2. **Its folder** is in the owner's own part of the disk, one for each page: under `%LOCALAPPDATA%\page-link\` on Windows and `~/.cache/page-link/` elsewhere, readable by the owner's account only. It has the port, the secret, the number of the last send that was handed over, and the sends. `open` deletes folders that nothing used for 7 days.
+3. **The address** is `http://127.0.0.1:<port>/<secret>/`. The port is worked out from the page's path, so the same page has the same one at each link, also after `close`. When it is taken, the system picks one, and `open` says that what the page kept in the browser is not there this time. The secret is random, 256 bits, and new at each start.
+4. **How the browser gets it.** `open` starts the browser with the address, which it makes from the link's own file. No command prints it.
 5. **Loading the page again works,** because the address stays. So what a page keeps in the browser stays too.
 6. **Each request** needs `Host` to be exactly `127.0.0.1:<port>`.
-   - From the page: the page secret in the path. A `POST` also needs `Origin` to be the page's own and JSON as its type. The stream needs `Sec-Fetch-Site: same-origin`.
-   - From the agent, on one route: the agent's secret in the `Authorization` header, and no `Origin` header at all, so no browser can use it.
-   - Secrets are compared in constant time. No answer has a CORS header, and every answer has `no-store`, `nosniff`, `no-referrer` and the two `same-origin` headers of 0021.
+   - From the page: the secret in the path. A `POST` also needs `Origin` to be the page's own and JSON as its type. The stream needs `Sec-Fetch-Site: same-origin`.
+   - From the agent, on one route: the same secret in the `Authorization` header, and no `Origin` header at all, so no browser can use it.
+   - No answer has a CORS header, and every answer has `no-store`, `nosniff`, `no-referrer` and the two `same-origin` headers of 0021.
 7. **One size limit: 1 MiB** for the body of a request, so for a send and for a `fill`. The largest of the three pages is 387,512 bytes (S4).
 8. **The policy.** The server reads the page's file at each load. It takes the page's own `Content-Security-Policy` out of the file's text and sends it as a header, with two changes: its own script is allowed by its hash, and `connect-src` is `'self'`. A page with no policy gets one that allows the scripts in the file by their hashes and nothing from outside. Both also get `frame-ancestors 'none'`. The file on disk is not changed.
 
@@ -117,9 +119,10 @@ The added script does the rest. It listens to the stream, does the agent's actio
 | None is there | `Your agent is not waiting right now. What you send is kept for it.` |
 | A send was taken | `Sent to your agent.` With no `wait`: `Kept for your agent. Tell it "sent" in the chat.` |
 | The agent did something | `Your agent pressed “Sheet”.` |
+| The stream broke | `The connection to your agent broke. The page tries again by itself.` |
 | The server has ended | `The link to your agent has ended. Press the button to copy what you have before you close or reload this page.` |
 
-When the stream breaks, the script closes it, turns the link off and does not connect again by itself. So a tab that was left open sends nothing to a program that takes the port later. Loading the page again connects it, when the server is still there.
+When the stream breaks, the browser connects again by itself. A press on the button meanwhile copies. When a new server for the page answers, it refuses the old address, and the page says that the link has ended.
 
 When a page is open in two tabs, the actions go to the one that connected last.
 
@@ -179,15 +182,14 @@ By voice: Incantation puts the spoken words in the chat, and the agent runs the 
 | Who | What stops them | What is left |
 | --- | --- | --- |
 | A website in the owner's browser | The `Host` and `Origin` checks and the secret in the path | It can find out that something listens |
-| Another account on this computer | It has neither secret, and cannot read the folder | It can keep connections busy. After the link has ended it can take the port: an old tab that the owner loads again then shows its page, at an address where the contract page's answers may be |
-| A program of the owner's account, or a sandbox that may read its files, as Codex's can | Nothing | It can read the folder, so the sends and both secrets, and work the page if it can reach `127.0.0.1`. What it prints can go to its provider. It could read the page's file already |
+| A sandbox that may read the owner's files, as Codex's can | Nothing | It can read the folder, so the sends and the secret, and work the page if it can reach `127.0.0.1`. What it prints can go to its provider. It could read the page's file already |
 | An extension that may read every site, or a model that drives the browser | Nothing | It can read the page, type in it and press the button, and what it reads can go to its maker. With the file, Chrome keeps extensions out until the owner allows it ([Declare permissions](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions)). **This is new** |
 | Text in a page that a stranger wrote | Text stays text, as in the file today. The policy stops a request to another site | The wording reaches the agent as data, as from the file today |
 | The agent, steered by text it read | It can do on the page what a person could, but not press the button | It can fill in or change what the owner then sends. The line in the corner names only the last thing it did. Nothing outside the page changes without a yes in chat |
 
 **Data off the machine.** The link sends nothing off the machine itself. Two things can leave: what the agent reads on the page, unsent text too, goes to its model's provider and, with Remote Control on, to the owner's devices, as chat does; and the browser keeps the page's title and address in its history and may sync them. So eagle-eye's picks are not in the address of a linked page. The secret in the address is worth nothing once the server has ended, and nothing from another computer.
 
-**Data on disk.** The sends and the two secrets are in the link's folder, unencrypted, until `close`, or until the next `open` of any page after 7 days.
+**Data on disk.** The sends and the secret are in the link's folder, unencrypted, until `close`, or until the next `open` of any page after 7 days.
 
 **Threat-model changes.** They need the owner's yes, which is the merge of this spec, and go in ticket 1:
 
@@ -205,12 +207,13 @@ By voice: Incantation puts the spoken words in the chat, and the agent runs the 
 5. The agent's commands cannot press a button that has `data-send`.
 6. A page that is loaded again is still linked. On eagle-eye the picks are there, and neither they nor any id are in the address.
 7. After `close`, nothing listens on the port, the folder is gone, the open tab makes no more requests, and the button copies. With an unread send, `close` changes nothing.
-8. A request with a wrong `Host`, a wrong `Origin`, no secret or the other side's secret is refused. A body of one byte over 1 MiB is refused, on both sides.
-9. Neither secret is in the output of a command or on a command line.
+8. A request with a wrong `Host`, a wrong `Origin`, or a wrong secret is refused. A body of one byte over 1 MiB is refused, on both sides.
+9. The secret is not in the output of a command.
 10. On a linked page an added script does not run, and a request to another address is blocked.
 11. The page's file is the same before and after a link, and works without one: the button copies.
 12. All copies of `page-link.mjs` in this repository are the same bytes.
 13. A session that has the skill says a send back and leaves the box unchanged until the yes. Asked to change an option on the page, it does it there and does not change the box.
+14. A tab whose stream broke connects again by itself, and a send from it then arrives. One whose server was replaced says that the link has ended.
 
 ## S8. How it is built
 

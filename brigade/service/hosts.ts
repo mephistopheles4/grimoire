@@ -65,11 +65,13 @@ const isOfPanel = (tool: string | undefined) => tool?.startsWith('panel_') === t
 /**
  * The lead that a call of one of the Brigade service's tools acts for. The panel's tools take its page alone, and
  * `open_brigade` takes the model's call too. It also answers one that names no chat, with a fixed line.
- * A helper agent is refused, so that it never passes for its chat.
+ * A helper agent is refused, so that it never passes for its chat. The code tools
+ * steer no member, so they take any call.
  */
 export function leadOfTool(tool: string | undefined, meta: unknown): { lead?: string } | { refused: string } {
   if (isOfPanel(tool) && isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
   const from = formOf(object(meta))
+  if (tool?.startsWith('code_')) return from.form === 'chat' ? { lead: from.lead } : {}
   if (isOfPanel(tool) ? from.form === 'page' : from.form === 'chat' || (tool === 'open_brigade' && from.form === 'page')) return { lead: from.lead }
   if (tool === 'open_brigade') return {}
   return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }

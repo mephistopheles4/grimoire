@@ -1,0 +1,390 @@
+// Which files a chat may ask the code tools about, and which it may change
+// (docs/spec/0025-code-tools-in-every-chat.md, S3, S4, S6 and S7), through the service's pipe
+// against the fake language servers. The claim numbers are that spec's S9. No test reads
+// the real lists of trusted folders.
+
+import { after, beforeEach, test as nodeTest } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, parse, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { realPath } from './checkout.ts';
+import { installFakes } from './fake-language-server.mjs';
+import { DEFAULTS } from './names.ts';
+import { startService } from './service.ts';
+import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mjs';
+import { CODE_REFUSALS, REFUSALS } from './words.ts';
+
+const WINDOWS = process.platform === 'win32';
+const A = '0a1b2c3d-0000-4000-8000-00000000000a';
+const B = '0a1b2c3d-0000-4000-8000-00000000000b';
+const SECRET = 'a-sign-in-of-the-owner';
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbo-')));
+const open = [];
+let at, home, repo, count = 0;
+
+beforeEach(() => {
+  const data = join(work, `data-${count++}`);
+  at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-scope-${process.pid}-${count}` : join(data, 's') };
+  home = join(work, `home-${count}`);
+  installFakes(join(data, 'tools'));
+  repo = checkout(join(work, `repo-${count}`));
+  write(repo, TS);
+});
+
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+
+async function serve() {
+  const harness = standIn();
+  open.push(await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), home }));
+  return harness;
+}
+
+function write(folder, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+}
+const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
+const RENAMED = { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' };
+const rename = (who, folder, params) => who.call('code_rename', { ...RENAMED, file: join(folder, 'a.ts') }, params);
+const isRenamed = folder => readFileSync(join(folder, 'a.ts'), 'utf8').includes('bar');
+const untrusted = folder => `Refused: ${CODE_REFUSALS.untrusted}. The checkout's top is ${folder}.`;
+const DONE = folder => `Paths are from the top of the worktree ${folder}.\nRenamed foo to bar: 3 edits in 2 files, in the project at the top of the worktree.\na.ts: 2\nlib/b.ts: 1`;
+// The service reads a list where the app keeps it, and these say where that is.
+const MOVED = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
+const test = (name, run) =>
+  nodeTest(name, async t => {
+    const before = MOVED.map(one => process.env[one]);
+    for (const one of MOVED) delete process.env[one];
+    try {
+      await run(t);
+    } finally {
+      // Each has language servers, and together they need more memory than the container has.
+      await Promise.all(open.splice(0).map(service => service.close()));
+      MOVED.forEach((one, at) => (before[at] === undefined ? delete process.env[one] : (process.env[one] = before[at])));
+    }
+  });
+const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { encoding: 'utf8' });
+
+/** A worktree of a main checkout, as git makes it. */
+function worktreeOf(main, name) {
+  git(main, 'commit', '--quiet', '--allow-empty', '-m', 'x');
+  const folder = join(work, `${name}-${count}`);
+  git(main, 'worktree', 'add', '--quiet', '-b', name, folder);
+  write(folder, TS);
+  return realpathSync.native(folder);
+}
+
+// Each app, with how it connects, the marks on its calls, and how its list names folders. Antigravity has two lists.
+const CODEX = { capabilities: {}, clientInfo: { name: 'codex-mcp-client' } };
+const ANTIGRAVITY = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity' } };
+const CLAUDE = { capabilities: {}, clientInfo: { name: 'claude-code' } };
+const slashed = path => path.replaceAll('\\', '/');
+const CODEX_LIST = '.codex/config.toml';
+const codexList = (yes, no = []) => {
+  const entries = [...yes.map(path => [path, 'trusted']), ...no.map(path => [path, 'untrusted'])];
+  write(home, { [CODEX_LIST]: `key = "${SECRET}"\n${entries.map(([path, level]) => `[projects.'${path}']\ntrust_level = "${level}"\n`).join('')}` });
+};
+const PROJECT = '.gemini/config/projects/a.json';
+const APPS = {
+  'claude-code': {
+    hello: CLAUDE,
+    params: {},
+    file: '.claude.json',
+    list: folders => write(home, { '.claude.json': JSON.stringify({ oauthAccount: SECRET, projects: Object.fromEntries([...[work, ...readdirSync(work).map(name => join(work, name))].map(path => [slashed(path), { hasTrustDialogAccepted: false }]), ...folders.map(path => [slashed(path), { hasTrustDialogAccepted: true }])]) }) }),
+  },
+  codex: { hello: CODEX, params: ofChat(A), file: CODEX_LIST, list: codexList },
+  antigravity: {
+    hello: ANTIGRAVITY,
+    params: {},
+    file: '.gemini/antigravity-cli/settings.json',
+    list: folders => write(home, { '.gemini/antigravity-cli/settings.json': JSON.stringify({ key: SECRET, trustedWorkspaces: folders }) }),
+  },
+  "antigravity's projects": {
+    hello: ANTIGRAVITY,
+    params: {},
+    file: PROJECT,
+    list: folders => write(home, { [PROJECT]: JSON.stringify({ name: SECRET, projectResources: { resources: folders.map(path => ({ gitFolder: { folderUri: pathToFileURL(path).href } })) } }) }),
+  },
+};
+const noList = () => rmSync(home, { recursive: true, force: true });
+
+async function app({ hello }, folder = work) {
+  const lead = await connect(at, { folder });
+  await lead.ask('initialize', hello);
+  return lead;
+}
+
+test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file by its full path, in a checkout that no list names', async () => {
+  await serve();
+  const inner = checkout(join(repo, 'inner'));
+  write(inner, TS);
+  for (const name of ['codex', 'antigravity']) {
+    // Each is launched in the plugin's own folder, and this one is a checkout.
+    const lead = await app(APPS[name], repo);
+    const { params } = APPS[name];
+    for (const folder of [repo, inner]) {
+      assert.equal(await lead.call('code_diagnostics', { file: slashed(join(folder, 'a.ts')) }, params), `Paths are from the top of the worktree ${folder}.\na.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)`);
+      assert.match(await lead.call('code_references', { file: join(folder, 'lib', '..', 'a.ts'), line: 1, symbol: 'foo' }, params), /^Paths are from [^\n]*\nfoo has 3 references in the project at the top of the worktree\.\na\.ts:1:14 /);
+    }
+    for (const tool of ['code_diagnostics', 'code_references', 'code_rename']) assert.equal(await lead.call(tool, { ...(tool === 'code_diagnostics' ? {} : { line: 1, symbol: 'foo' }), ...(tool === 'code_rename' ? { new_name: 'bar' } : {}), file: 'a.ts' }, params), `Refused: ${CODE_REFUSALS.fullPath}.`);
+  }
+});
+
+test('claims 2, 3 and 10: a rename takes an entry of the caller\'s own app for that very checkout, or for the main one of a worktree, and tells nothing of a list', async () => {
+  await serve();
+  const answers = [];
+  for (const [name, one] of Object.entries(APPS)) {
+    noList();
+    const main = checkout(join(work, `main-${answers.length}`));
+    write(main, { ...TS, 'inside/x': '' });
+    const worktree = worktreeOf(main, `wt-${answers.length}`);
+    const lead = await app(one);
+    const refused = async why => {
+      for (const folder of [main, worktree]) {
+        answers.push(await rename(lead, folder, one.params));
+        assert.equal(answers.at(-1), untrusted(folder), `${name}: ${why}`);
+        assert.ok(!isRenamed(folder));
+      }
+    };
+    await refused('no file');
+    for (const other of Object.values(APPS)) if (other.hello !== one.hello) other.list([main, worktree]);
+    await refused('the other apps name both');
+    for (const list of [[], [work], [join(main, 'inside')], [`${main}-x`, main.slice(0, -1)], [join(worktree, 'lib')]]) {
+      one.list(list);
+      await refused(JSON.stringify(list));
+    }
+    for (const text of [`{"${SECRET}`, SECRET, 'null', '[]', '{}', `"""${SECRET}`]) {
+      write(home, { [one.file]: text });
+      await refused(text);
+    }
+    one.list([WINDOWS ? main.toUpperCase() : main]);
+    for (const folder of [worktree, main]) {
+      answers.push(await rename(lead, folder, one.params));
+      assert.equal(answers.at(-1), DONE(folder), name);
+      assert.ok(isRenamed(folder));
+    }
+    assert.match(await lead.call('code_diagnostics', { file: join(main, 'a.ts') }, one.params), /\na\.ts has 1 problem/);
+    // An entry for a worktree is for that one alone.
+    const second = worktreeOf(main, `second-${answers.length}`);
+    one.list([second]);
+    assert.equal(await rename(lead, second, one.params), DONE(second), name);
+  }
+  const kept = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile() && !file.parentPath.includes('node_modules')).map(file => readFileSync(join(file.parentPath, file.name), 'utf8'));
+  assert.ok(!JSON.stringify([answers, kept]).includes(SECRET));
+});
+
+test('S4.1: a list is read in the folder that CLAUDE_CONFIG_DIR or CODEX_HOME names', async () => {
+  await serve();
+  for (const [name, variable, folder] of [['claude-code', 'CLAUDE_CONFIG_DIR', home], ['codex', 'CODEX_HOME', join(home, '.codex')]]) {
+    const lead = await app(APPS[name]);
+    const moved = join(work, `moved-${name}`);
+    const target = checkout(join(work, `target-${name}`));
+    write(target, TS);
+    APPS[name].list([target]);
+    renameSync(folder, moved);
+    assert.equal(await rename(lead, target, APPS[name].params), untrusted(target));
+    process.env[variable] = moved;
+    assert.equal(await rename(lead, target, APPS[name].params), DONE(target));
+  }
+});
+
+test("claim 3: Codex's no for a main checkout or for its worktree wins over its yes for the other", async () => {
+  await serve();
+  const worktree = worktreeOf(repo, 'wt');
+  const lead = await app(APPS.codex);
+  for (const [yes, no] of [[[repo], [worktree]], [[worktree], [repo]], [[repo, worktree], [repo]]]) {
+    codexList(yes, no);
+    assert.equal(await rename(lead, worktree, ofChat(A)), untrusted(worktree));
+  }
+  codexList([repo, worktree]);
+  assert.equal(await rename(lead, worktree, ofChat(A)), DONE(worktree));
+});
+
+/** The paths that the service's file calls are given while `run` works. One that is not local goes no further. */
+async function opened(run) {
+  const seen = [];
+  const before = [];
+  const note = (call, args) => {
+    for (const path of args.slice(0, 2)) if (typeof path === 'string') seen.push(path);
+    if (seen.some(path => path.includes('other-machine'))) throw Object.assign(new Error('It was opened.'), { code: 'ENOENT' });
+    return call(...args);
+  };
+  for (const object of [fs, fs.promises]) {
+    for (const name of ['realpathSync', 'statSync', 'lstatSync', 'openSync', 'readFileSync', 'readdirSync', 'existsSync', 'stat', 'lstat', 'open', 'readFile', 'readdir', 'realpath', 'access']) {
+      const call = object[name];
+      if (!call) continue;
+      before.push(() => (object[name] = call));
+      object[name] = Object.assign((...args) => note(call, args), call, call.native ? { native: (...args) => note(call.native, args) } : {});
+    }
+  }
+  syncBuiltinESMExports();
+  try {
+    await run();
+  } finally {
+    for (const back of before) back();
+    syncBuiltinESMExports();
+  }
+  return seen;
+}
+
+test("claim 4: a .git file that points at a trusted checkout is believed only when that checkout names it back, and nothing is read of one that is not trusted", async () => {
+  await serve();
+  const worktree = worktreeOf(repo, 'wt');
+  const planted = join(work, `planted-${count}`);
+  const entries = join(repo, '.git', 'worktrees');
+  const name = readdirSync(entries)[0];
+  const lead = await app(APPS.codex);
+  codexList([repo]);
+  for (const entry of [join(entries, name), slashed(join(entries, name)), join(entries, 'none'), join(repo, '.git'), join(repo, '.git', 'modules', 'x')]) {
+    write(planted, { ...TS, '.git': `gitdir: ${entry}\n` });
+    assert.equal(await rename(lead, planted, ofChat(A)), untrusted(planted), entry);
+    assert.ok(!isRenamed(planted));
+  }
+
+  codexList([worktree.slice(0, -1)]);
+  const answers = [];
+  const seen = await opened(async () => answers.push(await rename(lead, worktree, ofChat(A))));
+  assert.deepEqual([answers, seen.filter(path => path.startsWith(repo))], [[untrusted(worktree)], []]);
+  assert.ok(seen.includes(join(worktree, '.git')));
+
+  // To read a pipe is to wait for whoever writes to it.
+  if (!WINDOWS) {
+    const pipe = join(planted, '.git');
+    rmSync(pipe);
+    execFileSync('mkfifo', [pipe]);
+    const writer = spawn('sh', ['-c', 'sleep 5; : > "$0"', pipe], { stdio: 'ignore' });
+    const from = Date.now();
+    assert.equal(await rename(lead, planted, ofChat(A)), untrusted(planted));
+    assert.ok(Date.now() - from < 4000);
+    writer.kill();
+  }
+
+  // Git writes both ways in short form when it is told to.
+  codexList([repo]);
+  write(worktree, { '.git': `gitdir: ${slashed(relative(worktree, join(entries, name)))}\n` });
+  writeFileSync(join(entries, name, 'gitdir'), `${slashed(relative(join(entries, name), worktree))}/.git\n`);
+  assert.equal(await rename(lead, worktree, ofChat(A)), DONE(worktree));
+});
+
+test("claim 5: the service opens only local paths: the caller's, a .git file's, and one that a language server's answer names", async () => {
+  await serve();
+  const shares = WINDOWS ? ['\\\\other-machine\\share\\a.ts', '//other-machine/share/a.ts', '\\\\?\\UNC\\other-machine\\share\\a.ts', '\\\\.\\UNC\\other-machine\\share\\a.ts'] : ['//other-machine/share/a.ts'];
+  const address = WINDOWS ? 'file://other-machine/share/x.ts' : 'file:////other-machine/share/x.ts';
+  const planted = join(work, `planted-${count}`);
+  const main = shares[0].replace('a.ts', 'x');
+  write(planted, { ...TS, '.git': `gitdir: ${main}/.git/worktrees/y\n` });
+  write(repo, { 'look.ts': `one //also ${address}\n`, 'edit.ts': `two //also ${address}\n`, 'from.ts': `three //from ${address}\n` });
+  const answers = [];
+  const seen = await opened(async () => {
+    for (const { hello, params, list } of Object.values(APPS)) {
+      const lead = await app({ hello });
+      const ask = async (tool, args) => answers.push([tool, await lead.call(tool, args, params)]);
+      noList();
+      for (const file of shares) await ask('code_diagnostics', { file });
+      list([main]);
+      await ask('code_rename', { ...RENAMED, file: join(planted, 'a.ts') });
+      noList();
+      await ask('code_references', { file: join(repo, 'look.ts'), line: 1, symbol: 'one' });
+      list([repo]);
+      await ask('code_rename', { file: join(repo, 'edit.ts'), line: 1, symbol: 'two', new_name: 'bar' });
+      await ask('code_rename', { file: join(repo, 'from.ts'), line: 1, symbol: 'three', new_name: 'four' });
+    }
+  });
+  assert.deepEqual(seen.filter(path => path.includes('other-machine')), []);
+  for (const [at, [tool, answer]] of answers.entries()) {
+    const step = at % (shares.length + 4);
+    if (step < shares.length) assert.equal(answer, `Refused: ${CODE_REFUSALS.notLocal}.`);
+    else if (step === shares.length) assert.equal(answer, untrusted(planted));
+    else if (step === shares.length + 1) assert.match(answer, /\none has 1 reference in [^\n]*\nlook\.ts:1:1 [^\n]*\n2 more are outside the worktree\.$/);
+    else assert.equal(answer, `Refused: ${CODE_REFUSALS.outside}.`, tool);
+  }
+  assert.ok(readFileSync(join(repo, 'edit.ts'), 'utf8').startsWith('two'));
+});
+
+test('claim 5: a link that leads off the local disks is refused in words that say so', async t => {
+  await serve();
+  const lead = await app(APPS.antigravity);
+  const { native } = realpathSync;
+  t.after(() => (realpathSync.native = native));
+  realpathSync.native = path => (path.endsWith('linked.ts') ? (WINDOWS ? '\\\\other-machine\\share\\linked.ts' : '//other-machine/share/linked.ts') : native(path));
+  assert.equal(await lead.call('code_diagnostics', { file: join(repo, 'linked.ts') }), `Refused: ${CODE_REFUSALS.elsewhere}.`);
+});
+
+test('S3.3: a project on a drive that the owner connected is worked on by its letter', async t => {
+  await serve();
+  const lead = await app(APPS.antigravity);
+  const { native } = realpathSync;
+  t.after(() => (realpathSync.native = native));
+  const drive = parse(repo).root;
+  const share = WINDOWS ? '\\\\other-machine\\share\\' : '//other-machine/share/';
+  realpathSync.native = path => native(path).replace(drive, () => share);
+  assert.equal(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }), `Paths are from the top of the worktree ${repo}.\na.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)`);
+  realpathSync.native = path => (path === drive ? share : WINDOWS ? '\\\\third-machine\\share\\a.ts' : '//third-machine/share/a.ts');
+  assert.match(realPath(join(drive, 'repo', 'a.ts')), /third-machine/);
+});
+
+test('claims 7 and 8: a member and a Claude Code lead change their own worktree though no list names it, and a member and another client change no other', async () => {
+  const harness = await serve();
+  const other = checkout(join(work, `other-${count}`));
+  write(other, TS);
+  const lead = await app(APPS['claude-code'], join(repo, 'lib'));
+  assert.equal(await lead.call('code_rename', RENAMED), 'Renamed foo to bar: 3 edits in 2 files, in the project at the top of the worktree.\na.ts: 2\nlib/b.ts: 1');
+  assert.equal(await rename(lead, other), untrusted(other));
+  assert.match(await lead.call('code_diagnostics', { file: join(other, 'a.ts') }), /^Paths are from /);
+
+  await lead.call('start', request({ folder: repo, name: 'worker' }));
+  const { worktree } = harness.members.get('worker');
+  write(worktree, TS);
+  APPS['claude-code'].list([repo, other]);
+  const member = await app(APPS['claude-code'], worktree);
+  for (const folder of [repo, other]) {
+    assert.equal(await rename(member, folder), `Refused: ${CODE_REFUSALS.noList}. The checkout's top is ${folder}.`);
+    assert.match(await member.call('code_references', { file: join(folder, 'a.ts'), line: 1, symbol: folder === repo ? 'bar' : 'foo' }), /^Paths are from [^\n]*\n\w+ has 3 references/);
+  }
+  assert.match(await member.call('code_rename', RENAMED), /^Renamed foo to bar: 3 edits/);
+  for (const name of ['codex', 'antigravity']) {
+    APPS[name].list([repo, other]);
+    const one = await app(APPS[name], worktree);
+    assert.equal(await rename(one, other, APPS[name].params), `Refused: ${CODE_REFUSALS.noList}. The checkout's top is ${other}.`);
+    assert.match(await one.call('code_diagnostics', { file: 'a.ts' }, APPS[name].params), /^a\.ts has 1 problem/);
+  }
+
+  const nameless = await connect(at, { folder: repo });
+  for (const one of Object.values(APPS)) one.list([other]);
+  assert.equal(await rename(nameless, other), `Refused: ${CODE_REFUSALS.noList}. The checkout's top is ${other}.`);
+  assert.match(await nameless.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
+  assert.ok(!isRenamed(other));
+});
+
+test("claim 9: any call of a Codex chat gets the code tools, and a helper agent is refused the install and every steering tool", async () => {
+  await serve();
+  const lead = await app(APPS.codex);
+  const helper = ofHelper(A, B);
+  assert.match(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }, helper), /\na\.ts has 1 problem/);
+  assert.match(await lead.call('code_references', { file: join(repo, 'a.ts'), line: 1, symbol: 'foo' }, helper), /\nfoo has 3 references/);
+  assert.equal(await rename(lead, repo, helper), untrusted(repo));
+  codexList([repo]);
+  assert.equal(await rename(lead, repo, helper), DONE(repo));
+  for (const tool of ['install_language_server', 'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over']) assert.equal(await lead.call(tool, { language: 'cobol' }, helper), `Refused: ${REFUSALS.subagent}.`, tool);
+  assert.equal(await lead.call('install_language_server', { language: 'cobol' }, ofChat(A)), `Refused: ${CODE_REFUSALS.installLanguage}.`);
+  // A form that nobody knows.
+  assert.match(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }), /\na\.ts has 1 problem/);
+  assert.match(await lead.call('status'), /^Refused: /);
+});
+
+test('claim 11: the tools that only read say so, and no description speaks of a worktree that the caller may not have', async () => {
+  await serve();
+  const codeTools = async one => (await (await app(one)).ask('tools/list')).tools.filter(({ name }) => /^code_|^install_/.test(name));
+  const hints = async one => Object.fromEntries((await codeTools(one)).flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : [])));
+  for (const hello of [CODEX, CLAUDE, ANTIGRAVITY, { capabilities: {} }]) assert.deepEqual(await hints({ hello }), { code_diagnostics: { readOnlyHint: true }, code_references: { readOnlyHint: true } });
+  const tools = await codeTools(APPS.codex);
+  assert.ok(JSON.stringify(tools).length <= 6500);
+  assert.doesNotMatch(JSON.stringify(tools), /your worktree/);
+});

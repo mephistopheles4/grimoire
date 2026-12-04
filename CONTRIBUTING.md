@@ -338,11 +338,15 @@ service as the mod does. The start's checks and runs are `brigade/start-run.ts`,
 for the service, over the files and programs of its own world.
 `brigade/service/code.test.mjs` drives the code tools through the pipe, against
 `brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
-folder. When you change how a language server is started or asked, run the real ones by hand:
+folder. `brigade/service/code-scope.test.mjs` does the same for who may name which file and whose list of trusted folders counts, with lists in a
+home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/local-files.test.mjs` makes each file call
+there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
 the three tools, through a service started as `code.test.mjs` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
-answers, that the package is found, that no planted program ran and that no file of the project changed.
+answers, that the package is found, that no planted program ran and that no file of the project changed. The planted
+TypeScript and the planted `python` must run for no caller. No process may leave this machine's
+local disks: repeat the cases of `local-files.test.mjs` with the real servers.
 Check too that a second Python project, with a `.venv` of its own and a `pyrightconfig.json` that names another
 environment with a different version of the same package, gets that other one's. `code.test.mjs` also tests `install_language_server`, with the
 real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
@@ -361,7 +365,7 @@ That one is skipped where there is no Chrome, as in the container, and fails in 
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it. Both files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`tests/brigade-service.test.mjs` imports all eleven, so the one command runs them, and CI
+`tests/brigade-service.test.mjs` imports all thirteen, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`

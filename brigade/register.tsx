@@ -156,7 +156,7 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, harnessName, hasMessages, isLive, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
+  RECORDS_UNREAD, awayTitles, harnessName, hasMessages, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { Kept } from './messages.ts'
@@ -333,6 +333,7 @@ const liveError = atom({ plugin: 'grimoire', key: 'liveError' } as const, '')
 const links = atom({ plugin: 'grimoire', key: 'links' } as const, [])
 const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 const dismissed = atom({ plugin: 'grimoire', key: 'dismissed' } as const, [])
+const putAway = atom({ plugin: 'grimoire', key: 'putAway' } as const, [])
 const doneTodos = atom({ plugin: 'grimoire', key: 'doneTodos' } as const, [])
 const ticking = atom({ plugin: 'grimoire', key: 'ticking' } as const, [])
 const usage = atom({ plugin: 'grimoire', key: 'usage' } as const, EMPTY_USAGE)
@@ -380,6 +381,17 @@ function pruneWaitDismissed(cards: readonly Card[], moves: Moves) {
     const c = cards.find(x => x.title === title)
     if (c === undefined || c.since !== since || !isIdle(c, moves)) waitDismissed.delete(title)
   }
+}
+// The pane's rows: the roster's cards, then the members with no card. A row's place is its index here.
+const paneRows = (cards: readonly Card[], now: number): (Card | MemberCard)[] => [...cards, ...memberCards(cards, members, now)]
+// A finished row the owner dismissed is drawn again once its session works again (GRIM-170).
+async function prunePutAway($: EngineInterface, cards: readonly Card[]) {
+  const stored = await read($, putAway)
+  if (stored.length === 0) return
+  const now = await $.clock.now()
+  const rows = paneRows(cards, now)
+  const polled = liveFrom(await read($, live))
+  if (stillAway(stored, rows, members, now, polled).length < stored.length) await update($, putAway, list => stillAway(list, rows, members, now, polled))
 }
 const popoverOf = (v: unknown): { kind: 'menu' | 'set'; place: number } | undefined => {
   const m = typeof v === 'string' ? POPOVER.exec(v) : null
@@ -673,6 +685,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (files === undefined) return
     // A read that came back ends a waiting card's dismissal when the card no longer waits (S9).
     pruneWaitDismissed((await read($, roster)).cards, await movesOf($))
+    await prunePutAway($, (await read($, roster)).cards)
     try {
       // Transcripts are found under the config folder.
       const config = at.config
@@ -1298,7 +1311,8 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
   const idle = () => leadTurns.started === turns
   try {
     const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
-    const { base, named, shown } = shownPrs(cards, new Set(hid), moves)
+    const away = awayTitles(await read($, putAway), cards, members, await $.clock.now())
+    const { base, named, shown } = shownPrs(cards, new Set([...hid, ...away]), moves)
     const found: WatchedPr[] = []
     // With no shown card needing the base run, its last failure is no news.
     if (base.length === 0) ghDown = false
@@ -1924,8 +1938,8 @@ async function offerTool($: EngineInterface) {
 let lateOffer: false | 'offer' | 'arm' = false
 
 // Opens the pane for /brigade and for a head-chef load. Each open starts on
-// Sessions, with the dismissed cards back and nothing selected, and reports
-// count from the open. The open comes first, and the reads start only once
+// Sessions, with the cards dismissed while working or idle back and nothing selected,
+// and reports count from the open. A finished row that was dismissed stays away (GRIM-170). The open comes first, and the reads start only once
 // the engine lists the pane: a pane another plugin refuses or answers for
 // starts none. The tool is offered once the pane is listed, or, with
 // `needPlaced`, once it is placed; it refuses every call while the pane is not
@@ -2232,6 +2246,7 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     await update($, roster, () => value)
     await update($, rosterError, () => '')
     pruneWaitDismissed(value.cards, await movesOf($))
+    await prunePutAway($, value.cards)
     return { result: `Roster kept: ${value.cards.length} card(s), ${value.todos.length} to-do(s).` }
   })
 }
@@ -2669,7 +2684,7 @@ const beforeGoal = (text: string, tail: string) => {
   const i = text.indexOf(REPLY_GOAL)
   return i < 0 ? `${text}${tail}` : `${text.slice(0, i)}${tail}${text.slice(i)}`
 }
-async function commandLevel($: EngineInterface, l: Level, goal: string | undefined): Promise<LevelAnswer> {
+async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry): Promise<LevelAnswer> {
   await landWaitingReset($)
   if (resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const sid = await levelSid($)
@@ -2704,14 +2719,14 @@ async function commandLevel($: EngineInterface, l: Level, goal: string | undefin
         : `Autonomy set to ${l} (${LEVEL_NAMES[l]}).`
   if (step.kind === 'none') return { line: `Autonomy is already ${l} (${LEVEL_NAMES[l]}).`, landed: false }
   if (step.kind === 'lower') {
-    await appendFixed($, sid, commandEntry(l), l)
+    await appendFixed($, sid, entryOf(l), l)
     await redraw($)
     return { line: set, landed: true }
   }
   // What waits to be logged goes first, as for a raise from the slider.
   await flushPane($, sid)
   const stuck = paneWaits.get(sid)?.writing === false
-  const entry = stuck ? undefined : await appendFixed($, sid, commandEntry(l), step.from)
+  const entry = stuck ? undefined : await appendFixed($, sid, entryOf(l), step.from)
   let landed = false
   await levelTurn(async () => {
     if (raising.get(sid)?.turn === step.turn) raising.delete(sid)
@@ -3020,8 +3035,8 @@ async function askService($: EngineInterface, tool: 'start' | 'stop', args: Part
 // The owner types /brigade browser, and the service opens the panel and gives this session a
 // seat in it. From then on the mod tells the service what the pane shows, on the pane's own
 // ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
-// a press goes the way of the same press in the pane, and a level only goes down. The key of
-// the seat is in this module alone. With no seat nothing here calls the service.
+// a press goes the way of the same press in the pane. The key of the seat is in this module alone.
+// With no seat nothing here calls the service.
 
 type Seat = {
   key: string
@@ -3140,16 +3155,22 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
   }
 }
 
-// What one press does: the whole list, each by the path of the same press in the pane. No press
-// carries text that reaches the conversation.
+// What one press does: the whole list, each by the path of the same press in the pane. A goal goes
+// the way of the mode command's, with the press's own entry in the log.
 async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
   if (press.act === 'level') {
-    // As on a pane that is not placed, so what would be a raise by now is dropped.
-    await pressLevel($, press.level, async () => false)
+    const { level, goal } = press
+    if (goal === undefined) {
+      // The press was made in the browser, so the pane need not be shown here.
+      await pressLevel($, level, async () => true)
+      if (raiseFailed) return 'unwritten'
+    } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
+      return 'unwritten'
+    }
     const sid = await levelSid($)
-    const now = sid === undefined ? undefined : await levelTurn(() => levelNow($, sid))
-    return now === press.level ? 'done' : 'changed'
+    const now = sid === undefined ? undefined : await levelTurn(() => levelState($, sid))
+    return now?.level === level && now.command?.goal === goal ? 'done' : 'changed'
   }
   if (press.act === 'tick') {
     const { todos } = await read($, roster)
@@ -4095,16 +4116,32 @@ export const register: Register = on => {
       await update($, picked, () => [])
       return { element: e.element }
     }
+    if (e.element === 'showdismissed') {
+      await update($, putAway, () => [])
+      return { element: e.element }
+    }
+    if (e.element === 'dismissall') {
+      const now = await $.clock.now()
+      const rows = paneRows((await read($, roster)).cards, now).filter(isFinished)
+      await update($, putAway, list => putAwayWith(list, rows, members, now))
+      const gone = new Set(rows.map(row => row.title))
+      await update($, picked, list => pickedFrom(list).filter(t => !gone.has(t)))
+      return { element: e.element }
+    }
     if (e.element === 'bardismiss') {
       // Each selected title that is still a card. An idle one is dismissed for this one
-      // wait, as its menu's Dismiss does; any other joins the dismissed list (issue 598).
+      // wait, as its menu's Dismiss does, a finished row is put away, and a working card
+      // joins the dismissed list (issue 598, GRIM-170).
       const chosen = new Set(pickedFrom(await read($, picked)))
       const moves = await movesOf($)
       const cardsNow = (await read($, roster)).cards.filter(c => chosen.has(c.title))
       const idleNow = cardsNow.filter(c => isIdle(c, moves))
       for (const c of idleNow) waitDismissed.set(c.title, c.since)
       if (idleNow.length > 0) await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
-      const drop = cardsNow.filter(c => !isIdle(c, moves)).map(c => c.title)
+      const drop = cardsNow.filter(c => !isIdle(c, moves) && !isFinished(c)).map(c => c.title)
+      const now = await $.clock.now()
+      const ended = paneRows((await read($, roster)).cards, now).filter(row => chosen.has(row.title) && isFinished(row))
+      if (ended.length > 0) await update($, putAway, list => putAwayWith(list, ended, members, now))
       await update($, dismissed, list => [...list, ...drop.filter(t => !list.includes(t))])
       await update($, picked, () => [])
       return { element: e.element }
@@ -4180,8 +4217,23 @@ export const register: Register = on => {
       return { element: e.element }
     }
 
-    const c = current.cards[i]
+    const now = await $.clock.now()
+    // A member's row can move between the draw and the press, so it is found by its id, which is its own slug.
+    const c = i < current.cards.length ? current.cards[i] : memberCards(current.cards, members, now).find(row => row.title === slugged && isFinished(row))
     if (c === undefined || slug(c.title) !== slugged) return { element: e.element }
+    // A row's checkbox: selects it, at most 50 at once.
+    if (verb === 'pick') {
+      await update($, picked, list => {
+        const current = pickedFrom(list)
+        return current.includes(c.title) ? current.filter(t => t !== c.title) : current.length < MAX_PICKED ? [...current, c.title] : current
+      })
+    }
+    if (verb === 'dismiss' && isFinished(c)) {
+      await update($, putAway, list => putAwayWith(list, [c], members, now))
+      await update($, picked, list => pickedFrom(list).filter(t => t !== c.title))
+      return { element: e.element }
+    }
+    if ('member' in c) return { element: e.element }
     if (verb === 'pill') {
       if (word === undefined) await openPill($, c)
       return { element: e.element }
@@ -4200,13 +4252,6 @@ export const register: Register = on => {
       }
       // A dismissed card leaves the selection too.
       await update($, picked, list => pickedFrom(list).filter(t => t !== c.title))
-    }
-    // A card's checkbox: selects it, at most 50 at once.
-    if (verb === 'pick') {
-      await update($, picked, list => {
-        const current = pickedFrom(list)
-        return current.includes(c.title) ? current.filter(t => t !== c.title) : current.length < MAX_PICKED ? [...current, c.title] : current
-      })
     }
     // A tab: the view word is read through the fixed set, never as a key,
     // and the choice is kept under this card's own title.
@@ -4241,7 +4286,8 @@ export const register: Register = on => {
     const error = await read($, rosterError)
     const pollError = await read($, liveError)
     const { cards, todos } = await read($, roster)
-    const hidden = new Set(await read($, dismissed))
+    const dismissedNow = await read($, dismissed)
+    const awayNow = await read($, putAway)
     const liveList = liveFrom(await read($, live))
     const running = lookup(liveList)
     const sessionName = new Map(liveList.flatMap(l => (l.shown === undefined ? [] : [[l.name, l.shown] as const])))
@@ -4309,7 +4355,9 @@ export const register: Register = on => {
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
     // Then the members with no roster card. Their places are past the roster's, so a press finds one by its id.
-    const all: (Card | MemberCard)[] = [...cards, ...memberCards(cards, members, now)]
+    const all = paneRows(cards, now)
+    const awayRows = awayTitles(awayNow, all, members, now)
+    const hidden = new Set([...dismissedNow, ...awayRows])
     const { working, finished } = groupCards(all, hidden, moves, waitHidden)
     // The open popover, read again through its fixed shape. It draws only for
     // a card still drawn in the group it opened in (issue 513, S5).
@@ -4322,7 +4370,7 @@ export const register: Register = on => {
       ([['working', working], ['finished', finished]] as const).some(([g, list]) => g === popoverGroup && list.some(x => x.i === popped.place && x.c.title === popoverTitle))
     // The bar counts only picks of a card the pane shows: a title no shown card
     // holds is no pick. An idle card is as pickable as any other (issue 598).
-    const pickable = new Set([...working, ...finished].map(({ c }) => c.title))
+    const pickable = new Set([...working, ...finished].filter(({ c }) => !('member' in c) || isFinished(c)).map(({ c }) => c.title))
     const selected = [...picks].filter(t => pickable.has(t)).length
     // A ticked to-do stays in the list, crossed out, until the sweep moves it.
     const open = todos.map((t, i) => ({ t, i })).filter(({ t }) => !ticked.has(t.id))
@@ -4427,16 +4475,18 @@ export const register: Register = on => {
     // filled bar where the pane draws images, its count brightening while the
     // pointer is on the bar, as Desktop's own section headers do; bold text in
     // the terminal.
-    const groupHead = (key: string, count: number, note = '') => {
+    // `act` is a button of its own at the bar's right end.
+    const groupHead = (key: string, count: number, note = '', act: JSX.Element | null = null) => {
       const arrow = folds.has(key) ? '▸' : '▾'
       const name = GROUP_NAMES.get(key) ?? ''
       const scope = `bar-${key}`
       return terminal ? (
-        <Box marginTop={1}>
+        <Box marginTop={1} columnGap={1}>
           <Button key={`grp-${key}`} plain onPress={noop}>
             <Text bold>{`${arrow} ${name}`}</Text>
             <Text dimColor>{` ${count}${note}`}</Text>
           </Button>
+          {act}
         </Box>
       ) : (
         <Box paddingX="sm" marginTop="md" marginBottom="xs" {...roundFill} {...(pointer ? { hover: { scope } } : {})}>
@@ -4451,6 +4501,8 @@ export const register: Register = on => {
               <Text dimColor>{` ${count}${note}`}</Text>
             )}
           </Button>
+          {act !== null && <Box flexGrow={1} />}
+          {act}
         </Box>
       )
     }
@@ -4589,21 +4641,58 @@ export const register: Register = on => {
         </Box>
       )
     }
-    // A member with no roster card: what its record says, Open for a Codex one, and Messages,
-    // since each other act of the pane's is on a roster card.
-    const memberCard = ({ member, status }: MemberCard, i: number) => {
+    // Dismiss on a finished row itself, with no menu to open first (GRIM-170).
+    const dismissButton = (i: number, title: string) => (
+      <Box flexShrink={0}>
+        <Button key={keyFor('dismiss', i, title)} plain dimColor onPress={noop}>
+          Dismiss
+        </Button>
+      </Box>
+    )
+    // The terminal's checkbox.
+    const checkbox = (i: number, title: string) => (
+      <Box flexShrink={0}>
+        {picks.has(title) ? (
+          <Button key={keyFor('pick', i, title)} onPress={noop}>
+            ✓
+          </Button>
+        ) : (
+          <Button key={keyFor('pick', i, title)} dimColor onPress={noop}>
+            {UNTICKED_TERMINAL}
+          </Button>
+        )}
+      </Box>
+    )
+    // On a desktop the dot is the checkbox, drawn as a to-do's is: a circle in the status
+    // colour, a tick once selected, in a slot that keeps the title still.
+    const dotBox = (i: number, title: string, color: string | undefined) => (
+      <Box width={CHECK_CELLS_DESKTOP} flexShrink={0}>
+        <Button key={keyFor('pick', i, title)} plain onPress={noop}>
+          <Text color={color}>{picks.has(title) ? '✓' : '○'}</Text>
+        </Button>
+      </Box>
+    )
+    // A member with no roster card: what its record says, Open for a Codex one, Messages, and
+    // Dismiss once it has ended, since each other act of the pane's is on a roster card.
+    const memberCard = (c: MemberCard, i: number) => {
+      const { member, status } = c
+      const ended = isFinished(c)
       const look = statusOf(status)
       const age = ageText(member.stateAt, now)
       const word = memberWord(member, now)
       return (
         <Box flexDirection="row" columnGap={1} paddingX={terminal ? 0 : 'md'} paddingY={terminal ? 0 : 'sm'}>
           {/* Where a roster card has its checkbox on the terminal. */}
-          {terminal && <Box flexShrink={0} width={CHECK_CELLS_TERMINAL} />}
+          {terminal && (ended ? checkbox(i, c.title) : <Box flexShrink={0} width={CHECK_CELLS_TERMINAL} />)}
           <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
             <Box flexDirection="row" columnGap={1} alignItems="center">
-              <Box flexShrink={0} {...(terminal ? {} : { width: CHECK_CELLS_DESKTOP })}>
-                <Text color={look?.color}>{look?.glyph}</Text>
-              </Box>
+              {ended && !terminal ? (
+                dotBox(i, c.title, look?.color)
+              ) : (
+                <Box flexShrink={0} {...(terminal ? {} : { width: CHECK_CELLS_DESKTOP })}>
+                  <Text color={look?.color}>{look?.glyph}</Text>
+                </Box>
+              )}
               <Box flexGrow={1} flexShrink={1} minWidth={0}>
                 <Text weight={look === IDLE_LOOK ? 'bold' : 'semibold'} wrap="truncate-end">
                   {member.name}
@@ -4626,6 +4715,7 @@ export const register: Register = on => {
                   </Button>
                 </Box>
               )}
+              {ended && dismissButton(i, c.title)}
             </Box>
             <Text dimColor wrap="truncate-end">
               {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
@@ -4644,10 +4734,10 @@ export const register: Register = on => {
       // idle move's, which takes the idle look.
       const markLook = movedLook(c, moves) ?? look
       const group = markLook.group
-      const isFinished = group === 'finished'
-      const views = isFinished ? [] : cardViews(warm.get(c.title), meterOf.get(c.title))
-      const chosen = isFinished ? undefined : chosenView(tabChoices, c.title, views)
-      const warmLine = isFinished ? undefined : warmthLine(warm.get(c.title), running.get(c.title), now)
+      const ended = group === 'finished'
+      const views = ended ? [] : cardViews(warm.get(c.title), meterOf.get(c.title))
+      const chosen = ended ? undefined : chosenView(tabChoices, c.title, views)
+      const warmLine = ended ? undefined : warmthLine(warm.get(c.title), running.get(c.title), now)
       const bar = chosen === 'cache' ? cacheBar(warm.get(c.title), running.get(c.title), now) : undefined
       const image = bar !== undefined && Image !== undefined ? cacheBarSvg(bar) : undefined
       // The one context bar (issue 581): the cache tab's ◆ context row draws the
@@ -4659,7 +4749,7 @@ export const register: Register = on => {
       const reason = chosen === 'burn' && isReason(warm.get(c.title)) ? warmLine?.text : undefined
       const burn = chosen === 'burn' && reason === undefined ? burnRate(meterOf.get(c.title), now) : undefined
       const outlook = chosen === 'trend' ? contextOutlook(meterOf.get(c.title), ownerCompactAt) : undefined
-      const refusal = isFinished ? undefined : refused.get(c.title)
+      const refusal = ended ? undefined : refused.get(c.title)
       // The cache block's value column: as wide as its longest text, so the
       // cache bar and the context bar end at the same place. Each value
       // starts at the column's left edge, one gap after its bar, as each bar
@@ -4677,7 +4767,6 @@ export const register: Register = on => {
       // An idle card has no checkbox: its dot is full size and its title bold.
       const needs = markLook === IDLE_LOOK
       const canOpen = opens(c)
-      const isPicked = picks.has(c.title)
       const scope = `row-${i}-${slug(c.title)}`
       const shownSettings = settingsOrModel(c.settings, modelOf.get(c.title))
       const short = compactSettings(shownSettings)
@@ -4700,7 +4789,7 @@ export const register: Register = on => {
       // each opens downward from its opener, one at a time, on every card (issue 598).
       const pop = { top: 1 }
       const canSplit = toolSession(c) !== undefined
-      const items = [...(canOpen ? [['openlink', 'Open']] : []), ...(canSplit ? [['split', 'Split']] : []), ['dismiss', 'Dismiss']] as const
+      const items = [...(canOpen ? [['openlink', 'Open']] : []), ...(canSplit ? [['split', 'Split']] : []), ...(ended ? [] : [['dismiss', 'Dismiss'] as const])] as const
       // One menu item (#513 S5; the approved prototype): a round clear border, one soft hover on
       // the item and no other, and a press layer over the whole row.
       const menuItem = (verb: string, label: string) => (
@@ -4744,7 +4833,8 @@ export const register: Register = on => {
       )
       const menuOpen = popLive && popped?.kind === 'menu' && popped.place === i
       const setOpen = popLive && popped?.kind === 'set' && popped.place === i
-      const menuButton = (
+      // A finished row whose menu would be empty has none: its Dismiss is on the row.
+      const menuButton = quick === undefined && items.length === 0 ? null : (
         <Box position="relative" flexShrink={0}>
           <Button key={keyFor('menu', i, c.title)} plain dimColor onPress={noop}>
             ⋯
@@ -4796,19 +4886,7 @@ export const register: Register = on => {
                 none: the bar's one action, Dismiss, never takes it.
                 On the terminal only; on a desktop the status mark below is
                 the checkbox. */}
-            {terminal && (
-              <Box flexShrink={0}>
-                {isPicked ? (
-                  <Button key={keyFor('pick', i, c.title)} onPress={noop}>
-                    ✓
-                  </Button>
-                ) : (
-                  <Button key={keyFor('pick', i, c.title)} dimColor onPress={noop}>
-                    {UNTICKED_TERMINAL}
-                  </Button>
-                )}
-              </Box>
-            )}
+            {terminal && checkbox(i, c.title)}
             <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
               <Box flexDirection="row" columnGap={1} alignItems="center">
                 {/* The status mark in the status colour. On a desktop a waiting
@@ -4819,14 +4897,7 @@ export const register: Register = on => {
                   {terminal ? (
                     <Text color={markLook.color}>{markLook.glyph}</Text>
                   ) : (
-                    // On a desktop the dot is the card's checkbox, drawn as
-                    // a to-do's is: a circle in the status colour, a tick once
-                    // selected, in a slot that keeps the title still.
-                    <Box width={CHECK_CELLS_DESKTOP} flexShrink={0}>
-                      <Button key={keyFor('pick', i, c.title)} plain onPress={noop}>
-                        <Text color={markLook.color}>{isPicked ? '✓' : '○'}</Text>
-                      </Button>
-                    </Box>
+                    dotBox(i, c.title, markLook.color)
                   )}
                 </Box>
                 <Box flexGrow={1} flexShrink={1} minWidth={0}>
@@ -4860,6 +4931,7 @@ export const register: Register = on => {
                     </Text>
                   </Box>
                 )}
+                {pointer && ended && dismissButton(i, c.title)}
                 {pointer && menuButton}
               </Box>
               {!pointer && (
@@ -5727,8 +5799,24 @@ export const register: Register = on => {
               ))}
             {groupHead('working', working.length, reportNote(reportCount(working.flatMap(({ c }) => senders(c.title)), inbox)))}
             {!folds.has('working') && (working.length > 0 ? rows(working.map(card), 'working') : hint('working'))}
-            {groupHead('finished', finished.length, reportNote(reportCount(finished.flatMap(({ c }) => senders(c.title)), inbox)))}
+            {groupHead(
+              'finished',
+              finished.length,
+              reportNote(reportCount(finished.flatMap(({ c }) => senders(c.title)), inbox)),
+              finished.length === 0 ? null : (
+                <Button key="dismissall" plain dimColor onPress={noop}>
+                  Dismiss all
+                </Button>
+              ),
+            )}
             {!folds.has('finished') && (finished.length > 0 ? rows(finished.map(card), 'finished') : hint('finished'))}
+            {awayRows.length > 0 && (
+              <Box marginTop={1}>
+                <Button key="showdismissed" plain dimColor onPress={noop}>
+                  {`Show ${awayRows.length} dismissed`}
+                </Button>
+              </Box>
+            )}
             {inbox.length === 0 && (
               <Box marginTop={1}>
                 <Text dimColor>No reports since the pane opened.</Text>

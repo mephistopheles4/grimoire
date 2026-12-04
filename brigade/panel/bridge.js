@@ -17,7 +17,6 @@
 //   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came. A later one goes to `late`.
 //   canSend()                   whether this page sends here. Without it there is no `send`.
-//   canRaise                    whether the level may go up from here.
 //   isLink(url), open(url)      whether an address may be opened, and whether it was.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost(page) {
@@ -188,7 +187,6 @@ function connectHost(page) {
       return howTaken(await request('ui/message', { role: 'user', content: [{ type: 'text', text }] }, late && (answer => late(howTaken(answer)))));
     },
     canSend: () => (app === 'antigravity' || page.isVouched === true) && abilities.message !== undefined,
-    canRaise: true,
     isLink,
     open: async url => {
       if (!isLink(url) || abilities.openLinks === undefined) return false;
