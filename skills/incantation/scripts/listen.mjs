@@ -759,17 +759,18 @@ export async function startListener(options = {}) {
         spinner?.stop();
         return setMuted(true);
       }
+      // With a holder the four closing phrases pass at once, as the stop words do everywhere:
+      // past the echo check below, the limit of deliveries and the wait for a second half.
+      const passes = isStopWord(text) || (holder !== null && isClosing(text));
       // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
       // The cue was played at the end of speech, before this text existed: stop it where it stands.
-      if (isFragment(text) || (turn.overlap && !isStopWord(text) && (isSpinnerEcho(text) || isEcho(text, recentSpoken())))) {
+      if (isFragment(text) || (turn.overlap && !passes && (isSpinnerEcho(text) || isEcho(text, recentSpoken())))) {
         spinner?.stop();
         if (turn.cut) lostChains.add(turn.chain);
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
       }
       if (turn.cut) lostChains.delete(turn.chain);
-      // With a holder the four closing phrases pass at once, as the stop words do everywhere.
-      const passes = isStopWord(text) || (holder !== null && isClosing(text));
       if (passes) spinner?.stop();
       shownGroup++;
       // A real turn heard moves the reply on (W8): a line still playing stops,

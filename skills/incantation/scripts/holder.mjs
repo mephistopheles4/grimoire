@@ -35,7 +35,12 @@ export function readAsk(bytes) {
 export function openHolder({ input, output, error = new Error('gone') }) {
   const open = new Set(); // asks with no answer yet
   const early = []; // asks that came before the listener was up
-  let take = ask => early.push(ask);
+  let take = ask => {
+    early.push(ask);
+    if (ask.verb !== 'stop') return;
+    ask.last = 'stopped\n';
+    close(); // a stop ends the start as a closed input does
+  };
   let ended = false;
   let closed = false;
   let leave;

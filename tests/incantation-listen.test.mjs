@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -745,9 +745,11 @@ test('T18: no file under the fixture home holds the reply text or its audio afte
 const held = async (t, options) => {
   const r = heldRig(options);
   t.after(r.cleanup);
+  const ready = r.ask('wait'); // before the listener is up, as a holder that asks at once does
+  await tick();
   const l = await r.start();
   t.after(() => l.stop());
-  assert.match(await r.ask('wait'), /^ready 42 voice everly\n$/);
+  assert.match(await ready, /^ready 42 voice everly\n$/);
   r.push(1000, 34); // the room's level, so a turn after it is only voice and silence
   r.done = l.done;
   r.voice = () => {
@@ -778,7 +780,18 @@ test('0023 claim 1: the holder gets each delivery and gives each line and word o
   assert.deepEqual(r.engine.synthesized, ['Café.']);
   r.player.plays[0].end();
   assert.equal(await r.ask('idle'), 'idle');
-  for (const [verb, answer] of [['mute', 'mic-muted'], ['unmute', 'mic-unmuted'], ['mute-voice', 'voice-muted'], ['unmute-voice', 'voice-unmuted'], ['dip-off', 'dip-off'], ['dip-on', 'dip-on']]) assert.equal(await r.ask(verb), answer);
+  const dip = () => JSON.parse(readFileSync(settingsPath(r.home), 'utf8')).dip;
+  for (const [verb, answer, acted] of [
+    ['mute', 'mic-muted', () => statusOf(r.home) === 'muted'],
+    ['unmute', 'mic-unmuted', () => statusOf(r.home) !== 'muted'],
+    ['mute-voice', 'voice-muted', () => readFileSync(join(runDir(r.home), 'voice'), 'utf8') === 'muted\n'],
+    ['unmute-voice', 'voice-unmuted', () => readFileSync(join(runDir(r.home), 'voice'), 'utf8') === 'on\n'],
+    ['dip-off', 'dip-off', () => dip() === false],
+    ['dip-on', 'dip-on', () => dip() === undefined],
+  ]) {
+    assert.equal(await r.ask(verb), answer);
+    assert.ok(acted(), `${verb} acts`);
+  }
   assert.equal(await r.ask('stop'), 'stopped');
   assert.equal(await r.done, 'stopped');
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
@@ -877,14 +890,18 @@ test('0023 claim 1: on the channel of a held listener nobody hears or speaks, an
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
-test('0023 S4.5: with a holder the four closing phrases pass the limit of deliveries and the wait for a second half; without one goodbye waits as before', async t => {
+test('0023 S4.5: with a holder the four closing phrases pass the limit of deliveries, the wait for a second half and the echo check; without one goodbye waits as before', async t => {
   for (const phrase of ['Stop', "That's all", 'Goodbye', "we're done"]) {
-    const r = await held(t, { engineOptions: { text: texts('One.', 'Two.', 'Three.', 'Four.', phrase) }, knobs: { joinMs: 60_000 } });
+    const r = await held(t, { engineOptions: { text: texts('One.', 'Two.', 'Three.', 'Four.', phrase, phrase) }, knobs: { joinMs: 60_000 } });
     for (let n = 1; n <= 5; n++) {
       const delivery = r.ask('wait');
       r.voice();
       assert.match(await delivery, n < 5 ? /^Heard: "(?:One|Two|Three|Four)\."/ : new RegExp(`^Heard: "${phrase}"`), `${phrase}, turn ${n}`);
     }
+    assert.equal(await r.ask('say', { text: "We're done. Say goodbye, or stop, or that's all." }), 'speaking');
+    const over = r.ask('wait');
+    r.voice();
+    assert.match(await over, new RegExp(`"${phrase}"`), `${phrase}, over a line that holds its words`);
   }
   const r = rig({ engineOptions: { text: 'Goodbye' }, knobs: { joinMs: 60_000 } });
   t.after(r.cleanup);
@@ -899,7 +916,14 @@ test('0023 claim 2: it ends within a second of its input closing, its recorder w
   const home = makeHome();
   const shown = join(runDir(home), 'spoken');
   writeFileSync(shown, '{"from":0,"lines":["left by a killed listener"]}');
-  const r = await held(t, { home, engineOptions: { text: 'a heard secret.' } });
+  // Besides a player that fails: speech that can't be made and a turn that can't be written out, each with the words in its error.
+  const fail = words => {
+    throw new Error(words);
+  };
+  const heardTexts = [() => fail('a heard secret'), () => 'a heard secret.'];
+  const r = await held(t, { home, engineOptions: { text: () => heardTexts.shift()(), synth: text => (text.startsWith('Fail') ? fail(text) : Buffer.from('RIFF-made-up-audio')) } });
+  let printed = '';
+  t.mock.method(process.stderr, 'write', text => ((printed += text), true));
   assert.equal(existsSync(shown), false, 'one that was left goes at the start');
   const noText = when => {
     for (const file of readdirSync(home, { recursive: true, withFileTypes: true }).filter(e => e.isFile())) assert.doesNotMatch(readFileSync(join(file.parentPath, file.name), 'utf8'), /secret/, `${file.name}, ${when}`);
@@ -909,6 +933,9 @@ test('0023 claim 2: it ends within a second of its input closing, its recorder w
   noText('while a line plays');
   r.player.plays[0].end('failed');
   assert.equal(await line, 'say-failed');
+  assert.equal(await r.ask('say', { text: 'Fail on a spoken secret.' }), 'say-failed');
+  r.voice();
+  await until(() => r.engine.calls === 1, 'the turn that fails', 3000);
   r.voice();
   assert.match(await r.ask('wait'), /a heard secret/);
   noText('after a line that failed and a heard turn');
@@ -919,29 +946,56 @@ test('0023 claim 2: it ends within a second of its input closing, its recorder w
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
   assert.equal(readChannel(home), null);
   noText('after the end');
+  assert.equal(printed, '', 'and nothing is written to the error output');
 });
 
-test('0023 claim 2: a holder that goes while the listener is still starting ends the start, and no mic is opened', async t => {
-  const r = heldRig({ engine: { ...fakeEngine(), health: () => new Promise(() => {}) } });
-  t.after(r.cleanup);
-  const starting = r.start().then(() => 'started', e => e.reason);
-  await tick();
-  r.pipe.input.end();
-  assert.equal(await within(starting, 1000, 'late'), 'stopped');
-  assert.equal(r.recorder.spawned.length, 0);
-  assert.deepEqual(r.lines, [{ ended: 'stopped' }]);
+test('0023 claim 2: a holder that goes or says stop while the listener is still starting ends the start, and no mic is opened', async t => {
+  const never = () => new Promise(() => {});
+  const go = r => void r.pipe.input.end();
+  const sayStop = r => void r.ask('stop');
+  for (const [options, leave, lines] of [
+    [{ engine: { ...fakeEngine(), health: never } }, go, []],
+    [{ recorder: Object.assign(fakeRecorder(), { list: never }) }, go, []],
+    [{ engine: { ...fakeEngine(), health: never } }, sayStop, [{ id: 1, answer: 'stopped' }]],
+  ]) {
+    const r = heldRig(options);
+    t.after(r.cleanup);
+    const starting = r.start().then(() => 'started', e => e.reason);
+    await tick();
+    leave(r);
+    assert.equal(await within(starting, 1000, 'late'), 'stopped');
+    assert.equal(r.recorder.spawned.length, 0);
+    assert.deepEqual(r.lines, [...lines, { ended: 'stopped' }]);
+  }
 });
 
-test('0023 claim 1: the command line start pipe writes nothing but the holder\'s lines, a start that fails included', async t => {
+test('0023 claims 1 and 2: the command line start pipe writes nothing but the holder\'s lines, when the start fails and when its input closes', async t => {
+  const run = async (home, act, env = {}) => {
+    const child = spawn(process.execPath, [LISTEN, 'start', 'pipe'], { env: { ...process.env, HOME: home, USERPROFILE: home, ...env }, windowsHide: true });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', d => (out += d));
+    child.stderr.on('data', d => (err += d));
+    child.stdin.on('error', () => {});
+    const closed = new Promise(r => child.on('close', r));
+    child.stdin.write('{"id":1,"do":"say","text":"A spoken secret."}\n');
+    await act(child);
+    return [await within(closed, 15_000, 'late'), out, err];
+  };
   const home = makeHome(); // its pinned recorder is on no machine
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const child = spawn(process.execPath, [LISTEN, 'start', 'pipe'], { env: { ...process.env, HOME: home, USERPROFILE: home }, windowsHide: true });
-  let out = '';
-  let err = '';
-  child.stdout.on('data', d => (out += d));
-  child.stderr.on('data', d => (err += d));
-  child.stdin.on('error', () => {});
-  child.stdin.write('{"id":1,"do":"say","text":"A spoken secret."}\n');
-  const code = await within(new Promise(r => child.on('close', r)), 15_000, 'late');
-  assert.deepEqual([code, out, err], [1, '{"ended":"recorder"}\n', '']);
+  assert.deepEqual(await run(home, () => {}), [1, '{"ended":"recorder"}\n', '']);
+  if (process.platform === 'win32') return; // the stand-in recorder is a shell script
+  // A recorder whose listing hangs, so the start is under way when the input closes. It opens no mic.
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'incantation-bin-')));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  const ffmpeg = join(bin, 'ffmpeg');
+  writeFileSync(ffmpeg, `#!/bin/sh\n: > "${bin}/asked"\nexec sleep 10\n`, { mode: 0o755 });
+  const hung = makeHome({ recorder: ffmpeg });
+  t.after(() => rmSync(hung, { recursive: true, force: true }));
+  const close = async child => {
+    await until(() => existsSync(join(bin, 'asked')), 'the listing is asked for', 10_000);
+    child.stdin.end();
+  };
+  assert.deepEqual(await run(hung, close, { PATH: `${bin}:${process.env.PATH}` }), [0, '{"ended":"stopped"}\n', '']);
 });
