@@ -250,7 +250,7 @@ In Codex a line waits in the chat's queue while the model works (M4). So a line 
 | `after` is | It answers | The skill's rule |
 | --- | --- | --- |
 | The newest line, and nothing waits or is under way. A line under way whose mark this is counts as read | It acts | |
-| An older line, or none after the first line went out. Or a heard turn waits, is under way, or is still in the listener (its `held` and `say-held`) | `held` | Look for a newer `[voice]` line in the chat, and read it and give its mark. With none there, make no further call, end the turn, and read what the owner said. Then go on with the work, unless those words change it |
+| An older line, or none after the first line went out. Or a heard turn waits, is under way, or is still in the listener (its `held` and `say-held`) | `held` | Look for a newer `[voice]` line in the chat, and read it and give its mark. With none there, make the same call once more, because a noise answers `held` too and brings no line. When it is `held` again, say in writing that the chat waits, make no further call, end the turn, and read what the owner said. Then go on with the work, unless those words change it |
 | As above, but the newer line is a lost one | `lost`, once for each lost line. After that the line no longer counts | Don't act. Say that some words may not have come through, and ask |
 | The lost line itself, which came late | `lost`, each time | The same. It may answer a question from before |
 | The newest line, but the model has asked since with `ask: true` | `working` answers `waiting`, until a newer line with words of the owner's has gone out and was not lost, or the model has said a line without `ask` | No yes has come from the owner's voice. Don't act |
@@ -399,6 +399,8 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 | The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. When voice ends before the listener's `ready`, also by **Stop**, only the page is told. Nothing is said aloud | At once |
 | The plugin is updated | As when the app ends the server | |
 
+**The model checks a last line.** Another server's page can send a false one, and the chat would say that the mic is closed while it is open. So before the model believes a line with `voice ended`, it calls `working` with the line's mark. `off` or `lost` confirms the end, and `unknown` says that voice is still on.
+
 **When the page is gone, the chat is not told,** because only the page could. The next `say` or `working` answers `off`.
 
 **Out of sight.** Closing the side pane, looking at another chat or locking the screen ends nothing, unless the computer then sleeps: voice goes on, as the owner would want with their hands elsewhere. This page then shows nothing. What still tells that the mic is open: the spinner word after each remark (not with the voice muted), the operating system's own mic sign, the bar of an open Claude Code session, and the Brigade panel when it is open. Talk in the room keeps the 30 minutes from running out. The README says all this. The panel's sign is one line while voice is on, `The mic is open`, with **Mute** and **Stop**. While the mic is muted it is `The mic is muted`, with **Unmute** and **Stop**. While voice is off the panel shows nothing of voice (question 5).
@@ -416,7 +418,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 
 | Who | Feed a line as the owner | Speak aloud | Open the mic |
 | --- | --- | --- | --- |
-| **The chat's own model,** misled or not | No. No tool takes heard text or gives it. The page's tools are refused to it by the app and by the server, and the page sends only what the listener heard | Yes, while voice is on here. That is its job | Not with this server. Where the app lets it run commands, it can start the listener itself, or undo a mute (S5.4). What that hears is a command's output and no yes. For the owner to accept |
+| **The chat's own model,** misled or not | No. No tool takes heard text or gives it. The page's tools are refused to it by the app and by the server, and the page sends only what the listener heard | Yes, while voice is on here. That is its job | Not with this server. Where the app lets it run commands, it can start the listener itself, and what that hears is a command's output and no yes. Or it can undo a mute (S5.4), and then what is heard goes into the voice chat as the owner's words. For the owner to accept |
 | **Another chat in the same app** | Not through this server: S5.2, point 4. Codex has a tool that writes into another chat. Its message says that it came from another chat, and the chat in the early trial refused it. One that holds the voice code is not tried. In Antigravity the model found no way to another chat (V5, S12.1) | No | Its own page, with the owner's press |
 | **A helper agent** | No | No | No |
 | **A member of a brigade** | No: no tools. A Codex member's chat that comes back without its mark is an ordinary chat (S5.1) | The same | The same, with the owner's press |

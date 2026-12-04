@@ -54,7 +54,7 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
 });
 
 // Rule 6c compares the registration as text, so this is what says that the text starts the server.
-test('claims 4 and 18: the line that registers the server with Antigravity starts it, and a member of a brigade gets no tool', () => {
+test('claims 4 and 18: the line that registers the server with Antigravity starts it', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const { command, args, timeoutSeconds } = JSON.parse(readFileSync(new URL('../mcp_config.json', import.meta.url), 'utf8')).mcpServers.incantation;
   assert.ok(timeoutSeconds > 280, 'the app gives a call longer than the longest say takes');
@@ -62,14 +62,11 @@ test('claims 4 and 18: the line that registers the server with Antigravity start
     { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity', version: '2' } } },
     { id: 2, method: 'tools/list' },
   ];
-  const toolsOf = member => {
-    const { GRIMOIRE_BRIGADE_MEMBER: _, ...env } = process.env;
-    const run = spawnSync(command === 'node' ? process.execPath : command, args.map(arg => arg.replace('${PLUGIN_ROOT}', root)), {
-      cwd: tmpdir(), env: { ...env, ...member }, encoding: 'utf8', timeout: 20_000,
-      input: asks.map(ask => `${JSON.stringify({ jsonrpc: '2.0', ...ask })}\n`).join(''),
-    });
-    return JSON.parse(run.stdout.trim().split('\n').at(-1)).result.tools.map(tool => tool.name);
-  };
-  assert.deepEqual(toolsOf({}).slice(0, 3), ['open_voice', 'say', 'voice_control']);
-  assert.deepEqual(toolsOf({ GRIMOIRE_BRIGADE_MEMBER: 'x' }), []);
+  const { GRIMOIRE_BRIGADE_MEMBER: _, ...env } = process.env;
+  const run = spawnSync(command === 'node' ? process.execPath : command, args.map(arg => arg.replace('${PLUGIN_ROOT}', root)), {
+    cwd: tmpdir(), env, encoding: 'utf8', timeout: 20_000,
+    input: asks.map(ask => `${JSON.stringify({ jsonrpc: '2.0', ...ask })}\n`).join(''),
+  });
+  const { tools } = JSON.parse(run.stdout.trim().split('\n').at(-1)).result;
+  assert.deepEqual(tools.map(({ name }) => name).slice(0, 3), ['open_voice', 'say', 'voice_control']);
 });

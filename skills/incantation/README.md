@@ -14,9 +14,9 @@ acts, and speaks unasked only when something needs you. Talk over it at any
 time and it stops.
 
 Hearing and speaking run locally on your CPU inside the listener's own
-processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port), and only
-transcribed text reaches your model's provider. Incantation is a skill of the `grimoire`
-plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
+processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port to the
+network), and no audio leaves your machine. What is heard reaches your model's
+provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. If you
 installed the earlier `incantation@mephistopheles4` plugin, uninstall it. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
@@ -163,10 +163,12 @@ What else is different there:
   so it has no voice.
 - **What the mic hears goes to the provider of the chat's model,** Google or another one
   that you picked there, as text. So does each line the chat says. The app keeps both with
-  the chat. People in the room and on a call are in it.
+  the chat, and can show it on your other devices. People in the room and on a call are in
+  it. The folder of this skill can go there when the setup is missing, and so can the
+  names of your microphones.
 - **A page of any other server in the chat can send messages that the model takes as
   yours,** with or without voice. Each heard line has a random mark that the model has to
-  check before it acts, which is there to stop a made-up one. Other messages have no
+  check before it changes or says something, which is there to stop a made-up one. Other messages have no
   such check. So be careful which servers and which projects' settings you trust.
 
 The code is the same on Windows, macOS and Linux. Nobody has tried voice in this app on

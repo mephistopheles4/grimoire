@@ -55,7 +55,7 @@ go to that agent's provider. What a member writes and asks for also goes to its 
 **The voice server is a second program that Antigravity starts.** Since 0.246.0
 `mcp_config.json` registers `brigade/voice/main.ts`, so Antigravity runs it with the `node` from its `PATH` wherever the plugin is installed, and it ends with the app. Claude Code does not get it.
 It talks with the app alone, over its input and output, opens no port and writes no file. It opens no microphone until the owner presses **Start listening** on its
-page in a chat where `/incantation` was used. Then it starts Incantation's listener, and what that hears goes into that chat as text, and so to the provider of the chat's model: Google, or another one picked there.
+page, in a chat whose model has opened it, which the skill does on `/incantation`. Then it starts Incantation's listener, and what that hears goes into that chat as text, and so to the provider of the chat's model: Google, or another one picked there.
 No tool of it lets a model open the mic or undo its mute, but a model that may run commands can start the listener itself.
 The [Brigade page](docs/security/brigade.md#voice-in-the-antigravity-app) says who could speak, be heard or open the mic, and what leaves the machine.
 

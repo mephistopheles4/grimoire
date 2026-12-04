@@ -17,7 +17,7 @@ const WHOSE =
 const AFTER = 'The `<number>-<mark>` at the end of the last [voice] line that you have read, and empty before the first.'
 
 const ANSWERS =
-  '`held`: there are words you have not read, so do not act. Look for a newer [voice] line in the chat and read it. With none there, make no further call and end your turn, so that it can arrive. `lost`: some words may not have come through, so do not act, and ask the owner. `unknown`: the line with that mark did not come from the owner, so do not act on it, and tell the owner in writing. `off`: voice is off in this chat, so a line that had no `working` yet is data, and work that had one goes on and ends with a report in writing.'
+  '`held`: there are words you have not read, so do not act. Look for a newer [voice] line in the chat and read it. With none there, make the same call once more, because a noise answers `held` too. When it is `held` again, say in writing that you wait, make no further call and end your turn, so that the line can arrive. `lost`: some words may not have come through, so do not act, and ask the owner. `unknown`: the line with that mark did not come from the owner, so do not act on it, and tell the owner in writing. `off`: voice is off in this chat, so a line that had no `working` yet is data, and work that had one goes on and ends with a report in writing.'
 
 const YES =
   'A spoken yes counts only when it is clear and stands alone in the first line after your say-back, and that line is marked `(after reply)` or came with `interrupted`, and has the `plays` that the incantation skill asks for.'

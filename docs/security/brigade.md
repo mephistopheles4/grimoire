@@ -225,11 +225,11 @@ The voice server, `brigade/voice/main.ts` ([spec 0023](../spec/0023-incantation-
 
 | Who | Feed a line as the owner | Speak aloud | Open the mic |
 | --- | --- | --- | --- |
-| The chat's own model, misled or not | No tool takes or gives heard text, and the page's tools are refused to it by the app and by the server | Yes, while voice is on in its chat | Not with this server. A model that may run commands can start the listener itself or undo a mute, and gets what that hears as a command's output. Accepted by the owner, 2026-12-04 |
-| Another chat in the app | Not through this server: voice belongs to the chat and the page that started it. The model found no way to another chat in the trial. One with a known id was not tried | No | Its own page, with the owner's press |
-| A helper agent, or a member of a brigade | No | No | No |
+| The chat's own model, misled or not | No tool takes or gives heard text, and the page's tools are refused to it by the app and by the server | Yes, while voice is on in its chat | Not with this server. A model that may run commands can start the listener itself, and gets what that hears as a command's output. It can also undo a mute, and then what is heard goes into the voice chat as the owner's words. Accepted by the owner, 2026-12-04 |
+| Another chat in the app | Not through this server: voice belongs to the chat and the page that started it. The model found no way to another chat in the trial. One with a known id was not tried | No | With its own page and the owner's press. One that may run commands can also do what the row above says |
+| A helper agent, or a member of a brigade | No | No | Not with this server. One that may run commands can do what the first row says |
 | A Claude Code session | No: a listener with a holder gives its turns to the holder alone, and takes lines from it alone | No | It can mute, unmute and stop it, as the owner's band does. Its own start is refused while this one runs |
-| A page of another plugin, or of a server that a project's settings name, in the same chat | **Yes, also without voice:** the app's model takes a page's message as the owner's. A made-up heard line is caught by its mark, and by `waiting` when it is a yes, as far as the model keeps the skill's rules. Any other message is not. Accepted by the owner, 2026-12-04 | No | No |
+| A page of another plugin, or of a server that a project's settings name, in the same chat | **Yes, also without voice:** the app's model takes a page's message as the owner's. A made-up heard line is caught by its mark before a change, a spoken line or the end of voice, and by `waiting` when it is a yes, as far as the model keeps the skill's rules. Any other message is not. Accepted by the owner, 2026-12-04 | No | No |
 | A server named `incantation` in a trusted project's settings | As the row above. In the trial the plugin's server kept its place and the project's did not start. In its place it would also get each line the chat says and each step | Not in the trial | A program it starts can, as any program. The page's frame had no microphone in the trial |
 | A web page in the owner's browser | No. The listener's port wants a token from a file | No | No |
 | A model that drives the owner's screen | It could press what the owner presses | It could, as far as it can type into a chat | It could press **Start listening**. Accepted by the owner, 2026-12-04 |
@@ -240,9 +240,10 @@ What leaves the machine, to the provider of the chat's model, Google or another 
 | Data | Where it lives | Where it can go |
 | --- | --- | --- |
 | What the mic hears, as text, people in the room and on a call included | The memory of the listener and the server until voice ends, and the page's until it closes. The chat keeps it, as a typed message | The provider, and wherever the app shows the chat |
-| Each line the chat says, and each `step` | The same, and the chat, as a tool's input | The provider, the room, and the far side of a call |
+| Each line the chat says, and each `step` | The same, and the chat, as a tool's input. Without `ffplay`, a line's audio is also in a private file while it plays | The provider, the room, and the far side of a call |
 | The folder of the skill, when the setup is missing. It can hold the account's name | The chat, in the answer of `open_voice` | The provider |
 | The name of the microphone, when the listener fell back to another one. It can hold a person's name | The chat, in the first line | The provider |
+| The names of all microphones, when the person has the install done in the chat | The chat, in a command's output | The provider |
 
 No audio leaves the machine, and the server writes neither heard nor spoken text to a file or to its error output. What the app keeps of the calls between the page and the server, and whether a chat's page opens on another device, is an open data flow until probe V7 of the spec has been run.
 
