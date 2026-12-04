@@ -114,9 +114,9 @@ that. A reviewer still holds that claim.
 ## The pages make no network request
 
 Every page, and the site index, is self-contained and loads nothing on its own.
-The three IBM Plex Mono faces are vendored, unmodified, under the SIL Open Font
-Licence, and inlined as `data:` URIs. Each skill carries its own copy; see
-`skills/eagle-eye/assets/FONTS.md` and `skills/groundtrack/assets/FONTS.md`.
+The fonts are vendored, unmodified, under the SIL Open Font Licence, and inlined
+as `data:` URIs. Each skill carries its own copy; see
+`skills/eagle-eye/assets/FONTS.md` and `skills/groundtrack/assets/VELLUM.md`.
 
 `tests/render.test.mjs`, `tests/groundtrack-render.test.mjs` and
 `tests/build-pages.test.mjs` each assert **zero** external references. They

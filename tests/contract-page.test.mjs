@@ -290,11 +290,11 @@ test('the page from the measurement draft is within the page budget', () => {
 
 /* -- the assets -------------------------------------------------------------- */
 
-test('the fonts and their licence are byte for byte groundtrack\'s', () => {
+test('the fonts and their licence are byte for byte the ones in docs/brand/plex', () => {
   const mine = join(root, 'skills', 'contract', 'assets');
-  const theirs = join(root, 'skills', 'groundtrack', 'assets');
-  const copied = ['Regular', 'Medium', 'SemiBold'].flatMap(w => [`IBMPlexMono-${w}-Latin1.woff2`, `IBMPlexMono-${w}-Pi.woff2`]).concat(['OFL.txt', 'FONTS.md']);
-  assert.equal(copied.length, 8);
+  const theirs = join(root, 'docs', 'brand', 'plex');
+  const copied = ['Regular', 'Medium', 'SemiBold'].flatMap(w => [`IBMPlexMono-${w}-Latin1.woff2`, `IBMPlexMono-${w}-Pi.woff2`]).concat(['OFL.txt']);
+  assert.equal(copied.length, 7);
   for (const f of copied) assert.equal(sha(readFileSync(join(mine, f))), sha(readFileSync(join(theirs, f))), f);
 });
 

@@ -1961,8 +1961,8 @@ test('the tab opens and closes one div per level it indents', () => {
 
 test('a file row carries its mark, its leaf, its counts and its why', () => {
   const out = G.filesMarkup(layered, 'buildShelf');
-  assert.match(out, /<span class="fchange av-label">new<\/span>/, 'a new file reads new');
-  assert.match(out, /<span class="fchange av-label">modified<\/span>/, 'an edited one reads modified');
+  assert.match(out, /<span class="fchange vl-label">new<\/span>/, 'a new file reads new');
+  assert.match(out, /<span class="fchange vl-label">modified<\/span>/, 'an edited one reads modified');
   assert.match(out, /<span class="fpath">one-sheet\.test\.ts <span class="fwhy">&mdash; G53/);
   assert.match(out, /<span class="fadd">\+194<\/span> <span class="fdel">&minus;0<\/span>/);
   // The collapsed row prints the segments it swallowed, not a bare leaf.
@@ -1978,7 +1978,7 @@ test('a change kind outside the four prints a question mark, not a function', ()
   const prog = JSON.parse(JSON.stringify(greet));
   prog.files[0].change = 'constructor';
   const out = G.filesMarkup(prog, 'greet');
-  assert.match(out, /<span class="fchange av-label">\?<\/span>/);
+  assert.match(out, /<span class="fchange vl-label">\?<\/span>/);
   assert.doesNotMatch(out, /function Object/);
 });
 
@@ -1993,7 +1993,7 @@ test('a path that is a prototype member name still reads its own row', () => {
   const prog = JSON.parse(JSON.stringify(greet));
   prog.nodes.greet.touches = ['constructor'];
   const out = G.filesMarkup(prog, 'greet');
-  assert.match(out, /<span class="fchange av-label">modified<\/span>/, 'the fallback fired');
+  assert.match(out, /<span class="fchange vl-label">modified<\/span>/, 'the fallback fired');
   assert.match(out, /<span class="fadd">\+0<\/span> <span class="fdel">&minus;0<\/span>/);
   assert.doesNotMatch(out, /undefined/);
   assert.doesNotMatch(out, /function Object/);
@@ -2006,57 +2006,6 @@ test('a file that states no changed files says so instead of drawing a tree', ()
   assert.match(out, /not stated by this file/);
   assert.doesNotMatch(out, /every file in the change/);
 });
-
-/* -- the help note ---------------------------------------------------------
- *
- * Where a note goes is arithmetic on three boxes, so the module does it and
- * the page only reads the answer. The boxes below are the ones measured on
- * the shipped pull-request sheet at 1280 by 820: the run picker at the left,
- * and the error hold in the rail at the right. */
-
-const WIN = { width: 1280, height: 820 };
-const NOTE = { width: 320, height: 75 };
-const boxAt = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height });
-
-const middle = box => (box.left + box.right) / 2;
-
-test('a help note hangs centred under the thing it describes, its leader on the middle', () => {
-  const run = boxAt(316, 76, 561, 30);
-  const at = G.tipAt(run, NOTE, WIN);
-  assert.equal(at.left + NOTE.width / 2, middle(run), 'centred under it');
-  assert.equal(at.top, run.bottom + 9, 'below it, a leader gap away');
-  assert.equal(at.left + at.lead, middle(run), 'the leader on its middle');
-  assert.equal(at.above, false);
-});
-
-test('at the window\'s edge a note is kept inside it, and its leader still lands on the thing', () => {
-  // The rail sits at the window's right edge. A note hung from a control's
-  // left edge and then clamped inside the window started left of the control
-  // and led to nothing the reader was pointing at.
-  const error = boxAt(1114, 219, 88, 27);
-  const at = G.tipAt(error, NOTE, WIN);
-  assert.equal(at.left + NOTE.width, WIN.width - 12, 'kept inside the window');
-  assert.equal(at.left + at.lead, middle(error), 'the leader still on the control');
-});
-
-test('with no room below, a note goes above', () => {
-  const low = boxAt(20, 780, 60, 28);
-  const at = G.tipAt(low, NOTE, WIN);
-  assert.equal(at.above, true);
-  assert.equal(at.top, low.top - NOTE.height - 9);
-});
-
-test('a note never runs off the window, and its leader never runs off the note', () => {
-  // The widest note the page lets there be: the window less a margin each
-  // side. The stylesheet holds it there, and the render tests hold that.
-  const widest = { width: WIN.width - 2 * 12, height: 50 };
-  const at = G.tipAt(boxAt(5, 10, 10, 10), widest, WIN);
-  assert.equal(at.left, 12, 'the window margin on the left');
-  assert.ok(at.left + widest.width <= WIN.width - 12, 'and on the right');
-  assert.equal(at.lead, 12, 'and the leader keeps the same margin inside the note');
-});
-
-
 
 /* -- the tour card -----------------------------------------------------------
  *

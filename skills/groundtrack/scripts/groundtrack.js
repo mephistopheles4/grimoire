@@ -188,8 +188,8 @@ const Groundtrack = (() => {
         '>' + esc(g.title) + '</option>')
       .join('');
     return (
-      '<label class="av-label" for="sheet">sheet</label>' +
-      '<select id="sheet" data-help="Which graph of this change to draw. One change, one file: each entry point is a sheet, and each sheet keeps its own run, cursor, layer, view and open node.">' +
+      '<label class="vl-label" for="sheet">sheet</label>' +
+      '<select class="vl-select" id="sheet" data-vl-help="Which graph of this change to draw. One change, one file: each entry point is a sheet, and each sheet keeps its own run, cursor, layer, view and open node.">' +
       options +
       '</select>'
     );
@@ -300,8 +300,8 @@ const Groundtrack = (() => {
   function tourButtonMarkup(prog) {
     const n = ((prog && prog.tour) || []).length;
     return n
-      ? '<button class="btn btn-tour" id="tour" type="button" aria-haspopup="dialog" data-help="Walk this page with the file\'s own tour: ' + n + ' stops on real runs. The arrow keys step it, and escape ends it.">tour</button>'
-      : '<button class="btn btn-tour" id="tour" type="button" aria-disabled="true" data-help="This file carries no tour, so there is no walk to take.">tour</button>';
+      ? '<button class="vl-tool-chip" id="tour" type="button" aria-haspopup="dialog" data-vl-help="Walk this page with the file\'s own tour: ' + n + ' stops on real runs. The arrow keys step it, and escape ends it.">tour</button>'
+      : '<button class="vl-tool-chip vl-tool-chip--disabled" id="tour" type="button" aria-disabled="true" data-vl-help="This file carries no tour, so there is no walk to take.">tour</button>';
   }
 
   /** What one entry reaches through call edges. That set is what a graph draws. */
@@ -848,47 +848,25 @@ const Groundtrack = (() => {
     return { state: to, redraw: m ? { from: m.to, to: m.from, dir: m.dir === 'call' ? 'uncall' : 'unreturn' } : null };
   }
 
-  /** Where a help note goes, given the box of the thing it describes, the
-   *  note's size and the window's. Centred under the thing, above it when
-   *  there is no room below, and never off the window. `lead` is where the
-   *  leader sits along the note: over the thing's middle, so it still lands on
-   *  the thing when the note is pushed back inside the window — which is
-   *  where a note from the rail, at the window's right edge, always is.
-   *
-   *  "Never off the window" needs a note no wider than the window less both
-   *  margins. The page's stylesheet holds the note to that width before it is
-   *  measured, so the room is always there.
-   *
-   *  The margins are the system's --av-s2 and the leader gap, held here
-   *  because a layout number cannot be read out of a custom property without
-   *  a round trip through computed style. */
-  const TIP_EDGE = 12, TIP_GAP = 9;
-  function tipAt(box, note, win) {
-    const middle = (box.left + box.right) / 2;
-    const left = Math.max(TIP_EDGE, Math.min(middle - note.width / 2, win.width - note.width - TIP_EDGE));
-    const lead = Math.max(TIP_EDGE, Math.min(middle - left, note.width - TIP_EDGE));
-    let top = box.bottom + TIP_GAP, above = false;
-    if (top + note.height > win.height - TIP_EDGE) {
-      top = box.top - note.height - TIP_GAP;
-      above = true;
-    }
-    return { left, top: Math.max(TIP_EDGE, top), lead, above };
-  }
-
   /** Where the tour's card goes, given the box of the region it explains, the
    *  card's size and the window's. Below the region, from its left edge; then
    *  above; then to its right; then to its left. A region can be most of the
    *  window — the drawing is — and one with no room on any side keeps the card
    *  inside its bottom-right corner, over the region rather than off the
-   *  window. Same margins as the help note. */
+   *  window.
+   *
+   *  The margin is Vellum's --vl-s2 and the gap is the one its help note
+   *  leaves, held here because a layout number cannot be read out of a custom
+   *  property without a round trip through computed style. */
+  const TOUR_EDGE = 12, TOUR_GAP = 9;
   function tourCardAt(box, card, win) {
-    const clampX = x => Math.max(TIP_EDGE, Math.min(x, win.width - card.width - TIP_EDGE));
-    const clampY = y => Math.max(TIP_EDGE, Math.min(y, win.height - card.height - TIP_EDGE));
-    if (box.bottom + TIP_GAP + card.height <= win.height - TIP_EDGE) return { left: clampX(box.left), top: box.bottom + TIP_GAP, side: 'below' };
-    if (box.top - TIP_GAP - card.height >= TIP_EDGE) return { left: clampX(box.left), top: box.top - TIP_GAP - card.height, side: 'above' };
-    if (box.right + TIP_GAP + card.width <= win.width - TIP_EDGE) return { left: box.right + TIP_GAP, top: clampY(box.top), side: 'right' };
-    if (box.left - TIP_GAP - card.width >= TIP_EDGE) return { left: box.left - TIP_GAP - card.width, top: clampY(box.top), side: 'left' };
-    return { left: clampX(box.right - card.width - TIP_GAP), top: clampY(box.bottom - card.height - TIP_GAP), side: 'inside' };
+    const clampX = x => Math.max(TOUR_EDGE, Math.min(x, win.width - card.width - TOUR_EDGE));
+    const clampY = y => Math.max(TOUR_EDGE, Math.min(y, win.height - card.height - TOUR_EDGE));
+    if (box.bottom + TOUR_GAP + card.height <= win.height - TOUR_EDGE) return { left: clampX(box.left), top: box.bottom + TOUR_GAP, side: 'below' };
+    if (box.top - TOUR_GAP - card.height >= TOUR_EDGE) return { left: clampX(box.left), top: box.top - TOUR_GAP - card.height, side: 'above' };
+    if (box.right + TOUR_GAP + card.width <= win.width - TOUR_EDGE) return { left: box.right + TOUR_GAP, top: clampY(box.top), side: 'right' };
+    if (box.left - TOUR_GAP - card.width >= TOUR_EDGE) return { left: box.left - TOUR_GAP - card.width, top: clampY(box.top), side: 'left' };
+    return { left: clampX(box.right - card.width - TOUR_GAP), top: clampY(box.bottom - card.height - TOUR_GAP), side: 'inside' };
   }
 
   /* -- the derived cut -----------------------------------------------------
@@ -1799,7 +1777,7 @@ const Groundtrack = (() => {
         '<span class="fnum"><span class="fadd">+' + esc(f.adds) + '</span> <span class="fdel">&minus;' + esc(f.dels) + '</span></span>' +
         '<span class="fpath">' + esc(row.label) +
         (f.why ? ' <span class="fwhy">&mdash; ' + esc(f.why) + '</span>' : '') + '</span>' +
-        '<span class="fchange av-label">' + (Object.hasOwn(MARK, f.change) ? MARK[f.change] : '?') + '</span></div>'
+        '<span class="fchange vl-label">' + (Object.hasOwn(MARK, f.change) ? MARK[f.change] : '?') + '</span></div>'
       );
     };
     const tree = paths => {
@@ -1814,8 +1792,8 @@ const Groundtrack = (() => {
       return out;
     };
     const group = (label, paths) =>
-      '<div class="fgroup"><span class="av-label">' + label + '</span>' +
-      (paths.length ? tree(paths) : '<div class="av-annot">none</div>') + '</div>';
+      '<div class="fgroup"><span class="vl-label">' + label + '</span>' +
+      (paths.length ? tree(paths) : '<div class="vl-annot">none</div>') + '</div>';
     /* The third group is EVERY file in the change, not the remainder no node
        accounts for. The first two groups omit each other's files, so a reader
        looking at one node could not see where its file sat in the whole
@@ -1829,7 +1807,7 @@ const Groundtrack = (() => {
        says that rather than drawing an empty tree. */
     const third = prog.files
       ? group('every file in the change', (prog.files || []).map(f => f.path))
-      : '<div class="fgroup"><span class="av-label">changed files</span><div class="av-annot">not stated by this file</div></div>';
+      : '<div class="fgroup"><span class="vl-label">changed files</span><div class="vl-annot">not stated by this file</div></div>';
     return group('this node', mine) + group('other nodes on this sheet', others) + third;
   }
 
@@ -1870,6 +1848,6 @@ const Groundtrack = (() => {
   }
 
   return { esc, ID, bare, hardenKeys, KINDS, ERROR_POSITION, graphView, sheetState, sheetPickerMarkup, sheetFactsMarkup,
-    TOUR_REGIONS, TOUR_TABS, TOUR_VIEWS, tourRegion, tourStops, tourButtonMarkup, tourCardAt, stepTokens, reachable, boundedGraphWalk, labelsOf, callSites, calleesOf, effectsOf, failureKinds, tagFate, complexityOf, fold, back, tipAt, layerTokens, cutEdges, cutEdgesWork, layout, wireLive, wireFlow, countMark, callCounts, walkState, nodeState, treeRows, unaccountedFiles, filesOf, fileTree, filesMarkup, suggestRun, renamedToken };
+    TOUR_REGIONS, TOUR_TABS, TOUR_VIEWS, tourRegion, tourStops, tourButtonMarkup, tourCardAt, stepTokens, reachable, boundedGraphWalk, labelsOf, callSites, calleesOf, effectsOf, failureKinds, tagFate, complexityOf, fold, back, layerTokens, cutEdges, cutEdgesWork, layout, wireLive, wireFlow, countMark, callCounts, walkState, nodeState, treeRows, unaccountedFiles, filesOf, fileTree, filesMarkup, suggestRun, renamedToken };
 })();
 if (typeof module !== 'undefined') module.exports = Groundtrack;

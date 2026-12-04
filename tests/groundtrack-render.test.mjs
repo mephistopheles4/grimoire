@@ -1956,19 +1956,19 @@ test('the sheet sits in the zone border, with the réseau on its field and not u
   // The design system's markup, in its order: top, left, the field, right,
   // bottom. The field is the sheet itself, and it carries the ground.
   const html = pageOf(exampleFlightpath);
-  assert.match(html, /<body class="av-paper">/);
+  assert.match(html, /<body class="vl-paper">/);
   // The bundle's own comment shows the same markup, so read the body only.
   const body = html.slice(html.indexOf('<body'));
-  const edges = [...body.matchAll(/<(ol|div) class="(av-zones-edge av-zones-edge--\w+|sheet-root av-grid av-zones-field)"/g)].map(m => m[2]);
-  assert.deepEqual(edges, ['av-zones-edge av-zones-edge--top', 'av-zones-edge av-zones-edge--left',
-    'sheet-root av-grid av-zones-field', 'av-zones-edge av-zones-edge--right', 'av-zones-edge av-zones-edge--bottom']);
-  assert.match(html, /<div class="av-zones av-paper" id="zones">/);
+  const edges = [...body.matchAll(/<(ol|div) class="(vl-zones-edge vl-zones-edge--\w+|sheet-root vl-grid vl-zones-field)"/g)].map(m => m[2]);
+  assert.deepEqual(edges, ['vl-zones-edge vl-zones-edge--top', 'vl-zones-edge vl-zones-edge--left',
+    'sheet-root vl-grid vl-zones-field', 'vl-zones-edge vl-zones-edge--right', 'vl-zones-edge vl-zones-edge--bottom']);
+  assert.match(html, /<div class="vl-zones vl-paper" id="zones">/);
   // Drawing sheets skip I and O, so a zone letter never reads as a figure.
   assert.equal(html.match(/LETTERS = '([A-Z]+)'/)[1], 'ABCDEFGHJKLMNPQRSTUVWX');
   // The loop count is the one text drawn on the bare plan, so it carries the
   // surface under its glyphs.
   const rule = html.match(/\.wire-count \{[^}]*\}/)[0];
-  assert.match(rule, /stroke: var\(--av-surface\)/);
+  assert.match(rule, /stroke: var\(--vl-surface\)/);
   assert.match(rule, /paint-order: stroke/);
 });
 
@@ -2030,14 +2030,14 @@ test('the page tree marks the error path from the row, with a word and a rule fo
   }
   // Thrown takes a fourth signal the other two do not, in ink rather than hue,
   // because it is the position a reader looks for first.
-  assert.match(html, /\.tr--thrown\b[^{]*\{[^}]*border-bottom:[^;]*var\(--av-ink\)/, 'the throw is ruled under, in ink');
+  assert.match(html, /\.tr--thrown\b[^{]*\{[^}]*border-bottom:[^;]*var\(--vl-ink\)/, 'the throw is ruled under, in ink');
   // The glyph and the word each take their OWN caught modifier. One shared
-  // modifier string reads fine in the deck theme, where both roles resolve to
+  // modifier string reads fine in the sheet theme, where both roles resolve to
   // a colour, and paints the caught word redline in the site theme, where the
   // path is redline and caught is ink. That was the bug; this is the guard.
   for (const cls of ['tr-gl--caught', 'tr-pl--caught']) {
     assert.match(tree, new RegExp(cls), `the markup sets ${cls}`);
-    assert.match(html, new RegExp(`\\.${cls}\\b[^{]*\\{[^}]*var\\(--av-path-caught\\)`), `${cls} asks for the caught role`);
+    assert.match(html, new RegExp(`\\.${cls}\\b[^{]*\\{[^}]*var\\(--vl-path-caught\\)`), `${cls} asks for the caught role`);
   }
   assert.match(html, /\.gt-chip\b[^{]*\{[^}]*border:/, 'the chip is a hairline border, not a fill');
   assert.match(tree, /tr-err-tag/, 'the tag stays beside the row that threw');
@@ -2051,25 +2051,25 @@ test('the tree separates the running frame from the frames waiting under it', ()
   const tree = between(html, 'function drawTree(', '/* -- the rail');
   assert.match(tree, /row\.state === 'running'/, 'the running frame and the waiting ones part');
   assert.match(tree, /tr--waiting/, 'and the waiting ones have their own class');
-  assert.match(html, /\.tr--waiting\b[^{]*\{[^}]*--av-state-rule/, 'waiting takes the system state rule');
-  assert.match(html, /\.tr--active\b[^{]*\{[^}]*var\(--av-ink\)/, 'the running frame keeps full ink');
+  assert.match(html, /\.tr--waiting\b[^{]*\{[^}]*--vl-state-rule/, 'waiting takes the system state rule');
+  assert.match(html, /\.tr--active\b[^{]*\{[^}]*var\(--vl-ink\)/, 'the running frame keeps full ink');
 });
 
 test('the drawing outlines a box on the stack with the state rule, which holds 3:1 in every theme', () => {
   const html = pageOf(exampleFlightpath);
-  assert.match(html, /\.nd--active\b[^{]*\{[^}]*outline:\s*var\(--av-rule-hair\)\s+solid\s+var\(--av-state-rule\)\s*;\s*outline-offset:\s*4px/, 'the on-stack outline is a hairline in the state rule, set 4px off the box');
-  assert.doesNotMatch(html, /\.nd--active\b[^{]*\{[^}]*--av-ink-30/, 'and no longer for ink 30');
+  assert.match(html, /\.nd--active\b[^{]*\{[^}]*outline:\s*var\(--vl-rule-hair\)\s+solid\s+var\(--vl-state-rule\)\s*;\s*outline-offset:\s*4px/, 'the on-stack outline is a hairline in the state rule, set 4px off the box');
+  assert.doesNotMatch(html, /\.nd--active\b[^{]*\{[^}]*--vl-ink-30/, 'and no longer for ink 30');
   // The ratio, from the page's own tokens: ink at the state-rule alpha laid
   // over the theme's paper. Dark has one palette for both themes.
   const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const token = name => {
-    const m = html.match(new RegExp(`--av-${name}:\\s*([^;]+);`));
-    assert.ok(m, `the page declares --av-${name}`);
+    const m = html.match(new RegExp(`--vl-${name}:\\s*([^;]+);`));
+    assert.ok(m, `the page declares --vl-${name}`);
     return m[1].trim();
   };
-  for (const theme of ['deck', 'site', 'dark']) {
+  for (const theme of ['sheet', 'site', 'dark']) {
     const paper = hex(token(`${theme}-paper`));
     const ink = token(`${theme}-ink-55`).match(/rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/);
     assert.ok(ink, `${theme} ink 55 is an rgb with an alpha`);
@@ -2077,7 +2077,7 @@ test('the drawing outlines a box on the stack with the state rule, which holds 3
     const stroke = [1, 2, 3].map((i, k) => Number(ink[i]) * a + paper[k] * (1 - a));
     const [hi, lo] = [lum(stroke), lum(paper)].sort((x, y) => y - x);
     assert.ok((hi + 0.05) / (lo + 0.05) >= 3, `${theme}: the state rule holds 3:1 against paper`);
-    assert.match(html, new RegExp(`--av-state-rule:\\s*var\\(--av-${theme}-ink-55\\)`), `${theme} maps the state rule to its ink 55`);
+    assert.match(html, new RegExp(`--vl-state-rule:\\s*var\\(--vl-${theme}-ink-55\\)`), `${theme} maps the state rule to its ink 55`);
   }
 });
 
@@ -2091,18 +2091,18 @@ test('the open box keeps its outline when it is also on the stack', () => {
 });
 
 test('the sheet asks for the walk-sheet roles, never the raw mark colours', () => {
-  // The design system names --av-path and --av-path-caught so each theme can
-  // answer in its own colour. Reaching for --av-caution here would get amber
-  // in the deck theme and plain ink in the site theme, where the path is
+  // The design system names --vl-path and --vl-path-caught so each theme can
+  // answer in its own colour. Reaching for --vl-caution here would get amber
+  // in the sheet theme and plain ink in the site theme, where the path is
   // redline — the one place the mark is needed most.
   const html = pageOf(exampleFlightpath);
   for (const sel of ['.nd--error', '.fx--fail .fx-dot', '.caut', '.epath-gl']) {
     const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    assert.match(html, new RegExp(`${esc}\\s*(,[^{]*)?\\{[^}]*var\\(--av-path\\)`), `${sel} asks for the path role`);
+    assert.match(html, new RegExp(`${esc}\\s*(,[^{]*)?\\{[^}]*var\\(--vl-path\\)`), `${sel} asks for the path role`);
   }
   const tree = between(html, 'function siteClass(', 'function drawSource(');
-  assert.match(tree, /av-code-site--path/, 'the listing marks a failed site with the role');
-  assert.match(tree, /av-code-site--caught/, 'the listing marks a returned site with the role');
+  assert.match(tree, /vl-code-site--path/, 'the listing marks a failed site with the role');
+  assert.match(tree, /vl-code-site--caught/, 'the listing marks a returned site with the role');
 });
 
 test('the page prints the programming words, and none of the old ones', () => {
@@ -2301,10 +2301,12 @@ test('the plan carries its own réseau, and it pans and zooms with the drawing',
   // crosses never show through as a second lattice.
   const html = pageOf(exampleFlightpath);
   const rule = html.match(/\.plan \{([^}]*)\}/)[1];
-  assert.match(rule, /background-color: var\(--av-paper\)/);
-  assert.match(rule, /background-image: var\(--av-reseau\)/);
+  assert.match(rule, /background-color: var\(--vl-paper\)/);
+  assert.match(html, /<div class="plan vl-grid" id="plan">/, "the crosses are Vellum's");
   const apply = html.match(/const applyTransform = \(\) => \{([\s\S]*?)\n  \};/)[1];
-  assert.match(apply, /backgroundPosition = S\.panX \+ 'px ' \+ S\.panY \+ 'px'/);
+  // Two layers, one for each arm, both on the drawing's own origin and scale.
+  assert.match(apply, /x = S\.panX \+ 60 \* S\.zoom, y = S\.panY \+ 60 \* S\.zoom/);
+  assert.match(apply, /backgroundPosition = \(x - 6\) \+ 'px ' \+ y \+ 'px, ' \+ x \+ 'px ' \+ \(y - 6\) \+ 'px'/);
   assert.match(apply, /backgroundSize = tile \+ 'px ' \+ tile \+ 'px'/);
   assert.match(apply, /tile = 120 \* S\.zoom/);
 });
@@ -2322,16 +2324,6 @@ test('the plain wheel zooms the plan about the pointer, with no key held', () =>
   // A drag pans through the same transform, so the crosses follow it too.
   const move = html.match(/plan\.addEventListener\('pointermove', function \(e\) \{([\s\S]*?)\n  \}\);/)[1];
   assert.match(move, /applyTransform\(\);\s*$/);
-});
-
-test('a help note is never wider than the window less its margins', () => {
-  // The module keeps a note inside the window only if the note fits in it.
-  // The fold tests hold the placement; this holds the width it relies on,
-  // which is the stylesheet's to cap before the page measures the note.
-  const html = pageOf(exampleFlightpath);
-  const rule = html.match(/\.tip \{([^}]*)\}/);
-  assert.ok(rule, 'the page styles its help note');
-  assert.match(rule[1], /max-width:\s*min\([^;]*100vw/, 'capped by the window, not by its text alone');
 });
 
 test('the page contains no dynamic code evaluation', () => {
@@ -2356,25 +2348,51 @@ test('the emitted page holds zero external references', () => {
   assert.doesNotMatch(html, /@import/i);
   assert.doesNotMatch(html, /\bfetch\s*\(/);
   assert.doesNotMatch(html, /XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon/);
-  // The faces are here instead, inlined: two subsets for each of three
-  // weights, each under the unicode-range IBM declares for it.
+  // The faces are here instead, inlined: one file for each of Vellum's three
+  // families, under the range Vellum declares.
   //
-  // The brace matters. The vendored design-system bundle carries a header
-  // explaining, in prose, that a stylesheet cannot embed a binary and that
-  // @font-face rules are the consumer's job — so a bare /@font-face/ counts
-  // that prose as if it were CSS. Rules have a brace; sentences do not.
-  assert.equal((html.match(/@font-face\{/g) || []).length, 6);
-  assert.equal((html.match(/src:url\(data:font\/woff2;base64,/g) || []).length, 6);
-  assert.equal((html.match(/unicode-range:/g) || []).length, 6);
+  // The brace matters. A stylesheet can speak of @font-face in prose, and a
+  // bare /@font-face/ would count that as if it were CSS.
+  assert.equal((html.match(/@font-face\{/g) || []).length, 3);
+  assert.equal((html.match(/src:url\(data:font\/woff2;base64,/g) || []).length, 3);
+  assert.equal((html.match(/unicode-range:/g) || []).length, 3);
 });
 
-// The bytes that shipped, hashed. Taken from the files fetched from IBM's own
-// repository when they were vendored.
+// Vellum's files as its commit 8b57614 holds them, hashed. What this pins is
+// drift: a file edited in place, or half of an update. To take a newer Vellum,
+// copy every file again, and change the commit in assets/VELLUM.md and the
+// hashes here in the same change.
+const VELLUM = {
+  commit: '8b576145523931ae47dbf3e59cf937fb5a0963e0',
+  'vellum.bundle.css': '5a18f3dc46381669d84c4cf560f116d1bddd46002970bb02ba2919c49ede6511',
+  'vellum.behaviours.js': '5737507bd4e37cb5a1331888e0debd7b79555e0dd1738dd8ba3c5a39999def64',
+  'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
+  'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',
+  'public-sans-latin.woff2': 'c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d',
+};
+
+test("the page's design system is Vellum, byte for byte at one named commit", () => {
+  const assets = join(groundtrack, '..', '..', 'assets');
+  const { commit, ...files } = VELLUM;
+  for (const [name, want] of Object.entries(files)) {
+    const got = createHash('sha256').update(readFileSync(join(assets, name))).digest('hex');
+    assert.equal(got, want, `${name} is not Vellum's file at ${commit}`);
+  }
+  assert.ok(readFileSync(join(assets, 'VELLUM.md'), 'utf8').includes(commit), 'VELLUM.md names the commit');
+  // The page carries the two files whole, and nothing of the system before it.
+  const html = pageOf(exampleFlightpath);
+  for (const name of ['vellum.bundle.css', 'vellum.behaviours.js']) {
+    assert.ok(html.includes(readFileSync(join(assets, name), 'utf8')), `the page carries ${name}`);
+  }
+  assert.doesNotMatch(html, /\bav-|aviation/i);
+});
+
+// The bytes of the Plex files the README pictures are drawn with, hashed. Taken
+// from the files fetched from IBM's own repository when they were vendored.
 //
 // What this pins is drift here, not IBM's canonical release: it turns "somebody
 // swapped in a hand-cut subset" or "somebody edited the licence" into a test
-// failure, which is the failure mode assets/FONTS.md is written against. A name
-// and a file signature cannot see edited bytes.
+// failure. A name and a file signature cannot see edited bytes.
 const VENDORED = {
   'IBMPlexMono-Medium-Latin1.woff2': '41201b658a328b9d00368215c2f1102770f80b15952ab82631e4006255e6365d',
   'IBMPlexMono-Medium-Pi.woff2': '92bd18415e8c43a2569f615e4e84a94b1b1c4e0377ba9d8f4d894bbf6ffcc39d',
@@ -2389,18 +2407,8 @@ test("the shipped faces are IBM's own, unmodified", () => {
   // The licence names "Plex" as a Reserved Font Name, and a face we had cut
   // down ourselves would be a Modified Version that may not use it. So the
   // assets are IBM's published subsets, and this test is what notices if
-  // somebody swaps in a hand-made one. See assets/FONTS.md.
-  //
-  // BOTH skills, not just this one. eagle-eye vendored its own copy rather
-  // than reaching across the tree, for the reason FONTS.md gives: a skill
-  // lands in a different directory under every install route. A second copy
-  // is a second thing that can drift, so it is hashed against the same list.
-  // The first thing that went wrong with it was line endings, caught by the
-  // OFL check below one commit after the copy was made.
-  const dirs = [
-    join(groundtrack, '..', '..', 'assets'),
-    join(groundtrack, '..', '..', '..', 'eagle-eye', 'assets'),
-  ];
+  // somebody swaps in a hand-made one.
+  const dirs = [join(groundtrack, '..', '..', '..', '..', 'docs', 'brand', 'plex')];
 
   for (const assets of dirs) {
     const faces = readdirSync(assets).filter(f => f.endsWith('.woff2')).sort();
@@ -2426,16 +2434,6 @@ test("the shipped faces are IBM's own, unmodified", () => {
     // which of the two went wrong.
     assert.ok(ofl.includes('\r\n'), `${assets}: the licence lost its original line endings`);
   }
-
-  // The bundle is the same class of file as the faces — vendored, do-not-edit,
-  // and now in two places — so it gets the same guard, minus the fixed hash.
-  // A hash would have to be bumped by hand on every design system release,
-  // which is a step somebody skips; equality between the copies is the failure
-  // that actually happens, and it happened once already inside this branch. The
-  // header line is checked too, because an empty file is also "identical".
-  const bundles = dirs.map(d => readFileSync(join(d, 'aviation.bundle.css')));
-  assert.ok(bundles[0].equals(bundles[1]), 'the two vendored bundles have drifted apart');
-  assert.match(bundles[0].toString('utf8').slice(0, 200), /AVIATION — BUNDLE/);
 });
 
 test('file text that spells a placeholder lands as text, not as a template insert', () => {
@@ -2444,7 +2442,7 @@ test('file text that spells a placeholder lands as text, not as a template inser
   // spelled a later placeholder took that insert: the page's code went into
   // the title, and its own slot stayed empty. The fills now happen in one
   // pass, so text that one fill inserts is never searched again.
-  const spellings = '/*DATA*/ /*MODULE*/ /*FONTS*/ /*AVIATION*/ <!--SHEETS--> <!--TOUR-->';
+  const spellings = '/*DATA*/ /*MODULE*/ /*FONTS*/ /*VELLUM*/ /*VELLUM_JS*/ <!--SHEETS--> <!--TOUR-->';
   const file = derive(prog => {
     prog.title = `T ${spellings}`;
     prog.nodes.greet.steps[1].aside = spellings;

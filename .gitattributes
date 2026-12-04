@@ -5,7 +5,7 @@
 
 # IBM's own copy of the licence, kept byte for byte. It ships with CRLF line
 # endings; normalising them would make the file no longer the one IBM publishes.
-skills/groundtrack/assets/OFL.txt -text
+docs/brand/plex/OFL.txt -text
 skills/eagle-eye/assets/OFL.txt -text
 skills/contract/assets/OFL.txt -text
 
@@ -16,3 +16,7 @@ skills/contract/assets/OFL.txt -text
 # The SkillSpector pin and its generated dependency list are read inside a Linux
 # image. A carriage return would land in the pin.
 tests/container/skillspector* text eol=lf
+
+# Vellum's files in groundtrack, kept byte for byte: a test holds their hashes.
+skills/groundtrack/assets/vellum.* -text
+skills/groundtrack/assets/OFL.txt text eol=lf
