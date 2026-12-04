@@ -430,7 +430,7 @@ test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set
 
 test('578 C3 rule 1: 1 to 200 characters, one line, ASCII, no control character', () => {
   assert.equal(refused(check(NOTED(`${'z'.repeat(200)}.`))), R.length);
-  for (const bad of ['Go on.\nNow.', 'Go on.\r', 'Go\ton.', 'Go on.\0', 'Café time.', 'Go on .', 'Go on.​']) assert.equal(refused(check(NOTED(bad))), R.ascii, JSON.stringify(bad));
+  for (const bad of ['Go on.\nNow.', 'Go on.\r', 'Go\ton.', 'Go on.\0', 'Caf\u00e9 time.', 'Go on\u2028.', 'Go on.\u200b']) assert.equal(refused(check(NOTED(bad))), R.ascii, JSON.stringify(bad));
   ok(check(NOTED(`${'z'.repeat(199)}.`)));
 });
 
@@ -488,8 +488,8 @@ test('578 C3 rule 4: the redirection, public-record and risk words are refused, 
 });
 
 test('578 C3: the first rule that fails answers, in order 1 to 4', () => {
-  assert.equal(refused(check(NOTED(`Café ${'z'.repeat(200)}`))), R.length);
-  assert.equal(refused(check(NOTED('Café ask: 05fce8e'))), R.ascii);
+  assert.equal(refused(check(NOTED(`Caf\u00e9 ${'z'.repeat(200)}`))), R.length);
+  assert.equal(refused(check(NOTED('Caf\u00e9 ask: 05fce8e'))), R.ascii);
   assert.equal(refused(check(NOTED('Ask: 05fce8e'))), R.end);
   assert.equal(refused(check(NOTED('Ask: 05fce8e.'))), R.chars);
   assert.equal(refused(check(NOTED('Ask 05fce8e.'))), R.ids);

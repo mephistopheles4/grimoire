@@ -10948,27 +10948,29 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
   expect((await typedBrowser($)).text).toBe('The Brigade service did not answer, so a browser may or may not have opened. Try again.')
 })
 
-test('GRIM-173: the pane says that this chat is older than the service while it is so, and nothing for an equal copy', async ($, on) => {
+test('GRIM-173: the pane says that this chat is older than the service from its opening and while it is so, and nothing for an equal copy', async ($, on) => {
   const w = world(on)
+  const old = "This chat's Brigade is version 0.213.0, older than the Brigade service's 0.262.0."
+  w.copy = { said: old }
   await start($)
   await brigade($)
   await w.clock.settle()
   const m = await mountOn($, 'desktop')
-  const old = "This chat's Brigade is version 0.213.0, older than the Brigade service's 0.262.0."
-  expect((await textOf(m)).includes(old)).toBe(false)
+  const isSaid = async () => (await textOf(m)).includes(old)
   const minute = async () => {
     await w.clock.advance(60000)
     await w.clock.settle()
-    return (await textOf(m)).includes(old)
+    return isSaid()
   }
+  expect(await isSaid()).toBe(true)
+  w.copy = {}
+  expect(await minute()).toBe(false)
   w.copy = { said: old }
   expect(await minute()).toBe(true)
   // Nobody knows more while the service can't be reached.
   w.isServed = false
-  expect(await minute()).toBe(true)
-  w.isServed = true
   w.copy = {}
-  expect(await minute()).toBe(false)
+  expect(await minute()).toBe(true)
 })
 
 test('0021 claim 14: the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {
@@ -11063,7 +11065,7 @@ test('0021 claim 16: a lower level that has become a raise changes nothing, and 
   expect((await readLevel($)).text).toBe(LEVEL_1)
 })
 
-test('0021 claim 17: the mod calls nothing before the command, nor after the page has ended, a call has failed or the pane has closed', async ($, on) => {
+test('0021 claim 17: the mod calls nothing for the seat before the command, nor after the page has ended, a call has failed or the pane has closed', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)
