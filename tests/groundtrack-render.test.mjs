@@ -2007,8 +2007,8 @@ test('the page tree marks the error path from the row, with a word and a rule fo
 
   // THE HARD REQUIREMENT, and the reason this assertion is shaped the way it
   // is. #79: "Each of the three positions needs a non-colour signal ... that
-  // carries it in one ink." A stripe is a hue and proves nothing on paper, in
-  // the site scheme, or for a colour-blind reader. So the stripe is asserted
+  // carries it in one ink." An outline is a hue and proves nothing on paper, in
+  // the site scheme, or for a colour-blind reader. So the outline is asserted
   // separately below, and what is checked HERE is that the three positions
   // stay apart with every colour removed.
   const marks = between(html, 'const PATH_MARK', '};');
@@ -2024,9 +2024,10 @@ test('the page tree marks the error path from the row, with a word and a rule fo
   assert.match(html, /\.gt-chip\b[^{]*\{[^}]*border:/, 'the chip is a hairline border, not a fill');
   assert.match(tree, /tr-err-tag/, 'the tag stays beside the row that threw');
 
-  // The stripe is the third channel and the only one that IS a hue.
+  // The outline is the third channel and the only one that IS a hue. It goes
+  // all round the row: Vellum refuses a stripe down one edge.
   for (const cls of ['tr--thrown', 'tr--onpath', 'tr--caught']) {
-    assert.match(html, new RegExp(`\\.${cls}\\b[^{]*\\{[^}]*box-shadow`), `${cls} carries the path stripe`);
+    assert.match(html, new RegExp(`\\.${cls}\\b[^{]*\\{[^}]*box-shadow: inset 0 0 0 `), `${cls} carries the path outline`);
   }
   // Thrown takes a fourth signal the other two do not, in ink rather than hue,
   // because it is the position a reader looks for first.
@@ -2051,7 +2052,7 @@ test('the tree separates the running frame from the frames waiting under it', ()
   const tree = between(html, 'function drawTree(', '/* -- the rail');
   assert.match(tree, /row\.state === 'running'/, 'the running frame and the waiting ones part');
   assert.match(tree, /tr--waiting/, 'and the waiting ones have their own class');
-  assert.match(html, /\.tr--waiting\b[^{]*\{[^}]*--vl-state-rule/, 'waiting takes the system state rule');
+  assert.match(html, /\.tr--waiting\b[^{]*\{[^}]*dashed var\(--vl-state-rule\)/, 'waiting takes the system state rule, dashed, so it parts from running without a hue');
   assert.match(html, /\.tr--active\b[^{]*\{[^}]*var\(--vl-ink\)/, 'the running frame keeps full ink');
 });
 
@@ -2079,6 +2080,15 @@ test('the drawing outlines a box on the stack with the state rule, which holds 3
     assert.ok((hi + 0.05) / (lo + 0.05) >= 3, `${theme}: the state rule holds 3:1 against paper`);
     assert.match(html, new RegExp(`--vl-state-rule:\\s*var\\(--vl-${theme}-ink-55\\)`), `${theme} maps the state rule to its ink 55`);
   }
+});
+
+test('a cut, an error on its way back and a failed effect part from the rest without a hue', () => {
+  const html = pageOf(exampleFlightpath);
+  const dash = cls => html.match(new RegExp(`\\.${cls} \\{[^}]*stroke-dasharray: ([^;]+);`))?.[1];
+  assert.ok(dash('wire--cut') && dash('wire--err'), 'both wires are broken lines');
+  assert.notEqual(dash('wire--cut'), dash('wire--err'), 'and not the same one');
+  assert.match(html, /\.fx--fail \.fx-dot \{[^}]*border-radius: var\(--vl-radius\)/, 'a failed effect has a square point');
+  assert.match(html, /\.fx--fail \.fx-lead \{[^}]*dashed/, 'and a dashed leader');
 });
 
 test('the open box keeps its outline when it is also on the stack', () => {
@@ -2379,12 +2389,36 @@ test("the page's design system is Vellum, byte for byte at one named commit", ()
     assert.equal(got, want, `${name} is not Vellum's file at ${commit}`);
   }
   assert.ok(readFileSync(join(assets, 'VELLUM.md'), 'utf8').includes(commit), 'VELLUM.md names the commit');
+  assert.deepEqual(readdirSync(assets).filter(f => /\.(css|js|woff2)$/.test(f)).sort(), Object.keys(files).sort(), 'no other stylesheet, script or font ships');
+  const ofl = readFileSync(join(assets, 'OFL.txt'), 'utf8');
+  for (const font of ['Archivo', 'Public Sans', 'Chivo']) {
+    assert.match(ofl, new RegExp(`^Copyright .*${font}`, 'm'), `the licence names ${font}`);
+  }
+  assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1/);
   // The page carries the two files whole, and nothing of the system before it.
   const html = pageOf(exampleFlightpath);
   for (const name of ['vellum.bundle.css', 'vellum.behaviours.js']) {
     assert.ok(html.includes(readFileSync(join(assets, name), 'utf8')), `the page carries ${name}`);
   }
   assert.doesNotMatch(html, /\bav-|aviation/i);
+});
+
+test("the page and Vellum's script agree on the scheme, the tabs and the help notes", () => {
+  // The hash holds Vellum's half. These are the names the page's half must use.
+  const html = pageOf(exampleFlightpath);
+  const vellum = readFileSync(join(groundtrack, '..', '..', 'assets', 'vellum.behaviours.js'), 'utf8');
+  const key = vellum.match(/SCHEME_KEY = '([^']+)'/)[1];
+  assert.equal(key, 'vellum-scheme');
+  assert.doesNotMatch(html.match(/<html[^>]*>/)[0], /data-vl-scheme/, 'light is the default');
+  const first = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.ok(first.includes(`localStorage.getItem('${key}')==='dark'`), 'the saved choice is read before first paint');
+  assert.ok(first.includes("setAttribute('data-vl-scheme','dark')"));
+  assert.match(html, /<button[^>]*id="schemeToggle"[^>]*data-vl-scheme-toggle/, "the switch is Vellum's");
+  assert.match(html, /<div class="vl-tabs" id="tabs" role="tablist"/);
+  assert.match(html, /\$\('tabs'\)\.addEventListener\('vl-tab'/, "the page listens to Vellum's tabs");
+  const body = html.slice(html.indexOf('<body'));
+  assert.match(body, /data-vl-help="/);
+  assert.doesNotMatch(body, /\sdata-help=/, 'no note is left under the old name');
 });
 
 // The bytes of the Plex files the README pictures are drawn with, hashed. Taken
