@@ -75,7 +75,7 @@ test('the walk draws each stop that changes the page, and at most six', () => {
 test('sheet one is drawn at the break test, and its parts list names every region in the page\'s words', () => {
   const { one } = drawn(exampleBox);
   assert.match(one, /Prompt-only swapped in: does not hold/, 'the stop that changes an option and shows the findings');
-  for (const label of ['views', 'presets', 'coach', 'export', 'reset', 'index', 'verdict', 'brief', 'findings', 'option cards', 'sheet']) {
+  for (const label of ['views', 'presets', 'coach', 'send', 'reset', 'index', 'verdict', 'brief', 'findings', 'option cards', 'sheet']) {
     assert.match(one, new RegExp(`>${label}<`), label);
   }
 });

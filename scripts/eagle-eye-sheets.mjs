@@ -93,7 +93,7 @@ function drawPage(snap) {
   cx += chip(cx, 'Free', false) + 5;
   boxes.presets = [px0 - 3, 54, cx - px0 + 1, 30]; cx += 14;
   group('coach', '', [['Coach: off', false]]);
-  group('export', '', [['Export', false]]);
+  group('export', '', [['Send to your agent', false]]);
   group('reset', '', [['Reset', false]]);
   g.push(R(PW - 90, 58, 44, 22, { stroke: ink(0.3) }), T(PW - 68, 72.5, 'TOUR', 8.5, { anchor: 'middle', ls: 1 }));
   g.push(R(PW - 40, 58, 26, 22, { stroke: ink(0.3) }), T(PW - 27, 73.5, '☾', 11, { anchor: 'middle' }));
@@ -232,7 +232,7 @@ function viewExport(snap) {
   const { box, r, sel, chosenOf } = snap;
   const code = box.dims.filter(d => sel[d.id] !== chosenOf[d.id]).map(d => sel[d.id]).join(', ') || 'none';
   const g = [];
-  const h = panel(g, 'PASTE THIS TO THE AGENT', [
+  const h = panel(g, 'WHAT YOUR AGENT GETS', [
     [`eagle-eye: ${code}`, { w: 600, size: 17 }],
     [`## eagle-eye · ${box.title} · ${r.overrides.length} change${r.overrides.length === 1 ? '' : 's'} · ${r.verdict}`, { size: 14 }],
     ['| # | Decision | Chosen | My choice |', { size: 14, fill: ink(0.8) }],
@@ -299,7 +299,7 @@ function sheetOne(box, name) {
     const p = drawPage({ ...snap, view: 'sheet' });
     return { svg: p.svg, view: [0, 92, 1000, 588] };
   } });
-  views.push({ letter: 'C', title: 'EXPORT', sub: 'Hidden until you click Export. One line to paste back to the agent.', panel: () => viewExport(snap) });
+  views.push({ letter: 'C', title: 'SEND', sub: 'What Send to your agent gives it, or copies to paste in the chat.', panel: () => viewExport(snap) });
   views.push({ letter: 'D', title: 'COACH', sub: 'Hidden until Coach is on and you change an option.', panel: () => viewCoach(snap) });
   for (const v of views) {
     g.push(letterBox(v.letter, vx + 15, vy + 2), T(vx + 44, vy + 9, `VIEW ${v.letter} — ${v.title}`, 20, { w: 600, ls: 1.5 }));

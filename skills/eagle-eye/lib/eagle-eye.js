@@ -231,7 +231,7 @@ const EagleEye = (() => {
     { name: 'views', label: 'views', what: 'Two views of one box. Findings reads it row by row. Sheet shows it as one grid.', view: null, open: null },
     { name: 'presets', label: 'presets', what: 'Walks the author prepared. Each one changes options and shows what follows.', view: null, open: null },
     { name: 'coach', label: 'coach', what: 'When it is on, you predict which rows a change affects before the page shows you.', view: null, open: null },
-    { name: 'export', label: 'export', what: 'One line to paste back to the agent, so it reads the options you chose.', view: null, open: null },
+    { name: 'export', label: 'send', what: 'Gives your agent the options you chose. With no linked agent, it copies them to paste in the chat.', view: null, open: null },
     { name: 'reset', label: 'reset', what: 'Puts back the chosen set. Undo offers your options again.', view: null, open: null },
     { name: 'index', label: 'index', what: 'One row for each decision. The dot says if the selected option meets its edges.', view: 'findings', open: null },
     { name: 'verdict', label: 'verdict', what: 'Whether the selected options hold together, and how strong the edges behind that are.', view: 'findings', open: null },
