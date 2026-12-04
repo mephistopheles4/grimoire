@@ -613,7 +613,7 @@ holds both folders to the fixed-path rule and the version bump, as it holds
 hooks file names, every quoted `./` or `../` path in the mod's code, with either slash, and
 the manifest's `hooks` and `types` paths must land in `brigade/` or `hooks/`;
 an import line the check reads may not hold an absolute path; no shipped root
-folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `brigade/`, `hooks/`), nor
+folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `.codex-plugin/`, `brigade/`, `hooks/`), nor
 `hooks/hooks.json`, nor `mcp_config.json`, nor either manifest in
 `.claude-plugin/`, may be spelled in another case; and a hooks file may
 hold nothing but `modules`, because a settings hook there would run a command
@@ -648,6 +648,12 @@ holds. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
 `agy plugin validate .` reads the root as Antigravity does; it warns of
 `AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
 
+**Codex is not supported yet.** `.codex-plugin/plugin.json` is a placeholder, there
+so that Codex does not read Claude Code's manifest. The check fails when it is
+missing, when its name or version differs from the others', when it holds any
+other key or value than the ones that start nothing and load no skill, and on
+any other file in `.codex-plugin/`.
+
 **Changing the export format touches three places.** The page writes it,
 `SKILL.md` specifies it, and the agent reads it back. All three in one commit,
 or none.
@@ -662,9 +668,9 @@ or none.
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.
 3. Bump `version` in `.claude-plugin/plugin.json`, and set the same one in
-   `.antigravity-plugin/plugin.json`. The check fails without the bump,
-   because Claude Code ships an update only when that field moves, and when the
-   two differ. The same holds for a change to the mod. It also
+   `.antigravity-plugin/plugin.json` and `.codex-plugin/plugin.json`. The check
+   fails without the bump, because Claude Code ships an update only when that
+   field moves, and when the three differ. The same holds for a change to the mod. It also
    fails when `main` already carries the version you bumped to, which is what
    happens when a sibling branch lands first. Rebase and bump again.
 
