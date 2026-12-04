@@ -18,8 +18,8 @@ import { envFor } from './claude.ts'
 import type { Adapter, Events, Running } from './members.ts'
 import { MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
-import { isFile, PLATFORM } from './ports.ts'
-import { endGroup, killTree, runningAs } from './processes.ts'
+import { codexHome, isFile, PLATFORM } from './ports.ts'
+import { endGroup, errorsOf, killTree, runningAs } from './processes.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
 import { REFUSALS, StartFailed } from './words.ts'
@@ -101,11 +101,10 @@ function projectFolders(home: string): string[] | undefined {
   }
 }
 
-/** The path a file address names on this machine, or none. A network share is none, so nothing connects to one. */
+/** The path a file address names, or none. */
 function localPath(address: unknown): string[] {
   try {
-    const path = typeof address === 'string' ? fileURLToPath(address) : ''
-    return path === '' || path.startsWith('\\\\') ? [] : [path]
+    return typeof address === 'string' ? [fileURLToPath(address)] : []
   } catch {
     return []
   }
@@ -121,9 +120,8 @@ function leadsTo(entry: string, folder: string): boolean {
 
 // --- Codex (S4.10) ---
 
-// What could choose another account, provider, configuration or mode, or keep a log
-// of the session: read in the code of @agentclientprotocol/codex-acp 2.13.0.
-const STEERS_CODEX = /^(CODEX_.*|OPENAI_.*|MODEL_PROVIDER|DEFAULT_AUTH_REQUEST|INITIAL_AGENT_MODE|DISABLE_MCP_CONFIG_FILTERING|APP_SERVER_LOGS)$/i
+/** What Codex tells a program of the chat that runs it: which chat and call, and its sandbox, mode and network. The service can have these from another chat. */
+const OF_A_CHAT = /^CODEX_(THREAD_ID|SESSION_ID|TOOL_CALL_ID|CI|SHELL|INTERNAL_ORIGINATOR_OVERRIDE|PERMISSION_PROFILE|SANDBOX.*|NETWORK_.*)$/i
 
 /** `command` is the owner's, for the adapter, and empty when they named none. */
 const codex = (home: string, command: readonly string[], temps: string): Adapter =>
@@ -133,7 +131,7 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     mode: 'agent',
     needsMode: true,
     isChat: true,
-    withheld: STEERS_CODEX,
+    withheld: OF_A_CHAT,
     given: folder => {
       const program = programOf(['codex'], folder)
       // With none the adapter would run the copy it brings.
@@ -151,15 +149,12 @@ function codexCommandRefusal(command: readonly string[], folder: string): string
   return programOf(['codex'], folder) ? undefined : REFUSALS.codexProgram
 }
 
-/** A network share, which no start's folder is, so nothing connects to one. `\\?\C:\` is a local path. */
-const ON_NETWORK = /^[\\/]{2}(?!\?\\[A-Za-z]:)/
-
 // The protocol has no trust step, and the adapter marks every folder as trusted, so
-// the service looks. CODEX_HOME is not followed: whoever set it would choose the list.
+// the service looks, in the folder that the member's own Codex reads.
 function codexTrustRefusal(folder: string, home: string): string | undefined {
-  const projects = codexProjects(home)
+  const projects = codexProjects(codexHome(home))
   if (!projects) return REFUSALS.codexUnread
-  const own = projects.filter(({ path }) => isAbsolute(path) && !ON_NETWORK.test(path) && leadsTo(path, folder))
+  const own = projects.filter(({ path }) => isAbsolute(path) && leadsTo(path, folder))
   return own.length > 0 && own.every(({ isTrusted }) => isTrusted) ? undefined : REFUSALS.codexTrust
 }
 
@@ -168,10 +163,10 @@ function codexTrustRefusal(folder: string, home: string): string | undefined {
  * TOML parser: it knows the one form Codex writes, and any other names no folder. A
  * multi-line string could hold text that looks like an entry, so a file with one counts as unread.
  */
-function codexProjects(home: string): { path: string; isTrusted: boolean }[] | undefined {
+function codexProjects(folder: string): { path: string; isTrusted: boolean }[] | undefined {
   let text: string
   try {
-    text = readFileSync(join(home, '.codex', 'config.toml'), 'utf8')
+    text = readFileSync(join(folder, 'config.toml'), 'utf8')
   } catch {
     return undefined
   }
@@ -268,11 +263,11 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
   }
 }
 
-/** An agent's error answer, by its number alone: its text is the agent's own. */
+/** An agent's error answer. Its text is the agent's own, and goes to the service log alone. */
 class AgentError extends Error {
   code: unknown
-  constructor(code: unknown) {
-    super()
+  constructor(code: unknown, text?: string) {
+    super(text)
     this.code = code
   }
 }
@@ -298,9 +293,9 @@ type Started = {
 }
 
 async function openAgent([program, ...args]: string[], { id, input, worktree, signal, own, env: passed, release }: Started, events: Events): Promise<Running> {
-  // Its error output is the agent's own text, which the service keeps nowhere.
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
-  const child = spawn(program, args, { cwd: worktree, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
+  const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
+  const withErrors = errorsOf(child)
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
     child.on('exit', (code, by) => {
@@ -351,7 +346,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       async problem => {
         // When the program itself ended, that is the news, below.
         if (isStopped || problem instanceof AgentEnded) return
-        await stop().then(() => events.failed('turn', problem), still => events.failed('stop', still))
+        await stop().then(() => events.failed('turn', withErrors(problem)), still => events.failed('stop', withErrors(still)))
       },
     )
   }
@@ -362,7 +357,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     // The answer to the last prompt may still be on its way through the pipe.
     await agent.drained
     if (how.code === 0 && isIdle) events.state('done')
-    else events.failed('ended', how)
+    else events.failed('ended', withErrors(how))
   })
 
   let said = NOT_PASSED
@@ -387,7 +382,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     if (own.pauseMs) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
     signal.throwIfAborted()
-    if (await endsWithin(0)) throw await ended
+    if (await endsWithin(0)) throw await agent.drained.then(() => ended)
     isOpen = true
     events.state('working')
     prompt(startPrompt(input))
@@ -396,9 +391,9 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     await stop().catch(async () => {
       await told
       events.runs(running)
-      throw new StartFailed('stop')
+      throw withErrors(new StartFailed('stop'))
     })
-    throw problem instanceof AgentError && problem.code === NOT_SIGNED_IN ? new StartFailed('signIn') : problem
+    throw withErrors(problem instanceof AgentError && problem.code === NOT_SIGNED_IN ? new StartFailed('signIn') : problem)
   }
 }
 
@@ -484,7 +479,7 @@ const numberOf = (value: unknown): number | undefined => (Number.isInteger(value
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): Agent {
-  const { stdin, stdout } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream }
+  const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream; stderr: NodeJS.ReadableStream }
   const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
@@ -504,7 +499,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     notify: (method, params) => write({ method, params }),
     newParagraph: () => (isGap = hasSaid),
     // A program the agent left behind may hold its output open.
-    drained: Promise.race([new Promise(resolve => stdout.on('close', resolve)), ended.then(() => sleep(1000, undefined, { ref: false }))]),
+    drained: Promise.race([Promise.all([stdout, stderr].map(output => new Promise(resolve => output.on('close', resolve)))), ended.then(() => sleep(1000, undefined, { ref: false }))]),
   }
 
   void ended.then(async how => {
@@ -536,7 +531,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     if (typeof method !== 'string') {
       const answered = open.get(id)
       open.delete(id)
-      if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code)))
+      if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code), words(object(error).message)))
       else answered?.resolve(object(result))
     } else if (method === 'session/update') {
       update(object(message.params))

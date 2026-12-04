@@ -528,7 +528,7 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.deepEqual([next.worker.leadGone, next.later.state, Object.keys(next).length], [true, 'failed', 2]);
 });
 
-test('claim 16: an error line holds its time and its place in the code, and goes only after 30 days', async t => {
+test('claim 16: an error line holds its time, its text and its place in the code, and goes only after 30 days', async t => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -545,13 +545,13 @@ test('claim 16: an error line holds its time and its place in the code, and goes
   harness.members.get('worker').events.state('working');
   const lines = log('service.log');
   assert.deepEqual(lines.map(line => [line.what, line.member, line.at]), times.map(time => ['record', id, time]));
-  for (const line of lines) assert.match(line.place, /^files\.ts:\d+$/);
+  for (const line of lines) assert.deepEqual([/^files\.ts:\d+$/.test(line.place), line.message.includes(path)], [true, true]);
   t.mock.timers.setTime(begun + 31 * DAY);
   await lead.call('status');
   assert.deepEqual(log('service.log').filter(line => times.includes(line.at)), [lines[1]]);
 });
 
-test('claim 28: error text of a harness is in nothing the service answers or keeps', async () => {
+test('claim 28: error text of a harness is in the service log, and in nothing the service answers or keeps elsewhere', async () => {
   await serve();
   const lead = await asLead();
   const answers = [];
@@ -563,8 +563,8 @@ test('claim 28: error text of a harness is in nothing the service answers or kee
   sends.events.state('idle');
   sends.problem = new Error(SECRET);
   answers.push(await lead.call('send', { member: 'sends', message: 'x' }));
-  fails.events.failed('ended', `stderr: ${SECRET}`);
-  stops.onStop = () => stops.events.failed('ended', SECRET);
+  fails.events.failed('ended', new Error(SECRET));
+  stops.onStop = () => stops.events.failed('ended', new Error(SECRET));
   answers.push(await lead.call('stop', { member: 'stops' }));
   const throws = () => {
     throw new Error(SECRET);
@@ -581,10 +581,11 @@ test('claim 28: error text of a harness is in nothing the service answers or kee
   assert.deepEqual(records().map(record => [record.name, record.state, record.reason]).sort(), [
     ['fails', 'failed', 'ended'], ['never', 'failed', 'start'], ['sends', 'failed', 'send'], ['sticks', 'failed', 'stop'], ['stops', 'stopped', undefined],
   ]);
-  for (const kept of [answers, records(), log('start.log'), log('service.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
+  for (const kept of [answers, records(), log('start.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
   const lines = log('service.log');
   assert.deepEqual(lines.map(line => line.what), ['start', 'send', 'ended', 'ended', 'tool answer', 'stop']);
   assert.deepEqual([lines[0].member, lines[0].error], [recordOf('never').id, 'Error']);
+  for (const { what, message } of lines) assert.equal(message, SECRET, what);
 });
 
 // --- a Claude Code lead in the browser panel (spec 0021, S5) ---

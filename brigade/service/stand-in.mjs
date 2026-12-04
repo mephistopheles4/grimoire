@@ -7,7 +7,6 @@ import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { accountDigest } from './account.ts';
 
 /** A harness whose members do only what a test tells them, through `members.get(<name>).events`. */
 export function standIn() {
@@ -77,8 +76,8 @@ export const request = fields => ({
   harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', lead: 'Head Chef', ...fields,
 });
 
-/** One connection, as a shim in a session with `env` opens it: a hello, the session's account, then JSON-RPC. With no `env` it gives no account. */
-export async function connect({ address }, hello, env = process.env) {
+/** One connection, as a shim opens it: a hello, then JSON-RPC. */
+export async function connect({ address }, hello) {
   const socket = net.connect(address);
   const waiting = new Map();
   const told = [];
@@ -87,7 +86,6 @@ export async function connect({ address }, hello, env = process.env) {
     socket.on('error', failed);
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
-      if (message.brigade === 'welcome' && env) socket.write(`${JSON.stringify({ brigade: 'account', digest: accountDigest(message.key, env) })}\n`);
       if (message.brigade) {
         told.push(message.brigade);
         return done();

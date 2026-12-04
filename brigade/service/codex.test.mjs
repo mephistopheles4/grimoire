@@ -680,7 +680,7 @@ async function pretend(welcome) {
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
       seen.push(message);
-      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION, key: 'k', ...welcome })}\n`);
+      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION, ...welcome })}\n`);
       if (message.brigade === 'restart') socket.write(`${JSON.stringify({ brigade: 'waits' })}\n`);
       if (message.id) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: message.method }] } })}\n`);
     });

@@ -1,7 +1,6 @@
 // What the Brigade service keeps in its data folder (docs/spec/0017-brigade-service.md,
 // S3.8 to S3.10): one dispatch record a member, the start log and the service log.
-// Every write is synchronous, so they run one at a time, and each asks first
-// whether its path is a plain file or nothing.
+// Every write is synchronous, so they run one at a time.
 
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -124,25 +123,22 @@ export type Files = {
   /** Whether the record was written. */
   save(record: DispatchRecord): boolean
   started(line: StartLine): void
-  /** Logs that something failed: what, for which member, and the problem's kind, code and place in this code. Never its text. */
+  /** Logs that something failed: what, for which member, and the problem's kind, text, code and place in this code, with what its program wrote last (./processes.ts). */
   error(what: string, problem: unknown, member?: string): void
   /** Removes the records of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
 }
 
-// An error's text can quote what an agent or a request said, so none of it is
-// kept: only its class, a code of a known shape, and the first line of this
-// service's own code in its stack.
-function fixedForm(problem: unknown): object {
-  if (!(problem instanceof Error)) return {}
-  const { message, stack = '', constructor, code } = problem as Error & { code?: unknown }
-  const place = /^    at .*?([a-z]+\.ts:\d+):\d+\)?$/m.exec(stack.slice(stack.indexOf(message) + message.length))?.[1]
-  const isCode = typeof code === 'number' ? Math.abs(code) < 2 ** 32 : typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,40}$/.test(code)
-  return { error: constructor.name, ...(isCode ? { code } : {}), ...(place ? { place } : {}) }
-}
+/** The most of a problem's text that a line of the service log keeps: its end, where a program says why. */
+const MAX_LOGGED = 4000
 
-/** Whether the service may write there. A link is followed: where it leads decides, as in the mod's path rule. */
-export const isFileOrNothing = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? true
+// `place` is the first line of this service's own code in the problem's stack.
+function described(problem: unknown): object {
+  if (!(problem instanceof Error)) return {}
+  const { message, stack = '', constructor, code, output } = problem as Error & { code?: unknown; output?: string }
+  const place = /^    at .*?([a-z-]+\.ts:\d+):\d+\)?$/m.exec(stack)?.[1]
+  return { error: constructor.name, message: message.slice(-MAX_LOGGED), code, place, output }
+}
 
 export function openFiles(folder: string): Files {
   const records = join(folder, 'records')
@@ -152,7 +148,7 @@ export function openFiles(folder: string): Files {
 
   function append(path: string, line: object): void {
     try {
-      if (isFileOrNothing(path)) appendFileSync(path, `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`)
+      appendFileSync(path, `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`)
     } catch {
       // A log that cannot be written stops nothing.
     }
@@ -168,7 +164,6 @@ export function openFiles(folder: string): Files {
 
   function dropOldLines(path: string): void {
     try {
-      if (!statSync(path).isFile()) return
       const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean)
       const kept = lines.filter(isRecent)
       if (kept.length < lines.length) writeFileSync(path, kept.map(line => `${line}\n`).join(''))
@@ -178,7 +173,7 @@ export function openFiles(folder: string): Files {
   }
 
   function error(what: string, problem: unknown, member?: string): void {
-    append(serviceLog, { what, ...(member ? { member } : {}), ...fixedForm(problem) })
+    append(serviceLog, { what, ...(member ? { member } : {}), ...described(problem) })
   }
 
   function load(): DispatchRecord[] {
@@ -198,10 +193,9 @@ export function openFiles(folder: string): Files {
     load,
     save(record) {
       try {
-        const path = join(records, `${record.id}.json`)
         const body = JSON.stringify(record)
-        if (!isRecord(JSON.parse(body)) || Buffer.byteLength(body) > MAX_RECORD_BYTES || !isFileOrNothing(path)) throw new Error('The record failed its check.')
-        writeFileSync(path, body)
+        if (Buffer.byteLength(body) > MAX_RECORD_BYTES) throw new Error('The record is too large.')
+        writeFileSync(join(records, `${record.id}.json`), body)
         return true
       } catch (problem) {
         error('record', problem, record.id)

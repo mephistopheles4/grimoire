@@ -145,9 +145,9 @@ test("claim 21: a code tool refuses a file outside the caller's worktree, and a 
   assert.equal(started().length, 0);
   assert.match(await member.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.equal(started()[0].root, worktree);
-  // As the plugin's own shim in an Antigravity member's session connects, and one given two ids.
+  // As the plugin's own shim in an Antigravity member's session connects, and one with an id that is no member's.
   assert.match(await (await connect(at, { folder: outside, member: id })).call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
-  assert.match(await (await connect(at, { folder: repo, member: 'two ids' })).call('code_diagnostics', { file: 'a.ts' }), /^Refused: this connection gave the id/);
+  assert.match(await (await connect(at, { folder: repo, member: '0'.repeat(32) })).call('code_diagnostics', { file: 'a.ts' }), /^Refused: this connection gave the id/);
 
   await lead.call('stop', { member: 'worker' });
   assert.match(await member.call('code_diagnostics', { file: 'a.ts' }), /^Refused: you are a member that has ended/);
@@ -406,17 +406,17 @@ test('a program that a language server started ends with it, even one that hangs
   await until(() => !pids.some(runs));
 });
 
-test('a server that ends by itself is refused in fixed words, and the next call starts another', async t => {
+test('a server that ends by itself is refused in fixed words, the service log has what it wrote last, and the next call starts another', async t => {
   await serve();
-  write(repo, { ...TS, 'crash.ts': 'HANG\nCRASH secret' });
+  write(repo, { ...TS, 'crash.ts': 'HANG\nCRASH why' });
   const lead = await connect(at, { folder: repo });
   assert.equal(await lead.call('code_diagnostics', { file: 'crash.ts' }), 'Refused: the language server ended before it answered.');
   const pids = hung(t);
   assert.ok(pids.length > 0);
   await until(() => !pids.some(runs));
-  const kept = readFileSync(join(at.folder, 'service.log'), 'utf8');
-  assert.match(kept, /"what":"language server typescript","error":"Error","code":3/);
-  assert.ok(!kept.includes('secret'));
+  const kept = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+  const { code, output } = kept.find(({ what }) => what === 'language server typescript');
+  assert.deepEqual([code, output], [3, 'CRASH why']);
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
 });
 
@@ -545,10 +545,8 @@ test('claim 25: install_language_server takes a listed language and nothing else
   for (const args of [{}, { language: 'ruby' }, { language: 'pyright' }, { language: 'toString' }, { language: ['python'] }, { language: 'python', version: '1' }]) {
     assert.match(await lead.call('install_language_server', args), /^Refused: language: typescript or python/, JSON.stringify(args));
   }
-  for (const member of ['0'.repeat(32), 'two ids']) {
-    const stranger = await connect(at, { folder: repo, member });
-    assert.match(await stranger.call('install_language_server', { language: 'python' }), /^Refused: this connection gave the id of a member/);
-  }
+  const stranger = await connect(at, { folder: repo, member: '0'.repeat(32) });
+  assert.match(await stranger.call('install_language_server', { language: 'python' }), /^Refused: this connection gave the id of a member/);
   await lead.call('start', request({ folder: repo, name: 'worker' }));
   const ended = await connect(at, { folder: harness.members.get('worker').worktree });
   await lead.call('stop', { member: 'worker' });
@@ -597,7 +595,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   assert.deepEqual([join(tools, MARK), join(work, 'elsewhere'), join(at.folder, 'node_modules')].filter(path => existsSync(path)), []);
 });
 
-test('S3.9: an install that fails says so in fixed words, and what was installed goes on working', async t => {
+test('S3.9: an install that fails says so in fixed words, the service log has the words of npm, and what was installed goes on working', async t => {
   await openNpm(t);
   installFakes(tools);
   await serve();
@@ -605,8 +603,7 @@ test('S3.9: an install that fails says so in fixed words, and what was installed
   const lead = await connect(at, { folder: repo });
   assert.equal(await lead.call('install_language_server', { language: 'python' }), 'Refused: npm could not install it, and a language server that worked before still does: ask again later, and tell the owner when it fails again.');
   const kept = readFileSync(join(at.folder, 'service.log'), 'utf8');
-  assert.match(kept, /"what":"npm python","error":"Error","code":1/);
-  assert.ok(!/E404|127\.0\.0\.1/.test(kept));
+  assert.match(kept, /"what":"npm python","error":"Error","message":".*npm error code E404/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
 
