@@ -214,7 +214,7 @@ const redrafted = mutate => {
 const newHashes = { draft: 'c'.repeat(64), kinds: hashes.kinds };
 
 test('redraft: a reworded option drops its saved pick and names it, adopts the unchanged answers and names them, reads no key but previous, and leaves one entry', () => {
-  const store = memoryStore({ [`contract-interview:skill:other:${'d'.repeat(64)}`]: '{}', 'aviation-scheme': 'dark' });
+  const store = memoryStore({ [`contract-interview:skill:other:${'d'.repeat(64)}`]: '{}', 'vellum-scheme': 'dark' });
   Interview.save(store, base(), kinds, hashes, { answers: saved(), edits: [] });
   store.reads.length = 0;
   const r = Interview.redraft(store, redrafted(), kinds, newHashes, { shared: false });
@@ -298,11 +298,11 @@ test('redraft on a shared page whose previous names another contract adopts noth
 
 test('Reset removes every key under the contract\'s prefix and no other key, the theme key included', () => {
   const other = `contract-interview:skill:other:${'d'.repeat(64)}`;
-  const store = memoryStore({ [other]: '{}', 'aviation-scheme': 'dark' });
+  const store = memoryStore({ [other]: '{}', 'vellum-scheme': 'dark' });
   Interview.save(store, base(), kinds, hashes, { answers: saved(), edits: [] });
   store.map.set(keyOf(base(), 'e'.repeat(64)), '{}');
   assert.equal(Interview.forget(store, base()), 2);
-  assert.deepEqual([...store.map.keys()].sort(), ['aviation-scheme', other]);
+  assert.deepEqual([...store.map.keys()].sort(), [other, 'vellum-scheme']);
   assert.equal(Interview.forget(null, base()), 0);
 });
 test('the key shapes equal the masking in scripts/practice.mjs that the threat model\'s R11 names, so the two copies cannot drift', () => {

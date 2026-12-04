@@ -314,10 +314,10 @@ Settled placements:
   [`SKILL.md`](../../skills/groundtrack/SKILL.md) for the current wording. The
   grouping is a pure function in the shared module, because the tab is built
   at runtime and the rendered page as a string cannot show what it draws.
-- **The tree marks the error path, row by row, with a stripe, a glyph and a
+- **The tree marks the error path, row by row, with an outline, a glyph and a
   word, never a hue alone.** Rows are matched by call site, never by node, so a
   node called from several places is marked only where the error went. See
-  [ADR 0002](../adr/0002-the-sheet-asks-for-a-role.md) for the stripe/glyph/word
+  [ADR 0002](../adr/0002-the-sheet-asks-for-a-role.md) for the outline/glyph/word
   mechanism itself, and why it reads off the row's filtered path rather than
   the fold's raw entries.
 - **The tree tells the frame the trace is in from the frames waiting under
@@ -440,16 +440,15 @@ refused before anything renders.
 default* governs what a reader's run leaves behind, not whether the repository
 shows what the skill produces.
 
-**Fonts are vendored, inlined, and licensed for it.** Six IBM Plex Mono
-subsets ship — `Latin1` and `Pi`, for each of three weights, about 94 KB before
-encoding — declared under the `unicode-range` IBM publishes for each. Latin1
-carries the text; Pi carries the one arrow the tree and the source view draw.
-The licence names `Plex` as a Reserved Font Name and defines a hand-cut subset
-as a Modified Version, which may not use the reserved name; IBM's own
-per-script subsets are original versions and may. The full licence ships beside
-them as `OFL.txt`. The page makes no network request at all: a CDN link is a
-dependency on somebody else's uptime, some hosts will not load one, and a
-drawing whose monospace silently degrades is a worse drawing.
+**The design system and its fonts are vendored, inlined, and licensed for it.**
+The page wears Vellum, copied whole from one named commit and held to its hash
+by a test. Vellum's three Latin fonts ship with it — Archivo for headings,
+Public Sans for prose, Chivo Mono for code, about 88 KB before encoding. They
+hold no arrow and no box-drawing line, so the reader's own monospace font draws
+the one arrow and the error path's marks. The licence ships beside them as
+`OFL.txt`. The page makes no network request at all: a CDN link is a dependency
+on somebody else's uptime, some hosts will not load one, and a drawing whose
+monospace silently degrades is a worse drawing.
 
 **The skill's prose is scanned, and the scan gates the merge.** groundtrack is
 mostly prose an agent obeys, which is exactly what the scanner reads. See
