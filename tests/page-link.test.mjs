@@ -26,8 +26,10 @@ const { run, linked } = await import('../skills/eagle-eye/lib/page-link.mjs');
 const LIMIT = { timeout: 90_000 };
 const MIB = 1024 * 1024;
 const open = new Set();
+let stopChrome;
 after(async () => {
   for (const page of open) await run(['close', page, '--drop'], { out: () => {} });
+  await stopChrome?.();
   rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
@@ -313,7 +315,7 @@ async function browser() {
     const profile = join(work, 'profile');
     const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
     const gone = new Promise(done => child.once('exit', done));
-    after(() => (child.kill(), gone));
+    stopChrome = () => (child.kill(), gone);
     let lines = [];
     for (const end = Date.now() + 30_000; !lines[1] && Date.now() < end; await sleep(100)) {
       try {
@@ -476,16 +478,20 @@ test('claim 4, on a page with every kind of control: an unclear name changes not
   assert.deepEqual(await tab.js('[pressed, changed, long.value]'), [['second', 'Go\u200bing'], ['input colour', 'change colour', 'input tick', 'change tick', 'input long', 'change long'], typed]);
 });
 
-test('claims 4 and 5, on the contract skill\'s page as it is: the agent shows everything, fills a field and reads it back', IN_CHROME, async () => {
+test('claim 4, on the contract skill\'s page as it is: the agent shows everything, fills a field and reads it back', IN_CHROME, async () => {
   const page = newPage();
+  // This renderer writes over no file that is not its own.
+  rmSync(page);
   const made = runScript(contractRender, [join(root, 'skills/contract/examples/release-notes.interview.json'), '--out', page]);
   assert.equal(made.code, 0, made.stderr);
   await openChrome(page);
-  const { code, text } = await command(['read', page]);
-  assert.equal(code, 0);
-  assert.match(text, /^\[button[^\]]*\] /m);
-  const first = /^\[button\] ([^#\n]+?)(?: #1)?$/m.exec(text);
-  assert.ok(first, text);
+  assert.doesNotMatch((await command(['read', page])).text, /^\[field\]/m);
+  const everything = await command(['press', page, 'Show everything']);
+  assert.equal(everything.code, 0, everything.text);
+  assert.match(everything.text, /^\[field\] We are hiring because: \(empty\)$/m);
+  const filled = await command(['fill', page, 'We are hiring because', '-'], { input: async () => 'the old notes were late' });
+  assert.match(filled.text, /^Filled in “We are hiring because”\.\n/);
+  assert.match((await command(['read', page])).text, /^\[field\] We are hiring because: the old notes were late$/m);
 });
 
 test('claim 7, in the tab: after close it makes no more requests, says so, and the button copies', IN_CHROME, async () => {
