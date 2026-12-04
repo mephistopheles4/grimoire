@@ -268,6 +268,8 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
 
   // Git writes both ways in short form when it is told to.
   codexList([repo]);
+  // On Windows git hides the file, and a hidden one can't be written over.
+  rmSync(join(worktree, '.git'));
   write(worktree, { '.git': `gitdir: ${slashed(relative(worktree, join(entries, name)))}\n` });
   writeFileSync(join(entries, name, 'gitdir'), `${slashed(relative(join(entries, name), worktree))}/.git\n`);
   assert.equal(await rename(lead, worktree, ofChat(A)), DONE(worktree));

@@ -86,7 +86,7 @@ async function makeCalls(fs, named, { execFileSync, Worker, join }, folder, form
 const FORMS = WINDOWS ? ['\\\\other-machine\\share\\x', '//other-machine/share/x', '\\\\?\\UNC\\other-machine\\share\\x', '\\\\.\\UNC\\other-machine\\share\\x'] : ['//other-machine/share/x'];
 
 test('claim 6: with the module, the file calls of a process, of one it starts and of a thread of it take local paths alone', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'gbl-'));
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   writeFileSync(join(folder, 'record.cjs'), `(${record})(require('node:fs'), require('node:module').syncBuiltinESMExports)`);
   writeFileSync(
