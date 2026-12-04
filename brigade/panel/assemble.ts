@@ -28,10 +28,13 @@ export function assemblePage(style = sharedStyle(), script = sharedScript() + re
   return template.replace(/\{\{(\w+)\}\}/g, (mark, name) => parts[name] ?? mark)
 }
 
-/** The panel for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
-export function assembleBrowserPage(style = sharedStyle(), script = read('browser.js') + read('draw.js') + read('panel.js')): { html: string; policy: string } {
+/** The same of a page in a browser. */
+export const browserScript = () => read('browser.js') + read('draw.js')
+
+/** A page for a browser, by default the panel, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
+export function assembleBrowserPage(style = sharedStyle(), script = browserScript() + read('panel.js'), template = read('browser.html')): { html: string; policy: string } {
   return {
-    html: assemblePage(style, script, read('browser.html')),
+    html: assemblePage(style, script, template),
     policy: `default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`,
   }
 }

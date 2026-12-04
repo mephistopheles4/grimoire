@@ -95,6 +95,18 @@ export const voiceFile = (home: string): string => runFile(home, 'voice')
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 
+/** The Incantation page's request to start voice, written by the Brigade service: `<epoch ms> <chat id>`. */
+export const startFile = (home: string): string => runFile(home, 'start')
+
+/** A request older than this starts nothing, so one left behind opens no mic later. */
+export const START_MS = 10_000
+
+/** That file's request, or null for any other shape and for one that is too old. */
+export function parseStart(text: unknown, now: number): { stamp: number; chat: string } | null {
+  const m = typeof text === 'string' && text.length <= 80 ? /^(\d{1,16}) ([0-9a-f-]{36})\r?\n?$/.exec(text) : null
+  return m && Math.abs(now - Number(m[1])) <= START_MS ? { stamp: Number(m[1]), chat: m[2]! } : null
+}
+
 /** The mark that the person sent a typed message, which the listener reads once and removes. */
 export const typedFile = (home: string): string => runFile(home, 'typed')
 
