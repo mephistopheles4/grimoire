@@ -82,7 +82,7 @@ export type Voice = {
   /** What the page draws. After the end it holds no word that was heard or said. */
   view(): { state: string; why?: string }
   mute(act: string): Promise<string>
-  /** `signal` says that the app gave the call up: a line that does not play yet is then not played. */
+  /** `signal` says that the app gave the call up: a line that the listener does not have yet is then not spoken. */
   say(given: Say, signal: AbortSignal): Promise<string>
   working(after: string, step?: string): Promise<string>
   dip(act: string): Promise<string>

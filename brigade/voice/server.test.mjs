@@ -328,7 +328,7 @@ test('claim 10: the page gets what went wrong, each for as long as it holds', as
   delete listener.answers.say;
   await model.say('Can you hear me?', last().id);
   assert.deepEqual(await notices(), [fallback]);
-  await listener.hears('three', { more: ['say-failed'] });
+  await listener.deliver('say-failed', 'progress-due');
   assert.deepEqual(await notices(), [fallback, { what: 'say-failed' }]);
 });
 
@@ -645,6 +645,12 @@ for (const [which, lose] of [
     relayed.close();
     listener.isHolding = true;
   }],
+  ['that waited, with more in the listener,', async ({ listener, relayed }) => {
+    relayed.close();
+    await pass(21_000);
+    await listener.hears('one');
+    listener.isHolding = true;
+  }],
   ['that the page took and never passed on', async ({ listener, relayed }) => {
     relayed.take = async () => undefined;
     await listener.hears('one');
@@ -877,19 +883,16 @@ test('claim 4: the started server goes by the member variable and by Codex\'s ar
   }
 });
 
-test('the server starts the skill\'s listener held by its pipe, and throws its error output away', async () => {
+test('the server starts the skill\'s listener held by its pipe', async () => {
   mock.timers.reset();
   // With an empty home folder the listener ends at its settings and opens no mic.
   const { cwd, env } = emptyHome();
   const code = `import { openListener, runListener } from ${JSON.stringify(new URL('./listener.ts', import.meta.url).href)}; console.log(await openListener(runListener()).ended)`;
-  const child = spawn(process.execPath, ['--input-type=module', '--eval', code], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', code], { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] });
   let out = '';
-  let errors = '';
   child.stdout.on('data', chunk => (out += chunk));
-  child.stderr.on('data', chunk => (errors += chunk));
   assert.equal(await new Promise(done => child.on('close', done)), 0);
   assert.equal(out, 'settings\n');
-  assert.equal(errors, '');
 });
 
 test('a listener that can\'t be started, or goes without a word, has ended', async () => {

@@ -170,7 +170,7 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 | Tool | What it does |
 | --- | --- |
 | `open_voice({})` | Opens the page, runs `guard.mjs`, and answers `ready` with what to do next, the guard's line, or that voice is on elsewhere. It opens no mic |
-| `say({ line, after, goOn?, ask? })` | Waits until no line plays (at most a minute), looks at `after` again, then speaks `line`. With `goOn: true` it answers when the line is over and nobody is speaking. `ask: true` marks a say-back that waits for a yes. The whole call takes at most 280 seconds, and then answers `not heard`. When the app gives the call up, a line that does not play yet is not played |
+| `say({ line, after, goOn?, ask? })` | Waits until no line plays (at most a minute), looks at `after` again, then speaks `line`. With `goOn: true` it answers when the line is over and nobody is speaking. `ask: true` marks a say-back that waits for a yes. The whole call takes at most 280 seconds, and then answers `not heard`. When the app gives the call up, a line that the listener does not have yet is not spoken |
 | `voice_control({ act, after?, step? })` | `act` is `working`, `mute`, `mute-voice`, `unmute-voice`, `dip-off`, `dip-on` or `stop`. `working` needs `after`. `step` goes with it: what is being done, in a few everyday words, for the progress line (S5.7) |
 
 S5.6 says what `after` is and what they answer.
@@ -317,7 +317,7 @@ This gives the clear yes its place as well. A say-back goes through only when ev
 
    - In Codex `sentence` (S7.3) comes with each state from `ready` on.
    - **`why`** is `button` (this page's **Stop**), `phrase`, `chat` (`voice_control` with `stop`), `outside` (the listener's `stopped`), `page` (no `voice_next` was open), `sleep`, `marks`, one of the listener's `recorder`, `device`, `mic`, `engine`, `stt`, `warm`, `settings`, `state` and `ended`, or `error` for any other. After the listener's `busy` the state is `elsewhere`, and `ready` again once no other voice is on.
-   - **`notices`** holds `{ what }` for each that holds: `mic-fallback` with the mic's `name`, until voice ends; `stt-dropped`, until the next heard line; `say-failed` or `say-no-player`, until the next line is played. A line that could not be played is in `said` too, so the owner can read it.
+   - **`notices`** holds `{ what }` for each that holds: `mic-fallback` with the mic's `name`, until voice ends; `stt-dropped`, until the next heard line; `say-failed` or `say-no-player`, until the next line is played. A line that broke off while it played is told with the next delivery, so a later line may have played by then. A line that could not be played is in `said` too, so the owner can read it.
 5. The page says nothing to the chat but the lines of S5.5. It opens no link. It asks for no permission of the app's frame, the microphone's included: the listener has the mic. Codex gives the frame the microphone all the same (S12.1), and the page does not use it.
 6. **The design is a ticket of its own,** with `impeccable`, before the page is built. It starts from `brigade/panel/DESIGN.md` and the band in Claude Code, and covers the keyboard and screen readers. The owner approves it.
 7. In Codex the page asks for the docked form and follows 0022, S5.6 and S7: in the chat it shows its state and `Press Expand to use voice.` Voice that is on stays on when the page goes back into the chat, as long as the app keeps the same page. When the app loads it anew, voice ends (S8).
