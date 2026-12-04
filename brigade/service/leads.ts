@@ -42,6 +42,9 @@ export function conversationOf(meta: unknown): { lead?: string } | { refused: st
 /** What a call for a lead that its request does not name carries in place of that request's `_meta`. */
 export const metaOf = (lead: string) => ({ [CONVERSATION]: lead })
 
+/** Whether a caller gets the panel: a lead in an app that says it can show it. */
+export const hasPanel = ({ host, hasPage, member, isStranger }: Caller): boolean => (host === 'antigravity' || (host === 'codex' && hasPage === true)) && !member && !isStranger
+
 /** Whether a call is the model's. One of the panel names its conversation and no root. */
 export const isOfModel = (meta: unknown): boolean => ((meta ?? {}) as Args)[ROOT] !== undefined
 
@@ -409,10 +412,10 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
   }
 
-  function seen({ connection, host, member, isStranger }: Caller, lead: string): void {
-    if (host !== 'antigravity' || member || isStranger) return
-    const leads = holding.get(connection) ?? new Set()
-    holding.set(connection, leads.add(lead))
+  function seen(who: Caller, lead: string): void {
+    if (!hasPanel(who)) return
+    const leads = holding.get(who.connection) ?? new Set()
+    holding.set(who.connection, leads.add(lead))
   }
 
   function release({ connection }: Caller): void {

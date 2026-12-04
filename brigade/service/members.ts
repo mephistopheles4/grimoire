@@ -14,7 +14,7 @@ import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
 import { stopAnswer } from '../stop.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
-import { chatOf, isCodexLead } from './codex.ts'
+import { isCodexLead, leadOfTool } from './codex.ts'
 import { memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
 import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
@@ -110,6 +110,8 @@ export type Caller = {
   folder?: string
   /** The app its client is, as its shim and its `initialize` say. Missing for any other client. */
   host?: Host
+  /** A Codex client that can show pages, as they say too: the app can, the command line can't. */
+  hasPage?: boolean
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
   /** It initialized on this connection, or was told of its older copy in an answer. */
@@ -163,7 +165,7 @@ export type Args = { [key: string]: unknown }
 export type Members = {
   caller(hello: { version?: unknown; folder?: unknown; member?: unknown }): Caller
   /** Which lead makes a call, by its request's `_meta`. With none the connection itself is the lead. */
-  leadOf(caller: Caller, meta: unknown): { lead?: string } | { refused: string }
+  leadOf(caller: Caller, meta: unknown, tool?: string): { lead?: string } | { refused: string }
   /** The connection ended. */
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
@@ -280,7 +282,7 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
 
   const isOfMember = (session: string) => [...members.values()].some(({ record }) => record.session?.toLowerCase() === session)
 
-  const leadOf = (who: Caller, meta: unknown) => (isCodexLead(who) ? chatOf(meta, isOfMember) : conversationOf(meta))
+  const leadOf = (who: Caller, meta: unknown, tool?: string) => (isCodexLead(who) ? leadOfTool(tool, meta, isOfMember) : conversationOf(meta))
 
   function leftBy(lead: string): DispatchRecord[] {
     const ending = `:${lead.toLowerCase()}`

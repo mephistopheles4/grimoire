@@ -1,4 +1,5 @@
-// Whose call a Codex client makes (docs/spec/0022-brigade-panel-codex.md, S4). Codex
+// Whose call a Codex client makes (docs/spec/0022-brigade-panel-codex.md, S4): the model's in a
+// chat, or that of the Brigade panel's page there. Codex
 // promises nothing about the marks it puts on a call, so a call that has not all of them in
 // the one known form acts for nobody.
 
@@ -8,6 +9,12 @@ import type { Message } from './wire.ts'
 import { REFUSALS } from './words.ts'
 
 const TURN = 'x-codex-turn-metadata'
+
+/**
+ * All that a page's call may carry. A key joins this list only once a probe has seen it on a page's calls
+ * and on no model's. `sessionId`, `callId` and the turn metadata never do.
+ */
+const PAGE_KEYS = ['thread_id', 'threadId', 'progressToken']
 
 /** Whether a connection's calls are sorted by these rules: one of Codex that is no member's. */
 export const isCodexLead = (who: Caller): boolean => who.host === 'codex' && !who.member && !who.isStranger
@@ -33,4 +40,30 @@ export function chatOf(meta: unknown, isOfMember: (session: string) => boolean):
   if (ids.some(id => id !== lead) || turn.thread_source !== 'user') return { refused: REFUSALS.subagent }
   if ('parent_thread_id' in turn || 'subagent_kind' in turn) return { refused: REFUSALS.codexForm }
   return { lead }
+}
+
+/** What names a chat as the lead in place of a call's own `_meta`, for what its page asks for. */
+export const metaOfChat = (lead: string) => ({ threadId: lead, sessionId: lead, [TURN]: { thread_id: lead, session_id: lead, thread_source: 'user' } })
+
+/** The chat whose page makes a call. The page's mark is there, each of the model's is missing, and so is every key that is not known. */
+function pageOf(meta: unknown, isOfMember: (session: string) => boolean): { lead: string } | { refused: string } {
+  const given = object(meta)
+  const lead = fold(given.threadId)
+  if (lead === undefined || !SESSION_ID.test(lead) || fold(given.thread_id) !== lead || Object.keys(given).some(key => !PAGE_KEYS.includes(key))) {
+    const from = chatOf(meta, isOfMember)
+    return 'refused' in from ? from : { refused: REFUSALS.codexForm }
+  }
+  return isOfMember(lead) ? { refused: REFUSALS.codexMember } : { lead }
+}
+
+/**
+ * The lead that a call of one tool acts for. The panel's tools take its page alone, and
+ * `open_brigade` takes the model's call too. It also answers one that names no chat, with a fixed line.
+ */
+export function leadOfTool(tool: string | undefined, meta: unknown, isOfMember: (session: string) => boolean): { lead?: string } | { refused: string } {
+  if (tool?.startsWith('panel_')) return pageOf(meta, isOfMember)
+  const from = chatOf(meta, isOfMember)
+  if (tool !== 'open_brigade' || 'lead' in from || from.refused === REFUSALS.codexMember) return from
+  const page = pageOf(meta, isOfMember)
+  return 'lead' in page || page.refused === REFUSALS.codexMember ? page : {}
 }
