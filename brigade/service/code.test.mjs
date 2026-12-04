@@ -267,14 +267,14 @@ test("claim 47: pyright is told of the packages in the project's own virtual env
   write(repo, { 'venv/pyvenv.cfg': '', [join(other, 'x.py')]: '' });
   // Of what a .pth file names, only the folder in the worktree counts: not one a link leads to, out of it or in.
   const [out, into] = [join(repo, 'out'), join(work, `into-${count}`)];
-  // One folder by its name here, and a way out of the worktree to pyright.
-  const odd = WINDOWS ? [] : [join(repo, 'a\\..\\..\\lib')];
-  for (const path of odd) mkdirSync(path);
+  // Each is one folder by its name here, and another one to pyright, which takes a backslash for a step and cuts a space at the end.
+  const odd = WINDOWS ? [] : [join(repo, 'a\\..\\..\\lib'), join(repo, 'lib ')];
+  for (const path of [...odd, ...(WINDOWS ? [] : [join(repo, '.venv', 'lib', 'b\\..\\c', 'site-packages')])]) mkdirSync(path, { recursive: true });
   const away = join(work, `away-${count}`);
   mkdirSync(join(away, 'in'), { recursive: true });
   symlinkSync(away, out, 'junction');
   symlinkSync(join(repo, 'lib'), into, 'junction');
-  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', `import os; ${'x'.repeat(5000)}`, '', join(repo, 'lib'), away, out, join(out, 'in'), into, join(repo, 'gone'), ...odd].join('\n') });
+  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', `import os; ${'x'.repeat(5000)}`, '', join(repo, 'lib'), away, out, join(out, 'in'), into, join(repo, 'gone'), ...odd.map(path => `${path}/`)].join('\n') });
   const files = () => readdirSync(repo, { recursive: true }).sort();
   const before = files();
   const lead = await connect(at, { folder: repo });
@@ -325,6 +325,12 @@ test('claim 47: no environment is taken from a link or from a folder with no pyv
   link(join('.venv', 'lib'));
   ends(await call(), UNKNOWN);
   rmSync(join(repo, '.venv', 'lib'));
+  if (!WINDOWS) {
+    mkdirSync(join(repo, '.venv', 'lib'));
+    link(dirname(SITE));
+    ends(await call(), UNKNOWN);
+    rmSync(dirname(join(repo, SITE)));
+  }
   mkdirSync(dirname(join(repo, SITE)), { recursive: true });
   link(SITE);
   ends(await call(), UNKNOWN);

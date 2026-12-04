@@ -24,9 +24,6 @@ export type Environment = {
 const isFolder = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
 const isFile = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
-/** pyright takes a backslash in a name for a step, on every system, so such a name could lead it elsewhere. */
-const isPlain = (name: string) => !name.includes('\\')
-
 /** The virtual environment in the project's root, or undefined. No step to its packages is a link. */
 export function environmentOf(root: string): Environment | undefined {
   for (const name of NAMES) {
@@ -35,7 +32,7 @@ export function environmentOf(root: string): Environment | undefined {
     const lib = join(folder, 'lib')
     try {
       if (!isFolder(folder) || !isFile(join(folder, 'pyvenv.cfg')) || !isFolder(lib)) continue
-      const packages = [lib, ...readdirSync(lib).filter(isPlain).map(entry => join(lib, entry)).filter(isFolder)].map(at => join(at, 'site-packages')).filter(isFolder)
+      const packages = [lib, ...readdirSync(lib).map(entry => join(lib, entry)).filter(isFolder)].map(at => join(at, 'site-packages')).filter(isFolder)
       if (packages.length > 0) return { name, folder, packages, stamp: packages.map(path => `${path}:${statSync(path).mtimeMs}`).join('\0') }
     } catch {
       // A folder that cannot be read has no packages to give.
@@ -46,21 +43,22 @@ export function environmentOf(root: string): Environment | undefined {
 
 /**
  * The folders Python would look for packages in: each `site-packages`, and the folders
- * that its `.pth` files name, where an editable install lies. Of those only the
- * worktree's own.
+ * that its `.pth` files name, where an editable install lies. Only the worktree's own.
  */
 export function searchPaths(packages: string[], worktree: string): string[] {
-  return packages.flatMap(folder => [folder, ...named(folder).filter(path => isOwnFolder(path, worktree))])
+  return packages.flatMap(folder => [folder, ...named(folder)]).filter(path => isOwnFolder(path, worktree))
 }
 
 // Whether a path is a folder of the worktree's, with no link on the way. It goes step by
 // step from the worktree, so no path outside is looked at and no link is followed: on
-// Windows that can be a connection to another machine.
+// Windows that can be a connection to another machine. pyright reads a path its own way:
+// it takes a backslash for a step, on every system, and cuts white space at the ends. So
+// a path that would be another one to it is none of the worktree's.
 function isOwnFolder(path: string, worktree: string): boolean {
-  if (!isNamedInside(path, worktree)) return false
+  if (!isNamedInside(path, worktree) || path !== path.trim()) return false
   let at = worktree
   try {
-    return relative(worktree, path).split(sep).every(step => isPlain(step) && isFolder((at = join(at, step))))
+    return relative(worktree, path).split(sep).every(step => !step.includes('\\') && isFolder((at = join(at, step))))
   } catch {
     // No path at all, such as a line of code that is too long for one.
     return false
