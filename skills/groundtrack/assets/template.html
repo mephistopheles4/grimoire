@@ -1,700 +1,446 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>groundtrack — /*TITLE*/</title>
 <script>
-/* LIGHT IS THE DEFAULT, and the operating system is not consulted. That is the
-   design system's own policy — dark.css never reads prefers-color-scheme — and
-   this page now follows it rather than making an exception. A reader who wants
-   dark says so with the control in the head, and that choice is what is
-   remembered; an OS preference is not a request about this page.
-
-   Inline and before first paint, so a reader who chose dark last time never
-   sees a light flash. The attribute goes on <html>, which is the element the
-   deck theme sits on: a theme answers some roles with ink, those resolve where
-   they are declared, and a scheme set lower would leave the subtree half-dark.
-
-   Storage is best-effort. A page opened from file:// has an opaque origin in
-   some browsers and localStorage throws on access, not just on write — hence
-   the try around the read as well. Failing means light, which is the default
-   anyway, so nothing else needs to know. */
-try{if(localStorage.getItem('aviation-scheme')==='dark')document.documentElement.setAttribute('data-aviation-scheme','dark')}catch(e){}
+/* Light is the default, and the operating system is not consulted. A reader who
+   wants dark says so with the control in the head, and that choice is kept.
+   This runs before first paint, so a saved dark never flashes light. The
+   attribute goes on <html>, the element that carries the theme. Reading storage
+   can throw on a page opened from file://, and then the page stays light. */
+try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}
 </script>
 <style>
-/* The faces are vendored and inlined as data URIs. This page makes no network
-   request at all: a font CDN is a dependency on somebody else's uptime, some
-   hosts will not load one, and a drawing whose monospace silently degrades is
-   a worse drawing. */
+/* Vellum's faces, inlined as data URIs. This page makes no network request. */
 /*FONTS*/
 </style>
 <style>
-/* AVIATION — the design system, whole, from dist/aviation.bundle.css. Tokens,
-   both themes, the dark layer, the av-* vocabulary and the av-tool-* report
-   chrome. It is inlined ahead of this page's own <style> so everything below
-   wins by source order where the two ever meet. Do not edit it here: replace
-   it from the design system repository. */
-/*AVIATION*/
+/* Vellum, the design system, whole. It comes before this page's own styles, so
+   the rules below win by order where the two meet. See assets/VELLUM.md. */
+/*VELLUM*/
 </style>
 <style>
-
-/* THE TWO SIZES THIS PAGE MOVES ------------------------------------------
-   Everything else — the ramp, the space scale, the rules, the classes, the
-   dark layer — arrives from the bundle inlined above. These two do not.
-
-   Both sit one step above the deck theme's. A slide is read from across a
-   room at one size; this sheet is read at a desk in a lot of eleven-pixel
-   labels, and measured against paper those did not resolve. Declared here
-   rather than raised upstream because it is this page's reading distance
-   that is different, not the system's scale. */
-:root {
-  --av-t-micro: 0.75rem;  /* deck: 0.6875rem */
-  --av-t-annot: 0.875rem; /* deck: 0.8125rem */
-}
-
-/* ==========================================================================
-   The sheet. Everything below is this page's own, written in the system's
-   vocabulary: rules at the three weights, space off the scale, caps-mono
-   labels, neutrals from the ink ramp, and no colour that is not a signal.
-   ========================================================================== */
+/* The sheet. Everything below is this page's own, drawn with Vellum's tokens.
+   It adds no colour. */
 * { box-sizing: border-box; }
-body { margin: 0; }
-.none { color: var(--av-ink-30); } /* an absent value is a mark, not text */
+body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
+/* An absent value, and what a node does with a tag, at the floor for text. */
+.none { color: var(--vl-ink-70); }
 /* The failure kind, and what a node does with a tag. Neither is author text:
-   each is one word of a closed set the file never writes, derived from the
-   throw steps and the raised moves. So they set as marks — micro, tracked,
-   upper — beside the tag, which is the author's and reads as text. */
-.ekind, .efate { font-size: var(--av-t-micro); text-transform: uppercase;
-  letter-spacing: var(--av-track-label); font-weight: 500; color: var(--av-ink-70); }
-.efate { color: var(--av-ink-30); }
+   each is one word of a closed set the file never writes. They set as marks
+   beside the tag, which is the author's and reads as text. */
+.ekind, .efate { font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); text-transform: uppercase;
+  letter-spacing: var(--vl-track-label); font-weight: 500; color: var(--vl-ink-70); }
+.ekind { color: var(--vl-ink); }
 .etag { display: block; white-space: normal; }
-/* Secondary text — an aside, a description, a message — is ink 80. The system
-   floor is 70, and the labels stay there; running text at 70 on paper read as
-   grey, and a reader who cannot read an aside has been handed nothing. */
-.dim { color: var(--av-ink-80); }
-/* An effect that returned and an effect that threw are the walk-sheet roles
-   the design system names, not the raw marks: an effect that threw and an
-   error in flight are one condition, and an effect that returned is resolved
-   exactly as a caught error is. Asking for the role is what lets the site
-   theme answer with redline, where caution folds to ink and would have said
-   nothing. */
-.ok { color: var(--av-path-caught); }
-.caut { color: var(--av-path); }
+.dim { color: var(--vl-ink-80); }
+/* An effect that threw and an error in flight are one condition, and an effect
+   that returned is resolved as a caught error is. So both ask for the walk
+   roles, and the theme answers with its own colour. */
+.ok { color: var(--vl-path-caught); }
+.caut { color: var(--vl-path); }
+
+/* The zone border is the paper the sheet is drawn on: numbers across, letters
+   down the sides, so a reader can say "see B3". The script counts the zones
+   from the frame. Under 560px wide the frame takes the compact variant. */
+.vl-zones { height: 100%; }
 
 /* Every region is defined by how fast what it holds changes, and each control
-   sits with what it acts on. The two splitters move --side-w and --cut-h. */
-/* minmax(0, 1fr), not 1fr: a track's automatic minimum is its content, so one
-   wide child — the run picker, which is as wide as a run's blurb — widens the
-   column rather than shrinking itself, and the page grows a horizontal
-   scrollbar on a narrow screen. Nothing here wants a content floor; the plan
-   and the cutaway both clip their own overflow. */
-/* The sheet is laid on a desk, and --av-ground is the desk. A tool window is
-   not a slide: without a ground the sheet runs to the bezel and stops being a
-   sheet. The inset is one space unit, which is the least that reads as an
-   edge; the bold frame is the sheet's own outline, the same weight the system
-   gives every object outline. The ground carries no text, which is the rule
-   that decides it can be a colour at all. */
-body { height: 100vh; box-sizing: border-box; padding: var(--av-s1);
-  background: var(--av-ground); overflow: hidden; }
-/* The zone border is the paper the sheet is drawn on: numbers across the top
-   and bottom, letters down the sides, the way a drawing sheet's border lets a
-   reader say "see B3". It carries text, so it wears av-paper and not the
-   ground, and the sheet inside it is the zone field, so the réseau stays off
-   the labels. The system's markup ships as it is; the script counts the zones
-   from the frame, about 240px each, because a window has no fixed size to
-   count from. Under 560px wide the frame takes the compact variant, since two
-   36px side bands would eat a fifth of a phone. */
-.av-zones { height: 100%; }
-
-/* THE PANEL SHADOW is the second exception the system's rule 5 now allows: a
-   shadow for depth once a dense interface has more layers than line weight
-   can separate, kept slight. The rule asks for it to be built from existing
-   tokens, and this one cannot be, so it is declared here, in the tool, and
-   NOT as an --av-* token. If a second consumer needs it, it needs a token in
-   the system, not a copy of this line.
-
-   It cannot be built from ink. A shadow is darker than whatever it falls on,
-   in both schemes; every ink-derived value inverts with the scheme and would
-   turn this into a glow on a dark ground. So it is a literal, and the dark
-   scheme restates it rather than inheriting one. */
-.sheet-root { --gt-panel-shadow: 0 2px 6px rgb(34 38 43 / 0.16); }
-@media screen {
-  [data-aviation-scheme="dark"] .sheet-root,
-  [data-aviation-scheme="dark"].sheet-root { --gt-panel-shadow: 0 2px 6px rgb(0 0 0 / 0.45); }
-}
-.sheet-root { --side-w: 22rem; --cut-h: 12rem; height: 100%;
-  /* background-COLOR, not the shorthand: this rule loads after the bundle, and
-     `background:` would reset background-image and silently erase .av-grid's
-     crosses from the element carrying it. */
-  background-color: var(--av-paper); border: var(--av-rule-bold) solid var(--av-ink);
-  /* The sheet is the zone field, and the field's padding is for a field that
-     holds panels; this one's panels are its own grid areas, edge to edge. */
-  padding: 0;
-  box-sizing: border-box;
+   sits with what it acts on. The two splitters move --side-w and --cut-h.
+   minmax(0, 1fr), not 1fr: a track's automatic minimum is its content, so the
+   run picker would widen the page instead of shrinking.
+   background-color, not the shorthand, which would erase the crosses. */
+.sheet-root { --side-w: 22rem; --cut-h: 13rem; height: 100%;
+  background-color: var(--vl-paper);
+  /* Code is drawn as it is typed: "off" is three letters and not a joined pair. */
+  font-variant-ligatures: none;
   display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w);
-  grid-template-rows: auto 1fr var(--cut-h) auto;
+  grid-template-rows: auto minmax(0, 1fr) var(--cut-h) auto;
   grid-template-areas: 'head head' 'plan side' 'cut side' 'block block';
   overflow: hidden; }
 
-/* Head — the pickers and the step controls. It drives the run.
-   Two rows: the lockup and the step controls above, the pickers below. The
-   pickers went under the title because a select wide enough to read a run's
-   blurb crowds the title off a narrow screen when both share a row, and the
-   sheet picker made that row one control longer. */
-/* min-width 0 on both, or the grid does not hold them: a grid item's automatic
-   minimum is its content, so a picker wider than the pane widens the whole
-   head, and the head widens the column instead of the picker shrinking. */
-/* The chrome panels are SHEETS LAID ON THE GRID, not tinted boxes. --av-surface
-   is paper at 72%: it holds the grid back without hiding it, which is what the
-   token exists for. The plan is the one place the grid comes through raw,
-   because the plan IS the drafting surface — and that is what stops the drawing
-   reading as the only textured thing on screen, recessed under flat chrome.
-   Measured on the surface fill: ink 14.3:1, ink-70 5.76:1, and the marks 4.72
-   (amber) and 4.71 (green) — above the floor, which a --av-ground fill was not
-   (4.35). The boundaries drop to a hairline because the shadow now carries the
-   separation the bold rule used to. */
-.head { grid-area: head; display: flex; flex-direction: column; gap: var(--av-s2); min-width: 0;
-  padding: var(--av-s2) var(--av-s3); border-bottom: var(--av-rule-hair) solid var(--av-ink);
-  background: var(--av-surface); box-shadow: var(--gt-panel-shadow); position: relative; z-index: 2; }
-.head-row { display: flex; align-items: center; gap: var(--av-s3); flex-wrap: wrap; min-width: 0; }
-.head-id { display: flex; align-items: center; gap: var(--av-s2); min-width: 0; }
-/* THE MARK DOES NOT FOLLOW THE SCHEME, and its fills say so by reading
-   --av-deck-* rather than the live names.
-
-   It used to read --av-ink and --av-paper, which swap under a dark scheme —
-   so the mark turned into a pale square with dark linework, the logo
-   inverted. It is not a light mark that needs a dark counterpart; it already
-   carries its own dark ground, and it should look the same in both schemes.
-
-   --av-deck-* is the deck theme's STAGED palette: declared once at :root,
-   unconditionally, read by nothing else, and never remapped by dark.css. That
-   is the system's own way of writing "this value does not invert", so the
-   fills stay token references rather than becoming hardcoded hexes.
-
-   Stated here rather than beside the <svg> because the markup ships to every
-   reader of every report and this is a note for whoever edits the template. */
-.head-mark { flex: none; display: block; }
-/* The lockup: the mark beside two stacked rows, the sheet's name over the
-   selected run's line. The mark is sized to both rows together (the title's
-   18px at 1.3, plus the annotation's 14px at 1.45 = 43.7px), so it stands
-   against the pair rather than floating beside one of them. */
-.head-text { display: flex; flex-direction: column; min-width: 0; }
-.head-title { font-size: var(--av-t-lead); font-weight: 600; line-height: 1.3; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; max-width: 28rem; }
-/* A blurb is a sentence, so the cap is generous — 34rem clipped the shipped
-   examples on a wide screen. Narrow screens still ellipsis it, by flex shrink. */
-.head-blurb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52rem; }
-select, button, input { font: inherit; font-size: var(--av-t-micro); color: var(--av-ink);
-  background: var(--av-paper); border: var(--av-rule-hair) solid var(--av-ink-30); border-radius: 0;
-  padding: 4px var(--av-s2); }
-select { font-size: var(--av-t-annot); border-color: var(--av-ink); border-width: var(--av-rule-thin); max-width: 22rem; }
-/* The run picker reads "name — blurb", which the 22rem cap cut mid-sentence.
-   It takes whatever the row has left instead — the labels, the sheet picker
-   and the step controls are all as wide as their content, so the run picker is
-   the one thing on the row with a reason to grow. min-width 0 lets it shrink
-   below its content too, so a narrow window narrows the box rather than the
-   page. The sheet picker keeps the default cap: a graph title is a few words,
-   and a picker wider than the longest of them is empty box. */
-#run { flex: 1 1 0; min-width: 0; max-width: none; }
-input[type=checkbox] { accent-color: var(--av-ink); margin: 0 var(--av-s1) 0 0; vertical-align: -1px; }
-.btn { text-transform: uppercase; letter-spacing: var(--av-track-label); font-weight: 500; cursor: pointer;
-  transition: border-color 150ms; }
-.btn:hover { border-color: var(--av-ink); }
-/* A control that can do nothing right now stays legible — ink 70 is the text
-   floor — and loses its outline weight and its pointer. Structure, not tone. */
-.btn[disabled] { color: var(--av-ink-70); cursor: default; border-color: var(--av-ink-12); }
-/* No auto margin: the run picker absorbs the row's slack, so the controls sit
-   against it rather than being flung at the far edge — and when the row wraps
-   on a narrow window they start at the left like everything else. */
-.btn-group { display: flex; gap: var(--av-s1); align-items: center; flex: none; }
-/* The scheme control, top right of the lockup row rather than down with the
-   run controls: it changes how the sheet is READ, not where the cursor is.
-
-   It shows the DESTINATION, not the state: the moon is offered while the page
-   is light. Both drawings ship in the markup and one carries [hidden], rather
-   than one drawing whose path is rewritten — nothing has to reflow, and the
-   geometry stays readable in the source. Stroke reads currentColor, so the
-   icon is whatever the button is: colour is signal in this system and a scheme
-   is not a condition.
-
-   A button like every other control on this row — it inherits the shared
-   `select, button, input` rule above, so same type, same border, same vertical
-   padding — carrying a drawing instead of a word, so the horizontal padding
-   comes in to match.
-
-   THE HEIGHT IS NOT ARITHMETIC. The ::before is a zero-width strut exactly one
-   line box tall, the same box a word makes in a text button, and the icon is
-   deliberately shorter than it. So the strut sets the height and the two kinds
-   of button match by construction — and keep matching if the type scale moves,
-   which on this page it already has. */
-/* margin-left: auto, not a spacer element: the lockup row is a wrap-enabled
-   flex, so the auto margin takes the row's slack and drops the button to the
-   left of the next line when the row wraps, rather than leaving a gap. */
-.btn-scheme { margin-left: auto; padding-left: 8px; padding-right: 8px; display: inline-flex; align-items: center; }
-.btn-scheme::before { content: ""; display: block; width: 0; height: 1.6em; }
-/* HIDDEN BY DEFAULT, SHOWN WHEN NOT [hidden] — and this pair does the hiding
-   itself rather than leaning on the UA.
-   The `hidden` attribute does nothing at all to an <svg>: the UA stylesheet
-   declares `@namespace` as XHTML, so its `[hidden]` rule carries an implied
-   universal selector in that namespace and never matches an SVG element. Two
-   attempts got this wrong — a bare `display: block` painted both icons, and so
-   did `:not([hidden])` on its own, because there was nothing left to hide the
-   other one. Stating both halves here needs no rule anywhere else in the file
-   and no UA behaviour. */
-.btn-scheme svg { display: none; width: 16px; height: 16px; }
-.btn-scheme svg:not([hidden]) { display: block; }
-.stepnow { font-size: var(--av-t-micro); letter-spacing: var(--av-track-label); font-variant-numeric: tabular-nums;
-  color: var(--av-ink-70); min-width: 6rem; text-align: right; }
+/* Head — the pickers and the step controls. It drives the run. Two rows: the
+   lockup above, and the pickers with the step controls below. */
+.head { grid-area: head; display: flex; flex-direction: column; gap: var(--vl-s2); min-width: 0;
+  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-ink);
+  background: var(--vl-surface); position: relative; z-index: 2; }
+.head-row { display: flex; align-items: center; gap: var(--vl-s2); flex-wrap: wrap; min-width: 0; }
+/* The lockup takes what the two controls leave, and its lines shorten. */
+.head .vl-tool-head-id { flex: 1 1 0; }
+.head .vl-tool-title, .head .vl-tool-blurb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The run picker reads "name — blurb", so it takes whatever the row has left.
+   The sheet picker is as wide as a graph title. */
+.head .vl-select { width: auto; max-width: 22rem; text-overflow: ellipsis; }
+.head #run { flex: 1 1 0; min-width: 0; max-width: none; }
+.btn-group { display: flex; gap: var(--vl-s1); align-items: center; flex: none; }
+/* The tour control and the scheme control are one group, so a narrow window
+   wraps them together. */
+.head-end { margin-left: auto; display: flex; align-items: center; gap: var(--vl-s1); flex: none; }
+.stepnow { font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); letter-spacing: var(--vl-track-label);
+  font-variant-numeric: tabular-nums; color: var(--vl-ink-70); min-width: 5rem; text-align: right; }
 
 /* Plan — the drawing. Pan and zoom are load-bearing: it does not fit at 1:1.
-   A drag anywhere on it pans, a node included, and a drag selects no text. The
-   wheel zooms about the pointer, with no key held.
-   The plan carries its own réseau, and the script moves and scales it with the
-   drawing, so the crosses are the drawing's paper: zoom out and they close up
-   under the nodes, pan and they travel with them. The paper is opaque, so the
-   sheet's fixed crosses never show through as a second lattice. Separate
-   properties rather than the shorthand, for the reason #root gives. */
-.plan { grid-area: plan; overflow: hidden; position: relative;
-  background-color: var(--av-paper); background-image: var(--av-reseau);
-  border-right: var(--av-rule-hair) solid var(--av-ink); cursor: grab; touch-action: none; }
+   The plan carries its own crosses, and the script moves them and sets their
+   pitch with the drawing. The paper is opaque, so the sheet's fixed crosses
+   never show through as a second lattice. */
+.plan { grid-area: plan; overflow: hidden; position: relative; min-width: 0;
+  background-color: var(--vl-paper); cursor: grab; touch-action: none; }
 .plan.grabbing { cursor: grabbing; }
 .plan.grabbing, .plan.grabbing * { user-select: none; -webkit-user-select: none; }
-#canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; padding: var(--av-s4); }
+#canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; padding: var(--vl-s4); }
 #wires { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .sheet-root.tree-on .plan { cursor: default; }
 
-/* The wires. Line weight says what the run did: open now, bold;
-   run already, thin; not yet, a hairline in construction ink. A cut edge is
-   dashed. No hex value lives here — every stroke reads the ramp. */
-.wire { fill: none; stroke: var(--av-ink-30); stroke-width: var(--av-rule-hair); }
-.wire--walked { stroke: var(--av-ink); stroke-width: var(--av-rule-thin); }
-.wire--live { stroke: var(--av-ink); stroke-width: var(--av-rule-bold); }
-.wire--cut { stroke-dasharray: 4 4; }
-.wire--err { stroke-dasharray: 4 4; }
-.ar { fill: var(--av-ink-30); }
-.ar--ink { fill: var(--av-ink); }
-/* The direction of a call is something a reader sees rather than works out.
-   It keeps moving while the cursor rests on the move, so a step is never a
-   still frame that looks frozen. The system's reduced-motion block collapses
-   it when the reader has asked for that. */
+/* The wires. Weight says what the run did: open now, bold; run already, thin;
+   not yet, a hairline. The line says what the edge is: a call is solid, the way
+   back for an error is dashed, and a cut edge is dotted. */
+.wire { fill: none; stroke: var(--vl-ink-30); stroke-width: var(--vl-rule-hair); }
+.wire--walked { stroke: var(--vl-structure); stroke-width: var(--vl-rule-thin); }
+.wire--live { stroke: var(--vl-structure); stroke-width: 2.5px; }
+.wire--cut { stroke-dasharray: 1.5 5; stroke-width: var(--vl-rule-bold); }
+.wire--err { stroke-dasharray: 6 4; }
+.ar { fill: var(--vl-ink-30); }
+.ar--ink { fill: var(--vl-structure); }
+/* The call that moved keeps moving while the cursor rests on it. Vellum's
+   reduced-motion rule stops it for a reader who asks. */
 @keyframes flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 @keyframes flow-rev { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 24; } }
 .wire--flow { stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
 .wire--flow-rev { stroke-dasharray: 6 6; animation: flow-rev 1.2s linear infinite; }
-/* How many frames of a self-calling node are open, beside its loop wire. A
-   figure, not a picture, and it never moves. */
-.wire-count { fill: var(--av-ink); font-size: var(--av-t-micro); font-weight: 600; font-variant-numeric: tabular-nums;
-  /* The figure sits on the bare réseau, and text never does: a halo of the
-     sheet's surface, painted under the glyphs, holds the crosses back. */
-  stroke: var(--av-surface); stroke-width: 6px; stroke-linejoin: round; paint-order: stroke; }
-.nd-count { font-size: var(--av-t-micro); font-weight: 600; margin-left: var(--av-s1); }
+/* How many frames of a self-calling node are open, beside its loop wire. */
+.wire-count { fill: var(--vl-ink); font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* The figure sits on the bare crosses: a halo of the sheet's surface, painted
+     under the glyphs, holds them back. */
+  stroke: var(--vl-surface); stroke-width: 6px; stroke-linejoin: round; paint-order: stroke; }
+.nd-count { font-size: var(--vl-t-micro); font-weight: 600; margin-left: var(--vl-s1); }
 
-/* A node is a part on the drawing. Its states are line weights: the open one
-   carries an outline set off the box, one on the stack a hairline outside it
-   in the state rule, the stroke the tree uses and the one that holds 3:1 on
-   paper. A box says only that it has an open frame; which frame is running
-   is the chip's to say. One the run has never called is a hairline box in
-   construction ink. */
-.nd { position: absolute; width: 356px; background: var(--av-paper); border: var(--av-rule-bold) solid var(--av-ink);
-  padding: var(--av-s2); cursor: pointer; overflow: hidden; transition: border-color 150ms; }
-.nd--cold { border-width: var(--av-rule-hair); border-color: var(--av-ink-30); color: var(--av-ink-70); }
-.nd--active { outline: var(--av-rule-hair) solid var(--av-state-rule); outline-offset: 4px; }
+/* A node is a part on the drawing, and its states are line weights. A node on
+   the stack carries a hairline outside the box; the open one carries Vellum's
+   selection, a cobalt outline and wash. A box says only that it has an open
+   frame; which frame is running is the chip's to say. One the run has never
+   called is a hairline box. */
+.nd { position: absolute; width: 356px; background: var(--vl-paper); border: var(--vl-rule-bold) solid var(--vl-ink);
+  padding: var(--vl-s2); cursor: pointer; overflow: hidden; font-family: var(--vl-font-mono); }
+.nd--cold { border-width: var(--vl-rule-hair); border-color: var(--vl-ink-30); color: var(--vl-ink-70); }
+.nd--active { outline: var(--vl-rule-hair) solid var(--vl-state-rule); outline-offset: 4px; }
 /* Declared after the on-stack rule: both set an outline, the later one wins, and
    the open box is on the stack on every step. */
-.nd--sel { outline: var(--av-rule-thin) solid var(--av-ink); outline-offset: 7px; }
-.nd--error { border-color: var(--av-path); }
-.nd-top { display: flex; align-items: center; gap: var(--av-s1); margin-bottom: 2px; }
-.nd-name { font-weight: 600; font-size: var(--av-t-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nd-loc { font-size: var(--av-t-micro); color: var(--av-ink-70); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nd-ch { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--av-s1); font-size: var(--av-t-micro);
-  margin-top: var(--av-s1); padding-top: var(--av-s1); border-top: var(--av-rule-hair) solid var(--av-ink-12); }
+.nd--sel { outline: var(--vl-rule-bold) solid var(--vl-structure); outline-offset: 4px;
+  background-image: linear-gradient(var(--vl-wash-structure), var(--vl-wash-structure)); }
+.nd--error { border-color: var(--vl-path); }
+.nd-top { display: flex; align-items: center; gap: var(--vl-s1); margin-bottom: 2px; }
+/* 24px, which the module's layout counts on. */
+.nd-name { font-weight: 600; font-size: var(--vl-t-body); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nd-loc { font-size: var(--vl-t-micro); color: var(--vl-ink-70); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nd-ch { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--vl-s1); font-size: var(--vl-t-micro);
+  margin-top: var(--vl-s1); padding-top: var(--vl-s1); border-top: var(--vl-rule-hair) solid var(--vl-ink-12); }
 .nd-ch b { font-weight: 600; cursor: help; }
 .nd-ch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx { display: flex; align-items: center; gap: var(--av-s1); font-size: var(--av-t-micro); color: var(--av-ink-70); margin-top: 3px; }
-.fx-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--av-ink-30); flex: none; }
-.fx-lead { width: var(--av-s2); border-top: var(--av-rule-thin) solid var(--av-ink-30); flex: none; }
+.fx { display: flex; align-items: center; gap: var(--vl-s1); font-size: var(--vl-t-micro); color: var(--vl-ink-70); margin-top: 3px; }
+.fx-dot { width: 5px; height: 5px; border-radius: var(--vl-radius-dot); border: var(--vl-rule-hair) solid var(--vl-state-rule); flex: none; }
+.fx-lead { width: var(--vl-s2); border-top: var(--vl-rule-thin) solid var(--vl-ink-30); flex: none; }
 .fx-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx--ok .fx-dot { background: var(--av-path-caught); }
-.fx--ok .fx-lead { border-top-color: var(--av-path-caught); }
-.fx--fail .fx-dot { background: var(--av-path); }
-.fx--fail .fx-lead { border-top-color: var(--av-path); }
-.nd-cut { font-size: var(--av-t-micro); color: var(--av-caution); margin-top: 3px; }
+/* Not run yet is a hollow point. Returned is a filled one, and an effect that
+   threw is a filled square with a dashed leader. */
+.fx--ok .fx-dot { background: var(--vl-path-caught); border-color: var(--vl-path-caught); }
+.fx--ok .fx-lead { border-top-color: var(--vl-path-caught); }
+.fx--fail .fx-dot { background: var(--vl-path); border-color: var(--vl-path); border-radius: var(--vl-radius); }
+.fx--fail .fx-lead { border-top: var(--vl-rule-thin) dashed var(--vl-path); }
+.nd-cut { font-size: var(--vl-t-micro); color: var(--vl-caution); margin-top: 3px; }
 .chip-help { cursor: help; }
 
-/* The tree. The same file and the same run, on paper. Stepping works here;
-   only the animation goes. A running row carries a bold left rule; the
-   row whose node is open in the cutaway carries a thin ink box, the same
-   outline the drawing gives the open node. No fill. */
-.tree { padding: var(--av-s4) var(--av-s3); overflow: auto; height: 100%; display: none; flex-direction: column; gap: 2px; }
+/* The tree. The same file and the same run, as rows. */
+.tree { padding: var(--vl-s3); overflow: auto; height: 100%; display: none; flex-direction: column; gap: var(--vl-s1); }
 .sheet-root.tree-on .tree { display: flex; }
 .sheet-root.tree-on #canvas, .sheet-root.tree-on #wires { display: none; }
 /* A row is a small grid, not one line. Name, kind and the three channels sit
    on the first line and wrap when they must; the call site and the effect
-   marks take a second line under them. On one nowrap line a long name painted
-   straight over the channels next to it. */
+   marks take a second line under them. */
 .tr { display: grid; grid-template-columns: minmax(14rem, max-content) 5rem minmax(12rem, 1fr);
-  column-gap: var(--av-s3); row-gap: var(--av-s1); align-items: baseline;
-  /* The system's pitch is 24px. At 5px the row sat under it; a quarter step
-     top and bottom puts the rows on the grid the sheet is ruled to. */
-  padding: var(--av-s1) var(--av-s2); background: var(--av-paper);
-  font-size: var(--av-t-annot); border: var(--av-rule-hair) solid var(--av-ink-12);
-  border-left: var(--av-rule-bold) solid transparent; cursor: pointer; }
-.tr--cold { color: var(--av-ink-70); }
-/* Running and waiting, and the two are not the same job. The frame the run is
-   IN keeps full ink; the frames waiting under it take the system's state
-   rule, which is ink 55 — a stroke that means something is held to 3:1, and
-   it never takes a hue, because waiting is not a condition. */
-.tr--active { border-left-color: var(--av-ink); }
-.tr--waiting { border-left-color: var(--av-state-rule); }
-.tr--sel { border-color: var(--av-ink); border-width: var(--av-rule-thin); border-left-width: var(--av-rule-bold); }
-/* Selection is already the box on all four sides, so the left rule stays the
-   run's to spend. */
-.tr--sel.tr--waiting { border-left-color: var(--av-state-rule); }
+  column-gap: var(--vl-s3); row-gap: var(--vl-s1); align-items: baseline; flex: none;
+  padding: var(--vl-s1) var(--vl-s2); background-color: var(--vl-paper); font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-annot); border: var(--vl-rule-thin) solid var(--vl-ink-12); cursor: pointer; }
+/* Three rules can land on one row, each in its own place. The box line is the
+   run's: solid ink for the frame the run is in, dashed for the frames waiting
+   under it. The line inside the box is the error path's. The line outside is
+   the reader's: the row whose node is open in the cutaway. */
+.tr--cold { color: var(--vl-ink-70); }
+.tr--active { border-color: var(--vl-ink); }
+.tr--waiting { border: var(--vl-rule-thin) dashed var(--vl-state-rule); }
+.tr--sel { outline: var(--vl-rule-bold) solid var(--vl-structure); outline-offset: 1px;
+  background-image: linear-gradient(var(--vl-wash-structure), var(--vl-wash-structure)); }
 .tr-name { font-weight: 600; overflow-wrap: anywhere; }
 .tr-kind { align-self: baseline; }
-.tr-ch { font-size: var(--av-t-micro); min-width: 0; overflow-wrap: anywhere; }
+.tr-ch { font-size: var(--vl-t-micro); min-width: 0; overflow-wrap: anywhere; }
 .tr-ch b { font-weight: 600; cursor: help; }
-.tr-ch .sep { display: inline-block; width: var(--av-s2); }
-.tr-under { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px var(--av-s3); font-size: var(--av-t-micro); }
+.tr-ch .sep { display: inline-block; width: var(--vl-s2); }
+.tr-under { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px var(--vl-s3); font-size: var(--vl-t-micro); }
 .tr-under:empty { display: none; }
-.tr-site { color: var(--av-ink-70); overflow-wrap: anywhere; }
-/* Ink 80 and not the 70 floor: the line now carries chips, and the words
-   around them are what the chips qualify. */
-.tr-fx { color: var(--av-ink-80); white-space: nowrap; }
-/* THE CHIP. A denser cut of the system's own .av-state — hairline border, a
-   filled point, caps — because that one is sized for a title block and these
-   sit inline in a 13px row, three or four to a line. Same vocabulary, same
-   currentColor discipline: the chip carries no colour of its own, so one rule
-   below paints it and the border and the point follow. */
-.gt-chip { display: inline-flex; align-items: center; gap: var(--av-s1);
-  padding: 1px var(--av-s1); border: var(--av-rule-hair) solid currentColor;
-  text-transform: uppercase; letter-spacing: var(--av-track-label);
+.tr-site { color: var(--vl-ink-70); font-family: var(--vl-font-prose); overflow-wrap: anywhere; }
+.tr-fx { color: var(--vl-ink-80); white-space: nowrap; }
+/* The chip: a denser cut of Vellum's .vl-state, which is sized for a title
+   block. These sit inline in a row, three or four to a line. The chip carries
+   no colour of its own, so one rule paints the word, the border and the point. */
+.gt-chip { display: inline-flex; align-items: center; gap: var(--vl-s1);
+  padding: 1px var(--vl-s1); border: var(--vl-rule-hair) solid currentColor;
+  text-transform: uppercase; letter-spacing: var(--vl-track-label);
   font-weight: 500; white-space: nowrap; vertical-align: 1px; }
-.gt-chip::before { content: ''; width: 5px; height: 5px; border-radius: 50%;
+.gt-chip::before { content: ''; width: 5px; height: 5px; border-radius: var(--vl-radius-dot);
   background: currentColor; flex: none; }
 
 /* Where a row's call site stands on the current error: thrown, propagated,
-   caught. Three channels, because a hue is not one — the site
-   scheme folds the path to redline and a colour-blind reader has no hue at
-   all — and each says the same thing on its own:
+   caught. Three channels, because a hue is not one:
 
-     the stripe   an inset rule down the row's left edge, just inside the
-                  run-state border. Drafting order: the object outline is
-                  outermost and its annotation sits within, which also puts
-                  the stripe hard against the glyph and the word it qualifies
-                  so the three read as one mark.
-     the glyph    before the name. The channel that survives one ink.
-     the word     a chip after the name. The channel that needs no legend.
+     the line   a full outline just inside the row's own box, over a wash.
+     the glyph  before the name. The channel that survives one ink.
+     the word   a chip after the name. The channel that needs no legend.
 
-   Left and not right: the right edge never argues with the run-state rule,
-   which is why the stripe would start there — but a reader enters a row at
-   its left edge, and that is where the rarest signal on the sheet belongs.
-   Only the throw takes a rule under the row as well; it is the one position a
-   reader looks for first. The tag stays outside the chip, as author text: the
-   chip sets caps and a tag is the author's. */
-.tr--onpath { box-shadow: inset 3px 0 0 var(--av-path); }
-.tr--caught { box-shadow: inset 3px 0 0 var(--av-path-caught); }
-.tr--thrown { box-shadow: inset 3px 0 0 var(--av-path); border-bottom: var(--av-rule-bold) solid var(--av-ink); }
-.tr-gl { font-weight: 600; margin-right: var(--av-s1); color: var(--av-path); cursor: help; }
-.tr-gl--caught { color: var(--av-path-caught); }
-.tr-pl { font-size: var(--av-t-micro); color: var(--av-path); margin-left: var(--av-s2); }
-.tr-pl--caught { color: var(--av-path-caught); }
-.tr-err-tag { font-weight: 600; margin-left: var(--av-s1); }
+   Only the throw is ruled under in ink as well: it is the position a reader
+   looks for first. The tag stays outside the chip, which sets caps, because a
+   tag is the author's. */
+.tr--onpath { box-shadow: inset 0 0 0 var(--vl-rule-thin) var(--vl-path);
+  background-image: linear-gradient(var(--vl-wash-caution), var(--vl-wash-caution)); }
+.tr--caught { box-shadow: inset 0 0 0 var(--vl-rule-thin) var(--vl-path-caught);
+  background-image: linear-gradient(var(--vl-wash-normal), var(--vl-wash-normal)); }
+.tr--thrown { box-shadow: inset 0 0 0 var(--vl-rule-thin) var(--vl-path); border-bottom: var(--vl-rule-bold) solid var(--vl-ink);
+  background-image: linear-gradient(var(--vl-wash-caution), var(--vl-wash-caution)); }
+.tr-gl, .nd-gl { font-weight: 600; margin-right: var(--vl-s1); color: var(--vl-path); cursor: help; }
+.tr-gl--caught { color: var(--vl-path-caught); }
+.tr-pl { font-size: var(--vl-t-micro); color: var(--vl-path); margin-left: var(--vl-s2); }
+.tr-pl--caught { color: var(--vl-path-caught); }
+.tr-err-tag { font-weight: 600; margin-left: var(--vl-s1); }
+/* Not called is an absence, so it stays plain text and every chip drawn means
+   something. */
+.tr-fxm--not-called { color: var(--vl-ink-70); }
 
-/* THE EFFECT OUTCOME, at the weight of the path label. It is the answer to a
-   sheet that reads monochrome on a run where nothing breaks: returned, threw
-   and not called is a closed set, derived per call site, live the moment a
-   node is entered. It already owned the two roles — .ok and .caut above — and
-   spent them on an 11px word inside an ink-70 line, where the colour was
-   present and invisible. Not called is an absence and an absence costs no
-   ink, so drawTree never gives it the chip in the first place — it stays plain
-   text at the floor, and the chips that ARE drawn all mean something. */
-.tr-fxm--not-called { color: var(--av-ink-70); }
-
-/* The rail. It reads the run, and it moves on every step. Deleting it changes
-   the drawing's scale by nothing, so what goes in it is never an argument
-   about the drawing, and the tools are its header. */
+/* The rail. It reads the run, and it moves on every step. */
 .side { grid-area: side; position: relative; overflow-y: auto; display: flex; flex-direction: column;
-  background: var(--av-surface); box-shadow: var(--gt-panel-shadow); z-index: 2; }
-/* The sticky head sits ON the panel, so it takes the panel's own fill rather
-   than the surface again — two translucent layers would stack to a lighter
-   band exactly where a heading should not stand out on tone. */
-.side-head { display: flex; flex-direction: column; gap: 2px;
-  padding: var(--av-s2) var(--av-s3); border-bottom: var(--av-rule-hair) solid var(--av-ink);
-  position: sticky; top: 0; background: var(--av-paper); z-index: 1; }
-/* The tools. Every control that changes how the sheet is READ, then the holds
-   that say where a run stops. They are the panel's own rows, not a block: no
-   frame, no fill, no rules between buttons. A key column makes them read as a
-   table. The live tool takes the tab treatment, full ink and a bold bottom
-   rule, which is line weight and not a fill. They left the plan pane because
-   the tree has no pan: a row under them stayed under them. */
-.side-head .grp { display: flex; align-items: stretch; }
-/* Top, not centre: beside a wrapped row the key names its first line. */
-.side-head .grp-k { width: 4.5rem; flex: none; padding: 3px var(--av-s2) 3px 0; align-self: flex-start; }
-/* The layer row is built from the file, so its width is data. A row too long
-   for the rail wraps under its first control, not under its key. */
-.side-head .grp-v { display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; }
-.side-head .grp-v button, .side-head .grp-v label { padding: 3px var(--av-s2); font-size: var(--av-t-micro);
-  text-transform: uppercase; letter-spacing: var(--av-track-label); color: var(--av-ink);
-  border: 0; border-bottom: var(--av-rule-bold) solid transparent; }
-.side-head .grp-v button { background: transparent; cursor: pointer; }
-.side-head .grp-v button:hover { border-bottom-color: var(--av-ink-30); }
-.side-head .grp-v button.on { border-bottom-color: var(--av-ink); font-weight: 600; }
-.side-head .grp-v button[disabled] { color: var(--av-ink-70); cursor: default; font-weight: 400; }
-.side-head .grp-v button[disabled]:hover { border-bottom-color: transparent; }
-/* A tool that can do nothing on this file keeps its name and loses its weight,
-   and carries the reason as a help note. It is not the disabled attribute: a
-   disabled button gets no pointer events, so the note could never show. */
-.side-head .grp-v button[aria-disabled=true] { color: var(--av-ink-70); cursor: help; font-weight: 400; }
-.side-head .grp-v button[aria-disabled=true]:hover { border-bottom-color: transparent; }
-/* A hold is a control, so it keeps the pointer its job gives it, help note or
-   not. */
-.side-head .grp-v label { display: inline-flex; align-items: center; cursor: pointer; }
-.side-head .now { padding: 3px var(--av-s2); font-size: var(--av-t-micro); letter-spacing: var(--av-track-label);
-  font-variant-numeric: tabular-nums; align-self: center; }
-.blk { padding: var(--av-s2) var(--av-s3) var(--av-s3); border-bottom: var(--av-rule-hair) solid var(--av-ink-12); }
-.blk > .av-label { display: block; margin-bottom: var(--av-s1); }
-.row { display: flex; gap: var(--av-s1); font-size: var(--av-t-annot); align-items: baseline; }
-.row-k { color: var(--av-ink-70); flex: none; }
+  background: var(--vl-surface); min-width: 0; }
+.side-head { display: flex; flex-direction: column; gap: var(--vl-s1);
+  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-ink);
+  position: sticky; top: 0; background: var(--vl-paper); z-index: 1; }
+/* The tools: every control that changes how the sheet is read, then the holds
+   that say where a run stops. A key column makes them read as a table. A row
+   too long for the rail wraps under its first control, not under its key. */
+.side-head .grp { display: flex; align-items: flex-start; }
+.side-head .grp-k { width: 4.5rem; flex: none; line-height: 30px; }
+.side-head .grp-v { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vl-s1); min-width: 0; }
+.side-head .grp-v .vl-check { min-height: 30px; gap: var(--vl-s1); margin-right: var(--vl-s2);
+  font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); text-transform: uppercase; letter-spacing: var(--vl-track-label); }
+.side-head .now { margin-left: var(--vl-s1); font-family: var(--vl-font-mono); font-size: var(--vl-t-micro);
+  letter-spacing: var(--vl-track-label); font-variant-numeric: tabular-nums; }
+.blk { padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12); }
+.blk > .vl-label { display: block; margin-bottom: var(--vl-s1); }
+.row { display: flex; gap: var(--vl-s1); font-size: var(--vl-t-annot); align-items: baseline; }
+.row-k { color: var(--vl-ink-70); flex: none; }
+.row-k, .row-v b, .tape .row-v { font-family: var(--vl-font-mono); }
 /* The error path's own glyph column, the same marks the tree draws. */
-.epath-gl { flex: none; width: 1.1em; font-weight: 600; color: var(--av-path); }
-.epath-gl--caught { color: var(--av-path-caught); }
+.epath-gl { flex: none; width: 1.1em; font-family: var(--vl-font-mono); font-weight: 600; color: var(--vl-path); }
+.epath-gl--caught { color: var(--vl-path-caught); }
 .row-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.frame { display: block; width: 100%; text-align: left; border: 0; border-left: var(--av-rule-bold) solid transparent;
-  padding: 2px var(--av-s2); cursor: pointer; background: transparent; font-size: var(--av-t-annot); }
-.frame--top { border-left-color: var(--av-ink); }
-.var { display: flex; align-items: baseline; gap: var(--av-s1); margin-bottom: 2px; }
-.var-k { width: 6rem; flex: none; font-size: var(--av-t-micro); color: var(--av-ink-70); text-align: right; }
-.var-v { min-width: 0; flex: 1; font-size: var(--av-t-micro); overflow-wrap: anywhere; }
-.led { display: flex; gap: var(--av-s1); font-size: var(--av-t-micro); padding: 2px 0;
-  border-bottom: var(--av-rule-hair) solid var(--av-ink-12); }
+/* A frame is one of Vellum's index rows, cut to one line of text. The frame the
+   cursor is in is its current row. */
+.frame.vl-tool-index-row { display: block; padding: 3px var(--vl-s2); font-family: var(--vl-font-mono); }
+/* Vellum marks the current row with an outline, and that mark beats its focus
+   ring. The keyboard's place goes on top. */
+.frame.vl-tool-index-row:focus-visible { outline: var(--vl-rule-bold) solid var(--vl-focus); outline-offset: 2px; }
+.var { display: flex; align-items: baseline; gap: var(--vl-s2); margin-bottom: 2px; }
+.var-k { width: 6rem; flex: none; font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); color: var(--vl-ink-70); overflow-wrap: anywhere; }
+.var-v { min-width: 0; flex: 1; font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); overflow-wrap: anywhere; }
+.led { display: flex; gap: var(--vl-s1); font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); padding: 2px 0;
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12); }
 .led:last-child { border-bottom: 0; }
-.led-seq { color: var(--av-ink-70); flex: none; }
+.led-seq { color: var(--vl-ink-70); flex: none; }
 .led-body { min-width: 0; flex: 1; }
 .led-body div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The splitters. Two grips, one on the rail's left edge and one on the
-   cutaway's top edge, each over the bold rule already drawn there. They move
-   the two custom properties the grid reads and nothing else.
-
-   The grip is invisible at rest, since the rule under it is already the edge.
-   Under the pointer it shows itself two ways: the rule under it thickens to
-   a bold ink line along its whole length, and a short bar sits at its
-   middle — the handle a reader was looking for. The hit zone is wider than
-   the rule, because an eight-pixel target measured as too hard to find. */
-.split { position: absolute; z-index: 5; touch-action: none; }
-.split-v { left: -7px; top: 0; bottom: 0; width: 14px; cursor: col-resize; }
-.split-h { top: -7px; left: 0; right: 0; height: 14px; cursor: row-resize; }
-.split::before, .split::after { content: ''; position: absolute; background: var(--av-ink); opacity: 0;
-  transition: opacity 150ms; pointer-events: none; }
-.split-v::before { left: 5px; top: 0; bottom: 0; width: 4px; }
-.split-h::before { top: 5px; left: 0; right: 0; height: 4px; }
-.split-v::after { left: 2px; top: 50%; width: 10px; height: 48px; margin-top: -24px; }
-.split-h::after { top: 2px; left: 50%; height: 10px; width: 48px; margin-left: -24px; }
-.split:hover::before, .split:hover::after, .split.held::before, .split.held::after { opacity: 1; }
+/* The splitters wear Vellum's handle, laid over the edge it moves: the rail's
+   left edge and the cutaway's top edge. They move the two custom properties the
+   grid reads, so the drag is the page's own. */
+.split.vl-split-handle { z-index: 3; }
+.split-v { grid-area: side; justify-self: start; margin-left: calc(var(--vl-s2) / -2); }
+.split-h.vl-split-handle { position: absolute; left: 0; right: 0; top: calc(var(--vl-s2) / -2); }
+.split.vl-split-handle::before { background: var(--vl-ink); }
+.split.vl-split-handle:hover::before, .split.vl-split-handle[data-vl-dragging]::before { background: var(--vl-structure); }
+.split-v.vl-split-handle:hover::before, .split-v.vl-split-handle[data-vl-dragging]::before { width: 4px; }
+.split-h.vl-split-handle:hover::before, .split-h.vl-split-handle[data-vl-dragging]::before { height: 4px; }
 .sheet-root.splitting, .sheet-root.splitting * { user-select: none; -webkit-user-select: none; }
 .sheet-root.splitting-v { cursor: col-resize; }
 .sheet-root.splitting-h { cursor: row-resize; }
 
-/* The cutaway. One node — its source, its files, its declared contract. The
-   listing itself is the design system's: .av-code and .av-code-* in tools.css
-   carry the technical paper, the gutter stripes and the five token classes,
-   so nothing here restyles them. What used to be .tp / .tp-n / .tp-lbl / .kw
-   was a local fork of exactly that vocabulary and is gone. */
-.cut { grid-area: cut; position: relative; border-top: var(--av-rule-hair) solid var(--av-ink);
-  border-right: var(--av-rule-hair) solid var(--av-ink); display: flex; flex-direction: column; min-height: 0; }
-.cut-head { display: flex; align-items: baseline; gap: var(--av-s2); padding: var(--av-s1) var(--av-s3);
-  border-bottom: var(--av-rule-hair) solid var(--av-ink-12); background: var(--av-surface); }
-/* The tape is chrome, so it takes the surface its own head already wears and
-   the rail and the footer band wear beside it. The files table and the
-   contract read as a panel rather than as text left on the drafting surface,
-   which is what the plan is for. The source tab is the exception and lays its
-   own technical paper over this — see .tape--code below. */
-.tape { flex: 1; overflow: auto; padding: var(--av-s2) var(--av-s3) var(--av-s3);
-  background: var(--av-surface); }
-.tabs { margin-left: auto; display: flex; gap: var(--av-s2); }
-.tab { border: 0; background: transparent; padding: 2px 0; font-size: var(--av-t-micro); text-transform: uppercase;
-  letter-spacing: var(--av-track-label); color: var(--av-ink); cursor: pointer;
-  border-bottom: var(--av-rule-bold) solid transparent; transition: border-color 150ms; }
-.tab:hover { border-bottom-color: var(--av-ink-30); }
-.tab--on { border-bottom-color: var(--av-ink); font-weight: 600; }
-/* The listing fills the tape rather than sitting in it: the technical paper is
-   a plane, and a plane with a margin around it reads as a card. The tape's own
-   padding comes off for the source tab only, so the other two tabs keep it. */
+/* The cutaway. One node — its source, its files, its declared contract. */
+.cut { grid-area: cut; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cut-head { display: flex; align-items: center; gap: 0 var(--vl-s2); padding: 0 var(--vl-s3);
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-30); background: var(--vl-surface); }
+/* The name keeps its width before its place in the source does. */
+#cutName { font-family: var(--vl-font-mono); font-weight: 600; flex: none; max-width: 50%; }
+#cutLoc { min-width: 0; }
+#cutName, #cutLoc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The tabs sit on the head's own rule. */
+.cut-head .vl-tabs { margin-left: auto; border-bottom: 0; }
+.cut-head .vl-tabs > [role="tab"] { padding: var(--vl-s2); }
+/* The tree and the listing scroll, so the keyboard reaches them. Their panels
+   clip, so their focus ring is drawn inside the edge. */
+.tree:focus-visible, .tape:focus-visible { outline-offset: calc(-1 * var(--vl-rule-bold)); }
+.tape { flex: 1; min-height: 0; overflow: auto; padding: var(--vl-s2) var(--vl-s3) var(--vl-s3); background: var(--vl-surface); }
+/* The listing fills the tape: the technical paper is a plane, and a plane with
+   a margin around it reads as a card. */
 .tape--code { padding: 0; }
-.tape--code .av-code { border: 0; min-height: 100%; }
-/* The third track wraps; the two gutter tracks do not. Set here because the
-   system sizes the tracks and leaves what goes in them to the tool. */
-.av-code-line > span:last-child { overflow-wrap: anywhere; }
-.fgroup { margin-bottom: var(--av-s3); }
-.fgroup > .av-label { display: block; margin-bottom: var(--av-s1); }
+.tape--code .vl-code { border: 0; min-height: 100%; }
+/* A line of the listing: its number, its label, its step. Vellum's listing has
+   no line state, so the states are this page's, drawn as its selected row and
+   this page's waiting rule are. The line the cursor is on is the selected one. A
+   line with a frame waiting on it is dashed. A line the run reached has a bold
+   number, and a line it never reached drops its ink and its token colours. */
+.gt-line { display: grid; grid-template-columns: 2.4rem 5rem minmax(0, 1fr); gap: 0 var(--vl-s2); align-items: baseline;
+  padding: 0 var(--vl-s2); outline-offset: calc(-1 * var(--vl-rule-thin)); }
+.gt-line > span:last-child { overflow-wrap: anywhere; }
+.gt-line--cursor { background: var(--vl-wash-structure); outline: var(--vl-rule-thin) solid var(--vl-structure); }
+.gt-line--live { outline: var(--vl-rule-thin) dashed var(--vl-state-rule); }
+.gt-line-num { color: var(--vl-ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.gt-line-label { color: var(--vl-ink-70); text-transform: uppercase; letter-spacing: var(--vl-track-label); overflow-wrap: anywhere; }
+.gt-line--skip { color: var(--vl-ink-70); }
+.gt-line--skip .gt-line-num { color: var(--vl-ink-70); font-weight: 400; }
+.gt-line--skip :is(.vl-code-kw, .vl-code-name, .vl-code-lit, .vl-code-note, .vl-code-site) { color: inherit; }
+/* An effect that threw, where the call it sits in may still go on. */
+.gt-site--failed { border-bottom: var(--vl-rule-bold) solid var(--vl-ink); }
+.fgroup { margin-bottom: var(--vl-s3); }
+.fgroup > .vl-label { display: block; margin-bottom: var(--vl-s1); }
 /* A directory tree, one step of indent per level. The indent is a class on a
-   wrapper rather than a width on the row, because a depth written into an
-   attribute is a number the markup has to compute and this one does not. */
-.ftree { padding-left: var(--av-s3); border-left: var(--av-rule-hair) solid var(--av-ink-12); }
-/* A directory prints in the case the path is written in. Upper-casing it, the
-   way a label is upper-cased, would show a reader a path that is not the one
-   in the change. */
-.fdir { font-size: var(--av-t-annot); color: var(--av-ink-70); padding: 1px 0; overflow-wrap: anywhere; }
+   wrapper, so no depth is computed into an attribute. */
+.ftree { padding-left: var(--vl-s3); border-left: var(--vl-rule-hair) solid var(--vl-ink-12); }
+/* A directory prints in the case the path is written in. */
+.fdir { font-family: var(--vl-font-mono); font-size: var(--vl-t-annot); color: var(--vl-ink-70); padding: 1px 0; overflow-wrap: anywhere; }
 .fdir + .frow, .fdir + .ftree { margin-top: 1px; }
-/* A file is a mark, a path and its counts on one line, with the reason trailing
-   the path the way a comment trails a line of code. */
-/* Counts lead the row, the path reads next, and the change kind lands as a
-   word rather than an initial. The counts lead because a size is the thing a
-   reader compares between rows, and tabular-nums keeps the digits on one axis
-   within a depth. They do NOT form one column down the whole group: the rows
-   sit in a directory tree and the tree indents them, exactly as it indented
-   the mark that used to lead. Pulling them out of the indent would buy one
-   straight column at the cost of the tree, which is the more useful shape.
-   No tilt on the label:
-   the deck theme rotates a STAMP, which lands once on a sheet to conclude it,
-   and twenty rotated labels down a file list is ornament rather than a stamp.
-   It would also break the baseline the grid is holding. */
-.frow { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 6rem; gap: 0 var(--av-s2); align-items: baseline;
-  font-size: var(--av-t-annot); padding: 1px 0; }
-.fwhy { font-size: var(--av-t-micro); color: var(--av-ink-70); }
-/* .av-label carries the caps, tracking and weight; only the alignment is ours. */
+/* The counts lead the row, because a size is what a reader compares between
+   rows. The path reads next, and the change kind lands as a word. */
+.frow { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 6rem; gap: 0 var(--vl-s2); align-items: baseline;
+  font-size: var(--vl-t-annot); padding: 1px 0; }
+.fwhy { font-family: var(--vl-font-prose); font-size: var(--vl-t-micro); color: var(--vl-ink-70); }
 .fchange { text-align: right; white-space: nowrap; }
-.fpath { min-width: 0; overflow-wrap: anywhere; }
-.fnum { font-variant-numeric: tabular-nums; font-size: var(--av-t-micro); color: var(--av-ink-70); white-space: nowrap; }
-/* THE COUNTS ARE COLOURED ON THE READER'S CALL, and it is a second deliberate
-   exception — this one to rule 2, "each accent has exactly one meaning". Green
-   means nominal and amber means caution in this theme; lines added and lines
-   removed are neither. The exception was taken with the alternative (both at
-   ink, separated by tier) drawn beside it.
-
-   Written as the live --av-* names rather than literals so it degrades the way
-   the system intends: the site theme folds both accents to ink, so a site-themed
-   listing loses the coding rather than importing amber into a theme that refuses
-   it, and dark picks up the dark siblings. */
-.fadd { color: var(--av-normal); }
-.fdel { color: var(--av-caution); }
+.fpath { min-width: 0; font-family: var(--vl-font-mono); overflow-wrap: anywhere; }
+.fnum { font-family: var(--vl-font-mono); font-variant-numeric: tabular-nums; font-size: var(--vl-t-micro); color: var(--vl-ink-70); white-space: nowrap; }
+/* Lines added and lines removed wear the two marks, which is an exception to
+   "one mark, one meaning", taken on the reader's call. The sign says the same
+   without them. */
+.fadd { color: var(--vl-normal); }
+.fdel { color: var(--vl-caution); }
 
 /* The footer band states the sheet. Only the trace moves. The title block sits
-   under the band's own top rule, so its other three sides are dropped. */
-.block { grid-area: block; border-top: var(--av-rule-hair) solid var(--av-ink);
-  background: var(--av-surface); box-shadow: var(--gt-panel-shadow); position: relative; z-index: 2; }
-.block .av-titleblock { border-left: 0; border-right: 0; border-bottom: 0; border-top: 0; }
+   under the band's own rule, so it drops its frame. */
+.block { grid-area: block; border-top: var(--vl-rule-thin) solid var(--vl-ink); min-width: 0;
+  background: var(--vl-surface); position: relative; z-index: 2; }
+.block .vl-titleblock { border: 0; }
+.block .vl-titleblock-cell { padding-block: var(--vl-s1); }
 .stamp { align-self: flex-start; cursor: help; }
-.trace { padding: var(--av-s2) var(--av-s3); border-top: var(--av-rule-hair) solid var(--av-ink-12); }
-.traceband { display: flex; align-items: center; gap: var(--av-s4); }
-.sheetfacts { display: flex; align-items: baseline; gap: var(--av-s3); flex: none; font-size: var(--av-t-micro);
-  color: var(--av-ink-70); white-space: nowrap; max-width: 46rem; overflow: hidden; text-overflow: ellipsis; }
-.sheetfacts span + span { padding-left: var(--av-s3); border-left: var(--av-rule-hair) solid var(--av-ink-12); }
-.sheetfacts b { font-weight: 600; color: var(--av-ink); }
+.trace { padding: var(--vl-s1) var(--vl-s3); border-top: var(--vl-rule-hair) solid var(--vl-ink-12); }
+.traceband { display: flex; align-items: center; gap: var(--vl-s3); }
+.sheetfacts { display: flex; align-items: baseline; gap: var(--vl-s3); flex: 0 1 auto; min-width: 0; font-size: var(--vl-t-micro);
+  color: var(--vl-ink-70); white-space: nowrap; max-width: 46rem; overflow: hidden; text-overflow: ellipsis; }
+.sheetfacts span + span { padding-left: var(--vl-s3); border-left: var(--vl-rule-hair) solid var(--vl-ink-12); }
+.sheetfacts b { font-weight: 600; color: var(--vl-ink); }
 /* The trace is a dimension line the reader can take hold of at any time,
    including while the run is playing. */
-.trace-span { position: relative; flex: 1; height: 18px; display: flex; align-items: center; cursor: pointer;
+.trace-span { position: relative; flex: 1 1 12rem; min-width: 12rem; height: 24px; display: flex; align-items: center; cursor: pointer;
   touch-action: none; }
-.trace-rule { position: absolute; inset: 50% 0 auto; height: 0; border-top: var(--av-rule-thin) solid var(--av-ink-30); }
-.trace-fill { position: absolute; inset: 50% auto auto 0; height: 0; border-top: var(--av-rule-bold) solid var(--av-ink); }
-.trace-tick { position: absolute; top: 0; bottom: 0; width: 0; border-left: var(--av-rule-bold) solid var(--av-ink); }
+.trace-rule { position: absolute; inset: 50% 0 auto; height: 0; border-top: var(--vl-rule-thin) solid var(--vl-state-rule); }
+.trace-fill { position: absolute; inset: 50% auto auto 0; height: 0; margin-top: -1px; border-top: 3px solid var(--vl-structure); }
+.trace-tick { position: absolute; top: 2px; bottom: 2px; width: 0; border-left: 3px solid var(--vl-structure); }
+.trace-val { font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); letter-spacing: var(--vl-track-label);
+  text-transform: uppercase; color: var(--vl-ink-70); white-space: nowrap; }
 .sheet-root.scrubbing .trace-span { cursor: grabbing; }
 .sheet-root.scrubbing, .sheet-root.scrubbing * { user-select: none; -webkit-user-select: none; }
 
-/* The help note. One element, moved to whatever carries a data-help when the
-   pointer rests on it or focus lands on it. An annotation on paper in the
-   system's vocabulary: a thin ink box, annotation size, ink 80 — no shadow, no
-   radius, no colour. The text is the page's own and never the file's. */
-/* Never wider than the window less a margin each side, so there is always
-   room to keep it inside: the module's tipAt counts on that. */
-.tip { position: fixed; z-index: 20; max-width: min(38ch, calc(100vw - 2 * var(--av-s2))); padding: var(--av-s1) var(--av-s2);
-  background: var(--av-paper); color: var(--av-ink-80); border: var(--av-rule-thin) solid var(--av-ink);
-  font-size: var(--av-t-annot); line-height: 1.45; text-transform: none; letter-spacing: normal;
-  font-weight: 400; pointer-events: none; }
-.tip[hidden] { display: none; }
-/* The leader sits over the middle of the thing the note describes. The page
-   sets where, because the note is kept inside the window and the thing is not. */
-.tip::before { content: ''; position: absolute; left: var(--tip-lead, var(--av-s2)); top: -7px; width: 5px; height: 5px;
-  border-radius: 50%; background: var(--av-ink); transform: translateX(-50%); }
-.tip--above::before { top: auto; bottom: -7px; }
+/* The tour wears Vellum's card and frame. Its walk is the page's own, because a
+   stop moves the sheet, the run and the cursor. */
+.tour-head { display: flex; justify-content: space-between; gap: var(--vl-s2); }
+.tour-now { margin: var(--vl-s1) 0 0; font-weight: 600; }
 
-/* THE TOUR. The file's own walk through the page: a frame on one region and a
-   card that says what the region is and what the reader sees in it now.
+/* A control that carries a help note keeps the cursor its job gives it. */
+[data-vl-help] { cursor: help; }
+button[data-vl-help], label[data-vl-help], .trace-span[data-vl-help] { cursor: pointer; }
+select[data-vl-help], button[data-vl-help][disabled] { cursor: default; }
+button[data-vl-help][aria-disabled=true] { cursor: help; }
+.split-v[data-vl-help] { cursor: col-resize; }
+.split-h[data-vl-help] { cursor: row-resize; }
 
-   The frame is the focus treatment — 2px caution, 2px off the box — because a
-   tour stop is an attention state and focus is the one place the system spends
-   the reserved colour on the interface. The rest of the page recedes under a
-   wash of its own paper, so the eye lands on the stop. That wash is the
-   system's rule 5 exception — a shadow for depth once a dense interface has
-   more layers than line weight can separate — built from the paper token, so
-   it lightens a light sheet and darkens a dark one, and never tints. It is a
-   spread shadow on the frame, not a sheet over the page: the region inside
-   the frame is untouched, and the card sits above it. The card is the help
-   note's vocabulary at the rule weight of an object outline, since it carries
-   controls and the note does not.
+.refused { padding: var(--vl-s4); max-width: 60rem; }
+.refused h1 { font-family: var(--vl-font-heading); font-size: var(--vl-t-h3); }
+.refused li { font-size: var(--vl-t-annot); }
 
-   The control sits beside the scheme control in one group, .head-end, which
-   takes the row's slack. The two wrap as one, so a narrow window never parts
-   them. */
-.head-end { margin-left: auto; display: flex; align-items: center; gap: var(--av-s1); flex: none; }
-.head-end .btn-scheme { margin-left: 0; }
-.btn-tour[aria-disabled=true] { color: var(--av-ink-70); border-color: var(--av-ink-12); }
-.btn-tour[aria-pressed=true] { border-color: var(--av-ink); }
-.tour-frame { position: fixed; z-index: 19; pointer-events: none;
-  outline: 2px solid var(--av-caution); outline-offset: 2px;
-  box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--av-paper) 72%, transparent); }
-/* Never taller than the window less a margin each side, and it scrolls inside
-   past that, so a long `now` on a short window keeps back, next and end in
-   reach. The module's tourCardAt counts on the card fitting. */
-.tour-card { position: fixed; z-index: 21; width: min(44ch, calc(100vw - 2 * var(--av-s2))); box-sizing: border-box;
-  max-height: calc(100vh - 2 * var(--av-s2)); overflow-y: auto;
-  padding: var(--av-s2); background: var(--av-paper); color: var(--av-ink);
-  border: var(--av-rule-bold) solid var(--av-ink); font-size: var(--av-t-annot); line-height: 1.5; }
-.tour-frame[hidden], .tour-card[hidden] { display: none; }
-.tour-head { display: flex; justify-content: space-between; gap: var(--av-s2); }
-.tour-what { margin: var(--av-s1) 0 0; color: var(--av-ink-80); }
-.tour-now { margin: var(--av-s1) 0 0; font-weight: 600; }
-.tour-nav { display: flex; gap: var(--av-s1); margin-top: var(--av-s2); }
-.tour-nav .tour-end { margin-left: auto; }
-/* A control that carries a help note keeps the cursor its job gives it. The
-   two grips said col-resize and row-resize and were shown as an arrow, because
-   `inherit` here took the parent's cursor and outranked the grip's own rule. */
-[data-help] { cursor: help; }
-button[data-help], select[data-help] { cursor: inherit; }
-button[data-help] { cursor: pointer; }
-button[data-help][disabled] { cursor: default; }
-button[data-help][aria-disabled=true] { cursor: help; }
-.split-v[data-help] { cursor: col-resize; }
-.split-h[data-help] { cursor: row-resize; }
-.trace-span[data-help] { cursor: pointer; }
-
-.refused { padding: var(--av-s4); max-width: 60rem; }
-.refused h1 { font-size: var(--av-t-h3); }
-.refused li { font-size: var(--av-t-annot); }
+/* A narrow window: one column that the page scrolls, as Vellum's panels do at
+   this width. The drawing and the cutaway keep a height of their own, and there
+   is nothing to split. */
+@media (max-width: 900px) {
+  body.vl-paper { height: auto; min-height: 100vh; overflow: visible; }
+  .vl-zones, .sheet-root { height: auto; }
+  .sheet-root { grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+    grid-template-areas: 'head' 'plan' 'side' 'cut' 'block'; overflow: visible; }
+  .split.vl-split-handle { display: none; }
+  .head, .side-head, .cut-head, .blk, .trace, .tape { padding-left: var(--vl-s2); padding-right: var(--vl-s2); }
+  .tape--code { padding: 0; }
+  .head .vl-tool-title, .head .vl-tool-blurb { white-space: normal; }
+  .head .vl-select, .head #run { flex: 1 1 100%; width: 100%; max-width: none; }
+  .btn-group { flex: 1 1 100%; }
+  .stepnow { margin-left: auto; min-width: 0; }
+  .head .vl-tool-chip, .side-head .vl-tool-chip, .vl-tour .vl-tool-chip { height: var(--vl-control-h); }
+  .head .vl-tool-chip--scheme { width: var(--vl-control-h); }
+  .side-head .grp-k { line-height: var(--vl-control-h); }
+  .side-head .grp-v .vl-check { min-height: var(--vl-control-h); }
+  .plan { height: 60vh; min-height: 20rem; border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+  .side { overflow: visible; }
+  .side-head { position: static; }
+  .frame.vl-tool-index-row { padding-block: var(--vl-s1); line-height: 24px; }
+  .cut { height: 28rem; border-top: var(--vl-rule-thin) solid var(--vl-ink); }
+  .cut-head { padding-top: var(--vl-s1); flex-wrap: wrap; }
+  #cutName, #cutLoc { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .cut-head .vl-tabs { margin-left: calc(-1 * var(--vl-s2)); flex: 1 1 100%; }
+  .tree { padding: var(--vl-s2); }
+  .tr { grid-template-columns: minmax(0, 1fr); }
+  .tr-fx { white-space: normal; }
+  .frow { grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .fchange { grid-column: 2; text-align: left; }
+  .traceband { flex-wrap: wrap; gap: var(--vl-s1) var(--vl-s2); }
+  .sheetfacts { flex: 1 1 100%; white-space: normal; flex-direction: column; gap: 2px; }
+  .sheetfacts span + span { padding-left: 0; border-left: 0; }
+  .block .vl-titleblock-cell { padding-inline: var(--vl-s2); }
+  .vl-titleblock { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+}
+/* A phone: the name takes its own row, over the two controls. */
+@media (max-width: 560px) {
+  .head .vl-tool-head-id { flex: 1 1 100%; align-items: flex-start; }
+}
 </style>
 </head>
-<body class="av-paper">
-<div class="av-zones av-paper" id="zones">
-<ol class="av-zones-edge av-zones-edge--top" aria-hidden="true"></ol>
-<ol class="av-zones-edge av-zones-edge--left" aria-hidden="true"></ol>
-<!-- The grid rules the WHOLE sheet, not just the plan. It used to rule the plan
-     alone, which made the drawing the only textured surface on the screen and
-     left it reading as recessed under flat chrome — the grid was doing a
-     ground's job. Ruling the sheet and floating the panels on --av-surface puts
-     it back where it belongs: under everything. The plan lays its own copy over
-     it, the same crosses at the same pitch, which pans and zooms with the
-     drawing; see .plan. -->
-<div class="sheet-root av-grid av-zones-field" id="root">
+<body class="vl-paper">
+<div class="vl-zones vl-paper" id="zones">
+<ol class="vl-zones-edge vl-zones-edge--top" aria-hidden="true"></ol>
+<ol class="vl-zones-edge vl-zones-edge--left" aria-hidden="true"></ol>
+<!-- The crosses rule the whole sheet, and the panels lie on them. The plan lays
+     its own copy over them, which pans and zooms with the drawing. -->
+<div class="sheet-root vl-grid vl-zones-field" id="root">
   <div class="head">
    <div class="head-row">
-    <div class="head-id">
+    <div class="vl-tool-head-id">
       <!-- The groundtrack mark, the 40px-and-up variant, inlined so the page
            still fetches nothing. All five sleepers and the inset ground are
            here, which is what the small variant drops; below 40px the 1.0
            hairlines stop resolving, so this one is never drawn below 40.
            Geometry is the brand handoff's, coordinate for coordinate; do not
-           tidy the paths. Colours are --av-deck-*, so the mark does not
-           invert — see .head-mark in the stylesheet. -->
-      <svg class="head-mark" viewBox="0 0 24 24" width="44" height="44" role="img" aria-label="groundtrack" data-help="groundtrack">
-        <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--av-deck-ink)"></rect>
+           tidy the paths. The colours are --vl-sheet-*, the light theme's own
+           values, which the dark scheme never moves: the mark carries its own
+           dark ground, so it looks the same in both. -->
+      <svg class="vl-tool-head-mark" viewBox="0 0 24 24" width="44" height="44" role="img" aria-label="groundtrack" data-vl-help="groundtrack">
+        <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--vl-sheet-ink)"></rect>
         <g transform="rotate(90 12 12) translate(24,0) scale(-1,1)">
-          <g fill="none" stroke="var(--av-deck-paper)" stroke-width="1.0">
+          <g fill="none" stroke="var(--vl-sheet-paper)" stroke-width="1.0">
             <path d="M13.2 19 A 5.8 5.8 0 0 1 19 13.2"></path>
             <path d="M6.8 19 A 12.2 12.2 0 0 1 19 6.8"></path>
           </g>
-          <g stroke="var(--av-deck-paper)" stroke-width="1.05">
+          <g stroke="var(--vl-sheet-paper)" stroke-width="1.05">
             <line x1="6.8" y1="19" x2="13.2" y2="19"></line>
             <line x1="7.73" y1="14.33" x2="13.64" y2="16.78"></line>
             <line x1="10.37" y1="10.37" x2="14.90" y2="14.90"></line>
@@ -702,20 +448,20 @@ button[data-help][aria-disabled=true] { cursor: help; }
             <line x1="19" y1="6.8" x2="19" y2="13.2"></line>
           </g>
         </g>
-        <g stroke="var(--av-deck-paper)" stroke-width="1.0">
+        <g stroke="var(--vl-sheet-paper)" stroke-width="1.0">
           <line x1="10.8" y1="5.0" x2="10.8" y2="1.9"></line>
           <line x1="17.2" y1="5.0" x2="17.2" y2="1.9"></line>
         </g>
-        <g stroke="var(--av-deck-caution)" stroke-width="1.05">
+        <g stroke="var(--vl-sheet-caution)" stroke-width="1.05">
           <line x1="10.8" y1="2.6" x2="17.2" y2="2.6"></line>
         </g>
       </svg>
-      <div class="head-text">
-        <span class="head-title" id="title"></span>
+      <div class="vl-tool-head-text">
+        <h1 class="vl-tool-title" id="title"></h1>
         <!-- The selected run's line. It sits under the sheet's name rather than
              loose on the head row, so the head reads as one lockup; the run
              picker is a step away, and the label on it says what it changes. -->
-        <span class="av-annot head-blurb" id="runBlurb"></span>
+        <p class="vl-tool-blurb" id="runBlurb"></p>
       </div>
     </div>
     <!-- The tour control and the scheme control, one group at the right of
@@ -724,11 +470,10 @@ button[data-help][aria-disabled=true] { cursor: help; }
     <div class="head-end">
     <!-- The tour control, rendered by the module so a test can find it. -->
     <!--TOUR-->
-    <!-- The scheme control. Both drawings ship; one carries [hidden]. See
-         .btn-scheme. -->
-    <button class="btn btn-scheme" id="schemeToggle" type="button">
-      <svg class="scheme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true"><path d="M16.124 4 A 9 9 0 1 0 16.124 20 A 8 8 0 0 1 16.124 4 Z"></path></svg>
-      <svg class="scheme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true" hidden><circle cx="12" cy="12" r="5"></circle><line x1="19.6" y1="12" x2="22.4" y2="12"></line><line x1="18.582" y1="8.2" x2="21.007" y2="6.8"></line><line x1="15.8" y1="5.418" x2="17.2" y2="2.993"></line><line x1="12" y1="4.4" x2="12" y2="1.6"></line><line x1="8.2" y1="5.418" x2="6.8" y2="2.993"></line><line x1="5.418" y1="8.2" x2="2.993" y2="6.8"></line><line x1="4.4" y1="12" x2="1.6" y2="12"></line><line x1="5.418" y1="15.8" x2="2.993" y2="17.2"></line><line x1="8.2" y1="18.582" x2="6.8" y2="21.007"></line><line x1="12" y1="19.6" x2="12" y2="22.4"></line><line x1="15.8" y1="18.582" x2="17.2" y2="21.007"></line><line x1="18.582" y1="15.8" x2="21.007" y2="17.2"></line></svg>
+    <!-- The scheme control is Vellum's: the moon shows while the page is light. -->
+    <button class="vl-tool-chip vl-tool-chip--scheme" id="schemeToggle" type="button" data-vl-scheme-toggle="" aria-pressed="false" aria-label="Dark scheme" data-vl-help="Switch between light and dark">
+      <svg class="vl-scheme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true"><path d="M16.124 4 A 9 9 0 1 0 16.124 20 A 8 8 0 0 1 16.124 4 Z"></path></svg>
+      <svg class="vl-scheme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="19.6" y1="12" x2="22.4" y2="12"></line><line x1="18.582" y1="8.2" x2="21.007" y2="6.8"></line><line x1="15.8" y1="5.418" x2="17.2" y2="2.993"></line><line x1="12" y1="4.4" x2="12" y2="1.6"></line><line x1="8.2" y1="5.418" x2="6.8" y2="2.993"></line><line x1="5.418" y1="8.2" x2="2.993" y2="6.8"></line><line x1="4.4" y1="12" x2="1.6" y2="12"></line><line x1="5.418" y1="15.8" x2="2.993" y2="17.2"></line><line x1="8.2" y1="18.582" x2="6.8" y2="21.007"></line><line x1="12" y1="19.6" x2="12" y2="22.4"></line><line x1="15.8" y1="18.582" x2="17.2" y2="21.007"></line><line x1="18.582" y1="15.8" x2="21.007" y2="17.2"></line></svg>
     </button>
     </div>
    </div>
@@ -738,97 +483,101 @@ button[data-help][aria-disabled=true] { cursor: help; }
         than a run and it changes what the runs are. -->
    <div class="head-row">
     <!--SHEETS-->
-    <label class="av-label" for="run">run</label>
-    <select id="run" data-help="Which recorded run to step. Each run is one route through the graph."></select>
+    <label class="vl-label" for="run">run</label>
+    <select class="vl-select" id="run" data-vl-help="Which recorded run to step. Each run is one route through the graph."></select>
     <div class="btn-group">
-      <button class="btn" id="first" data-help="Back to the start">|&lt;</button>
-      <button class="btn" id="prev" data-help="Step back one move">&lt;</button>
-      <button class="btn" id="play" data-help="Play the run. It stops at a hold, or at the end.">play</button>
-      <button class="btn" id="next" data-help="Step forward one move">&gt;</button>
-      <button class="btn" id="last" data-help="Jump to the end">&gt;|</button>
-      <span class="stepnow" id="stepnow" data-help="The move the cursor is on, out of the moves in this run"></span>
+      <button class="vl-tool-chip" id="first" data-vl-help="Back to the start">|&lt;</button>
+      <button class="vl-tool-chip" id="prev" data-vl-help="Step back one move">&lt;</button>
+      <button class="vl-tool-chip" id="play" data-vl-help="Play the run. It stops at a hold, or at the end.">play</button>
+      <button class="vl-tool-chip" id="next" data-vl-help="Step forward one move">&gt;</button>
+      <button class="vl-tool-chip" id="last" data-vl-help="Jump to the end">&gt;|</button>
+      <span class="stepnow" id="stepnow" data-vl-help="The move the cursor is on, out of the moves in this run"></span>
     </div>
    </div>
   </div>
 
   <!-- Nothing sits on the plan pane: the drawing and the tree own all of it. -->
-  <div class="plan" id="plan">
+  <div class="plan vl-grid" id="plan">
     <div id="canvas"></div>
     <div class="tree" id="tree"></div>
   </div>
 
   <div class="side" id="side">
-    <div class="split split-v" id="splitV" data-help="Drag to resize the rail"></div>
     <!-- The tools, as the rail's header. See .side-head .grp. -->
     <div class="side-head">
       <div class="grp">
-        <span class="grp-k av-label">zoom</span>
+        <span class="grp-k vl-label">zoom</span>
         <div class="grp-v">
-          <button id="zoomOut" data-help="Zoom out">&minus;</button>
-          <button id="zoomFit" data-help="Fit the whole drawing in the pane">fit</button>
-          <button id="zoomIn" data-help="Zoom in">+</button>
-          <span class="now" id="scaleNow" data-help="The scale the drawing is shown at, as a ratio">1:1</span>
+          <button class="vl-tool-chip" id="zoomOut" data-vl-help="Zoom out">&minus;</button>
+          <button class="vl-tool-chip" id="zoomFit" data-vl-help="Fit the whole drawing in the pane">fit</button>
+          <button class="vl-tool-chip" id="zoomIn" data-vl-help="Zoom in">+</button>
+          <span class="now" id="scaleNow" data-vl-help="The scale the drawing is shown at, as a ratio">1:1</span>
         </div>
       </div>
       <div class="grp">
-        <span class="grp-k av-label" data-help="A layer redraws the same graph under a different set of dependencies. The test layer is the obvious one.">layer</span>
+        <span class="grp-k vl-label" data-vl-help="A layer redraws the same graph under a different set of dependencies. The test layer is the obvious one.">layer</span>
         <div class="grp-v" id="layerGrp"></div>
       </div>
       <div class="grp">
-        <span class="grp-k av-label">view</span>
+        <span class="grp-k vl-label">view</span>
         <div class="grp-v">
-          <button id="viewPlan" class="on" data-help="The drawing">plan</button>
-          <button id="viewTree" data-help="The same graph as an indented tree, one row per call site. Stepping still works here.">tree</button>
+          <button class="vl-tool-chip" id="viewPlan" data-vl-help="The drawing">plan</button>
+          <button class="vl-tool-chip" id="viewTree" data-vl-help="The same graph as an indented tree, one row per call site. Stepping still works here.">tree</button>
         </div>
       </div>
       <div class="grp">
-        <span class="grp-k av-label">hold</span>
+        <span class="grp-k vl-label">hold</span>
         <div class="grp-v">
-          <label data-help="When playing, stop on the next move that touches the outside world — a network call, a file, the console."><input type="checkbox" id="holdEffect">effect</label>
-          <label data-help="When playing, stop on the next throw, the next effect that throws, or an error reaching the top uncaught."><input type="checkbox" id="holdError">error</label>
+          <label class="vl-check" data-vl-help="When playing, stop on the next move that touches the outside world — a network call, a file, the console."><input type="checkbox" id="holdEffect">effect</label>
+          <label class="vl-check" data-vl-help="When playing, stop on the next throw, the next effect that throws, or an error reaching the top uncaught."><input type="checkbox" id="holdError">error</label>
         </div>
       </div>
     </div>
-    <div class="blk"><span class="av-label" data-help="The frames open at the cursor, top first. How the run got to the node it is on.">call stack</span><div id="stack"></div></div>
-    <div class="blk"><span class="av-label" data-help="The values this run started from. Read-only: the run was recorded under exactly these.">arguments</span><div id="inputs"></div></div>
-    <div class="blk"><span class="av-label" data-help="How far the current error has travelled: where it was thrown, which frames it propagated through, and where it was caught.">error path</span><div id="errpath"></div></div>
-    <div class="blk"><span class="av-label" data-help="Every effect the run has run so far, in order, with what the author says it returned or threw.">effects ledger</span><div id="ledger"></div></div>
+    <div class="blk"><span class="vl-label" data-vl-help="The frames open at the cursor, top first. How the run got to the node it is on.">call stack</span><div id="stack"></div></div>
+    <div class="blk"><span class="vl-label" data-vl-help="The values this run started from. Read-only: the run was recorded under exactly these.">arguments</span><div id="inputs"></div></div>
+    <div class="blk"><span class="vl-label" data-vl-help="How far the current error has travelled: where it was thrown, which frames it propagated through, and where it was caught.">error path</span><div id="errpath"></div></div>
+    <div class="blk"><span class="vl-label" data-vl-help="Every effect the run has run so far, in order, with what the author says it returned or threw.">effects ledger</span><div id="ledger"></div></div>
   </div>
 
+  <div class="split split-v vl-split-handle" id="splitV" data-vl-help="Drag to resize the rail"></div>
+
   <div class="cut" id="cut">
-    <div class="split split-h" id="splitH" data-help="Drag to resize the cutaway"></div>
+    <div class="split split-h vl-split-handle vl-split-handle--y" id="splitH" data-vl-help="Drag to resize the cutaway"></div>
     <div class="cut-head">
-      <span class="av-label" data-help="One node, opened up. Click a node on the drawing or a row in the tree to open it here.">cutaway</span>
+      <span class="vl-label" data-vl-help="One node, opened up. Click a node on the drawing or a row in the tree to open it here.">cutaway</span>
       <strong id="cutName"></strong>
-      <span class="av-annot" id="cutLoc"></span>
-      <div class="tabs">
-        <button class="tab tab--on" data-tab="source" data-help="The node's steps, with the cursor marked">source</button>
-        <button class="tab" data-tab="files" data-help="The files this node changes, the files other nodes change, and every file in the change, so you can see where one sits in the whole. Each row carries its added and removed lines and how it changed: new, modified, deleted or forbidden.">files</button>
-        <button class="tab" data-tab="contract" data-help="What the node declares: what it takes, what it returns on success, the errors it can throw, and what it requires">contract</button>
+      <span class="vl-annot" id="cutLoc"></span>
+      <!-- The three tabs share one panel, which the script fills. So no tab names a
+           panel of its own, and Vellum's tabs hide none. -->
+      <div class="vl-tabs" id="tabs" role="tablist" aria-label="What the cutaway shows">
+        <button type="button" role="tab" aria-selected="true" data-tab="source" data-vl-help="The node's steps, with the cursor marked">source</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="files" data-vl-help="The files this node changes, the files other nodes change, and every file in the change, so you can see where one sits in the whole. Each row carries its added and removed lines and how it changed: new, modified, deleted or forbidden.">files</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="contract" data-vl-help="What the node declares: what it takes, what it returns on success, the errors it can throw, and what it requires">contract</button>
       </div>
     </div>
-    <div class="tape" id="cutBody"></div>
+    <div class="tape" id="cutBody" role="tabpanel" aria-label="The open node"></div>
   </div>
 
   <div class="block">
-    <div class="av-titleblock" id="titleblock"></div>
+    <div class="vl-titleblock" id="titleblock"></div>
     <div class="trace">
       <div class="traceband">
         <div class="sheetfacts" id="sheetfacts"></div>
-        <div class="trace-span" id="traceSpan" data-help="Drag or click to move the cursor">
+        <div class="trace-span" id="traceSpan" data-vl-help="Drag or click to move the cursor">
           <div class="trace-rule"></div>
           <div class="trace-fill" id="traceFill"></div>
           <div class="trace-tick" id="traceTick"></div>
         </div>
-        <span class="av-dimension-value" id="traceVal"></span>
+        <span class="trace-val" id="traceVal"></span>
       </div>
     </div>
   </div>
 </div>
-<ol class="av-zones-edge av-zones-edge--right" aria-hidden="true"></ol>
-<ol class="av-zones-edge av-zones-edge--bottom" aria-hidden="true"></ol>
+<ol class="vl-zones-edge vl-zones-edge--right" aria-hidden="true"></ol>
+<ol class="vl-zones-edge vl-zones-edge--bottom" aria-hidden="true"></ol>
 </div>
 
+<script>/*VELLUM_JS*/</script>
 <script>/*MODULE*/</script>
 <script>
 "use strict";
@@ -850,15 +599,15 @@ const $ = id => document.getElementById(id);
   function label(t) { const li = document.createElement('li'); li.textContent = t; return li; }
   function count() {
     const r = zones.getBoundingClientRect();
-    zones.classList.toggle('av-zones--compact', r.width < 560);
+    zones.classList.toggle('vl-zones--compact', r.width < 560);
     const c = Math.max(1, Math.round(r.width / ZONE));
     const w = Math.min(LETTERS.length, Math.max(1, Math.round(r.height / ZONE)));
     if (c === cols && w === rows) return;
     cols = c; rows = w;
     const nums = Array.from({ length: c }, function (_, i) { return String(i + 1); });
     const lets = LETTERS.slice(0, w).split('');
-    zones.querySelectorAll(':scope > .av-zones-edge').forEach(function (ol) {
-      ol.replaceChildren.apply(ol, (ol.matches('.av-zones-edge--top, .av-zones-edge--bottom') ? nums : lets).map(label));
+    zones.querySelectorAll(':scope > .vl-zones-edge').forEach(function (ol) {
+      ol.replaceChildren.apply(ol, (ol.matches('.vl-zones-edge--top, .vl-zones-edge--bottom') ? nums : lets).map(label));
     });
   }
   new ResizeObserver(count).observe(zones);
@@ -1042,7 +791,7 @@ function start() {
     );
   }
 
-  const channelKey = k => '<b data-help="' + HELP[k] + '">' + k + '</b>';
+  const channelKey = k => '<b data-vl-help="' + HELP[k] + '">' + k + '</b>';
 
   /* One E tag, with the kind the file gives it. The tag is author text and is
      escaped; the kind is one of three words the file never writes, so it is a
@@ -1072,14 +821,23 @@ function start() {
        that threw does — one condition, one role, and never caution directly,
        which the site theme folds to ink. */
     const state = G.nodeState(st, id);
-    const chip = state === 'running'
-      ? '<span class="av-label chip-help" style="margin-left:auto" data-help="The frame the cursor is in">running</span>'
+    /* A throw is said on the box as the tree says it, with the same mark and
+       word, for as long as the error is in flight. It goes before the walk
+       state, which still says "running" at the throw itself. */
+    const mark = erroring
+      ? '<span class="nd-gl chip-help" data-vl-help="' + HELP.err.thrown + '">' + PATH_MARK.thrown.glyph + '</span>'
+      : '';
+    const chip = erroring
+      ? '<span style="margin-left:auto">' + mark + '<span class="vl-state caut chip-help" data-vl-help="' + HELP.err.thrown + '">' +
+        (state === 'threw' ? 'threw' : 'thrown') + '</span></span>'
+      : state === 'running'
+      ? '<span class="vl-label chip-help" style="margin-left:auto" data-vl-help="The frame the cursor is in">running</span>'
       : state === 'waiting'
-        ? '<span class="av-label chip-help" style="margin-left:auto" data-help="On the stack, suspended at a call, waiting for the callee to return">waiting</span>'
+        ? '<span class="vl-label chip-help" style="margin-left:auto" data-vl-help="On the stack, suspended at a call, waiting for the callee to return">waiting</span>'
         : state === 'returned'
-          ? '<span style="margin-left:auto"><span class="av-state av-state--normal chip-help" data-help="Entered and returned earlier in this run">returned</span></span>'
+          ? '<span style="margin-left:auto"><span class="vl-state vl-state--normal chip-help" data-vl-help="Entered and returned earlier in this run">returned</span></span>'
           : state === 'threw'
-            ? '<span style="margin-left:auto"><span class="av-state caut chip-help" data-help="Entered earlier in this run, and a frame of it left by throwing. Whether a caller caught the error is the error path\'s to say">threw</span></span>'
+            ? '<span style="margin-left:auto"><span class="vl-state caut chip-help" data-vl-help="Entered earlier in this run, and a frame of it left by throwing. Whether a caller caught the error is the error path\'s to say">threw</span></span>'
             : '';
     const E = (ch.error || []).length ? (ch.error || []).map(esc).join(' &middot; ') : '<span class="none">never</span>';
     const R = rOf(id).length ? esc(rOf(id).join(', ')) : '<span class="none">none</span>';
@@ -1103,12 +861,12 @@ function start() {
        for the loop's corner does it come into the box, here. */
     const count = G.countMark(LAYOUT, st, id);
     const countChip = count && !count.at
-      ? '<span class="nd-count chip-help" data-help="Frames of this node open now">' + count.text + '</span>'
+      ? '<span class="nd-count chip-help" data-vl-help="Frames of this node open now">' + count.text + '</span>'
       : '';
     return (
       '<div class="' + cls + '" data-node="' + id + '" style="left:' + p.x + 'px;top:' + p.y +
       'px;width:' + LAYOUT.width + 'px">' +
-      '<div class="nd-top"><span class="av-label chip-help" data-help="' + HELP.role + '">' + esc(n.role) + '</span>' + countChip + chip + '</div>' +
+      '<div class="nd-top"><span class="vl-label chip-help" data-vl-help="' + HELP.role + '">' + esc(n.role) + '</span>' + countChip + chip + '</div>' +
       '<div class="nd-name">' + esc(n.name) + '</div>' +
       '<div class="nd-loc">' + esc(n.loc) + '</div>' +
       '<div class="nd-ch">' + channelKey('success') + '<span>' + esc(ch.success || '—') + '</span>' +
@@ -1139,8 +897,8 @@ function start() {
     return rows
       .map(function (row) {
         /* Two independent signals on one row, because a frame that catches is
-           open and on the path at once. Run state takes the row's own
-           left border, the error path an inset stripe just within it. */
+           open and on the path at once. Run state takes the row's own box, the
+           error path an outline just within it. */
         const p = row.path ? PATH_MARK[row.path] : null;
         const position = row.path ? G.ERROR_POSITION[row.path] : null;
         const caught = position === 'caught';
@@ -1171,12 +929,12 @@ function start() {
         /* Where this call site stands on the error at the cursor, read off the
            row: the module matched it by site, so a node called from two places
            is marked only where the error went. The glyph goes before the name
-           and the word after it, so the stripe, the glyph and the word sit
+           and the word after it, so the outline, the glyph and the word sit
            together and read as one mark. Both are the fold's own words, never
            the file's; the tag is the file's, so it is escaped and kept outside
            the chip, which sets caps. */
         const glyph = p
-          ? '<span class="tr-gl' + (caught ? ' tr-gl--caught' : '') + ' chip-help" data-help="' + HELP.err[position] + '">' + p.glyph + '</span>'
+          ? '<span class="tr-gl' + (caught ? ' tr-gl--caught' : '') + ' chip-help" data-vl-help="' + HELP.err[position] + '">' + p.glyph + '</span>'
           : '';
         const plabel = p
           ? '<span class="tr-pl' + (caught ? ' tr-pl--caught' : '') + ' gt-chip">' + row.path + '</span>' +
@@ -1186,7 +944,7 @@ function start() {
           '<div class="' + cls + '" data-node="' + row.id + '" style="padding-left:' + (row.depth * 24 + 12) + 'px">' +
           '<span class="tr-name">' + (row.depth ? '&rarr; ' : '') + glyph + esc(row.name) +
           (row.repeat ? ' <span class="none">(seen above — stopped)</span>' : '') + plabel + '</span>' +
-          '<span class="av-label tr-kind" data-help="' + HELP.role + '">' + esc(row.role) + '</span>' +
+          '<span class="vl-label tr-kind" data-vl-help="' + HELP.role + '">' + esc(row.role) + '</span>' +
           '<span class="tr-ch">' + channelKey('success') + ' ' + esc(row.success || '—') + '<span class="sep"></span>' + channelKey('error') + ' ' + E +
           '<span class="sep"></span>' + channelKey('requirements') + ' ' + R + '</span>' +
           '<span class="tr-under">' + siteText + marks + '</span></div>'
@@ -1197,14 +955,14 @@ function start() {
 
   /* -- the rail ----------------------------------------------------------- */
   function drawStack(st) {
-    if (!st.frames.length) return '<div class="av-annot">no frame open</div>';
+    if (!st.frames.length) return '<div class="vl-annot">no frame open</div>';
     return st.frames
       .slice()
       .reverse()
       .map(function (f, i) {
         const n = PROG.nodes[f.nodeId];
         return (
-          '<button class="frame' + (i === 0 ? ' frame--top' : '') + '" data-node="' + f.nodeId + '">' +
+          '<button class="frame vl-tool-index-row"' + (i === 0 ? ' aria-current="true"' : '') + ' data-node="' + f.nodeId + '">' +
           esc(n.name) + ' <span class="dim">[' + f.pc + ']</span></button>'
         );
       })
@@ -1216,7 +974,7 @@ function start() {
   function drawInputs() {
     const input = SHEET.presets[S.run].input || {};
     const keys = Object.keys(input);
-    if (!keys.length) return '<div class="av-annot">this run starts from nothing</div>';
+    if (!keys.length) return '<div class="vl-annot">this run starts from nothing</div>';
     return keys
       .map(function (k) {
         return '<div class="var"><span class="var-k">' + esc(k) + '</span><span class="var-v">' + esc(show(input[k])) + '</span></div>';
@@ -1225,7 +983,7 @@ function start() {
   }
 
   function drawErrPath(st) {
-    if (!st.errorPath.length) return '<div class="av-annot">nothing has thrown</div>';
+    if (!st.errorPath.length) return '<div class="vl-annot">nothing has thrown</div>';
     return st.errorPath
       .map(function (e) {
         const who = e.nodeId ? PROG.nodes[e.nodeId].name : 'the top';
@@ -1243,7 +1001,7 @@ function start() {
   }
 
   function drawLedger(st) {
-    if (!st.ledger.length) return '<div class="av-annot">nothing touched the outside world yet</div>';
+    if (!st.ledger.length) return '<div class="vl-annot">nothing touched the outside world yet</div>';
     return st.ledger
       .map(function (l, i) {
         const mark = l.outcome === 'threw'
@@ -1281,8 +1039,8 @@ function start() {
   function siteClass(st, open, s, i) {
     if (s.op === 'effect') {
       const outcome = st.nodeEffects[open + '[' + i + ']'];
-      return outcome === 'threw' ? ' av-code-site--failed'
-        : outcome === 'returned' ? ' av-code-site--caught'
+      return outcome === 'threw' ? ' gt-site--failed'
+        : outcome === 'returned' ? ' vl-code-site--caught'
         : '';
     }
     /* SUMMED OVER EVERY PATH THAT REACHED THIS STEP. A listing is one node's
@@ -1299,13 +1057,13 @@ function start() {
      * `returned > 0` would call a site that went in twice and came back once
      * a clean return, which is the reading a reader is most likely to act on
      * and the one most likely to be wrong. */
-    if (site.returned === site.entered) return ' av-code-site--caught';
+    if (site.returned === site.entered) return ' vl-code-site--caught';
     /* Entered more times than it returned, and nothing from it is on the
      * stack: at least one of those entries left by throwing. Read from the
      * site's own counts and not from st.errorPath, which holds where an error
      * is NOW — a failure a handler caught and the run then ran past leaves
      * errorPath empty while the call it came from still threw. */
-    return ' av-code-site--path';
+    return ' vl-code-site--path';
   }
 
   function drawSource(st) {
@@ -1314,29 +1072,29 @@ function start() {
     const topFrame = st.frames.length ? st.frames[st.frames.length - 1] : null;
     const cursor = topFrame && topFrame.nodeId === S.open ? topFrame.pc : -1;
     const ran = ranPcs(S.open, S.at);
-    return '<div class="av-code">' + (n.steps || [])
+    return '<div class="vl-code">' + (n.steps || [])
       .map(function (s, i) {
-        const site = 'av-code-site' + siteClass(st, S.open, s, i);
+        const site = 'vl-code-site' + siteClass(st, S.open, s, i);
         /* The words are the module's, so the drawing prints a step the same
          * way; the page adds only the classes and the walk's mark on a site. */
         const body = G.stepTokens(s)
-          .map(function (t) { return '<span class="' + (t.k === 'site' ? site : 'av-code-' + t.k) + '">' + esc(t.t) + '</span>'; })
+          .map(function (t) { return '<span class="' + (t.k === 'site' ? site : 'vl-code-' + t.k) + '">' + esc(t.t) + '</span>'; })
           .join(' ');
-        const aside = s.aside ? '<div class="av-code-note">' + esc(s.aside) + '</div>' : '';
+        const aside = s.aside ? '<div class="vl-code-note">' + esc(s.aside) + '</div>' : '';
         const handlers = (s.onError || [])
-          .map(function (h) { return '<div class="av-code-note">on ' + esc(h.tag) + ' &rarr; ' + esc(h.goto) + '</div>'; })
+          .map(function (h) { return '<div class="vl-code-note">on ' + esc(h.tag) + ' &rarr; ' + esc(h.goto) + '</div>'; })
           .join('');
         /* One line takes one state, most specific first. The cursor is on the
          * stack and the stack has run, so the order is what separates them. */
         const state =
-          i === cursor ? ' av-code-line--cursor'
-          : here.indexOf(i) >= 0 ? ' av-code-line--live'
-          : ran.has(i) ? ' av-code-line--ran'
-          : ' av-code-line--skip';
+          i === cursor ? ' gt-line--cursor'
+          : here.indexOf(i) >= 0 ? ' gt-line--live'
+          : ran.has(i) ? ''
+          : ' gt-line--skip';
         return (
-          '<div class="av-code-line' + state + '">' +
-          '<span class="av-code-num">' + i + '</span>' +
-          '<span class="av-code-label">' + (s.label ? esc(s.label) : '') + '</span>' +
+          '<div class="gt-line' + state + '">' +
+          '<span class="gt-line-num">' + i + '</span>' +
+          '<span class="gt-line-label">' + (s.label ? esc(s.label) : '') + '</span>' +
           '<span>' + body + aside + handlers + '</span></div>'
         );
       })
@@ -1384,7 +1142,7 @@ function start() {
     const n = PROG.nodes[S.open];
     const ch = n.channels || {};
     const line = (k, v, help) =>
-      '<div class="row"><span class="row-k"' + (help ? ' data-help="' + help + '"' : '') + ' style="width:8rem">' + k + '</span><span class="row-v">' + v + '</span></div>';
+      '<div class="row"><span class="row-k"' + (help ? ' data-vl-help="' + help + '"' : '') + ' style="width:8rem">' + k + '</span><span class="row-v">' + v + '</span></div>';
     const cx = G.complexityOf(n);
     const parts = [];
     if (cx.ifs) parts.push(cx.ifs + ' if');
@@ -1407,11 +1165,11 @@ function start() {
   function drawTitleBlock() {
     const run = SHEET.presets[S.run];
     const authored = run.trace.provenance === 'authored';
-    const cell = (k, v) => '<div class="av-titleblock-cell"><span class="av-titleblock-key">' + k + '</span><span class="av-titleblock-val">' + v + '</span></div>';
+    const cell = (k, v) => '<div class="vl-titleblock-cell"><span class="vl-titleblock-key">' + k + '</span><span class="vl-titleblock-val">' + v + '</span></div>';
     /* Authored draws as a bordered caution stamp, captured as a nominal one —
        one of green's few honest uses. */
     const stamp =
-      '<span class="av-state stamp ' + (authored ? 'av-state--caution' : 'av-state--normal') + '" data-help="' +
+      '<span class="vl-state stamp ' + (authored ? 'vl-state--caution' : 'vl-state--normal') + '" data-vl-help="' +
       (authored ? HELP.authored : HELP.captured) + '">' + (authored ? 'authored' : 'captured') + '</span>';
     return (
       cell('file', esc(PROG.id)) +
@@ -1436,15 +1194,33 @@ function start() {
   /* -- render ------------------------------------------------------------- */
   const applyTransform = () => {
     $('canvas').style.transform = 'translate(' + S.panX + 'px,' + S.panY + 'px) scale(' + S.zoom + ')';
-    /* The plan's crosses follow the canvas: same origin, same scale. 120 is
-       the réseau tile at 1:1, the system's 24px pitch times its 5. */
-    const tile = 120 * S.zoom;
-    $('plan').style.backgroundPosition = S.panX + 'px ' + S.panY + 'px';
+    /* The plan's crosses follow the canvas: same origin, same scale. 120 is the
+       pitch at 1:1, Vellum's 24px grid times its 5, and a cross sits mid-tile.
+       Each arm is 12px long at every scale and is a layer of its own, so each
+       is set back by half its length. Zoomed far out, every other cross goes,
+       before the arms meet and rule the paper. */
+    let tile = 120 * S.zoom;
+    while (tile < 60) tile *= 2;
+    const x = S.panX + 60 * S.zoom, y = S.panY + 60 * S.zoom;
+    $('plan').style.backgroundPosition = (x - 6) + 'px ' + y + 'px, ' + x + 'px ' + (y - 6) + 'px';
     $('plan').style.backgroundSize = tile + 'px ' + tile + 'px';
   };
 
+  /* Vellum's help note has no call that hides it. It hides when focus leaves. */
+  const hideHelp = () => document.dispatchEvent(new FocusEvent('focusout'));
+
+  /* Scrolls one box and never the page, which a narrow window scrolls: a step
+     must not pull the reader down to the cutaway. Nearest edge only, so a row
+     already in view moves nothing. */
+  function keepInView(box, el) {
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const top = b.top + box.clientTop, bottom = top + box.clientHeight;
+    if (r.top < top || r.height > box.clientHeight) box.scrollTop += r.top - top;
+    else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom;
+  }
+
   function render() {
-    hideTip(); /* the element under the pointer is about to be replaced */
+    hideHelp(); /* the element under the pointer is about to be replaced */
     const st = S.states[S.at];
     const reach = reachable();
     $('title').textContent = PROG.title;
@@ -1477,12 +1253,12 @@ function start() {
 
     /* The cutaway follows the cursor: the step the run is on is brought into
        view after the tape has been rebuilt, and so is the open row of the
-       tree. Nearest edge only, so a step already in view moves nothing. */
-    const here = $('cutBody').querySelector('.av-code-line--cursor, .av-code-line--live');
-    if (here) here.scrollIntoView({ block: 'nearest' });
+       tree. */
+    const here = $('cutBody').querySelector('.gt-line--cursor, .gt-line--live');
+    if (here) keepInView($('cutBody'), here);
     if (S.tree) {
       const sel = $('tree').querySelector('.tr--sel');
-      if (sel) sel.scrollIntoView({ block: 'nearest' });
+      if (sel) keepInView($('tree'), sel);
     }
   }
 
@@ -1585,6 +1361,8 @@ function start() {
     });
   }
 
+  const chip = on => 'vl-tool-chip' + (on ? ' vl-tool-chip--on' : '');
+
   /* Every control's appearance, derived from S rather than poked at the point
      of the click. A handler that sets its own button's class is right until a
      sheet switch changes S underneath it, at which point the page shows one
@@ -1594,18 +1372,20 @@ function start() {
   function syncControls() {
     $('run').value = String(S.run);
     if (sheetPicker) sheetPicker.value = String(sheetAt);
-    [...layerGrp.querySelectorAll('button')].forEach(function (b) {
-      b.className = b.textContent === S.layer ? 'on' : '';
+    if (layerNames.length) [...layerGrp.querySelectorAll('button')].forEach(function (b) {
+      b.className = chip(b.textContent === S.layer);
     });
-    $('viewPlan').className = S.tree ? '' : 'on';
-    $('viewTree').className = S.tree ? 'on' : '';
+    $('viewPlan').className = chip(!S.tree);
+    $('viewTree').className = chip(S.tree);
     /* Zoom has nothing to act on in the tree, so it greys out — to the text
        floor, and no further. */
     $('zoomIn').disabled = S.tree;
     $('zoomOut').disabled = S.tree;
     $('zoomFit').disabled = S.tree;
-    [...document.querySelectorAll('.tab')].forEach(function (t) {
-      t.className = 'tab' + (t.getAttribute('data-tab') === S.tab ? ' tab--on' : '');
+    $('tabs').querySelectorAll('[role=tab]').forEach(function (t) {
+      const on = t.getAttribute('data-tab') === S.tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
     });
   }
 
@@ -1638,43 +1418,6 @@ function start() {
   $('first').addEventListener('click', function () { jumpTo(0); render(); });
   $('last').addEventListener('click', function () { jumpTo(S.states.length - 1); render(); });
   $('play').addEventListener('click', play);
-
-  /* THE SCHEME CONTROL. The attribute on <html> is the whole of the mechanism —
-   * the design system's dark layer keys off it — so this only sets it,
-   * remembers it, and keeps the button describing what it will do next.
-   *
-   * It names the DESTINATION, not the state: while the page is light the button
-   * shows a moon and says "Switch to dark". The label is what a screen reader
-   * gets and what a hover reveals, so the drawing never carries the meaning on
-   * its own.
-   *
-   * The inline script in <head> applied the saved choice before first paint;
-   * this reads the attribute back rather than keeping a second copy of the
-   * truth. Storage stays best-effort: a page opened from file:// can throw on
-   * access in some browsers, and a toggle that works for this sitting but is
-   * not remembered is a much smaller failure than one that throws. */
-  /* toggleAttribute, NOT `.hidden`. The `hidden` IDL property is defined on
-   * HTMLElement, and these two are SVGElement — so `svg.hidden = true` sets a
-   * plain JS expando and never touches the attribute the [hidden] rule
-   * matches. Written that way first, and the effect was a toggle that flipped
-   * the scheme, the title and the stored value while the icon sat unchanged:
-   * the property and the attribute disagreed, and only the attribute renders. */
-  var paintScheme = function () {
-    var dark = document.documentElement.getAttribute('data-aviation-scheme') === 'dark';
-    document.querySelector('.scheme-moon').toggleAttribute('hidden', dark);
-    document.querySelector('.scheme-sun').toggleAttribute('hidden', !dark);
-    var next = dark ? 'light' : 'dark';
-    $('schemeToggle').title = 'Switch to ' + next;
-    $('schemeToggle').setAttribute('aria-label', 'Switch to ' + next);
-  };
-  $('schemeToggle').addEventListener('click', function () {
-    var dark = document.documentElement.getAttribute('data-aviation-scheme') === 'dark';
-    if (dark) document.documentElement.removeAttribute('data-aviation-scheme');
-    else document.documentElement.setAttribute('data-aviation-scheme', 'dark');
-    try { localStorage.setItem('aviation-scheme', dark ? 'light' : 'dark'); } catch (e) {}
-    paintScheme();
-  });
-  paintScheme();
 
   /* The trace is taken hold of, not only clicked. While the reader holds it,
      play pauses so the two do not fight over the cursor, and resumes on
@@ -1720,8 +1463,9 @@ function start() {
        disabled button gets no pointer events and the note could never show. */
     const b = document.createElement('button');
     b.textContent = 'tests';
+    b.className = 'vl-tool-chip vl-tool-chip--disabled';
     b.setAttribute('aria-disabled', 'true');
-    b.setAttribute('data-help', 'This file declares no layer map, so there is no second set of dependencies to redraw under.');
+    b.setAttribute('data-vl-help', 'This file declares no layer map, so there is no second set of dependencies to redraw under.');
     layerGrp.appendChild(b);
   } else {
     layerNames.forEach(function (name) {
@@ -1790,12 +1534,11 @@ function start() {
     setZoom(z);
   });
 
-  [...document.querySelectorAll('.tab')].forEach(function (t) {
-    t.addEventListener('click', function () {
-      S.tab = t.getAttribute('data-tab');
-      syncControls();
-      render();
-    });
+  /* Vellum's tabs choose, by click and by arrow key, and say what was chosen. */
+  $('tabs').addEventListener('vl-tab', function (e) {
+    S.tab = e.detail.tab.getAttribute('data-tab');
+    syncControls();
+    render();
   });
 
   /* Pan. The drawing does not fit at 1:1 in any arrangement, so this is
@@ -1868,7 +1611,7 @@ function start() {
       e.preventDefault();
       held = true;
       el.setPointerCapture(e.pointerId);
-      el.classList.add('held');
+      el.setAttribute('data-vl-dragging', '');
       root.classList.add('splitting', 'splitting-' + axis);
     });
     el.addEventListener('pointermove', function (e) {
@@ -1878,7 +1621,7 @@ function start() {
     const release = function () {
       if (!held) return;
       held = null;
-      el.classList.remove('held');
+      el.removeAttribute('data-vl-dragging');
       root.classList.remove('splitting', 'splitting-' + axis);
     };
     el.addEventListener('pointerup', release);
@@ -1902,69 +1645,6 @@ function start() {
     root.style.setProperty('--cut-h', h + 'px');
   });
 
-  /* The help note. Shown after a short rest on anything that carries a
-     data-help, or at once when focus lands on it; hidden on leave, blur, a
-     press, a scroll, Escape, or a render — which replaces the thing under the
-     pointer. The text is set as text, never as markup, and it is the page's
-     own: nothing from the file reaches a data-help. */
-  const tip = document.createElement('div');
-  tip.className = 'tip';
-  tip.id = 'tip';
-  tip.setAttribute('role', 'tooltip');
-  tip.hidden = true;
-  document.body.appendChild(tip);
-  let tipTimer = null;
-  let tipFor = null;
-  function hideTip() {
-    if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
-    if (!tipFor) return;
-    tip.hidden = true;
-    tipFor.removeAttribute('aria-describedby');
-    tipFor = null;
-  }
-  function showTip(el) {
-    const text = el.getAttribute('data-help');
-    if (!text) return;
-    tipFor = el;
-    tip.textContent = text;
-    tip.className = 'tip';
-    /* Measured at the window's origin. A fixed box keeps the last note's
-       place while hidden, and its width shrinks to what is right of that
-       place, so a long note measured after one near the edge came back too
-       narrow and was placed by the wrong width. */
-    tip.style.left = '0px';
-    tip.style.top = '0px';
-    tip.hidden = false;
-    el.setAttribute('aria-describedby', 'tip');
-    /* Where it goes is the module's arithmetic, so a test can hold it. */
-    const at = G.tipAt(el.getBoundingClientRect(), tip.getBoundingClientRect(),
-      { width: window.innerWidth, height: window.innerHeight });
-    if (at.above) tip.className = 'tip tip--above';
-    tip.style.left = at.left + 'px';
-    tip.style.top = at.top + 'px';
-    tip.style.setProperty('--tip-lead', at.lead + 'px');
-  }
-  document.addEventListener('pointerover', function (e) {
-    const el = e.target.closest ? e.target.closest('[data-help]') : null;
-    if (!el || el === tipFor) return;
-    hideTip();
-    tipTimer = setTimeout(function () { tipTimer = null; showTip(el); }, 300);
-  });
-  document.addEventListener('pointerout', function (e) {
-    const el = e.target.closest ? e.target.closest('[data-help]') : null;
-    if (!el) return;
-    if (e.relatedTarget && el.contains(e.relatedTarget)) return;
-    hideTip();
-  });
-  document.addEventListener('focusin', function (e) {
-    const el = e.target.closest ? e.target.closest('[data-help]') : null;
-    if (el) { hideTip(); showTip(el); }
-  });
-  document.addEventListener('focusout', hideTip);
-  document.addEventListener('pointerdown', hideTip, true);
-  window.addEventListener('scroll', hideTip, true);
-  window.addEventListener('resize', hideTip);
-
   /* THE TOUR. Each stop takes the page where the file says — sheet, run, move,
      and any tab, view or layer — the way the page's own controls would, then
      frames the region and hangs the card beside it. Where a stop resolves to is
@@ -1987,19 +1667,19 @@ function start() {
   };
   const tourBtn = $('tour');
   const tourFrame = document.createElement('div');
-  tourFrame.className = 'tour-frame';
+  tourFrame.className = 'vl-tour-frame';
   tourFrame.hidden = true;
   const tourCard = document.createElement('div');
-  tourCard.className = 'tour-card';
+  tourCard.className = 'vl-tour';
   tourCard.setAttribute('role', 'dialog');
   tourCard.setAttribute('aria-label', 'Tour of this page');
   tourCard.hidden = true;
   tourCard.innerHTML =
-    '<div class="tour-head"><span class="av-label" id="tourRegion"></span><span class="av-annot" id="tourCount"></span></div>' +
-    '<p class="tour-what" id="tourWhat"></p><p class="tour-now" id="tourNow" aria-live="polite"></p>' +
-    '<div class="tour-nav"><button class="btn" id="tourPrev" type="button">back</button>' +
-    '<button class="btn" id="tourNext" type="button">next</button>' +
-    '<button class="btn tour-end" id="tourEnd" type="button">end</button></div>';
+    '<div class="tour-head"><span class="vl-label" id="tourRegion"></span><span class="vl-annot" id="tourCount"></span></div>' +
+    '<p class="vl-tour-text" id="tourWhat"></p><p class="tour-now" id="tourNow" aria-live="polite"></p>' +
+    '<div class="vl-tour-nav"><button class="vl-tool-chip" id="tourPrev" type="button">back</button>' +
+    '<button class="vl-tool-chip" id="tourNext" type="button">next</button>' +
+    '<button class="vl-tool-chip vl-tour-end" id="tourEnd" type="button">end</button></div>';
   document.body.appendChild(tourFrame);
   document.body.appendChild(tourCard);
   let tourAt = -1;
@@ -2021,7 +1701,7 @@ function start() {
   function showStop(i) {
     tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
     const t = TOUR[tourAt];
-    hideTip();
+    hideHelp();
     stopPlaying();
     let fresh = false;
     if (t.graphIndex !== sheetAt) {
@@ -2061,6 +1741,7 @@ function start() {
     tourFrame.hidden = true;
     tourCard.hidden = true;
     tourBtn.setAttribute('aria-pressed', 'false');
+    tourBtn.className = chip(false);
     tourBtn.focus();
   }
   function nextStop() {
@@ -2073,6 +1754,7 @@ function start() {
       if (tourAt >= 0) return endTour();
       tourFrom = { tab: S.tab, tree: S.tree, layer: S.layer };
       tourBtn.setAttribute('aria-pressed', 'true');
+      tourBtn.className = chip(true);
       showStop(0);
       $('tourNext').focus();
     });
@@ -2087,7 +1769,8 @@ function start() {
   }
 
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') hideTip();
+    /* Spent already: Vellum's tabs take the arrow keys when one has focus. */
+    if (e.defaultPrevented) return;
     /* While a tour runs, the arrows step the tour rather than the run: the
        tour is moving the run itself. Escape ends it. */
     if (tourAt >= 0) {

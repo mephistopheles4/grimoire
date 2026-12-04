@@ -61,6 +61,7 @@ export const KNOBS = {
 export const SAMPLE_RATE = 16_000;
 export const frameBytes = (knobs = KNOBS) => (SAMPLE_RATE * 2 * knobs.frameMs) / 1000;
 const STOP_WORDS = new Set(['stop', 'thats all', 'wait']);
+const CLOSING = new Set(['stop', 'thats all', 'goodbye', 'were done']); // the phrases that end voice
 
 // Heard text as a waiter prints it: control, invisible and line-separator
 // characters removed, inner quotes escaped, cut at 500 characters.
@@ -89,9 +90,11 @@ export function heardLines(text, afterReply, max = KNOBS.maxText) {
 }
 
 // Does the whole turn say stop, that's all, or wait?
+const bare = text => String(text).toLowerCase().replace(/['’.,!?]/g, '').replace(/\s+/g, ' ').trim();
 export function isStopWord(text) {
-  return STOP_WORDS.has(String(text).toLowerCase().replace(/['’.,!?]/g, '').replace(/\s+/g, ' ').trim());
+  return STOP_WORDS.has(bare(text));
 }
+export const isClosing = text => CLOSING.has(bare(text));
 
 const levelDb = buf => {
   let sum = 0;

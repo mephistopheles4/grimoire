@@ -16,9 +16,9 @@
 # where you tell it to; it reaches no network.
 #
 # The first finding is on `assets/OFL.txt`, which is the SIL Open Font Licence. That
-# file is here because the licence requires it: three weights of IBM Plex Mono
-# ship in `assets/` and are inlined into every page this skill renders, and the
-# licence asks that its text travel with them. See `assets/FONTS.md`.
+# file is here because the licence requires it: the page's three fonts ship in
+# `assets/` and are inlined into every page this skill renders, and the licence
+# asks that its text travel with them. See `assets/VELLUM.md`.
 #
 # The second is on the HTML comments in `assets/template.html`. The rule looks
 # for "get" inside a comment and has no word boundary, so "together" matches.

@@ -78,9 +78,10 @@ can name it on the row (`repo`, as `owner/name`): the pane then asks `gh` about
 that repository too, the repositories taking
 turns past five, and the pane names it on the Pull
 requests row. While one of these pull requests is open, the pane also reads its
-checks, merge state and reviews in the same minute, at most 12 runs a minute in
-all. It tells the lead when one has failed checks, a conflict or a new review, or
-is ready to merge, and when it can't read them three times in a row. **The
+checks, merge state, target branch and reviews in the same minute, at most 12 runs a
+minute in all. Once the lead is idle, it tells it when one has failed checks, a conflict,
+an approval or a new review, or is ready to merge, when the branch it targets moved,
+and when it can't read them three times in a row. **The
 details need `gh` installed, signed in, and run from a github.com repository.**
 Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". A pull request opened from a

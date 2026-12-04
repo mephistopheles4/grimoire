@@ -338,9 +338,10 @@ files you ask for:
   or pull request, is opened by the app or terminal itself, with no `gh` run; a to-do's Linear identifier opens its
   Linear page only when you set `GRIMOIRE_LINEAR_SLUG`, through the same opener as Open in app), and once a minute for each other repository a
   row names, the repositories taking turns past five. While one of those pull
-  requests is open, a second `gh pr list` in the same minute reads the open ones'
-  checks, merge state and reviews' authors, so the pane can hand the lead a note
-  when one needs something (since 0.218.0). That is at most 12 runs a minute,
+  requests is open, a second run in the same minute, one fixed `gh api graphql` query
+  that only reads, gets the open ones' checks, merge state, target branch, and reviews'
+  authors and states, so the pane can hand the lead a note when one needs something
+  (since 0.218.0). That is at most 12 runs a minute,
   which use your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's
