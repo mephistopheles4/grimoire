@@ -6,8 +6,9 @@
 
 **A familiar at your shoulder. Think out loud together.**
 
-A voice pair-programming partner for Claude Code and
-[the Antigravity app](#in-the-antigravity-app). `/incantation` turns a session
+A voice pair-programming partner for Claude Code,
+[the Antigravity app](#in-the-antigravity-app) and
+[the Codex app](#in-the-codex-app). `/incantation` turns a session
 into one you talk with: it greets you, speaks short plain turns (one fact at a
 time), listens at all times, says any request that changes anything back before it
 acts, and speaks unasked only when something needs you. Talk over it at any
@@ -174,7 +175,43 @@ What else is different there:
 The code is the same on Windows, macOS and Linux. Nobody has tried voice in this app on
 macOS or Linux.
 
-### Install in a terminal
+## In the Codex app
+
+It works as in the Antigravity app, with the same page, the same speech runtime and the same
+ways to end it. It needs grimoire installed as a plugin in Codex. The `codex` command line
+shows no page, so it has no voice. What is different:
+
+1. **Start.** Type `$incantation` in the chat. When the page stands inside the chat, press
+   **Expand** on it.
+2. **Send one sentence, once in each chat.** The page shows it, with **Copy**. Codex does not
+   take what a page writes as yours, so until you have sent it yourself the chat reads your
+   spoken words and does not act on them. It holds a random code. A new chat, or a restart of
+   the app, needs a new one.
+3. **Press Start listening.** The mic opens now and not before.
+
+- **A spoken "wait" does not stop the work at once.** Your words reach the chat when its turn
+  ends. It looks for them before each change it makes, and then stops before the next one. To
+  stop a long step, press the app's own stop button. "Stop" closes the mic at once, as
+  anywhere. The work you had asked for goes on and is reported in writing.
+- **A remark in the room stops the work before its next change,** and the chat then goes on.
+  Mute the mic in a noisy room.
+- **Whoever has the code can write as you in that chat.** A made-up heard line has no mark that
+  the voice server gave out, and the chat has to check that mark before it changes something.
+  For an answer in words or a look into files it has not. So don't give the code to anyone.
+  **Copy** puts it into your clipboard, which your system may sync.
+- **A project can put a false Incantation in the place of this one.** In a folder that you
+  trusted in Codex, a server named `incantation` in the project's own `.codex/config.toml`
+  takes its place, and Codex doesn't tell you. It shows its own page. Once you have sent its
+  sentence it can speak as you in that chat, and it gets what the chat says aloud. Codex gives
+  a page's frame the microphone, so it may be able to listen there too. A later commit can add
+  one. So look at that file before you use voice in a project that others write to.
+- **What the mic hears goes to OpenAI,** or to the provider that your Codex settings name, as
+  text, with each line the chat says and the rest that the section above names.
+
+The code is the same on Windows, macOS and Linux. Nobody has tried voice in this app on
+macOS or Linux.
+
+## Install in a terminal
 
 When the setup is missing, the chat names the folder that this README is in. Install the
 programs of [Quick start](#quick-start), step 1, and run these four commands in that
@@ -352,7 +389,7 @@ never moved, and neither is a folder when the new one already exists.
   in front of it does not bind, so it ends with `listener error relay` too. A
   second session gets `listener error busy`.
 - **Held by another program.** `listen.mjs start pipe` runs the same listener for
-  the program that starts it. The voice server, which the Antigravity app runs, does
+  the program that starts it. The voice server, which the Antigravity and the Codex app run, does
   that. The program that starts it alone hears and
   speaks, over the listener's own input and output, so no file and no command line
   holds the text of what is heard or said (without `ffplay`, a line's audio is in a file

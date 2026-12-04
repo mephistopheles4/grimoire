@@ -349,7 +349,7 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `brigade/service/mic.test.mjs` calls `readMic`, `writeMicCommand` and `stopMic` on a throwaway home folder, with a made-up listener on `127.0.0.1`.
 `brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
 `brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page (`codex.test.mjs` has what differs in Codex), and compares two of the words a lead gets with `brigade/register.tsx`'s own. Its last part signs in as a page in a browser does, over the service's own web server.
-`brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the lines of spec 0023's S4.2. Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`, where the Brigade service's mute and stop reach it too, and starts it once by the line in `mcp_config.json`. No test opens a microphone.
+`brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the lines of spec 0023's S4.2. Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`, where the Brigade service's mute and stop reach it too, and starts it by the line in `mcp_config.json` and by the one in `.codex-plugin/mcp.json`. No test opens a microphone.
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
@@ -662,7 +662,7 @@ in `brigade/voice/`, which Claude Code does not get. `LOAD_ROOTS` also refuses t
 because Codex then reads Claude Code's, when its name or version differs from the
 others', on a key outside its short list, on any other place for skills, servers or
 hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
-`.codex-plugin/`. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
+`.codex-plugin/`. That line registers the same two servers as Antigravity's. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
 `.agents/`, where Codex would find another marketplace before ours. A skill's
 `agents/openai.yaml` fails too, because it can name a server for Codex to install.
 Never delete the manifest. To take Codex support back, follow

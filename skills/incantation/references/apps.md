@@ -1,13 +1,12 @@
 # Voice with the Incantation page
 
-Read this file before any other step of `/incantation` when this plugin's own
-`incantation` server offers you `open_voice`. The app then shows a page beside
-the chat. The person opens the mic there with a press, the page brings each heard
-line into the chat, and you speak and act through that server's tools.
+Read this file before any other step of `/incantation` when this plugin's own `incantation`
+server offers you `open_voice`. The app then shows a page beside the chat. The person opens the
+mic there with a press, the page brings each heard line into the chat, and you speak and act
+through that server's tools. In the Codex app, read `codex.md` beside this file now as well.
 
-`SKILL.md` holds: the say-back, the clear yes, the easily undone acts, what you
-never speak and the gate. Where it names a step of the listener, do what this
-file says instead.
+`SKILL.md` holds: the say-back, the clear yes, the easily undone acts, what you never speak
+and the gate. Where it names a step of the listener, do what this file says instead.
 
 **Run no script of this skill here,** and write no `say-` file. A listener that
 you start would open the mic with no press of the person's, and what it hears would

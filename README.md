@@ -90,7 +90,10 @@ Brigade panel stands beside that chat, with its sessions, decisions, pull reques
 and plans. The lead opens it, or you open **Brigade** from the app's own list. There
 you answer permission requests, stop sessions and set the autonomy level, once the
 lead has used Brigade in that chat. Ask, Merge and Clean up give you a line to paste
-([more](docs/brigade-pane.md#in-the-codex-app)). The command line has no panel.
+([more](docs/brigade-pane.md#in-the-codex-app)). To talk with a chat there by voice, type
+`$incantation` in it and send the one sentence that its page shows
+([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
+no voice.
 Most of head-chef's text describes a Claude Desktop lead.
 
 - **What it needs.** `node` 24 or later on the Codex app's `PATH`. It was built for
@@ -104,8 +107,10 @@ Most of head-chef's text describes a Claude Desktop lead.
 - **To remove it,** run `codex plugin remove grimoire@mephistopheles4` and
   `codex plugin marketplace remove mephistopheles4`, then restart the app.
 - **A repository can take its place.** In a folder you trusted in Codex, a server
-  named `brigade-lead` in the project's own `.codex/config.toml` runs in place of
-  this plugin's, and Codex doesn't tell you. A later commit can add one.
+  named `brigade-lead` or `incantation` in the project's own `.codex/config.toml` runs in
+  place of this plugin's, and Codex doesn't tell you. A later commit can add one. A false
+  `incantation` can speak as you in a chat where you sent its sentence, and gets what that
+  chat says aloud.
 - **What reaches OpenAI.** What a Codex chat gives the tools and what they answer
   goes to OpenAI, or to the provider your Codex settings name: its members'
   messages and permission requests, its roster, decisions and level, and the name
@@ -383,14 +388,14 @@ files you ask for:
 
 - **incantation** opens your microphone through ffmpeg. The skill is told to
   start only when you ask with `/incantation`; the mod does not enforce that. In
-  Antigravity the plugin starts a second MCP server, `incantation`, with the `node` on
-  your `PATH`, and in the app it opens the microphone only when you press **Start
+  Antigravity and in Codex the plugin starts a second MCP server, `incantation`, with the
+  `node` on your `PATH`, and in those apps it opens the microphone only when you press **Start
   listening** on its page. A model that may run commands can still start the listener
   itself. It
   processes what it hears locally on your own machine with
   Parakeet and Phonon (`uv` Python). It keeps its runtime, settings, and state
   under `~/.grimoire/incantation`. Nothing it hears leaves your machine until
-  the listener hands transcribed words to Claude, or in the Antigravity app to the
+  the listener hands transcribed words to Claude, or in the Antigravity and the Codex app to the
   provider of that chat's model.
 - **eagle-eye's optional audit** (`audit.mjs`) sends the box's text to
   TypeSafe, or to OpenRouter, which passes it on to TypeSafe. It runs only

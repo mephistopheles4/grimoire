@@ -211,13 +211,14 @@ test("claim 19: Codex's MCP registration passes as it is, and any other text fai
   const dir = tree();
   const file = join(dir, '.codex-plugin', 'mcp.json');
   const line = readFileSync(file, 'utf8');
-  for (const [from, to] of [['main.ts', 'other.ts'], ['"node"', '"npx"'], [', "--host=codex"', ''], ['"GRIMOIRE_BRIGADE_MEMBER", ', ''], ['"GH_CONFIG_DIR"', '"GH_CONFIG_DIR", "GH_TOKEN"'], ['"brigade-lead":', '"brigade":']]) {
+  const voice = '"./brigade/voice/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER"]';
+  for (const [from, to] of [['main.ts', 'other.ts'], ['"node"', '"npx"'], [', "--host=codex"', ''], ['"GRIMOIRE_BRIGADE_MEMBER", ', ''], [voice, voice.replace('main', 'other')], [voice, voice.replace(', "--host=codex"', '')], [voice, voice.replace('["GRIMOIRE_BRIGADE_MEMBER"]', '[]')], ['"GH_CONFIG_DIR"', '"GH_CONFIG_DIR", "GH_TOKEN"'], ['"brigade-lead":', '"brigade":']]) {
     assert.ok(line.includes(from), from);
     writeFileSync(file, line.replace(from, to));
-    assertFails(dir, /\.codex-plugin\/mcp\.json is not the one line that registers the Brigade service with Codex/);
+    assertFails(dir, /\.codex-plugin\/mcp\.json is not the one line that registers the Brigade service and the voice server with Codex/);
   }
   rmSync(file);
-  assertFails(dir, /\.codex-plugin\/mcp\.json is not the one line that registers the Brigade service with Codex/);
+  assertFails(dir, /\.codex-plugin\/mcp\.json is not the one line that registers the Brigade service and the voice server with Codex/);
 });
 
 test('claim 19: the Codex manifest holds listed keys only, its folder no third file, and it must be there', () => {

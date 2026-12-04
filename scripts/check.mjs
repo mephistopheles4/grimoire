@@ -1206,7 +1206,8 @@ for (const e of readdirSync(root)) {
 // it. The empty "hooks" is there because Codex else reads hooks/hooks.json, which
 // is Claude Code's. The registration is compared as text, as the two others are.
 // GRIMOIRE_BRIGADE_MEMBER in it is a security part: Codex gives a server a short
-// environment, and without that variable a member's shim would pass for a lead's.
+// environment, and without that variable a member's shim would pass for a lead's,
+// and a member would be offered voice.
 // --host=codex turns the rules for Codex on, whatever name the app gives itself.
 // The interface is what Codex shows for the plugin, and loads and runs nothing. Its
 // keys are those that https://developers.openai.com/plugins/deploy/submission
@@ -1217,7 +1218,7 @@ const CODEX_MCP = `${CODEX_DIR}/mcp.json`;
 const CODEX_VALUES = { skills: './skills/', mcpServers: `./${CODEX_MCP}`, hooks: {} };
 const CODEX_KEYS = new Set(['name', 'version', 'description', 'author', 'interface', ...Object.keys(CODEX_VALUES)]);
 const CODEX_INTERFACE = ['displayName', 'shortDescription', 'longDescription', 'developerName', 'category', 'capabilities', 'composerIcon', 'logo'];
-const CODEX_TEXT = '{ "mcpServers": { "brigade-lead": { "command": "node", "args": ["./brigade/service/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER", "GRIMOIRE_LINEAR_SLUG", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"], "startup_timeout_sec": 30, "tool_timeout_sec": 600 } } }';
+const CODEX_TEXT = '{ "mcpServers": { "brigade-lead": { "command": "node", "args": ["./brigade/service/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER", "GRIMOIRE_LINEAR_SLUG", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"], "startup_timeout_sec": 30, "tool_timeout_sec": 600 }, "incantation": { "command": "node", "args": ["./brigade/voice/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER"], "tool_timeout_sec": 300 } } }';
 let codex = null;
 try {
   codex = JSON.parse(readFileSync(join(root, CODEX_DIR, 'plugin.json'), 'utf8'));
@@ -1239,7 +1240,7 @@ for (const e of existsSync(join(root, CODEX_DIR)) ? readdirSync(join(root, CODEX
   if (e !== 'plugin.json' && e !== 'mcp.json') fail(`${shown(`${CODEX_DIR}/${e}`)} is in a folder that holds plugin.json and mcp.json alone — no rule here reads it. Remove it.`);
 }
 if (!existsSync(join(root, CODEX_DIR, 'mcp.json')) || readFileSync(join(root, CODEX_DIR, 'mcp.json'), 'utf8').trim() !== CODEX_TEXT) {
-  fail(`${CODEX_MCP} is not the one line that registers the Brigade service with Codex, which runs what it names in every chat. To change it, change CODEX_TEXT in rule 6c of scripts/check.mjs.`);
+  fail(`${CODEX_MCP} is not the one line that registers the Brigade service and the voice server with Codex, which runs what it names in every chat. To change it, change CODEX_TEXT in rule 6c of scripts/check.mjs.`);
 }
 // Codex also reads agents/openai.yaml in a skill's own folder, which can name an
 // MCP server to install in the person's global settings, with nobody asked where

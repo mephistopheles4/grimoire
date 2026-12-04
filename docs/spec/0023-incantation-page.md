@@ -1,6 +1,6 @@
 # Spec: Incantation in the Antigravity and Codex apps, with a page of its own
 
-Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, `voice-pipe` (S4), `voice-server` (S5), `voice-page` (S6) and `voice-antigravity` (S7 to S9) are built, and so is the Brigade panel's line (S8, ticket 8). Antigravity starts the server. Codex does not yet.
+Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, `voice-pipe` (S4), `voice-server` (S5), `voice-page` (S6), `voice-antigravity` (S7 to S9) and `voice-codex` (S7, S8) are built, and so is the Brigade panel's line (S8, ticket 8). Both apps start the server. The probes of S12 that come before `voice-codex` merges are still to run.
 
 Request: GRIM-122. It follows [0001](0001-incantation-from-the-prototype.md) and its amendments, whose listener it uses, and [0020](0020-brigade-panel-antigravity.md) and [0022](0022-brigade-panel-codex.md), whose rules for a page and for whose call it is it takes over.
 
@@ -324,7 +324,7 @@ This gives the clear yes its place as well. A say-back goes through only when ev
 
 ## S7. The skill in each app
 
-The contract of Incantation changes first, then `SKILL.md`. The rules for the two apps are one new file, `references/apps.md`, that `SKILL.md` says to read when the plugin's own `incantation` server offers `open_voice`. A tool of that name from any other server is none of this skill's. `SKILL.md` is at 496 of its 500 lines, so it gains only that pointer, and its words "Claude Code" become "your session" where they are no longer true. What the skill is for, the say-back, the clear yes, the easily undone acts, the never-speak list and the gate hold unchanged.
+The contract of Incantation changes first, then `SKILL.md`. The rules for the two apps are one new file, `references/apps.md`, with what is different in Codex in `references/codex.md` beside it, that `SKILL.md` says to read when the plugin's own `incantation` server offers `open_voice`. A tool of that name from any other server is none of this skill's. `SKILL.md` is at 496 of its 500 lines, so it gains only that pointer, and its words "Claude Code" become "your session" where they are no longer true. What the skill is for, the say-back, the clear yes, the easily undone acts, the never-speak list and the gate hold unchanged.
 
 ### S7.1 What is the same in both
 
@@ -354,7 +354,7 @@ The contract of Incantation changes first, then `SKILL.md`. The rules for the tw
 | **A spoken "stop"** | Closes the mic at once (S8). The turn has ended too | Closes the mic at once (S8). The work goes on until `held`, then the model reads the line, and goes on with what the owner had asked for, in writing |
 | **Two lines waiting** | Does not happen | They arrive one after the other. A yes that stands behind another line is no clear yes, as today |
 
-The skill names no app where it can say what it sees instead ("a line arrives only after your turn"), and the table of the two stays in `references/apps.md`.
+The skill names no app where it can say what it sees instead ("a line arrives only after your turn"), and what is different in Codex stays in `references/codex.md`.
 
 ### S7.3 The owner's sentence in Codex
 
