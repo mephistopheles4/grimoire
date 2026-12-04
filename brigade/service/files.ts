@@ -1,9 +1,12 @@
 // What the Brigade service keeps in its data folder (docs/spec/0017-brigade-service.md,
-// S3.8 to S3.10): one dispatch record a member, the start log and the service log.
+// S3.8 to S3.10): one dispatch record a member, the start log and the service log. Beside
+// them, one file a member with what it wrote (docs/spec/0026-brigade-member-messages.md, S2).
 // Every write is synchronous, so they run one at a time.
 
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { keptIn } from '../messages.ts'
+import type { Kept } from '../messages.ts'
 import { FAILED } from './words.ts'
 import type { FailedReason } from './words.ts'
 
@@ -122,10 +125,14 @@ export type Files = {
   load(): DispatchRecord[]
   /** Whether the record was written. */
   save(record: DispatchRecord): boolean
+  /** Writes what a member wrote, whole. */
+  saveMessages(id: string, kept: Kept): void
+  /** What a member wrote, or nothing when there is no file of it. Throws when it cannot be read. */
+  messages(id: string): Kept
   started(line: StartLine): void
   /** Logs that something failed: what, for which member, and the problem's kind, text, code and place in this code, with what its program wrote last (./processes.ts). */
   error(what: string, problem: unknown, member?: string): void
-  /** Removes the records of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
+  /** Removes the records and the messages of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
 }
 
@@ -142,9 +149,11 @@ function described(problem: unknown): object {
 
 export function openFiles(folder: string): Files {
   const records = join(folder, 'records')
+  const said = join(folder, 'messages')
   const startLog = join(folder, 'start.log')
   const serviceLog = join(folder, 'service.log')
   mkdirSync(records, { recursive: true })
+  mkdirSync(said, { recursive: true })
 
   function append(path: string, line: object): void {
     try {
@@ -202,13 +211,24 @@ export function openFiles(folder: string): Files {
         return false
       }
     },
+    saveMessages(id, kept) {
+      try {
+        writeFileSync(join(said, `${id}.json`), JSON.stringify(kept))
+      } catch (problem) {
+        error('messages', problem, id)
+      }
+    },
+    messages(id) {
+      const path = join(said, `${id}.json`)
+      return (existsSync(path) ? keptIn(readFileSync(path, 'utf8')) : undefined) ?? { messages: [], isCut: false }
+    },
     started: line => append(startLog, line),
     error,
     prune() {
       dropOldLines(startLog)
       dropOldLines(serviceLog)
       const old = load().filter(record => !isLive(record) && record.stateAt < Date.now() - KEPT_MS)
-      for (const { id } of old) rmSync(join(records, `${id}.json`), { force: true })
+      for (const { id } of old) for (const place of [said, records]) rmSync(join(place, `${id}.json`), { force: true })
       return old.map(({ id }) => id)
     },
   }

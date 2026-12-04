@@ -3,7 +3,7 @@
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { isNamedInside } from './checkout.ts'
+import { isNamedInside } from './local-files.ts'
 
 const NAMES = ['.venv', 'venv']
 

@@ -146,7 +146,7 @@ export async function answer(
         const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
         return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
       }
-      // The Brigade mod's calls for the panel in a browser. No model and no member may make one (./seats.ts).
+      // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
       const engine = args.engine as Args | null | undefined
       if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
       const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))

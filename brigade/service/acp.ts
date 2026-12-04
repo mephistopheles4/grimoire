@@ -5,12 +5,11 @@
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 import { EFFORTS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
@@ -20,6 +19,7 @@ import { MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
 import { codexHome, isFile, PLATFORM } from './ports.ts'
 import { endGroup, errorsOf, killTree, runningAs } from './processes.ts'
+import { codexProjects, projectFolders, trustedWorkspaces } from './trust.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
 import { REFUSALS, StartFailed } from './words.ts'
@@ -67,52 +67,12 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
 function trustRefusal(folder: string, home: string): string | undefined {
   const lists = [trustedWorkspaces(home), projectFolders(home)]
   if (lists.every(list => list === undefined)) return REFUSALS.trustUnread
-  return lists.some(list => list?.some(entry => isAbsolute(entry) && leadsTo(entry, folder))) ? undefined : REFUSALS.trust
-}
-
-/** The folders the owner trusted in Antigravity's terminal, or undefined when the list can't be read. */
-function trustedWorkspaces(home: string): string[] | undefined {
-  try {
-    const { trustedWorkspaces: trusted } = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))
-    return Array.isArray(trusted) && trusted.every(entry => typeof entry === 'string') ? trusted : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * The main folder of each project in the Antigravity app, or undefined when those files
- * cannot be found. Their format is Antigravity's own and undocumented, so one of another
- * shape names no folder. The worktrees a project lists under `environments` don't count.
- */
-function projectFolders(home: string): string[] | undefined {
-  const projects = join(home, '.gemini', 'config', 'projects')
-  try {
-    return readdirSync(projects).flatMap(file => {
-      try {
-        const { resources } = JSON.parse(readFileSync(join(projects, file), 'utf8')).projectResources
-        return resources.flatMap((resource: { gitFolder?: { folderUri?: unknown } } | null) => localPath(resource?.gitFolder?.folderUri))
-      } catch {
-        return []
-      }
-    })
-  } catch {
-    return undefined
-  }
-}
-
-/** The path a file address names, or none. */
-function localPath(address: unknown): string[] {
-  try {
-    return typeof address === 'string' ? [fileURLToPath(address)] : []
-  } catch {
-    return []
-  }
+  return lists.some(list => list?.some(entry => leadsTo(entry, folder))) ? undefined : REFUSALS.trust
 }
 
 function leadsTo(entry: string, folder: string): boolean {
   try {
-    return samePath(realpathSync.native(entry), realpathSync.native(folder), PLATFORM)
+    return isAbsolute(entry) && samePath(realpathSync.native(entry), realpathSync.native(folder), PLATFORM)
   } catch {
     return false
   }
@@ -154,32 +114,8 @@ function codexCommandRefusal(command: readonly string[], folder: string): string
 function codexTrustRefusal(folder: string, home: string): string | undefined {
   const projects = codexProjects(codexHome(home))
   if (!projects) return REFUSALS.codexUnread
-  const own = projects.filter(({ path }) => isAbsolute(path) && leadsTo(path, folder))
+  const own = projects.filter(({ path }) => leadsTo(path, folder))
   return own.length > 0 && own.every(({ isTrusted }) => isTrusted) ? undefined : REFUSALS.codexTrust
-}
-
-/**
- * The projects in Codex's settings, or undefined when those can't be read. This is no
- * TOML parser: it knows the one form Codex writes, and any other names no folder. A
- * multi-line string could hold text that looks like an entry, so a file with one counts as unread.
- */
-function codexProjects(folder: string): { path: string; isTrusted: boolean }[] | undefined {
-  let text: string
-  try {
-    text = readFileSync(join(folder, 'config.toml'), 'utf8')
-  } catch {
-    return undefined
-  }
-  if (/"""|'''/.test(text)) return undefined
-  // Each table: its header, then its lines.
-  return text.split(/\r?\n(?=[ \t]*\[)/).flatMap(table => {
-    const [header, ...lines] = table.split(/\r?\n/)
-    const [, plain, escaped] = /^\s*\[projects\.(?:'([^']*)'|"((?:[^"\\]|\\["\\])*)")\]\s*(?:#.*)?$/.exec(header) ?? []
-    const path = plain ?? escaped?.replace(/\\(.)/g, '$1')
-    if (path === undefined) return []
-    const levels = lines.filter(line => /^\s*trust_level\b/.test(line))
-    return [{ path, isTrusted: levels.length === 1 && /^\s*trust_level\s*=\s*"trusted"\s*(?:#.*)?$/.test(levels[0]) }]
-  })
 }
 
 // --- any ACP agent ---
@@ -547,7 +483,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     if (kind === 'agent_message_chunk' && sessionId === agent.session) {
       const { type, text } = object(fields.content)
       if (type !== 'text' || typeof text !== 'string' || text === '') return
-      events.text(isGap ? `\n\n${text}` : text)
+      events.text(text, isGap)
       isGap = false
       hasSaid = true
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {

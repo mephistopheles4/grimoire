@@ -13,6 +13,7 @@ import { MARK, openRegistry } from './fake-registry.mjs';
 import { DEFAULTS, readSettings } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
 // Claude Code's shell sets this. The service can't count on it, so no test here may.
@@ -22,7 +23,9 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
 const open = [];
 let at, tools, repo, count = 0;
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Each has language servers, and those of all tests together need more memory than the container has.
+  await Promise.all(open.splice(0).map(service => service.close()));
   const data = join(work, `data-${count++}`);
   at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-code-${process.pid}-${count}` : join(data, 's') };
   tools = join(data, 'tools');
@@ -69,7 +72,7 @@ const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo
 const PY = { 'pyproject.toml': '', 'a.py': 'foo = 1\nb = foo + BAD\n', 'lib/b.py': 'from a import foo\n' };
 const SITE = WINDOWS ? join('.venv', 'lib', 'site-packages') : '.venv/lib/python3.14/site-packages';
 const VENV = { '.venv/pyvenv.cfg': '', [join(SITE, 'inst.py')]: '' };
-const NOT_A_FILE = /^Refused: file: not a file of your worktree/;
+const NOT_A_FILE = /^Refused: file: no file is there\.$/;
 
 test('claim 26: diagnostics and references answer for a TypeScript and a Python file', async () => {
   await serve();
@@ -125,33 +128,40 @@ test('an answer knows every change made before the call', async () => {
   assert.ok(!log().some(line => line.openedTwice));
 });
 
-test("claim 21: a code tool refuses a file outside the caller's worktree, and a link out of it", async () => {
+test("claim 21: a code tool takes a file of any checkout from a member and from a lead, and none outside one", async () => {
   const harness = await serve();
   const outside = join(work, 'outside');
   write(outside, { 'package.json': '{}', 'x.js': 'foo' });
-  write(repo, { ...TS, 'other/.git': 'gitdir: elsewhere', 'other/tsconfig.json': '{}', 'other/c.ts': 'foo' });
+  write(repo, TS);
   symlinkSync(outside, join(repo, 'link'), 'junction');
   const lead = await connect(at, { folder: repo });
   await lead.call('start', request({ folder: repo, name: 'worker' }));
   const { id, worktree } = harness.members.get('worker');
-  write(worktree, TS);
+  write(worktree, { ...TS, 'other/.git': 'gitdir: elsewhere', 'other/tsconfig.json': '{}', 'other/c.ts': 'foo' });
+  symlinkSync(outside, join(worktree, 'link'), 'junction');
   const member = await connect(at, { folder: worktree });
 
   const calls = { code_diagnostics: {}, code_references: { line: 1, symbol: 'foo' }, code_rename: { line: 1, symbol: 'foo', new_name: 'bar' } };
   for (const [tool, fields] of Object.entries(calls)) {
-    for (const file of [join(outside, 'x.js'), '../outside/x.js', 'link/x.js', 'other/c.ts', 'missing.ts', 'lib', '']) assert.match(await lead.call(tool, { file, ...fields }), NOT_A_FILE, `${tool} ${file}`);
-    assert.match(await member.call(tool, { file: join(repo, 'a.ts'), ...fields }), NOT_A_FILE);
+    for (const file of [join(outside, 'x.js'), '../outside/x.js', 'link/x.js']) assert.equal(await lead.call(tool, { file, ...fields }), `Refused: ${CODE_REFUSALS.noCheckout}.`, `${tool} ${file}`);
+    for (const file of ['missing.ts', 'lib', '']) assert.match(await lead.call(tool, { file, ...fields }), NOT_A_FILE, `${tool} ${file}`);
+    for (const file of [join(outside, 'x.js'), 'link/x.js']) assert.equal(await member.call(tool, { file, ...fields }), `Refused: ${CODE_REFUSALS.noCheckout}.`, `${tool} ${file}`);
+    for (const file of ['missing.ts', 'lib']) assert.match(await member.call(tool, { file, ...fields }), NOT_A_FILE, `${tool} ${file}`);
   }
   assert.equal(started().length, 0);
   assert.match(await member.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
-  assert.equal(started()[0].root, worktree);
+  assert.deepEqual([started()[0].root, started()[0].keepsLocal], [worktree, true]);
+  assert.match(await member.call('code_rename', { file: join(worktree, 'a.ts'), line: 1, symbol: 'foo', new_name: 'bar' }), /^Renamed foo to bar: 3 edits in 2 files/);
+  const inner = join(worktree, 'other');
+  assert.ok((await member.call('code_diagnostics', { file: 'other/c.ts' })).startsWith(`Paths are from the top of the worktree ${inner}.\n`));
+  assert.equal(await member.call('code_rename', { file: 'other/c.ts', ...calls.code_rename }), `Refused: ${CODE_REFUSALS.noList}. The checkout's top is ${inner}.`);
   // As the plugin's own shim in an Antigravity member's session connects, and one with an id that is no member's.
   assert.match(await (await connect(at, { folder: outside, member: id })).call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.match(await (await connect(at, { folder: repo, member: '0'.repeat(32) })).call('code_diagnostics', { file: 'a.ts' }), /^Refused: this connection gave the id/);
 
   await lead.call('stop', { member: 'worker' });
   assert.match(await member.call('code_diagnostics', { file: 'a.ts' }), /^Refused: you are a member that has ended/);
-  assert.match(await (await connect(at, { folder: outside })).call('code_diagnostics', { file: 'x.js' }), /^Refused: the code tools work on the git worktree your session was launched in, and it was launched in none\. Antigravity /);
+  assert.equal(await (await connect(at, { folder: outside })).call('code_diagnostics', { file: 'x.js' }), `Refused: ${CODE_REFUSALS.fullPath}.`);
 });
 
 test('claim 22: with no marker file, or with the setting off, the code tools are off', async () => {
@@ -480,7 +490,7 @@ test('claim 21: a rename changes nothing when one edit is outside the worktree, 
   for (const target of [join(outside, 'x.ts'), ...files]) {
     const text = `foo\nfoo //also ${target}\n`;
     write(repo, { 'tsconfig.json': '{}', 'a.ts': text });
-    assert.match(await lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' }), /^Refused: an edit is in a file outside your worktree, or in a link/, target);
+    assert.match(await lead.call('code_rename', { file: 'a.ts', line: 1, symbol: 'foo', new_name: 'bar' }), /^Refused: an edit is in a file outside the worktree, or in a link/, target);
     assert.equal(read('a.ts'), text);
   }
   for (const path of [join(outside, 'x.ts'), join(outside, 'hard.txt'), join(repo, 'real', 'y.ts'), join(repo, 'other', 'z.ts')]) assert.equal(readFileSync(path, 'utf8'), 'foo');
