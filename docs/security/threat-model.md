@@ -143,7 +143,7 @@ flowchart LR
 - The service listens only from the owner's press on **Open in browser** in the Antigravity app, or their `/brigade browser` at the prompt of a Claude Code lead, until the page is signed out, 12 hours at most, and for one page at a time. The press has the guards of the panel's other presses. The command counts only with the engine's stamp of an Enter at this computer. The mod denies a model's own call for it, and the service takes that call from Claude Code's client alone and from no member. The link is in no answer, file or log.
 - A link works once, for 60 seconds. It gives a token of 256 bits that is in the page's memory alone, in no cookie and no storage. Against a program only the token counts.
 - Against a website: an exact `Host`, an exact `Origin`, JSON alone, no answer that lets another site read it, and a page that no other may frame. The page runs only its own script and style, by their hashes.
-- A page can call eight of the panel's tools, named in a list, for live leads only. It cannot raise a level, set a goal, write to a chat or switch the microphone. For a Claude Code lead the mod stays the only writer: it takes a lower level, a mark and a tick, and nothing else, and drops a lowering that has become a raise.
+- A page can call nine of the panel's tools, named in a list, for live leads only. It cannot raise a level, set a goal, write to a chat or switch the microphone. For a Claude Code lead the mod stays the only writer: it takes a lower level, a mark and a tick, and nothing else, and drops a lowering that has become a raise.
 
 [Detail](brigade.md#the-brigade-panel-in-a-browser).
 

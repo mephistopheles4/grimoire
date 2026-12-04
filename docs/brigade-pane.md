@@ -48,9 +48,13 @@ popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; in the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
-row has one of its own, from the service's record of it, with its state, repository and issue and no buttons:
+row has one of its own, from the service's record of it, with its state, repository and issue, and no button but a Codex member's **Open**:
 while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
 and one whose service stopped without ending it says `not answering`.
+**Open** on a Codex member's row opens its chat in the Codex app. While the member lives you can read along there. The
+chat does not follow by itself: press **Retry** in it for what came since. **Branch chat** there starts a second chat
+that works in the same folder, beside the member. Once the member has ended, you can write in its chat. It then works
+in that folder again, and Brigade does not see it. Linux has no Codex app.
 Since 0.144.0, on Desktop only, a row that fits one of three actions shows a
 button left of the `⋯`: **Ask** on an idle row, **Merge** on a done
 row with no `repo` whose pull request `gh` says is open, and **Clean up** on a
@@ -213,7 +217,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
 
 - **Sessions** shows what waits on you, then the sessions. A permission request has **Allow once** and **Deny**. They
   work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
-  only then. Ask, Merge and Clean up show the line they send, and send it to the chat on a second press.
+  only then. Ask, Merge and Clean up show the line they send, and send it to the chat on a second press. **Open in Codex**
+  on a Codex session opens its chat in the Codex app, and the line above it says what you can do there.
 - **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
 - **Pull requests** groups those on the lead's cards by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade

@@ -761,7 +761,6 @@
       leaves(look.group, uid, index, `Stopped ${title}.`);
     });
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
-
     const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     return h('li', { key: uid, class: 'card' },

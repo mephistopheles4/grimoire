@@ -161,7 +161,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
    - **When `who.hasUi` is true (lead connection only; members/strangers never get UI tools or `resources`):**
      - `initialize` returns `capabilities: { tools: {}, resources: {} }` (and `server/discover` before `initialize` returns `-32601`).
      - `resources/list` returns `[{ uri: "ui://brigade/panel.html", name: "Brigade panel", mimeType: "text/html;profile=mcp-app", _meta: { ui: { prefersBorder: false } } }]`.
-     - `resources/read` for `ui://brigade/panel.html` generates a fresh 128-bit random **page key** (kept in memory for that connection, ring-capped at 10 active keys for multiple open tabs), embeds it into the assembled HTML (under 10 MiB, target < 100 KiB), and serves it. **No `BRIGADE_PANEL_HTML` environment variable is read.** The key does not stop the model, which can read the page too (P1). It ties a call to a page read on that connection. The eleventh read ends the oldest key, so ten reads by the model end the key of an open page, and the page then says how to go on (close it and open it again).
+     - `resources/read` for `ui://brigade/panel.html` generates a fresh 128-bit random **page key** (kept in memory for that connection, ring-capped at 10 active keys for multiple open tabs), embeds it into the assembled HTML (under 10 MiB, target < 110 KiB, 100 before GRIM-159), and serves it. **No `BRIGADE_PANEL_HTML` environment variable is read.** The key does not stop the model, which can read the page too (P1). It ties a call to a page read on that connection. The eleventh read ends the oldest key, so ten reads by the model end the key of an open page, and the page then says how to go on (close it and open it again).
 2. **Entrypoint tool (`open_brigade`).**
    - Offered only to UI-capable lead connections.
    - Input schema: `{}` (`additionalProperties: false` — **no `lead` argument**).
@@ -186,6 +186,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
    - `panel_answer_request({ key, lead?, request, decision })` — delegates to `members.ts` `answer` with `whoOverride: 'owner'` (allow-once or deny-once only), scoped to this lead's members; **refuses `decision: "allow"` if `fullLength > 2000` and `panel_request_detail` has not been fetched for that request on this connection**.
    - `panel_stop_member({ key, lead?, member })` — stops one of this lead's members via `members.ts` `stop`.
    - `panel_take_over({ key, lead?, member })` — claims a `leadGone` member via `members.ts` `take_over` under this lead's owner key.
+   - `panel_open_member({ key, lead?, member })` (GRIM-159) — opens the chat of one of this lead's Codex members in the Codex app. The service builds the link from the member's record and starts the system's opener with it. The snapshot says `canOpen` for such a member, and never holds the chat's id.
    - `panel_mic_command({ key, command })` — writes one of the 4 fixed words when `~/.grimoire/incantation/run/` exists.
 
 ## S7. `panel-ui`
