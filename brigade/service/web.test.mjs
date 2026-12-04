@@ -452,15 +452,16 @@ async function browser(t) {
   for (const end = Date.now() + 30000; lines.length < 2 && Date.now() < end; await sleep(100)) lines = existsSync(portFile) ? readFileSync(portFile, 'utf8').split('\n') : [];
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
-  const waiting = new Map();
-  let id = 0;
-  socket.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
-    waiting.get(message.id)?.(message.result ?? {});
-  };
+  let last = 0;
   const tell = (method, params = {}, sessionId) =>
     new Promise(done => {
-      waiting.set(++id, done);
+      const id = ++last;
+      socket.addEventListener('message', function hear({ data }) {
+        const message = JSON.parse(data);
+        if (message.id !== id) return;
+        socket.removeEventListener('message', hear);
+        done(message.result ?? {});
+      });
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
   return async url => {
