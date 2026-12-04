@@ -205,12 +205,14 @@ words. It asks no permission.
 `brigade/plan.json` in the same data folder (GRIM-126), at the end of a turn that
 called the model: how many percent of the 5-hour and the weekly limit are used,
 when each resets, and when that was read. It asks Claude Code for them with the
-plain session usage call, which sends no request, and drops the rest of the
-answer, its cost included. The file holds numbers only, one file for all sessions
+plain session usage call, which Claude Code's documentation says costs nothing,
+and drops the rest of the answer, its cost included. The file holds numbers only, one file for all sessions
 of an install, and each turn overwrites it. With no such limits, as off a
 claude.ai subscription, nothing is written. The Brigade service reads it, and the
 usage summaries of a lead's sessions, for the Brigade panel in the Antigravity
-app; no tool gives either to a model. The points below hold for this file too,
+app. No tool gives a model the plan's limits, and none of the service's tools
+gives it the summaries; a Claude Desktop lead's `read_context` gives each session's
+context figure, as before. The points below hold for this file too,
 except that it does not pile up.
 
 What follows from the summary file:

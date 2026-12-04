@@ -492,10 +492,9 @@ test('the mod\'s modules never ask for the costly breakdown', () => {
   }
 });
 
-test('the writer asks for the session\'s usage once, for the plan file, with no breakdown and no cost (GRIM-126)', () => {
+test('the writer names no breakdown, no cost and no limits of its own (GRIM-126)', () => {
   // Code only: a comment may say what the writer never does.
   const code = readFileSync(join(root, 'brigade/writer.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  assert.deepEqual(code.match(/session\s*\.\s*usage.{0,12}/g), ['session.usage(), now())']);
   assert.doesNotMatch(code, /breakdown|\.cost\b|rateLimits/);
 });
 

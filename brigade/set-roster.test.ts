@@ -3628,10 +3628,11 @@ test('a subagent\'s steps and turn end write nothing', async ($, on) => {
   expect(JSON.parse(w.text(USAGE) ?? '{}').context).toEqual([151006, 151094])
 })
 
-test('the step waits on no engine call: with the clock, the session id and the file system never answering, every step still returns', async ($, on) => {
+test('no step and no turn end waits on an engine call: with the clock, the session id, its usage and the file system never answering, each still returns', async ($, on) => {
   const never = () => new Promise<never>(() => {})
   on('clock.now', never)
   on('session.id', never)
+  on('session.usage', never)
   on('fs.stat', never)
   on('fs.read', never)
   on('fs.write', never)

@@ -1067,7 +1067,8 @@
       }),
     }));
     const turnOver = ({ harness, isOpen }) => () => press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
-      snap.usage.find(plan => plan.harness === harness).isOpen = data.isOpen;
+      const plan = snap.usage.find(one => one.harness === harness);
+      if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
     });
     const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
       icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, `resets in ${lasting(Math.max(MINUTE, resetsAt - now))}`));

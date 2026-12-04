@@ -723,17 +723,19 @@ test('C13 to C16: a closed card says when a context is nearly full, the cache of
   const gone = { member: member('gone', { state: 'failed', isLive: false }) };
   const { seen, root, press } = await openPage({ cards: [
     card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() }), card('rests', { graph: graph({ burn: Array(30).fill(0), used: 359000 }) }),
-    card('cold', { graph: graph({ warmUntil: 1, used: 361000 }) }), card('uncached', { graph: graph({ warmUntil: undefined }) }), card('other'), card('gone', { ...gone, graph: graph() }),
+    card('cold', { graph: graph({ warmUntil: 1, used: 361000 }) }), card('uncached', { graph: graph({ warmUntil: undefined, burn: [...Array(29).fill(0), 165000] }) }), card('other'), card('gone', { ...gone, graph: graph() }),
   ] });
   assert.equal(root.querySelectorAll('.dial').length, 5);
   assert.equal(root.querySelectorAll('.of-codex').length, 8, 'in the colour of the session\'s own app');
   assert.match(seen(), /busy does its workworkingCodex22k\/min/);
   assert.match(seen(), /rests does its workidleCodex90% fullwarm for 42m/);
   assert.match(seen(), /cold does its workidleCodex90% fullcold22k\/min/);
-  assert.match(seen(), /uncached does its workidleCodex22k\/min/);
+  assert.match(seen(), /uncached does its workidleCodex5\.5k\/min/);
   assert.match(seen(), /gone does its workfailedCodex(?!\d)/);
   assert.equal(root.querySelectorAll('.arc').filter(arc => arc.is('.low')).length, 2);
   assert.deepEqual(root.querySelectorAll('.arc').slice(0, 2).map(arc => arc.getAttribute('stroke-dasharray')), ['71 200', '90 200']);
+  assert.deepEqual(root.querySelectorAll('.warm').map(disc => disc.getAttribute('stroke-dasharray')), ['100 200', '70 200', '0 200', '70 200'], 'a disc for each session with a cache');
+  assert.deepEqual(root.querySelectorAll('.burnt').map(bar => bar.getAttribute('height')), ['14', '14', '14', '14', '7'], 'one scale for all sessions');
   await press('rests');
   assert.match(seen(), /Context359k of 400k90%Cachea reply now is cheap42m leftBurna minute, over 30 minutes0/);
   await press('cold');
@@ -745,38 +747,68 @@ test('C13 to C16: a closed card says when a context is nearly full, the cache of
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
   const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const states = ['open', 'draft', 'merged', 'closed'];
-  const { root } = await openPage({ cards: states.map((_, index) => card(`s${index + 1}`, { pr: index + 1 })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(index + 1, state)]])) });
+  const { root, press } = await openPage({ cards: states.map((_, index) => card(`s${index + 1}`, { pr: index + 1 })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(index + 1, state)]])) });
   const names = look => root.querySelectorAll(look).map(({ textContent }) => textContent);
   assert.deepEqual(names('.pull'), states.map((state, index) => `${state} pull request #${index + 1}`));
   for (const state of states) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
+  await press('tab-pulls');
+  for (const state of ['open', 'draft']) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
 });
 
 const HOUR = 3_600_000;
 const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');
-  return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 2.5 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
+  return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 3.75 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
 };
 
 test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
-  const { snapshot, seen, root, page, press, passed, app, callsOf } = await openPage({ usage: [plan()] });
+  // A lead was picked, and the choice is still of no lead.
+  const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: lead, updatedAt: 0 }));
+  const { snapshot, seen, root, page, press, passed, app, callsOf } = await openPage({ usage: [plan()], fallbackMode: true, leads });
+  app.tools.panel_snapshot = ({ lead }) => ({ ...snapshot, activeLead: lead ?? null });
+  await press('Change');
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
+  await settle();
   assert.match(seen(), /Claudeweek 32%/);
   assert.doesNotMatch(seen(), /resets in/);
   assert.equal(root.querySelectorAll('.mark').length, 0);
+  const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map(node => node.getAttribute('class'));
   app.tools.panel_open_plan = ({ isOpen }) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
   await press('Claudeweek 32%');
   assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true, key: KEY }]);
-  assert.match(seen(), /ClaudeWeek32%resets in 4d5 hours18%resets in 2h/);
+  assert.match(seen(), /ClaudeWeek32%resets in 4d5 hours18%resets in 3h/);
+  assert.deepEqual(amber(), []);
   assert.equal(root.querySelector('.plan').getAttribute('aria-expanded'), 'true');
   assert.ok(page.getElementById(root.querySelector('.plan').getAttribute('aria-controls')));
-  // Half of the 5 hours has passed, so that mark points straight down.
-  assert.deepEqual(root.querySelectorAll('.mark').map(mark => /L\S+ (\S+)$/.exec(mark.getAttribute('d'))[1]).map(Number)[1], 18 + 9.5 + 2.7);
-  snapshot.usage = [plan({ isOpen: true, readAt: Date.parse('2026-12-03T11:20:00Z'), hours: { percent: 89.6, resetsAt: Date.parse('2026-12-03T14:20:40Z') }, week: undefined })];
+  // How far round each mark stands, clockwise from the top: 68 of the week's 168 hours, and a quarter of the 5.
+  const turned = root.querySelectorAll('.mark').map(mark => {
+    const [x, y] = /L(\S+) (\S+)$/.exec(mark.getAttribute('d')).slice(1).map(Number);
+    return (Math.atan2(x - 18, 18 - y) / (2 * Math.PI) + 1) % 1;
+  });
+  assert.deepEqual(turned.map(part => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
+  await press('Claudeweek 32%');
+  assert.equal(callsOf('panel_open_plan').at(-1).isOpen, false);
+  assert.doesNotMatch(seen(), /resets in/);
+  await press('Claudeweek 32%');
+  root.querySelector('.plan-open').onclick({ detail: 1 });
+  await settle();
+  assert.doesNotMatch(seen(), /resets in/, 'a press on the opened part closes it too');
+  snapshot.usage = [plan({ isOpen: true, readAt: Date.parse('2026-12-03T11:20:00Z'), hours: { percent: 89.6, resetsAt: Date.parse('2026-12-03T14:20:40Z') } })];
   await passed(2500);
-  assert.match(seen(), /Clauderead 3h ago5 hours90%resets in 1mClaude5h 90%/);
-  assert.ok(root.querySelector('.limit').is('.warn'));
+  assert.match(seen(), /Clauderead 3h agoWeek32%resets in 4d5 hours90%resets in 1mClaude5h 90%/);
+  assert.deepEqual(amber(), ['arc low', 'limit small warn', 'arc low', 'icon warn', 'plan-says small warn']);
+  app.holds.add('panel_open_plan');
+  await press('Claude5h 90%');
+  const last = snapshot.usage;
   snapshot.usage = [];
   await passed(2500);
   assert.equal(root.querySelector('.usage'), null);
+  app.tools.panel_open_plan = () => ({ isOpen: false });
+  app.release();
+  await settle();
+  snapshot.usage = last;
+  await passed(2500);
+  assert.equal(root.querySelector('.plan').getAttribute('aria-disabled'), null, 'a plan that went away during a press can be pressed when it is back');
 });
 
 test('X4: requests that come together are all spoken, and so is what a search found', async () => {

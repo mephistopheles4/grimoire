@@ -558,15 +558,16 @@ function withConfig(act) {
 
 test('GRIM-127: a member of this config folder has the newest numbers of its own job, up to where its session compacts', () => withConfig(config => {
   const now = Date.now();
-  ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now - 9 * MINUTE, { lastTokens: 1 }));
-  ofMod(config, 'grimoire-market', sessionFile('0000000a'), summary(now - 2 * MINUTE));
+  ofMod(config, 'grimoire-market', sessionFile('0000000a'), summary(now - 9 * MINUTE, { lastTokens: 1 }));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now - 2 * MINUTE));
   ofMod(config, 'other-plugin', sessionFile('0000000a'), summary(now, { lastTokens: 2 }));
   ofMod(config, 'grimoire-inline', sessionFile('0000000b'), summary(now, { cache: 0, window: 200000 }));
   ofMod(config, 'grimoire-inline', sessionFile('0000000c'), '{"version":1,');
   ofMod(config, 'grimoire-inline', sessionFile('0000000d'), summary(now + 60 * MINUTE));
   ofMod(config, 'grimoire-inline', sessionFile('0000000e'), summary(now));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000f'), JSON.stringify(summary(now)).padEnd(1025));
   const member = (id, more) => ({ id, job: `0000000${id}`, config: configDigest(), ...more });
-  const members = [...'abcd'].map(id => member(id)).concat(member('e', { config: 'another' }), { id: 'acp', config: configDigest() });
+  const members = [...'abcdf'].map(id => member(id)).concat(member('e', { config: 'another' }), { id: 'acp', config: configDigest() });
   const { graphs } = openUsage({ folder: at.folder });
   const shown = graphs(members);
   assert.deepEqual([...shown.keys()], ['a', 'b']);

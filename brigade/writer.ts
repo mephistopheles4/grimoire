@@ -41,7 +41,7 @@ import {
 // No cost, rate limit or context breakdown ever enters that file. The account's
 // limits go to one other file, brigade/plan.json, which every session writes at
 // a main-loop turn end once it called the model since its last one (GRIM-126).
-// They come from the plain session usage call, which sends no request.
+// They come from the plain session usage call, which the engine's docs say costs nothing.
 //
 // The first refusal of the summary path stops both writes until the module
 // reloads, with one toast; a clear does not restart them.
