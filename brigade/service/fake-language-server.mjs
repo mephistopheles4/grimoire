@@ -16,7 +16,7 @@
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
-import { execFileSync, spawn } from 'node:child_process';
+import child, { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -87,7 +87,15 @@ export function serve(language) {
   async function initialized() {
     if (language !== 'python') return;
     const [settings] = await ask('workspace/configuration', { items: [{ section: 'python' }] });
-    log({ interpreter: settings?.pythonPath ?? null });
+    let packages = null;
+    try {
+      // The question is pyright 1.1.414's own (GRIM-104).
+      const code = 'import sys, json; json.dump(dict(path=orig_sys_path, prefix=sys.prefix), sys.stdout)';
+      packages = JSON.parse(child.execFileSync(settings?.pythonPath ?? 'python', ['-c', code], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    } catch {
+      // No such program, as pyright takes it.
+    }
+    log({ interpreter: settings?.pythonPath ?? null, packages });
     try {
       execFileSync(settings?.pythonPath ?? 'python', ['run.cjs'], { cwd: root, stdio: 'ignore' });
     } catch {
