@@ -10,6 +10,7 @@ computer. That is the reason for the rules below, and it is the only reason.
 - [Run the check in a container](#run-the-check-in-a-container)
   - [The agent guard](#the-agent-guard)
 - [Tests](#tests)
+  - [The code tools on this repository](#the-code-tools-on-this-repository)
 - [Eval cases](#eval-cases)
 - [Docs say what holds now](#docs-say-what-holds-now)
 - [What a good patch looks like](#what-a-good-patch-looks-like)
@@ -408,6 +409,33 @@ rather than being skipped.
 
 That is also why a `git worktree` needs no setup here. Add one and run the
 check; there is nothing to install, link, or copy first.
+
+### The code tools on this repository
+
+The root `tsconfig.json` is there for editors and for the Brigade service's code
+tools (`code_references`, `code_diagnostics`, `code_rename`). Nothing builds with
+it, and neither the check nor CI checks types. It covers `brigade/`, `scripts/`,
+`tests/` and the skills' scripts as one project, so a search from any of them finds
+uses in the others. JavaScript files are searched, and their types are not checked.
+
+The tools need the TypeScript server once per machine: the service's
+`install_language_server` puts it in the service's own folder, never in this tree.
+
+Two sources of types are not in the tree, so `code_diagnostics` reports errors
+that are not in the code:
+
+- **Node's types** are an npm package, and this repository takes none. Each
+  `node:` import, `Buffer` and `process` is an error. Do not follow the message's
+  advice to install them.
+- **The engine's types** (`claude-code`) are written by Claude Code into
+  `.claude-plugin/types/`, and a worktree usually has none. The mod's files then
+  report each `claude-code` import, each JSX tag and each untyped parameter. The
+  config reads those types where they are. It leaves out `claude-code-mcp`, which
+  made the compiler run out of memory.
+
+So run `code_diagnostics` before your edit as well as after it, and look at what is
+new. It lists the first 200 problems of a file. `brigade/register.tsx` has more than that without
+the engine's types, so there compare the count too.
 
 ## Eval cases
 
