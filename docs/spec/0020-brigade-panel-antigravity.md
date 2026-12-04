@@ -73,8 +73,10 @@ Request: GRIM-111 (follow-up to GRIM-35 / `docs/spec/0017-brigade-service.md` S1
    - The app drew the panel in the side pane alone. Each conversation has its own side pane, and the panel is as it was when the owner comes back to its conversation.
    - The panel goes on asking while the owner looks at another conversation: the service got `panel_snapshot` about every 3 seconds. So the app does not report the page as hidden then.
    - After eleven reads by the model the page says to close it and open it again, and opened again it had its data.
-   - What the app writes to disk: a search for plain text found no name or answer of a panel call in that conversation's own files, in its database or in the app's logs. The goal was there, as `read_autonomy` had given it to the model. A page that the model reads is written to the conversation's folder with its key. No permission request waited then, and the app's browser storage and what the app sends were not looked at.
-   - Not run: a member's permission request, **Stop**, a press of a pull request's link, sending **Merge** or **Clean up**, the voice bar, and the light theme in the app.
+   - What the app writes to disk: a search for plain text found no name or answer of a panel call in that conversation's own files, in its database or in the app's logs. The goal was there, as `read_autonomy` had given it to the model. A page that the model reads is written to the conversation's folder with its key. No permission request waited when that search was done, so nothing is known of one's input on disk, and the app's browser storage and what the app sends were not looked at.
+   - An Antigravity member's permission request showed with its whole input. **Deny** and **Allow once** each answered it, recorded as the owner's, and the member went on after **Allow once**. **Stop** asked first, and then ended the member and its process.
+   - In the `auto` mode the service sets, Antigravity ran two shell commands, `node --version` and a `curl`, without asking. It asked for a tool server's call. So a member's shell commands may never show in the panel.
+   - Not run: a press of a pull request's link, sending **Merge** or **Clean up**, the voice bar, and the light theme in the app.
 
 **Stop conditions:**
 - **P0 fails** (Antigravity subagents send `conversation_id === root_conversation_id`, making subagents indistinguishable in `_meta`): stop `lead-state` and bring the residual risk to the owner before merging. P0 passed on 2026-12-03, see above.
