@@ -21,6 +21,7 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
+import { openUsage } from './usage.ts'
 import { onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
 
@@ -146,7 +147,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }) })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()

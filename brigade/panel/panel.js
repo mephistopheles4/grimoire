@@ -272,6 +272,7 @@
     refresh();
   }
 
+  const OF_NO_LEAD = ['panel_mic_command', 'panel_open_plan'];
   /**
    * One press that calls the service. Its control stays off until what it did is drawn (X7, D7).
    * Answers `answeredAt`, the newest question to the service when the answer came.
@@ -283,7 +284,7 @@
     if (old) old.until = old.at + SHOWN_FOR;
     ui.busy.set(place, { word, after: Infinity });
     render();
-    const { data, refused } = await host.call(tool, lead === undefined || tool === 'panel_mic_command' ? inputs : { ...inputs, lead });
+    const { data, refused } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
     const answeredAt = turn;
     if (refused === KEY_GONE) end();
     if (hasEnded || of !== ui) return { data, answeredAt };
@@ -485,7 +486,13 @@
   const ring = 'M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12';
   const dot = (x, y) => `M${x} ${y - 1.5}a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3`;
   const ICONS = {
-    working: `${ring}M8 5v3l2 1.5`, idle: ring, done: `${ring}M5.5 8.2l1.8 1.8l3.4-3.8`, stopped: `${ring}M5.5 8h5`, lost: `${ring}M8 5v3.5M8 11v.1`,
+    option: ring, picked: `${ring}M5.5 8.2l1.8 1.8l3.4-3.8`,
+    working: 'M1.8 8.5h2.7l2-5l3 9.5l1.9-4.5h2.8', idle: 'M13.2 9.6a5.6 5.6 0 1 1-6.8-6.8a4.6 4.6 0 0 0 6.8 6.8z', done: 'M3 8.6l3.3 3.4l6.7-7.6', stopped: 'M4.2 4.2h7.6v7.6h-7.6z', lost: 'M8 3v6M8 12.4v.1',
+    context: 'M2.5 5.3l5.5-2.8l5.5 2.8l-5.5 2.8zM2.5 8.2l5.5 2.8l5.5-2.8M2.5 11l5.5 2.8l5.5-2.8',
+    cache: 'M6.4 9.3v-5.2a1.6 1.6 0 0 1 3.2 0v5.2a2.9 2.9 0 1 1-3.2 0zM8 7.2v4.3',
+    burn: 'M8.2 1.8c.4 2.6 4 4.2 4 7.7a4.2 4.2 0 0 1-8.4 0c0-1.6.8-2.7 1.6-3.4c.2 1.2.7 1.8 1.4 1.9c.6-1.6.1-4.2 1.4-6.2z',
+    hours: 'M4 2.2h8M4 13.8h8M5 2.2c0 3.6 6 4.2 6 5.8s-6 2.2-6 5.8M11 2.2c0 3.6-6 4.2-6 5.8s6 2.2 6 5.8',
+    week: 'M2.8 4h10.4v9.5h-10.4zM2.8 7h10.4M5.6 2.2v2.6M10.4 2.2v2.6',
     warning: 'M8 2.5l6 11h-12zM8 6.5v3M8 11.6v.1',
     open: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 12)}M4.5 5.5v5M11.5 10.5v-4a2 2 0 0 0-2-2h-2M9 3l-1.5 1.5l1.5 1.5`,
     merged: `${dot(4.5, 4)}${dot(4.5, 12)}${dot(11.5, 9)}M4.5 5.5v5M4.5 5.5c0 2.5 2.5 3.5 5.5 3.5`,
@@ -535,10 +542,12 @@
     const day = new Date(time);
     return day.toDateString() === new Date(now).toDateString() ? clock(time) : `${day.getDate()} ${MONTHS[day.getMonth()]} ${clock(time)}`;
   };
-  const age = time => {
-    const minutes = Math.floor(Math.max(0, now - time) / 60_000);
-    return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
+  const MINUTE = 60_000;
+  const lasting = ms => {
+    const minutes = Math.floor(ms / MINUTE);
+    return minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
   };
+  const age = time => (now - time < MINUTE ? 'now' : lasting(now - time));
   const many = number => number.toLocaleString('en');
   const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
 
@@ -671,10 +680,70 @@
 
   const isBad = word => word === 'failed' || word === 'not answering';
   const cardIcon = word => (isBad(word) ? icon('lost', 'bad') : icon(word, { done: 'good', working: '' }[word] ?? 'soft'));
+
+  // --- a session's dial and figures (C13 to C16) ---
+
+  const APPS = { 'Claude Code': 'of-claude', Codex: 'of-codex', Antigravity: 'of-antigravity' };
+  const appOf = ({ member }) => APPS[member.harness];
+  const NEARLY = 90; // From this percent on, a context or a limit is amber.
+  const percentOf = ({ used, full }) => Math.round((100 * used) / full);
+  const sizeOf = tokens => (tokens >= 999_500 ? `${(tokens / 1e6).toFixed(1).replace('.0', '')}M` : tokens >= 9_950 ? `${Math.round(tokens / 1000)}k` : tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(Math.round(tokens)));
+  const rateOf = ({ burn }) => sizeOf(burn.reduce((sum, tokens) => sum + tokens, 0) / burn.length);
+  /** The minutes that the cache stays warm. Each step of a session that works renews it. */
+  const warmFor = ({ graph, look }) => (look.word === 'working' ? 60 : Math.min(60, Math.max(0, Math.ceil((graph.warmUntil - now) / MINUTE))));
+
+  const round = r => `M18 ${18 - r}a${r} ${r} 0 1 1 0 ${2 * r}a${r} ${r} 0 1 1 0 ${-2 * r}`;
+  /** A part of a circle, from the top and clockwise. */
+  const arc = (r, percent, look) => h('path', { class: look, d: round(r), pathLength: 100, 'stroke-dasharray': `${Math.min(100, percent)} 200` });
+
+  /** The outer ring is the context, the disc inside is the time that the cache stays warm. */
+  function dial(one) {
+    const { graph, look } = one;
+    if (!graph) return cardIcon(look.word);
+    const percent = percentOf(graph);
+    return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
+      graph.warmUntil !== undefined && arc(5.75, warmFor(one) / 0.6, 'warm'),
+      h('path', { class: 'track', d: round(16) }), arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
+      h('path', { class: isBad(look.word) ? 'sign bad' : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
+  }
+
+  /** The last 30 minutes, the newest at the right. `top` is the highest minute of all cards, so that they share one scale. */
+  const bars = ({ burn }, top) => h('svg', { class: 'bars', viewBox: '0 0 120 14', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, burn.map((tokens, index) => {
+    const height = tokens > 0 ? Math.max(2, (14 * tokens) / top) : 1;
+    return h('rect', { class: tokens > 0 ? 'burnt' : 'calm', x: index * 4 + 0.5, y: 14 - height, width: 3, height });
+  }));
+
+  function figures(one) {
+    const { graph, look } = one;
+    if (!graph) return undefined;
+    const left = warmFor(one);
+    const cache = look.word === 'working' ? ['renewed at each step', 'warm'] : left > 0 ? ['a reply now is cheap', `${left}m left`] : ['the next reply reads it all again', 'cold'];
+    return h('dl', { key: 'figures', class: 'figures small' }, [
+      ['context', 'Context', `${sizeOf(graph.used)} of ${sizeOf(graph.full)}`, `${percentOf(graph)}%`],
+      graph.warmUntil !== undefined && ['cache', 'Cache', ...cache],
+      ['burn', 'Burn', 'a minute, over 30 minutes', rateOf(graph)],
+    ].filter(Boolean).map(([sign, name, says, figure]) => h('div', { class: 'figure' }, h('dt', {}, icon(sign, 'soft'), name), h('dd', { class: 'soft grow' }, says), h('dd', { class: 'strong' }, figure))));
+  }
+
+  /** What a closed card says of its figures, each only when it matters. */
+  function usageFacts(one, top) {
+    const { graph, look, member } = one;
+    if (!graph) return [];
+    const left = warmFor(one);
+    return [
+      percentOf(graph) >= NEARLY && h('span', { class: 'fact warn' }, icon('warning'), `${percentOf(graph)}% full`),
+      look.word === 'idle' && graph.warmUntil !== undefined && h('span', { class: 'fact' }, icon('cache'), left > 0 ? `warm for ${left}m` : 'cold'),
+      member.isLive && rateOf(graph) !== '0' && h('span', { key: 'burning', class: `burning ${appOf(one)}` }, bars(graph, top), `${rateOf(graph)}/min`),
+    ];
+  }
+
   function stateWords({ look, member, waitsOnLead }) {
     const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
     return [look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
   }
+  /** The state of a pull request for a screen reader, which sees no icon. */
+  const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
+  const pullIcon = state => [icon(state, `pr-${state}`), said(state)];
   const pullRows = groups => [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed];
 
   function dismiss(chosen) {
@@ -683,7 +752,7 @@
     render();
   }
 
-  function card(one, index, boxFor) {
+  function card(one, index, top, boxFor) {
     const { uid, title, work, settings, since, look, member, quickAction: quick, pr } = one;
     const place = `card ${uid}`;
     const box = boxFor?.(uid, title);
@@ -704,7 +773,7 @@
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
 
     return h('li', { key: uid, class: 'card' },
-      box || cardIcon(look.word),
+      box || h('span', { class: one.graph ? `dial-box ${appOf(one)}` : 'dial-box plain', onclick: open }, dial(one)),
       h('div', { class: 'grow' },
         h('div', { class: 'row top' },
           h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
@@ -714,11 +783,14 @@
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
           member?.isLive && member.leadGone && h('span', { class: 'warn' }, 'lost its lead'),
           member?.harness,
-          pr && link(place, row?.url, 'pull', icon(row?.state ?? one.prState ?? 'open'), `#${pr}`)),
+          pr && link(place, row?.url, 'pull', pullIcon(row?.state ?? one.prState ?? 'open'), `#${pr}`),
+          ...usageFacts(one, top)),
         isOpen && h('div', { key: 'open' },
+          figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small('This session lost its lead when the service restarted. What it waits for shows once you take it over.'),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
+            quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             member?.isLive && (member.leadGone
               ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isOff(place), look: 'button stop' })),
@@ -729,8 +801,7 @@
             button(doing ?? 'Stop it', stop, { key: 'stop', off: isOff(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
-        noteAt(place)),
-      quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }));
+        noteAt(place)));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
@@ -768,6 +839,7 @@
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     const [working, finished] = [cards.filter(({ look }) => look.group === 'working'), cards.filter(({ look }) => look.group !== 'working')];
+    const top = Math.max(1, ...cards.flatMap(({ graph }) => graph?.burn ?? []));
     const uidsOf = list => list.map(({ uid }) => uid);
     const choosing = chooser('finished', uidsOf(finished), 'Dismiss', (chosen, close) => {
       dismiss(chosen);
@@ -786,9 +858,9 @@
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : 'Nothing. Permissions and to-dos show here.')),
       group('working', 'Working', working.length, {},
-        listed('working', working.map((one, index) => card(one, index)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? 'No session is working.' : 'No session yet. Ask the lead in its chat to start one.')),
+        listed('working', working.map((one, index) => card(one, index, top)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? 'No session is working.' : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', 'Done and stopped', finished.length, { folds: true, beside: choosing.beside },
-        choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
+        choosing.bar, listed('finished', finished.map((one, index) => card(one, index, top, choosing.box)), uidsOf(finished))),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
     ];
   }
@@ -805,9 +877,9 @@
     const pull = ({ number, state, title, cardTitle, counts, repo, age: old, url }) => {
       const place = `pull ${repo} ${number} ${cardTitle}`;
       return h('li', { key: place, class: 'pull-row' },
-        icon(state, { merged: 'good', open: '' }[state] ?? 'soft'),
+        icon(state, `pr-${state}`),
         h('div', { class: 'grow' },
-          h('p', { class: 'any' }, link(place, url, 'any', title)),
+          h('p', { class: 'any' }, link(place, url, 'any', said(state), title)),
           facts(`#${number}`, repo, counts, title !== cardTitle && cardTitle),
           noteAt(place)),
         old && h('span', { class: 'small soft' }, old));
@@ -828,7 +900,7 @@
   /** One decision, or a question with the entry that answers it. */
   function decision(entry, answer, place) {
     const own = answer ?? entry;
-    const option = (text, isPicked) => h('li', { class: isPicked ? 'option picked' : 'option' }, icon(isPicked ? 'done' : 'idle'),
+    const option = (text, isPicked) => h('li', { class: isPicked ? 'option picked' : 'option' }, icon(isPicked ? 'picked' : 'option'),
       h('span', { class: 'any' }, text, isPicked && h('span', { class: 'small' }, own.source === 'relayed' ? ' (your answer)' : ' (picked)')));
     const reasons = [['Why', own.why], ['To undo', own.undo], ['Come back to it', own.revisit]].filter(([, text]) => text);
     return h('article', { key: entry.key, class: 'decision' },
@@ -949,7 +1021,7 @@
     ];
   }
 
-  // --- the foot: Incantation's band (M1 to M4) and the level (A1 to A8) ---
+  // --- the foot: Incantation's band (M1 to M4), the plan usage (U1 to U6) and the level (A1 to A8) ---
 
   function micBand() {
     const { word, digits, voice } = mic;
@@ -965,6 +1037,58 @@
         button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
         button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
       noteAt('mic'));
+  }
+
+  const LIMITS = [ // From the outside in.
+    { id: 'week', name: 'Week', short: 'week', r: 15.5, lasts: 7 * 1440 * MINUTE },
+    { id: 'hours', name: '5 hours', short: '5h', r: 9.5, lasts: 300 * MINUTE },
+  ];
+  const OLD = 15 * MINUTE;
+
+  /** Where the limit's time is now, as a mark across its ring. */
+  function paceMark({ r, lasts, resetsAt }) {
+    const turned = 2 * Math.PI * Math.min(1, Math.max(0, 1 - (resetsAt - now) / lasts));
+    const at = far => `${18 + far * Math.sin(turned)} ${18 - far * Math.cos(turned)}`;
+    const d = `M${at(r - 2.7)}L${at(r + 2.7)}`;
+    return [h('path', { class: 'mark-edge', d }), h('path', { class: 'mark', d })];
+  }
+
+  const rings = (limits, isLarge) => h('svg', { class: isLarge ? 'rings large' : 'rings', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
+    LIMITS.map(({ r }) => h('path', { class: 'track', d: round(r) })),
+    limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)),
+    isLarge && limits.map(paceMark));
+
+  function planUsage() {
+    const plans = snap.usage.map(plan => ({
+      ...plan,
+      limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
+        const percent = Math.round(plan[limit.id].percent);
+        return { ...limit, ...plan[limit.id], percent, isLow: percent >= NEARLY };
+      }),
+    }));
+    const turnOver = ({ harness, isOpen }) => () => press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
+      const plan = snap.usage.find(one => one.harness === harness);
+      if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
+    });
+    const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
+      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, `resets in ${lasting(Math.max(MINUTE, resetsAt - now))}`));
+    const opened = plan => h('div', { key: plan.harness, id: `plan-${plan.harness}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
+      rings(plan.limits, true),
+      h('div', { class: 'grow' },
+        h('p', { class: 'plan-name' }, plan.name, now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${age(plan.readAt)} ago`)),
+        plan.limits.map(row)));
+    const closed = plan => {
+      const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
+      return h('button', { key: plan.harness, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.harness}`, 'aria-disabled': isOff('usage') ? 'true' : undefined, onclick: turnOver(plan) },
+        rings(plan.limits),
+        h('span', {},
+          h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
+          h('span', { class: fullest.isLow ? 'plan-says small warn' : 'plan-says small soft' }, `${fullest.short} ${fullest.percent}%`)));
+    };
+    return h('section', { key: 'usage', class: 'usage', 'aria-label': 'Plan usage' },
+      h('div', { key: 'opened', class: 'opened' }, plans.filter(({ isOpen }) => isOpen).map(opened)),
+      h('div', { key: 'plans', class: 'plans' }, plans.map(closed)),
+      noteAt('usage'));
   }
 
   const SAYS = [
@@ -1108,7 +1232,7 @@
         return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
           isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
       })),
-      h('footer', { key: 'footer' }, mic && micBand(), autonomy()),
+      h('footer', { key: 'footer' }, mic && micBand(), snap.usage.length > 0 && planUsage(), autonomy()),
     ];
   }
 
