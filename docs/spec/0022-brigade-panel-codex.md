@@ -214,7 +214,7 @@ The section "Leading from the Antigravity app" in the contract and its `SKILL.md
 - The server is `brigade-lead`.
 - The owner opens the panel from the app's own list. The lead calls `open_brigade` once, when the skill loads, and not again for each start, because each call leaves a page in the chat.
 - Before S6 is built the level is 1 and the panel has no buttons.
-- The quick actions give the owner a line to paste. One that they send themselves counts as their words, as in Antigravity. A message that Codex shows as coming from an MCP app is never the owner's, whatever it says.
+- The quick actions give the owner a line to paste. One that they send themselves counts as their words, as in Antigravity. A message that Codex shows as coming from an MCP app is never the owner's, whatever it says. Spec 0023 adds one exception, a heard line of a voice tool whose page the owner vouched for in that chat.
 - A refusal that says Codex's form is unknown goes to the owner in plain words.
 
 `docs/brigade-pane.md` has "In the Antigravity app", and gets the same for Codex: how to open it, **Expand**, and with S6 what each notice about the buttons means.

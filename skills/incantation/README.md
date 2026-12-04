@@ -200,8 +200,9 @@ shows no page, so it has no voice. What is different:
   the voice server gave out, and the chat has to check that mark before it changes something or
   sends something off your machine, such as a web search. For an answer in words or a look into
   files it has not. So don't give the code to anyone. **Copy** puts it into your clipboard, which
-  your system may sync, and which another page in the app may be able to read. Copy something
-  else once you have sent it.
+  your system may sync, and which another page in the app may be able to read or replace.
+  Before you send the sentence, check that its code is the one on the page. Copying something
+  else afterwards clears the clipboard, but not its history or a synced copy.
 - **A project can put a false Incantation in the place of this one.** In a folder that you
   trusted in Codex, a server named `incantation` in the project's own `.codex/config.toml`
   takes its place, and Codex doesn't tell you. It shows its own page. Once you have sent its

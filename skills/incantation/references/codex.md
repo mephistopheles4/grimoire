@@ -40,9 +40,13 @@ Asking is how you find out:
 - Call `working` with the mark of the last line you have read before each call that
   changes something, and not only before the first. A call that already runs is not stopped.
 - Do the same before each call that sends something off this machine, a web search and an
-  opened address included, also when you only read. It is what shows a made-up line.
+  opened address included, and before a call of another server's tool, also when you only
+  read. It is what shows a made-up line.
+- A line that asks for something beyond its own turn, such as "from now on", counts only once
+  `working` or `say` with that line's own mark has answered something other than `unknown`.
 - After a yes that the person types, `apps.md` holds: the act needs no `working`, which would
-  answer `waiting`. Before the next change, `say` one line without `ask`, and then ask again.
+  answer `waiting`. Before the next change, and before any change after another typed answer,
+  `say` one line without `ask`, and then ask again.
 - On `held`, do as the table in `apps.md` says: look, ask once more, then write that you
   wait for their words, make no further call and end your turn. The line then comes as the
   next message.

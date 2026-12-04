@@ -364,7 +364,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 4. **What limits it:**
    - **The code.** `k7q2mx` stands for six random letters and digits, which the server makes new for each connection. So a page that only knows how grimoire works doesn't know it. In both trials, a prefix that was not exactly the vouched one was refused. In the early trial the model also refused another page's line with the right code, because it could not verify which page the line came from. That is the model's own judgment of each line, and nothing here counts on it.
    - **One chat.** The sentence says "in this chat", and a new chat, or a restart of the app, needs a new one.
-   - **The mark on each line** (S5.6), in both apps. A line that the server did not give out has no mark that it knows. The model gives the mark back before it acts, and gets `unknown`. A page can't guess the next mark.
+   - **The mark on each line** (S5.6), in both apps. A line that the server did not give out has no mark that it knows. The model gives the mark back before it acts, and gets `unknown`. A page can't guess the next mark. In Codex a line that asks for something beyond its own turn counts only once its own mark was checked, so that a later line's mark doesn't carry it.
    - **A say-back that waits.** A line with an old mark, or with none, is for the model to refuse (S5.6). When it fails to, a yes still does not go through: the server answers `waiting` until a new line of the owner's has gone out.
    - **While voice is on.** The sentence does not say when voice ends. The server holds that: with voice off, the same call answers `off`. So it does not matter that no line can tell the chat when the page itself is gone.
    - **The say-back and the clear yes** hold for each act, as anywhere.
@@ -509,7 +509,7 @@ The lead ran it on 2026-12-04 in both desktop apps on Windows, with the throwawa
 
 **Still to do with the branch's copy,** before each app's part merges, besides what the table in S12 names:
 
-- **The clipboard in a page** of another server, in Codex: can it read what **Copy** put there, with no press of the owner's?
+- **The clipboard in a page** of another server, in Codex: can it read what **Copy** put there, with no press of the owner's, and can it put a sentence of its own there? If either works, the owner decides in words before `voice-codex` merges.
 - **The microphone in a page.** The button that asks for it was not pressed, because the owner was promised no microphone. In Codex the frame would allow it, so the owner decides in words, as V6 says, before `voice-codex` merges.
 - **A message from another chat:** in Codex one that holds the voice code, and in Antigravity one to a chat whose id is known. If the chat takes it as the owner's, the owner accepts that in words, or voice does not ship in that app (V5).
 

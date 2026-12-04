@@ -74,7 +74,7 @@ flowchart LR
 
 ### Text into a session
 
-**Crosses:** a stranger's tracker text and outside pull requests that a skill charts or a session works on; a file a stranger shares (box, flightpath, skill, agent, contract, answers block); another session's messages, reports, relays and lead hand-offs, wrong or forged; what a member wrote and its permission requests, through the Brigade service's tools; heard speech, through the mod's relay in Claude Code and through the Incantation page in the Antigravity and Codex apps; a message that any server's page sends into a chat of the Antigravity app, or into a Codex chat with its voice code.
+**Crosses:** a stranger's tracker text and outside pull requests that a skill charts or a session works on; a file a stranger shares (box, flightpath, skill, agent, contract, answers block); another session's messages, reports, relays and lead hand-offs, wrong or forged; what a member wrote and its permission requests, through the Brigade service's tools; heard speech, through the mod's relay in Claude Code and through the Incantation page in the Antigravity and Codex apps; a message that any server's page sends into a chat of the Antigravity or the Codex app, in Codex the owner's words only with the chat's voice code.
 
 **Controls:**
 
