@@ -1,6 +1,6 @@
 # Spec: the Brigade panel in Codex, so that a Codex chat can lead
 
-Status: Draft, revision 4, after Design rounds 1 and 2. No reviewer has read revision 3's last sentences, nor revision 4, in which the Codex page sends no line into the chat. In force when the owner merges it. Nothing here is built.
+Status: Draft, revision 4, after Design rounds 1 and 2. No reviewer has read revision 3's last sentences, nor revision 4, in which the Codex page sends no line into the chat. In force when the owner merges it. `codex-identity` (S4) is built, without the page's form in S4.4. The other parts are not.
 Request: GRIM-125. It follows [spec 0020](0020-brigade-panel-antigravity.md), the same panel in Antigravity.
 Tier: Thorough, with the security pair on this spec and on each diff, because S6 rests on telling the owner's press from the model's call.
 

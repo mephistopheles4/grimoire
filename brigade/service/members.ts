@@ -14,15 +14,17 @@ import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
 import { stopAnswer } from '../stop.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
+import { chatOf, isCodexLead } from './codex.ts'
 import { memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
-import { isLive, JOB, MAX_INPUT, openFiles } from './files.ts'
+import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { DispatchRecord, Request, State } from './files.ts'
 import { conversationOf } from './leads.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
+import type { Host } from './wire.ts'
 import { CODE_REFUSALS, FAILED, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
@@ -41,6 +43,8 @@ export type Ask = {
 export type Events = {
   /** Its program runs, before the harness has taken it and again whenever it could not be ended. */
   runs(running: Running): void
+  /** The id of its session, for a harness whose sessions the owner can open as chats. Told before the first prompt. */
+  session(id: string): void
   state(state: 'working' | 'idle' | 'done'): void
   /** A piece of the member's message to its lead. Never a thought, tool-call content or terminal output. */
   text(piece: string): void
@@ -104,8 +108,8 @@ export type Caller = {
   isOpen: boolean
   /** The folder it was launched in, as it says. */
   folder?: string
-  /** Its client can show the Brigade panel, as it says when it initializes. */
-  hasUi?: boolean
+  /** The app its client is, as its shim and its `initialize` say. Missing for any other client. */
+  host?: Host
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
   /** It initialized on this connection, or was told of its older copy in an answer. */
@@ -158,6 +162,8 @@ export type Args = { [key: string]: unknown }
 
 export type Members = {
   caller(hello: { version?: unknown; folder?: unknown; member?: unknown }): Caller
+  /** Which lead makes a call, by its request's `_meta`. With none the connection itself is the lead. */
+  leadOf(caller: Caller, meta: unknown): { lead?: string } | { refused: string }
   /** The connection ended. */
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
@@ -272,6 +278,10 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
     }
   }
 
+  const isOfMember = (session: string) => [...members.values()].some(({ record }) => record.session?.toLowerCase() === session)
+
+  const leadOf = (who: Caller, meta: unknown) => (isCodexLead(who) ? chatOf(meta, isOfMember) : conversationOf(meta))
+
   function leftBy(lead: string): DispatchRecord[] {
     const ending = `:${lead.toLowerCase()}`
     return [...members.values()].map(({ record }) => record).filter(record => record.leadGone && record.lead.toLowerCase().endsWith(ending))
@@ -288,6 +298,8 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
   function worktree(who: Caller): { folder: string } | { refused: string } {
     if (who.isStranger) return { refused: REFUSALS.stranger }
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
+    // Codex launches a lead's connection in the plugin's own folder, which can hold a .git.
+    if (isCodexLead(who)) return { refused: CODE_REFUSALS.noWorktree }
     const folder = who.member?.record.worktree ?? (who.folder === undefined ? undefined : holdingWorktree(who.folder))
     return folder === undefined ? { refused: CODE_REFUSALS.noWorktree } : { folder }
   }
@@ -460,6 +472,11 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
       member.record.child = running.child
       member.record.job = running.job
       member.record.config = harnesses.get(member.record.harness)?.listing?.source
+      save(member)
+    },
+    session: id => {
+      if (!isSession(id)) return
+      member.record.session = id
       save(member)
     },
     // A member that waits on an answer goes on by that answer, and not before.
@@ -781,7 +798,7 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
   // --- one call ---
 
   async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, whoOverride?: 'owner'): Promise<Answer> {
-    const from = conversationOf(meta)
+    const from = leadOf(caller, meta)
     if ('refused' in from) return from
     // It inherits, so a call under way sees its connection end.
     const who: Acting = Object.assign(Object.create(caller), { leadKey: from.lead === undefined ? caller.connection : `${caller.connection}:${from.lead}` })
@@ -863,6 +880,7 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
 
   return {
     caller,
+    leadOf,
     left,
     worktree,
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,

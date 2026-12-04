@@ -39,8 +39,8 @@ export const PANEL_RESOURCES = [{ uri: PANEL_URI, name: 'Brigade panel', mimeTyp
 /** The tools that go with the panel. */
 export const PANEL_TOOLS = [...LEAD_TOOLS, ...APP_TOOLS]
 
-/** Whether a caller gets the panel: a lead whose client can show it. */
-export const hasPanel = (who: Caller): boolean => who.hasUi === true && !who.member && !who.isStranger
+/** Whether a caller gets the panel: a lead in the Antigravity app, when that says it can show it. */
+export const hasPanel = (who: Caller): boolean => who.host === 'antigravity' && !who.member && !who.isStranger
 
 /** How many pages of one connection work at once. An app may have several open. */
 const MAX_KEYS = 10
