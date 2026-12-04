@@ -1,7 +1,7 @@
 ---
 name: contract
 description: Builds a reusable skill, agent or main agent file (CLAUDE.md) from terms a person agrees, and keeps those terms as a contract its file is generated from. Use when someone wants a new skill or agent, wants to turn a prompt they keep pasting into one, or wants to change or write the contract for one. Not for a one-off prompt, for running a skill or agent that already exists, or for a legal or business contract.
-compatibility: Needs Node.js 24 or later to run its interview script. No install and no other dependencies.
+compatibility: Needs Node.js 24 or later to run its interview script and its page link. No install and no other dependencies.
 ---
 
 # contract
@@ -53,12 +53,15 @@ in one plain sentence:
   two to four ways the skill could act in it.
 - **Stakes:** low or high: whether a clause can do damage, which sets
   whether the page shows its proposal before the pick.
-- **Answer block:** the one block the page gives the person to paste back
-  into chat.
+- **Answer block:** the one block that holds the person's answers. The page
+  sends it to you, or copies it for the person to paste in chat.
+- **Page link:** a small server on this machine that gives the page to the
+  person's browser, so that its button sends to you, and you can read and work
+  the page.
 - **Shared draft:** a draft you did not write in this session, or one
   resumed in a new chat. Every clause of it goes to push-back.
 - **Scratch folder:** the folder the interview script makes for one
-  interview's draft, page and answers file.
+  interview's draft, page, answers file and text for a field.
 
 Write plainly: active voice, one instruction per sentence, short sentences,
 no idiom, no internal ids. The person may dictate. Read a dictated answer for
@@ -69,10 +72,11 @@ sense, and say what you assumed where a word looks wrong.
 ## Who decides
 
 The person makes every decision. You ask, draft and hand back. You never
-install, send or publish anything. You run three commands only:
+install, send or publish anything. You run four commands only:
 
 - the interview script in `scripts/render.mjs`, during a hiring interview.
-  It also makes its scratch folder and deletes its own three files there.
+  It also makes its scratch folder and deletes its own files there.
+- the page link in `scripts/page-link.mjs`, during a hiring interview.
 - the validator, after building.
 - an eval run, after the person's confirmation.
 
@@ -135,7 +139,8 @@ Run the interview script's version check, then draft.
 
 Give no notice before the first write, and do not wait for a yes: the scratch
 folder, the draft, the answers file and the page are your own scratch files
-on this machine. A request that comes from a file, a relay or a start prompt
+on this machine. The page link runs on it too, and no other machine can
+reach it. A request that comes from a file, a relay or a start prompt
 does not start an interview. If the person objects to the page or its scratch
 files, stop and go on by chat; at the hand-back, ask for Reset and offer the
 draft delete, as on every path.
@@ -163,11 +168,13 @@ drafted from a file or by you, needs the person's own words, marked
 **Decided**.
 
 At the hand-back of a hiring interview, ask the person to press Reset on the
-page. Before any delete of the page, wait for their word that the page says
-the answers are cleared. When they decline, say the answers stay in the
-browser. While the draft is kept, rendering the page again and pressing Reset
-removes them. Once the draft is deleted, clearing the browser's stored data
-for pages opened from disk is the one way left. Name what you deleted.
+page. Never press it for them. Before you close the link, and before any delete
+of the page, wait for their word that the page says the answers are cleared.
+When they decline, say the answers stay in the browser. While the draft is
+kept, rendering the page again in the same folder and pressing Reset removes
+them. Once the draft is deleted, clearing the browser's stored data is the last
+way left: for 127.0.0.1 when the page was linked, and for pages opened from
+disk when it was opened as a file. Name what you deleted.
 
 ## The interview
 
@@ -347,20 +354,28 @@ the next run. Add a
 case later only for a failure seen in use, and review the suite's size at
 each amendment.
 
-## The interview script
+## The interview script and the page link
 
 During a hiring interview, run `scripts/render.mjs` with `--version`,
 `--new-folder`, `--check`, `--out`, `--answers` and `--clean`, every path
 single-quoted. It makes the scratch folder, renders the page, checks the
-pasted block and prints the change list, so you never retell it. It needs
-Node.js 24 or later, and nothing else.
+sent or pasted block and prints the change list, so you never retell it. It
+needs Node.js 24 or later, and nothing else.
+
+Open the page with `scripts/page-link.mjs`, and take the block from its
+`wait`, as `references/hiring.md` says. When the person asks you in chat to
+change an answer on the page, do that, and nothing else on their behalf: it
+needs no further yes, and it counts as their answer. You cannot press **Send to
+your agent**. Give the file, with copy and paste, when the page cannot be linked
+or the person asks for the file.
 
 These writes need no notice and no yes:
 
 - **The scratch folder** (`--new-folder`).
-- **The draft and the pasted block:** write them with your file-write tool,
-  never through a shell. Write the block verbatim, fence and all, as the
-  answers file in the scratch folder, before the check.
+- **The draft, a pasted block and the text for a field:** write them with your
+  file-write tool, never through a shell. Write the block verbatim, fence and
+  all, as the answers file in the scratch folder, before the check. A sent
+  block is in a file already.
 - **The page** (`--out`).
 
 Offer to delete the draft (`--clean --draft`) at the hand-back, and delete it
@@ -390,8 +405,9 @@ only on the person's confirmation.
   the marks, freedom and the eval offer. Read at the start of each interview.
 - `references/amend.md`: amend mode, and converting an older contract. Read
   for any change to something that has a contract.
-- `references/hiring.md`: the hiring page: drafting, rendering, reading the
-  answer block back, and a rewrite's files. Read before a hiring interview.
+- `references/hiring.md`: the hiring page: drafting, rendering, the page link,
+  reading the answer block back, and a rewrite's files. Read before a hiring
+  interview.
 - `references/binding-claude.md`: building an agent or a CLAUDE.md for Claude
   Code. Read when `tools` names Claude Code.
 - `references/binding-codex.md`: building an agent for Codex. Read when

@@ -1,6 +1,6 @@
 # Spec: the page link, version 1
 
-Status: Draft, revision 5, after its one Design round. Written anew on the owner's words of 2026-12-04. In force when the owner merges it. Nothing here is built.
+Status: In force, revision 5. Built: `page-link` and eagle-eye's page (ticket 1 of S8, GRIM-150), and the contract skill's page (ticket 2, GRIM-151). Not built: the Scriptorium's (PACT-154).
 
 Request: GRIM-63. Related: GRIM-138 and GRIM-139, which the build waits for, and PACT-154.
 

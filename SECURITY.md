@@ -40,9 +40,17 @@ you put in them, and wherever you host a page the renderer wrote.
 
 grimoire is a set of agent skills and one Claude Code mod. A skill is prose an
 agent follows, plus a renderer that turns a JSON file into one self-contained
-HTML page. There is no server, no account and no database. Node runs the
-renderer on your machine, and neither the renderer nor the page makes a network
+HTML page. There is no account and no database. Node runs the
+renderer on your machine, and neither the renderer nor the page it writes makes a network
 request.
+
+**A linked page talks to a server on this machine, and to nothing else.** When
+eagle-eye or the contract skill opens its page, `page-link.mjs` in that skill gives the page from
+a server on `127.0.0.1`, so that its button can send to the agent and the agent can
+read and work the page. The file on disk does not change and works without it.
+The [page link section](docs/security/rendering.md#the-page-link) says what holds
+it and who can still read a linked page, and
+[ADR 0022](docs/adr/0022-a-skills-page-may-be-linked-to-its-agent.md) records why.
 
 **The Brigade service is a background process that the plugin starts.**
 Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, since 0.210.0 Antigravity can install it too, and since 0.237.0 Codex, so every
@@ -153,15 +161,15 @@ list, with at most one checked owner/name from a card's field passed as
 `GH_REPO` in the run's environment, whose characters keep any host form out
 (no host part such as `example.com/` can pass): once a minute per repository,
 the named repositories taking turns past five, with a
-15-second limit and one run at a time. Since 0.218.0 a second fixed list
-follows for a repository where a shown card's pull request is open: `gh pr list
---state open` with each pull request's checks, merge state and reviews, whose
-bodies a fixed filter drops inside `gh`. Together that is at most 12 runs a
+15-second limit and one run at a time. Since 0.218.0 a second run
+follows for a repository where a shown card's pull request is open, since 0.231.0
+`gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
+merge state, target branch and reviews, without the reviews' text. Together that is at most 12 runs a
 minute. From it the pane hands the lead one note, in fixed words, when a
-member's pull request has failed checks, a conflict or a new review, is ready to
-merge, or can't be read: so anyone who can review a pull request on a card can
+member's pull request has failed checks, a conflict, an approval or a new review, is
+ready to merge, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of
-their own text in it. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
+their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
 pill also runs `gh pr view <number> --web`, a second fixed list: its one
 variable argument is the card's checked pull request number, on the command
 line, and the repository `gh` answered with is its `GH_REPO`, behind a constant `github.com/` host. It has the
@@ -746,8 +754,9 @@ a number or a fixed string. Ids are validated against a strict pattern.
 - **Nothing from a file is safe as an object key, ids included.** An id like
   `constructor` passes validation but collides with `Object.prototype`. Use
   maps with no prototype.
-- **The pages make no network request.** Fonts are vendored and inlined, and
-  tests assert zero external references on every page and the site index.
+- **The pages, as files, make no network request.** Fonts are vendored and
+  inlined, and tests assert zero external references on every page and the site
+  index. A page that the page link serves talks to that server on `127.0.0.1` only.
 - **The escape lives in a module, not in the template**, because a function
   inside a template is a function no test can reach. Tests pin its exact width.
 

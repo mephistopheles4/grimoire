@@ -384,7 +384,7 @@
     },
     {
       "region": "export",
-      "now": "Export gives one line to paste back to the agent. It reads the options you chose."
+      "now": "When you finish, press Send to your agent. It reads the options you chose."
     }
   ]
 }

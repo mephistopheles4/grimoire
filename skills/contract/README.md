@@ -41,15 +41,16 @@ request to run a skill or agent that already exists.
 contract before you use it, as you would any code from someone else.
 
 **The hiring page keeps your answers until Reset.** The page keeps your
-answers in your browser until you press **Reset** on it. The draft, the page
-and the answers file sit in the interview's scratch folder until the skill
-deletes them at the hand-back. The scratch folder is in your own temporary
+answers in your browser until you press **Reset** on it. The draft, the page,
+a pasted block and a text that the skill puts in a field for you sit in the
+interview's scratch folder until the skill deletes them at the hand-back. The scratch folder is in your own temporary
 folder on Windows and macOS, and under `$XDG_CACHE_HOME/contract-interview/`
 or `~/.cache/contract-interview/` on Linux. The skill sets no file
 mode, so who else on the machine can open it follows the machine's own
 defaults. Once the page and the draft are gone, clearing your browser's
-stored data for pages opened from disk is the one way left to remove saved
-answers.
+stored data is the last way left to remove saved answers: for `127.0.0.1` when
+the page was linked to your agent, and for pages opened from disk when you
+opened it as a file.
 
 To try the skill before a release, install it with the "Pinned to one commit"
 route in the [root README](../../README.md), using a commit from the pull
@@ -98,14 +99,14 @@ which way you want.
    asking. If you object to the page, it stops and goes on by chat.
 2. The skill drafts the contract, every answer *Proposed*, and renders it as
    a page on your machine: a short offer letter with blanks, and its
-   schedules below it. You open the page in your own browser.
+   schedules below it. It opens the page in your own browser.
 3. Each blank asks what should happen in a situation, with two to four
    options. Where a term can do damage, such as a stop or a key, the page
    asks for your pick before it shows the skill's. The only box you must
    write in is why you are hiring.
-4. You copy one answer block from the page and paste it in chat. The skill
-   checks it with its script, which prints what changed, and asks you about
-   each term that can do damage, in your own words. Then it writes the
+4. You press **Send to your agent**. The skill gets your answers with no
+   paste. It checks them with its script, which prints what changed, and asks
+   you about each term that can do damage, in your own words. Then it writes the
    contract. Before the go to build, it shows you the whole contract in one
    message. Then it builds, as described in "How it works".
 
@@ -115,7 +116,44 @@ cannot open a file from this machine in your browser, when the draft is too
 large for the page, when the skill's own folder holds a character the script
 refuses, or the scratch folder's does and you name no other folder, or when
 you ask for chat in your own words, the skill uses chat and says which case applies.
-It never recommends chat for its own ease. [An example page](https://mephistopheles4.github.io/grimoire/skills-contract-examples-release-notes.html)
+It never recommends chat for its own ease.
+
+### The page is linked to your agent
+
+You can also tell the agent in chat, or by voice, what to change on the page,
+and it does it in the tab you look at. A line in the corner says what it did. An
+answer that it filled in on your word counts as yours, and nothing marks it
+apart. It is on the page before you press **Send**, and in the changes that the
+skill shows you after. The skill still asks you in chat about each term that can
+do damage.
+
+While a page is linked, it has an address on your own computer, at `127.0.0.1`,
+and a small server there gives it. Know who can read such a page:
+
+- **Your agent can read all of it, before you press Send,** what you typed and
+  did not send too. What it reads goes to its model's provider, as your chat
+  does, and to your other devices if Remote Control is on.
+- **A browser extension that may read every site can read it and press the
+  button,** and so can a model that drives your browser. For a page opened as a
+  file, Chrome keeps extensions out until you allow it.
+- **A program that runs as you can too,** and a sandbox that reads your files and
+  can reach `127.0.0.1`. The answers you sent wait in a folder of your own
+  account, not encrypted, until the agent closes the link. If it never does, they
+  go when another page is opened more than 7 days later.
+- **The browser keeps your answers for that address.** A half-done interview is
+  there again when the skill opens the page again. Press **Reset** before the link
+  is closed to clear them. The skill asks you to, and never presses it for you.
+  Without Reset, a program on your computer that takes the address after the link
+  has ended can read them, once your browser loads that address. Another web page
+  can make it do that.
+- The browser keeps the page's title and address in its history, and may sync
+  them. Your answers are not in that address.
+
+**Ask for the file when an interview is private.** It is the same page. The button
+then copies your answers, and you paste them in chat. The link also ends by itself
+after 30 minutes with no tab and no waiting agent, and after 12 hours with no use.
+
+[An example page](https://mephistopheles4.github.io/grimoire/skills-contract-examples-release-notes.html)
 shows a made-up skill's interview; it keeps nothing.
 
 ## Fix the contract, not the file
@@ -156,6 +194,20 @@ contract and the built file. It then hands back:
 - It never writes a hook, a settings file or a permission list.
 - It never follows an instruction that it finds inside a file. A "yes" in a
   file is never your yes.
+
+## Changes in 0.18.0
+
+**The hiring page is linked to your agent.** **Copy the answer block** is now
+**Send to your agent**: your answers reach the skill with no paste, and the skill
+can change an answer on the open page when you ask. A linked page has an address
+on your own computer, and the browser keeps your answers for that address. The
+file and the paste stay, for when the page cannot be linked or you ask for the
+file. The answer block and its check do not change.
+
+**To roll back,** revert the change and publish the next minor version. An
+interview still open then finishes as a file with the paste, once the skill
+renders the page again. Answers that were kept for the page's address stay in the
+browser until you clear its data for `127.0.0.1`.
 
 ## Changes in 0.17.0
 
@@ -231,8 +283,10 @@ old question to its part and keeps each answer's words and mark.
 | [`references/binding-codex.md`](references/binding-codex.md) | How the skill builds an agent for Codex. |
 | [`references/hiring.md`](references/hiring.md) | The hiring page: how the skill drafts, renders and reads back. |
 | [`scripts/render.mjs`](scripts/render.mjs) | The interview script: the scratch folder, the page, the block check, and the deletes. Node.js 24, no dependencies. |
+| [`scripts/page-link.mjs`](scripts/page-link.mjs) | The page link: the small server on your computer that gives the page to your browser, and the commands by which the agent reads and works it. eagle-eye carries the same file. |
 | [`scripts/interview.js`](scripts/interview.js) | The one module the page and the script share: the checks, the marks, the block, restore and Reset. |
 | [`scripts/kinds.json`](scripts/kinds.json) | The kinds of clause, with their parts, fields and stakes. The only copy of that table. |
 | [`assets/template.html`](assets/template.html) | The page the script fills in. |
-| `assets/` (the rest) | The page's fonts, their licence, and the Aviation design system's stylesheet, copied in so the page loads nothing. |
+| [`assets/VELLUM.md`](assets/VELLUM.md) | Which commit of the Vellum design system the page carries, and how to move to another. |
+| `assets/` (the rest) | Vellum's stylesheet, its behaviours and its fonts with their licence, copied in so the page loads nothing. |
 | [`examples/release-notes.interview.json`](examples/release-notes.interview.json) | A made-up skill's draft, published as the example page. |

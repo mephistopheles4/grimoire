@@ -211,7 +211,7 @@ Low. The host agent still has to tell the user's instructions from a file's.
 
 ### Scenario
 
-**A tampered restore code or answer block.** Someone edits an exported configuration before the user pastes it back, so the agent updates the box with a set the user never chose. Or someone edits the contract skill's answer block before it is pasted, or another page opened from disk writes answers into the hiring page's store, so the contract takes terms the person never chose.
+**A tampered restore code or answer block.** Someone edits an exported configuration before the user pastes it back, so the agent updates the box with a set the user never chose. Or someone edits the contract skill's answer block before it is pasted, or works its linked page and sends one, or another page opened from disk writes answers into the hiring page's store, so the contract takes terms the person never chose.
 
 ### What stops it today
 

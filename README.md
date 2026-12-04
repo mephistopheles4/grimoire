@@ -403,7 +403,12 @@ files you ask for:
   a dry run and asks for your confirmation first. `EAGLE_EYE_AUDIT_ENDPOINT`
   points it at another endpoint. Each request is charged to your key.
 - **contract, eagle-eye and groundtrack** write their pages as local files.
-  eagle-eye may open its page with your system's browser command. contract's
+  contract and eagle-eye open their page in your browser through a small server on your own
+  computer, at `127.0.0.1`, so that the page's button can send to your agent and
+  your agent can read and work the page. Nothing else on the network can reach
+  it, and it ends with the work. Ask for the file when you do not want it. Who can read a linked page:
+  [eagle-eye's](skills/eagle-eye/README.md#the-page-talks-to-your-agent),
+  [contract's](skills/contract/README.md#the-page-is-linked-to-your-agent). contract's
   page keeps your answers in the browser's storage until you press Reset.
 - **Brigade**, while its pane is open, runs `gh pr list` once a minute for the
   pull requests its rows carry (and `gh pr view <number> --web` when you press a
@@ -411,9 +416,10 @@ files you ask for:
   or pull request, is opened by the app or terminal itself, with no `gh` run; a to-do's Linear identifier opens its
   Linear page only when you set `GRIMOIRE_LINEAR_SLUG`, through the same opener as Open in app), and once a minute for each other repository a
   row names, the repositories taking turns past five. While one of those pull
-  requests is open, a second `gh pr list` in the same minute reads the open ones'
-  checks, merge state and reviews' authors, so the pane can hand the lead a note
-  when one needs something (since 0.218.0). That is at most 12 runs a minute,
+  requests is open, a second run in the same minute, one fixed `gh api graphql` query
+  that only reads, gets the open ones' checks, merge state, target branch, and reviews'
+  authors and states, so the pane can hand the lead a note when one needs something
+  (since 0.218.0). That is at most 12 runs a minute,
   which use your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's

@@ -100,7 +100,7 @@ test('every script block of a rendered page compiles', () => {
 
 test('the template puts no slot in an attribute, and uses no style attribute and no inline handler', () => {
   for (const line of template.split('\n')) {
-    if (/\/\*(TITLE|AVIATION|FONTS|DATA|MODULE)\*\//.test(line)) assert.doesNotMatch(line.replace(/<title>.*<\/title>/, ''), /=\s*"[^"]*\/\*[A-Z]+\*\//, line);
+    if (/\/\*(TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\//.test(line)) assert.doesNotMatch(line.replace(/<title>.*<\/title>/, ''), /=\s*"[^"]*\/\*[A-Z]+\*\//, line);
   }
   assert.match(template, /<meta http-equiv="Content-Security-Policy" content="\/\*CSP\*\/">/);
   const markup = template.replace(/<script>[\s\S]*?<\/script>/gi, '').replace(/<style>[\s\S]*?<\/style>/gi, '');
@@ -153,10 +153,10 @@ test('a CLAUDE.md draft renders and carries its type', () => {
 /* -- the fill, in one pass (q20's review, moved here from issue 343) ---------- */
 
 test('slots are filled in one pass: a title that spells a later slot takes no fill', () => {
-  const file = derive(example, d => { d.title = 'Notes /*AVIATION*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/'; });
+  const file = derive(example, d => { d.title = 'Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/'; });
   const html = render(file, join(work, `slots-${n++}.html`));
   const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1];
-  assert.equal(title, 'Hiring interview: Notes /*AVIATION*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/');
+  assert.equal(title, 'Hiring interview: Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/');
   assert.match(scriptBlocks(html)[1], /const Interview = /);
   assert.equal(html.split('const Interview = (() =>').length, 2, 'the module appears once');
 });
@@ -243,8 +243,10 @@ test('--site builds a page with no store, no Reset and no folder, saying it keep
   // The store is the one way the page reaches saved answers, and --site
   // gives it none; the only other storage it touches is the theme key.
   assert.match(page, /const store = D\.site \? null : /);
-  const uses = [...page.matchAll(/localStorage\.([a-zA-Z]+)\(\s*'([^']*)'/g)].map(m => m[2]);
-  assert.deepEqual([...new Set(uses)], ['aviation-scheme']);
+  const uses = [...scriptBlocks(html).join('\n').matchAll(/localStorage\.([a-zA-Z]+)\(\s*'([^']*)'/g)].map(m => m[2]);
+  assert.deepEqual([...new Set(uses)], ['vellum-scheme']);
+  // Vellum writes the choice through a name, so the key behind it is checked too.
+  assert.match(html, /var SCHEME_KEY = 'vellum-scheme';/);
   assert.equal((page.match(/window\.localStorage/g) || []).length, 1);
   assert.match(page, /if \(D\.site\) box\.append\(h\('p', null, 'This example keeps nothing\.'\)\);/);
   assert.match(page, /D\.site \? null : resetButton\(\),/);
@@ -290,12 +292,29 @@ test('the page from the measurement draft is within the page budget', () => {
 
 /* -- the assets -------------------------------------------------------------- */
 
-test('the fonts and their licence are byte for byte groundtrack\'s', () => {
-  const mine = join(root, 'skills', 'contract', 'assets');
-  const theirs = join(root, 'skills', 'groundtrack', 'assets');
-  const copied = ['Regular', 'Medium', 'SemiBold'].flatMap(w => [`IBMPlexMono-${w}-Latin1.woff2`, `IBMPlexMono-${w}-Pi.woff2`]).concat(['OFL.txt', 'FONTS.md']);
-  assert.equal(copied.length, 8);
-  for (const f of copied) assert.equal(sha(readFileSync(join(mine, f))), sha(readFileSync(join(theirs, f))), f);
+/* Vellum, at the commit assets/VELLUM.md names. A checkout may turn a text
+ * file's line ends, so a text file is hashed with the LF it was copied with. */
+const VELLUM = {
+  commit: '8b576145523931ae47dbf3e59cf937fb5a0963e0',
+  files: {
+    'vellum.bundle.css': '5a18f3dc46381669d84c4cf560f116d1bddd46002970bb02ba2919c49ede6511',
+    'vellum.behaviours.js': '5737507bd4e37cb5a1331888e0debd7b79555e0dd1738dd8ba3c5a39999def64',
+    'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
+    'public-sans-latin.woff2': 'c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d',
+    'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',
+    'OFL.txt': '9c7a9f9c56cdf8ad3f93ffef2f2d3c10bca38ac941181fafbe5bc1d90308a3ec',
+  },
+};
+
+test('the copy of Vellum is the pinned commit\'s, byte for byte, and the page carries it whole', () => {
+  const assets = join(root, 'skills', 'contract', 'assets');
+  assert.ok(readFileSync(join(assets, 'VELLUM.md'), 'utf8').includes(VELLUM.commit), 'VELLUM.md names another commit');
+  const html = render(example, join(work, `vellum-${n++}.html`));
+  for (const [f, hash] of Object.entries(VELLUM.files)) {
+    const bytes = readFileSync(join(assets, f));
+    if (f !== 'OFL.txt') assert.ok(html.includes(bytes.toString(f.endsWith('.woff2') ? 'base64' : 'utf8')), `the page does not carry ${f}`);
+    assert.equal(sha(f.endsWith('.woff2') ? bytes : bytes.toString('utf8').replaceAll('\r\n', '\n')), hash, f);
+  }
 });
 
 /* -- the page's own logic, run on a stand-in document ------------------------- */
@@ -326,22 +345,33 @@ function standIn() {
     },
   };
   const compound = part => {
-    const m = /^([a-z0-9]*|\*)((?:\.[a-zA-Z0-9_-]+)*)((?::not\(\[[a-z]+\]\))*)$/.exec(part);
+    const m = /^([a-z0-9]*|\*)((?:\.[a-zA-Z0-9_-]+)*)((?:\[[a-z-]+(?:="[^"]*")?\])*)((?::not\(\[[a-z]+\]\))*)$/.exec(part);
     if (!m) throw new Error(`the stand-in document does not know the selector ${part}`);
     const classes = m[2].split('.').filter(Boolean);
-    const nots = [...m[3].matchAll(/:not\(\[([a-z]+)\]\)/g)].map(x => x[1]);
+    const attrs = [...m[3].matchAll(/\[([a-z-]+)(?:="([^"]*)")?\]/g)].map(x => [x[1], x[2]]);
+    const nots = [...m[4].matchAll(/:not\(\[([a-z]+)\]\)/g)].map(x => x[1]);
     return el => (m[1] === '' || m[1] === '*' || el.tagName === m[1].toUpperCase())
       && classes.every(c => el.classList.contains(c))
+      && attrs.every(([a, v]) => el.hasAttribute(a) && (v === undefined || el.getAttribute(a) === v))
       && nots.every(a => !(el[a] || el.hasAttribute(a)));
   };
-  const matcher = selector => {
-    const steps = selector.trim().split(/\s+/).map(compound);
-    return el => {
-      if (!steps[steps.length - 1](el)) return false;
-      let i = steps.length - 2;
-      for (let up = el.parentElement; up && i >= 0; up = up.parentElement) if (steps[i](up)) i--;
-      return i < 0;
+  /* Steps from the right: a space looks up through every ancestor, a `>` at the parent alone. */
+  const complex = selector => {
+    const steps = selector.trim().replace(/\s*>\s*/g, ' >').split(/\s+/).map(s => ({ child: s.startsWith('>'), is: compound(s.replace(/^>/, '')) }));
+    const from = (el, i) => {
+      if (!steps[i].is(el)) return false;
+      if (i === 0) return true;
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        if (from(up, i - 1)) return true;
+        if (steps[i].child) return false;
+      }
+      return false;
     };
+    return el => from(el, steps.length - 1);
+  };
+  const matcher = selector => {
+    const any = selector.split(',').map(complex);
+    return el => any.some(is => is(el));
   };
   let doc = null;
   /** An event at `target`, bubbling to the document unless told not to. */
@@ -441,6 +471,7 @@ function standIn() {
   html.append(body);
   doc = {
     documentElement: html,
+    readyState: 'loading',
     body,
     activeElement: body,
     listeners: new Map(),
@@ -802,7 +833,7 @@ test('a field that holds more than a line wraps and grows, in the sheet as in th
 });
 
 test('an entry\'s menu sits at the entry\'s top right, not in its foot line (#606)', () => {
-  assert.match(template, /\.rec\.has-menu>\.menu\{position:absolute;top:[^;}]+;right:0\}/);
+  assert.match(template, /\.rec\.has-menu>\.vl-menu\{position:absolute;top:[^;}]+;right:0\}/);
   assert.match(template, /rec\.append\(entryMenu\(x, where\.schedule\)\)/);
   assert.doesNotMatch(template, /foot\.append\(entryMenu/);
 });
