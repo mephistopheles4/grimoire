@@ -178,7 +178,8 @@ macOS or Linux.
 ## In the Codex app
 
 It works as in the Antigravity app, with the same page, the same speech runtime and the same
-ways to end it. It needs grimoire installed as a plugin in Codex. The `codex` command line
+ways to end it. Only the Brigade panel's **Mute** and **Stop** wait there until that chat has
+used Brigade. Those on the Incantation page always work. It needs grimoire installed as a plugin in Codex. The `codex` command line
 shows no page, so it has no voice. What is different:
 
 1. **Start.** Type `$incantation` in the chat. When the page stands inside the chat, press
@@ -196,9 +197,11 @@ shows no page, so it has no voice. What is different:
 - **A remark in the room stops the work before its next change,** and the chat then goes on.
   Mute the mic in a noisy room.
 - **Whoever has the code can write as you in that chat.** A made-up heard line has no mark that
-  the voice server gave out, and the chat has to check that mark before it changes something.
-  For an answer in words or a look into files it has not. So don't give the code to anyone.
-  **Copy** puts it into your clipboard, which your system may sync.
+  the voice server gave out, and the chat has to check that mark before it changes something or
+  sends something off your machine, such as a web search. For an answer in words or a look into
+  files it has not. So don't give the code to anyone. **Copy** puts it into your clipboard, which
+  your system may sync, and which another page in the app may be able to read. Copy something
+  else once you have sent it.
 - **A project can put a false Incantation in the place of this one.** In a folder that you
   trusted in Codex, a server named `incantation` in the project's own `.codex/config.toml`
   takes its place, and Codex doesn't tell you. It shows its own page. Once you have sent its

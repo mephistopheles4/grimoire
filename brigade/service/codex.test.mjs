@@ -453,6 +453,13 @@ async function onlyLess(lead, waiting, acts) {
   assert.equal((await lead.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
   for (const [tool, args] of presses(waiting)) assert.equal(await said(lead.press(tool, args)), refused, tool);
   for (const args of [{ level: 2 }, { level: 1, goal: 'mine' }, { level: 3 }]) assert.equal(await said(lead.press('panel_set_autonomy', args)), refused, JSON.stringify(args));
+  const { HOME, USERPROFILE } = process.env;
+  Object.assign(process.env, { HOME: work, USERPROFILE: work }); // So that a press that passes reaches no real listener.
+  try {
+    for (const command of ['mute', 'unmute', 'stop']) assert.equal(await said(lead.press('panel_mic_command', { command })), refused, command);
+  } finally {
+    for (const [name, value] of Object.entries({ HOME, USERPROFILE })) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
   assert.deepEqual([level(), recordOf('worker').state], [2, 'waiting']);
 
   assert.equal(await said(lead.press('panel_set_autonomy', { level: 1 })), 'ok');

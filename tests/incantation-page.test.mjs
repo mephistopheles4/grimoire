@@ -396,7 +396,18 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
     assert.equal(root.querySelectorAll('button').length, 0);
     return seen();
   };
+  // While four calls wait for an answer, the word that a line was taken waits too, and a move of the page does not drop it.
+  for (const tool of ['voice_view', 'voice_mute', 'voice_sent']) app.holds.add(tool);
+  await passed(500);
+  await opened.press('Mute');
+  for (const id of ['2-q4tz', '3-aaaa']) await server.give({ state: 'on', line: { ...LINE, id } });
+  assert.deepEqual(callsOf('voice_sent').map(({ line }) => line), ['2-q4tz']);
   await show('inline');
+  app.holds.clear();
+  app.release();
+  await settle();
+  assert.deepEqual(callsOf('voice_sent').map(({ line }) => line), ['2-q4tz', '3-aaaa']);
+  app.messages.length = 0;
   assert.equal(await small(on({ sentence: SENTENCE })), 'Voice is on. ListeningPress Expand to use voice.');
   assert.equal(await small(on({ mic: mic('muted') })), 'Voice is on. The mic is mutedPress Expand to use voice.');
   await server.give({ state: 'on', line: LINE });

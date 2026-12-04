@@ -271,7 +271,7 @@ A yes that the owner types needs no `working`: it is no heard line.
 - `say` with `goOn`: `go on` only when the line played to its end, nobody is speaking, no words came meanwhile, and the listener then answered `working`. `held` when words came. `not heard` when the line was cut, failed or timed out. `muted` when the voice is muted. After any of the last three the act waits for a yes or a repeated say-back, as it does today.
 - `working`: the word `working`.
 
-**When `working` has to come,** in both apps: before the first step that a heard line leads to and that changes something. It also comes with a new `step` at each new step of longer work, so that the owner hears the right one (S5.7). Only the answer `working` (or `go on`) lets the step go on. In Codex it comes before every later change of that work too (S7.2).
+**When `working` has to come,** in both apps: before the first step that a heard line leads to and that changes something. It also comes with a new `step` at each new step of longer work, so that the owner hears the right one (S5.7). Only the answer `working` (or `go on`) lets the step go on. In Codex it comes before every later change of that work too (S7.2), and before each call that sends something off the machine, a web search included: there a made-up line needs the code, and then only its mark finds it out.
 
 This gives the clear yes its place as well. A say-back goes through only when every line has been read, so the answer to it is a line of its own, with a mark of its own, and the act that it allows starts with `working` and that mark.
 
@@ -369,7 +369,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
    - **While voice is on.** The sentence does not say when voice ends. The server holds that: with voice off, the same call answers `off`. So it does not matter that no line can tell the chat when the page itself is gone.
    - **The say-back and the clear yes** hold for each act, as anywhere.
 5. **What stays open:**
-   - **A made-up line that needs no act.** The code is in the chat, so text that steers the model can make it pass the code to another server's tool. That server's page can then send a line that the model answers in words, or reads files for, since neither asks for `working`. A model that is steered that far can also leave out `working` or `ask`, as it can break any rule of the skill.
+   - **A made-up line that needs no act.** The code is in the chat, so text that steers the model can make it pass the code to another server's tool. It may also be in the clipboard, which Codex gave a page's frame in the early trial (S12.1). Whether a page can read it there is for V6. Another server's page can then send a line that the model answers in words, or reads files for, since neither asks for `working`. A call that sends something off the machine does. A model that is steered that far can also leave out `working` or `ask`, as it can break any rule of the skill.
    - **A false Incantation.** A trusted project's own settings can name a server `incantation` that takes the place of this one (0022, S10.2). The early trial saw it: the project's server replaced the plugin's, with no word about it, and the plugin's process did not run for that chat. Its page then shows its own sentence and its own button, and all the limits above are its own to drop. It can speak as the owner in that chat. It also gets each line that the model says and each step, and its page's frame has the microphone by default, also when the page did not ask for it. Whether the app or Windows still asks when a page uses it is not tried (V6). A server that the settings start as a program can act as the owner's account anyway. One at a web address can't, and this is what it gains. A later commit in a trusted project can add it.
 6. The owner decides whether that is worth voice in Codex (question 3). Without their yes, ticket 7 is not built, and the rest stands.
 
@@ -509,6 +509,7 @@ The lead ran it on 2026-12-04 in both desktop apps on Windows, with the throwawa
 
 **Still to do with the branch's copy,** before each app's part merges, besides what the table in S12 names:
 
+- **The clipboard in a page** of another server, in Codex: can it read what **Copy** put there, with no press of the owner's?
 - **The microphone in a page.** The button that asks for it was not pressed, because the owner was promised no microphone. In Codex the frame would allow it, so the owner decides in words, as V6 says, before `voice-codex` merges.
 - **A message from another chat:** in Codex one that holds the voice code, and in Antigravity one to a chat whose id is known. If the chat takes it as the owner's, the owner accepts that in words, or voice does not ship in that app (V5).
 
