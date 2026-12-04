@@ -171,7 +171,6 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
           // An older service has no key and checks no account.
           if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
-          // Codex gives no name, so it never passes for a Claude Code lead (./seats.ts).
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
           else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
           isOlder = !(Array.isArray(message.hosts) && message.hosts.includes('codex'))

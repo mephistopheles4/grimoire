@@ -267,18 +267,12 @@ is about it. A Claude Code session's own permission prompt is not there: answer 
 
 You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
 
-- **The level only goes down.** To raise it, or to write a goal, use the panel in the lead's own app, or type the
-  command that the page shows in the Claude Code lead's chat.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
-The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
-your lead. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
-open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
-maker, and a permission request can hold a password or a key. So sign out before you let one loose there. A Claude Code agent that may use
-Brigade's `status` without asking you can open the page again by itself, so do not allow both to the same one. If the page says that its link was used already and that
-was not you, open it again at once, which ends the other page. What it can reach:
+The page goes on when you load it again. It ends when you press **Sign out**, open another page, or the service ends. Nothing
+is lost: open it again from your lead. Closing the tab doesn't sign you out, so press **Sign out** when you are done. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
 ## The skill's own pages

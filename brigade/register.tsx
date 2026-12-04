@@ -2635,7 +2635,7 @@ const beforeGoal = (text: string, tail: string) => {
   const i = text.indexOf(REPLY_GOAL)
   return i < 0 ? `${text}${tail}` : `${text.slice(0, i)}${tail}${text.slice(i)}`
 }
-async function commandLevel($: EngineInterface, l: Level, goal: string | undefined): Promise<LevelAnswer> {
+async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry): Promise<LevelAnswer> {
   await landWaitingReset($)
   if (resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const sid = await levelSid($)
@@ -2670,14 +2670,14 @@ async function commandLevel($: EngineInterface, l: Level, goal: string | undefin
         : `Autonomy set to ${l} (${LEVEL_NAMES[l]}).`
   if (step.kind === 'none') return { line: `Autonomy is already ${l} (${LEVEL_NAMES[l]}).`, landed: false }
   if (step.kind === 'lower') {
-    await appendFixed($, sid, commandEntry(l), l)
+    await appendFixed($, sid, entryOf(l), l)
     await redraw($)
     return { line: set, landed: true }
   }
   // What waits to be logged goes first, as for a raise from the slider.
   await flushPane($, sid)
   const stuck = paneWaits.get(sid)?.writing === false
-  const entry = stuck ? undefined : await appendFixed($, sid, commandEntry(l), step.from)
+  const entry = stuck ? undefined : await appendFixed($, sid, entryOf(l), step.from)
   let landed = false
   await levelTurn(async () => {
     if (raising.get(sid)?.turn === step.turn) raising.delete(sid)
@@ -2986,11 +2986,9 @@ async function askService($: EngineInterface, tool: 'start' | 'stop', args: Part
 // The owner types /brigade browser, and the service opens the panel and gives this session a
 // seat in it. From then on the mod tells the service what the pane shows, on the pane's own
 // ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
-// a press goes the way of the same press in the pane, and a level only goes down. The key of
-// the seat is in this module alone. With no seat nothing here calls the service.
+// a press goes the way of the same press in the pane. With no seat nothing here calls the service.
 
 type Seat = {
-  key: string
   /** The session id that the service knows it by. */
   sid: string
   /** The state it has, as JSON. */
@@ -3030,7 +3028,7 @@ function leaveBrowser($: EngineInterface) {
   const seat = browserSeat
   browserSeat = undefined
   if (seat === undefined) return
-  void where($).then(at => ('error' in at ? undefined : askBrowser($, at.config, { seat: seat.key, leave: true }))).catch(() => undefined)
+  void where($).then(at => ('error' in at ? undefined : askBrowser($, at.config, { leave: true }))).catch(() => undefined)
 }
 
 async function paneNow($: EngineInterface, sid: string) {
@@ -3064,14 +3062,14 @@ function tellBrowser($: EngineInterface): Promise<unknown> {
     const at = await where($)
     if ('error' in at || browserSeat !== seat) return
     if (at.id !== seat.sid) {
-      if (!isKept(seat, await askBrowser($, at.config, { seat: seat.key, move: { session: at.id } }))) return
+      if (!isKept(seat, await askBrowser($, at.config, { move: { session: at.id } }))) return
       seat.sid = at.id
       seat.sent = ''
     }
     const state = stateOf(await paneNow($, at.id))
     const text = JSON.stringify(state)
     if (text === seat.sent || browserSeat !== seat) return
-    if (isKept(seat, await askBrowser($, at.config, { seat: seat.key, state }))) seat.sent = text
+    if (isKept(seat, await askBrowser($, at.config, { state }))) seat.sent = text
   }).catch(() => undefined)
   return seat.telling
 }
@@ -3083,7 +3081,7 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
   try {
     const began = await $.clock.now()
     const at = await where($)
-    const answer = 'error' in at ? undefined : await askBrowser($, at.config, { seat: seat.key, listen: { results } })
+    const answer = 'error' in at ? undefined : await askBrowser($, at.config, { listen: { results } })
     if (!isKept(seat, answer)) return
     // An older service took the place of the one with the seat, and answered as to any `status`.
     if (answer.presses === undefined) {
@@ -3106,16 +3104,22 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
   }
 }
 
-// What one press does: the whole list, each by the path of the same press in the pane. No press
-// carries text that reaches the conversation.
+// What one press does: the whole list, each by the path of the same press in the pane. A goal goes
+// the way of the mode command's, with the press's own entry in the log.
 async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
   if (press.act === 'level') {
-    // As on a pane that is not placed, so what would be a raise by now is dropped.
-    await pressLevel($, press.level, async () => false)
+    const { level, goal } = press
+    if (goal === undefined) {
+      // The press was made in the browser, so the pane need not be shown here.
+      await pressLevel($, level, async () => true)
+      if (raiseFailed) return 'unwritten'
+    } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
+      return 'unwritten'
+    }
     const sid = await levelSid($)
-    const now = sid === undefined ? undefined : await levelTurn(() => levelNow($, sid))
-    return now === press.level ? 'done' : 'changed'
+    const now = sid === undefined ? undefined : await levelTurn(() => levelState($, sid))
+    return now?.level === level && now.command?.goal === goal ? 'done' : 'changed'
   }
   if (press.act === 'tick') {
     const { todos } = await read($, roster)
@@ -3157,16 +3161,16 @@ async function browserCommand($: EngineInterface, origin: unknown): Promise<stri
   const at = await where($)
   if ('error' in at) return BROWSER_SAYS.noFolder
   const before = browserSeat
-  const answer = await askBrowser($, at.config, { open: { session: at.id }, ...(before === undefined ? {} : { seat: before.key }) })
+  const answer = await askBrowser($, at.config, { open: { session: at.id } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
   if (answer.said === undefined) return BROWSER_SAYS.updating
   if (answer.seat === undefined) return answer.said
-  if (before !== undefined && browserSeat === before && before.key === answer.seat) {
+  if (before !== undefined && browserSeat === before) {
     before.sid = at.id
     before.sent = ''
   } else {
-    const seat: Seat = { key: answer.seat, sid: at.id, sent: '', applied: new Set(), telling: Promise.resolve() }
+    const seat: Seat = { sid: at.id, sent: '', applied: new Set(), telling: Promise.resolve() }
     browserSeat = seat
     $.clock.after(0, () => void listenToBrowser($, seat, []))
   }

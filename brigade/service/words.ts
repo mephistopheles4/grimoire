@@ -82,7 +82,6 @@ export const PANEL_REFUSALS = {
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
-  onlyDown: 'in a browser the level only goes down and takes no goal, so it is as it was',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
@@ -108,10 +107,10 @@ export const WEB_SAYS = {
 export const SEAT_REFUSALS = {
   client: 'only the Brigade mod of a Claude Code session may ask for this',
   session: 'session: not an id that a Claude Code session can have in the panel',
-  taken: 'This session still has an earlier seat. Try again in 15 seconds.',
-  seat: 'seat: this connection has none with that key',
+  seat: 'seat: this connection has none',
   state: 'input: not what the Brigade mod sends',
   refused: "the lead's session does not take that press",
+  level: "the lead's level or goal is not what you set: look again",
   /** The panel says this as it is. */
   unheard: "The lead's session did not answer, so nothing changed.",
 } as const

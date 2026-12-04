@@ -10771,14 +10771,13 @@ const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($,
 // with the presses the test put in.
 function browserService(w: World, $: any) {
   w.top = $
-  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown> }
+  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: SID } as Record<string, unknown> }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
     const b = e.args.engine?.browser
     if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
     if ('open' in b) return s.opens.push(b), says(s.opened)
-    if (b.seat !== 'seat-key') return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
     if ('state' in b) return s.states.push(b.state), s.order.push('state'), says({})
     if ('move' in b) return s.moves.push(b.move), says({})
@@ -10811,9 +10810,9 @@ test('0021 claim 12: /brigade browser opens the pane and a browser for the owner
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
   expect(w.open).toBe(true)
   expect(s.opens).toEqual([{ open: { session: SID } }])
-  // A second one sends the key, and gets a new page on the same seat.
+  // A second one gets a new page on the same seat.
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
-  expect(s.opens[1]).toEqual({ open: { session: SID }, seat: 'seat-key' })
+  expect(s.opens[1]).toEqual({ open: { session: SID } })
 })
 
 test('0021 claim 12: with the pane not placed it says so and opens no browser, and it says what the service says when it opens none', async ($, on) => {
@@ -10921,14 +10920,32 @@ test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the
   expect(parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').length).toBe(2)
 })
 
-test('0021 claim 16: a lower level that has become a raise changes nothing, and any other act is refused', async ($, on) => {
+test('0021 claim 16: a level and a goal from the browser are set and logged as a press, also with the pane not shown, and what else the press holds is left', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  w.unplaced = true
+  const level = (n: number, more: Record<string, unknown>) => browserPress(w, s, { id: pressIdOf(n), act: 'level', ...more })
+  const now = () => [s.states.at(-1).level.level, s.states.at(-1).level.goal]
+  expect(await level(1, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  expect(await level(2, { level: 3, goal: 'GRIM-1', more: 1 })).toEqual(['done'])
+  expect(now()).toEqual([3, 'GRIM-1'])
+  expect((await readLevel($)).text).toContain('GRIM-1')
+  expect(await level(3, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  const entries = parsed(w, LOG).entries.filter((e: any) => e.source === 'owner')
+  expect(entries.map((e: any) => e.pick[0])).toEqual(['2', '3', '2'])
+  expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
+})
+
+test('0021 claim 16: an act that the mod does not know is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
   const before = w.text(LOG)
-  expect(await browserPress(w, s, { id: pressIdOf(1), act: 'level', level: 2 })).toEqual(['changed'])
   const others = [
-    { act: 'level', level: 3 }, { act: 'level', level: 1, goal: 'SECRET' }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
+    { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
     { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
   ]
   expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))
@@ -10984,7 +11001,7 @@ test('0021 claim 17: the mod calls nothing before the command, nor after the pag
   await quiet()
 })
 
-test('0021 claim 17: after a clear the seat moves to the new session id with the same key', async ($, on) => {
+test('0021 claim 17: after a clear the seat moves to the new session id', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
   const s = browserService(w, $)
   await typedBrowser($)

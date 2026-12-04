@@ -3,7 +3,7 @@
 // engine import, and erasable syntax, so Node can run it as it is.
 
 import {
-  markKey, MAX_ENTRIES,
+  markKey,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './decisions.ts'
 import type { DecisionLog, Level, MarksFile } from './decisions.ts'
@@ -37,10 +37,8 @@ export const isBrowserCommand = (args: unknown): boolean => typeof args === 'str
 /** The owner typed it at the prompt of this machine. Through Remote Control it would leave a signed-in page where nobody is. */
 export const isTypedHere = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'composer'
 
-const holds = (v: unknown, ...keys: string[]): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && Object.keys(v).length === keys.length && keys.every(key => Object.hasOwn(v, key))
 const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
-const isEntry = (v: unknown) => holds(v, 'id', 'at') && typeof v.id === 'string' && isWhole(v.at)
+const isEntry = (v: unknown) => typeof (v as { id?: unknown } | null)?.id === 'string' && isWhole((v as { at?: unknown }).at)
 
 /** The id of a press, whatever else it holds. */
 export const pressId = (v: unknown): string | undefined => {
@@ -48,14 +46,14 @@ export const pressId = (v: unknown): string | undefined => {
   return typeof id === 'string' && /^[0-9a-f]{32}$/.test(id) ? id : undefined
 }
 
-/** A press as the service hands it on, or undefined for anything that is not one of the four acts. */
+/** A press as the service hands it on, or undefined for one that this mod does not know. What it holds beside that is left. */
 export function checkPress(v: unknown): Press | undefined {
+  const { act, level, goal, state, entries, digest, todo, isTicked } = (v ?? {}) as Record<string, unknown>
   const isOne =
-    (holds(v, 'id', 'act', 'level') && v.act === 'level' && (v.level === 1 || v.level === 2)) ||
-    (holds(v, 'id', 'act', 'state', 'entries') && v.act === 'mark' && ['read', 'flagged', 'unflagged'].includes(v.state as string) &&
-      Array.isArray(v.entries) && v.entries.length > 0 && v.entries.length <= MAX_ENTRIES && v.entries.every(isEntry)) ||
-    (holds(v, 'id', 'act', 'digest') && v.act === 'mark_all' && typeof v.digest === 'string') ||
-    (holds(v, 'id', 'act', 'todo', 'isTicked') && v.act === 'tick' && typeof v.todo === 'string' && typeof v.isTicked === 'boolean')
+    (act === 'level' && [1, 2, 3].includes(level as number) && (goal === undefined || typeof goal === 'string')) ||
+    (act === 'mark' && ['read', 'flagged', 'unflagged'].includes(state as string) && Array.isArray(entries) && entries.length > 0 && entries.every(isEntry)) ||
+    (act === 'mark_all' && typeof digest === 'string') ||
+    (act === 'tick' && typeof todo === 'string' && typeof isTicked === 'boolean')
   return isOne ? (v as Press) : undefined
 }
 
