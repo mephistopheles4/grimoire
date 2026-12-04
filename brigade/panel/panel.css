@@ -91,6 +91,11 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .pick:hover { background: var(--raised); }
 .pick .age { min-width: 24px; text-align: right; }
 
+/* The page while it stands in the chat. There it is as high as what is in it. */
+#panel:has(.in-chat) { min-height: 0; }
+.in-chat { padding: 10px var(--side); }
+.in-chat p { margin-top: 4px; }
+
 /* Groups and rows */
 .view > section { padding-top: 18px; }
 .group { display: flex; align-items: center; gap: 6px; min-height: 28px; margin-bottom: 6px; }
@@ -173,8 +178,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 /* The foot */
 .mic { padding: 8px var(--side); border-bottom: 1px solid var(--line); }
 .mic .row { flex-wrap: nowrap; gap: 10px; }
-.mic .word { min-width: 58px; font-weight: 500; }
-.wave { flex: 1; min-width: 40px; height: 22px; }
+.mic .word { flex: 1; font-weight: 500; }
 .usage { padding: 6px calc(var(--side) - 4px); border-bottom: 1px solid var(--line); }
 .opened { max-height: 38vh; overflow-y: auto; }
 .plan-open { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; padding: 6px 8px; border-radius: var(--r); background: var(--raised); cursor: pointer; }
@@ -215,9 +219,6 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .turbo .explains { color: var(--warn); }
 
 @media (max-width: 339px) {
-  .wave { display: none; }
-  .mic .word { flex: 1; }
-  .mic .row { gap: 8px; }
   .tabs { gap: 0 12px; }
   .bars { display: none; }
   .usage { padding-inline: 6px; }
@@ -232,9 +233,6 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 @media (max-height: 419px) {
   .explains { display: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .wave { visibility: hidden; }
-}
 /* A contrast theme of the system takes the fills away, so the chosen level and tab need its own colours. */
 @media (forced-colors: active) {
   .levels button[aria-checked='true'], .turbo .levels button[aria-checked='true'] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
@@ -246,7 +244,7 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
   .tabs { margin-left: calc((100% - 48px - 32px) * 5 / 11 + 32px); }
   .views .notice { margin-inline: 0; border-radius: var(--r); padding-inline: 12px; }
   .sessions .view-title { position: static; width: auto; height: auto; clip-path: none; padding-top: 16px; font-size: 17px; font-weight: 600; line-height: 24px; }
-  .wave { max-width: 260px; }
+  .mic .word { flex: none; }
   .usage { padding-inline: calc(var(--side) - 8px); }
   .opened { display: flex; flex-wrap: wrap; gap: 0 8px; }
   .plan-open { width: 336px; }

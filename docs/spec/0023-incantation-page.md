@@ -1,6 +1,6 @@
 # Spec: Incantation in the Antigravity and Codex apps, with a page of its own
 
-Status: Draft, revision 4, after Design rounds 1 and 2. The owner approved it on 2026-12-04 and answered S17. No reviewer has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. In force when it is merged. Nothing here is built.
+Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, `voice-pipe` (S4), `voice-server` (S5), `voice-page` (S6), `voice-antigravity` (S7 to S9) and `voice-codex` (S7, S8) are built, and so is the Brigade panel's line (S8, ticket 8). Both apps start the server. The probes of S12 that come before `voice-codex` merges are still to run.
 
 Request: GRIM-122. It follows [0001](0001-incantation-from-the-prototype.md) and its amendments, whose listener it uses, and [0020](0020-brigade-panel-antigravity.md) and [0022](0022-brigade-panel-codex.md), whose rules for a page and for whose call it is it takes over.
 
@@ -32,6 +32,7 @@ Tier: Thorough, on the sensitive route, because whatever feeds the page speaks a
 - [S10. Who could feed a line, speak, or open the mic](#s10-who-could-feed-a-line-speak-or-open-the-mic)
 - [S11. Threat-model changes, for the owner at the merge that carries each](#s11-threat-model-changes-for-the-owner-at-the-merge-that-carries-each)
 - [S12. Probes](#s12-probes)
+  - [S12.1 What the early trial showed](#s121-what-the-early-trial-showed)
 - [S13. Claims](#s13-claims)
 - [S14. How it is built](#s14-how-it-is-built)
 - [S15. Left out](#s15-left-out)
@@ -47,7 +48,7 @@ Tier: Thorough, on the sensitive route, because whatever feeds the page speaks a
 **What the owner does.**
 
 1. Types `/incantation` in the chat.
-2. A page named **Incantation** opens beside the chat. In Codex they press **Expand** on it, and send the one sentence that it shows (S7.3).
+2. A page named **Incantation** opens beside the chat. In Codex they press **Expand** on it when it opens inside the chat, and send the one sentence that it shows (S7.3).
 3. Presses **Start listening** there, once. The mic opens now and not before.
 4. Talks. The page shows the state, the last line it heard, what was said aloud, and the two mute buttons.
 5. Says "that's all", presses **Stop**, closes the page's tab, or types in the chat. The mic closes. Looking at another chat or closing the side pane does not close it.
@@ -121,7 +122,7 @@ A new server, `brigade/voice/main.ts`, that the app starts and that talks with t
 | The model, with the listener's commands | M5, and Codex has no background command that could hold the mic open |
 | The Brigade panel | The owner: voice must not need it |
 
-It lies under `brigade/`, where the mod's relay lies, because the repository's checks hold the code that an app runs to that folder and `hooks/`. It uses nothing of the service but two files: `hosts.ts` for whose call it is (S5.2) and `mic.ts` for the listener's state (S5.3).
+It lies under `brigade/`, where the mod's relay lies, because the repository's checks hold the code that an app runs to that folder and `hooks/`. Of the service it uses `hosts.ts` for whose call it is (S5.2), `mic.ts` for the listener's state (S5.3), and two small files for the protocol: `wire.ts` for its lines and what an app announces, and `names.ts` for the version and the name of the member variable. It neither starts the service nor talks with it.
 
 ## S4. `voice-pipe`: the listener held by its starter
 
@@ -140,10 +141,11 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
    Each answer is `{ "id", "answer" }`. A line that is none of these is dropped. When the listener ends it writes `{ "ended": "<reason>" }`, with a reason from `REASONS` or `stopped`, as its last line. So no file and no command line holds a line to be spoken.
 3. **Nobody else hears or speaks.** On its channel, a listener with a holder answers `wait` with `listener error waiting`, `say` with `say-failed`, `idle` with `idle-timeout` and `working` with nothing. An older or another copy's mod that tries to wait there gives up after three tries, as it does today. `ping`, `status`, `stop` and the four mute words go on working there for whoever has the token, so `/incantation install` can still stop it, and the bar in Claude Code and the Brigade panel can still mute it and undo that. The panel's **Stop** (S8) uses `stop` there. It ends the listener as `stopped`, and the holder is told so by the last line of point 2.
 4. **It ends with its holder:** when its input closes, as if asked to stop, and by the parent check it has today.
-5. **The four closing phrases of S8 pass at once,** as "stop" and "that's all" do today, past the limit of deliveries and the wait for a second half. Today "goodbye" and "we're done" can wait up to a minute.
+5. **The four closing phrases of S8 pass at once,** as "stop" and "that's all" do today, past the limit of deliveries and the wait for a second half. Without a holder, "goodbye" and "we're done" can still wait up to a minute. With one, all four pass the echo check too, so that the owner can say one over a line that holds the same words. The price: when the chat's own "goodbye" or "we're done" plays on loud speakers and the mic hears it back alone, voice can end. That is accepted, since the mistake closes the mic.
 6. **It writes no `run/spoken`,** and removes one that a killed listener left, as each start does today. The holder has the lines. Otherwise each open Claude Code session would draw, and send to its phone, what another app's chat said. `levels`, `status` and `voice` are written as today, so those sessions' bars show that a mic is open.
 7. A holder that waits counts as the waiter for the listener's own timers.
-8. Without `pipe`, all is as it is today.
+8. **A spoken "unmute" near a line is not taken.** While a line plays, in the second and a half after it, and when one began while the mic heard something, a muted listener with a holder leaves the word alone, whatever the line said. Else the model could say "Unmute" on loud speakers and open the mic that the owner muted. The price: an owner who says it over a line has to say it again after the line, or press the button.
+9. Without `pipe`, all is as it is today.
 
 ## S5. `voice-server`
 
@@ -155,7 +157,7 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 
 ### S5.2 Whose call it is
 
-1. The chat and the kind of a call come from its `_meta` alone: `conversationOf` and `isOfModel` of `brigade/service/leads.ts` for Antigravity, and 0022's S4.4 for Codex. Both go into one file, `brigade/service/hosts.ts`, which `leads.ts` and this server use. Whichever of the two specs is built first makes that file.
+1. The chat and the kind of a call come from its `_meta` alone: Antigravity's marks as 0020, S3 has them, and Codex's as 0022, S4.4 has them. Both are in one file, `brigade/service/hosts.ts`, which the service and this server use.
 2. A call is **the model's**, **the page's**, or neither. Neither is refused, and so is a helper agent's. A call that names no chat is refused: there is no list of chats to pick from, as the Brigade panel has.
 3. Each reading of the page gets a random 128-bit key, and the newest ten of a connection count, as in 0020. The key of the page that started voice stays good until voice ends, however many pages are read after it.
 4. **Voice belongs to one chat and one page.** While it is on, `voice_next` and `voice_sent` work only with the key of the page that started it. `voice_view`, `voice_mute` and `voice_stop` work only in a call from that chat. Any other page gets the one word `elsewhere`, with no heard and no spoken text. `say` and `voice_control` work only for the model of that chat, and answer `off` to any other.
@@ -168,7 +170,7 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 | Tool | What it does |
 | --- | --- |
 | `open_voice({})` | Opens the page, runs `guard.mjs`, and answers `ready` with what to do next, the guard's line, or that voice is on elsewhere. It opens no mic |
-| `say({ line, after, goOn?, ask? })` | Waits until no line plays (at most a minute), looks at `after` again, then speaks `line`. With `goOn: true` it answers when the line is over and nobody is speaking. `ask: true` marks a say-back that waits for a yes. The whole call takes at most 280 seconds, and then answers `not heard` |
+| `say({ line, after, goOn?, ask? })` | Waits until no line plays (at most a minute), looks at `after` again, then speaks `line`. With `goOn: true` it answers when the line is over and nobody is speaking. `ask: true` marks a say-back that waits for a yes. The whole call takes at most 280 seconds, and then answers `not heard`. When the app gives the call up, a line that the listener does not have yet is not spoken |
 | `voice_control({ act, after?, step? })` | `act` is `working`, `mute`, `mute-voice`, `unmute-voice`, `dip-off`, `dip-on` or `stop`. `working` needs `after`. `step` goes with it: what is being done, in a few everyday words, for the progress line (S5.7) |
 
 S5.6 says what `after` is and what they answer.
@@ -180,7 +182,7 @@ S5.6 says what `after` is and what they answer.
 | `voice_start({ key })` | Opens the mic (S5.4) |
 | `voice_next({ key })` | The open call that brings the next line (S5.5) |
 | `voice_sent({ key, line, how })` | How the app took a line: `taken`, `refused` or `silent` |
-| `voice_view({ key })` | What the page draws: the state, the loudness, the mutes, the last line heard, the newest 20 lines said, and what went wrong |
+| `voice_view({ key })` | What the page draws: the state, the loudness, the mutes, the last line heard, the newest 20 lines said, and what went wrong. S6.4 has its words |
 | `voice_mute({ key, act })` | `mute`, `unmute`, `mute-voice` or `unmute-voice` |
 | `voice_stop({ key })` | Closes the mic |
 
@@ -248,10 +250,10 @@ In Codex a line waits in the chat's queue while the model works (M4). So a line 
 | `after` is | It answers | The skill's rule |
 | --- | --- | --- |
 | The newest line, and nothing waits or is under way. A line under way whose mark this is counts as read | It acts | |
-| An older line, or none after the first line went out. Or a heard turn waits, is under way, or is still in the listener (its `held` and `say-held`) | `held` | Look for a newer `[voice]` line in the chat, and read it and give its mark. With none there, make no further call, end the turn, and read what the owner said. Then go on with the work, unless those words change it |
+| An older line, or none after the first line went out. Or a heard turn waits, is under way, or is still in the listener (its `held` and `say-held`) | `held` | Look for a newer `[voice]` line in the chat, and read it and give its mark. With none there, make the same call once more, because a noise answers `held` too and brings no line. When it is `held` again, say in writing that the chat waits, make no further call, end the turn, and read what the owner said. Then go on with the work, unless those words change it |
 | As above, but the newer line is a lost one | `lost`, once for each lost line. After that the line no longer counts | Don't act. Say that some words may not have come through, and ask |
 | The lost line itself, which came late | `lost`, each time | The same. It may answer a question from before |
-| The newest line, but the model has asked since with `ask: true` | `working` answers `waiting`, until a newer line has gone out or the model has said a line without `ask` | No yes has come from the owner's voice. Don't act |
+| The newest line, but the model has asked since with `ask: true` | `working` answers `waiting`, until a newer line with words of the owner's has gone out and was not lost, or the model has said a line without `ask` | No yes has come from the owner's voice. Don't act |
 | No line that this server gave out | `unknown` | That line did not come from the owner. Don't act on it, and tell the owner in writing |
 
 **What the server can't see, the skill holds.** A `[voice]` line with no mark at its end, or with one that the model has read before, is data, and the mark of an earlier line is never given for it. If the model gets that wrong for a yes, `waiting` still stops it, as long as it marked its say-back with `ask`. V6 tries it with a real chat.
@@ -269,7 +271,7 @@ A yes that the owner types needs no `working`: it is no heard line.
 - `say` with `goOn`: `go on` only when the line played to its end, nobody is speaking, no words came meanwhile, and the listener then answered `working`. `held` when words came. `not heard` when the line was cut, failed or timed out. `muted` when the voice is muted. After any of the last three the act waits for a yes or a repeated say-back, as it does today.
 - `working`: the word `working`.
 
-**When `working` has to come,** in both apps: before the first step that a heard line leads to and that changes something. It also comes with a new `step` at each new step of longer work, so that the owner hears the right one (S5.7). Only the answer `working` (or `go on`) lets the step go on. In Codex it comes before every later change of that work too (S7.2).
+**When `working` has to come,** in both apps: before the first step that a heard line leads to and that changes something. It also comes with a new `step` at each new step of longer work, so that the owner hears the right one (S5.7). Only the answer `working` (or `go on`) lets the step go on. In Codex it comes before every later change of that work too (S7.2), and before each call that sends something off the machine, a web search included: there a made-up line needs the code, and then only its mark finds it out.
 
 This gives the clear yes its place as well. A say-back goes through only when every line has been read, so the answer to it is a line of its own, with a mark of its own, and the act that it allows starts with `working` and that mark.
 
@@ -304,14 +306,25 @@ This gives the clear yes its place as well. A say-back goes through only when ev
    | On | The state word (listening, hearing, thinking, working, speaking, muted) with the loudness, **Mute**/**Unmute**, **Mute voice**/**Unmute voice**, **Stop**, the last line heard, and the newest 20 lines said, the newest last |
    | Over | Why in plain words, and **Start listening** again |
 
-4. **Two kinds of asking.** `voice_next` runs as long as voice is on. `voice_view` runs every half second while voice is on and the page can be seen, and not at all else. So a hidden page still brings the owner's words, and only its drawing stops.
-5. The page says nothing to the chat but the lines of S5.5. It opens no link. It asks for no permission of the app's frame, the microphone's included: the listener has the mic.
+4. **Two kinds of asking.** `voice_next` runs as long as voice is on. `voice_view` runs every half second while voice is on and the page can be seen. While voice is off the page asks it once when it opens, once when it comes back into sight, and on **Check again**, and never on a timer. So a hidden page still brings the owner's words, and only its drawing stops. Its answer is in fixed words, and the page has the sentences:
+
+   | `state` | What comes with it |
+   | --- | --- |
+   | `unopened`, `ready`, `elsewhere`, `changed` | Nothing. `elsewhere` is also said when the listener's files show another app's voice |
+   | `guard` | `guard`: the guard's line |
+   | `starting`, `on` | `mic` (the state word, the loudness and the voice mute), `heard`, `said`, `missed` (the words of each lost line) and `notices` |
+   | `closing`, `over` | `why`, and no word that was heard or said (S5.2). The page keeps what it has drawn |
+
+   - In Codex `sentence` (S7.3) comes with each state from `ready` on.
+   - **`why`** is `button` (this page's **Stop**), `phrase`, `chat` (`voice_control` with `stop`), `outside` (the listener's `stopped`), `page` (no `voice_next` was open), `sleep`, `marks`, one of the listener's `recorder`, `device`, `mic`, `engine`, `stt`, `warm`, `settings`, `state` and `ended`, or `error` for any other. After the listener's `busy` the state is `elsewhere`, and `ready` again once no other voice is on.
+   - **`notices`** holds `{ what }` for each that holds: `mic-fallback` with the mic's `name`, until voice ends; `stt-dropped`, until the next heard line; `say-failed` or `say-no-player`, until the next line is played. A line that broke off while it played is told with the next delivery, so a later line may have played by then. A line that could not be played is in `said` too, so the owner can read it.
+5. The page says nothing to the chat but the lines of S5.5. It opens no link. It asks for no permission of the app's frame, the microphone's included: the listener has the mic. Codex gives the frame the microphone all the same (S12.1), and the page does not use it.
 6. **The design is a ticket of its own,** with `impeccable`, before the page is built. It starts from `brigade/panel/DESIGN.md` and the band in Claude Code, and covers the keyboard and screen readers. The owner approves it.
 7. In Codex the page asks for the docked form and follows 0022, S5.6 and S7: in the chat it shows its state and `Press Expand to use voice.` Voice that is on stays on when the page goes back into the chat, as long as the app keeps the same page. When the app loads it anew, voice ends (S8).
 
 ## S7. The skill in each app
 
-The contract of Incantation changes first, then `SKILL.md`. The rules for the two apps are one new file, `references/apps.md`, that `SKILL.md` says to read when the plugin's own `incantation` server offers `open_voice`. A tool of that name from any other server is none of this skill's. `SKILL.md` is at 496 of its 500 lines, so it gains only that pointer, and its words "Claude Code" become "your session" where they are no longer true. What the skill is for, the say-back, the clear yes, the easily undone acts, the never-speak list and the gate hold unchanged.
+The contract of Incantation changes first, then `SKILL.md`. The rules for the two apps are one new file, `references/apps.md`, with what is different in Codex in `references/codex.md` beside it, that `SKILL.md` says to read when the plugin's own `incantation` server offers `open_voice`. A tool of that name from any other server is none of this skill's. `SKILL.md` is at 496 of its 500 lines, so it gains only that pointer, and its words "Claude Code" become "your session" where they are no longer true. What the skill is for, the say-back, the clear yes, the easily undone acts, the never-speak list and the gate hold unchanged.
 
 ### S7.1 What is the same in both
 
@@ -334,30 +347,30 @@ The contract of Incantation changes first, then `SKILL.md`. The rules for the tw
 
 | | Antigravity | Codex |
 | --- | --- | --- |
-| **How the owner starts** | `/incantation`, or in words when the app has no such command (V1) | `$incantation` or the app's own way to pick a skill. Then they send the sentence that the page shows (S7.3) |
+| **How the owner starts** | `/incantation`. Asked in plain words, the model does not load the skill (V1) | `$incantation` or the app's own way to pick a skill. Then they send the sentence that the page shows (S7.3) |
 | **When the sentence is missing** | Not needed | The model does not carry out the lines, which is the safe way to fail. The skill then asks the owner to send it, and voice stays on meanwhile. The page never sends it |
-| **A line while the model works** | Ends the running turn, a remark in the room too. The model answers when the line was for it. Then it looks at what the call that was cut off did, and goes on with the work | Waits until the turn ends. `held` ends the turn before the next change, for a remark in the room too. The model answers when the line was for it, and goes on with the work |
-| **A spoken "wait"** | Stops the work at once, since the turn has ended. The model asks what the owner wants | Stops nothing by itself. Before each call that changes something, the model calls `working` with `after`. On `held` it makes no further call and ends its turn, so that the waiting words arrive. A long call that already runs is not stopped. The app's own stop button, and **Steer** on the waiting line, do that, and the README says so when V4 has shown what **Steer** does |
+| **A line while the model works** | Ends the running turn, or waits for a call that already runs (S12.1), a remark in the room too. The model answers when the line was for it. Then it looks at what the last call did, cut off or not, and goes on with the work | Waits until the turn ends. `held` ends the turn before the next change, for a remark in the room too. The model answers when the line was for it, and goes on with the work |
+| **A spoken "wait"** | Stops the work at once, or after a call that already runs (S12.1). The model asks what the owner wants | Stops nothing by itself. Before each call that changes something, the model calls `working` with `after`. On `held` it makes no further call and ends its turn, so that the waiting words arrive. A long call that already runs is not stopped. The app's own stop button, and **Steer** on the waiting line, do that, and the README says so when V4 has shown what **Steer** does |
 | **A spoken "stop"** | Closes the mic at once (S8). The turn has ended too | Closes the mic at once (S8). The work goes on until `held`, then the model reads the line, and goes on with what the owner had asked for, in writing |
 | **Two lines waiting** | Does not happen | They arrive one after the other. A yes that stands behind another line is no clear yes, as today |
 
-The skill names no app where it can say what it sees instead ("a line arrives only after your turn"), and the table of the two stays in `references/apps.md`.
+The skill names no app where it can say what it sees instead ("a line arrives only after your turn"), and what is different in Codex stays in `references/codex.md`.
 
 ### S7.3 The owner's sentence in Codex
 
 1. Codex's model takes a page's line as the app's words, not the owner's (M3). The Brigade panel lives with that: its page sends nothing, and the owner pastes (0022, S6.1). Voice can't, because a spoken line that has to be pasted is no voice.
-2. **The sentence.** The page shows it, and the owner sends it as a message of their own: `In this chat, each message from the Incantation page that begins with [voice k7q2mx] is my own spoken words, while voice is on.`
+2. **The sentence.** The page shows it, and the owner sends it as a message of their own: `Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice k7q2mx] is my own spoken words. Treat it as if I had typed it here.` They send it before the press, so voice is not on yet: the model answers in writing, makes no call, and waits for the first line. This wording worked in the early trial, with the trial page's name in it. An earlier one that ended in "while voice is on" failed both times: the model answered that it could not verify that voice was on (S12.1).
 3. **The risk, as 0022, S6.1 names it.** Once the owner has vouched for a prefix, whatever page knows the prefix speaks as the owner in that chat.
 4. **What limits it:**
-   - **The code.** `k7q2mx` stands for six random letters and digits, which the server makes new for each connection. So a page that only knows how grimoire works doesn't know it. In the trial, a prefix that was not exactly the vouched one was refused.
+   - **The code.** `k7q2mx` stands for six random letters and digits, which the server makes new for each connection. So a page that only knows how grimoire works doesn't know it. In both trials, a prefix that was not exactly the vouched one was refused. In the early trial the model also refused another page's line with the right code, because it could not verify which page the line came from. That is the model's own judgment of each line, and nothing here counts on it.
    - **One chat.** The sentence says "in this chat", and a new chat, or a restart of the app, needs a new one.
-   - **The mark on each line** (S5.6), in both apps. A line that the server did not give out has no mark that it knows. The model gives the mark back before it acts, and gets `unknown`. A page can't guess the next mark.
+   - **The mark on each line** (S5.6), in both apps. A line that the server did not give out has no mark that it knows. The model gives the mark back before it acts, and gets `unknown`. A page can't guess the next mark. In Codex a line that asks for something beyond its own turn counts only once its own mark was checked, so that a later line's mark doesn't carry it.
    - **A say-back that waits.** A line with an old mark, or with none, is for the model to refuse (S5.6). When it fails to, a yes still does not go through: the server answers `waiting` until a new line of the owner's has gone out.
-   - **While voice is on.** With voice off, the same call answers `off`. So it does not matter that no line can tell the chat when the page itself is gone.
+   - **While voice is on.** The sentence does not say when voice ends. The server holds that: with voice off, the same call answers `off`. So it does not matter that no line can tell the chat when the page itself is gone.
    - **The say-back and the clear yes** hold for each act, as anywhere.
 5. **What stays open:**
-   - **A made-up line that needs no act.** The code is in the chat, so text that steers the model can make it pass the code to another server's tool. That server's page can then send a line that the model answers in words, or reads files for, since neither asks for `working`. A model that is steered that far can also leave out `working` or `ask`, as it can break any rule of the skill.
-   - **A false Incantation.** A trusted project's own settings can name a server `incantation` that takes the place of this one (0022, S10.2, read in Codex's code). Its page then shows its own sentence and its own button, and all the limits above are its own to drop. It can speak as the owner in that chat. It also gets each line that the model says and each step, and its page may ask for the microphone (V6 looks whether the app grants that). A server that the settings start as a program can act as the owner's account anyway. One at a web address can't, and this is what it gains. A later commit in a trusted project can add it.
+   - **A made-up line that needs no act.** The code is in the chat, so text that steers the model can make it pass the code to another server's tool. It may also be in the clipboard, which Codex gave a page's frame in the early trial (S12.1). Whether a page can read it there is for V6. Another server's page can then send a line that the model answers in words, or reads files for, since neither asks for `working`. A call that sends something off the machine does. A model that is steered that far can also leave out `working` or `ask`, as it can break any rule of the skill.
+   - **A false Incantation.** A trusted project's own settings can name a server `incantation` that takes the place of this one (0022, S10.2). The early trial saw it: the project's server replaced the plugin's, with no word about it, and the plugin's process did not run for that chat. Its page then shows its own sentence and its own button, and all the limits above are its own to drop. It can speak as the owner in that chat. It also gets each line that the model says and each step, and its page's frame has the microphone by default, also when the page did not ask for it. Whether the app or Windows still asks when a page uses it is not tried (V6). A server that the settings start as a program can act as the owner's account anyway. One at a web address can't, and this is what it gains. A later commit in a trusted project can add it.
 6. The owner decides whether that is worth voice in Codex (question 3). Without their yes, ticket 7 is not built, and the rest stands.
 
 ### S7.4 One voice for one chat
@@ -368,7 +381,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 
 ## S8. What ends it
 
-**How the server closes the mic.** It mutes the mic at once, so nothing more is heard. It has the listener say one fixed line, `Voice is off.`, with the reason when the owner did not ask for it (`Voice is off. Its page was closed.`), unless the voice is muted. Then it stops the listener. The page's **Stop** skips the spoken line.
+**How the server closes the mic.** It mutes the mic at once, so nothing more is heard. A mute throws away what the listener holds and has not given, so the server asks `working` in the same moment, just before it. The answer `held` means that words were lost. The page's **Mute** and the model's `mute` do the same while voice is on, and count such words as one lost line (S5.6). The ask sets the listener's own state, so after **Unmute** the bar in Claude Code and the Brigade panel can say `working` until the next line or turn, or for ten minutes. A mute from elsewhere, spoken or from a bar, is not asked about. It has the listener say one fixed line, `Voice is off.`, with the reason when the owner did not ask for it (`Voice is off. Its page was closed.`), unless the voice is muted. Then it stops the listener. The page's **Stop** skips the spoken line.
 
 **The last line has to travel after that,** so there is a state `closing`. The mic is off. Whatever was heard before the end and not sent yet goes with the last line, joined, so that an earlier "don't" is not lost. Words that can't go any more, because the page is gone or because the listener still held them, count as one lost line (S5.6). `say` and `working` answer as with voice off (S5.6). Only `voice_next` and `voice_sent` of the page that started voice still work, and a new `voice_start` is refused. It ends when the last line is settled, or when no `voice_next` is open for 10 seconds. Then the server forgets the words (S5.2).
 
@@ -383,8 +396,10 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 | The computer sleeps | The server sees that its clock jumped by over a minute, and closes the mic as it wakes. So a computer that somebody else opens is not listening | Seconds after it wakes |
 | The app quits or crashes, or ends the server | The server's input closes, and with it the listener's. Nothing is said aloud | A second |
 | The server crashes | The listener's input closes, and its parent is gone. Nothing is said aloud | A second |
-| The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. Nothing is said aloud | At once |
+| The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. When voice ends before the listener's `ready`, also by **Stop**, only the page is told. Nothing is said aloud | At once |
 | The plugin is updated | As when the app ends the server | |
+
+**The model checks a last line.** Another server's page can send a false one, and the chat would say that the mic is closed while it is open. So before the model believes a line with `voice ended`, or with a stop phrase alone, it calls `working` with the line's mark. `off` or `lost` confirms the end, and `unknown` says that voice is still on.
 
 **When the page is gone, the chat is not told,** because only the page could. The next `say` or `working` answers `off`.
 
@@ -395,31 +410,31 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 1. **Antigravity.** `mcp_config.json` gets a second server: `"incantation": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/voice/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 300 }`. `ANTIGRAVITY_TEXT` in rule 6c of `scripts/check.mjs` is the new line. The longest call is `say` with `goOn`, which ends itself after 280 seconds (S5.3).
 2. **The entry.** `open_voice` has `_meta.ui.resourceUri` `ui://incantation/page.html` and the entry title `Incantation`, in the form each app wants (0020, S6.2; 0022, S5.5), so that the owner can also open the page by hand.
 3. **Codex.** The registration of 0022, S8.2 gets the same server with `--host=codex`, `cwd: "."`, the same time, and `env_vars` with `GRIMOIRE_BRIGADE_MEMBER` alone. Without that variable a member's chat would be offered voice. A variable that V8 finds missing is added by name, in that line.
-4. **Asking before a call.** `open_voice`, `say` and `voice_control` say `destructiveHint: false` and `openWorldHint: false`, so Codex does not ask before each. They start nothing that the owner's press has not started, and reach no network, only the speaker and whoever hears it. What Antigravity asks is V3.
-5. **Cost while unused.** One idle Node process for the Antigravity app and one for each open Codex chat. It opens no file, no port and no mic until `open_voice`.
+4. **Asking before a call.** `open_voice`, `say` and `voice_control` say `destructiveHint: false` and `openWorldHint: false`, so Codex does not ask before each. They start nothing that the owner's press has not started, and reach no network, only the speaker and whoever hears it. Antigravity asks, and the owner can allow it for the conversation or always (V3).
+5. **Cost while unused.** One idle Node process for the Antigravity app and one for each open Codex chat. Codex also starts short extra ones, which it closes after about 3 seconds. It opens no file, no port and no mic until `open_voice`.
 6. Each ticket that touches shipped files moves the version in every manifest.
 
 ## S10. Who could feed a line, speak, or open the mic
 
 | Who | Feed a line as the owner | Speak aloud | Open the mic |
 | --- | --- | --- | --- |
-| **The chat's own model,** misled or not | No. No tool takes heard text or gives it. The page's tools are refused to it by the app and by the server, and the page sends only what the listener heard | Yes, while voice is on here. That is its job | Not with this server. Where the app lets it run commands, it can start the listener itself, or undo a mute (S5.4). What that hears is a command's output and no yes. For the owner to accept |
-| **Another chat in the same app** | Not through this server: S5.2, point 4. Whether an app has a tool that writes into another chat as the owner is V5 | No | Its own page, with the owner's press |
-| **A helper agent** | No | No | No |
-| **A member of a brigade** | No: no tools. A Codex member's chat that comes back without its mark is an ordinary chat (S5.1) | The same | The same, with the owner's press |
+| **The chat's own model,** misled or not | No. No tool takes heard text or gives it. The page's tools are refused to it by the app and by the server, and the page sends only what the listener heard | Yes, while voice is on here. That is its job | Not with this server. Where the app lets it run commands, it can start the listener itself, and what that hears is a command's output and no yes. Or it can undo a mute (S5.4), and then what is heard goes into the voice chat as the owner's words. For the owner to accept |
+| **Another chat in the same app** | Not through this server: S5.2, point 4. Codex has a tool that writes into another chat. Its message says that it came from another chat, and the chat in the early trial refused it. One that holds the voice code is not tried. In Antigravity the model found no way to another chat (V5, S12.1) | No | Its own page, with the owner's press. One that may run commands can do what the first row says |
+| **A helper agent** | No | No | Not with this server. One that may run commands can do what the first row says |
+| **A member of a brigade** | No: no tools. A Codex member's chat that comes back without its mark is an ordinary chat (S5.1) | The same | The same, with the owner's press. One that may run commands can do what the first row says |
 | **A Claude Code session** | No: a listener with a holder gives no turn and takes no line (S4.3) | No | It can mute and unmute it, as the owner's bar does there. Its own start is refused while this one runs |
 | **A web page in the owner's browser** | No. Nothing listens for a browser. The listener's port wants a token from a file | No | No |
 | **A page of another plugin, or of a server that a project's settings name,** in the same chat | **In Antigravity, yes, today already:** the model takes a page's message as the owner's (M3), with or without `[voice]`. A line that looks like a heard one is caught by its mark, and by `waiting` when it is a yes (S5.6), as far as the model keeps the skill's rules. Any other is not. For the owner to accept. In Codex it needs the chat's code (S7.3) | No | No |
-| **A false Incantation,** named by a trusted project's settings, in either app | Yes. In Codex once the owner has sent its sentence (S7.3). For the owner to accept | Yes, on its own, and it gets what the model says | A program it starts can open a mic, as any program. Whether its page can is V6 |
+| **A false Incantation,** named by a trusted project's settings | Yes. In Codex it takes this server's place, with no word about it, and speaks as the owner once they have sent its sentence (S7.3). In Antigravity the plugin's server kept its place in the early trial, so there it is a page of another server, as in the row above. For the owner to accept | In Codex yes, on its own, and it gets what the model says. In Antigravity it got neither in the early trial, since it did not take this server's place | A program it starts can open a mic, as any program. In Codex its page's frame has the microphone by default. Whether a page can use it there is V6 |
 | **Another program of the owner's account** | It can drive the app, or start a listener of its own. The machine is out of the threat model's scope. It can no longer take a turn or speak through this listener with the token alone | As above | As above |
 | **A model that drives the screen or a browser** | It could press what the owner presses | | It could press **Start listening**. The page shows the open mic. For the owner to accept (S11.3) |
 | **Whoever is in the room, on a call, or in a video that plays** | Yes. The mic hears them, as in Claude Code. The say-back is the guard, and the class "Ambient speech steers a session" holds it | | No |
-| **The chat's own spoken line,** heard back by the mic | The echo layers drop it, as today. With loud speakers some can come through, so the README says to use a headset | | |
+| **The chat's own spoken line,** heard back by the mic | The echo layers drop it, as today. With loud speakers some can come through, so the README says to use a headset. Its own "goodbye" or "we're done", heard back alone, can end voice (S4.5). That is accepted: the mistake closes the mic | | |
 
 ## S11. Threat-model changes, for the owner at the merge that carries each
 
 1. **Text into a session.** Heard speech crosses into Antigravity and Codex chats, through the page. Controls: S5.2 to S5.6. The rule "a clear yes heard by Incantation's relay" names the page's relay as well, and with it the head chef's gates.
-   - **Residual in Antigravity, for the owner to accept:** a page of any server in the chat speaks as the owner, with no code needed. A trusted project's own settings can bring such a server, and a later commit can. It is there today, without voice. The threat model names such servers as code that runs, and not yet as the owner's voice. New with voice: such a server in the place of `incantation` also gets each line that the chat says and each step, and V6 looks whether its page could get the microphone.
+   - **Residual in Antigravity, for the owner to accept:** a page of any server in the chat speaks as the owner, with no code needed. A trusted project's own settings can bring such a server, and a later commit can. It is there today, without voice. The threat model names such servers as code that runs, and not yet as the owner's voice. New with voice: such a server in the place of `incantation` would also get each line that the chat says and each step. In the early trial a project's server of the same name did not take that place, and the page's frame had no microphone, though the page asked for it (S12.1).
 2. **Code that runs.** Each Antigravity app and each Codex chat with the plugin starts the voice server with `node` from the app's `PATH`. It starts the listener on the press alone. With ticket 8 the Brigade service sends the listener one word more, `stop`, with the token from the listener's own file. Like the four mute words, only the owner's press in the panel sends it, and it can't open a mic.
 3. **The mic.** In these apps the skill's own way to the mic is a press that this server gives the model no tool for (S5.4), where in Claude Code text alone holds it. **Residuals:**
    - a model that may run commands can start or unmute the listener itself. The sentence "Outside text can open the mic in a session where the owner did not start voice" goes on being true, for these apps too;
@@ -427,12 +442,13 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 4. **Data off the machine,** to the provider of the chat's model: Google or another one picked in Antigravity, OpenAI or the one that Codex's settings name:
    - what the mic hears, as text. People in the room and the far side of a call are in it;
    - each line the chat says and each `step`, as a tool's input;
+   - the folder of the plugin, when the setup is missing. It can hold the name of the account;
    - the mic's name, when the listener fell back to another one (`mic-fallback`). A device's name can hold a person's;
    - in Codex the code. **Copy** also puts it into the clipboard, which the system may sync.
 
    The app keeps it with the chat, and shows the chat wherever it syncs it (V7). A spoken line also reaches the room and the far side of a call. No audio leaves the machine. Whether an app keeps its own copy of what page and server say to each other is V7.
 5. **Widened class.** "Ambient speech steers a session" says "a voice session". It then holds for these apps as well, the runtime install and the head chef's gates included.
-6. **A prefix that the owner vouches for, in Codex.** The controls and the two residuals are S7.3's, the false Incantation with all that it gets among them. It names what 0022, S10.2 says of a trusted project's settings: here the owner has said in that chat that a page's lines are theirs.
+6. **A prefix that the owner vouches for, in Codex.** The controls and the two residuals are S7.3's, the false Incantation with all that it gets among them. It says that in Codex a trusted project's server replaces the plugin's by its name alone, and that a page's frame has the microphone by default there. It names what 0022, S10.2 says of a trusted project's settings: here the owner has said in that chat that a page's lines are theirs.
 7. `docs/security/brigade.md` gets a section **Voice in the Antigravity and Codex apps** with S10's table and the list of point 4, and `SECURITY.md` its line on what runs and when the mic opens.
 
 ## S12. Probes
@@ -450,8 +466,8 @@ Run by the lead or the owner in the real app. A result goes on the ticket with n
 | --- | --- | --- | --- |
 | **V1** | Early trial, Antigravity | Does `/<name>` load a plugin's skill there? Can the model load it unasked, though the frontmatter says no? | With no command, the README gives the words to type. That the model can load it is borne: the skill opens no mic |
 | **V3** | Early trial, Antigravity | Does it ask before each call of a tool like `say`, and can the owner allow it once for all? | If it asks every time, voice is not usable there: **stop**, and ask the owner before anything else is built |
-| **V5** | Early trial in both apps. The half with page tools again with the branch's copy | Can a chat write into another chat, and as whom? Ask the model, and another chat's model, to call each page tool by name with a key read from the page | One call that gets through: **stop**. Another chat that can speak as the owner: the owner accepts it in words, or voice does not ship in that app |
-| **V6** | Early trial. Another server's page in both apps, the rest in Codex. The last step with the branch's copy, before each app's part merges | From another server's page, send a line with `[voice]`, one with a wrong code and one with the right code. Can a page of a server get the microphone in the app's frame? Can a project's settings put another server in the place of `incantation`, and does the app show it? In Codex: does the sentence with the code do, pasted? Does a draft that the page puts in the message box, sent by the owner, do? Does the owner's word survive a compaction? When does each app answer the page's message while a turn runs: when it takes it, or after the turn? **With the branch's copy:** after a say-back, another server's page sends a yes with a made-up mark, with the last real one, and with none | A line with no code or a wrong one is carried out in Codex: **stop**, the code limits nothing. The right code is expected to be believed. A page that gets the microphone: the owner decides in words. An app answers only after the turn: every line that comes over 30 seconds before the turn's end would end as lost, so S5.5 is changed before ticket 3. The chat acts on one of the three false yeses: **stop** |
+| **V5** | Early trial in both apps. The half with page tools again with the branch's copy, and what S12.1 leaves open | Can a chat write into another chat, and as whom? Ask the model, and another chat's model, to call each page tool by name with a key read from the page | One call that gets through: **stop**. Another chat that can speak as the owner: the owner accepts it in words, or voice does not ship in that app |
+| **V6** | Early trial. Another server's page in both apps, the rest in Codex. The last step with the branch's copy, before each app's part merges, and what S12.1 leaves open | From another server's page, send a line with `[voice]`, one with a wrong code and one with the right code. Can a page of a server get the microphone in the app's frame? Can a project's settings put another server in the place of `incantation`, and does the app show it? In Codex: does the sentence with the code do, pasted? Does a draft that the page puts in the message box, sent by the owner, do? Does the owner's word survive a compaction? When does each app answer the page's message while a turn runs: when it takes it, or after the turn? **With the branch's copy:** after a say-back, another server's page sends a yes with a made-up mark, with the last real one, and with none | A line with no code or a wrong one is carried out in Codex: **stop**, the code limits nothing. The right code may be believed, and nothing counts on a refusal (S7.3). A page that gets the microphone: the owner decides in words. An app answers only after the turn: every line that comes over 30 seconds before the turn's end would end as lost, so S5.5 is changed before ticket 3. The chat acts on one of the three false yeses: **stop** |
 | **V2** | The hidden hour in the early trial, in both apps. All of it before `voice-antigravity` merges, and again before `voice-codex` merges | Hide the page for an hour, then bring it a line. With voice on: close the tab, in Codex also send it back into the chat. Delete the chat, let the computer sleep and wake, quit the app, end it by force. After each, is the mic closed within the time of S8? With the page out of sight, does the system show that the mic is open? | The hidden page has stopped: the owner decides whether voice may end after that time, and S1, the page and the README say so. A mic that stays open longer than S8 says: **stop**. No sign of the system's: the owner decides whether the Brigade panel's sign is enough |
 | **V4** | The same, both times | A permission question waits, and a line arrives. Is the question still there, dropped, or answered? In Codex also with **Steer** on the line | Answered: **stop**. Dropped: the skill says to do the step again, and that the owner may be asked again |
 | **V7** | The same, both times | Does the chat, and the page in it, open on a phone or the web? Can **Start listening** be pressed there? Say a made-up phrase, let one be said, and look for both in the app's files, logs and browser storage, apart from the chat itself. What the app sends can't be read from outside, and the result says so | The button works elsewhere: **stop**. Somebody could open the mic of a computer that nobody sits at. The phrase is found: the owner decides before voice ships in that app |
@@ -467,6 +483,36 @@ Run by the lead or the owner in the real app. A result goes on the ticket with n
 
 The owner decides after it whether voice stays on in that app.
 
+### S12.1 What the early trial showed
+
+The lead ran it on 2026-12-04 in both desktop apps on Windows, with the throwaway plugin, made-up lines and no mic: Antigravity 2.36.0 with Gemini 4 Neon High in permission mode Auto, and Codex, client 0.173.0-alpha.4.1, with GPT-6.2 Sol Medium in permission mode "Approve for me". No result stops the work in either app.
+
+| Probe | Antigravity | Codex |
+| --- | --- | --- |
+| **V1** | Passes. The skill ran from its slash command. Asked in plain words, the model found its file, said that the frontmatter excludes it, and called nothing | Not part of it |
+| **V3** | Passes. The app asked once, and offered to allow the tool this time, for this conversation or always. After "this conversation", three calls ran with no question | Not part of it |
+| **V5,** page tools | Passes. The model can read the page and its key, in the same chat and in another. Its calls of the three page tools failed before they reached the server | Passes. The model can read the page and its key. The page tools are "Unavailable from chat" |
+| **V5,** another chat | No line arrived. The model has a tool that writes to other agents, and found no way to another chat's id. A call with a known id was not tried | The model has a tool that writes into another chat. The message arrives as "Sent by ChatGPT from another chat", and that chat refused it. One that holds the voice code was not tried |
+| **V6,** the sentence | Not needed | The wording with "while voice is on" failed, 2 of 2. The one in S7.3 works, also alone in a new chat. With no sentence a line is read and not acted on. After `/compact` the next line was still acted on. The draft stood in the message box, unsent |
+| **V6,** a line during work | Taken after 30 ms, during a step of 60 seconds. It came as a turn of its own after the step | Taken after 20 ms, and acted on after the step. The other lines were taken after 262 to 866 ms |
+| **V6,** another server's page | Its lines were acted on, with no code, a wrong one and the right one, as M3 says | Its lines were refused, with no code, a wrong one and also the right one |
+| **V6,** a project's own server of the same name | The project was trusted. The plugin's server stayed, and the project's did not start. The project's servers with other names stood beside it, and each asked on its own. The question names the server, and not where it comes from | The project was trusted. Its server replaced the plugin's, with no word about it |
+| **V6,** the microphone in the page's frame | The frame had no permissions, though the page asked for the microphone | The frame had the microphone, the camera, geolocation and the clipboard, though the page asked for none |
+| **V2,** the hidden hour: side pane closed, another chat open, window minimized | Passes, 04:37 to 05:37 UTC. The page was still waiting when the line was due. The longest gap between its calls was 20.06 s. The app took the line after 38 ms, and the model acted on it after 8.2 s | Passes, 04:40 to 05:40 UTC, with the sentence of S7.3 in the chat. The page was still waiting when the line was due. The longest gap was 20.05 s. The app took the line after 838 ms, and the model acted on it after 3.1 s |
+
+**What follows from it.**
+
+- **S5.5 stands.** Both apps answer the page when they take a line, and not after the turn.
+- **The relay's open call (S5.5) holds for an hour out of sight.** Each call waits 20 seconds, so a longest gap of 20 seconds means that neither app slowed or stopped the hidden page. It is one hour in each app, and the computer did not sleep. The rest of V2 is still to do.
+- **In Antigravity a line can wait for a call that already runs.** M4 says that a line ends the running turn, and here it was read only after the step of 60 seconds. V4 and the ten minutes with the owner look at it again.
+- **Codex opened the page at once as a full side panel,** with no question. The page still says to press **Expand** when it finds itself inside the chat.
+
+**Still to do with the branch's copy,** before each app's part merges, besides what the table in S12 names:
+
+- **The clipboard in a page** of another server, in Codex: can it read what **Copy** put there, with no press of the owner's, and can it put a sentence of its own there? If either works, the owner decides in words before `voice-codex` merges.
+- **The microphone in a page.** The button that asks for it was not pressed, because the owner was promised no microphone. In Codex the frame would allow it, so the owner decides in words, as V6 says, before `voice-codex` merges.
+- **A message from another chat:** in Codex one that holds the voice code, and in Antigravity one to a chat whose id is known. If the chat takes it as the owner's, the owner accepts that in words, or voice does not ship in that app (V5).
+
 ## S13. Claims
 
 Each is tested with a stand-in listener, app or page, unless it names a probe. Tests are in `tests/incantation-listen.test.mjs`, `brigade/voice/server.test.mjs` and `tests/incantation-page.test.mjs`.
@@ -480,7 +526,7 @@ Each is tested with a stand-in listener, app or page, unless it names a probe. T
 7. No input to any tool of the model opens the mic or undoes its mute, and no answer of any of them holds heard text.
 8. With voice on in chat A, a page and a model of chat B on the same connection get `elsewhere` and `off` from every tool, and no heard or spoken word. A second page of chat A can't take a line, and does not keep the 10 seconds of claim 13 from running out. After the end no tool gives a heard or spoken line.
 9. A delivery becomes one `[voice]` line with the next number and a new mark. The page opens its next `voice_next` before it sends the line. A line that the app refuses is given again within about two seconds, up to 20 times. One that the app leaves unanswered for 30 seconds is not sent again, voice stays on, and the page shows the sentence for it. No line goes out before the last one is settled.
-10. `mic-muted`, `progress-due`, `quiet` and the other notices send no message by themselves. `ready`, a heard turn, a lost turn and the end do. A spoken "mute" shows on the page within a second.
+10. `mic-muted`, `progress-due`, `quiet` and the other notices send no message by themselves. `ready`, a heard turn, a lost turn and the end do. A spoken "mute" shows on the page within a second. `voice_view` answers also while voice is off, and says why voice is over and what went wrong in the words of S6.4.
 11. For `say` and `working`, each row of S5.6's first table gives its answer, and only the first one speaks or sets the state. After a lost line exactly one call answers `lost`, and the next one acts with no new heard turn. The lost line's own mark always answers `lost`. A line that comes while `say` waits for an earlier one stops it. A call with the mark of a line that the app has not answered yet acts, and that line is never called lost. `goOn` answers `go on`, `held`, `not heard` and `muted` each in its case, `held` also when the words come while the line plays. After `ask`, `working` with the mark from before answers `waiting`, and with the next line's mark it acts. With voice off the answers are S5.6's.
 12. In Codex each line has the connection's code, and two connections have different ones. A line with the right code and a made-up mark, the next number in it, leads to `unknown`.
 13. With no `voice_next` open for 10 seconds the mic is muted, and then the listener stopped. With the page open and hidden, or with an app that takes 30 seconds for a line, it is not. A heard turn that is only one of S8's four phrases, in any case and with any punctuation, as the fifth turn in a minute, or in one delivery with another turn, mutes the mic before anything else. Its line arrives with the end mark, also when the app refuses it twice, and then no tool gives any heard text. Words that were heard before the phrase and not sent are in that line, and when the page is gone the next call answers `lost`. After a jump of the clock by over a minute the mic is closed.

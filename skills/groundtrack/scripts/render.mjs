@@ -1269,71 +1269,39 @@ export function text(prog, graphIndex, runIndex) {
 
 /* -- the page -------------------------------------------------------------- */
 
-/* The faces, exactly as IBM publishes them, and their own unicode ranges.
- *
- * These files are IBM's, byte for byte, and that is the whole point. The
- * licence names "Plex" as a Reserved Font Name, so a font we had cut down
- * ourselves would be a Modified Version and could not keep the name it
- * carries. IBM's own splits are original versions, so the name stands.
- *
- * Latin1 holds the text and Pi holds the arrow. Two faces per weight, each
- * with the range IBM declares for it, because two @font-face rules for one
- * family and weight with no range would leave only the last one in force.
- */
-const LATIN1 =
-  'U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2013-2014, ' +
-  'U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030, U+2039-203A, U+2044, U+20AC, ' +
-  'U+2122, U+2212, U+FB01-FB02';
-const PI =
-  'U+03C0, U+0E3F, U+2000-200D, U+2010-2012, U+2015, U+2028-2029, U+202F, U+2032-2033, ' +
-  'U+203E, U+205F, U+2070, U+2074-2079, U+2080-2089, U+2113, U+2116, U+2126, U+212E, ' +
-  'U+2150-2151, U+2153-215E, U+2190-2199, U+21A9-21AA, U+21B0-21B3, U+21B6-21B7, ' +
-  'U+21BA-21BB, U+21C4, U+21C6, U+2202, U+2206, U+220F, U+2211, U+2215, U+2219-221A, ' +
-  'U+221E, U+222B, U+2236, U+2248, U+2260, U+2264-2265, U+2400-2421, U+2500-259F, ' +
-  'U+25CA, U+2713, U+274C, U+2B0E-2B11, U+3000, U+FEFF, U+FFFD';
+/* Vellum's own faces, the Latin files, under the weights and the range Vellum
+ * declares for them. Each is a variable font, so one file holds every weight. A
+ * glyph outside the range, such as the arrow, takes the next family the token
+ * names. See assets/VELLUM.md. */
+const LATIN =
+  'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, ' +
+  'U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
 
 const FONTS = [
-  ['400', 'IBMPlexMono-Regular-Latin1.woff2', LATIN1],
-  ['400', 'IBMPlexMono-Regular-Pi.woff2', PI],
-  ['500', 'IBMPlexMono-Medium-Latin1.woff2', LATIN1],
-  ['500', 'IBMPlexMono-Medium-Pi.woff2', PI],
-  ['600', 'IBMPlexMono-SemiBold-Latin1.woff2', LATIN1],
-  ['600', 'IBMPlexMono-SemiBold-Pi.woff2', PI],
+  ['Archivo', '600 700', 'archivo-latin.woff2'],
+  ['Public Sans', '400 700', 'public-sans-latin.woff2'],
+  ['Chivo Mono', '400 600', 'chivo-mono-latin.woff2'],
 ];
 
 export function page(prog) {
   const template = readFileSync(resolve(here, '..', 'assets', 'template.html'), 'utf8');
   const moduleSource = readFileSync(resolve(here, 'groundtrack.js'), 'utf8').replace(/\nif \(typeof module[^\n]*\n?$/, '\n');
 
-  /* The Aviation design system, vendored whole. One file, no imports: tokens,
-   * both themes, the dark layer, the av-* vocabulary and the av-tool-* report
-   * chrome. Inlined for the same reason the faces below are — a rendered page
-   * is one file and must stand on its own. The bundle cannot carry the faces;
-   * a stylesheet has no way to embed a binary. See assets/FONTS.md, and do not
-   * edit the bundle in place: replace it from the design system repository.
-   *
-   * Vendored from aviation-design-system 6297a04, which makes the ground
-   * réseau crosses (.av-grid; graph paper moves to .av-grid--ruled) and adds
-   * the zone border (.av-zones) and the surface-filled .av-sheet--surface. It
-   * supersedes 067c21f, which names the walk-sheet
-   * roles — --av-path, --av-path-caught and --av-state-rule — so a sheet asks
-   * for "the error path" and each theme answers in its own colour, rather
-   * than reaching for --av-caution and getting whatever that theme spends it
-   * on. It supersedes 32f02eb, which added the planes (--av-ground,
-   * --av-paper-tech) and the av-code-* listing vocabulary the source view
-   * below wears. Record the revision when you replace it: a
-   * vendored copy with no provenance cannot be told from a hand-edited one,
-   * which is the failure the "do not edit in place" line above is guarding. */
-  const aviation = readFileSync(resolve(here, '..', 'assets', 'aviation.bundle.css'), 'utf8');
+  /* Vellum, vendored whole: its styles, and the script behind its help notes,
+   * tabs and scheme control. Both are inlined, because a rendered page is one
+   * file and must stand on its own. Do not edit either copy in place: a test
+   * holds each to the hash of the commit assets/VELLUM.md names. */
+  const asset = name => readFileSync(resolve(here, '..', 'assets', name));
+  const vellum = asset('vellum.bundle.css').toString('utf8');
+  const behaviours = asset('vellum.behaviours.js').toString('utf8');
 
   /* The faces are vendored and inlined, so the page makes no network request
    * at all. A font CDN is a dependency on somebody else's uptime, some hosts
    * will not load one, and a drawing whose monospace silently degrades is a
    * worse drawing. */
-  const faces = FONTS.map(([weight, file, range]) => {
-    const b64 = readFileSync(resolve(here, '..', 'assets', file)).toString('base64');
-    return `@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:${weight};font-display:block;unicode-range:${range};src:url(data:font/woff2;base64,${b64}) format('woff2')}`;
-  }).join('\n');
+  const faces = FONTS.map(([family, weights, file]) =>
+    `@font-face{font-family:'${family}';font-style:normal;font-weight:${weights};font-display:block;unicode-range:${LATIN};src:url(data:font/woff2;base64,${asset(file).toString('base64')}) format('woff2')}`,
+  ).join('\n');
 
   /* JSON inside a script block: every "<" is written as its JSON escape, so no
    * author string can close the block or open a comment in it. "</script>"
@@ -1364,14 +1332,15 @@ export function page(prog) {
 
   const fills = {
     '/*TITLE*/': () => String(prog.title).replace(/[<>&]/g, ''),
-    '/*AVIATION*/': () => aviation,
+    '/*VELLUM*/': () => vellum,
+    '/*VELLUM_JS*/': () => behaviours,
     '/*FONTS*/': () => faces,
     '<!--SHEETS-->': () => picker,
     '<!--TOUR-->': () => Groundtrack.tourButtonMarkup(prog),
     '/*DATA*/': () => data,
     '/*MODULE*/': () => moduleSource,
   };
-  return template.replace(/\/\*(?:TITLE|AVIATION|FONTS|DATA|MODULE)\*\/|<!--(?:SHEETS|TOUR)-->/g, slot => fills[slot]());
+  return template.replace(/\/\*(?:TITLE|VELLUM|VELLUM_JS|FONTS|DATA|MODULE)\*\/|<!--(?:SHEETS|TOUR)-->/g, slot => fills[slot]());
 }
 
 /* -- the command line ------------------------------------------------------ */

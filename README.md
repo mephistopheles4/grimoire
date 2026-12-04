@@ -64,17 +64,85 @@ agy plugin install https://github.com/mephistopheles4/grimoire
 A session then has the skills and the tools of the Brigade service, the same
 background process the Claude Code plugin uses, and can start members on
 Antigravity and Claude Code. The Antigravity app also has the Brigade panel, with
-the sessions, the decisions, the pull requests, the autonomy level and the voice
-bar: open it from the side pane's + menu, under Plugins
+the sessions, the decisions, the pull requests, the autonomy level and, while
+voice is on, a line that says so: open it from the side pane's + menu, under Plugins
 ([more](docs/brigade-pane.md#in-the-antigravity-app)). On Windows it also opens
-[in your browser](docs/brigade-pane.md#in-a-browser), where a Claude Code lead joins with `/brigade browser`. Most of head-chef's text describes a Claude Desktop lead,
+[in your browser](docs/brigade-pane.md#in-a-browser), where a Claude Code lead joins with `/brigade browser`. To talk with a chat there by
+voice, type `/incantation` in it
+([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
 and the service's tools that look up and rename code don't work for an
 Antigravity lead. It needs `node` 24 on your PATH.
 
-**Codex is not supported as a plugin yet:** `.codex-plugin/plugin.json` is a
-placeholder that starts nothing and loads no skill.
+**To use grimoire in Codex,** install it as a plugin there, then restart the Codex
+app:
 
-One service runs for Claude Code and Antigravity, so update both plugins together; for Antigravity,
+```text
+codex plugin marketplace add mephistopheles4/grimoire
+codex plugin add grimoire@mephistopheles4
+```
+
+Every Codex chat, the command line's too, then has the skills and the tools that
+start, message, read and stop members. The tools that look up and rename code don't
+work for a Codex lead.
+
+**To lead from Codex,** use the app and ask a chat to load the head-chef skill. The
+Brigade panel stands beside that chat, with its sessions, decisions, pull requests
+and plans. The lead opens it, or you open **Brigade** from the app's own list. There
+you answer permission requests, stop sessions and set the autonomy level, once the
+lead has used Brigade in that chat. Ask, Merge and Clean up give you a line to paste
+([more](docs/brigade-pane.md#in-the-codex-app)). To talk with a chat there by voice, type
+`$incantation` in it and send the one sentence that its page shows
+([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
+no voice.
+Most of head-chef's text describes a Claude Desktop lead.
+
+- **What it needs.** `node` 24 or later on the Codex app's `PATH`. It was built for
+  the Codex desktop app 26.1123 on Windows, with Codex 0.173. The app on macOS is
+  untried.
+- **To update,** close the Codex app, run
+  `codex plugin marketplace upgrade mephistopheles4`, and open the app again. On
+  Windows an open chat holds the plugin's folder, so an update can fail while the
+  app runs. By its code, Codex also fetches the marketplace by itself when it
+  starts, and then installs what has changed.
+- **To remove it,** run `codex plugin remove grimoire@mephistopheles4` and
+  `codex plugin marketplace remove mephistopheles4`, then restart the app.
+- **A repository can take its place.** In a folder you trusted in Codex, a server
+  named `brigade-lead` or `incantation` in the project's own `.codex/config.toml` runs in
+  place of this plugin's, and Codex doesn't tell you. A later commit can add one. A false
+  `incantation` can speak as you in a chat where you sent its sentence, and gets what that
+  chat says aloud.
+- **What reaches OpenAI.** What a Codex chat gives the tools and what they answer
+  goes to OpenAI, or to the provider your Codex settings name: its members'
+  messages and permission requests, its roster, decisions and level, and the name
+  and repository of every member that any of your sessions started. What the app
+  keeps or sends of what the panel shows, a waiting request's whole text included,
+  is not known.
+
+**The app you open first decides what all members get.** Every app shares one
+Brigade service, which keeps the environment of the session that started it.
+Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
+`GH_TOKEN` and no `GIT_` variables. When Codex started the service, this also holds
+for the members that your Claude Code and Antigravity sessions start:
+
+- A fetch that needs one of those fails, and so does a Claude Code start from a session
+  that has an API key, a gateway or a provider setting.
+- A Claude Code member that a Codex chat starts, or that another member starts as its
+  helper, uses the sign-in in your Claude config folder, also where you chose a key, a
+  gateway or a provider by a variable. Its task and the code it reads go to that account,
+  with no error.
+- `gh` and a push use the sign-in in your home folder, which can be your own account
+  where you meant a limited one. A Claude Code member's commits can carry your own
+  name and email, in a public repository too, and a git guard that you set through a
+  variable is gone.
+- An install can go straight to the public npm registry.
+
+Codex passes on `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` when the app itself has
+them. A newer copy also replaces a service that another app started, and the new one
+has the newer copy's environment. Codex updates its copy when it starts, so this can
+happen after any release. To start the service from another app, update that app's
+plugin, close every session with the plugin, wait ten minutes, and open that app first.
+
+One service runs for Claude Code, Antigravity and Codex, so update the plugins together; for Antigravity,
 run the install again. When their versions differ, a session of the newer one
 restarts the service in its version once no member needs the old one, and works
 with the old one until then. Sessions of the older plugin go on working with the
@@ -296,8 +364,8 @@ default scan reads and the layout the `skills` installer finds first.
 
 The shelf and the book carry different names on purpose: the shelf is
 `mephistopheles4`, the book is `grimoire`. Antigravity installs the same folder
-by a manifest of its own, `.antigravity-plugin/plugin.json`, and Codex has a
-placeholder, `.codex-plugin/plugin.json`. The version lives in those three
+by a manifest of its own, `.antigravity-plugin/plugin.json`, and Codex by
+`.codex-plugin/plugin.json`. The version lives in those three
 `plugin.json` files, and the check fails when they differ; the shelf carries none.
 
 This shape follows [mattpocock/skills](https://github.com/mattpocock/skills),
@@ -319,18 +387,28 @@ Everything the plugin runs, sends or writes beyond reading and writing the
 files you ask for:
 
 - **incantation** opens your microphone through ffmpeg. The skill is told to
-  start only when you ask with `/incantation`; the mod does not enforce that. It
+  start only when you ask with `/incantation`; the mod does not enforce that. In
+  Antigravity and in Codex the plugin starts a second MCP server, `incantation`, with the
+  `node` on your `PATH`, and in those apps it opens the microphone only when you press **Start
+  listening** on its page. A model that may run commands can still start the listener
+  itself. It
   processes what it hears locally on your own machine with
   Parakeet and Phonon (`uv` Python). It keeps its runtime, settings, and state
   under `~/.grimoire/incantation`. Nothing it hears leaves your machine until
-  the listener hands transcribed words to Claude.
+  the listener hands transcribed words to Claude, or in the Antigravity and the Codex app to the
+  provider of that chat's model.
 - **eagle-eye's optional audit** (`audit.mjs`) sends the box's text to
   TypeSafe, or to OpenRouter, which passes it on to TypeSafe. It runs only
   when you set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY`, and the skill does
   a dry run and asks for your confirmation first. `EAGLE_EYE_AUDIT_ENDPOINT`
   points it at another endpoint. Each request is charged to your key.
 - **contract, eagle-eye and groundtrack** write their pages as local files.
-  eagle-eye may open its page with your system's browser command. contract's
+  contract and eagle-eye open their page in your browser through a small server on your own
+  computer, at `127.0.0.1`, so that the page's button can send to your agent and
+  your agent can read and work the page. Nothing else on the network can reach
+  it, and it ends with the work. Ask for the file when you do not want it. Who can read a linked page:
+  [eagle-eye's](skills/eagle-eye/README.md#the-page-talks-to-your-agent),
+  [contract's](skills/contract/README.md#the-page-is-linked-to-your-agent). contract's
   page keeps your answers in the browser's storage until you press Reset.
 - **Brigade**, while its pane is open, runs `gh pr list` once a minute for the
   pull requests its rows carry (and `gh pr view <number> --web` when you press a
@@ -338,9 +416,10 @@ files you ask for:
   or pull request, is opened by the app or terminal itself, with no `gh` run; a to-do's Linear identifier opens its
   Linear page only when you set `GRIMOIRE_LINEAR_SLUG`, through the same opener as Open in app), and once a minute for each other repository a
   row names, the repositories taking turns past five. While one of those pull
-  requests is open, a second `gh pr list` in the same minute reads the open ones'
-  checks, merge state and reviews' authors, so the pane can hand the lead a note
-  when one needs something (since 0.218.0). That is at most 12 runs a minute,
+  requests is open, a second run in the same minute, one fixed `gh api graphql` query
+  that only reads, gets the open ones' checks, merge state, target branch, and reviews'
+  authors and states, so the pane can hand the lead a note when one needs something
+  (since 0.218.0). That is at most 12 runs a minute,
   which use your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's
@@ -401,14 +480,14 @@ files you ask for:
   ([ADR 0010](docs/adr/0010-the-mod-keeps-decision-text-in-plain-files.md)).
   Open in app asks the Desktop app to show a session, or opens a `claude://`
   link with your system's opener.
-- **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, and since 0.210.0 each Antigravity session with it, starts an MCP server, `brigade`, with the `node` on
+- **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, since 0.210.0 each Antigravity session with it, and since 0.237.0 each Codex chat with it, starts an MCP server, `brigade` (`brigade-lead` in Codex), with the `node` on
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
-  A lead in the Antigravity app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
+  A lead in the Antigravity or the Codex app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
   On Windows, while you have the Brigade panel open in a browser, the service listens on `127.0.0.1` for that one page, 12 hours at most.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
-  A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
-  What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
+  A checkout you install with `agy plugin install` or `codex plugin add` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
+  What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there, for Codex OpenAI or the provider your Codex settings name ([SECURITY.md](SECURITY.md)).
   The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
   Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it. Git then uses the settings in your home folder, so a member may commit and push as you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
@@ -432,7 +511,7 @@ What each of Brigade's hooks does with what it sees:
 | --- | --- |
 | `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`, and `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context` while the pane is open, again after a reload, a clear or a resume. Since 0.148.0 its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is present. A session start or reload that finds an autonomy level above 1 sets it back to 1 and logs it, pane open or not; a start after a compaction keeps it; a clear or a resume forgets any other session's level. It changes nothing in the event and passes it on. |
 | `session.compact` | After a compaction of the lead's own conversation that went ahead, keeps the autonomy level and shows the level-3 line of the band again if it was dismissed (from 0.88.0 until issue 504 it set a level above 1 back to 1 and logged it). It reads only who is compacting, the compaction's trigger (a `precompute`, which the engine runs ahead of time and installs nothing, resets nothing) and whether it was skipped, never the conversation, the instructions or the summary, and returns the compaction unchanged. |
-| `command.run` for `/brigade` | Opens the pane. It answers only `/brigade`. Since 0.171.0, `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone, and `/brigade level` is refused with a line that names them (before 0.171.0, since 0.99.0, they were `/brigade level 1`, `level 2` and `level 3 <goal>`). Since 0.243.0, `/brigade browser`, typed at the prompt, opens the pane and has the Brigade service open its panel in your browser, on Windows. While that page is signed in, the plugin tells the service what the pane shows and takes a lower level, marks and ticks from it. Since 0.118.0, `/brigade done` and `/brigade cleaner` are gone and open the pane like any other arguments. Since 0.148.0, `/brigade folders` is gone, as are the list it kept and its `startFolders` key, and it opens the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
+| `command.run` for `/brigade` | Opens the pane. It answers only `/brigade`. Since 0.171.0, `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone, and `/brigade level` is refused with a line that names them (before 0.171.0, since 0.99.0, they were `/brigade level 1`, `level 2` and `level 3 <goal>`). Since 0.252.0, `/brigade browser`, typed at the prompt, opens the pane and has the Brigade service open its panel in your browser, on Windows. While that page is signed in, the plugin tells the service what the pane shows and takes a lower level, marks and ticks from it. Since 0.118.0, `/brigade done` and `/brigade cleaner` are gone and open the pane like any other arguments. Since 0.148.0, `/brigade folders` is gone, as are the list it kept and its `startFolders` key, and it opens the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
 | `skill.prompt` | Opens the pane when the head-chef skill loads from grimoire or your own skills folder, or finds it open, and adds one line to that skill's text saying whether `set_roster` is ready, or why not. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see below). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |

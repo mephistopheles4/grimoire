@@ -3,9 +3,11 @@
 // message the shim passes on as it came.
 //
 //   shim     hello    { version, folder, member? }   once, first
-//   service  welcome  { version, key }               the answer to hello
+//   service  welcome  { version, key, hosts }        the answer to hello. `hosts` names the apps it has rules for, beside Antigravity
 //   shim     account  { digest }                     its session's account, made with that key (./account.ts)
-//   shim     client   { ui, name? }                  whether its client can show the Brigade panel, and its name, said at each connection
+//   shim     client   { ui, name?, host?, page? }    which app its client is, said at each connection: `ui` true for Antigravity's with
+//                                                    the panel, or `host` codex, with whether that one can show a `page`. Any other
+//                                                    than Codex gives its `name`
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      {}                             to every shim, when it ends for a restart
@@ -18,7 +20,7 @@ import type { Socket } from 'node:net'
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean; name?: string }
+export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }
@@ -32,12 +34,36 @@ export function parse(line: string): Message | undefined {
   }
 }
 
-const UI = 'com.google.antigravity/ui'
+// 2025-03-26 is left out: it lets a client send a batch, which no server here reads.
+const PROTOCOLS = ['2025-11-25', '2025-06-18', '2024-11-05']
 
-/** Whether a client says in its `initialize` that it can show the Brigade panel, in either place it may say so. */
-export function showsPanel(params: unknown): boolean {
+/** The version of the protocol to answer an `initialize` with: the client's, when it is a known one. */
+export const protocolOf = (params: Message) => PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0]
+
+const UI = 'com.google.antigravity/ui'
+const PAGES = 'io.modelcontextprotocol/ui'
+const CODEX_CLIENT = 'codex-mcp-client'
+
+/** What a client says in its `initialize` of one thing it can do, in either place it may say so. */
+function capability(params: unknown, name: string): unknown {
   const capabilities = ((params as Message | undefined)?.capabilities ?? {}) as Message
-  return Boolean(capabilities[UI] ?? (capabilities.extensions as Message | undefined)?.[UI])
+  return capabilities[name] ?? (capabilities.extensions as Message | undefined)?.[name]
+}
+
+/**
+ * Which app a client is, by its `initialize`. One that was Codex before, by its shim's
+ * argument or by its name, stays so: else a new name would turn the rules for Codex off.
+ */
+export function hostOf(params: unknown, before?: Host): Host | undefined {
+  const client = (params as Message | undefined)?.clientInfo as Message | undefined
+  if (before === 'codex' || client?.name === CODEX_CLIENT) return 'codex'
+  return capability(params, UI) ? 'antigravity' : undefined
+}
+
+/** Whether a Codex client can show pages: the app can, the command line can't. */
+export function showsPages(params: unknown): boolean {
+  const types = (capability(params, PAGES) as Message | undefined)?.mimeTypes
+  return Array.isArray(types) && types.includes('text/html;profile=mcp-app')
 }
 
 /** The name a client gives itself in its `initialize`. */

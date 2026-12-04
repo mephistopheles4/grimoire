@@ -34,7 +34,7 @@ import { INK, PAPER, CAUTION, NORMAL, ink, x, n, T, R, L, wrap, clip, MONO, shee
 const here = dirname(fileURLToPath(import.meta.url));
 const skill = resolve(here, '..', 'skills', 'groundtrack');
 const G = createRequire(import.meta.url)(resolve(skill, 'scripts', 'groundtrack.js'));
-const ASSETS = resolve(skill, 'assets');
+const ASSETS = resolve(here, '..', 'docs', 'brand', 'plex');
 
 
 /* -- where a stop puts the page ----------------------------------------------*/

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { metaOfChat } from './hosts.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
@@ -642,6 +643,10 @@ test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name
     [await claude({ folder }, { ...CLAUDE, capabilities: { extensions: { 'com.google.antigravity/ui': {} } } })],
     [await claude(), CONVERSATION], [await claude({ folder, member: id })], [await claude({ folder, member: 'unknown' })],
   ]) await refused(who.ask({ open: { session: ONE } }, more), SEAT_REFUSALS.client);
+  // Codex stays Codex under another name, so its model cannot pass for the mod.
+  const codex = await connect(at, { folder });
+  for (const name of ['codex-mcp-client', 'claude-code']) await codex.ask('initialize', { clientInfo: { name } });
+  await refused(JSON.parse(await codex.call('status', { engine: { config: ownConfig(), browser: { open: { session: ONE } } } }, { _meta: metaOfChat(TWO) })), SEAT_REFUSALS.client);
   const lead = await claude();
   await refused(lead.ask({ open: { session: ONE } }, {}, work), REFUSALS.config);
   for (const session of [undefined, '..', ONE.toUpperCase()]) await refused(lead.open(session ?? null), SEAT_REFUSALS.session);

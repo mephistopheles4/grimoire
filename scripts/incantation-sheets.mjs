@@ -19,7 +19,7 @@ import { EVERY_MS } from '../skills/incantation/scripts/nudge.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const ASSETS = resolve(here, '..', 'skills', 'groundtrack', 'assets');
+const ASSETS = resolve(here, '..', 'docs', 'brand', 'plex');
 const SURFACE = 'rgba(250,250,247,0.86)';
 
 const LATIN1 =

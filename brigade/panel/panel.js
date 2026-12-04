@@ -1,7 +1,7 @@
 // The Brigade panel: what one lead's owner sees and presses. DESIGN.md beside this file says
 // how it looks and what each part does, and the letter and number in a comment here name its
-// rule. Everything that reaches the page is drawn as text, through `h` and `fill` alone. How
-// the page reaches the service and the chat is in bridge.js, or in browser.js for a browser.
+// rule. How the page reaches the service and the chat is in bridge.js, or in browser.js for a
+// browser, and what it draws with in draw.js.
 (() => {
   'use strict';
 
@@ -14,68 +14,12 @@
   // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
 
-  const host = connectHost();
+  const host = connectHost({ name: 'brigade-panel', startsOver: true });
+  const { h, fill, showHidden } = drawing();
   const root = document.getElementById('panel');
   const live = document.getElementById('live');
   const medium = matchMedia('(min-width: 900px)');
   const wide = matchMedia('(min-width: 1300px)');
-
-  // --- drawing: a small keyed renderer that touches only what changed (X5) ---
-
-  const h = (tag, props, ...kids) => ({ tag, props: props ?? {}, kids: kids.flat(9).filter(kid => kid !== undefined && kid !== null && kid !== false && kid !== '') });
-  const drawn = new WeakMap();
-
-  function dress(node, was, now) {
-    for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
-      const value = now[name];
-      if (name === 'key') continue;
-      if (name.startsWith('on')) node[name] = value ?? null;
-      else if (name === 'value' || name === 'checked') {
-        if (node[name] !== value) node[name] = value;
-      } else if (value === was[name]) continue;
-      else if (value === undefined || value === false) node.removeAttribute(name);
-      else node.setAttribute(name, value === true ? '' : String(value));
-    }
-  }
-
-  function make(kid) {
-    if (typeof kid === 'string') return document.createTextNode(kid);
-    const node = ['svg', 'path', 'rect'].includes(kid.tag) ? document.createElementNS('http://www.w3.org/2000/svg', kid.tag) : document.createElement(kid.tag);
-    dress(node, {}, kid.props);
-    fill(node, kid.kids);
-    return node;
-  }
-
-  function renew(node, was, now) {
-    if (was === now) return node;
-    if (typeof now === 'string') node.data = now;
-    else {
-      dress(node, was.props, now.props);
-      fill(node, now.kids);
-    }
-    return node;
-  }
-
-  function fill(parent, kids) {
-    const old = new Map((drawn.get(parent) ?? []).map(one => [one.name, one]));
-    const counts = new Map();
-    const now = kids.map(kid => {
-      const tag = kid.tag ?? '#';
-      const key = kid.props?.key;
-      if (key === undefined) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      const name = key === undefined ? `${tag}${counts.get(tag)}` : `${tag} ${key}`;
-      const known = old.get(name);
-      old.delete(name);
-      return { name, kid, node: known ? renew(known.node, known.kid, kid) : make(kid) };
-    });
-    for (const { node } of old.values()) node.remove();
-    let at = parent.firstChild;
-    for (const { node } of now) {
-      if (node === at) at = at.nextSibling;
-      else parent.insertBefore(node, at);
-    }
-    drawn.set(parent, now);
-  }
 
   // --- what the page knows ---
 
@@ -83,7 +27,7 @@
   const fresh = () => ({
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
-    question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
+    plans: new Map(), question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [],
   });
 
@@ -93,8 +37,12 @@
   let lead; // the lead that the page was opened for or the owner chose, in fallback mode alone
   let mustPick = false;
   let hasEnded = false;
+  let isDocked; // whether the page stands beside the chat, once it was told
+  let counts; // all that it holds while it stands in the chat
+  let refusal; // why the newest question to the service was refused
   let mic;
   let micGaps = 0;
+  let micEndedAt = 0; // the newest question when Stop was answered
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
   let uids = 0;
@@ -170,6 +118,7 @@
   let askedAt = Date.now();
 
   async function refresh(isPoll = false) {
+    if (!isDocked) return;
     const mine = ++turn;
     const of = ui;
     const { data, refused, hasEnded: isOver } = await host.call('panel_snapshot', {
@@ -181,7 +130,14 @@
     }, isPoll);
     if (of !== ui || hasEnded) return;
     if (isOver) return end();
+    refusal = refused;
     if (refused === LEAD_GONE && lead !== undefined) return change();
+    if (refused !== undefined && refused === host.words.acts?.changed) { // What it shows is no longer true, the level first (N2).
+      if (snap) speak(refused);
+      drop();
+      misses = 2;
+      return render();
+    }
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
       return render();
@@ -195,12 +151,47 @@
   // At most one poll is under way, and none while nobody can see the page.
   async function poll() {
     clearTimeout(pollTimer);
-    if (isPolling || document.hidden || hasEnded) return;
+    if (isPolling || document.hidden || hasEnded || !isDocked) return;
     isPolling = true;
+    const mine = moves;
     await refresh(true);
+    if (mine !== moves) return;
     isPolling = false;
     clearTimeout(pollTimer);
     if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
+  }
+
+  function drop() {
+    ui = fresh();
+    snap = mic = undefined;
+    texts.clear();
+    still.clear();
+  }
+
+  let moves = 0;
+  /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
+  function dock() {
+    moves++;
+    isDocked = host.isDocked();
+    isPolling = false;
+    for (const timer of [pollTimer, searchTimer]) clearTimeout(timer);
+    drop();
+    counts = refusal = undefined;
+    misses = 0;
+    askedAt = Date.now();
+    unsaid.length = 0;
+    live.textContent = '';
+    render();
+    if (isDocked) poll();
+    else count();
+  }
+
+  async function count() {
+    const mine = moves;
+    const { data } = await host.call('panel_snapshot', { countsOnly: true });
+    if (mine !== moves) return;
+    counts = data?.counts;
+    render();
   }
 
   function take(data, mine) {
@@ -210,10 +201,13 @@
       return;
     }
     if (snap?.activeLead && data.activeLead !== snap.activeLead) ui = fresh();
+    if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
     if (data.mic) [mic, micGaps] = [data.mic, 0];
     else if (data.mic === null && ++micGaps >= 2) mic = undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
+    const why = host.words.acts?.[data.acts];
+    if (before && before.acts !== data.acts && why) speak(why);
     snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined)) };
     snapAt = Date.now();
 
@@ -277,7 +271,7 @@
    * Answers `answeredAt`, the newest question to the service when the answer came.
    */
   async function press(place, word, tool, inputs, taken) {
-    if (isOff(place)) return {};
+    if (isWaiting(place)) return {};
     const of = ui;
     const old = ui.notes.get(place);
     if (old) old.until = old.at + SHOWN_FOR;
@@ -298,7 +292,9 @@
 
   const isStale = () => misses >= 2;
   const isBusy = place => ui.busy.has(place);
-  const isOff = place => isStale() || isBusy(place);
+  const isWaiting = place => isStale() || isBusy(place);
+  /** Whether a control is off. Stop, Deny, a lower level and what only shows something go by `isWaiting` alone (N1). */
+  const isOff = place => isWaiting(place) || snap.acts !== 'on';
   const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.`;
 
   // --- the questions that the panel asks before it acts (Q1, C9, D8) ---
@@ -367,7 +363,7 @@
   const levelLine = level => `Autonomy level is now ${level} (${LEVELS[level - 1]}). Call read_autonomy before continuing.`;
 
   async function setLevel(level, goal) {
-    if (isOff('level')) return;
+    if (isWaiting('level')) return;
     const of = snap.activeLead;
     const was = snap.autonomy;
     ui.notes.delete('raised');
@@ -600,7 +596,6 @@
 
   // --- a permission request (P1 to P13) ---
 
-  const HIDDEN = /(?!\r\n|[\n\t ])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
   const texts = new Map(); // by request, as a long one is drawn at every poll
   /** A member's own words, with each hidden character as a red box (P8). */
   function plainly(id, part, text, isCut = false) {
@@ -608,14 +603,8 @@
     const kept = texts.get(id) ?? {};
     texts.set(id, kept);
     if (kept[part]?.given === given) return kept[part];
-    const kids = [];
-    let at = 0;
-    for (const { 0: char, index } of given.matchAll(HIDDEN)) {
-      kids.push(given.slice(at, index), h('span', { class: 'hidden-char' }, `\\u{${char.codePointAt(0).toString(16).toUpperCase()}}`));
-      at = index + char.length;
-    }
-    const count = kids.length / 2;
-    return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids, given.slice(at)) });
+    const { count, kids } = showHidden(given);
+    return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids) });
   }
 
   function request(one, index) {
@@ -627,7 +616,7 @@
     const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole);
     const [title, kind, body] = [plainly(id, 'title', one.title), plainly(id, 'kind', one.kind), plainly(id, 'input', input, !isWhole)];
     const hidden = title.count + kind.count + body.count;
-    const off = !isStill(id) || isOff(place);
+    const isSet = isStill(id);
     const doing = ui.busy.get(place)?.word;
 
     const answer = (decision, word) => () => {
@@ -641,7 +630,7 @@
       ui.loaded.set(id, data.input);
       wanted = `request-${id}`;
     });
-    const deny = () => button(doing === 'Denying' ? doing : 'Deny', answer('deny', 'Denying'), { key: 'deny', off, firm: true, 'aria-describedby': `who-${id}` });
+    const deny = () => button(doing === 'Denying' ? doing : 'Deny', answer('deny', 'Denying'), { key: 'deny', off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
 
     return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
       h('div', { class: 'row' },
@@ -651,8 +640,8 @@
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
       h('div', { key: 'buttons', class: 'row', 'data-request': id },
-        !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: off || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
-        !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isOff(place) }),
+        !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isOff(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+        !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
         deny()),
       isLost ? small('The service did not keep its end, so nobody can read all of it. You can only deny it.') : !isWhole && small('You can allow it once all of it is shown.'),
       noteAt(place));
@@ -788,17 +777,17 @@
         isOpen && h('div', { key: 'open' },
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
-          member?.isLive && member.leadGone && small('This session lost its lead when the service restarted. What it waits for shows once you take it over.'),
+          member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once you take it over.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
             member?.isLive && (member.leadGone
               ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
-              : button('Stop', askStop, { id: `stop-${uid}`, off: isOff(place), look: 'button stop' })),
+              : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
             CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
-            button(doing ?? 'Stop it', stop, { key: 'stop', off: isOff(place), firm: true, look: 'button stop' }),
+            button(doing ?? 'Stop it', stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
         noteAt(place)));
@@ -950,7 +939,7 @@
           h('div', { key: 'acts', class: 'acts row' },
             button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), firm: true, look: 'button main' }),
             button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review'), firm: true }),
-            button('Skip', skip, { off: isOff('review'), firm: true }))]
+            button('Skip', skip, { off: isWaiting('review'), firm: true }))]
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
 
@@ -1000,7 +989,7 @@
       speak('Unflagged.');
       close?.();
     });
-    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', unflag);
+    const choosing = chooser('flagged', snap.acts === 'on' ? flagged.map(({ key }) => key) : [], 'Unflag', unflag);
     const clear = () => {
       search('');
       show('search');
@@ -1021,25 +1010,26 @@
         flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : none),
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
-        hasMoreHistory && button('Show 50 more', showMore, { off: isOff('history') })),
+        hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
     ];
   }
 
-  // --- the foot: Incantation's band (M1 to M4), the plan usage (U1 to U6) and the level (A1 to A8) ---
+  // --- the foot: Incantation's line (M1 to M4), the plan usage (U1 to U6) and the level (A1 to A8) ---
 
-  function micBand() {
-    const { word, digits, voice } = mic;
-    const isMuted = word === 'muted';
-    const order = command => () => press('mic', undefined, 'panel_mic_command', { command });
+  function micLine() {
+    const { isMuted } = mic;
+    const order = (command, taken) => () => press('mic', undefined, 'panel_mic_command', { command }, taken);
+    const closed = () => {
+      mic = undefined;
+      micEndedAt = turn;
+      ui.notes.delete('mic');
+      speak('The mic is closed.');
+    };
     return h('section', { key: 'mic', class: 'mic', 'aria-label': 'Incantation' },
       h('div', { class: 'row' },
-        h('span', { class: 'word' }, word[0].toUpperCase() + word.slice(1)),
-        h('svg', { class: 'wave', viewBox: '0 0 96 22', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [...digits].map((digit, index) => {
-          const height = isMuted ? 1 : 1 + Number(digit) * 2.4;
-          return h('rect', { x: index * 4 + 0.5, y: 11 - height / 2, width: 2.4, height, fill: 'currentColor' });
-        })),
-        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
-        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
+        h('span', { class: 'word' }, isMuted ? 'The mic is muted' : 'The mic is open'),
+        button(isMuted ? 'Unmute' : 'Mute', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
+        button('Stop', order('stop', closed), { off: isOff('mic'), firm: true })),
       noteAt('mic'));
   }
 
@@ -1065,15 +1055,22 @@
   function planUsage() {
     const plans = snap.usage.map(plan => ({
       ...plan,
+      isOpen: ui.plans.get(plan.harness) ?? plan.isOpen,
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
         const percent = Math.round(plan[limit.id].percent);
         return { ...limit, ...plan[limit.id], percent, isLow: percent >= NEARLY };
       }),
     }));
-    const turnOver = ({ harness, isOpen }) => () => press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
-      const plan = snap.usage.find(one => one.harness === harness);
-      if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
-    });
+    const turnOver = ({ harness, isOpen }) => () => {
+      if (snap.acts !== 'on') { // Only this page knows it then.
+        ui.plans.set(harness, !isOpen);
+        return render();
+      }
+      press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
+        const plan = snap.usage.find(one => one.harness === harness);
+        if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
+      });
+    };
     const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
       icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, `resets in ${lasting(Math.max(MINUTE, resetsAt - now))}`));
     const opened = plan => h('div', { key: plan.harness, id: `plan-${plan.harness}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
@@ -1083,7 +1080,7 @@
         plan.limits.map(row)));
     const closed = plan => {
       const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.harness, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.harness}`, 'aria-disabled': isOff('usage') ? 'true' : undefined, onclick: turnOver(plan) },
+      return h('button', { key: plan.harness, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.harness}`, 'aria-disabled': isWaiting('usage') ? 'true' : undefined, onclick: turnOver(plan) },
         rings(plan.limits),
         h('span', {},
           h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
@@ -1122,11 +1119,12 @@
   function autonomy() {
     const { level, setAt, goal } = snap.autonomy;
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
-    const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane'; // A8
+    const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane' && snap.acts !== 'changed'; // A8
     const off = isOff('level');
     const isTooHigh = one => !host.canRaise && one > level; // B4
+    const isShut = one => isTooHigh(one) || (one < level ? isWaiting('level') : off);
     const pressLevel = one => () => {
-      if (off || isTooHigh(one) || (!host.canRaise && one === level)) return;
+      if (isShut(one) || (!host.canRaise && one === level)) return;
       if (one === 3) return openGoal();
       setLevel(one);
     };
@@ -1138,7 +1136,7 @@
       h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
       h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
         const isSet = level === index + 1;
-        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off || isTooHigh(index + 1) ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
+        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': isShut(index + 1) ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
       })),
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
@@ -1189,9 +1187,11 @@
   /** A lead's label without the short id that the service puts at its end (L2). */
   const nameOf = (id, label) => (label === shortOf(id) ? '' : label.endsWith(` (${shortOf(id)})`) ? label.slice(0, -shortOf(id).length - 3) : label);
 
+  const shownLead = () => snap.leads.find(one => one.lead === snap.activeLead) ?? { label: shortOf(snap.activeLead) };
+
   function leadBar() {
     const id = snap.activeLead;
-    const { label, harness } = snap.leads.find(one => one.lead === id) ?? { label: shortOf(id) };
+    const { label, harness } = shownLead();
     return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
       button('Change', change, { look: 'text-button' }), signOut());
   }
@@ -1231,10 +1231,19 @@
       noteAt('copy level')));
   }
 
+  function notActing() {
+    const why = host.words.acts?.[snap.acts];
+    return why && h('div', { key: 'acts', class: snap.acts === 'changed' ? 'notice warn' : 'notice' }, snap.acts === 'changed' && icon('warning'), h('p', {}, why));
+  }
+
+  /** All that there is of the page in the chat (R1). */
+  const inChat = () => h('main', { key: 'chat', class: 'in-chat' }, counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))), h('p', { class: 'soft' }, host.words.chat));
+
   function page() {
+    if (isDocked === false) return [inChat()];
     if (hasEnded) return whole(passage(host.words.end));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft' }, 'The Brigade service does not answer. The panel keeps trying.'));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none), signOut());
@@ -1242,6 +1251,7 @@
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
+        notActing(),
         untold.has(snap.activeLead) && notTold(),
         !wide.matches && tabs()),
       h('main', { key: 'views', class: 'views' }, ORDER.map(id => {
@@ -1249,7 +1259,7 @@
         return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
           isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
       })),
-      h('footer', { key: 'footer' }, mic && micBand(), snap.usage.length > 0 && planUsage(), autonomy()),
+      h('footer', { key: 'footer' }, mic && micLine(), snap.usage.length > 0 && planUsage(), autonomy()),
     ];
   }
 
@@ -1274,6 +1284,6 @@
   render();
   (async () => {
     lead = await host.opened;
-    poll();
+    host.onDocked(dock);
   })();
 })();

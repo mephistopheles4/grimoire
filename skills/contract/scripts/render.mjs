@@ -2,7 +2,7 @@
 // The contract skill's interview script. Zero dependencies, Node 24.0.0 or
 // later. It makes an interview's scratch folder, checks a draft, writes the
 // page the person answers on, reads an answer block back against its draft,
-// and deletes its own three files.
+// and deletes its own files.
 //
 //   node render.mjs --version
 //   node render.mjs --new-folder ['<parent>']
@@ -127,7 +127,7 @@ const kindsBytes = () => readFileSync(resolve(here, 'kinds.json'));
  * makes, named `contract-interview-` and 16 random lowercase hex digits. The
  * script sets no file mode in it or on it. */
 const SCRATCH = /^contract-interview-[0-9a-f]{16}$/;
-const FILES = { page: 'interview.html', answers: 'answers.json', draft: 'draft.interview.json' };
+const FILES = { page: 'interview.html', answers: 'answers.json', fill: 'fill.txt', draft: 'draft.interview.json' };
 const inScratch = file => SCRATCH.test(basename(dirname(resolve(file))));
 
 /** The folder a new scratch folder goes in when the person names none: the
@@ -174,8 +174,9 @@ function newFolder(parentArg) {
   return 0;
 }
 
-/** Delete the script's own files in a scratch folder: the page and the answers
- *  file, and with `--draft` the draft. Nothing else, and never the folder. */
+/** Delete the script's own files in a scratch folder: the page, the answers
+ *  file and the text for a field, and with `--draft` the draft. Nothing else,
+ *  and never the folder. */
 function clean(folder, withDraft) {
   if (!SCRATCH.test(basename(resolve(folder)))) {
     say('render.mjs: --clean deletes only in a scratch folder, named contract-interview- and 16 lowercase hex digits. This folder is not one.');
@@ -189,7 +190,7 @@ function clean(folder, withDraft) {
     say(`cannot read ${named(folder)}: ${e.code || e.name}`);
     return 2;
   }
-  const mine = [FILES.page, FILES.answers, ...(withDraft ? [FILES.draft] : [])];
+  const mine = [FILES.page, FILES.answers, FILES.fill, ...(withDraft ? [FILES.draft] : [])];
   for (const name of mine) {
     const p = join(folder, name);
     if (!entries.includes(name) || lstatSync(p).isDirectory()) continue;
@@ -201,8 +202,9 @@ function clean(folder, withDraft) {
   return 0;
 }
 
-/* Claude writes the pasted block verbatim, fence and all. One surrounding
- * code fence is stripped; anything else is read as the block. */
+/* A sent block is the file that the page link keeps, and a pasted one is
+ * written verbatim, fence and all. One surrounding code fence is stripped;
+ * anything else is read as the block. */
 const unfence = text => {
   const m = /^\s*```[A-Za-z]*\r?\n([\s\S]*?)\r?\n```\s*$/.exec(text);
   return m ? m[1] : text;
@@ -242,34 +244,23 @@ function answers(draftFile, blockFile, shared) {
 
 /* -- the page ----------------------------------------------------------------
  *
- * One self-contained file: the template, the Aviation bundle, the fonts as
- * data, the module and the draft, with nothing loaded from the network. */
+ * One self-contained file: the template, Vellum's stylesheet,
+ * behaviours and fonts as data, the module and the draft, with nothing loaded from the network. */
 
 /** The page's first line. `--out` overwrites a file only when its first line
  *  is this one, so it never replaces a page or file it did not write. A
  *  comment after the doctype keeps the page in standards mode. */
 const MARKER = "<!doctype html><!-- the contract skill's interview page, written by render.mjs -->";
 
-/* Each face with the range IBM declares for it: two rules for one family and weight with no range would leave
- * only the last in force. */
-const LATIN1 =
-  'U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2013-2014, ' +
-  'U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030, U+2039-203A, U+2044, U+20AC, ' +
-  'U+2122, U+2212, U+FB01-FB02';
-const PI =
-  'U+03C0, U+0E3F, U+2000-200D, U+2010-2012, U+2015, U+2028-2029, U+202F, U+2032-2033, ' +
-  'U+203E, U+205F, U+2070, U+2074-2079, U+2080-2089, U+2113, U+2116, U+2126, U+212E, ' +
-  'U+2150-2151, U+2153-215E, U+2190-2199, U+21A9-21AA, U+21B0-21B3, U+21B6-21B7, ' +
-  'U+21BA-21BB, U+21C4, U+21C6, U+2202, U+2206, U+220F, U+2211, U+2215, U+2219-221A, ' +
-  'U+221E, U+222B, U+2236, U+2248, U+2260, U+2264-2265, U+2400-2421, U+2500-259F, ' +
-  'U+25CA, U+2713, U+274C, U+2B0E-2B11, U+3000, U+FEFF, U+FFFD';
+/* Vellum's faces: each file holds every weight, and each is given the range
+ * Vellum declares for it, so a character outside it falls to the system's. */
+const LATIN =
+  'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, ' +
+  'U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
 const FONTS = [
-  ['400', 'IBMPlexMono-Regular-Latin1.woff2', LATIN1],
-  ['400', 'IBMPlexMono-Regular-Pi.woff2', PI],
-  ['500', 'IBMPlexMono-Medium-Latin1.woff2', LATIN1],
-  ['500', 'IBMPlexMono-Medium-Pi.woff2', PI],
-  ['600', 'IBMPlexMono-SemiBold-Latin1.woff2', LATIN1],
-  ['600', 'IBMPlexMono-SemiBold-Pi.woff2', PI],
+  ['Archivo', 'archivo-latin.woff2'],
+  ['Public Sans', 'public-sans-latin.woff2'],
+  ['Chivo Mono', 'chivo-mono-latin.woff2'],
 ];
 
 const cspHash = text => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
@@ -282,14 +273,13 @@ function page(draft, draftBytes, opts) {
   const kb = kindsBytes();
   // The module ends with its Node export line, which the page has no use for.
   const moduleSource = readFileSync(resolve(here, 'interview.js'), 'utf8').replace(/\nif \(typeof module[^\n]*\n?$/, '\n');
-  /* The Aviation design system, vendored whole from its dist/aviation.bundle.css
-   * at 6297a04, the merge commit of its pull request 10 and the first to carry
-   * the réseau ground the page stands on. Do not edit it in place: replace it
-   * from the design system, and record the commit here when you do. */
-  const aviation = readFileSync(join(assets, 'aviation.bundle.css'), 'utf8');
-  const faces = FONTS.map(([weight, file, range]) => {
+  /* The Vellum design system, vendored whole: assets/VELLUM.md names the
+   * commit, and a test holds each file to its hash. */
+  const vellum = readFileSync(join(assets, 'vellum.bundle.css'), 'utf8');
+  const behaviours = readFileSync(join(assets, 'vellum.behaviours.js'), 'utf8');
+  const faces = FONTS.map(([family, file]) => {
     const b64 = readFileSync(join(assets, file)).toString('base64');
-    return `@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:${weight};font-display:block;unicode-range:${range};src:url(data:font/woff2;base64,${b64}) format('woff2')}`;
+    return `@font-face{font-family:'${family}';font-style:normal;font-weight:100 900;font-display:block;unicode-range:${LATIN};src:url(data:font/woff2;base64,${b64}) format('woff2')}`;
   }).join('\n');
 
   /* JSON inside a script block: every "<" is written as its escape, so no
@@ -317,12 +307,13 @@ function page(draft, draftBytes, opts) {
    * slot where the template has it, and never searches what a fill put in. */
   const fills = {
     '/*TITLE*/': () => draft.title.replace(/[<>&]/g, ''),
-    '/*AVIATION*/': () => aviation,
+    '/*VELLUM*/': () => vellum,
+    '/*BEHAVIOURS*/': () => behaviours,
     '/*FONTS*/': () => faces,
     '/*DATA*/': () => data,
     '/*MODULE*/': () => moduleSource,
   };
-  const filled = tail.replace(/\/\*(?:TITLE|AVIATION|FONTS|DATA|MODULE)\*\//g, slot => fills[slot]());
+  const filled = tail.replace(/\/\*(?:TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\//g, slot => fills[slot]());
 
   /* The content security policy: nothing from the network, the page's own
    * scripts and styles allowed by their hashes, fonts and images from inline

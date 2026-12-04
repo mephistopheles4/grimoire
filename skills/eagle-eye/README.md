@@ -30,7 +30,7 @@ region numbered and every pane it hides until you click. The second is the
 tour's walk.
 
 <p align="center">
-  <img src="../../docs/brand/eagle-eye-skill-sheet-1.svg" width="100%" alt="The eagle-eye page on the skill's own design box after one option changes to Prompt-only, with each region numbered and named in a parts list, and the option cards, the sheet, the export box and the coach prediction drawn as separate views">
+  <img src="../../docs/brand/eagle-eye-skill-sheet-1.svg" width="100%" alt="The eagle-eye page on the skill's own design box after one option changes to Prompt-only, with each region numbered and named in a parts list, and the option cards, the sheet, what the send button gives and the coach prediction drawn as separate views">
 </p>
 
 <p align="center">
@@ -75,6 +75,32 @@ Every edge states **why**, and every edge is `measured`, `sourced`, or
 as hard as it colours on a measurement. Naming the tier is how you find out
 that a confident-looking verdict rests on three guesses.
 
+## The page talks to your agent
+
+**Send to your agent** gives the set you picked to the agent that opened the
+page. The agent says it back, and changes the box only after your yes in chat.
+You can also tell the agent in chat, or by voice, what to change on the page, and
+it does it in the tab you look at. A line in the corner says what it did.
+
+While a page is linked, it has an address on your own computer, at `127.0.0.1`,
+and a small server there gives it. Know who can read such a page:
+
+- **Your agent can read all of it, before you press Send,** what you typed and did
+  not send too. What it reads goes to its model's provider, as your chat does.
+- **A browser extension that may read every site can read it and press the
+  button,** and so can a model that drives your browser. For a page opened as a
+  file, Chrome keeps extensions out until you allow it.
+- **A program that runs as you can too,** and a sandbox that reads your files and
+  can reach `127.0.0.1`. The sends wait in a folder of your own account,
+  not encrypted, until the agent closes the link. If it never does, they go when
+  a page is opened more than 7 days later.
+- The browser keeps the page's title and address in its history, and may sync
+  them. Your picks are not in that address.
+
+**Ask for the file when a box is private.** It is the same page. The button then
+copies, and you paste in the chat. The link also ends by itself after 30 minutes
+with no tab and no waiting agent, and after 12 hours with no use.
+
 ## Run the renderer by hand
 
 No install, no dependencies. Node 24 or later:
@@ -98,7 +124,7 @@ node skills/eagle-eye/render.mjs <box.json> --out page.html
 | [`render.mjs`](render.mjs) | The renderer and the validator. |
 | [`audit.mjs`](audit.mjs) | An optional audit of the argued edges. It ranks them, so you know which to reread first. It sends the box's text to the model provider, and only when you run it with a key. The provider charges each request to that key. |
 | [`box.schema.json`](box.schema.json) | The shape of a box file. |
-| [`lib/`](lib) | The one module the page and the tests both run. |
+| [`lib/`](lib) | The page's template, the one module the page and the tests both run, and `page-link.mjs`, which links the page to an agent. |
 | [`reference/`](reference) | How to write an edge, the edge audit, and the box file in detail. |
 | [`examples/`](examples) | A complete box: the skill's own design, boxed. |
 

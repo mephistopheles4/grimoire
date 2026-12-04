@@ -40,17 +40,33 @@ you put in them, and wherever you host a page the renderer wrote.
 
 grimoire is a set of agent skills and one Claude Code mod. A skill is prose an
 agent follows, plus a renderer that turns a JSON file into one self-contained
-HTML page. There is no server, no account and no database. Node runs the
-renderer on your machine, and neither the renderer nor the page makes a network
+HTML page. There is no account and no database. Node runs the
+renderer on your machine, and neither the renderer nor the page it writes makes a network
 request.
 
+**A linked page talks to a server on this machine, and to nothing else.** When
+eagle-eye or the contract skill opens its page, `page-link.mjs` in that skill gives the page from
+a server on `127.0.0.1`, so that its button can send to the agent and the agent can
+read and work the page. The file on disk does not change and works without it.
+The [page link section](docs/security/rendering.md#the-page-link) says what holds
+it and who can still read a linked page, and
+[ADR 0022](docs/adr/0022-a-skills-page-may-be-linked-to-its-agent.md) records why.
+
 **The Brigade service is a background process that the plugin starts.**
-Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, and since 0.210.0 Antigravity can install it too, so every
-Claude Code or Antigravity session that has the plugin runs the shim, and the first one starts the service: one per user, and one more for each checkout loaded as a plugin, which outlives the session, answers on a local
-pipe. Since 0.236.0 it also listens on `127.0.0.1`, on Windows alone, while a Brigade panel that the owner opened in a browser is signed in, 12 hours at most: one page at a time, let in by a link that works once ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)). A press in the Antigravity app opens it, or, since 0.243.0, `/brigade browser` typed at a Claude Code lead's prompt: while that page is signed in, the lead's mod tells the service what its pane shows, which stays in memory, and takes a lower level, marks and ticks from it. Otherwise the service opens no network port. It keeps a record of each member it starts and two logs
-in its data folder, and since 0.220.0 has a `leads/` folder there for each lead's roster, to-do ticks, decisions, marks and autonomy level, which stays until the owner deletes it. Since 0.222.0 a lead in the Antigravity app fills it through the tools of the Brigade panel, whose inputs and answers go to the provider of that conversation's model ([detail](docs/security/brigade.md#the-brigade-panel)). While such a panel is open the service runs `gh pr list` for the pull requests on that lead's roster, under the owner's GitHub sign-in. It can start members on Claude Code, on Antigravity, on Codex through an adapter the owner installs, and on
+Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, since 0.210.0 Antigravity can install it too, and since 0.237.0 Codex, so every
+Claude Code or Antigravity session and every Codex chat that has the plugin runs the shim, and the first one starts the service: one per user, and one more for each checkout loaded as a plugin, which outlives the session, answers on a local
+pipe. Since 0.236.0 it also listens on `127.0.0.1`, on Windows alone, while a Brigade panel that the owner opened in a browser is signed in, 12 hours at most: one page at a time, let in by a link that works once ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)). A press in the Antigravity app opens it, or, since 0.252.0, `/brigade browser` typed at a Claude Code lead's prompt: while that page is signed in, the lead's mod tells the service what its pane shows, which stays in memory, and takes a lower level, marks and ticks from it. Otherwise the service opens no network port. It keeps a record of each member it starts and two logs
+in its data folder, and since 0.220.0 has a `leads/` folder there for each lead's roster, to-do ticks, decisions, marks and autonomy level, which stays until the owner deletes it. Since 0.222.0 a lead in the Antigravity app fills it through the tools of the Brigade panel, whose inputs and answers go to the provider of that conversation's model ([detail](docs/security/brigade.md#the-brigade-panel)). Since 0.241.0 a lead in the Codex app does too, and they go to OpenAI or the provider Codex's settings name; the panel there shows a waiting permission request's text too, and what the app keeps or sends of that is not known; since 0.245.0 the owner also acts there, and the service goes by the marks that Codex puts on a call, which Codex does not promise, to tell the owner's press from the model's call ([detail](docs/security/brigade.md#the-panel-in-codex)). While such a panel is open the service runs `gh pr list` for the pull requests on that lead's roster, under the owner's GitHub sign-in. It can start members on Claude Code, on Antigravity, on Codex through an adapter the owner installs, and on
 agents the owner names in its settings file. An Antigravity member starts in Antigravity's own auto mode: Antigravity's checker approves most of its edits and commands, and the session that leads it sees only what that mode still asks. A Codex member starts in Codex's `agent` mode or not at all: Codex's own reviewer decides most requests there, and a command it approves leaves Codex's sandbox with nobody asked. A Codex member starts only in a folder that Codex's own settings trust, and those settings, `.codex/config.toml` in the home folder, can hold keys; the service keeps only the project entries while it checks. The output of a Codex member's commands goes to OpenAI too, or to the provider Codex's settings name, and those commands can read almost any file of the owner's. A member's task, its messages and the code it reads
-go to that agent's provider. What a member writes and asks for also goes to its lead's provider, and the name and repository of every member to the provider of any session that asks for the status: for Antigravity, Google or the provider of another model picked there. The service has the environment of the session that started it for as long as it runs, secrets included, and gives it, less the variables that name a session, and for every agent but Claude Code less git's own variables, to the members it starts for any session. It refuses to start a Claude Code member for a session whose API key, gateway or provider settings differ from its own, and runs `claude agents --json` every 15 seconds while it has a Claude Code member to follow. Its code tools run a language server over a project, and a rename writes the worktree's files; they do nothing until one is installed in the service's tools folder. `install_language_server` puts one there when a session asks: it downloads the latest packages from npm (of TypeScript, the latest 6), held to no exact version and no hash, and the code tools then run them. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+go to that agent's provider. What a member writes and asks for also goes to its lead's provider, and the name and repository of every member to the provider of any session that asks for the status: for Antigravity, Google or the provider of another model picked there, and for Codex, OpenAI or the provider Codex's settings name. Codex gives the service a short environment, so one that a Codex chat started can make every session's members use the sign-ins in the home folder ([detail](docs/security/brigade.md#the-brigade-service)). The service has the environment of the session that started it for as long as it runs, secrets included, and gives it, less the variables that name a session, and for every agent but Claude Code less git's own variables, to the members it starts for any session. It refuses to start a Claude Code member for a session whose API key, gateway or provider settings differ from its own, and runs `claude agents --json` every 15 seconds while it has a Claude Code member to follow. Its code tools run a language server over a project, and a rename writes the worktree's files; they do nothing until one is installed in the service's tools folder. `install_language_server` puts one there when a session asks: it downloads the latest packages from npm (of TypeScript, the latest 6), held to no exact version and no hash, and the code tools then run them. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
+
+**The voice server is a second program that Antigravity and Codex start.** Since 0.246.0
+`mcp_config.json` registers `brigade/voice/main.ts`, and since 0.248.0 `.codex-plugin/mcp.json` does, so Antigravity runs one for the app and Codex one for each chat, with the `node` from the app's `PATH`, wherever the plugin is installed. It ends when the app closes its input. Claude Code does not get it.
+It talks with the app alone, over its input and output, opens no port and writes no file. It opens no microphone until the owner presses **Start listening** on its
+page, in a chat whose model has opened it, which the skill does on `/incantation`, in Codex `$incantation`. Then it starts Incantation's listener, and what that hears goes into that chat as text, and so to the provider of the chat's model: in Antigravity Google, or another one picked there, and in Codex OpenAI, or the one Codex's settings name.
+No tool of it lets a model open the mic or undo its mute, but a model that may run commands can start the listener itself.
+In Codex the owner first sends one sentence with a random code, which tells the chat that the page's lines are their words. Whoever gets that code can write as the owner there, and a server that a trusted project names `incantation` takes the place of this one unseen.
+The [Brigade page](docs/security/brigade.md#voice-in-the-antigravity-and-codex-apps) says who could speak, be heard or open the mic, and what leaves the machine.
 
 **The Brigade mod is code Claude Code runs in every session that has the
 plugin.** It is a hooks module, `brigade/register.tsx`, named by
@@ -145,15 +161,15 @@ list, with at most one checked owner/name from a card's field passed as
 `GH_REPO` in the run's environment, whose characters keep any host form out
 (no host part such as `example.com/` can pass): once a minute per repository,
 the named repositories taking turns past five, with a
-15-second limit and one run at a time. Since 0.218.0 a second fixed list
-follows for a repository where a shown card's pull request is open: `gh pr list
---state open` with each pull request's checks, merge state and reviews, whose
-bodies a fixed filter drops inside `gh`. Together that is at most 12 runs a
+15-second limit and one run at a time. Since 0.218.0 a second run
+follows for a repository where a shown card's pull request is open, since 0.231.0
+`gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
+merge state, target branch and reviews, without the reviews' text. Together that is at most 12 runs a
 minute. From it the pane hands the lead one note, in fixed words, when a
-member's pull request has failed checks, a conflict or a new review, is ready to
-merge, or can't be read: so anyone who can review a pull request on a card can
+member's pull request has failed checks, a conflict, an approval or a new review, is
+ready to merge, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of
-their own text in it. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
+their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
 pill also runs `gh pr view <number> --web`, a second fixed list: its one
 variable argument is the card's checked pull request number, on the command
 line, and the repository `gh` answered with is its `GH_REPO`, behind a constant `github.com/` host. It has the
@@ -210,7 +226,7 @@ and drops the rest of the answer, its cost included. The file holds numbers only
 of an install, and each turn overwrites it. With no such limits, as off a
 claude.ai subscription, nothing is written. The Brigade service reads it, and the
 usage summaries of a lead's sessions, for the Brigade panel in the Antigravity
-app and in a browser. No tool gives a model the plan's limits, and none of the service's tools
+and the Codex app, and in a browser. No tool gives a model the plan's limits, and none of the service's tools
 gives it the summaries; a Claude Desktop lead's `read_context` gives each session's
 context figure, as before. The points below hold for this file too,
 except that it does not pile up.
@@ -661,7 +677,7 @@ edge audit sends to a provider: see
 installer downloads files: see
 [What Incantation's runtime installer contacts](#what-incantations-runtime-installer-contacts).
 The Brigade service also sends requests, to the npm registry, when a session asks it to
-install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity app or in a browser: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
+install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity or the Codex app or in a browser: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
 
 No script in the tree rewrites a file a person hands it. The contract skill
 validates what it builds with `claude plugin validate --strict`, the standard
@@ -738,8 +754,9 @@ a number or a fixed string. Ids are validated against a strict pattern.
 - **Nothing from a file is safe as an object key, ids included.** An id like
   `constructor` passes validation but collides with `Object.prototype`. Use
   maps with no prototype.
-- **The pages make no network request.** Fonts are vendored and inlined, and
-  tests assert zero external references on every page and the site index.
+- **The pages, as files, make no network request.** Fonts are vendored and
+  inlined, and tests assert zero external references on every page and the site
+  index. A page that the page link serves talks to that server on `127.0.0.1` only.
 - **The escape lives in a module, not in the template**, because a function
   inside a template is a function no test can reach. Tests pin its exact width.
 

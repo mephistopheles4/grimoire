@@ -319,9 +319,9 @@ type World = ReturnType<typeof makeFs> & {
   ghOutBy: Record<string, string>
   /** Every `gh` start, its argv, and what it was started with. */
   ghCalls: string[][]
-  /** The pull request watch's own list (spec 0019), kept apart from the
-   *  pane's: its runs, with what each was started with, its exit code, and its
-   *  answer by `GH_REPO`, the base repository's under the empty name. */
+  /** The pull request watch's own run (spec 0019), kept apart from the
+   *  pane's list: its runs, with what each was started with, its exit code, and its
+   *  answer by `GH_REPO`, the base repository's, `o/r`, under the empty name. */
   watchCalls: { argv: string[]; init: any }[]
   watchExit: number
   /** While true, one of its runs waits for `releaseWatch`. */
@@ -663,9 +663,9 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     w.inits.push(e.init)
     const answered = await w.procHook?.(e)
     if (answered !== undefined) return { value: answered } as any
-    if (e.argv[0] === 'gh' && e.argv[4] === 'open') {
+    if (e.argv[0] === 'gh' && e.argv[1] === 'api') {
       w.watchCalls.push({ argv: [...e.argv], init: e.init })
-      const repo = e.init?.env?.GH_REPO
+      const repo = e.init?.env?.GH_REPO === 'o/r' ? undefined : e.init?.env?.GH_REPO
       // Unless a test says otherwise, what the pane's own list gave, with nothing to note.
       const same = () => JSON.stringify(JSON.parse(repo === undefined ? w.ghOut : (w.ghOutBy[repo] ?? w.ghOut)).map((p: any) => watchedPr(p.number, 'o/r', { url: p.url, isDraft: p.isDraft === true, mergeStateStatus: 'BLOCKED' })))
       const stdout = w.watchOut[repo ?? ''] ?? same()
@@ -12334,7 +12334,7 @@ for (const [what, interrupt] of INTERRUPTS) {
 // --- the pull request watch (spec 0019) ----------------------------------------
 //
 // The rules are held in tests/brigade-prs.test.mjs; these drive the wiring: when
-// the second list runs, and the submit.
+// the second run goes, the lead's turns, and the submit.
 
 const PR_NOTE = /^Brigade \(plugin note\): .*"Pull request notes" says\.$/
 const prNotes = (seen: any[]) => seen.filter(e => PR_NOTE.test(String(e.text).split('\n')[0] ?? ''))
@@ -12347,7 +12347,9 @@ const watchedPr = (n: number, repo = 'o/r', over: Record<string, unknown> = {}) 
   headRefOid: 'a'.repeat(40),
   mergeable: 'MERGEABLE',
   mergeStateStatus: 'CLEAN',
-  author: 'app/some-app',
+  author: 'some-app',
+  base: 'main',
+  tip: '1'.repeat(40),
   checks: [{ n: 'check', w: 'check', at: '2026-12-03T17:58:46Z', s: 'SUCCESS' }],
   reviews: [],
   ...over,
@@ -12369,8 +12371,8 @@ test("spec 0019 C4: an open pull request on a card is read once a minute per rep
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { isDraft: true })])
     w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj', { isDraft: true, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
-  expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000 }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } }])
-  expect(w.watchCalls[0]?.argv.slice(0, 7)).toEqual(['gh', 'pr', 'list', '--state', 'open', '--limit', '100'])
+  expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000, env: { GH_REPO: 'o/r' } }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } }])
+  expect(w.watchCalls[0]?.argv.slice(0, 7)).toEqual(['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}'])
   expect(w.watchCalls[1]?.argv).toEqual(w.watchCalls[0]?.argv)
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): alpha PR 341 is ready to merge; beta PR 7 has a conflict. Act ${PR_SAYS}`])
   expect(prNotes(seen)[0].origin).toEqual({ kind: 'plugin', name: 'grimoire' })
@@ -12381,7 +12383,7 @@ test("spec 0019 C4: an open pull request on a card is read once a minute per rep
   expect(prNotes(seen).length).toBe(1)
 })
 
-test('spec 0019 C4: the second list does not run when no shown pull request is open', async ($, on) => {
+test('spec 0019 C4: the second run does not go when no shown pull request is open', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341, { state: 'CLOSED' }), ghPr(342)])
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { state: 'MERGED' })])
@@ -12402,7 +12404,7 @@ test('spec 0019 C3: a dropped or rejected note is handed over again at the next 
 })
 
 for (const [label, setup, recover, who] of [
-  ['the second list', (w: World) => { w.watchExit = 1 }, (w: World) => { w.watchExit = 0 }, 'alpha, beta'],
+  ['the second run', (w: World) => { w.watchExit = 1 }, (w: World) => { w.watchExit = 0 }, 'alpha, beta'],
   ["the pane's own list", (w: World) => { w.ghExit = 1 }, (w: World) => { w.ghExit = 0 }, 'alpha, beta'],
   ['the host check', (w: World) => { w.env = {} }, (w: World) => { macos(w) }, 'alpha, beta'],
   ["a base answer for another repository's pull request", (w: World) => { w.watchOut[''] = JSON.stringify([watchedPr(341, 'evil/x')]) }, (w: World) => { delete w.watchOut[''] }, 'alpha'],
@@ -12426,7 +12428,7 @@ for (const [label, setup, recover, who] of [
   })
 }
 
-test('spec 0019 C4: a pane closed while the second list runs gives no note', async ($, on) => {
+test('spec 0019 C4: a pane closed during the second run gives no note', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341)])
     w.holdWatch = true
@@ -12439,6 +12441,64 @@ test('spec 0019 C4: a pane closed while the second list runs gives no note', asy
   await w.clock.settle()
   expect(w.watchCalls.length).toBe(1)
   expect(prNotes(seen)).toEqual([])
+})
+
+const leadTurn = ($: any, over: object = {}) => ({
+  start: () => $.turn.start({ text: 'go on', turnId: 'lead-1', ...over }),
+  end: () => $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 'lead-1', reason: 'answer', ...over }),
+})
+
+test("spec 0019 C10: no note while the lead's turn runs; after it a fresh pass notes what still stands, and nothing of a pull request merged meanwhile", async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  const turn = leadTurn($)
+  await turn.start()
+  // A helper that ends does not end the lead's own turn.
+  await leadTurn($, { agentId: 'helper', turnId: 'sub-1' }).end()
+  w.watchOut[''] = JSON.stringify([watchedPr(341)])
+  w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj')])
+  await w.clock.advance(180000)
+  expect(w.watchCalls.length).toBe(8)
+  expect(prNotes(seen)).toEqual([])
+  w.ghOut = JSON.stringify([ghPr(341, { state: 'MERGED' })])
+  w.watchOut[''] = '[]'
+  await turn.end()
+  await w.clock.settle()
+  expect(prNotes(seen)).toEqual([])
+  await w.clock.advance(60000)
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): beta PR 7 is ready to merge. Act ${PR_SAYS}`])
+})
+
+test('spec 0019 C10: a pass that a turn of the lead ran in gives no note, though the turn is over, and the next pass does', async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, w => {
+    w.watchOut[''] = JSON.stringify([watchedPr(341)])
+    w.holdWatch = true
+  })
+  const turn = leadTurn($)
+  await turn.start()
+  await turn.end()
+  w.holdWatch = false
+  w.releaseWatch()
+  await w.clock.settle()
+  expect(prNotes(seen)).toEqual([])
+  await w.clock.advance(60000)
+  expect(prNotes(seen).length).toBe(1)
+})
+
+test("spec 0019 C10: a pass that began in the lead's turn gives no note, and a subagent's turn holds none", async ($, on) => {
+  const { w, seen } = await watchWorld(on, $, () => {})
+  const turn = leadTurn($)
+  await turn.start()
+  w.watchOut[''] = JSON.stringify([watchedPr(341)])
+  w.holdWatch = true
+  await w.clock.advance(60000)
+  await turn.end()
+  w.holdWatch = false
+  w.releaseWatch()
+  await w.clock.settle()
+  expect(prNotes(seen)).toEqual([])
+  await leadTurn($, { agentId: 'helper', turnId: 'sub-1' }).start()
+  await w.clock.advance(60000)
+  expect(prNotes(seen).length).toBe(1)
 })
 
 // --- the quiet-member watch (spec 0006) --------------------------------------

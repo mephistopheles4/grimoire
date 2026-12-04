@@ -882,7 +882,7 @@
     },
     {
       "region": "export",
-      "now": "When you finish, Export gives one line. Paste it back to the agent, and it reads your options."
+      "now": "When you finish, press Send to your agent. It reads the options you chose."
     }
   ]
 }

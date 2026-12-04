@@ -7,6 +7,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
 - [What the head chef does](#what-the-head-chef-does)
 - [The Brigade pane](#the-brigade-pane)
   - [In the Antigravity app](#in-the-antigravity-app)
+  - [In the Codex app](#in-the-codex-app)
   - [In a browser](#in-a-browser)
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
@@ -78,9 +79,10 @@ can name it on the row (`repo`, as `owner/name`): the pane then asks `gh` about
 that repository too, the repositories taking
 turns past five, and the pane names it on the Pull
 requests row. While one of these pull requests is open, the pane also reads its
-checks, merge state and reviews in the same minute, at most 12 runs a minute in
-all. It tells the lead when one has failed checks, a conflict or a new review, or
-is ready to merge, and when it can't read them three times in a row. **The
+checks, merge state, target branch and reviews in the same minute, at most 12 runs a
+minute in all. Once the lead is idle, it tells it when one has failed checks, a conflict,
+an approval or a new review, or is ready to merge, when the branch it targets moved,
+and when it can't read them three times in a row. **The
 details need `gh` installed, signed in, and run from a github.com repository.**
 Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". A pull request opened from a
@@ -216,7 +218,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
 - **Pull requests** groups those on the lead's cards by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
   service puts it back to 1.
-- The voice bar is there while Incantation runs.
+- While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
+  **Unmute** and **Stop**. **Stop** ends voice. While voice is off the line is not there.
 
 The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not. There the lead
 looks at pull requests on a timer, and nothing watches for a session that goes quiet, so look at the panel for those.
@@ -227,25 +230,48 @@ sessions other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).
 
+### In the Codex app
+
+The same panel opens in the Codex app. Open **Brigade** from the app's own list, beside a chat. The lead opens it too when
+it loads head-chef. It belongs to the chat it stands beside, and the Codex command line has none.
+
+- **In the chat.** The app can draw Brigade in the chat itself. It then shows only how much waits, as it was at that
+  moment. Press **Expand** to open it beside the chat.
+- **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
+  to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
+- **`The buttons work once the lead has used Brigade in this chat.`** Codex has not shown yet how it marks the lead's own
+  calls, which is how Brigade tells them from your presses. Ask the lead to read its autonomy level, and the buttons go on.
+  After a restart of the app or of the Brigade service this starts over.
+- **`Codex has changed how it marks calls, so the buttons are off and the level is 1.`** Brigade can no longer tell your
+  press from the lead's call. Update grimoire, then restart the app. Until then, tell the lead in its chat.
+- While the buttons are off, **Stop**, **Deny** and a lower level still work, as long as Brigade knows the form of the
+  panel's calls. Such a Deny is recorded as the lead's.
+- There is no **Open in browser**.
+- The two limits of the Antigravity panel hold: the lead gets no note of a quiet session or of a pull request.
+
+When the panel says to close it and open it again, open **Brigade** from the app's list once more. When it says that this
+chat's session was a member's, the chat can't lead: start another one.
+
 ### In a browser
 
-On Windows you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app and
-for Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code lead type
-`/brigade browser` at the prompt, on that computer. The page starts on that lead, and **Change** lists the others. There
-is one page at a time: opening another ends the one before.
+On Windows you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
+Codex app and Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code
+lead type `/brigade browser` at the prompt, on that computer. The Codex app opens none, but its chats are in the list. The
+page starts on the lead that opened it, and **Change** lists the others. There is one page at a time: opening another ends
+the one before.
 
-An Antigravity conversation is in the list while it is open. A Claude Code lead joins when you type `/brigade browser` in
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade browser` in
 it, and is there as long as its Brigade pane is open and the page is signed in. The page shows what that pane shows of its
 cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 
-You can do there what you do in the Antigravity app's panel, with these differences:
+You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
 
-- **The level only goes down.** To raise it, or to write a goal, use the panel in the Antigravity app, or type the
+- **The level only goes down.** To raise it, or to write a goal, use the panel in the lead's own app, or type the
   command that the page shows in the Claude Code lead's chat.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself.
-- There is no voice bar.
+- There is no line for voice, so the mic is neither shown nor switched there.
 
 The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
 your lead. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
@@ -264,7 +290,7 @@ its `SKILL.md` is generated from:
 ## Usage summaries, and the limits of what the pane draws
 
 Since 0.60.0 every session with the plugin writes its own usage numbers to a
-small summary file. Since 0.228.0 the Brigade panel in the Antigravity app draws its Claude Code
+small summary file. Since 0.228.0 the Brigade panel draws its Claude Code
 sessions from these files too, and Claude's plan limits from `plan.json` beside them, which the
 pane does not read. Since 0.61.0 the pane draws a member's card from that file
 whenever it passes its checks, so a member whose transcript is too large to

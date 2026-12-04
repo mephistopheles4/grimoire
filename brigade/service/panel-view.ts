@@ -139,8 +139,8 @@ function decisionsOf(leads: Sources['leads'], lead: string, { historyPages, sear
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** The one line the lead gets when it opens the panel. Counts alone: no text of a member or a file. */
-export function countsOf({ leads, members }: { leads: Leads; members: Pick<Members, 'of'> }, connection: string, lead: string): string {
+/** What the lead gets when it opens the panel, and the page while it stands in the chat. Counts alone: no text of a member or a file. */
+export function countsOf({ leads, members }: { leads: Leads; members: Pick<Members, 'of'> }, connection: string, lead: string): string[] {
   const own = members.of(connection, lead)
   const [list, ticks, review] = [leads.roster(lead), leads.ticks(lead), leads.toReview(lead)]
   const { level } = leads.autonomy(lead)
@@ -151,5 +151,5 @@ export function countsOf({ leads, members }: { leads: Leads; members: Pick<Membe
     counted(requestsOf(own).length, 'waiting request'),
     'value' in review ? `${counted(review.value.total, 'decision')} to review` : 'decisions that cannot be read',
     `autonomy level ${level} (${LEVEL_NAMES[level]})`,
-  ].join(', ')
+  ]
 }

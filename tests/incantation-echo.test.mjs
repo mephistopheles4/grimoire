@@ -624,12 +624,13 @@ test('claim 9: the turn hold joins a turn judged unfinished with what follows, a
   hold.tick(1500, true);
   hold.tick(3000, false);
   assert.equal(released.length, 0, 'speech heard restarts the quiet');
-  await hold.offer({ pcm: Buffer.from('bb'), overlap: true }, 3100);
+  await hold.offer({ pcm: Buffer.from('bb'), overlap: true, nearLine: true }, 3100);
   assert.equal(hold.holding, true);
-  await hold.offer({ pcm: Buffer.from('cc') }, 3200);
+  await hold.offer({ pcm: Buffer.from('cc'), nearLine: false }, 3200);
   assert.equal(released.length, 1);
   assert.equal(released[0].pcm.toString(), 'aabbcc', 'the three joined');
   assert.equal(released[0].overlap, true);
+  assert.equal(released[0].nearLine, true, 'with one part near a line, all of it is (0023, S4.8)');
   assert.equal(released[0].joins, 2);
   // Quiet long enough lets a held turn go.
   const quiet = [];

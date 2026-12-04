@@ -1,6 +1,11 @@
 // The page's way out in a browser (docs/spec/0021-brigade-panel-browser.md, S3.2 and S4.1): the
 // same one function as in bridge.js, which says what it answers. The page signs in with the code
-// in its address. Its token is in this page's memory and nowhere else.
+// in its address. Its token is in this page's memory and nowhere else. What differs here:
+//   words.raise                 how to raise the level, as `canRaise` is false: by the lead's app as
+//                               the list of leads names it, with the lines to copy.
+//   open                        is not there, as the page's own links open by themselves.
+//   opened, leave()             a promise of the id of the lead that the page was opened for, and
+//                               what signs the page out.
 function connectHost() {
   'use strict';
   const code = location.hash.slice(1);
@@ -14,10 +19,11 @@ function connectHost() {
   const words = {
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
     pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.', JOINS] },
-    none: { title: 'No lead is open', says: ['A conversation in the Antigravity app shows here once its agent has used Brigade or its Brigade panel is open.', JOINS] },
+    none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', JOINS] },
     raise: {
       'Claude Code': { says: "To raise it, type this in the lead's chat:", lines: [{ id: 'auto', level: 2, text: '/brigade auto' }, { id: 'turbo', level: 3, text: '/brigade turbo ', then: 'and your goal' }] },
       Antigravity: { says: 'To raise it, use the Brigade panel in the Antigravity app.', lines: [] },
+      Codex: { says: 'To raise it, use the Brigade panel in the Codex app.', lines: [] },
     },
   };
 
@@ -85,6 +91,8 @@ function connectHost() {
 
   return {
     words,
+    isDocked: () => true,
+    onDocked: async then => then(),
     call: async (tool, inputs, isPoll = false) => {
       // Which plan is open is kept for the app alone, so this page remembers its own choice.
       if (tool === 'panel_open_plan') {

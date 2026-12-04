@@ -1,0 +1,688 @@
+// The voice page (docs/spec/0023-incantation-page.md, S6), as its script runs: on the stand-in
+// document and app of page-stand-in.mjs, once on the voice server itself, and at the end in a
+// real Chrome. The claim numbers are that spec's S13, and a letter I with a number is a rule of
+// brigade/voice/DESIGN.md. No test opens a microphone, and every heard word is made up.
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mock, test } from 'node:test';
+import { assemblePage, HOST_MARK, KEY_MARK, readPart } from '../brigade/panel/assemble.ts';
+import { voicePage } from '../brigade/voice/page.ts';
+import { connection, relay } from '../brigade/voice/stand-in.mjs';
+import { REFUSED } from '../brigade/voice/tools.ts';
+import { openDocument, settle } from './page-stand-in.mjs';
+
+const KEY = 'b'.repeat(32);
+const CHAT = '0a1b2c3d-0000-4000-8000-00000000000a';
+const APPS = ['antigravity', 'codex'];
+const DOCKED = { displayMode: 'fullscreen' };
+const SENTENCE = 'Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice k7q2mx] is my own spoken words.';
+const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
+const script = scriptOf(voicePage());
+
+const mic = (word = 'listening', voice = 'on') => ({ stamp: 1, word, digits: '012345670123456701234567', voice });
+const on = (more = {}) => ({ state: 'on', mic: mic(), heard: 'rename the file', said: ['Hi. I am listening.'], missed: [], notices: [], ...more });
+
+/** The voice page, drawn and connected. A test changes `server.view`, and gives a line with `server.give`. */
+async function openPage(view, { app = 'antigravity', context = app === 'codex' ? DOCKED : {}, ...options } = {}) {
+  const server = { view, waiting: [], give: data => { server.waiting.shift()(data); return settle(); } };
+  const tools = {
+    voice_view: () => server.view,
+    voice_start: () => { server.view = { state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }; return { state: 'starting' }; },
+    voice_next: () => new Promise(done => server.waiting.push(done)),
+    voice_sent: () => ({}),
+    voice_mute: ({ act }) => ({ said: { mute: 'mic-muted', unmute: 'mic-unmuted' }[act] ?? 'voice-muted' }),
+    voice_stop: () => { server.view = { state: 'over', why: 'button' }; return {}; },
+  };
+  const opened = await openDocument({ script, roots: ['page', 'live'], data: { 'page-key': KEY, 'page-host': app }, tools, context, ...options });
+  return { ...opened, server, asked: () => opened.callsOf('voice_view').length };
+}
+
+/** The page with voice on, which its own press started. */
+async function started(options) {
+  const opened = await openPage({ state: 'ready', sentence: options?.app === 'codex' ? SENTENCE : undefined }, options);
+  await opened.passed(520);
+  await opened.press('Start listening');
+  opened.server.view = on();
+  await opened.passed(500);
+  return opened;
+}
+
+const LINE = { id: '2-q4tz', text: '[voice] Heard: "rename the file" · plays 1 · line 2-q4tz' };
+
+// --- the relay ---
+
+test('claim 9: the page opens its next call before it sends the line, and tells how the app took it', async () => {
+  const { app, server, callsOf } = await started();
+  const before = app.sent.length;
+  await server.give({ state: 'on', line: LINE });
+  assert.deepEqual(app.sent.slice(before), ['voice_next', 'ui/message', 'voice_sent']);
+  assert.deepEqual(app.messages, [LINE.text]);
+  assert.deepEqual(callsOf('voice_sent'), [{ tool: 'voice_sent', line: LINE.id, how: 'taken', key: KEY }]);
+  app.takes = () => ({ isError: true });
+  await server.give({ state: 'on', line: LINE });
+  assert.equal(callsOf('voice_sent').at(-1).how, 'refused');
+  assert.deepEqual(app.messages, [LINE.text, LINE.text], 'the page itself sends a refused line only once');
+});
+
+test('claim 9: while the app leaves a line unanswered the page goes on asking, says so after 30 seconds, and tells a late answer', async () => {
+  const { app, server, callsOf, passed } = await started();
+  let answer;
+  app.takes = () => new Promise(done => (answer = done));
+  await server.give({ state: 'on', line: LINE });
+  assert.equal(server.waiting.length, 1);
+  await server.give({ state: 'on' });
+  assert.equal(server.waiting.length, 1);
+  await passed(29_900);
+  assert.equal(callsOf('voice_sent').length, 0);
+  await passed(200);
+  assert.deepEqual(callsOf('voice_sent').map(({ how }) => how), ['silent']);
+  answer({});
+  await settle();
+  assert.deepEqual(callsOf('voice_sent').map(({ line, how }) => [line, how]), [[LINE.id, 'silent'], [LINE.id, 'taken']]);
+  assert.equal(app.messages.length, 1, 'the page itself sends nothing again');
+});
+
+test('S6.4: a hidden page goes on bringing lines, and only its drawing stops', async () => {
+  const { app, server, turnTo, passed, asked } = await started();
+  await turnTo(true);
+  const before = asked();
+  await passed(20_000);
+  assert.equal(asked(), before);
+  await server.give({ state: 'on', line: LINE });
+  assert.equal(app.messages.length, 1);
+  await turnTo(false);
+  assert.equal(asked(), before + 1);
+});
+
+test('S8: the last line of a closing session still goes out, and then the page asks for no more', async () => {
+  const { app, server, callsOf } = await started();
+  await server.give({ state: 'closing', line: LINE });
+  assert.equal(app.messages.length, 1);
+  const calls = callsOf('voice_next').length;
+  await server.give({ state: 'over', why: 'phrase' });
+  assert.equal(callsOf('voice_next').length, calls);
+});
+
+test('a server that answers nothing at all is asked once a second, not without a pause', async () => {
+  const { app, server, callsOf, passed } = await started();
+  app.tools.voice_next = () => undefined;
+  await server.give(undefined);
+  const before = callsOf('voice_next').length;
+  await passed(5000);
+  const more = callsOf('voice_next').length - before;
+  assert.ok(more >= 3 && more <= 6, String(more));
+});
+
+test('claim 16: on a page that did not start voice nothing is asked for and nothing sent', async () => {
+  const { app, passed, callsOf, seen } = await openPage(on());
+  await passed(3000);
+  assert.match(seen(), /Listening/);
+  assert.equal(callsOf('voice_next').length, 0);
+  assert.deepEqual(app.messages, []);
+});
+
+test('claim 16: in Codex the voice page sends and the Brigade page never does', async () => {
+  const voice = await started({ app: 'codex' });
+  await voice.server.give({ state: 'on', line: LINE });
+  assert.deepEqual(voice.app.messages, [LINE.text]);
+
+  const card = { title: 'tide-tables', work: 'x', word: 'idle', group: 'working', since: 0, quickAction: { action: 'ask', label: 'Ask', line: 'What do you need?', quickDigest: 'q1' } };
+  const snapshot = {
+    fallbackMode: false, activeLead: CHAT, acts: 'on', linearSlug: null, cards: [card], todos: [], requests: [], usage: [], errors: {}, pullRequests: { open: [], draft: [], merged: [], closed: [] },
+    decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllCount: 0 }, autonomy: { level: 2, setAt: 0 },
+  };
+  const tools = { panel_snapshot: () => snapshot, panel_set_autonomy: ({ level }) => ({ level, setAt: 0, previousLevel: 2 }) };
+  // With what the service writes into the page's own template, so a template that did not name the app would fail here.
+  const page = assemblePage().replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
+  const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
+  const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
+  await brigade.press('tide-tables');
+  await brigade.press('Ask');
+  assert.equal(brigade.find('Send it'), undefined);
+  assert.match(brigade.seen(), /What do you need\?/);
+  await brigade.press('level-1');
+  assert.match(brigade.seen(), /the lead was not told/);
+  assert.deepEqual(brigade.app.messages, []);
+});
+
+for (const name of APPS) {
+  test(`claims 9 and 10: the page and the voice server in ${name}, with a made-up listener, from the press to the end`, async t => {
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_700_000_000_000 });
+    t.after(() => mock.timers.reset());
+    let heardMic = null;
+    const own = await connection({ app: name, readMic: () => heardMic });
+    t.after(() => own.close());
+    const { contents } = await own.ask('resources/read', { uri: 'ui://incantation/page.html' });
+    const [{ text, _meta: meta }] = contents;
+    assert.deepEqual(meta['openai/ui'], name === 'codex' ? { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } : undefined);
+    const data = Object.fromEntries(['page-key', 'page-host'].map(id => [id, JSON.parse(new RegExp(`id="${id}">(.*?)<`).exec(text)[1])]));
+    assert.deepEqual([data['page-host'], text.includes('{{')], [name, false]);
+    const call = tool => async args => {
+      const { content, structuredContent, isError } = await own.call(tool, args, own.marks.page(CHAT));
+      return isError ? { refused: content[0].text } : structuredContent;
+    };
+    const tools = Object.fromEntries(['view', 'start', 'next', 'sent', 'mute', 'stop'].map(one => [`voice_${one}`, call(`voice_${one}`)]));
+    const page = await openDocument({ script: scriptOf(text), roots: ['page', 'live'], data, tools, context: DOCKED });
+    const pass = async ms => {
+      for (let left = ms; left > 0; left -= 250) {
+        mock.timers.tick(250);
+        await page.passed(250);
+      }
+    };
+    assert.match(page.seen(), /^Type .incantation in this chat first\.$/);
+    await own.model(CHAT).open();
+    page.app.say('ui/notifications/tool-result', {});
+    await pass(750);
+    await page.press('Start listening');
+    assert.match(page.seen(), /^Starting/);
+    await own.listener.deliver('ready 900 voice made-up');
+    heardMic = mic('hearing');
+    await pass(500);
+    assert.match(page.seen(), /^HearingThe mic is open/);
+
+    // The app refuses the line twice and then takes it.
+    let tries = 0;
+    page.app.takes = () => (++tries < 3 ? { isError: true } : {});
+    await own.listener.hears('rename the file');
+    await pass(3000);
+    const lines = page.app.messages.filter(line => line.includes('rename the file'));
+    assert.deepEqual([lines.length, new Set(lines).size], [3, 1]);
+    assert.match(lines[0], name === 'codex' ? /^\[voice [a-z0-9]{6}\] Heard/ : /^\[voice\] Heard/);
+    assert.match(page.seen(), /Last heardrename the file/);
+
+    // It does not answer the next one, and voice goes on.
+    page.app.takes = () => new Promise(() => {});
+    await own.listener.hears('and the purple one');
+    await pass(31_000);
+    assert.match(page.seen(), /This may not have reached the chat:and the purple oneLook in the chat before you say it again\./);
+    assert.equal(page.app.messages.filter(line => line.includes('purple')).length, 1);
+    assert.match(page.seen(), /^Hearing/);
+
+    heardMic = mic('muted');
+    await pass(500);
+    assert.match(page.seen(), /^MutedThe mic is muted/);
+    page.app.takes = () => ({});
+    await page.press('Stop');
+    heardMic = null;
+    await pass(1000);
+    assert.equal(own.listener.isOver, true);
+    assert.match(page.seen(), /^Voice is offYou stopped it\.Start listening.*This may not have reached the chat:and the purple one.*Last heardand the purple one/);
+    assert.ok(page.app.messages.every(line => /^\[voice( [a-z0-9]{6})?\] .* · line \d+-[a-z0-9]{4}$/.test(line)), 'only the server\'s lines');
+    assert.match(page.app.messages.at(-1), /voice ended: the owner pressed Stop/);
+  });
+}
+
+// --- what the page shows ---
+
+const OPEN_MIC = 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
+const GUARD = 'guard: ffmpeg is not where setup found it. Run /incantation install.';
+const over = why => ({ state: 'over', why });
+/** Each state of S6.3 and of the design, in each app, and all that the page then says. */
+const STATES = [
+  [{ state: 'unopened' }, typed => `Type ${typed} in this chat first.`],
+  [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
+  [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
+  [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
+  [{ state: 'changed' }, () => `Voice is off${REFUSED.changed}`],
+  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Stop'],
+  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMuteMute voiceStopLast heardrename the fileWhat the chat saidHi. I am listening.`]),
+  [on({ mic: mic('muted', 'muted') }), () => 'MutedThe mic is muted. The voice is mutedUnmuteUnmute voiceStopLast heardrename the fileWhat the chat saidHi. I am listening.'],
+  [on({ heard: '', said: [] }), () => 'ListeningThe mic is openMuteMute voiceStopLast heardNothing yet.'],
+  [{ state: 'closing', why: 'phrase' }, () => 'StoppingThe mic is offThe last words are on their way to the chat.'],
+  [over('sleep'), () => 'Voice is offThe computer slept, so the mic was closed.Start listening'],
+  [over('engine'), typed => `Voice is offThe setup has a problem. Type ${typed} to check it.Start listening`],
+  [over('error'), typed => `Voice is offVoice ended with an error. Type ${typed} to check the setup.Start listening`],
+];
+
+test('claim 16: the page shows each state', async () => {
+  for (const [view, words] of STATES) assert.equal((await openPage(view)).seen(), words('/incantation'));
+  assert.equal((await openPage({ state: 'ready' })).seen(), `Voice is ready${OPEN_MIC}Start listening`);
+});
+
+test('claim 10: voice that is over says why, in plain words', async () => {
+  const reasons = {
+    button: 'You stopped it.', phrase: 'You ended it by voice.', chat: 'The chat ended it.',
+    outside: 'It was stopped from outside this chat, for example in the Brigade panel.',
+    page: 'This page stopped asking for your words, so the mic was closed.', sleep: 'The computer slept, so the mic was closed.',
+    ended: 'Voice ended by itself. It does that after 30 minutes with nothing heard.',
+    mic: 'The mic gave no sound. Close other programs that use it, or allow it in the settings of the system.',
+    device: 'No mic was found. Plug one in, then start again.', recorder: 'The recording broke off. Start again.',
+    stt: 'Your words could not be written out, several times in a row. Start again.', warm: 'The voice did not warm up in time. Start again.',
+    engine: 'The setup has a problem. Type /incantation to check it.', settings: 'The setup has a problem. Type /incantation to check it.',
+    state: 'The setup has a problem. Type /incantation to check it.', error: 'Voice ended with an error. Type /incantation to check the setup.',
+    marks: 'Voice ended with an error. Type /incantation to check the setup.',
+  };
+  for (const [why, words] of Object.entries(reasons)) assert.equal((await openPage(over(why))).seen(), `Voice is off${words}Start listening`);
+});
+
+test('claim 16: in Codex it shows them too, with the sentence to send', async () => {
+  const given = { state: 'ready', sentence: SENTENCE };
+  const ready = await openPage(given, { app: 'codex' });
+  assert.equal(ready.seen(), `Voice is ready1Send this in the chat as your own message, once. Without it, the chat does not act on what you say.${SENTENCE}Copy2${OPEN_MIC}Start listening`);
+  await ready.press('Copy');
+  assert.match(ready.seen(), /Copied2/);
+  await ready.passed(2100);
+  assert.match(ready.seen(), /Copy2/);
+  ready.page.execCommand = () => false;
+  await ready.press('Copy');
+  assert.match(ready.seen(), /Press Ctrl\+C to copy\./);
+  for (const [view, words] of STATES.filter(([{ state }]) => ['unopened', 'guard'].includes(state))) assert.equal((await openPage(view, { app: 'codex' })).seen(), words('$incantation'));
+  const isOn = await openPage(on({ sentence: SENTENCE }), { app: 'codex' });
+  assert.match(isOn.seen(), /I am listening\.Show the sentence for this chat$/);
+  await isOn.press('Show the sentence for this chat');
+  assert.ok(isOn.seen().endsWith(`Hide the sentenceIf the chat does not act on what you say, send it this as your own message.${SENTENCE}Copy`));
+});
+
+test('claim 16: the newest 20 lines said are there, the newest last, and what is heard or said stays text', async () => {
+  const hostile = '<img src=x onerror=alert(1)>tide‮elbat​';
+  const said = Array.from({ length: 20 }, (_, n) => `line ${n}`);
+  const { root, server, passed } = await openPage(on({ heard: hostile, said, missed: [hostile], notices: [{ what: 'mic-fallback', name: hostile }] }));
+  server.view = { ...server.view, said: [...said.slice(1), hostile] };
+  await passed(500);
+  const shown = '<img src=x onerror=alert(1)>tide\\u{202E}elbat\\u{200B}';
+  assert.deepEqual(root.querySelectorAll('li').map(node => node.textContent), [...said.slice(1), shown]);
+  assert.equal(root.textContent.split(shown).length - 1, 4);
+  assert.equal(root.querySelectorAll('img').length, 0);
+});
+
+test('claim 10: the page says what went wrong, and speaks it once', async () => {
+  const notices = [{ what: 'mic-fallback', name: 'USB Audio' }, { what: 'stt-dropped' }, { what: 'say-failed' }, { what: 'not known here' }];
+  const { seen, server, passed, page } = await openPage(on({ notices }));
+  assert.match(seen(), /The mic from your setup was not found\. It listens with “USB Audio”\.Something you said could not be written out\. Say it again\.The chat’s last line could not be played\. You can read it below\.Last heard/);
+  await passed(100);
+  assert.match(page.getElementById('live').textContent, /USB Audio.*written out.*could not be played/);
+  assert.match((await openPage(on({ notices: [{ what: 'say-no-player' }] }))).seen(), /could not be played/);
+  page.getElementById('live').textContent = '';
+  server.view = on({ heard: 'a new line', notices: [] });
+  await passed(1000);
+  assert.doesNotMatch(seen(), /USB Audio|Say it again/);
+  assert.equal(page.getElementById('live').textContent, '', 'a heard line is not read aloud (I24)');
+  for (const missed of [['one'], ['one', 'two']]) {
+    page.getElementById('live').textContent = '';
+    server.view = on({ missed });
+    await passed(1000);
+    assert.equal(page.getElementById('live').textContent, 'This may not have reached the chat:', 'each lost line is said, also a second one');
+  }
+});
+
+test('claim 10: after the end the page keeps the words it has drawn, and a new start drops them', async () => {
+  const { seen, server, passed, press } = await openPage(on({ missed: ['a lost line'], said: ['One.', 'Two.'] }));
+  server.view = over('outside');
+  await passed(500);
+  assert.equal(seen(), 'Voice is offIt was stopped from outside this chat, for example in the Brigade panel.Start listeningThis may not have reached the chat:a lost lineLook in the chat before you say it again.Last heardrename the fileWhat the chat saidOne.Two.');
+  await passed(520);
+  await press('Start listening');
+  assert.doesNotMatch(seen(), /lost|rename|One/);
+  server.view = over('mic');
+  await passed(500);
+  assert.equal(seen(), 'Voice is offThe mic gave no sound. Close other programs that use it, or allow it in the settings of the system.Start listening');
+});
+
+test('I20: a server that answers twice with nothing leaves Stop on and the mutes off', async () => {
+  const { app, seen, server, passed, isOff, press, callsOf } = await openPage(on());
+  app.tools.voice_view = () => undefined;
+  await passed(500);
+  assert.match(seen(), /^Listening/);
+  await passed(500);
+  assert.match(seen(), /^No answerThe mic may be open.*The voice server does not answer\. If it has ended, the mic is closed\./);
+  assert.deepEqual(['Mute', 'Mute voice', 'Stop'].map(isOff), [true, true, false]);
+  app.tools.voice_stop = () => undefined;
+  await press('Stop');
+  assert.equal(callsOf('voice_stop').length, 1);
+  assert.match(seen(), /No answer came\. Close this tab to be sure that the mic closes\./);
+  app.holds.add('voice_stop');
+  await press('Stop');
+  assert.equal(isOff('Stop'), false, 'also while its own call waits');
+  await press('Stop');
+  assert.equal(callsOf('voice_stop').length, 3);
+  app.tools.voice_view = () => server.view;
+  await passed(500);
+  assert.match(seen(), /^Listening/);
+});
+
+test('a server that does not answer the first look is asked again with Check again', async () => {
+  const { app, page, server, seen, press } = await openPage(undefined);
+  assert.equal(seen(), 'The voice server does not answerCheck again');
+  server.view = { state: 'ready' };
+  await press('Check again');
+  assert.match(seen(), /^Voice is ready/);
+});
+
+test('a page that the server no longer knows, or whose calls it does not recognise, says so', async () => {
+  assert.match((await openPage({ refused: REFUSED.key })).seen(), /^Close this page and open it againThe voice server no longer knows this page\. Type \/incantation in the chat to open a new one\.$/);
+  assert.equal((await openPage({ refused: REFUSED.form })).seen(), `Voice is off${REFUSED.changed}`);
+});
+
+// --- the presses ---
+
+test('claim 16: Start listening does nothing in its first half second, and again when it moved or the page comes back', async () => {
+  const { page, press, passed, isOff, turnTo, callsOf } = await openPage({ state: 'ready' });
+  const starts = () => callsOf('voice_start').length;
+  assert.equal(isOff('Start listening'), true);
+  await press('Start listening');
+  await passed(490);
+  await press('Start listening');
+  assert.equal(starts(), 0);
+  await passed(30);
+  assert.equal(isOff('Start listening'), false);
+  await turnTo(true);
+  await turnTo(false);
+  await press('Start listening');
+  assert.equal(starts(), 0);
+  await passed(520);
+  page.body.insertBefore(page.createElement('p'), page.body.firstChild);
+  await press('Start listening');
+  assert.equal(starts(), 0, 'it moved after the last drawing');
+  await passed(520);
+  await press('Start listening', { detail: 2 });
+  assert.equal(starts(), 0, 'the second half of a double click');
+  await press('Start listening');
+  assert.equal(starts(), 1);
+});
+
+test('claim 16: in Codex the page inside the chat has no button and no words, and voice that is on goes on', async () => {
+  const opened = await started({ app: 'codex' });
+  const { app, seen, server, passed, root, callsOf } = opened;
+  const show = displayMode => { app.say('ui/notifications/host-context-changed', { displayMode }); return settle(); };
+  const small = async view => {
+    server.view = view;
+    await passed(500);
+    assert.equal(root.querySelectorAll('button').length, 0);
+    return seen();
+  };
+  // While four calls wait for an answer, the word that a line was taken waits too, and a move of the page does not drop it.
+  for (const tool of ['voice_view', 'voice_mute', 'voice_sent']) app.holds.add(tool);
+  await passed(500);
+  await opened.press('Mute');
+  for (const id of ['2-q4tz', '3-aaaa']) await server.give({ state: 'on', line: { ...LINE, id } });
+  assert.deepEqual(callsOf('voice_sent').map(({ line }) => line), ['2-q4tz']);
+  await show('inline');
+  app.holds.clear();
+  app.release();
+  await settle();
+  assert.deepEqual(callsOf('voice_sent').map(({ line }) => line), ['2-q4tz', '3-aaaa']);
+  app.messages.length = 0;
+  assert.equal(await small(on({ sentence: SENTENCE })), 'Voice is on. ListeningPress Expand to use voice.');
+  assert.equal(await small(on({ mic: mic('muted') })), 'Voice is on. The mic is mutedPress Expand to use voice.');
+  await server.give({ state: 'on', line: LINE });
+  assert.deepEqual(app.messages, [LINE.text]);
+  app.tools.voice_view = () => undefined;
+  await passed(500);
+  assert.equal(await small(undefined), 'The voice server does not answerPress Expand to use voice.');
+  app.tools.voice_view = () => server.view;
+  assert.equal(await small({ state: 'closing', why: 'chat' }), 'Voice is stoppingPress Expand to use voice.');
+  assert.equal(await small({ state: 'over', why: 'chat', sentence: SENTENCE }), 'Voice is offPress Expand to use voice.');
+  await passed(5000);
+  await show('fullscreen');
+  assert.match(seen(), /^Voice is offThe chat ended it\.Start listening/);
+  await opened.press('Start listening');
+  assert.equal(callsOf('voice_start').length, 1, 'the half second begins when the page is docked');
+});
+
+test('I7 and I21: the mutes send what their words say, and a refused press shows the server\'s words', async () => {
+  const { app, server, press, passed, isOff, seen, callsOf, page } = await openPage(on());
+  app.holds.add('voice_mute');
+  await press('Mute');
+  assert.deepEqual(['Mute', 'Mute voice', 'Stop'].map(isOff), [true, true, false]);
+  app.release();
+  await settle();
+  assert.equal(isOff('Mute'), false, 'its words change when the server says so');
+  app.holds.clear();
+  await passed(100);
+  assert.equal(page.getElementById('live').textContent, 'The mic is muted');
+  server.view = on({ mic: mic('muted', 'muted') });
+  await passed(500);
+  await press('Unmute', { detail: 2 });
+  await press('Unmute');
+  await press('Unmute voice');
+  assert.deepEqual(callsOf('voice_mute').map(({ act }) => act), ['mute', 'unmute', 'unmute-voice']);
+  app.tools.voice_mute = () => ({ refused: REFUSED.failed });
+  await press('Unmute');
+  assert.ok(seen().includes(REFUSED.failed));
+  app.tools.voice_mute = () => ({ said: 'failed' });
+  await press('Unmute');
+  assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
+});
+
+test('I23: after Start the focus is on the state word, and after Stop on the heading', async () => {
+  const { press, passed, page, seen } = await openPage({ state: 'ready' });
+  await passed(520);
+  await press('Start listening');
+  assert.equal(page.activeElement.textContent, 'Starting');
+  await press('Stop');
+  assert.match(seen(), /^Voice is offYou stopped it\./);
+  assert.equal(page.activeElement.textContent, 'Voice is off');
+});
+
+test('S6.4: while voice is off the page asks once when it opens, when it comes back, when it is opened again and on Check again', async () => {
+  const { app, server, passed, asked, turnTo, press, seen } = await openPage({ state: 'elsewhere' });
+  await passed(60_000);
+  assert.equal(asked(), 1);
+  await turnTo(true);
+  await turnTo(false);
+  assert.equal(asked(), 2);
+  app.say('ui/notifications/tool-result', {});
+  await settle();
+  assert.equal(asked(), 3);
+  await press('Check again');
+  assert.match(seen(), /It is still on there\./);
+  server.view = { state: 'ready' };
+  await press('Check again');
+  assert.equal(asked(), 5);
+  assert.match(seen(), /^Voice is ready/);
+  await passed(60_000);
+  assert.equal(asked(), 5);
+});
+
+test('a start that is refused says why, and one that meets a voice that still closes says to wait', async () => {
+  const { app, server, press, passed, seen, callsOf } = await openPage(over('button'));
+  await passed(520);
+  app.tools.voice_start = () => ({ state: 'elsewhere' });
+  await press('Start listening');
+  assert.match(seen(), /The last voice has not closed yet\. Press again in a few seconds\./);
+  app.tools.voice_start = () => ({ refused: REFUSED.failed });
+  await press('Start listening');
+  assert.ok(seen().includes(REFUSED.failed));
+  assert.equal(callsOf('voice_next').length, 0);
+  app.tools.voice_start = () => undefined;
+  await press('Start listening');
+  assert.equal(callsOf('voice_next').length, 1, 'it may have started');
+  await server.give({ state: 'elsewhere' });
+  assert.equal(callsOf('voice_next').length, 1);
+});
+
+for (const [name, answer] of [['answered', { state: 'starting' }], ['not answered', undefined]]) {
+  test(`claim 16: after a start that was ${name}, Stop is there at once, also when the server does not answer the look`, async () => {
+    const { app, server, press, passed, seen, find, isOff } = await openPage({ state: 'ready' });
+    await passed(520);
+    app.tools.voice_start = () => answer;
+    app.tools.voice_view = () => undefined;
+    await press('Start listening');
+    assert.match(seen(), /^Starting/);
+    assert.equal(isOff('Stop'), false);
+    await passed(1000);
+    assert.match(seen(), /^No answerThe mic may be open/);
+    app.tools.voice_view = () => server.view;
+    server.view = on();
+    await passed(500);
+    assert.match(seen(), /^Listening/);
+    assert.ok(find('Stop'));
+  });
+}
+
+test('claim 10: a start that ends before the first look drops the old words and says why', async () => {
+  const { app, server, press, passed, seen, page } = await openPage(on({ missed: ['a lost line'] }));
+  server.view = over('device');
+  await passed(1000);
+  page.getElementById('live').textContent = '';
+  app.tools.voice_start = () => ({ state: 'starting' });
+  await press('Start listening');
+  await passed(100);
+  assert.equal(seen(), 'Voice is offNo mic was found. Plug one in, then start again.Start listening');
+  assert.match(page.getElementById('live').textContent, /No mic was found/);
+});
+
+test('S6.4: an opening that is answered while a look is under way gets a look of its own', async () => {
+  const { app, server, seen, turnTo } = await openPage({ state: 'unopened' });
+  const answers = [];
+  app.tools.voice_view = () => new Promise(done => answers.push(done));
+  await turnTo(true);
+  await turnTo(false);
+  app.say('ui/notifications/tool-result', {});
+  answers.shift()({ state: 'unopened' });
+  await settle();
+  assert.equal(answers.length, 1);
+  answers.shift()({ state: 'ready' });
+  await settle();
+  assert.match(seen(), /^Voice is ready/);
+});
+
+test('an app that takes no messages gets no Start listening', async () => {
+  const { seen, find } = await openPage({ state: 'ready' }, { abilities: {} });
+  assert.match(seen(), /This app takes no messages from a page, so voice can’t work here\./);
+  assert.equal(find('Start listening'), undefined);
+});
+
+// --- in a real browser, inside a sandboxed frame as an app has it ---
+
+const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+const chrome = CHROMES.find(path => path && existsSync(path));
+
+/** Runs in the frame, added to the page's own script: it tries to leave the policy, and says what the page shows. */
+const PROBE = `
+  const tried = {};
+  try { document.createElement('p').innerHTML = '<img src=x>'; tried.markup = 'made'; } catch (problem) { tried.markup = problem.name; }
+  try { const other = document.createElement('script'); other.append("document.body.dataset.other = 'ran'"); document.body.append(other); } catch {}
+  fetch('/loaded').then(() => (tried.load = 'came'), problem => (tried.load = problem.name));
+  addEventListener('message', ({ data }) => {
+    if (data.press) [...document.querySelectorAll('button')].find(node => node.textContent === data.press)?.click();
+    if (!data.look) return;
+    const root = document.getElementById('page');
+    const shown = node => node.getBoundingClientRect().height > 0;
+    parent.postMessage({ shown: {
+      ...tried, other: document.body.dataset.other, text: root.textContent, made: root.querySelectorAll('img').length,
+      hidden: [...root.querySelectorAll('.hidden-char')].filter(shown).map(node => node.textContent),
+      buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent), isAtTop: scrollY === 0,
+    } }, '*');
+  });
+`;
+
+/** Runs around the frame: a stand-in app that takes the steps it is given. */
+async function beTheApp(html, steps) {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.width = 420;
+  frame.height = 900;
+  const seen = { messages: [], calls: [], shown: [] };
+  let view = steps[0].view;
+  let give;
+  let show;
+  const say = message => frame.contentWindow.postMessage(message, '*');
+  const TOOLS = { voice_view: () => view, voice_start: () => ({ state: 'starting' }), voice_next: () => new Promise(done => (give = done)) };
+  addEventListener('message', async ({ data }) => {
+    if (data.shown) return show(data.shown);
+    const { id, method, params } = data;
+    const answer = result => say({ jsonrpc: '2.0', id, result });
+    if (method === 'ui/initialize') answer({ hostCapabilities: { message: {} }, hostContext: { displayMode: 'fullscreen', theme: 'light' } });
+    if (method === 'ui/message') {
+      seen.messages.push(params.content[0].text);
+      answer({});
+    }
+    if (method !== 'tools/call') return;
+    if (params.name !== 'voice_view') seen.calls.push(params.name);
+    answer({ content: [], structuredContent: (await TOOLS[params.name]?.(params.arguments)) ?? {} });
+  });
+  frame.srcdoc = html;
+  const loaded = new Promise(done => (frame.onload = done));
+  document.body.append(frame);
+  await loaded;
+  for (const step of steps) {
+    if (step.height) frame.height = step.height;
+    if (step.view) {
+      view = step.view;
+      say({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: {} });
+    }
+    if (step.press) say({ press: step.press });
+    if (step.line) give({ state: 'on', line: step.line });
+    await new Promise(done => setTimeout(done, step.wait ?? 650));
+    seen.shown.push(await new Promise(done => {
+      show = done;
+      say({ look: true });
+    }));
+  }
+  await fetch('/seen', { method: 'POST', body: JSON.stringify(seen) });
+}
+
+test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its policy, draws each state and sends the server\'s line', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage());
+  const probed = assemblePage(style, script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
+  // In real time, as a browser's virtual time does not hold for a sandboxed frame.
+  const run = async (html, steps) => {
+    const inputs = JSON.stringify([html, steps]).replaceAll('<', '\\u003c');
+    const seen = Promise.withResolvers();
+    const server = createServer(async (request, response) => {
+      if (request.url === '/loaded') return response.setHeader('Access-Control-Allow-Origin', '*').end();
+      if (request.method !== 'POST') return response.setHeader('Content-Type', 'text/html; charset=utf-8').end(`<!doctype html><body><script>(${beTheApp})(...${inputs})</script>`);
+      seen.resolve(JSON.parse(Buffer.concat(await request.toArray()).toString()));
+      response.end();
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const folder = mkdtempSync(join(tmpdir(), 'incantation-page-'));
+    const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${folder}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
+    const isOver = once(browser, 'exit');
+    isOver.then(() => seen.reject(new Error('Chrome ended before the page was done')));
+    const patience = setTimeout(() => seen.reject(new Error('the page was not done in a minute')), 60_000);
+    try {
+      return await seen.promise;
+    } finally {
+      clearTimeout(patience);
+      browser.kill();
+      server.close();
+      server.closeAllConnections();
+      await isOver;
+      rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  };
+
+  const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
+  const much = { heard: 'a long line '.repeat(40), said: Array.from({ length: 20 }, (_, n) => `line ${n}`) };
+  const more = { ...much, said: [...much.said.slice(1), 'line 20'] };
+  await Promise.all(APPS.map(async name => {
+    const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
+    const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
+      ...STATES.map(([view]) => ({ view })),
+      { view: { state: 'unopened' } },
+      { view: ready, wait: 100 },
+      { press: 'Start listening', wait: 900 },
+      { view: on({ heard: hostile }), press: 'Start listening' },
+      { line: LINE },
+      { view: on(much), height: 360 },
+      { view: on({ ...much, missed: ['a lost line'] }) },
+      { view: on({ ...more, missed: ['a lost line'] }) },
+      { press: 'Show all' },
+      { press: '1 newer line' },
+    ]);
+    // Voice that is over keeps the words of the states before it, so only a state's beginning is its own.
+    STATES.forEach(([, words], n) => assert.equal(shown[n].text.slice(0, 40), words(name === 'codex' ? '$incantation' : '/incantation').slice(0, 40)));
+    const [, early, , , last, low, warned, newer, opened, atEnd] = shown.slice(STATES.length);
+    assert.deepEqual([early.markup, early.other, early.load, early.buttons.at(-1)], ['TypeError', undefined, 'TypeError', 'Start listening']);
+    assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
+    const MORE = ['Show all', 'Show less', '1 newer line'];
+    const part = one => [one.isAtTop, ...one.buttons.filter(label => MORE.includes(label))];
+    assert.deepEqual(part(low), [false, 'Show all'], 'I9 and I11: a long line is cut, and the page stands at the newest line said');
+    assert.deepEqual(part(warned), [true, 'Show all'], 'I8: a new notice is in sight in a low pane');
+    assert.deepEqual(part(newer), [true, 'Show all', '1 newer line']);
+    assert.deepEqual(part(opened), [true, 'Show less', '1 newer line']);
+    assert.deepEqual(part(atEnd), [false, 'Show less']);
+    assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
+  }));
+  const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'unopened' } }]);
+  assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
+});

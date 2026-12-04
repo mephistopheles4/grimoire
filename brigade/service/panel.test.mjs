@@ -7,6 +7,7 @@ import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assembleBrowserPage, assemblePage } from '../panel/assemble.ts';
@@ -234,6 +235,7 @@ test('claim 4: a tool of the panel is hidden from the model, and refused to it a
   const listed = (await lead.ask('tools/list')).tools.filter(({ name }) => name.startsWith('panel_'));
   assert.deepEqual(listed.map(({ name }) => name), OF_PAGE);
   for (const tool of listed) assert.deepEqual([tool._meta, tool.inputSchema.required[0]], [{ ui: { visibility: ['app'] } }, 'key'], tool.name);
+  assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
   const other = await app();
   const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_mic_command: { command: 'mute' } };
@@ -476,6 +478,7 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   const lead = await app();
   await run(lead, 'build-1');
   harness.members.get('build-1').events.state('idle');
+  harness.members.get('build-1').events.session('session-of-build-1');
   const cards = [
     card({ pr: '7', prState: 'draft' }),
     card({ title: 'done-1', status: 'done', desktopId: 'local_1', url: 'https://claude.ai/code/x' }),
@@ -495,8 +498,9 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.deepEqual([first.status, first.word, first.member.state, first.member.harness], ['working', 'idle', 'idle', 'stand-in']);
   assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask', line, quickDigest: quickDigest('ask', 'build-1', line) });
   assert.deepEqual([second.quickAction.action, second.member, third.quickAction.line, fourth.quickAction], ['cleanup', undefined, 'Merge PR #8 in owner/repo.', undefined]);
-  const { lead: owner, worktree } = recordOf('build-1');
-  for (const hidden of ['local_1', 'claude.ai', 'abcd1234', owner.split(':')[0], ...[folder, worktree].map(path => JSON.stringify(path).slice(1, -1))]) assert.ok(!JSON.stringify(shown).includes(hidden), hidden);
+  const { lead: owner, worktree, session } = recordOf('build-1');
+  assert.equal(session, 'session-of-build-1');
+  for (const hidden of [session, 'local_1', 'claude.ai', 'abcd1234', owner.split(':')[0], ...[folder, worktree].map(path => JSON.stringify(path).slice(1, -1))]) assert.ok(!JSON.stringify(shown).includes(hidden), hidden);
   const rows = group => pullRequests[group].map(({ number, title }) => [number, title]);
   assert.deepEqual([rows('open'), rows('draft'), pullRequests.unavailable], [[['8', 'Eighth']], [['7', 'build-1']], true]);
 });
@@ -514,7 +518,7 @@ test('S3.1: a damaged file is told of in its own tab, and the rest is still ther
   assert.match((await lead.tool('open_brigade', {}, ofModel(A))).content[0].text, /^Brigade: 0 live members, to-dos that cannot be read, 0 waiting requests, decisions that cannot be read, /);
 });
 
-test('claim 11: the mic comes only when asked for, and its command is written for Incantation', async () => {
+test('claim 11: the mic comes only when asked for, its mute is written for Incantation, and its stop goes to the listener', async t => {
   const home = join(work, 'home');
   const listener = join(home, '.grimoire', 'incantation', 'run');
   const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
@@ -528,6 +532,26 @@ test('claim 11: the mic comes only when asked for, and its command is written fo
     mkdirSync(listener, { recursive: true });
     assert.deepEqual((await lead.press('panel_mic_command', { command: 'mute' })).structuredContent, { written: 'mute' });
     assert.equal(readFileSync(join(listener, 'command'), 'utf8'), 'mute');
+    writeFileSync(join(listener, 'levels'), `${Date.now()} speaking ${'4'.repeat(24)}\n`);
+    writeFileSync(join(listener, 'voice'), 'on\n');
+    assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: false });
+    writeFileSync(join(listener, 'levels'), `${Date.now()} muted ${'0'.repeat(24)}\n`);
+    assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
+
+    assert.match(refusal(await lead.press('panel_mic_command', { command: 'stop' })), /may still be open/);
+    const got = [];
+    const channel = createServer(socket => socket.on('data', data => {
+      got.push(String(data));
+      socket.end('stopped\n');
+    }));
+    await new Promise(done => channel.listen(0, '127.0.0.1', done));
+    t.after(() => channel.close());
+    const token = 'c'.repeat(64);
+    writeFileSync(join(listener, 'listen.json'), JSON.stringify({ port: channel.address().port, token }));
+    isRefused(await lead.tool('panel_mic_command', { key: lead.key, command: 'stop' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+    assert.deepEqual(got, []);
+    assert.deepEqual((await lead.press('panel_mic_command', { command: 'stop' })).structuredContent, { stopped: true });
+    assert.deepEqual(got, [`stop ${token}\n`]);
   } finally {
     for (const [name, value] of Object.entries(before)) {
       if (value === undefined) delete process.env[name];
@@ -750,6 +774,28 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   const { toReview } = (await page.snapshot({ lead: A })).decisions;
   assert.deepEqual(await page.call('panel_mark_decision', { lead: A, action: 'read', ids: [toReview.entry.key] }), { data: {} });
   assert.equal((await page.snapshot({ lead: A })).decisions.toReview, null);
+});
+
+test('S8: a Codex chat is a live lead in a browser too, where the owner acts for it', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  const codex = await connect(at, { folder });
+  await codex.ask('initialize', { clientInfo: { name: 'codex-mcp-client', version: '0.173.0' }, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } });
+  const ofChat = id => ({ _meta: { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user' } } });
+  await run(codex, 'ofb', ofChat(B));
+  const waiting = waitsOn('ofb');
+  const page = await inBrowser(web, lead);
+  const { leads } = await page.snapshot();
+  const key = /id="page-key">"([^"]*)"</.exec((await codex.ask('resources/read', { uri: 'ui://brigade/panel.html' })).contents[0].text)[1];
+  const { structuredContent: own } = await codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name: 'panel_snapshot', arguments: { key } });
+  assert.deepEqual([own.activeLead, own.acts, own.canOpenBrowser], [B, 'on', undefined], 'the app itself has no way into the browser');
+  assert.deepEqual(leads.map(({ lead: id, harness: name }) => [id, name]).sort(), [[A, 'Antigravity'], [B, 'Codex']]);
+  const shown = await page.snapshot({ lead: B });
+  assert.deepEqual([shown.acts, shown.requests.map(({ name }) => name)], ['on', ['ofb']]);
+  await page.call('panel_answer_request', { lead: B, request: waiting.request, decision: 'allow' });
+  assert.deepEqual([waiting.given, recordOf('ofb').answered[0].who], [[true], 'owner']);
+  says(await page.call('panel_set_autonomy', { lead: B, level: 2 }), PANEL_REFUSALS.onlyDown);
+  assert.deepEqual((await page.call('panel_stop_member', { lead: B, member: recordOf('ofb').id })).data, { said: 'ofb is stopped.' });
 });
 
 test('claim 9: from a browser a level only goes down, and a page that opens or closes changes none', async t => {

@@ -132,6 +132,7 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     commandRefusal: folder => codexCommandRefusal(command, folder),
     mode: 'agent',
     needsMode: true,
+    isChat: true,
     withheld: STEERS_CODEX,
     given: folder => {
       const program = programOf(['codex'], folder)
@@ -221,6 +222,8 @@ type Own = {
   temps?: string
   /** How long a member waits before its first prompt. */
   pauseMs?: number
+  /** The owner can open its sessions as chats in an app, so the record keeps which one is the member's. */
+  isChat?: boolean
 }
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
@@ -375,6 +378,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       const { sessionId, modes, configOptions } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
+      if (own.isChat) events.session(sessionId)
       said = await setChoices(agent, configOptions, input)
       const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.

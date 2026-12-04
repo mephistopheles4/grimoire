@@ -10,6 +10,9 @@ export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
   callerEnded: 'you are a member that has ended or is being stopped, so you may only call status',
   subagent: 'a subagent may not call this, only the conversation it belongs to',
+  codexForm: 'Codex sent this call in a form that this version of grimoire does not know, so nothing was done. Tell the owner that grimoire has to be updated',
+  codexMember: 'this chat is that of a member the service started, or a fork of it, so it is no lead',
+  olderService: 'an older version of the Brigade service still runs, and it cannot tell a Codex chat from a helper agent of it, so nothing was done. It makes way for the newer one once its members have ended: ask again then',
   leadOnly: "only a lead may call this, never a member's connection",
   member: 'member: not the id or the name of a member',
   notYours: 'you did not start that member and did not take it over',
@@ -74,10 +77,24 @@ export const PANEL_REFUSALS = {
   key: 'this page of the Brigade panel is no longer known: close the panel and open it again',
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
   unread: 'its input is longer than the panel shows at first: load the whole input before you allow it',
+  unproven: 'the buttons work once the lead has used Brigade in this chat',
+  changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
   onlyDown: 'in a browser the level only goes down and takes no goal, so it is as it was',
+} as const
+
+/** What names the place of the Brigade panel, by the app it stands in. */
+export const APP_WORDS = {
+  antigravity: {
+    opens: 'Opens the Brigade panel in the side pane, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there.',
+    byHand: "Open Brigade from the side pane's + menu if it did not open automatically.",
+  },
+  codex: {
+    opens: 'Opens the Brigade panel beside this chat, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there. Each call leaves a page in the chat, so call it once.',
+    byHand: "If Brigade does not stand beside this chat, the owner can press Expand on it in the chat, or open it from the app's own list.",
+  },
 } as const
 
 /** What the owner is told of a browser that was to open on the Brigade panel (docs/spec/0021-brigade-panel-browser.md, S3.2 and S3.5). */
@@ -101,9 +118,10 @@ export const SEAT_REFUSALS = {
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
 export const MIC_REFUSALS = {
-  command: 'command: mute, unmute, mute-voice or unmute-voice',
+  command: 'command: mute, unmute or stop',
   noFolder: 'Incantation has not run on this machine, so there is no mic to command',
   unwritten: 'the command could not be written',
+  unstopped: 'Incantation did not answer, so the mic may still be open',
 } as const
 
 /** The refusals of the code tools (S6). */

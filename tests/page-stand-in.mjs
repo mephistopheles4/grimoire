@@ -1,0 +1,180 @@
+// What the tests of the plugin's pages put in place of a browser and an app: a document with only
+// what the pages use, an app that answers when a test says so, and a clock that a test moves.
+
+import assert from 'node:assert/strict';
+import { createContext, runInContext } from 'node:vm';
+
+class Style extends Map {
+  setProperty(name, value) { this.set(name, value); }
+  getPropertyValue(name) { return this.get(name) ?? ''; }
+  removeProperty(name) { this.delete(name); }
+}
+
+class Element {
+  constructor(tag, page) {
+    Object.assign(this, { tag, page, kids: [], attributes: new Map(), style: new Style(), parent: undefined, value: '', checked: false, scrollHeight: 0 });
+    this.classList = { toggle: (name, isOn) => this.setAttribute('class', isOn ? name : '') };
+  }
+  get tagName() { return this.tag.toUpperCase(); }
+  get firstChild() { return this.kids[0] ?? null; }
+  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
+  get isConnected() { return this === this.page.body || (this.parent?.isConnected ?? false); }
+  get textContent() { return this.kids.map(kid => kid.data ?? kid.textContent).join(''); }
+  set textContent(text) { this.kids = text === '' ? [] : [{ data: text, parent: this }]; }
+  set innerHTML(_) { throw new Error('The page made markup from a string.'); }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  removeAttribute(name) { this.attributes.delete(name); }
+  insertBefore(node, at) {
+    node.remove();
+    this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, node);
+    node.parent = this;
+  }
+  remove() {
+    this.parent?.kids.splice(this.parent.kids.indexOf(this), 1);
+    this.parent = undefined;
+    if (!this.page.activeElement.isConnected) this.page.activeElement = this.page.body;
+  }
+  all() { return this.kids.flatMap(kid => (kid.all ? [kid, ...kid.all()] : [])); }
+  is(selector) {
+    if (selector.startsWith('.')) return (this.getAttribute('class') ?? '').split(' ').includes(selector.slice(1));
+    return selector.startsWith('[') ? this.attributes.has(selector.slice(1, -1)) : this.tag === selector;
+  }
+  querySelectorAll(selectors) { return this.all().filter(node => selectors.split(', ').some(selector => node.is(selector))); }
+  querySelector(selectors) { return this.querySelectorAll(selectors)[0] ?? null; }
+  closest(selector) { return this.is(selector) ? this : (this.parent?.closest(selector) ?? null); }
+  focus() { this.page.activeElement = this; }
+  scrollIntoView() {}
+  // Each element stands 10 lower than the one before it, so a new one above moves it.
+  getBoundingClientRect() { return { left: 0, top: this.page.body.all().indexOf(this) * 10 - this.page.window.scrollY, width: 0, height: 0 }; }
+}
+
+class Text {
+  constructor(data) { this.data = data; }
+  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
+  remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = undefined; }
+}
+
+export const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+};
+
+/**
+ * A page's own script, run and connected. `roots` are the ids of the elements in its document,
+ * and `data` the JSON elements that its server wrote. `app` holds what the page sent:
+ * `app.calls`, `app.messages`, `app.links`, `app.told`, and all of it in order in `app.sent`. A function
+ * in `app.tools` answers a tool: with the data, with a string for a refusal, or with { refused }
+ * for its whole words. What `app.holds` names gets no answer until `app.release()`. `around` puts more
+ * round the script than an app's page has.
+ */
+export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {} }) {
+  const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map(), last: 0 };
+  const listeners = new Map();
+  const listen = (name, act) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
+  const parent = {};
+  const page = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
+  const window = {
+    parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
+    matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
+    ResizeObserver: class { observe() {} }, innerHeight: 500, getComputedStyle: () => ({ lineHeight: '19px' }),
+    setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
+    clearTimeout: id => clock.timers.delete(id),
+    Date: class extends Date {
+      constructor(...given) { super(...(given.length ? given : [clock.now])); }
+      static now() { return clock.now; }
+    },
+  };
+  page.window = window;
+  page.createElement = tag => {
+    assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
+    return new Element(tag, page);
+  };
+  page.createElementNS = (_, tag) => new Element(tag, page);
+  page.createTextNode = data => new Text(data);
+  page.documentElement = new Element('html', page);
+  page.body = new Element('body', page);
+  page.activeElement = page.body;
+  page.getElementById = id => page.body.all().find(node => node.getAttribute('id') === id) ?? null;
+  for (const id of [...roots, ...Object.keys(data)]) {
+    const node = new Element('div', page);
+    node.setAttribute('id', id);
+    page.body.insertBefore(node);
+  }
+  for (const [id, value] of Object.entries(data)) page.getElementById(id).textContent = JSON.stringify(value);
+
+  const app = {
+    calls: [], messages: [], links: [], replies: [], sent: [], told: [], holds: new Set(holds), held: [], takes: () => ({}), tools,
+    deliver: (data, source = parent) => { for (const act of listeners.get('message')) act({ source, data }); },
+    say: (method, params) => app.deliver({ jsonrpc: '2.0', method, params }),
+    release: () => { for (const answer of app.held.splice(0)) answer(); },
+  };
+  parent.postMessage = message => {
+    const { id, method, params } = structuredClone(message);
+    app.sent.push(method === 'tools/call' ? params.name : method);
+    const answer = result => () => app.deliver({ jsonrpc: '2.0', id, result: structuredClone(result) });
+    const give = (name, act) => (app.holds.has(name) ? app.held.push(act) : setImmediate(act));
+    if (method === undefined) app.replies.push(message);
+    if (method?.startsWith('ui/notifications/')) app.told.push(method);
+    if (method === 'ui/initialize') give(method, answer({ hostCapabilities: abilities, hostContext: context }));
+    if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
+    if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, async () => answer(await app.takes(params.content[0].text))()); }
+    if (method !== 'tools/call') return;
+    app.calls.push({ tool: params.name, ...params.arguments });
+    give(params.name, async () => {
+      const given = await app.tools[params.name](params.arguments);
+      const refused = typeof given === 'string' ? `Refused: ${given}.` : given?.refused;
+      answer(refused === undefined ? { content: [], structuredContent: given } : { isError: true, content: [{ type: 'text', text: refused }] })();
+    });
+  };
+
+  around(window, app);
+  createContext(window);
+  window.window = window;
+  runInContext(script, window);
+  await settle();
+
+  const passed = async ms => {
+    const end = clock.now + ms;
+    for (;;) {
+      const [id, timer] = [...clock.timers].sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
+      if (!timer || timer.at > end) break;
+      clock.timers.delete(id);
+      clock.now = Math.max(clock.now, timer.at);
+      timer.act();
+      await settle();
+    }
+    clock.now = end;
+    await settle();
+  };
+  const root = page.getElementById(roots[0]);
+  const seen = () => root.textContent;
+  const buttons = () => root.querySelectorAll('button, a, input, textarea').filter(node => !node.closest('[hidden]'));
+  const find = label => buttons().find(node => node.textContent === label || node.getAttribute('aria-label') === label || node.getAttribute('id') === label);
+  const event = (more = {}) => ({ detail: 1, preventDefault() {}, ...more });
+  const press = async (label, more) => {
+    const node = find(label);
+    assert.ok(node, `no "${label}" in: ${seen()}`);
+    node.focus();
+    node.onclick(event(more));
+    await settle();
+  };
+  const type = async (id, text) => {
+    const node = page.getElementById(id);
+    node.focus();
+    node.value = text;
+    node.oninput({ target: node });
+    await settle();
+  };
+  const turnTo = async isHidden => {
+    page.hidden = isHidden;
+    for (const act of listeners.get('visibilitychange')) act();
+    await settle();
+  };
+  const leave = async () => {
+    for (const act of listeners.get('pagehide')) act();
+    await settle();
+  };
+  const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
+  const callsOf = tool => app.calls.filter(call => call.tool === tool);
+  return { app, page, root, passed, seen, find, press, type, turnTo, leave, isOff, callsOf };
+}
