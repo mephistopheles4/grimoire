@@ -6,7 +6,7 @@ import {
 } from './voice-relay.ts'
 
 import {
-  dataPlace, placeSummary, statRejection,
+  dataPlace, placePlan, placeSummary, statRejection,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './roster.ts'
 import type { StatAnswer } from './roster.ts'
@@ -14,6 +14,7 @@ import {
   askWrite,
   newFlight,
   newUsageMemory,
+  planFrom,
   recordCall,
   serializeSummary,
   stepCall,
@@ -37,9 +38,13 @@ import {
 // decisions are view.ts's, under its tests; this file only feeds them, stats
 // and writes.
 //
-// It makes no session usage call, so no cost, rate limit or context breakdown
-// ever enters it. The first refusal of the summary path stops it until the
-// module reloads, with one toast; a clear does not restart it.
+// No cost, rate limit or context breakdown ever enters that file. The account's
+// limits go to one other file, brigade/plan.json, which every session writes at
+// a main-loop turn end once it called the model since its last one (GRIM-126).
+// They come from the plain session usage call, which the engine's docs say costs nothing.
+//
+// The first refusal of the summary path stops both writes until the module
+// reloads, with one toast; a clear does not restart them.
 
 // The engine's record of a session's start, the last one raised, which register.tsx's
 // `classic.SessionStart` hook keeps under the same key.
@@ -174,6 +179,32 @@ async function writeOnce($: EngineInterface) {
   await $.fs.write(placed.file, text.value)
 }
 
+let planning = false
+// The last call whose turn end wrote the plan, so a turn with no call of its own
+// never stamps an old reading as new.
+let planned: object | undefined
+
+// The account's limits, for the Brigade service's panel. No limits, or a place
+// the path rule refuses: nothing is written, and the next turn end tries again.
+async function writePlan($: EngineInterface) {
+  const last = memory.last
+  if (planning || last === undefined || last === planned) return
+  planning = true
+  try {
+    const plan = planFrom(await $.session.usage(), now())
+    const at = plan && (await locate($))
+    if (at === undefined) return
+    const placed = await placePlan(at.config, at.plugin, (path: string) => statPath($, path))
+    if ('refused' in placed) return
+    await $.fs.write(placed.file, JSON.stringify(plan))
+    planned = last
+  } catch {
+    // The next turn end tries again.
+  } finally {
+    planning = false
+  }
+}
+
 /** For register.tsx's `session.start` hook, which a module load raises: the
  *  engine clock's time and `performance.now()` when it was asked, so the
  *  epoch is known before the first step. Only numbers cross: the engine
@@ -230,7 +261,10 @@ export function registerWriter(on: On, afterTurn?: (e: { agentId?: string }) => 
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     try {
-      if (!stopped && e.agentId === undefined && memory.calls > 0) ask($, true)
+      if (!stopped && e.agentId === undefined && memory.calls > 0) {
+        ask($, true)
+        void writePlan($)
+      }
     } catch {
       // The turn ends unchanged.
     }

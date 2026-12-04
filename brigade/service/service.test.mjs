@@ -419,6 +419,8 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   assert.match(warning, OLD);
   assert.deepEqual(await status(), ['No members.']);
   // A Codex chat, by a call with each mark of its model, is told Codex's command alone.
+  // Its shim's first message can still go to the service that has ended, and gets an error then.
+  await until("Codex's shim has reached the second service", async () => !(await codex.ask('ping')).error);
   const id = '0199a000-0000-7000-8000-000000000001';
   const _meta = { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't' } };
   const { content } = (await codex.ask('tools/call', { name: 'status', arguments: {}, _meta })).result;

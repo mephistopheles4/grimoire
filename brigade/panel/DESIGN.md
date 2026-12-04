@@ -20,6 +20,11 @@ colors:
   bad-bg: "light-dark(#fdecea, #3a1b19)"
   bad-line: "light-dark(#d0453c, #c9564c)"
   good: "light-dark(#1d6b3c, #7fcf9b)"
+  claude: "light-dark(#7a4fd0, #b79bff)"
+  codex: "light-dark(#0b7f7c, #4fcac4)"
+  antigravity: "light-dark(#b83a86, #f08cc4)"
+  pr-open: "light-dark(#1a7f37, #57c46c)"
+  pr-merged: "light-dark(#8250df, #b88cff)"
 typography:
   body: { fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", fontSize: 13px, lineHeight: 1.45, fontWeight: 400 }
   small: { fontSize: 12px, lineHeight: 1.45 }
@@ -48,7 +53,7 @@ components:
 
 # Design of the Brigade panel
 
-This is the visual design of the panel. The owner approved it on 2026-12-03. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for. The spec owns behaviour and safety. Where this file and the spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
+This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for. The spec owns behaviour and safety. Where this file and the spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -64,12 +69,14 @@ Each rule has a letter and a number, so a review or a test can name it.
 - [Shapes](#shapes)
 - [Components](#components)
   - [Sessions](#sessions)
+  - [The dial and the figures](#the-dial-and-the-figures)
   - [A permission request](#a-permission-request)
   - [Ask, Merge and Clean up](#ask-merge-and-clean-up)
   - [Decisions](#decisions)
   - [Pull requests](#pull-requests)
   - [The Autonomy control](#the-autonomy-control)
   - [The mic band](#the-mic-band)
+  - [The plan usage](#the-plan-usage)
   - [The lead picker](#the-lead-picker)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
   - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
@@ -94,7 +101,7 @@ One thing is special to this panel: **the yes is at the end of the text.** When 
 
 K1. **Blue means "waits for you", and nothing else.** It is on permission requests, the boxes of to-dos, the counts beside `Waiting on you` and `To review`, and the numbers on tabs. A count of 0 is `soft`. The focus ring is the one other thing that uses `you-line`.
 
-K2. **Amber** is Turbo, a flag from the lead, and a warning. **Red** is a failed or silent session, a stop, a damaged file, and a hidden character. **Green** is done and merged. Colour never carries a meaning alone: an icon or a word always says the same.
+K2. **Amber** is Turbo, a flag from the lead, a warning, and a context or a limit that is at least 90% used. **Red** is a failed or silent session, a stop, a damaged file, a hidden character, and a closed pull request. **Green** is done and an open pull request. Colour never carries a meaning alone: an icon or a word always says the same.
 
 K3. **The main button is solid and neutral**, never blue. Each decision has at most one solid button.
 
@@ -118,6 +125,10 @@ K7. In the panel's own colours, text has a contrast of at least 4.5 to 1, and th
 
 K8. Selected text, the typing caret, the scroll bar and the focus ring take panel colours too.
 
+K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and their burn bars, and on no word, button or ground. The disc, the 5 hours' ring and its sign mix it with `ground`. Amber takes its place from 90%.
+
+K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
+
 ## Typography
 
 T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request, fixed lines that go to the lead, and a lead's short id use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
@@ -134,7 +145,7 @@ T5. Ages are short: `now`, `4m`, `3h`, `2d`. A decision from today shows its tim
 
 ### The frame
 
-F1. From top to bottom: the header, the view, the foot. The header and the foot stay in sight while the view scrolls. The page itself scrolls, and no part inside it scrolls on its own.
+F1. From top to bottom: the header, the view, the foot. The header and the foot stay in sight while the view scrolls. The page itself scrolls, and no part inside it scrolls on its own, except the opened plans when they are higher than 38% of the pane.
 
 F2. The header holds, in this order: the lead bar ([fallback mode](#the-lead-picker) only), warnings that concern the whole panel, and the tabs.
 
@@ -148,13 +159,13 @@ F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel o
 
 A decision that the lead flagged is in no number, because it holds nothing up: the lead acts on its pick. It stands under `Flagged to revisit`, whose heading shows the count.
 
-F4. The foot holds the [mic band](#the-mic-band), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
+F4. The foot holds the [mic band](#the-mic-band) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. Groups are 18 px apart. A thin line separates rows, and a row has no box. Only a permission request is a card.
 
 F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
 
-F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the mic's wave is left out.
+F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the mic's wave and the burn bars are left out, and the rings are smaller.
 
 F8. When something opens inside a row (a question, details, a confirmation), the panel scrolls just enough that its buttons stand above the foot.
 
@@ -166,7 +177,7 @@ W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or P
 
 W2. **From 1300 px:** three columns, Sessions, Decisions, Pull requests, in widths of 5 to 6 to 4. The tabs go away, and each column has its title. The page is at most 1680 px wide, in the middle.
 
-W3. The foot runs across the page in one row: the label, the control at 330 px, and the explanation. The goal box opens under the control and is at most 640 px wide.
+W3. The foot runs across the page in one row: the label, the control at 330 px, and the explanation. The goal box opens under the control and is at most 640 px wide. The plans stand at the left, and the opened ones beside each other, 336 px wide.
 
 W4. Reading text is at most 68 characters wide.
 
@@ -192,17 +203,17 @@ C3. A **to-do** is a box, the text, the session's name and the link's label. It 
 
 C4. A ticked to-do stays for 30 seconds with its text struck through and `Goes in 18 seconds. Clear the box to keep it.` The panel counts from `tickedAt`. After that the to-do leaves, and it cannot come back from the panel. A to-do with `isDone` is not drawn.
 
-C5. A **session row** has, from left to right: a status icon; the title, the work in up to two lines, and a line of small facts; the age; and the quick action's button. The small facts are the status words, the program it runs in (`harness`) and the PR.
+C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figures), or a status icon in the same place; the title, the work in up to two lines, and a line of small facts; and the age. The small facts are the status words, the program it runs in (`harness`), the PR, and those of C15. No button stands at the right.
 
 | Data | Icon | Words |
 | --- | --- | --- |
-| `word` working | a clock | `working` |
-| `word` idle | an empty ring | `idle` |
-| `word` done | a ring with a tick, green | `done` |
-| `word` stopped | a ring with a bar | `stopped` |
+| `word` working | a pulse line | `working` |
+| `word` idle | a moon | `idle` |
+| `word` done | a tick, green outside a dial | `done` |
+| `word` stopped | a square | `stopped` |
 | `member.state` waiting | as its `word` | adds `waits for a permission` |
 | `member.state` starting | as its `word` | adds `starting` |
-| `word` working or idle, `member.state` failed or not answering | a ring with `!`, red | `failed` or `not answering`, in place of the `word` |
+| `word` working or idle, `member.state` failed or not answering | a `!`, red | `failed` or `not answering`, in place of the `word` |
 | `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
 | `waitsOnLead` | as its `word` | adds `waits on the lead` |
 | a live member with `leadGone` | as its `word` | adds `lost its lead`, in the warning colour, because what it waits for does not show |
@@ -217,12 +228,13 @@ The acts in C8 follow what is drawn. The quick action is always the one in the d
 
 C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it. A card that gains or loses its member stays the same card, as long as no other has its title.
 
-C7. The PR is a small icon of its state and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
+C7. The PR is a small icon of its state (K10) and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
 
-C8. Pressing a title **opens** the row: the whole work text, the settings, the repository, the issue, and the acts that fit:
+C8. Pressing a title, or the dial beside it, **opens** the row: the whole work text, the figures of C16, the settings, the repository, the issue, and the acts that fit, in this order:
 
 | The session | Act |
 | --- | --- |
+| has a `quickAction` in the data | **Ask**, **Merge** or **Clean up** (Q1) |
 | has a live member, and the member has a lead | **Stop** |
 | has a live member with `leadGone` | **Take over**, with `This session lost its lead when the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
@@ -231,9 +243,21 @@ C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the 
 
 C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 
-C11. **Choosing several.** The heading of an open `Done and stopped` has **Select**. It puts a box in place of each icon and a bar over the rows: `2 chosen`, **Dismiss**, **Cancel**. `Flagged to revisit` works the same way with **Unflag**. With nothing chosen, the main button is off.
+C11. **Choosing several.** The heading of an open `Done and stopped` has **Select**. It puts a box in place of each dial or icon and a bar over the rows: `2 chosen`, **Dismiss**, **Cancel**. `Flagged to revisit` works the same way with **Unflag**. With nothing chosen, the main button is off.
 
 C12. No session at all: `No session yet. Ask the lead in its chat to start one.` Only finished ones: `No session is working.`
+
+### The dial and the figures
+
+A session has them when the data has a `graph`, which only a Claude Code session has today. The data holds the tokens in use (`used`), where the session compacts (`full`), when its cache goes cold (`warmUntil`) and the new tokens of each of the last 30 minutes (`burn`).
+
+C13. **The dial** is 36 px. Its outer ring is how full the context is, up to where the session compacts, from the top and clockwise. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
+
+C14. **Nothing is only in the dial.** A screen reader does not see it, and all of it is in words in C15 and C16.
+
+C15. **A closed row says only what matters now**: `93% full` with the warning sign, from 90%; `warm for 38m` or `cold`, when the session is idle; and bars of the last 30 minutes with `20k/min`, when a live session used any tokens in them. The bars of all rows have one scale, so a tall bar is a busy session. No row shows how the context grew.
+
+C16. **An opened row has the exact figures**, one to a line, each with its sign: `Context`, `372k of 400k`, `93%`; `Cache`, `a reply now is cheap`, `38m left`, or `the next reply reads it all again`, `cold`, or `renewed at each step`, `warm`; `Burn`, `a minute, over 30 minutes`, `8.0k`.
 
 ### A permission request
 
@@ -272,7 +296,7 @@ P13. The panel offers no **Always allow**, whatever `options` holds. The service
 
 ### Ask, Merge and Clean up
 
-Q1. The row's button carries `quickAction.label`. Pressing it sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
+Q1. The button carries `quickAction.label` and is the first one in the opened row, before **Stop** and **Dismiss**. Pressing it sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
 
 Q2. **Send it** is bound to the `quickDigest` that was shown. If a refresh brings another digest or no quick action, the question closes and the row says `The card changed, so nothing was sent.`
 
@@ -324,7 +348,7 @@ D11. Empty: `You have read them all.` when there is history, and `No decisions y
 
 G1. Four groups: **Open**, **Draft**, **Merged**, **Closed**. Empty groups are left out. Merged and Closed are folded at first.
 
-G2. A row has a state icon, the title, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
+G2. A row has a state icon in the colour of K10, the title, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
 
 G3. With `unavailable`, the top of the view reads `PR details unavailable` and `GitHub did not answer for every repository. A row without details shows what the lead last said.`
 
@@ -363,6 +387,20 @@ M2. One poll with `mic: null` keeps the last frame. After two in a row the band 
 M3. The bars change height at once, with no movement between frames. With reduced motion the wave is left out and the word stays.
 
 M4. A button changes its words only when a new frame says so. If the service refuses the command, its words stand under the band for 10 seconds.
+
+### The plan usage
+
+U1. It shows what is used of each app's plan, between the mic band and the Autonomy control. An app stands there only when there are figures for it, and without any the part is not there. Today that is Claude alone.
+
+U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring.
+
+U3. **A press opens it** above the line of buttons, and another one closes it, on the button or on the opened part. Each app opens for itself. They are closed at first, and the service remembers what is open, for every lead.
+
+U4. **Opened**, it has large rings and a line for each limit: its sign, its name, the percent, and `resets in 4d`. A mark across each ring shows how much of that week or of those 5 hours has passed. An arc that ends before the mark is slower than the plan allows, and one past it is faster.
+
+U5. **From 90%** the limit's arc and its line are amber, and the warning sign stands on its line and beside the name on the button.
+
+U6. **Old figures.** Figures read more than 15 minutes ago say so in the opened part: `read 3h ago`. A limit whose reset has passed is not in the data.
 
 ### The lead picker
 
@@ -441,7 +479,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | A code on a refusal | It compares the exact words of two refusals (E1, L5). |
 | Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
-| Use, context and cache meters | Left out on purpose by S1 of the spec. |
+| The figures of a Codex or an Antigravity session, and of their plans | A plain status icon, and no rings (C13, U1). |
 | Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
 
 ## Where the spec's safety rules are
@@ -470,3 +508,6 @@ These are choices that the spec does not make.
 6. **Allow once** stands after the whole input, with no scrolling box (P2).
 7. The app's colours are used as a full set or not at all (K4).
 8. A decision that the lead flagged adds no number to the Decisions tab (F3).
+9. The dial, with no graph of how the context grew, and the plan usage with the pace mark (C13 to C16, U1 to U6).
+10. A colour for each app and for each state of a pull request (K9, K10).
+11. No button at the right of a row (C5, Q1). That the button goes into the opened row was the lead's pick, from the owner's words.
