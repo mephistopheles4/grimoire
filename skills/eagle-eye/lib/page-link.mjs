@@ -17,8 +17,8 @@
 // Each skill that has a page carries a copy, and tests/page-link.test.mjs holds the copies together. The
 // design is docs/spec/0024-page-channel.md in mephistopheles4/grimoire.
 //
-// It has no template literal on purpose. The skill scanner's shell parser stops at one, and would then read
-// this file only in part.
+// It has no template literal, and a quote mark in a pattern is \x22 or \x27, on purpose. The skill scanner's
+// shell parser stops at a quote that it finds no end of, and would then read this file only in part.
 
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -94,12 +94,12 @@ export function linked(html) {
   const inFile = [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(found => hashOf(found[1]));
 
   const head = text.slice(0, text.search(/<script\b|<\/head\b|<body\b/i) >>> 0);
-  const meta = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?content-security-policy\b[^>]*>/i.exec(head)?.[0];
+  const meta = /<meta\b[^>]*\bhttp-equiv\s*=\s*[\x22\x27]?content-security-policy\b[^>]*>/i.exec(head)?.[0];
   const rules = new Map();
   if (meta) {
     text = text.replace(meta, () => '');
-    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(meta);
-    const policy = (content?.[1] ?? content?.[2] ?? '').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const content = /\bcontent\s*=\s*(?:\x22([^\x22]*)\x22|\x27([^\x27]*)\x27)/i.exec(meta);
+    const policy = (content?.[1] ?? content?.[2] ?? '').replace(/&#39;|&apos;/g, '\x27').replace(/&quot;/g, '\x22').replace(/&amp;/g, '&');
     for (const [name, ...values] of policy.split(';').map(rule => rule.trim().split(/\s+/))) if (name && !rules.has(name.toLowerCase())) rules.set(name.toLowerCase(), values);
     // A page cannot set these in its text, so they do not start to count in a header.
     for (const name of ['report-uri', 'report-to', 'sandbox']) rules.delete(name);

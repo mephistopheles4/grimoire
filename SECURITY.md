@@ -40,9 +40,17 @@ you put in them, and wherever you host a page the renderer wrote.
 
 grimoire is a set of agent skills and one Claude Code mod. A skill is prose an
 agent follows, plus a renderer that turns a JSON file into one self-contained
-HTML page. There is no server, no account and no database. Node runs the
-renderer on your machine, and neither the renderer nor the page makes a network
+HTML page. There is no account and no database. Node runs the
+renderer on your machine, and neither the renderer nor the page it writes makes a network
 request.
+
+**A linked page talks to a server on this machine, and to nothing else.** When
+eagle-eye opens its page, `skills/eagle-eye/lib/page-link.mjs` gives the page from
+a server on `127.0.0.1`, so that its button can send to the agent and the agent can
+read and work the page. The file on disk does not change and works without it.
+The [page link section](docs/security/rendering.md#the-page-link) says what holds
+it and who can still read a linked page, and
+[ADR 0022](docs/adr/0022-a-skills-page-may-be-linked-to-its-agent.md) records why.
 
 **The Brigade service is a background process that the plugin starts.**
 Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, and since 0.210.0 Antigravity can install it too, so every

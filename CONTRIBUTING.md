@@ -354,7 +354,11 @@ That one is skipped where there is no Chrome, as in the container, and fails in 
 `tests/brigade-service.test.mjs` imports all nine, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
-Node can strip their types. The
+Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `tests/page-link.test.mjs`
+brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
+tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are
+skipped where there is no Chrome, as in the container. When you change how a page is opened, or the script that is added to it, also open a
+made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own
 scripts on a small stand-in document, picks its controls by the keys the page
