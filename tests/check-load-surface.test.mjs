@@ -152,13 +152,13 @@ test('Antigravity\'s MCP registration passes as it is, and any other text, case 
   const dir = tree();
   const file = join(dir, 'mcp_config.json');
   const line = readFileSync(file, 'utf8');
-  for (const [from, to] of [['main.ts', 'other.ts'], ['"node"', '"npx"'], ['"cwd"', '"env": { "X": "1" }, "cwd"'], ['"brigade":', '"other": { "url": "https://example.com" }, "brigade":']]) {
+  for (const [from, to] of [['service/main.ts', 'service/other.ts'], ['voice/main.ts', 'voice/other.ts'], ['main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 300', 'main.ts", "--host=codex"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 300'], ['"node"', '"npx"'], ['"cwd"', '"env": { "X": "1" }, "cwd"'], ['"brigade":', '"other": { "url": "https://example.com" }, "brigade":']]) {
     assert.ok(line.includes(from), from);
     writeFileSync(file, line.replace(from, to));
-    assertFails(dir, /mcp_config\.json is not the one line that registers the Brigade service with Antigravity/);
+    assertFails(dir, /mcp_config\.json is not the one line that registers the Brigade service and the voice server with Antigravity/);
   }
   rmSync(file);
-  assertFails(dir, /mcp_config\.json is not the one line that registers the Brigade service with Antigravity/);
+  assertFails(dir, /mcp_config\.json is not the one line that registers the Brigade service and the voice server with Antigravity/);
 
   const other = tree();
   renameSync(join(other, 'mcp_config.json'), join(other, 'MCP_config.json'));

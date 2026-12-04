@@ -39,7 +39,9 @@ the owner only through you.
   ahead", "do it", "sounds good"); it agrees outright, holding none of no, not,
   don't, wait, stop, instead or actually, and no narrowing or condition ("yes,
   but only on the branch"). Any other heard turn is a request, said back before
-  you act on it.
+  you act on it. Some voice tools bring every line as a message of its own, also one
+  said before the say-back: there the yes also has to be marked `(after reply)`
+  or to come with `interrupted`, with the `plays` that the voice tool asks for.
 - **Quiet note:** the one turn the Brigade mod hands you naming members
   that went idle or stopped with no report since your last message.
 - **Pull request note:** the one turn the Brigade mod hands you naming members

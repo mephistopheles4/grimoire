@@ -1168,12 +1168,14 @@ if (plugin.mcpServers !== undefined) {
 // newer one by that version, whichever plugin it came from. The registration is
 // compared as text, as Claude Code's is. Its working folder is the plugin's data
 // folder: in the plugin's own, an open session would stop an update on Windows.
-// Its time limit is longer than the longest start, which Antigravity's own is not.
+// The service's time limit is longer than the longest start, which Antigravity's own is not.
+// The second server is Incantation's (docs/spec/0023-incantation-page.md, S9), which Claude
+// Code does not get. Its longest call, a spoken line, ends itself after 280 seconds.
 // The manifest's displayName and logo are what Antigravity shows for the plugin;
 // they load and run nothing.
 const ANTIGRAVITY_MANIFEST = `${ANTIGRAVITY_DIR}/plugin.json`;
 const ANTIGRAVITY_KEYS = new Set(['$schema', 'name', 'displayName', 'version', 'description', 'logo', 'author', 'homepage', 'repository', 'license', 'keywords']);
-const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 } } }';
+const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 }, "incantation": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/voice/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 300 } } }';
 let antigravity = null;
 try {
   antigravity = JSON.parse(readFileSync(join(root, ANTIGRAVITY_DIR, 'plugin.json'), 'utf8'));
@@ -1191,7 +1193,7 @@ for (const e of existsSync(join(root, ANTIGRAVITY_DIR)) ? readdirSync(join(root,
   if (e !== 'plugin.json') fail(`${shown(`${ANTIGRAVITY_DIR}/${e}`)} is in a folder that holds plugin.json alone — no rule here reads it. Remove it.`);
 }
 if (!existsSync(join(root, ANTIGRAVITY_MCP)) || readFileSync(join(root, ANTIGRAVITY_MCP), 'utf8').trim() !== ANTIGRAVITY_TEXT) {
-  fail(`${ANTIGRAVITY_MCP} is not the one line that registers the Brigade service with Antigravity, which runs what it names in every session. To change it, change ANTIGRAVITY_TEXT in rule 6c of scripts/check.mjs.`);
+  fail(`${ANTIGRAVITY_MCP} is not the one line that registers the Brigade service and the voice server with Antigravity, which runs what it names in every session. To change it, change ANTIGRAVITY_TEXT in rule 6c of scripts/check.mjs.`);
 }
 for (const e of readdirSync(root)) {
   if (caseTwin(e, ANTIGRAVITY_MCP)) fail(`${shown(e)} at the root is ${ANTIGRAVITY_MCP} in another case — an install that folds case loads it, and the check reads only ${ANTIGRAVITY_MCP}. Rename it.`);

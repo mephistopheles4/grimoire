@@ -1,6 +1,6 @@
 # Spec: Incantation in the Antigravity and Codex apps, with a page of its own
 
-Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, `voice-pipe` (S4), `voice-server` (S5) and `voice-page` (S6) are built. No app starts the server yet.
+Status: Draft, revision 5, after Design rounds 1 and 2. The owner approved revision 4 on 2026-12-04 and answered S17. No reviewer of the Design rounds has read revision 3, which took in round 2, nor revision 4, which took in the owner's answers. Revision 5 takes in the early trial (S12.1). In force when it is merged. Of the parts, `voice-pipe` (S4), `voice-server` (S5), `voice-page` (S6) and `voice-antigravity` (S7 to S9) are built. Antigravity starts the server. Codex does not yet.
 
 Request: GRIM-122. It follows [0001](0001-incantation-from-the-prototype.md) and its amendments, whose listener it uses, and [0020](0020-brigade-panel-antigravity.md) and [0022](0022-brigade-panel-codex.md), whose rules for a page and for whose call it is it takes over.
 

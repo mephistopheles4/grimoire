@@ -66,7 +66,9 @@ background process the Claude Code plugin uses, and can start members on
 Antigravity and Claude Code. The Antigravity app also has the Brigade panel, with
 the sessions, the decisions, the pull requests, the autonomy level and the voice
 bar: open it from the side pane's + menu, under Plugins
-([more](docs/brigade-pane.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
+([more](docs/brigade-pane.md#in-the-antigravity-app)). To talk with a chat there by
+voice, type `/incantation` in it
+([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
 and the service's tools that look up and rename code don't work for an
 Antigravity lead. It needs `node` 24 on your PATH.
 
@@ -318,11 +320,16 @@ Everything the plugin runs, sends or writes beyond reading and writing the
 files you ask for:
 
 - **incantation** opens your microphone through ffmpeg. The skill is told to
-  start only when you ask with `/incantation`; the mod does not enforce that. It
+  start only when you ask with `/incantation`; the mod does not enforce that. In
+  Antigravity the plugin starts a second MCP server, `incantation`, with the `node` on
+  your `PATH`, and in the app it opens the microphone only when you press **Start
+  listening** on its page. A model that may run commands can still start the listener
+  itself. It
   processes what it hears locally on your own machine with
   Parakeet and Phonon (`uv` Python). It keeps its runtime, settings, and state
   under `~/.grimoire/incantation`. Nothing it hears leaves your machine until
-  the listener hands transcribed words to Claude.
+  the listener hands transcribed words to Claude, or in the Antigravity app to the
+  provider of that chat's model.
 - **eagle-eye's optional audit** (`audit.mjs`) sends the box's text to
   TypeSafe, or to OpenRouter, which passes it on to TypeSafe. It runs only
   when you set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY`, and the skill does

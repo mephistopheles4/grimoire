@@ -349,7 +349,7 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `brigade/service/mic.test.mjs` calls `readMic` and `writeMicCommand` on a throwaway home folder.
 `brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
 `brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page, and compares two of the words a lead gets with `brigade/register.tsx`'s own.
-`brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the lines of spec 0023's S4.2. Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, and runs the server once with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`. No test opens a microphone.
+`brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the lines of spec 0023's S4.2. Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, runs the server once with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`, and starts it once by the line in `mcp_config.json`. No test opens a microphone.
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
@@ -649,7 +649,8 @@ and `mcp_config.json`, and shares `skills/` and `brigade/` with the Claude Code
 plugin. The check fails when the two manifests differ in name or version, on a
 key outside the manifest's own short list, on any other file in
 `.antigravity-plugin/`, and when `mcp_config.json` is not the one line rule 6c
-holds. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
+holds. That line registers two servers: the Brigade service's shim, and the voice server
+in `brigade/voice/`, which Claude Code does not get. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
 `plugin.json`, `.gemini-plugin/`, `hooks.json`, `rules/`, `sidecars/`).
 `agy plugin validate .` reads the root as Antigravity does; it warns of
 `AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
