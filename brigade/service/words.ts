@@ -75,6 +75,13 @@ export const PANEL_REFUSALS = {
   unkept: 'the choice could not be written, so it is as it was',
 } as const
 
+/** What the owner is told of a browser that was to open on the Brigade panel (docs/spec/0021-brigade-panel-browser.md, S3.2 and S3.5). */
+export const WEB_SAYS = {
+  opened: 'Opened the Brigade panel in your browser.',
+  failed: 'The browser could not be opened on this machine.',
+  unsupported: 'The browser panel works on Windows only for now.',
+} as const
+
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
 export const MIC_REFUSALS = {
   command: 'command: mute, unmute, mute-voice or unmute-voice',
