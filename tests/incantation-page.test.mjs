@@ -282,6 +282,12 @@ test('claim 10: the page says what went wrong, and speaks it once', async () => 
   await passed(1000);
   assert.doesNotMatch(seen(), /USB Audio|Say it again/);
   assert.equal(page.getElementById('live').textContent, '', 'a heard line is not read aloud (I24)');
+  for (const missed of [['one'], ['one', 'two']]) {
+    page.getElementById('live').textContent = '';
+    server.view = on({ missed });
+    await passed(1000);
+    assert.equal(page.getElementById('live').textContent, 'This may not have reached the chat:', 'each lost line is said, also a second one');
+  }
 });
 
 test('claim 10: after the end the page keeps the words it has drawn, and a new start drops them', async () => {

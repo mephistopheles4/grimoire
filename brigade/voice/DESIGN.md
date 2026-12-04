@@ -76,7 +76,7 @@ While voice starts and stops, the same band shows:
 
 ## What was heard and said
 
-I8. **Last heard** stands under the buttons and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the page, and only the band stays.
+I8. **Last heard** stands under the buttons and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the page, and only the band stays. A new notice then brings the page to its top.
 
 I9. A heard line of more than four lines is cut there and has **Show all**. Opened, it is at most 38% of the pane high and scrolls on its own. **Show less** folds it. In a pane under 420 px high it is cut at two lines. It stays open or folded when the next line comes.
 

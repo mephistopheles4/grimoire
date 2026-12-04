@@ -141,7 +141,12 @@
       if (isEndInSight()) isAtEnd ||= added > 0;
       else newer += added;
       words = { heard: given.heard, said: given.said, missed: given.missed };
-      for (const text of warnings(given)) if (!warnings(was).includes(text)) speak(text);
+      for (const text of warnings(given)) {
+        const isOneMore = text === LOST && given.missed.length > (was?.missed?.length ?? 0);
+        if (warnings(was).includes(text) && !isOneMore) continue;
+        isWarned = true;
+        speak(text);
+      }
     }
     if (given.state === 'over' && was && was.state !== 'over') speak(whyOver(given.why));
   }
@@ -235,6 +240,7 @@
 
   let isTop = false; // the page goes to its top, as it shows something else now
   let isAtEnd = false; // the page goes to the newest line said
+  let isWarned = false; // there is a new notice, which in a low pane scrolls with the page (I8)
 
   // Where Start listening stands, on the page and in the window, and since when (I14, P3).
   let still;
@@ -277,15 +283,16 @@
     draw();
     if (measure()) draw();
     if (focused && focused !== document.body && !focused.isConnected) root.querySelector('h2')?.focus({ preventScroll: true }); // I23, X3
-    if (isTop) scrollTo(0, 0);
-    if (isAtEnd && isActive()) {
+    const isNoticeFirst = isWarned && isLoose;
+    if (isTop || isNoticeFirst) scrollTo(0, 0);
+    if (isAtEnd && isActive() && !isNoticeFirst) {
       lastSaid()?.scrollIntoView({ block: 'nearest' });
       if (newer > 0) {
         newer = 0;
         draw();
       }
     }
-    isTop = isAtEnd = false;
+    isTop = isAtEnd = isWarned = false;
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
   }
 
