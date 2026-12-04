@@ -104,6 +104,9 @@ p{margin:0}
 .index .hit{outline:var(--vl-rule-thin) solid var(--vl-normal);background:var(--vl-wash-normal)}
 .index .miss{outline:3px solid var(--vl-caution);background:var(--vl-wash-caution)}
 .index .fp{outline:var(--vl-rule-thin) dashed var(--vl-ink-55)}
+/* The marks above are outlines, and so is the focus ring: without this rule a
+   marked row shows no focus. */
+.index .vl-tool-index-row:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:2px;position:relative;z-index:1}
 /* Solid is a conflict or a requirement not met; a ring is a requirement met. */
 .dot{display:inline-block;width:8px;height:8px;border-radius:var(--vl-radius-dot);border:var(--vl-rule-bold) solid currentColor;flex:none}
 .dot.caution{color:var(--vl-caution);background:currentColor}

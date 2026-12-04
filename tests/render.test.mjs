@@ -356,6 +356,7 @@ test('the page loads no code from anywhere else', () => {
   assert.doesNotMatch(html, /url\(\s*["']?https?:/i);
   assert.doesNotMatch(html, /@import/i);
   assert.doesNotMatch(html, /XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon/);
+  assert.doesNotMatch(html, /\bfetch\s*\(/);
   assert.equal(/<script[^>]+src=/i.test(html), false, 'no script is loaded from a URL');
   // The faces are here instead, inlined: one variable font for each of three
   // families. The brace matters: a comment that says @font-face is not a rule.

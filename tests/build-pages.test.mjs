@@ -134,7 +134,7 @@ test('the index is the same design as the pages it links', () => {
   // scheme, the mechanism, and not as the words "prefers-color-scheme", which a
   // comment may use to say why the OS is not consulted. Vellum's script does ask
   // `matchMedia` about reduced motion, and that is the reader's own setting for
-  // exactly this.
+  // exactly this. The index carries no such script, so it may not call it at all.
   //
   // It shipped reading the OS for one release and that was the wrong default:
   // an OS preference is a preference about a desktop, not a request about this
@@ -145,16 +145,18 @@ test('the index is the same design as the pages it links', () => {
   // pages that had made it themselves. The bundle's `color-scheme: dark` is the
   // opposite — scoped inside the dark layer, it tells the browser what the page
   // has ALREADY decided, so form controls and scrollbars match the ground.
+  assert.doesNotMatch(index, /matchMedia\s*\(/, 'the index asks the OS nothing');
   for (const html of [index, page]) {
+    const beforePaint = html.slice(0, html.indexOf('<style>'));
     assert.doesNotMatch(html, /color-scheme:\s*light\s+dark/, 'neither may hand the choice to the browser');
     assert.doesNotMatch(html, /matchMedia\s*\([^)]*color-scheme/, 'neither may consult the OS');
-    assert.match(html, /localStorage\.getItem\('vellum-scheme'\)/, 'both read the saved choice');
-    assert.match(html, /setAttribute\('data-vl-scheme','dark'\)/);
+    assert.match(beforePaint, /localStorage\.getItem\('vellum-scheme'\)/, 'both read the saved choice, before any style');
+    assert.match(beforePaint, /setAttribute\('data-vl-scheme','dark'\)/);
   }
 
   // Only the report carries a control. The index is a list of links, not a tool
   // read for a long sitting, so it follows the choice without offering one.
-  assert.match(page, /id="schemeToggle"/, 'the report carries the toggle');
+  assert.match(page, /<button[^>]*id="schemeToggle"[^>]*data-vl-scheme-toggle/, 'the report carries the toggle, and Vellum\'s script drives it');
   assert.doesNotMatch(index, /id="schemeToggle"/, 'the index does not');
 });
 
@@ -176,6 +178,7 @@ test('the site adds no external reference at all', () => {
   assert.doesNotMatch(index, /url\(\s*["']?https?:/i);
   assert.doesNotMatch(index, /@import/i);
   assert.doesNotMatch(index, /XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon/);
+  assert.doesNotMatch(index, /\bfetch\s*\(/);
   assert.equal(/<script[^>]+src=/i.test(index), false, 'no script is loaded from a URL');
   // The one https the page may carry is the source link a reader clicks. An
   // anchor is not a request the page makes; the negative lookahead above says
