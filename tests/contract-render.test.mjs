@@ -350,23 +350,24 @@ test('--new-folder refuses a parent inside a git work tree', () => {
   assert.match(r.stderr, /git work tree/);
 });
 
-/** A scratch folder holding the three files and one other. */
+/** A scratch folder holding the script's own files and one other. */
 function scratchFolder() {
   const parent = mkdtempSync(join(work, 'clean-'));
   const folder = run(contractRender, ['--new-folder', parent]).stdout.trim();
   // An empty path would write these into the working folder, the repository.
   assert.match(folder.split(sep).pop(), SCRATCH, 'the scratch folder was made');
-  for (const f of ['draft.interview.json', 'interview.html', 'answers.json', 'notes.txt']) writeFileSync(join(folder, f), 'x');
+  for (const f of ['draft.interview.json', 'interview.html', 'answers.json', 'fill.txt', 'notes.txt']) writeFileSync(join(folder, f), 'x');
   return folder;
 }
 
-test('--clean deletes the page and the answers file, and the draft only with --draft, leaving any other file', () => {
+test('--clean deletes the page, the answers file and the text for a field, and the draft only with --draft, leaving any other file', () => {
   const folder = scratchFolder();
   const r = run(contractRender, ['--clean', folder]);
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(readdirSync(folder).sort(), ['draft.interview.json', 'notes.txt']);
   assert.match(r.stdout, /deleted interview\.html/);
   assert.match(r.stdout, /deleted answers\.json/);
+  assert.match(r.stdout, /deleted fill\.txt/);
   assert.match(r.stdout, /2 other entries left/);
   const r2 = run(contractRender, ['--clean', folder, '--draft']);
   assert.equal(r2.code, 0, r2.stderr);
@@ -667,12 +668,12 @@ test('hiring.md refuses a quoted or control-character path before every command 
   const refusal = md.indexOf('Before you compose any\ncommand, check each path, the skill base directory included.');
   assert.ok(refusal > 0, 'the refusal is stated');
   for (const cp of ['U+0027', 'U+2018', 'U+2019', 'U+201A', 'U+201B']) assert.ok(md.includes(cp), cp);
-  // The script is named by the skill's base directory, quoted, never by a path
+  // Each script is named by the skill's base directory, quoted, never by a path
   // relative to the working folder, which a stranger's repository can supply.
   const commands = [...md.matchAll(/```text\n(node [^\n]*)\n```/g)];
   assert.ok(commands.length >= 5, 'every command is in a text fence');
-  for (const c of commands) assert.ok(c[1].startsWith("node '<skill base directory>/scripts/render.mjs'"), c[1]);
-  assert.ok(!/node scripts\//.test(md), 'no command names the script relative to the working folder');
+  for (const c of commands) assert.match(c[1], /^node '<skill base directory>\/scripts\/(render|page-link)\.mjs'/);
+  assert.ok(!/node scripts\//.test(md), 'no command names a script relative to the working folder');
   // Every file of the skill is named under its base directory, kinds.json too.
   for (const m of md.matchAll(/scripts\/[a-z.]+/g)) assert.equal(md.slice(m.index - 23, m.index), '<skill base directory>/', `${m[0]} is named under the skill base directory`);
   // Reset's reach.

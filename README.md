@@ -329,11 +329,12 @@ files you ask for:
   a dry run and asks for your confirmation first. `EAGLE_EYE_AUDIT_ENDPOINT`
   points it at another endpoint. Each request is charged to your key.
 - **contract, eagle-eye and groundtrack** write their pages as local files.
-  eagle-eye opens its page in your browser through a small server on your own
+  contract and eagle-eye open their page in your browser through a small server on your own
   computer, at `127.0.0.1`, so that the page's button can send to your agent and
   your agent can read and work the page. Nothing else on the network can reach
-  it, and it ends with the work. Ask for the file when you do not want it:
-  [who can read a linked page](skills/eagle-eye/README.md#the-page-talks-to-your-agent). contract's
+  it, and it ends with the work. Ask for the file when you do not want it. Who can read a linked page:
+  [eagle-eye's](skills/eagle-eye/README.md#the-page-talks-to-your-agent),
+  [contract's](skills/contract/README.md#the-page-is-linked-to-your-agent). contract's
   page keeps your answers in the browser's storage until you press Reset.
 - **Brigade**, while its pane is open, runs `gh pr list` once a minute for the
   pull requests its rows carry (and `gh pr view <number> --web` when you press a

@@ -270,10 +270,12 @@ function pageSide(show) {
       // The setter of the element itself, so a page that watches the value sees it as typed.
       if (el.isContentEditable) el.textContent = text;
       else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, text);
+      // A field for a number or a date drops a text that is none. Seen before the page is told, for a page may
+      // take the text and empty the field itself.
+      const dropped = text && el.value === '';
       tell(el, 'input', 'change');
-      // A field for a number or a date drops a text that is none.
-      if (text && el.value === '') return { problem: it + ' did not take this text, and is empty now.' };
-      return { did: 'filled in ' + it };
+      if (dropped) { say('Your agent emptied ' + it + '.'); return { problem: it + ' did not take this text, and is empty now.' }; }
+      return { did: (text ? 'filled in ' : 'emptied ') + it };
     }
     if (kind !== 'list') {
       if (option !== undefined) return { problem: it + ' is not a list, so it has no options.' };
@@ -425,6 +427,8 @@ export async function serve(name) {
   }
 
   async function answer(req, res) {
+    // A browser may still have a connection from before the end. It asks again on a new one, which the next server has.
+    if (!server.listening) return req.socket.destroy();
     const { host, origin, authorization, 'content-type': type } = req.headers;
     if (host !== address) return reply(res, 403);
     if (req.url === '/agent') {

@@ -45,7 +45,7 @@ renderer on your machine, and neither the renderer nor the page it writes makes 
 request.
 
 **A linked page talks to a server on this machine, and to nothing else.** When
-eagle-eye opens its page, `skills/eagle-eye/lib/page-link.mjs` gives the page from
+eagle-eye or the contract skill opens its page, `page-link.mjs` in that skill gives the page from
 a server on `127.0.0.1`, so that its button can send to the agent and the agent can
 read and work the page. The file on disk does not change and works without it.
 The [page link section](docs/security/rendering.md#the-page-link) says what holds

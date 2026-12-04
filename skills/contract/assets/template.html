@@ -579,6 +579,7 @@ function noticesEl() {
   const box = h('section', { class: 'notices fade-in', id: 'notices', aria: { label: 'Notices' } });
   if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
   else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
+  if ('pageLink' in window) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider.'));
   box.append(h('p', null, 'Dictation sends your speech to your system\'s maker. A copied block stays on your clipboard, and in its history or sync if you turned them on. Your browser\'s online spell check, if on, sends what you type.'));
   return box;
 }
@@ -985,7 +986,7 @@ function keepAsDrafted(id) {
 function shapeWarn(read, tag = 'div') {
   return live(h(tag, { class: 'warn', aria: { live: 'polite' } }), el => {
     const shapes = Interview.shapesIn(read() || '').filter(s => s !== 'a home folder path');
-    el.textContent = shapes.length ? `This holds ${shapes.join(' and ')}. It is already kept in this browser, and it goes into the block you copy. Remove it here unless the contract needs it, and say in chat whether it belongs.` : '';
+    el.textContent = shapes.length ? `This holds ${shapes.join(' and ')}. It is already kept in this browser, and it goes into the block you send. Remove it here unless the contract needs it, and say in chat whether it belongs.` : '';
   });
 }
 /** The fields of a live clause, each edited where it sits. */
@@ -1273,15 +1274,28 @@ function signing() {
   const terms = [...QUESTION.keys()].filter(id => DRAFTED.has(id));
   const open = terms.filter(id => !S.answers.has(id)).length;
   const why = [...DRAFTED.values()].find(d => d.c.kind === 'why');
-  const boxId = newDomId();
-  const ta = h('textarea', { class: 'vl-textarea block', id: boxId, readOnly: true, value: block, key: 'block', spellcheck: false });
-  /* Vellum's behaviours copy the block, or select it where they cannot. The
-   * page says which, so their own status is pointed at nothing. */
-  const says = words => () => { S.status = words; document.querySelector('.status').textContent = words; };
-  const copy = h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--on', key: 'copy', data: { 'vl-copy': `#${boxId}`, 'vl-copy-status': '#none' }, on: {
-    'vl-copied': says('Copied. Paste it in chat.'),
-    'vl-copy-failed': says('Copying did not work here. The block is selected below: copy it with your keyboard.'),
-  } }, 'Copy the answer block');
+  const ta = h('textarea', { class: 'vl-textarea block', readOnly: true, value: block, key: 'block', spellcheck: false, aria: { label: 'Your answer block' } });
+  const says = words => { S.status = words; document.querySelector('.status').textContent = words; };
+  const fold = h('details', { class: 'vl-disclosure vl-disclosure--quiet' },
+    h('summary', null, 'Your answer block, as text you can select'),
+    ta);
+  /* One button, linked or not: it sends when an agent has linked the page, and
+   * copies the same block when none has. Where it cannot copy, it opens the
+   * block and selects it. */
+  const send = h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--on', key: 'send', data: { send: '' }, on: { click: async () => {
+    says('');
+    if (window.pageLink?.on && await window.pageLink.send(block)) return;
+    try {
+      await navigator.clipboard.writeText(block);
+      says('Copied. Paste it in the chat.');
+    } catch (e) {
+      fold.open = true;
+      ta.focus();
+      ta.select();
+      if (document.execCommand('copy')) { fold.open = false; send.focus(); says('Copied. Paste it in the chat.'); return; }
+      says('Copying did not work here. The block is selected below: copy it with your keyboard, and paste it in the chat.');
+    }
+  } } }, 'Send to your agent');
   const count = (n, words) => h('div', { class: 'vl-titleblock-cell' }, h('b', null, String(n)), h('span', { class: 'vl-field-note' }, words));
   return h('section', { class: 'vl-sheet signing', aria: { label: 'Signing' } },
     docHead(h('h2', { class: 'vl-h3' }, 'Here is what you agreed.'), 'The signed copy'),
@@ -1295,9 +1309,8 @@ function signing() {
     t.proposalsTaken > 0 && t.otherPicks + t.edited === 0 ? h('p', { class: 'warn' }, 'You took every proposal as drafted. That can be right: check that you meant each one.') : null,
     why && !S.answers.has(why.c.id) ? h('p', { class: 'warn' }, 'Why we are hiring is still empty. Nothing is built until you write it.') : null,
     h('p', { class: 'small' }, 'Back in chat, the agent asks one question at a time on each high-stakes term and each one you flagged.'),
-    h('div', { class: 'group' }, copy),
-    h('label', { htmlFor: boxId, class: 'small' }, 'Your answer block, as text you can select'),
-    ta);
+    h('div', { class: 'group' }, send),
+    fold);
 }
 
 render();

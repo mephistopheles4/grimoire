@@ -128,7 +128,8 @@ in the test rather than exempted by a wildcard.
 
 ## The page link
 
-`skills/eagle-eye/lib/page-link.mjs` gives a page to the browser from a server on
+`skills/eagle-eye/lib/page-link.mjs`, and the same file in `skills/contract/scripts/`,
+gives a page to the browser from a server on
 `127.0.0.1`, for as long as the agent works on it. One server serves one page. The
 file on disk is not changed. [Spec 0024](../spec/0024-page-channel.md) is the design,
 and `tests/page-link.test.mjs` holds what this section says.
@@ -166,9 +167,11 @@ keeps extensions out until the owner allows it. A program of the owner's account
 the link's folder, and so can a sandbox that reads the owner's files and reaches
 `127.0.0.1`: the folder has the sends and both secrets, not encrypted, until `close`, or
 until an `open` after 7 days. After the link has ended, another account on the machine can
-take the port, and an old tab that is loaded again then shows its page. The browser
+take the port, and an old tab that is loaded again then shows its page. On the contract
+skill's page that is the address its saved answers are kept for:
+[hiring-interview.md](hiring-interview.md) has the detail. The browser
 keeps the page's title and address in its history, and may sync them. The picks on
-eagle-eye's page are not in that address.
+eagle-eye's page and the answers on the contract skill's are not in that address.
 
 ## Row 5, measured
 

@@ -2,7 +2,7 @@
 // The contract skill's interview script. Zero dependencies, Node 24.0.0 or
 // later. It makes an interview's scratch folder, checks a draft, writes the
 // page the person answers on, reads an answer block back against its draft,
-// and deletes its own three files.
+// and deletes its own files.
 //
 //   node render.mjs --version
 //   node render.mjs --new-folder ['<parent>']
@@ -127,7 +127,7 @@ const kindsBytes = () => readFileSync(resolve(here, 'kinds.json'));
  * makes, named `contract-interview-` and 16 random lowercase hex digits. The
  * script sets no file mode in it or on it. */
 const SCRATCH = /^contract-interview-[0-9a-f]{16}$/;
-const FILES = { page: 'interview.html', answers: 'answers.json', draft: 'draft.interview.json' };
+const FILES = { page: 'interview.html', answers: 'answers.json', fill: 'fill.txt', draft: 'draft.interview.json' };
 const inScratch = file => SCRATCH.test(basename(dirname(resolve(file))));
 
 /** The folder a new scratch folder goes in when the person names none: the
@@ -174,8 +174,9 @@ function newFolder(parentArg) {
   return 0;
 }
 
-/** Delete the script's own files in a scratch folder: the page and the answers
- *  file, and with `--draft` the draft. Nothing else, and never the folder. */
+/** Delete the script's own files in a scratch folder: the page, the answers
+ *  file and the text for a field, and with `--draft` the draft. Nothing else,
+ *  and never the folder. */
 function clean(folder, withDraft) {
   if (!SCRATCH.test(basename(resolve(folder)))) {
     say('render.mjs: --clean deletes only in a scratch folder, named contract-interview- and 16 lowercase hex digits. This folder is not one.');
@@ -189,7 +190,7 @@ function clean(folder, withDraft) {
     say(`cannot read ${named(folder)}: ${e.code || e.name}`);
     return 2;
   }
-  const mine = [FILES.page, FILES.answers, ...(withDraft ? [FILES.draft] : [])];
+  const mine = [FILES.page, FILES.answers, FILES.fill, ...(withDraft ? [FILES.draft] : [])];
   for (const name of mine) {
     const p = join(folder, name);
     if (!entries.includes(name) || lstatSync(p).isDirectory()) continue;
@@ -201,8 +202,9 @@ function clean(folder, withDraft) {
   return 0;
 }
 
-/* Claude writes the pasted block verbatim, fence and all. One surrounding
- * code fence is stripped; anything else is read as the block. */
+/* A sent block is the file that the page link keeps, and a pasted one is
+ * written verbatim, fence and all. One surrounding code fence is stripped;
+ * anything else is read as the block. */
 const unfence = text => {
   const m = /^\s*```[A-Za-z]*\r?\n([\s\S]*?)\r?\n```\s*$/.exec(text);
   return m ? m[1] : text;
