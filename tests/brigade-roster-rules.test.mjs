@@ -485,6 +485,18 @@ for (const [os, s] of Object.entries(shapes)) {
   }
 }
 
+for (const [os, s] of Object.entries(shapes)) {
+  test(`${os}: the plan file of all sessions sits in brigade itself, under the roster's path rule`, async () => {
+    const folders = ['plugins', 'data', 'grimoire-inline', 'brigade'].map((_, index, all) => s.join(s.config, ...all.slice(0, index + 1)));
+    const FILE = s.join(folders.at(-1), 'plan.json');
+    const table = Object.fromEntries([s.config, ...folders].map(path => [path, dir(path)]));
+    const place = (over, id = 'grimoire-inline') => roster.placePlan(s.config, id, statFrom({ ...table, ...over }));
+    assert.deepEqual(await place({}), { file: FILE });
+    assert.deepEqual(await place({ [FILE]: file(FILE, 90) }), { file: FILE, existing: { size: 90 } });
+    for (const refused of [await place({ [FILE]: dir(FILE) }), await place({ [folders.at(-1)]: file(folders.at(-1)) }), await place({}, '../x')]) assert.match(refused.refused, /^path: /);
+  });
+}
+
 test('the roster path is unchanged by the generalized rule: it never walks into usage', async () => {
   const C = 'C:\\cfg\\.claude';
   const ID = 'grimoire-inline';

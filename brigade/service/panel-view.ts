@@ -16,6 +16,7 @@ import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
 import type { PullRequests } from './pulls.ts'
+import type { Graph, Usage } from './usage.ts'
 
 /** The most of a request's input that the panel has before it asks for the rest. */
 export const MAX_SHOWN_INPUT = 2000
@@ -27,12 +28,13 @@ export const requestsOf = (members: readonly DispatchRecord[]): { member: Dispat
 /** What the owner chose in the panel of what there is to see. */
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
-type Sources = { leads: Leads; members: Pick<Members, 'of'>; pullRequests: Pick<PullRequests, 'look'> }
+type Sources = { leads: Leads; members: Pick<Members, 'of'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'graphs' | 'plans'> }
 
 /** One lead's whole panel, but for its requests, which the panel's own page has a say in. */
-export function viewOf({ leads, members, pullRequests }: Sources, connection: string, lead: string, wanted: Wanted) {
+export function viewOf({ leads, members, pullRequests, usage }: Sources, connection: string, lead: string, wanted: Wanted) {
   const now = Date.now()
   const own = members.of(connection, lead)
+  const graphs = usage.graphs(own)
   const list = leads.roster(lead)
   const roster = 'value' in list ? list.value : undefined
   const ticks = leads.ticks(lead)
@@ -49,17 +51,18 @@ export function viewOf({ leads, members, pullRequests }: Sources, connection: st
     cards: [
       ...cards.map(card => {
         const quick = quickAction(card, looked.answers, moves)
-        return { ...shownCard(card, moves), ...shownMember(memberOf(card, own, now), now), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        return { ...shownCard(card, moves), ...shownMember(memberOf(card, own, now), now, graphs), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
       ...memberCards(cards, own, now).map(({ member, status }) => {
         const look = statusOf(status)
-        return { title: member.name, work: member.issue, status, word: look?.word, group: look?.group, since: member.stateAt, ...shownMember(member, now) }
+        return { title: member.name, work: member.issue, status, word: look?.word, group: look?.group, since: member.stateAt, ...shownMember(member, now, graphs) }
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),
     pullRequests: { ...shownRows(prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named)), ...(looked.isDown ? { unavailable: true } : {}) },
     decisions: 'value' in decisions ? decisions.value : null,
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
+    usage: usage.plans(),
     errors,
   }
 }
@@ -79,11 +82,11 @@ function shownCard(card: Card, moves: Moves) {
   return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), status, word: look?.word, group: look?.group, since, pr, prState, repo, waitsOnLead }
 }
 
-function shownMember(found: { id: string } | undefined, now: number) {
+function shownMember(found: { id: string } | undefined, now: number, graphs: ReadonlyMap<string, Graph>) {
   if (!found) return {}
   const member = found as DispatchRecord
   const { id, name, harness, repository, issue, leadGone } = member
-  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone } }
+  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone }, graph: graphs.get(id) }
 }
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {
@@ -136,7 +139,7 @@ function decisionsOf(leads: Leads, lead: string, { historyPages, search, skipped
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The one line the lead gets when it opens the panel. Counts alone: no text of a member or a file. */
-export function countsOf({ leads, members }: Omit<Sources, 'pullRequests'>, connection: string, lead: string): string {
+export function countsOf({ leads, members }: Pick<Sources, 'leads' | 'members'>, connection: string, lead: string): string {
   const own = members.of(connection, lead)
   const [list, ticks, review] = [leads.roster(lead), leads.ticks(lead), leads.toReview(lead)]
   const { level } = leads.autonomy(lead)
