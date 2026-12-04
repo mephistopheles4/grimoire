@@ -205,7 +205,8 @@ without it.
 ### In the Antigravity app
 
 The Antigravity app has a Brigade panel in place of the pane. Open it from the side pane's **+** menu, under
-**Plugins**. The lead opens it too when it starts a brigade. The panel belongs to the conversation it was opened in.
+**Plugins**. The lead opens it too when it starts a brigade. The panel belongs to the conversation it was opened in. When you
+look at another conversation it goes out of sight but keeps asking the service, and it is as it was when you come back.
 
 - **Sessions** shows what waits on you, then the sessions. A permission request has **Allow once** and **Deny**. They
   work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
@@ -215,6 +216,9 @@ The Antigravity app has a Brigade panel in place of the pane. Open it from the s
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
   service puts it back to 1.
 - The voice bar is there while Incantation runs.
+
+The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not, so there the
+lead looks after both as it does with the pane closed.
 
 When the panel says that this page has ended, close it and open it again. That happens after a restart of the Brigade
 service, and after the page was read ten more times. Your decisions are kept. After a restart the level is 1, and

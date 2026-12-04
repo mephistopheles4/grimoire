@@ -729,6 +729,9 @@ skill holds there as written, with these differences.
 - **The panel.** The Brigade panel, in the app's side pane, stands in for the
   Brigade pane. Call `open_brigade` when this skill loads and when you start a
   brigade.
+- **No notes.** The panel hands you no Brigade note: nothing there watches for a
+  quiet member or a member's pull request. For those two alone, do what
+  this skill says for a closed pane.
 - **The roster.** Pass `workspace` on each `set_roster` call, as
   `references/roster.md` says.
 - **The level.** Only the owner sets it, with the panel's Autonomy slider, which

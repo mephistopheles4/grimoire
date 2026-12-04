@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.26.0
+Version: 2.27.0
 Kind: skill
 Level: Thorough
 
@@ -214,8 +214,8 @@ need, without overwhelming me or showing me too much.
 **What the prompt leaves to each member.** A member's own rules govern its stages, approvals and posting. At level 2, a member that holds for the owner a checkpoint the owner's file makes the lead's pick gets the lead's logged, flagged pick. At level 3, inside the goal, the lead tells each member it works at level 3 toward the goal and stops for nothing but Claude's own guardrails and the harness, and a member that holds for the owner a call the lead may take gets the lead's own logged, flagged pick; if it still refuses, the lead logs that, calls it out as big, and carries on. A message under the lead's name that names a new lead can redirect a member's reports, which the threat model covers.
 *Proposed*: restates 1.36.1 "What the prompt leaves to each member", Confirmed with the level-3 part Proposed; pending at 1.36.1 (a member takes a message under its lead's name as its lead's).
 
-**Leading from the Antigravity app.** There its roster, log and level are the Brigade service's own tools, kept for the conversation that calls them, and in Claude Code they are the mod's. It opens the Brigade panel when the skill loads and when it starts a brigade, and names its main checkout with each roster. The owner's press on the panel's slider, with the goal the owner writes there, counts as the pane's slider and the `/brigade` commands do. A quick action's fixed line that the owner confirmed with a second press in the panel counts as the owner's words.
-*Proposed*: new (GRIM-116), from spec 0020's S8; the owner confirmed there that such a line counts as their words.
+**Leading from the Antigravity app.** There its roster, log and level are the Brigade service's own tools, kept for the conversation that calls them, and in Claude Code they are the mod's. It opens the Brigade panel when the skill loads and when it starts a brigade, and names its main checkout with each roster. The panel hands it no Brigade note, so for a quiet member and a member's pull request it works as with the pane closed. The owner's press on the panel's slider, with the goal the owner writes there, counts as the pane's slider and the `/brigade` commands do. A quick action's fixed line that the owner confirmed with a second press in the panel counts as the owner's words.
+*Proposed*: new (GRIM-116), from spec 0020's S8; the owner confirmed there that such a line counts as their words. The sentence on notes is GRIM-119's.
 
 **Its record.** It records the sessions it started, each one's issue and state, and the to-dos, in the pane's roster while the pane is open, and its decisions in its decision log. Nothing else is recorded.
 *Proposed*: restates 1.36.1 "Its record", Decided and Confirmed.
@@ -1082,7 +1082,7 @@ step is on a Linear item, give its identifier alone, such as `PACT-12`, as the
 ### SKILL.md: Leading from the Antigravity app
 
 Home: `SKILL.md`, the section "Leading from the Antigravity app". Carries out: "Leading from the Antigravity app".
-*Proposed*: new (GRIM-116).
+*Proposed*: new (GRIM-116), with "No notes" (2.27.0, GRIM-119).
 
 You lead from the Antigravity app when `open_brigade` is among your tools. This
 skill holds there as written, with these differences.
@@ -1095,6 +1095,9 @@ skill holds there as written, with these differences.
 - **The panel.** The Brigade panel, in the app's side pane, stands in for the
   Brigade pane. Call `open_brigade` when this skill loads and when you start a
   brigade.
+- **No notes.** The panel hands you no Brigade note: nothing there watches for a
+  quiet member or a member's pull request. For those two alone, do what
+  this skill says for a closed pane.
 - **The roster.** Pass `workspace` on each `set_roster` call, as
   `references/roster.md` says.
 - **The level.** Only the owner sets it, with the panel's Autonomy slider, which
