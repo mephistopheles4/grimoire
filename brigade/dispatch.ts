@@ -205,3 +205,33 @@ export function memberCards(cards: readonly { title: string; bgId?: string; desk
     .slice(0, MAX_CARDS)
     .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))
 }
+
+type Row = { title: string; status: string; bgId?: string; desktopId?: string; member?: Member }
+/** Whether a row is drawn under "Done · stopped". */
+export const isFinished = (row: { status: string }) => row.status === 'done' || row.status === 'stopped'
+
+/** The names a finished row is put away by: its title, and its member's id, which the member's own row has for a title once the lead takes the card away. */
+const namesOf = (row: Row, members: readonly Member[], now: number) => {
+  const id = (row.member ?? memberOf(row, members, now))?.id
+  return id === undefined || id === row.title ? [row.title] : [row.title, id]
+}
+
+const MAX_AWAY = 500
+/** The stored names: text only, the newest 500. Anything else reads as none. */
+export const awayFrom = (stored: unknown): string[] => (Array.isArray(stored) ? stored.filter(name => typeof name === 'string').slice(-MAX_AWAY) : [])
+
+/** The stored names with those of these finished rows. */
+export const putAwayWith = (stored: unknown, rows: readonly Row[], members: readonly Member[], now: number) =>
+  awayFrom([...new Set([...awayFrom(stored), ...rows.flatMap(row => namesOf(row, members, now))])])
+
+/** The titles of the finished rows that are put away. */
+export function awayTitles(stored: unknown, rows: readonly Row[], members: readonly Member[], now: number): string[] {
+  const away = new Set(awayFrom(stored))
+  return rows.filter(row => isFinished(row) && namesOf(row, members, now).some(name => away.has(name))).map(row => row.title)
+}
+
+/** The stored names without those of a row that is not finished now: it works again, so it is drawn when it next ends. */
+export function stillAway(stored: unknown, rows: readonly Row[], members: readonly Member[], now: number): string[] {
+  const back = new Set(rows.filter(row => !isFinished(row)).flatMap(row => namesOf(row, members, now)))
+  return awayFrom(stored).filter(name => !back.has(name))
+}
