@@ -53,13 +53,17 @@ export const request = fields => ({
 export async function connect({ address }, hello, env = process.env) {
   const socket = net.connect(address);
   const waiting = new Map();
+  const told = [];
   let id = 0;
   const welcomed = new Promise((done, failed) => {
     socket.on('error', failed);
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
       if (message.brigade === 'welcome' && env) socket.write(`${JSON.stringify({ brigade: 'account', digest: accountDigest(message.key, env) })}\n`);
-      if (message.brigade) return done();
+      if (message.brigade) {
+        told.push(message.brigade);
+        return done();
+      }
       waiting.get(message.id)(message.result ?? message);
     });
   });
@@ -71,6 +75,8 @@ export async function connect({ address }, hello, env = process.env) {
       socket.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
   return {
+    /** What the service said of itself: `welcome`, `waits` or `bye`. */
+    told,
     tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),
     /** Gives up on the last call. */
     cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),
