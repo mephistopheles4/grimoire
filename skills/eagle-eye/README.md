@@ -92,13 +92,14 @@ and a small server there gives it. Know who can read such a page:
   file, Chrome keeps extensions out until you allow it.
 - **A program that runs as you can too,** and a sandbox that reads your files and
   can reach `127.0.0.1`. The sends wait in a folder of your own account,
-  not encrypted, until the agent closes the link.
-- The browser keeps the page's title and address in its history. Your picks are
-  not in that address.
+  not encrypted, until the agent closes the link. If it never does, they go when
+  a page is opened more than 7 days later.
+- The browser keeps the page's title and address in its history, and may sync
+  them. Your picks are not in that address.
 
 **Ask for the file when a box is private.** It is the same page. The button then
 copies, and you paste in the chat. The link also ends by itself after 30 minutes
-with no tab.
+with no tab and no waiting agent, and after 12 hours with no use.
 
 ## Run the renderer by hand
 

@@ -212,19 +212,20 @@ function pageSide(show) {
     const items = [];
     let text = '';
     const flush = () => { const said = tidy(text); text = ''; if (said) items.push({ said }); };
+    const inside = el => { for (const inner of el.querySelectorAll(CONTROLS)) if (seen(inner)) items.push(control(inner)); };
     const walk = el => {
       for (const child of el.childNodes) {
         if (child.nodeType === 3) { if (!(el.tagName === 'DETAILS' && !el.open)) text += child.data; continue; }
         if (child.nodeType !== 1 || !seen(child)) continue;
-        if (child.matches(CONTROLS)) { flush(); items.push(control(child)); continue; }
+        if (child.matches(CONTROLS)) { flush(); items.push(control(child)); inside(child); continue; }
         // A label is in its control's line already.
         if (child.tagName === 'LABEL' && child.control && seen(child.control)) {
           flush();
-          for (const inner of child.querySelectorAll(CONTROLS)) if (seen(inner)) items.push(control(inner));
+          inside(child);
           continue;
         }
         const heading = /^H([1-6])$/.exec(child.tagName);
-        if (heading) { flush(); const said = tidy(words(child)); if (said) items.push({ said: '#'.repeat(heading[1]) + ' ' + said }); continue; }
+        if (heading) { flush(); const said = tidy(words(child, true)) || tidy(words(child)); if (said) items.push({ said: '#'.repeat(heading[1]) + ' ' + said }); inside(child); continue; }
         const inline = getComputedStyle(child).display === 'inline';
         if (!inline) flush();
         walk(child);
@@ -270,6 +271,8 @@ function pageSide(show) {
       if (el.isContentEditable) el.textContent = text;
       else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, text);
       tell(el, 'input', 'change');
+      // A field for a number or a date drops a text that is none.
+      if (text && el.value === '') return { problem: it + ' did not take this text, and is empty now.' };
       return { did: 'filled in ' + it };
     }
     if (kind !== 'list') {
@@ -301,6 +304,8 @@ function pageSide(show) {
     } catch (error) {
       result = { problem: 'The page could not do it: ' + error };
     }
+    // The link may have ended meanwhile, and another program may have the port.
+    if (!on) return;
     const taken = await post('did', { id, ...result });
     if (taken.status === 413) await post('did', { id, did: result.did, problem: 'The page shows more than 1 MiB, so it was not read.' });
   }
@@ -399,7 +404,7 @@ export async function serve(name) {
       if (!tab) return json(res, { problem: 'The page is not open in a browser. Run open to open it again.' });
       const id = ++lastAction;
       const finish = result => { clearTimeout(timer); actions.delete(id); json(res, result); };
-      const timer = setTimeout(finish, 10_000, { problem: 'The page did not answer. Its tab may be asleep, or a dialog is open in it.' });
+      const timer = setTimeout(finish, 10_000, { problem: 'The page did not answer. Its tab may be asleep, or a dialog is open in it. It may still have been done, so run read before you try again.' });
       actions.set(id, { tab, finish });
       tell(tab, { ...action, id });
     },

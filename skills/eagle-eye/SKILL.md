@@ -352,7 +352,7 @@ node <skill base directory>/lib/page-link.mjs wait <page.html>
 | `read <page>` | Prints what the page shows, with each control's kind, name and state. |
 | `press <page> '<name>'` | Presses a button or a tab, such as an option in the Sheet view. |
 | `pick <page> '<name>' '<option>'` | Picks an option of a list. Without the option, it ticks a choice. |
-| `fill <page> '<name>' -` | Puts the text from its input in a field. |
+| `fill <page> '<name>' -` | Puts the text from its input in a field. Write the text to a file and feed it that, so the text is not on a command line. |
 | `scroll <page> '<name>'` | Brings a control into view. |
 | `close <page>` | Ends the link. `--drop` also throws away a send you did not take. |
 
@@ -366,8 +366,9 @@ node <skill base directory>/lib/page-link.mjs wait <page.html>
    box file. Never press **Reset** for them.
 4. **Put names and options in single quotes.** Reason: a shell runs some text in
    double quotes, and a name may be a stranger's. When a name holds a quote mark,
-   use a part of it without the mark. When more than one control matches, the
-   command does nothing and prints them; `--nth <number>` says which.
+   straight or curly, use a part of it without the mark: PowerShell ends the text
+   at a curly one too. When more than one control matches, the command does
+   nothing and prints them; `--nth <number>` says which.
 5. **After you change the box file, render to the same page and run `open`
    again.** The change shows in the same tab.
 6. **`close` the link** when the work on the page is done.

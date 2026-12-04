@@ -147,6 +147,7 @@ test('claims 1, 7 and 11: open shows the file, a second open loads a changed one
   assert.equal(closed.code, 0, closed.text);
   assert.equal(await listens(tab.port), false);
   assert.equal(existsSync(folder), false);
+  assert.equal(readFileSync(page, 'utf8'), '<!doctype html><title>t</title><h1>Two</h1>', 'nor does a close');
   await until('the tab is told', () => tab.heard.some(message => message.end) && tab.ended);
 
   const next = await openTab(page);
@@ -174,6 +175,7 @@ test('claim 2: a send ends a waiting wait, and sends with nobody waiting come on
 
   process.kill(JSON.parse(readFileSync(join(folderOf(page), 'link.json'), 'utf8')).pid);
   await until('the server has ended', async () => !(await listens(tab.port)));
+  assert.match((await command(['close', page])).text, /^Not closed: 1 send /);
   assert.match((await command(['wait', page])).text, /^Send 4, 6 bytes, 0 more waiting: .*\nfourth\n$/);
   const none = await command(['wait', page]);
   assert.equal(none.code, 1);
@@ -425,6 +427,7 @@ const FORM = `<!doctype html><title>form</title>
 <h2>A form</h2>
 <p>Some <b>text</b>, and <span style="display:none">not this</span>more.</p>
 <label>Your name <input id="name"></label>
+<div style="height:3000px"></div>
 <label for="long">Notes</label><textarea id="long"></textarea>
 <label>Secret word <input type="password" value="hunter2"></label>
 <label>Colour <select id="colour"><option>Red</option><option>Dark blue</option><option>Light blue</option></select></label>
@@ -474,29 +477,40 @@ test('claim 4, on a page with every kind of control: an unclear name changes not
   assert.equal((await command(['pick', page, 'Tell me more'])).text, 'Ticked “Tell me more”.\n[checkbox, ticked] Tell me more\n');
   const typed = 'It\'s "$HOME" `x`\n{"a": 1}';
   assert.equal((await command(['fill', page, 'Notes', '-'], { input: async () => typed + '\n' })).code, 0);
+  const inView = `(box => box.top >= 0 && box.bottom <= innerHeight)(long.getBoundingClientRect())`;
+  assert.equal(await tab.js(inView), false);
   assert.equal((await command(['scroll', page, 'Notes'])).code, 0);
+  assert.equal(await tab.js(inView), true);
   assert.deepEqual(await tab.js('[pressed, changed, long.value]'), [['second', 'Go\u200bing'], ['input colour', 'change colour', 'input tick', 'change tick', 'input long', 'change long'], typed]);
 });
 
-test('claim 4, on the contract skill\'s page as it is: the agent shows everything, fills a field and reads it back', IN_CHROME, async () => {
+test('claim 4, on the contract skill\'s page as it is: the agent agrees a term, shows everything, fills a field and reads it back', IN_CHROME, async () => {
   const page = newPage();
   // This renderer writes over no file that is not its own.
   rmSync(page);
   const made = runScript(contractRender, [join(root, 'skills/contract/examples/release-notes.interview.json'), '--out', page]);
   assert.equal(made.code, 0, made.stderr);
   await openChrome(page);
-  assert.doesNotMatch((await command(['read', page])).text, /^\[field\]/m);
+  // These two are inside a heading.
+  assert.match((await command(['read', page])).text, /^\[field\] The name: release-notes\n\[button\] Agree$/m);
+  assert.match((await command(['press', page, 'Agree'])).text, /^Pressed “Agree”\.\n/);
   const everything = await command(['press', page, 'Show everything']);
   assert.equal(everything.code, 0, everything.text);
   assert.match(everything.text, /^\[field\] We are hiring because: \(empty\)$/m);
+  assert.match(everything.text, /^\[button, closed\] Actions for schedule A$/m, 'one inside a summary');
   const filled = await command(['fill', page, 'We are hiring because', '-'], { input: async () => 'the old notes were late' });
   assert.match(filled.text, /^Filled in “We are hiring because”\.\n/);
   assert.match((await command(['read', page])).text, /^\[field\] We are hiring because: the old notes were late$/m);
 });
 
-test('claim 7, in the tab: after close it makes no more requests, says so, and the button copies', IN_CHROME, async () => {
+test('claims 1 and 7, in the tab: a second open shows the changed file, and after close it makes no more requests, says so, and the button copies', IN_CHROME, async () => {
   const page = eagleEye();
   const tab = await openChrome(page);
+  // The second open loads the changed file in this tab: the command would fail if it started a browser.
+  writeFileSync(page, readFileSync(page, 'utf8') + '<p id="added">New</p>');
+  assert.equal((await command(['open', page])).code, 0);
+  await until('the changed file is in the same tab', () => tab.js(`!!document.getElementById('added')`));
+  assert.ok(tab.requests().some(url => url.endsWith('/stream')), 'its requests are seen');
   await tab.js(`navigator.clipboard.writeText = async text => void (window.copied = text)`);
   assert.equal((await command(['close', page])).code, 0);
   await until('the page says so', async () => (await tab.js(CORNER)) === 'The link to your agent has ended. Press the button to copy what you have before you close or reload this page.');

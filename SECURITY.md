@@ -746,8 +746,9 @@ a number or a fixed string. Ids are validated against a strict pattern.
 - **Nothing from a file is safe as an object key, ids included.** An id like
   `constructor` passes validation but collides with `Object.prototype`. Use
   maps with no prototype.
-- **The pages make no network request.** Fonts are vendored and inlined, and
-  tests assert zero external references on every page and the site index.
+- **The pages, as files, make no network request.** Fonts are vendored and
+  inlined, and tests assert zero external references on every page and the site
+  index. A page that the page link serves talks to that server on `127.0.0.1` only.
 - **The escape lives in a module, not in the template**, because a function
   inside a template is a function no test can reach. Tests pin its exact width.
 

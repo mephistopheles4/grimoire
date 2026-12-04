@@ -48,9 +48,10 @@ p{margin:0}
 
 /* Two columns. The left holds the lockup over the view and preset controls. The
    right, .head-end, spans both rows: the page tools (tour, scheme) sit level
-   with the title, and the session actions with the controls. Below 760px the
-   actions drop under the controls. */
-.head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+   with the title, and the session actions with the controls. It takes half the
+   width at most, and its buttons wrap, so it never covers the tabs. Below 760px
+   the actions drop under the controls. */
+.head{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
 .head .vl-tool-head-id{grid-area:id}
 /* The mark does not follow the scheme. It carries its own dark ground, so its
    fills read --vl-sheet-*, the light theme's staged palette, which the dark
