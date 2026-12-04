@@ -77,6 +77,13 @@ export const request = fields => ({
   harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', lead: 'Head Chef', ...fields,
 });
 
+/** What Codex sends with a call of the model in a chat. `turn` and `beside` change it: a key set to undefined is not sent. */
+export const ofChat = (id, turn = {}, beside = {}) => ({
+  _meta: { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't', ...turn }, ...beside },
+});
+/** And of a helper agent of that chat, which has a thread of its own. */
+export const ofHelper = (id, own) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
+
 /** One connection, as a shim in a session with `env` opens it: a hello, the session's account, then JSON-RPC. With no `env` it gives no account. */
 export async function connect({ address }, hello, env = process.env) {
   const socket = net.connect(address);

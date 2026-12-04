@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0025-code-tools-in-every-chat](0025-code-tools-in-every-chat.md) — a draft: the Brigade service's code tools take a file's full path from any chat, read any checkout on this machine, and change files only where the owner trusts the folder in that chat's app
 - [0024-page-channel](0024-page-channel.md) — the page link, one shared file by which a button on a page sends to the agent and the agent reads and changes the open page; built for eagle-eye and for the contract skill
 - [0023-incantation-page](0023-incantation-page.md) — a draft: voice with a chat in the Antigravity and Codex apps, through a page and a small server of its own, with a mic that only the owner's press opens
 - [0022-brigade-panel-codex](0022-brigade-panel-codex.md) — a draft: a chat in the Codex app leads a brigade with the Brigade panel beside it, first to read, then with the owner's buttons, which go off when the app changes how it marks calls
