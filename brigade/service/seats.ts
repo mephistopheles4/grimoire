@@ -11,6 +11,7 @@ import type { GhPr } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../start-run.ts'
 import { movesFrom } from '../view.ts'
+import { chatCopyIsOld } from './copies.ts'
 import { count, openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
@@ -242,7 +243,10 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     if (why) return { refused: why }
     const given = (engine.browser ?? {}) as Args
     const own = [...seats.values()].find(seat => seat.key === given.seat && seat.who === who)
-    if (given.open) return open(who, (given.open as Args).session, own)
+    if (given.open) {
+      const opened = await open(who, (given.open as Args).session, own)
+      return 'said' in opened && who.olderCopy ? { ...opened, said: `${opened.said} ${chatCopyIsOld(who.olderCopy)}` } : opened
+    }
     if (!own) return { refused: SEAT_REFUSALS.seat }
     if (given.leave) {
       drop(own)

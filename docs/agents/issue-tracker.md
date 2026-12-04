@@ -29,7 +29,15 @@ Security tab. It reaches the maintainer and nobody else.
 
 Every convention below describes ordinary work. A Linear item is the wrong
 surface for a vulnerability, so hand the finding to the human and let them
-file it privately. See [`SECURITY.md`](../../SECURITY.md). Before ruling on
+file it privately.
+
+**The same holds for all text on GitHub**, which is public: a pull request's
+title, body and comments, the review reports posted there, and commit messages.
+Text on GitHub or Linear describes no security problem that is still open on
+`main`. Give that part to the owner in private, and leave it out of the post. A
+finding about the change itself, fixed in that change, is posted as usual.
+
+See [`SECURITY.md`](../../SECURITY.md). Before ruling on
 security here, read the [threat model](../security/threat-model.md),
 boundaries first.
 

@@ -323,6 +323,7 @@ const ROSTER_MS = 5000
 // The live poll reads the engine's session files this often (#347).
 const LIVE_MS = 10000
 const GH_MS = 60000
+const COPY_MS = 60000
 const TOOL = 'set_roster'
 
 // The values are the plugin's, so they sit under its manifest name.
@@ -1493,6 +1494,7 @@ async function arm($: EngineInterface) {
       $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => tellBrowser($)))),
       $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => tellBrowser($)))),
       $.clock.every(GH_MS, () => void (live() && askGh($, live, true))),
+      $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
     ]
     await update($, armed, () => true)
     await update($, folded, () => STARTS_FOLDED)
@@ -1502,6 +1504,7 @@ async function arm($: EngineInterface) {
     if (live()) await pollLive($, live)
     // Not awaited: a slow gh must not hold up the /brigade reply, the skill's text or the tool's offer.
     if (live()) void askGh($, live, false)
+    if (live()) void askCopy($, live)
     return
   }
   await update($, armed, () => true)
@@ -3040,7 +3043,7 @@ async function askService($: EngineInterface, tool: 'start' | 'stop', args: Part
 // seat in it. From then on the mod tells the service what the pane shows, on the pane's own
 // ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
 // a press goes the way of the same press in the pane. The key of the seat is in this module alone.
-// With no seat nothing here calls the service.
+// With no seat only askCopy calls the service, once a minute.
 
 type Seat = {
   key: string
@@ -3067,6 +3070,25 @@ async function askBrowser($: EngineInterface, config: string, browser: BrowserIn
     return browserAnswer(await $.mcp.call(server.server, 'status', { engine: { config, browser } }))
   } catch (err) {
     return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
+  }
+}
+
+/** The service's words for a chat whose connection is older than it, and empty for any other. */
+let copyOld = ''
+
+/** Asks for them. With no answer the last ones stay. An older service answers as to any `status`, so with none. */
+async function askCopy($: EngineInterface, live: () => boolean) {
+  try {
+    const server = await $.mcp.connect('brigade')
+    if (!server.isConnected) return
+    const answer = browserAnswer(await $.mcp.call(server.server, 'status', { engine: { copy: true } }))
+    if (answer === undefined || 'refused' in answer || !live()) return
+    const words = oneLine(answer.said ?? '', 500)
+    if (words === copyOld) return
+    copyOld = words
+    await redraw($)
+  } catch {
+    // Claude Code did not pass the call on: the next one asks again.
   }
 }
 
@@ -5703,6 +5725,11 @@ export const register: Register = on => {
         {error !== '' && <Text color="error">{error}</Text>}
         {pollError !== '' && <Text color="error">{pollError}</Text>}
         {membersUnread && <Text color="error">{RECORDS_UNREAD}</Text>}
+        {copyOld !== '' && (
+          <Text color="warning" wrap="wrap">
+            {copyOld}
+          </Text>
+        )}
         {/* The search box, on Desktop and the terminal: the mobile app draws
             no field. It filters as the owner types; ⌕ is its own button and
             ✕ clears it. */}

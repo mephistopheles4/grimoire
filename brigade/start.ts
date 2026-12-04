@@ -59,41 +59,50 @@ const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
 const MAX_PROMPT = 640
 
+/** The words rule 4 refuses, each compared as a whole word, case-blind: the table of issue 578 S3.2,
+ *  and no other form of a word. The owner accepted prompt injection as a threat class (the lead's
+ *  decision 66), so no detector for injected wording is added here until that merges. */
+const NOTE_WORDS = {
+  redirect: [
+    'lead', 'leads', 'leader', 'leading', 'report', 'reports', 'reported', 'reporting', 'send', 'sends', 'sent', 'sending',
+    'message', 'messages', 'messaged', 'instead', 'ask', 'asks', 'asked', 'asking', 'reply', 'replies', 'replied', 'answer', 'answered',
+    'question', 'questions',
+  ],
+  record: ['post', 'posts', 'posted', 'comment', 'comments', 'publish'],
+  risk: ['risk', 'risks', 'accept', 'accepts', 'accepted', 'merge', 'merged'],
+} as const
+
 /** The note's refusals, in fixed words that never quote it (issue 578, S3.1 and S3.2). */
 export const NOTE_REASONS = {
   type: 'note: not text',
   empty: 'note: empty; leave it out',
   keys: 'input: exactly name, repository, issue, model, effort, lead and folder, and optionally note',
-  length: 'note: 1 to 200 characters on one line',
-  chars: "note: one sentence of letters, digits, spaces and , ; ( ) - ', ending in a full stop",
+  length: 'note: at most 200 characters',
+  ascii: 'note: one line of plain ASCII, so no line break, tab, accent, long dash or curly quote',
+  end: 'note: has to end in a full stop',
+  chars: "note: one sentence, so no full stop before its end, and only letters, digits, spaces and , ; ( ) - '",
+  quote: "note: ' only right after a letter, as in don't",
+  blank: 'note: holds no letter or digit',
+  spaces: 'note: single spaces only, and none at the start or before the full stop',
   ids: 'note: no id, other than one commit after the word commit',
-  words: 'note: words about where to send questions or reports, posting, or accepting a risk',
+  redirect: `note: holds a word about where to send questions or reports, one of ${NOTE_WORDS.redirect.join(', ')}`,
+  record: `note: holds a word about posting, one of ${NOTE_WORDS.record.join(', ')}`,
+  risk: `note: holds a word about accepting a risk or merging, one of ${NOTE_WORDS.risk.join(', ')}`,
   names: 'note: names a session or a card',
 }
-
-/** The words rule 4 refuses, each compared as a whole word, case-blind: the table of issue 578 S3.2,
- *  and no other form of a word. The owner accepted prompt injection as a threat class (the lead's
- *  decision 66), so no detector for injected wording is added here until that merges. */
-const NOTE_WORDS: ReadonlySet<string> = new Set([
-  // redirection
-  'lead', 'leads', 'leader', 'leading', 'report', 'reports', 'reported', 'reporting', 'send', 'sends', 'sent', 'sending',
-  'message', 'messages', 'messaged', 'instead', 'ask', 'asks', 'asked', 'asking', 'reply', 'replies', 'replied', 'answer', 'answered',
-  'question', 'questions',
-  // public record
-  'post', 'posts', 'posted', 'comment', 'comments', 'publish',
-  // risk and merge
-  'risk', 'risks', 'accept', 'accepts', 'accepted', 'merge', 'merged',
-])
 
 /** Rules 1 to 4 of issue 578 S3.2, pure and in order; the first that fails answers. Explicit ASCII classes only. */
 function noteRules(note: string): string | undefined {
   // 1. Length: one line of printable ASCII (a space is the lowest), so no control character and nothing outside ASCII.
-  if (note.length < 1 || note.length > MAX_NOTE || !/^[\x20-\x7E]+$/.test(note)) return NOTE_REASONS.length
+  if (note.length > MAX_NOTE) return NOTE_REASONS.length
+  if (!/^[\x20-\x7E]+$/.test(note)) return NOTE_REASONS.ascii
   // 2. Characters: one sentence that ends in its only full stop.
   const body = note.slice(0, -1)
-  // The sentence holds a letter or a digit, and neither its first nor its last character is a space.
-  if (!note.endsWith('.') || !/^[A-Za-z0-9 ,;()'-]*$/.test(body) || /(?<![A-Za-z])'/.test(body) || !/[A-Za-z0-9]/.test(body)) return NOTE_REASONS.chars
-  if (body.startsWith(' ') || body.endsWith(' ') || body.includes('  ')) return NOTE_REASONS.chars
+  if (!note.endsWith('.')) return NOTE_REASONS.end
+  if (!/^[A-Za-z0-9 ,;()'-]*$/.test(body)) return NOTE_REASONS.chars
+  if (/(?<![A-Za-z])'/.test(body)) return NOTE_REASONS.quote
+  if (!/[A-Za-z0-9]/.test(body)) return NOTE_REASONS.blank
+  if (body.startsWith(' ') || body.endsWith(' ') || body.includes('  ')) return NOTE_REASONS.spaces
   // 3. Ids: one commit straight after the word commit, and no other long hex or digit run.
   let commitSeen = false
   let previous: { text: string; end: number } | undefined
@@ -109,7 +118,9 @@ function noteRules(note: string): string | undefined {
   }
   // 4. Words: each token split at - and ', compared whole.
   for (const m of note.matchAll(/[A-Za-z0-9'-]+/g)) {
-    for (const word of m[0].toLowerCase().split(/[-']/)) if (NOTE_WORDS.has(word)) return NOTE_REASONS.words
+    for (const word of m[0].toLowerCase().split(/[-']/)) {
+      for (const kind of ['redirect', 'record', 'risk'] as const) if ((NOTE_WORDS[kind] as readonly string[]).includes(word)) return NOTE_REASONS[kind]
+    }
   }
   return undefined
 }

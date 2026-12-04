@@ -721,6 +721,23 @@ test("0021 claim 13: an app's chat and a member get no seat, and a Claude Code s
   assert.equal(web.links.length, 1);
 });
 
+test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const old = /^This chat's Brigade is version 0\.0\.0, older than the Brigade service's 0\.0\.1\. Restart Claude Desktop\. In a terminal, run `claude plugin marketplace update mephistopheles4`, then `claude plugin update grimoire@mephistopheles4`, and start a new session\.$/;
+  const copy = async who => JSON.parse(await who.call('status', { engine: { copy: true } }));
+  // A shim from before the app's name was sent, after the service it first met was replaced.
+  const nameless = await connect(at, { folder, version: '0.0.0' });
+  const { said } = await copy(nameless);
+  assert.match(said, old);
+  const opened = JSON.parse(await nameless.call('status', { engine: { config: ownConfig(), browser: { open: { session: ONE } } } }));
+  assert.equal(opened.said, `${WEB_SAYS.opened} ${said}`);
+  assert.equal(web.links.length, 1);
+  // Who brings a member's id is no Claude Code lead with any copy.
+  const member = await claude({ folder, member: 'unknown', version: '0.0.0' });
+  assert.deepEqual(await member.open(), { refused: SEAT_REFUSALS.client });
+  assert.deepEqual(await copy(await claude()), {});
+});
+
 test('0021 claim 14: the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
   // A look there is what makes the service run `gh`.
