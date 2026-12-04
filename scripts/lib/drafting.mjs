@@ -77,8 +77,7 @@ const FACES = [
   ['600', 'IBMPlexMono-SemiBold-Latin1.woff2', LATIN1],
   ['600', 'IBMPlexMono-SemiBold-Pi.woff2', PI],
 ];
-/* Read from the assets folder of the skill whose page is drawn: each skill
- * vendors its own copy of the faces. Cached per folder. */
+/* Read from the folder the caller names. Cached per folder. */
 const facesCss = new Map();
 function faces(assets) {
   if (facesCss.has(assets)) return facesCss.get(assets);

@@ -262,8 +262,8 @@ const EagleEye = (() => {
   function tourButtonMarkup(box){
     const n = ((box && box.tour) || []).length;
     return n
-      ? `<button class="chip chip--tour" id="tour" type="button" aria-haspopup="dialog" title="Walk this page with the box's own tour: ${n} stops. The arrow keys step it. Escape ends it.">Tour</button>`
-      : '<button class="chip chip--tour" id="tour" type="button" aria-disabled="true" title="This box carries no tour.">Tour</button>';
+      ? `<button class="vl-tool-chip" id="tour" type="button" aria-haspopup="dialog" data-vl-help="Walk this page with the box's own tour: ${n} stops. The arrow keys step it. Escape ends it.">Tour</button>`
+      : '<button class="vl-tool-chip vl-tool-chip--disabled" id="tour" type="button" aria-disabled="true" data-vl-help="This box carries no tour.">Tour</button>';
   }
 
   return { analyse, index, parseSel, esc, TOUR_REGIONS, TOUR_VIEWS, tourRegion, tourCardAt, tourButtonMarkup };

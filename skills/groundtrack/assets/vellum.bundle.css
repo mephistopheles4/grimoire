@@ -1,0 +1,1756 @@
+/* ============================================================================
+   VELLUM DESIGN SYSTEM — GENERATED BUNDLE (DO NOT EDIT BY HAND)
+   Built from upstream modular sources by scripts/build.mjs.
+   ============================================================================ */
+/* --- source: tokens/core.css --- */
+/* VELLUM · CORE TOKENS
+   Theme-agnostic geometry, spacing scale & semantic spacing roles, raised
+   desktop type scale, motion grammar, and grid pitch. */
+:root {
+  /* Line weights — object outlines bold, dimensions thin, grid hair. */
+  --vl-rule-hair: 1px;
+  --vl-rule-thin: 1.5px;
+  --vl-rule-bold: 2px;
+
+  /* Space scale — quarters, halves, and multiples of the 24px pitch. */
+  --vl-s1: 6px;
+  --vl-s2: 12px;
+  --vl-s3: 24px;
+  --vl-s4: 36px;
+  --vl-s5: 48px;
+  --vl-s6: 72px;
+  --vl-s7: 96px;
+
+  /* Semantic spacing roles */
+  --vl-space-section: var(--vl-s3);
+  --vl-space-row: var(--vl-s2);
+  --vl-space-item: var(--vl-s1);
+
+  --vl-control-h: var(--vl-s4);
+
+  /* Raised desktop reading & drafting scale */
+  --vl-t-micro: 0.75rem;   /* 12px */
+  --vl-t-annot: 0.875rem;  /* 14px */
+  --vl-t-body: 1rem;       /* 16px */
+  --vl-t-lead: 1.1875rem;  /* 19px */
+  --vl-t-h3: 1.5rem;       /* 24px */
+  --vl-t-h2: 2rem;         /* 32px */
+  --vl-t-h1: 2.75rem;      /* 44px */
+  --vl-t-display: 4.0625rem; /* 65px */
+
+  --vl-track-label: 0.14em;
+  --vl-track-title: 0.10em;
+  --vl-track-display: 0.02em;
+
+  --vl-grid-major-every: 5;
+
+  --vl-radius: 0px;
+  --vl-radius-dot: 50%;
+
+  --vl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --vl-dur-fast: 150ms;
+  --vl-dur-med: 240ms;
+}
+
+/* --- source: themes/sheet.css --- */
+/* VELLUM · SHEET THEME (Default)
+   Warm cotton drafting vellum, charcoal-steel ink, blueprint cobalt structure,
+   signal ochre caution, and nominal pine. Failure is structural weight here.
+   Staged under --vl-sheet-* before mapping to --vl-*. */
+:root {
+  --vl-sheet-paper: #f7f8f5;
+  --vl-sheet-ground: #f1f2ee;
+  --vl-sheet-surface: rgb(253 253 251 / 0.95);
+  --vl-sheet-paper-tech: #eaf0f6;
+  --vl-sheet-ink: #14171c;
+
+  --vl-sheet-ink-80: rgb(20 23 28 / 0.80);
+  --vl-sheet-ink-70: rgb(20 23 28 / 0.70);
+  --vl-sheet-ink-55: rgb(20 23 28 / 0.55);
+  --vl-sheet-ink-30: rgb(20 23 28 / 0.30);
+  --vl-sheet-ink-12: rgb(20 23 28 / 0.12);
+  --vl-sheet-grid: rgb(20 23 28 / 0.05);
+  --vl-sheet-grid-minor: rgb(20 23 28 / 0.035);
+  --vl-sheet-grid-major: rgb(20 23 28 / 0.085);
+
+  --vl-sheet-structure: #1b5788;
+  --vl-sheet-caution: #a1500c;
+  --vl-sheet-normal: #1a6d3d;
+  --vl-sheet-syntax: #1b5788;
+  --vl-sheet-tech-caution: #9a4a09;
+  --vl-sheet-tech-normal: #166336;
+
+  --vl-sheet-deep: #0d2636;
+  --vl-sheet-deep-line: #9fc0d6;
+  --vl-sheet-deep-ink: #d8e8ee;
+
+  --vl-sheet-wash-neutral: rgb(20 23 28 / 0.07);
+  --vl-sheet-wash-structure: rgb(27 87 136 / 0.07);
+  --vl-sheet-wash-caution: rgb(161 80 12 / 0.07);
+  --vl-sheet-wash-normal: rgb(26 109 61 / 0.07);
+
+  --vl-sheet-shadow-panel: 0 2px 10px rgb(20 23 28 / 0.09);
+  --vl-sheet-shadow-sheet: 0 5px 18px rgb(20 23 28 / 0.11);
+  --vl-sheet-shadow-overlay: 0 10px 26px rgb(20 23 28 / 0.15);
+  --vl-sheet-scrim: rgb(20 23 28 / 0.36);
+}
+
+:root,
+[data-vl-theme="sheet"] {
+  --vl-paper: var(--vl-sheet-paper);
+  --vl-ground: var(--vl-sheet-ground);
+  --vl-surface: var(--vl-sheet-surface);
+  --vl-paper-tech: var(--vl-sheet-paper-tech);
+  --vl-ink: var(--vl-sheet-ink);
+  --vl-ink-80: var(--vl-sheet-ink-80);
+  --vl-ink-70: var(--vl-sheet-ink-70);
+  --vl-ink-55: var(--vl-sheet-ink-55);
+  --vl-ink-30: var(--vl-sheet-ink-30);
+  --vl-ink-12: var(--vl-sheet-ink-12);
+  --vl-grid: var(--vl-sheet-grid);
+  --vl-grid-minor: var(--vl-sheet-grid-minor);
+  --vl-grid-major: var(--vl-sheet-grid-major);
+
+  --vl-structure: var(--vl-sheet-structure);
+  --vl-caution: var(--vl-sheet-caution);
+  --vl-normal: var(--vl-sheet-normal);
+  --vl-failure: var(--vl-ink);
+  --vl-syntax: var(--vl-sheet-syntax);
+  --vl-tech-caution: var(--vl-sheet-tech-caution);
+  --vl-tech-normal: var(--vl-sheet-tech-normal);
+
+  /* Semantic walk-sheet roles */
+  --vl-path: var(--vl-sheet-caution);
+  --vl-path-caught: var(--vl-sheet-normal);
+  --vl-tech-path: var(--vl-sheet-tech-caution);
+  --vl-tech-path-caught: var(--vl-sheet-tech-normal);
+  --vl-state-rule: var(--vl-sheet-ink-55);
+
+  --vl-deep: var(--vl-sheet-deep);
+  --vl-deep-line: var(--vl-sheet-deep-line);
+  --vl-deep-ink: var(--vl-sheet-deep-ink);
+
+  --vl-wash-neutral: var(--vl-sheet-wash-neutral);
+  --vl-wash-structure: var(--vl-sheet-wash-structure);
+  --vl-wash-caution: var(--vl-sheet-wash-caution);
+  --vl-wash-normal: var(--vl-sheet-wash-normal);
+
+  --vl-shadow-panel: var(--vl-sheet-shadow-panel);
+  --vl-shadow-sheet: var(--vl-sheet-shadow-sheet);
+  --vl-shadow-overlay: var(--vl-sheet-shadow-overlay);
+  --vl-scrim: var(--vl-sheet-scrim);
+
+  --vl-font-display: "Archivo Black", "Archivo", system-ui, sans-serif;
+  --vl-font-heading: "Archivo", system-ui, sans-serif;
+  --vl-font-prose: "Public Sans", system-ui, sans-serif;
+  --vl-font-mono: "Chivo Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --vl-grid-size: 24px;
+  --vl-measure: 68ch;
+  --vl-focus: var(--vl-caution);
+}
+
+/* --- source: themes/site.css --- */
+/* VELLUM · SITE THEME
+   Cooler drafting paper, deep slate-navy ink, blueprint cobalt structure,
+   redline for failure and revision. Caution & normal fold to ink here. */
+:root {
+  --vl-site-paper: #f2f5f7;
+  --vl-site-ground: #e5ebef;
+  --vl-site-surface: rgb(242 245 247 / 0.86);
+  --vl-site-paper-tech: #e4ecf3;
+  --vl-site-ink: #13202a;
+
+  --vl-site-ink-80: rgb(19 32 42 / 0.80);
+  --vl-site-ink-70: rgb(19 32 42 / 0.70);
+  --vl-site-ink-55: rgb(19 32 42 / 0.55);
+  --vl-site-ink-30: rgb(19 32 42 / 0.30);
+  --vl-site-ink-12: rgb(19 32 42 / 0.12);
+  --vl-site-grid: rgb(19 32 42 / 0.05);
+  --vl-site-grid-minor: rgb(19 32 42 / 0.035);
+  --vl-site-grid-major: rgb(19 32 42 / 0.085);
+
+  --vl-site-structure: #1b5788;
+  --vl-site-failure: #c42d14;
+  --vl-site-syntax: #1b5788;
+
+  --vl-site-deep: #0d2636;
+  --vl-site-deep-line: #9fc0d6;
+  --vl-site-deep-ink: #d8e8ee;
+
+  --vl-site-wash-neutral: rgb(19 32 42 / 0.07);
+  --vl-site-wash-structure: rgb(27 87 136 / 0.07);
+  --vl-site-wash-caution: rgb(19 32 42 / 0.07);
+  --vl-site-wash-normal: rgb(19 32 42 / 0.07);
+
+  --vl-site-shadow-panel: 0 2px 8px rgb(19 32 42 / 0.12);
+  --vl-site-shadow-sheet: 0 4px 14px rgb(19 32 42 / 0.12);
+  --vl-site-shadow-overlay: 0 8px 24px rgb(19 32 42 / 0.18);
+  --vl-site-scrim: rgb(19 32 42 / 0.36);
+}
+
+[data-vl-theme="site"] {
+  --vl-paper: var(--vl-site-paper);
+  --vl-ground: var(--vl-site-ground);
+  --vl-surface: var(--vl-site-surface);
+  --vl-paper-tech: var(--vl-site-paper-tech);
+  --vl-ink: var(--vl-site-ink);
+  --vl-ink-80: var(--vl-site-ink-80);
+  --vl-ink-70: var(--vl-site-ink-70);
+  --vl-ink-55: var(--vl-site-ink-55);
+  --vl-ink-30: var(--vl-site-ink-30);
+  --vl-ink-12: var(--vl-site-ink-12);
+  --vl-grid: var(--vl-site-grid);
+  --vl-grid-minor: var(--vl-site-grid-minor);
+  --vl-grid-major: var(--vl-site-grid-major);
+
+  --vl-structure: var(--vl-site-structure);
+  --vl-failure: var(--vl-site-failure);
+  --vl-caution: var(--vl-ink);
+  --vl-normal: var(--vl-ink);
+  --vl-syntax: var(--vl-site-syntax);
+  --vl-tech-caution: var(--vl-ink);
+  --vl-tech-normal: var(--vl-ink);
+
+  --vl-path: var(--vl-site-failure);
+  --vl-path-caught: var(--vl-ink);
+  --vl-tech-path: var(--vl-site-failure);
+  --vl-tech-path-caught: var(--vl-ink);
+  --vl-state-rule: var(--vl-site-ink-55);
+
+  --vl-deep: var(--vl-site-deep);
+  --vl-deep-line: var(--vl-site-deep-line);
+  --vl-deep-ink: var(--vl-site-deep-ink);
+
+  --vl-wash-neutral: var(--vl-site-wash-neutral);
+  --vl-wash-structure: var(--vl-site-wash-structure);
+  --vl-wash-caution: var(--vl-site-wash-caution);
+  --vl-wash-normal: var(--vl-site-wash-normal);
+
+  --vl-shadow-panel: var(--vl-site-shadow-panel);
+  --vl-shadow-sheet: var(--vl-site-shadow-sheet);
+  --vl-shadow-overlay: var(--vl-site-shadow-overlay);
+  --vl-scrim: var(--vl-site-scrim);
+
+  --vl-font-display: "Archivo Black", "Archivo", system-ui, sans-serif;
+  --vl-font-heading: "Archivo", system-ui, sans-serif;
+  --vl-font-prose: "Public Sans", system-ui, sans-serif;
+  --vl-font-mono: "Chivo Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --vl-grid-size: 24px;
+  --vl-measure: 72ch;
+  --vl-focus: var(--vl-failure);
+}
+
+/* --- source: themes/dark.css --- */
+/* VELLUM · DARK SCHEME LAYER
+   Screen-only opt-in layer over whichever theme is active. Print stays on paper.
+   Place data-vl-scheme="dark" on the SAME element as data-vl-theme. */
+:root {
+  --vl-dark-paper: #171412;
+  --vl-dark-ground: #100e0d;
+  --vl-dark-surface: rgb(28 24 21 / 0.88);
+  --vl-dark-paper-tech: #131b23;
+  --vl-dark-ink: #ece6df;
+
+  --vl-dark-ink-80: rgb(236 230 223 / 0.80);
+  --vl-dark-ink-70: rgb(236 230 223 / 0.70);
+  --vl-dark-ink-55: rgb(236 230 223 / 0.55);
+  --vl-dark-ink-30: rgb(236 230 223 / 0.28);
+  --vl-dark-ink-12: rgb(236 230 223 / 0.12);
+  --vl-dark-grid: rgb(236 230 223 / 0.045);
+  --vl-dark-grid-minor: rgb(236 230 223 / 0.032);
+  --vl-dark-grid-major: rgb(236 230 223 / 0.075);
+
+  --vl-dark-structure: #6fa9d1;
+  --vl-dark-caution: #d98a3c;
+  --vl-dark-normal: #4fae6d;
+  --vl-dark-failure: #ef6f52;
+  --vl-dark-syntax: #6fa9d1;
+
+  --vl-dark-deep: #25201c;
+  --vl-dark-deep-line: #d4c8be;
+  --vl-dark-deep-ink: #ece6df;
+
+  --vl-dark-wash-neutral: rgb(236 230 223 / 0.12);
+  --vl-dark-wash-structure: rgb(111 169 209 / 0.14);
+  --vl-dark-wash-caution: rgb(217 138 60 / 0.14);
+  --vl-dark-wash-normal: rgb(79 174 109 / 0.14);
+
+  --vl-dark-shadow-panel: 0 2px 8px rgb(0 0 0 / 0.45);
+  --vl-dark-shadow-sheet: 0 4px 16px rgb(0 0 0 / 0.52);
+  --vl-dark-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.65);
+  --vl-dark-scrim: rgb(16 14 13 / 0.65);
+}
+
+@media screen {
+  [data-vl-scheme="dark"] {
+    --vl-paper: var(--vl-dark-paper);
+    --vl-ground: var(--vl-dark-ground);
+    --vl-surface: var(--vl-dark-surface);
+    --vl-paper-tech: var(--vl-dark-paper-tech);
+    --vl-ink: var(--vl-dark-ink);
+    --vl-ink-80: var(--vl-dark-ink-80);
+    --vl-ink-70: var(--vl-dark-ink-70);
+    --vl-ink-55: var(--vl-dark-ink-55);
+    --vl-ink-30: var(--vl-dark-ink-30);
+    --vl-ink-12: var(--vl-dark-ink-12);
+    --vl-grid: var(--vl-dark-grid);
+    --vl-grid-minor: var(--vl-dark-grid-minor);
+    --vl-grid-major: var(--vl-dark-grid-major);
+
+    --vl-structure: var(--vl-dark-structure);
+    --vl-caution: var(--vl-dark-caution);
+    --vl-normal: var(--vl-dark-normal);
+    --vl-failure: var(--vl-ink);
+    --vl-syntax: var(--vl-dark-syntax);
+    --vl-tech-caution: var(--vl-dark-caution);
+    --vl-tech-normal: var(--vl-dark-normal);
+
+    --vl-path: var(--vl-dark-caution);
+    --vl-path-caught: var(--vl-dark-normal);
+    --vl-tech-path: var(--vl-dark-caution);
+    --vl-tech-path-caught: var(--vl-dark-normal);
+    --vl-state-rule: var(--vl-dark-ink-55);
+
+    --vl-deep: var(--vl-dark-deep);
+    --vl-deep-line: var(--vl-dark-deep-line);
+    --vl-deep-ink: var(--vl-dark-deep-ink);
+
+    --vl-wash-neutral: var(--vl-dark-wash-neutral);
+    --vl-wash-structure: var(--vl-dark-wash-structure);
+    --vl-wash-caution: var(--vl-dark-wash-caution);
+    --vl-wash-normal: var(--vl-dark-wash-normal);
+
+    --vl-shadow-panel: var(--vl-dark-shadow-panel);
+    --vl-shadow-sheet: var(--vl-dark-shadow-sheet);
+    --vl-shadow-overlay: var(--vl-dark-shadow-overlay);
+    --vl-scrim: var(--vl-dark-scrim);
+
+    color-scheme: dark;
+  }
+
+  [data-vl-scheme="dark"][data-vl-theme="site"] {
+    --vl-structure: var(--vl-dark-structure);
+    --vl-failure: var(--vl-dark-failure);
+    --vl-caution: var(--vl-ink);
+    --vl-normal: var(--vl-ink);
+    --vl-tech-caution: var(--vl-ink);
+    --vl-tech-normal: var(--vl-ink);
+    --vl-path: var(--vl-dark-failure);
+    --vl-tech-path: var(--vl-dark-failure);
+    --vl-path-caught: var(--vl-ink);
+    --vl-tech-path-caught: var(--vl-ink);
+    --vl-wash-caution: var(--vl-dark-wash-neutral);
+    --vl-wash-normal: var(--vl-dark-wash-neutral);
+  }
+}
+
+/* --- source: vellum.css --- */
+/* ============================================================================
+   VELLUM — SKELETON & PRIMITIVES
+   Engineering drawing & architectural drafting vellum system.
+   Prefix: .vl-* · Tokens: --vl-* · Zero external dependencies, CSP-safe.
+   ============================================================================ */
+
+/* PAPER & BROWSER SURFACES ------------------------------------------------ */
+.vl-paper {
+  background-color: var(--vl-paper);
+  color: var(--vl-ink);
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-body);
+  line-height: 1.6;
+  caret-color: var(--vl-structure);
+}
+
+.vl-paper ::selection {
+  background: var(--vl-structure);
+  color: var(--vl-deep-ink);
+}
+
+.vl-paper :focus-visible {
+  outline: var(--vl-rule-bold) solid var(--vl-focus);
+  outline-offset: 2px;
+}
+
+.vl-paper a {
+  color: var(--vl-structure);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--vl-ink-30);
+  transition: color var(--vl-dur-fast) var(--vl-ease),
+              text-decoration-color var(--vl-dur-fast) var(--vl-ease);
+}
+
+.vl-paper a:hover {
+  color: var(--vl-ink);
+  text-decoration-color: var(--vl-ink);
+}
+
+.vl-paper ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.vl-paper ::-webkit-scrollbar-track {
+  background: var(--vl-ground);
+}
+.vl-paper ::-webkit-scrollbar-thumb {
+  background: var(--vl-ink-30);
+}
+.vl-paper ::-webkit-scrollbar-thumb:hover {
+  background: var(--vl-ink-55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vl-paper *,
+  .vl-paper *::before,
+  .vl-paper *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .vl-paper {
+    background: #fff;
+    color: #000;
+  }
+  .vl-grid,
+  .vl-grid--ruled,
+  .vl-grid--single {
+    background-image: none !important;
+  }
+}
+
+/* GROUND · CSP-SAFE SURVEY-PLATE RÉSEAU CROSSES --------------------------- */
+.vl-grid {
+  background-image:
+    conic-gradient(from 0deg at 13px 1px, transparent 0 270deg, var(--vl-reseau-color, var(--vl-ink-30)) 270deg),
+    conic-gradient(from 0deg at 1px 13px, transparent 0 270deg, var(--vl-reseau-color, var(--vl-ink-30)) 270deg);
+  background-size:
+    calc(var(--vl-grid-size) * var(--vl-grid-major-every)) calc(var(--vl-grid-size) * var(--vl-grid-major-every));
+  background-position:
+    calc(var(--vl-grid-size) * var(--vl-grid-major-every) / 2 - 6px) calc(var(--vl-grid-size) * var(--vl-grid-major-every) / 2),
+    calc(var(--vl-grid-size) * var(--vl-grid-major-every) / 2) calc(var(--vl-grid-size) * var(--vl-grid-major-every) / 2 - 6px);
+}
+
+.vl-grid--deep {
+  --vl-reseau-color: rgb(from var(--vl-deep-line) r g b / 0.3);
+}
+
+.vl-grid--ruled {
+  background-image:
+    linear-gradient(to right, var(--vl-grid-major) var(--vl-rule-hair), transparent var(--vl-rule-hair)),
+    linear-gradient(to bottom, var(--vl-grid-major) var(--vl-rule-hair), transparent var(--vl-rule-hair)),
+    linear-gradient(to right, var(--vl-grid-minor) var(--vl-rule-hair), transparent var(--vl-rule-hair)),
+    linear-gradient(to bottom, var(--vl-grid-minor) var(--vl-rule-hair), transparent var(--vl-rule-hair));
+  background-size:
+    calc(var(--vl-grid-size) * var(--vl-grid-major-every)) calc(var(--vl-grid-size) * var(--vl-grid-major-every)),
+    calc(var(--vl-grid-size) * var(--vl-grid-major-every)) calc(var(--vl-grid-size) * var(--vl-grid-major-every)),
+    var(--vl-grid-size) var(--vl-grid-size),
+    var(--vl-grid-size) var(--vl-grid-size);
+}
+
+.vl-grid--single {
+  background-image:
+    linear-gradient(to right, var(--vl-grid) var(--vl-rule-hair), transparent var(--vl-rule-hair)),
+    linear-gradient(to bottom, var(--vl-grid) var(--vl-rule-hair), transparent var(--vl-rule-hair));
+  background-size: var(--vl-grid-size) var(--vl-grid-size);
+}
+
+/* SHEETS & WASHES --------------------------------------------------------- */
+.vl-sheet {
+  border: var(--vl-rule-bold) solid var(--vl-ink);
+  padding: var(--vl-s4);
+  background-color: var(--vl-paper);
+  border-radius: var(--vl-radius);
+}
+
+.vl-sheet--surface {
+  background-color: var(--vl-surface);
+}
+
+.vl-sheet--fanned {
+  border: var(--vl-rule-hair) solid var(--vl-ink-55);
+  background-color: var(--vl-surface);
+  box-shadow: var(--vl-shadow-sheet);
+}
+
+.vl-wash-neutral { background-color: var(--vl-wash-neutral); }
+.vl-wash-structure { background-color: var(--vl-wash-structure); }
+.vl-wash-caution { background-color: var(--vl-wash-caution); }
+.vl-wash-normal { background-color: var(--vl-wash-normal); }
+
+/* ARCHITECTURAL ZONE BORDER ----------------------------------------------- */
+.vl-zones {
+  --vl-zones-band: var(--vl-s4);
+  display: grid;
+  grid-template-columns: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
+  grid-template-rows: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
+  grid-template-areas: ". top ." "left field right" ". bottom .";
+  border: var(--vl-rule-bold) solid var(--vl-ink);
+  background-color: var(--vl-paper);
+  box-sizing: border-box;
+}
+
+.vl-zones-edge {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-annot);
+  font-weight: 500;
+  letter-spacing: var(--vl-track-label);
+  text-transform: uppercase;
+  color: var(--vl-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.vl-zones-edge li {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
+.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
+.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+
+.vl-zones-edge--top li + li::before,
+.vl-zones-edge--bottom li + li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: var(--vl-rule-thin);
+  height: 100%;
+  background: var(--vl-ink);
+}
+.vl-zones-edge--top li + li::before { top: 0; }
+.vl-zones-edge--bottom li + li::before { bottom: 0; }
+
+.vl-zones-edge--left li + li::before,
+.vl-zones-edge--right li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  height: var(--vl-rule-thin);
+  width: 100%;
+  background: var(--vl-ink);
+}
+.vl-zones-edge--left li + li::before { left: 0; }
+.vl-zones-edge--right li + li::before { right: 0; }
+
+.vl-zones-field {
+  grid-area: field;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: var(--vl-rule-thin) solid var(--vl-ink);
+}
+
+.vl-zones-cite {
+  color: var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-ink);
+  padding: 0 var(--vl-s1);
+}
+
+.vl-zones--compact {
+  --vl-zones-band: var(--vl-s2);
+}
+.vl-zones--compact .vl-zones-edge {
+  font-size: var(--vl-t-micro);
+}
+.vl-zones--compact .vl-zones-edge--left,
+.vl-zones--compact .vl-zones-edge--right {
+  display: none;
+}
+
+/* TYPOGRAPHY -------------------------------------------------------------- */
+.vl-display {
+  font-family: var(--vl-font-display);
+  font-size: var(--vl-t-display);
+  font-weight: 400;
+  letter-spacing: var(--vl-track-display);
+  text-transform: uppercase;
+  line-height: 0.96;
+  margin: 0;
+}
+
+.vl-h1,
+.vl-h2,
+.vl-h3 {
+  font-family: var(--vl-font-heading);
+  font-weight: 700;
+  text-wrap: balance;
+  margin: 0;
+}
+
+.vl-h1 {
+  font-size: var(--vl-t-h1);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+
+.vl-h2 {
+  font-size: var(--vl-t-h2);
+  line-height: 1.08;
+}
+
+.vl-h3 {
+  font-size: var(--vl-t-h3);
+  line-height: 1.15;
+}
+
+.vl-label {
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  color: var(--vl-ink-70);
+}
+
+.vl-body {
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-body);
+  line-height: 1.5;
+  max-width: var(--vl-measure, 68ch);
+}
+
+.vl-lead {
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-lead);
+  line-height: 1.45;
+  max-width: 62ch;
+}
+
+.vl-annot {
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-annot);
+  line-height: 1.4;
+  color: var(--vl-ink-70);
+}
+
+.vl-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ICONOGRAPHY (24px monoline drafting kit) -------------------------------- */
+.vl-icon {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: inherit;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  fill: none;
+}
+
+/* MOTIFS & CONTROLS ------------------------------------------------------- */
+.vl-rule {
+  border: 0;
+  border-top: var(--vl-rule-hair) solid var(--vl-ink-30);
+  margin: var(--vl-s3) 0;
+}
+.vl-rule--bold {
+  border-top-width: var(--vl-rule-bold);
+  border-top-color: var(--vl-ink);
+}
+
+.vl-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vl-s1);
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  padding: 3px var(--vl-s2);
+  border: var(--vl-rule-hair) solid currentColor;
+}
+.vl-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--vl-radius-dot);
+  background: currentColor;
+  flex: none;
+}
+.vl-state--caution { color: var(--vl-caution); }
+.vl-state--normal { color: var(--vl-normal); }
+.vl-state--failure { color: var(--vl-failure); border-width: var(--vl-rule-thin); }
+
+.vl-callout {
+  position: relative;
+  padding-left: var(--vl-s4);
+  font-size: var(--vl-t-annot);
+  line-height: 1.45;
+  color: var(--vl-ink-80);
+}
+.vl-callout::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: calc(var(--vl-s4) - var(--vl-s2));
+  border-top: var(--vl-rule-thin) solid var(--vl-ink-30);
+}
+.vl-callout::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--vl-radius-dot);
+  background: var(--vl-ink);
+  transform: translate(-2px, -2.5px);
+}
+
+.vl-cutaway {
+  border: var(--vl-rule-thin) dashed var(--vl-ink-30);
+  padding: var(--vl-s3);
+  position: relative;
+}
+.vl-cutaway > .vl-cutaway-tag {
+  position: absolute;
+  top: 0;
+  left: var(--vl-s3);
+  transform: translateY(-50%);
+  background: var(--vl-paper);
+  padding: 0 var(--vl-s1);
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  color: var(--vl-ink-70);
+}
+
+.vl-titleblock {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border: var(--vl-rule-bold) solid var(--vl-ink);
+}
+.vl-titleblock-cell {
+  padding: var(--vl-s2) var(--vl-s3);
+  border-right: var(--vl-rule-hair) solid var(--vl-ink-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--vl-s1);
+  min-width: 0;
+}
+.vl-titleblock-cell:last-child { border-right: 0; }
+.vl-titleblock-key {
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  color: var(--vl-ink-70);
+}
+.vl-titleblock-val {
+  font-size: var(--vl-t-body);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+
+.vl-callout--caution { color: var(--vl-ink); }
+.vl-callout--caution::before { border-top-color: var(--vl-caution); }
+.vl-callout--caution::after { background: var(--vl-caution); }
+.vl-callout--normal::before { border-top-color: var(--vl-normal); }
+.vl-callout--normal::after { background: var(--vl-normal); }
+.vl-callout--failure { color: var(--vl-ink); }
+.vl-callout--failure::before { border-top-color: var(--vl-failure); }
+.vl-callout--failure::after { background: var(--vl-failure); }
+
+.vl-tip {
+  position: fixed;
+  z-index: 40;
+  max-width: min(38ch, calc(100vw - 2 * var(--vl-s2)));
+  padding: var(--vl-s1) var(--vl-s2);
+  background: var(--vl-paper);
+  color: var(--vl-ink-80);
+  border: var(--vl-rule-thin) solid var(--vl-ink);
+  box-shadow: var(--vl-shadow-panel);
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-annot);
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  pointer-events: none;
+}
+.vl-tip[hidden] { display: none; }
+.vl-tip::before {
+  content: "";
+  position: absolute;
+  left: var(--vl-tip-lead, var(--vl-s2));
+  top: calc(-1 * (var(--vl-s1) + var(--vl-rule-thin)));
+  width: var(--vl-s1);
+  height: var(--vl-s1);
+  border-radius: var(--vl-radius-dot);
+  background: var(--vl-ink);
+  transform: translateX(-50%);
+}
+.vl-tip--above::before {
+  top: auto;
+  bottom: calc(-1 * (var(--vl-s1) + var(--vl-rule-thin)));
+}
+
+.vl-dialog {
+  box-sizing: border-box;
+  width: min(60rem, calc(100vw - 2 * var(--vl-s3)));
+  max-height: calc(100vh - 2 * var(--vl-s3));
+  padding: 0;
+  overflow: visible;
+  color: var(--vl-ink);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font-family: var(--vl-font-prose);
+  opacity: 1;
+  transition: opacity 150ms var(--vl-ease);
+}
+.vl-dialog:focus,
+.vl-dialog:focus-visible {
+  outline: none;
+}
+.vl-dialog::before,
+.vl-dialog::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  border: var(--vl-rule-hair) solid var(--vl-ink-30);
+  box-shadow: var(--vl-shadow-panel);
+}
+.vl-dialog::before {
+  inset: -3px 6px 6px -6px;
+  background-color: var(--vl-paper);
+  transform: rotate(-0.8deg);
+}
+.vl-dialog::after {
+  inset: 6px -5px -6px 5px;
+  background-color: var(--vl-surface);
+  transform: rotate(0.55deg);
+}
+.vl-dialog--wide {
+  width: min(87.5rem, calc(100vw - 2 * var(--vl-s3)));
+}
+.vl-dialog > .vl-tool-sheet {
+  position: relative;
+  z-index: 1;
+  background-color: var(--vl-paper);
+  border: var(--vl-rule-hair) solid var(--vl-ink-30);
+  box-shadow: var(--vl-shadow-overlay);
+  max-height: calc(100vh - 2 * var(--vl-s3));
+  overflow: auto;
+}
+.vl-dialog:not(:has(> .vl-tool-sheet)) {
+  background: var(--vl-paper);
+  border: var(--vl-rule-hair) solid var(--vl-ink-30);
+  box-shadow: var(--vl-shadow-overlay);
+  overflow: auto;
+}
+.vl-dialog:not(:has(> .vl-tool-sheet))::before,
+.vl-dialog:not(:has(> .vl-tool-sheet))::after {
+  display: none;
+}
+@starting-style {
+  .vl-dialog[open] {
+    opacity: 0;
+  }
+  .vl-dialog[open]::backdrop {
+    background: transparent;
+  }
+}
+.vl-dialog::backdrop {
+  background: var(--vl-scrim);
+  transition: background-color 150ms var(--vl-ease);
+}
+
+.vl-disclosure {
+  border: var(--vl-rule-hair) solid var(--vl-ink-30);
+  background-color: var(--vl-paper);
+  interpolate-size: allow-keywords;
+  transition: border-color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-disclosure--quiet {
+  border: 0;
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12);
+  background-color: transparent;
+}
+.vl-disclosure[open] {
+  border-color: var(--vl-ink-55);
+}
+.vl-disclosure--quiet[open] {
+  border-color: var(--vl-ink-30);
+}
+.vl-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--vl-s2);
+  min-height: 44px;
+  padding: var(--vl-s1) var(--vl-s2);
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--vl-font-heading);
+  font-size: var(--vl-t-annot);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--vl-ink);
+  transition: background-color var(--vl-dur-fast) var(--vl-ease),
+              color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.vl-disclosure > summary::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: var(--vl-rule-thin) solid var(--vl-ink-70);
+  border-bottom: var(--vl-rule-thin) solid var(--vl-ink-70);
+  transform: rotate(-45deg);
+  transition: transform var(--vl-dur-fast) var(--vl-ease),
+              border-color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-disclosure[open] > summary {
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12);
+}
+.vl-disclosure[open] > summary::after {
+  border-color: var(--vl-structure);
+  transform: rotate(45deg);
+}
+.vl-disclosure > summary:hover {
+  background-color: var(--vl-wash-caution);
+  color: var(--vl-caution);
+}
+.vl-disclosure > summary:hover::after {
+  border-color: var(--vl-caution);
+}
+.vl-disclosure::details-content {
+  height: 0;
+  overflow: clip;
+  transition: height 180ms var(--vl-ease), content-visibility 180ms allow-discrete;
+}
+.vl-disclosure[open]::details-content {
+  height: auto;
+}
+.vl-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vl-space-row);
+  padding: var(--vl-s2) var(--vl-s2) var(--vl-s3);
+}
+
+.vl-field {
+  display: grid;
+  gap: var(--vl-s1);
+  align-content: start;
+}
+.vl-field-label {
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  font-weight: 500;
+  color: var(--vl-ink-70);
+}
+.vl-field-note {
+  font-size: var(--vl-t-annot);
+  line-height: 1.45;
+  color: var(--vl-ink-70);
+}
+.vl-input,
+.vl-select,
+.vl-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--vl-control-h);
+  margin: 0;
+  padding: 0 var(--vl-s2);
+  color: var(--vl-ink);
+  background-color: var(--vl-paper);
+  border: var(--vl-rule-hair) solid var(--vl-ink-55);
+  border-radius: var(--vl-radius);
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-body);
+  line-height: 1.5;
+  transition: border-color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-textarea {
+  height: auto;
+  min-height: var(--vl-control-h);
+  padding: var(--vl-s1) var(--vl-s2);
+  resize: vertical;
+}
+.vl-input::placeholder,
+.vl-textarea::placeholder {
+  color: var(--vl-ink-70);
+  opacity: 1;
+}
+.vl-input:hover:not(:disabled),
+.vl-select:hover:not(:disabled),
+.vl-textarea:hover:not(:disabled) {
+  border-color: var(--vl-ink);
+}
+.vl-input:focus,
+.vl-input:focus-visible,
+.vl-select:focus,
+.vl-select:focus-visible,
+.vl-textarea:focus,
+.vl-textarea:focus-visible {
+  border-color: var(--vl-structure);
+  outline: var(--vl-rule-thin) solid var(--vl-structure);
+  outline-offset: -1px;
+}
+.vl-input:disabled,
+.vl-select:disabled,
+.vl-textarea:disabled {
+  background-color: var(--vl-ground);
+  color: var(--vl-ink-70);
+  border-color: var(--vl-ink-30);
+  cursor: not-allowed;
+}
+.vl-input[aria-invalid="true"],
+.vl-select[aria-invalid="true"],
+.vl-textarea[aria-invalid="true"] {
+  border-width: var(--vl-rule-bold);
+  border-color: var(--vl-failure);
+}
+.vl-select option {
+  background-color: var(--vl-paper);
+  color: var(--vl-ink);
+}
+.vl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vl-s2);
+  min-height: 24px;
+  font-size: var(--vl-t-body);
+  color: var(--vl-ink);
+  cursor: pointer;
+}
+.vl-check > input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  background-color: var(--vl-paper);
+  border: var(--vl-rule-thin) solid var(--vl-ink-55);
+  border-radius: var(--vl-radius);
+  cursor: inherit;
+  transition: background-color var(--vl-dur-fast) var(--vl-ease),
+              border-color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-check > input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border-right: 1.75px solid var(--vl-paper);
+  border-bottom: 1.75px solid var(--vl-paper);
+  transform: rotate(40deg);
+  opacity: 0;
+  transition: opacity var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-check:hover > input[type="checkbox"]:not(:disabled),
+.vl-check > input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--vl-caution);
+}
+.vl-check > input[type="checkbox"]:checked {
+  background-color: var(--vl-ink);
+  border-color: var(--vl-ink);
+}
+.vl-check > input[type="checkbox"]:checked::after {
+  opacity: 1;
+}
+.vl-check:has(> input:disabled) {
+  color: var(--vl-ink-70);
+  cursor: not-allowed;
+}
+.vl-check > input[type="checkbox"]:disabled {
+  background-color: var(--vl-ground);
+  border-color: var(--vl-ink-30);
+}
+.vl-check > input[type="checkbox"]:checked:disabled {
+  background-color: var(--vl-ink-55);
+  border-color: var(--vl-ink-55);
+}
+.vl-check > input[aria-invalid="true"] {
+  outline: var(--vl-rule-bold) solid var(--vl-failure);
+  outline-offset: 0;
+}
+.vl-paper input[type="checkbox"]:focus-visible {
+  outline: var(--vl-rule-bold) solid var(--vl-focus);
+  outline-offset: 2px;
+}
+
+.vl-menu {
+  position: relative;
+  display: inline-block;
+}
+.vl-combo {
+  position: relative;
+}
+.vl-menu > [role="menu"],
+.vl-combo > [role="listbox"] {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  max-height: calc(var(--vl-control-h) * 7);
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  color: var(--vl-ink);
+  background: var(--vl-paper);
+  border: var(--vl-rule-thin) solid var(--vl-ink);
+  box-shadow: var(--vl-shadow-overlay);
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-body);
+  line-height: 1.5;
+}
+.vl-menu > [role="menu"][hidden],
+.vl-combo > [role="listbox"][hidden] {
+  display: none;
+}
+.vl-menu [role="menuitem"],
+.vl-combo [role="option"] {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--vl-control-h);
+  margin: 0;
+  padding: var(--vl-s1) var(--vl-s2);
+  color: var(--vl-ink);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12);
+  border-radius: var(--vl-radius);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vl-combo [role="option"][hidden] {
+  display: none;
+}
+.vl-menu [role="menuitem"]:hover,
+.vl-combo [role="option"]:hover {
+  background: var(--vl-wash-neutral);
+}
+.vl-menu [role="menuitem"]:focus,
+.vl-combo [role="option"][aria-selected="true"] {
+  background: var(--vl-wash-structure);
+  outline: var(--vl-rule-thin) solid var(--vl-structure);
+  outline-offset: -1.5px;
+}
+.vl-menu [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
+  color: var(--vl-ink-70);
+  background: transparent;
+  outline: none;
+  cursor: not-allowed;
+}
+
+.vl-tour-frame {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  pointer-events: none;
+  outline: 3px solid var(--vl-caution);
+  outline-offset: 2px;
+}
+.vl-tour {
+  position: fixed;
+  z-index: 41;
+  box-sizing: border-box;
+  width: min(44ch, calc(100vw - 2 * var(--vl-s2)));
+  max-height: calc(100vh - 2 * var(--vl-s2));
+  overflow-y: auto;
+  padding: var(--vl-s2);
+  color: var(--vl-ink);
+  background: var(--vl-paper);
+  border: var(--vl-rule-bold) solid var(--vl-ink);
+  box-shadow: var(--vl-shadow-overlay);
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-annot);
+  line-height: 1.5;
+}
+.vl-tour[hidden],
+.vl-tour-frame[hidden] {
+  display: none;
+}
+.vl-tour-now { margin: 0; }
+.vl-tour-text { margin: var(--vl-s1) 0 0; color: var(--vl-ink-80); }
+.vl-tour-nav { display: flex; gap: var(--vl-s1); margin-top: var(--vl-s2); }
+.vl-tour-end { margin-left: auto; }
+
+.vl-tabs {
+  display: flex;
+  gap: var(--vl-s1);
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-30);
+}
+.vl-tabs[aria-orientation="vertical"] {
+  flex-direction: column;
+  align-self: flex-start;
+  border-bottom: 0;
+  border-right: var(--vl-rule-hair) solid var(--vl-ink-30);
+}
+.vl-tabs > [role="tab"] {
+  background: transparent;
+  border: 0;
+  border-bottom: var(--vl-rule-bold) solid transparent;
+  padding: var(--vl-s2) var(--vl-s3);
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  letter-spacing: var(--vl-track-label);
+  text-transform: uppercase;
+  color: var(--vl-ink-70);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--vl-dur-fast) var(--vl-ease),
+              color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-tabs[aria-orientation="vertical"] > [role="tab"] {
+  border-bottom: 0;
+  border-right: var(--vl-rule-bold) solid transparent;
+  text-align: left;
+}
+.vl-tabs > [role="tab"]:hover {
+  background: var(--vl-wash-neutral);
+  color: var(--vl-ink);
+}
+.vl-tabs > [role="tab"][aria-selected="true"] {
+  color: var(--vl-ink);
+  font-weight: 600;
+  border-bottom-color: var(--vl-ink);
+}
+.vl-tabs[aria-orientation="vertical"] > [role="tab"][aria-selected="true"] {
+  border-bottom-color: transparent;
+  border-right-color: var(--vl-ink);
+}
+.vl-tabs > [role="tab"]:is(:disabled, [aria-disabled="true"]) {
+  color: var(--vl-ink-70);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.vl-split-handle {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: var(--vl-s2);
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+.vl-split-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--vl-rule-hair);
+  transform: translateX(-50%);
+  background: var(--vl-ink-55);
+  transition: width var(--vl-dur-fast) var(--vl-ease),
+              background-color var(--vl-dur-fast) var(--vl-ease);
+}
+.vl-split-handle--y {
+  width: auto;
+  align-self: auto;
+  height: var(--vl-s2);
+  cursor: row-resize;
+}
+.vl-split-handle--y::before {
+  top: 50%;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: var(--vl-rule-hair);
+  transform: translateY(-50%);
+}
+.vl-split-handle:hover::before,
+.vl-split-handle:focus-visible::before,
+.vl-split-handle[data-vl-dragging]::before {
+  width: var(--vl-rule-bold);
+  background: var(--vl-ink);
+}
+.vl-split-handle--y:hover::before,
+.vl-split-handle--y:focus-visible::before,
+.vl-split-handle--y[data-vl-dragging]::before {
+  width: auto;
+  height: var(--vl-rule-bold);
+}
+
+.vl-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- source: tools.css --- */
+/* ============================================================================
+   VELLUM · TOOL CHROME (.vl-tool-*)
+   Shared shell for generated reports, workbenches, matrices, and letters.
+   ============================================================================ */
+
+.vl-tool {
+  min-height: 100vh;
+  padding: var(--vl-s3);
+  background-color: var(--vl-ground);
+  color: var(--vl-ink);
+  font-family: var(--vl-font-prose);
+  font-size: var(--vl-t-body);
+  line-height: 1.5;
+  display: flex;
+}
+
+.vl-tool-sheet {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--vl-rule-bold) solid var(--vl-ink);
+  background-color: var(--vl-surface);
+}
+
+.vl-tool-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--vl-s3);
+  flex-wrap: wrap;
+  padding: var(--vl-s3) var(--vl-s4) var(--vl-s2);
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-30);
+}
+
+.vl-tool-head-id {
+  display: flex;
+  align-items: center;
+  gap: var(--vl-s2);
+  min-width: 0;
+}
+
+.vl-tool-head-mark {
+  flex: none;
+  display: block;
+}
+
+.vl-tool-head-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vl-tool-title {
+  font-family: var(--vl-font-heading);
+  font-size: var(--vl-t-h3);
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vl-tool-blurb {
+  font-size: var(--vl-t-annot);
+  color: var(--vl-ink-70);
+  margin: 2px 0 0;
+  min-width: 0;
+}
+
+.vl-tool-actions {
+  display: flex;
+  gap: var(--vl-s1);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.vl-tool-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--vl-s3);
+  flex-wrap: wrap;
+  padding: var(--vl-s2) var(--vl-s4);
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12);
+}
+
+.vl-tool-bar--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--vl-s2);
+}
+
+.vl-tool-bar--stack > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vl-tool-detail {
+  min-width: 0;
+  overflow: auto;
+  padding: var(--vl-s3) var(--vl-s4);
+}
+
+.vl-tool-code {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--vl-s2);
+  background: var(--vl-paper-tech);
+  border: var(--vl-rule-hair) solid var(--vl-ink-30);
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-annot);
+  line-height: 1.65;
+  color: var(--vl-ink-80);
+  overflow-x: auto;
+}
+
+.vl-tool-code b,
+.vl-tool-code strong {
+  font-weight: 600;
+  color: var(--vl-ink);
+}
+
+.vl-tool-code--key {
+  white-space: nowrap;
+  user-select: all;
+  border-style: dashed;
+}
+
+/* INVERTED DEEP BAND UTILITY STRIP ---------------------------------------- */
+.vl-deep-band {
+  --vl-focus: var(--vl-deep-ink);
+  background-color: var(--vl-deep);
+  color: var(--vl-deep-ink);
+  border-color: var(--vl-deep-line);
+}
+
+.vl-deep-band .vl-tool-chip {
+  border-color: var(--vl-deep-line);
+  color: var(--vl-deep-ink);
+  background: transparent;
+}
+
+.vl-deep-band .vl-tool-chip--ghost {
+  border-color: rgb(from var(--vl-deep-line) r g b / 0.55);
+  color: var(--vl-deep-ink);
+}
+
+.vl-deep-band .vl-tool-chip:hover {
+  background-color: rgb(from var(--vl-deep-line) r g b / 0.14);
+  border-color: var(--vl-deep-ink);
+  color: var(--vl-deep-ink);
+}
+
+.vl-deep-band .vl-tool-chip--on {
+  background-color: var(--vl-deep-ink);
+  border-color: var(--vl-deep-ink);
+  color: var(--vl-deep);
+}
+
+.vl-deep-band .vl-tool-chip--on:hover {
+  background-color: var(--vl-deep-line);
+  border-color: var(--vl-deep-line);
+  color: var(--vl-deep);
+}
+
+.vl-deep-band .vl-tool-chip:disabled,
+.vl-deep-band .vl-tool-chip--disabled {
+  border-color: rgb(from var(--vl-deep-line) r g b / 0.30);
+  color: rgb(from var(--vl-deep-ink) r g b / 0.55);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.vl-deep-band .vl-tool-chip[data-vl-reset][aria-pressed="true"] {
+  background: var(--vl-caution);
+  border-color: var(--vl-deep-ink);
+  color: var(--vl-paper);
+  outline: var(--vl-rule-bold) solid var(--vl-deep-ink);
+  outline-offset: var(--vl-s1);
+}
+
+.vl-deep-band .vl-tool-chip[data-vl-reset][data-vl-reset-state="undo"] {
+  background: var(--vl-deep-ink);
+  border-color: var(--vl-deep-ink);
+  color: var(--vl-deep);
+}
+
+.vl-seg {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: var(--vl-rule-hair) solid currentColor;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color var(--vl-dur-fast) var(--vl-ease),
+              border-color var(--vl-dur-fast) var(--vl-ease);
+}
+
+.vl-seg-opt {
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color var(--vl-dur-fast) var(--vl-ease),
+              color var(--vl-dur-fast) var(--vl-ease);
+}
+
+.vl-seg-opt[aria-current="true"] {
+  background-color: var(--vl-deep-ink);
+  color: var(--vl-deep);
+  font-weight: 600;
+}
+
+.vl-deep-band .vl-seg {
+  border-color: var(--vl-deep-line);
+  color: var(--vl-deep-ink);
+}
+
+.vl-deep-band .vl-seg:hover {
+  background-color: rgb(from var(--vl-deep-line) r g b / 0.14);
+}
+
+.vl-switch-track {
+  display: inline-flex;
+  align-items: center;
+  width: 24px;
+  height: 14px;
+  padding: 2px;
+  border: 1px solid currentColor;
+  background: transparent;
+  flex: none;
+  box-sizing: border-box;
+}
+
+.vl-switch-knob {
+  display: block;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  transition: transform var(--vl-dur-fast) var(--vl-ease),
+              opacity var(--vl-dur-fast) var(--vl-ease);
+}
+
+[aria-pressed="true"] .vl-switch-knob {
+  transform: translateX(10px);
+}
+
+[aria-pressed="false"] .vl-switch-knob {
+  transform: translateX(0);
+  opacity: 0.55;
+}
+
+/* CHIPS & BUTTONS --------------------------------------------------------- */
+.vl-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 30px;
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  font-weight: 500;
+  padding: 0 var(--vl-s2);
+  border: var(--vl-rule-hair) solid var(--vl-ink);
+  color: var(--vl-ink);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--vl-dur-fast) var(--vl-ease),
+              color var(--vl-dur-fast) var(--vl-ease),
+              border-color var(--vl-dur-fast) var(--vl-ease);
+}
+
+.vl-tool-chip:hover {
+  background-color: var(--vl-wash-caution);
+  border-color: var(--vl-caution);
+  color: var(--vl-caution);
+}
+
+.vl-tool-chip--on {
+  background-color: var(--vl-ink);
+  color: var(--vl-paper);
+  border-color: var(--vl-ink);
+}
+
+.vl-tool-chip--on:hover {
+  background-color: var(--vl-ink-80);
+  color: var(--vl-paper);
+  border-color: var(--vl-ink-80);
+}
+
+.vl-tool-chip--ghost {
+  border-color: var(--vl-ink-30);
+  color: var(--vl-ink-80);
+}
+
+.vl-tool-chip:disabled,
+.vl-tool-chip--disabled {
+  border-color: var(--vl-ink-12);
+  color: var(--vl-ink-70);
+  cursor: not-allowed;
+}
+
+.vl-tool-chip:disabled:hover,
+.vl-tool-chip--disabled:hover {
+  background: transparent;
+  color: var(--vl-ink-70);
+  border-color: var(--vl-ink-12);
+}
+
+.vl-tool-chip--scheme {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.vl-tool-chip--scheme svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.vl-tool-chip--scheme[aria-pressed="true"] .vl-scheme-moon,
+.vl-tool-chip--scheme:not([aria-pressed="true"]) .vl-scheme-sun {
+  display: none;
+}
+
+.vl-tool-chip[data-vl-reset][aria-pressed="true"] {
+  background: var(--vl-caution);
+  border-color: var(--vl-caution);
+  color: var(--vl-paper);
+  outline: var(--vl-rule-bold) solid var(--vl-caution);
+  outline-offset: var(--vl-s1);
+}
+
+.vl-tool-chip[data-vl-reset][data-vl-reset-state="undo"] {
+  background: var(--vl-ink);
+  border-color: var(--vl-ink);
+  color: var(--vl-paper);
+}
+
+.vl-tool-stamp {
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--vl-track-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vl-tool-stamp--caution { color: var(--vl-caution); }
+.vl-tool-stamp--normal { color: var(--vl-normal); }
+.vl-tool-stamp--failure { color: var(--vl-failure); }
+
+/* DENSE WORKBENCH & INDEX ROWS -------------------------------------------- */
+.vl-tool-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.vl-tool-index-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--vl-s2);
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: var(--vl-s2) var(--vl-s3);
+  border: 0;
+  border-bottom: var(--vl-rule-hair) solid var(--vl-ink-12);
+  background: transparent;
+  color: inherit;
+  font-size: var(--vl-t-annot);
+  cursor: pointer;
+  transition: background-color var(--vl-dur-fast) var(--vl-ease);
+}
+
+.vl-tool-index-row > * { min-width: 0; }
+.vl-tool-index-row[hidden] { display: none; }
+.vl-tool-index-row:hover { background: var(--vl-wash-neutral); }
+.vl-tool-index-row--caution {
+  background: var(--vl-wash-caution);
+}
+.vl-tool-index-row--normal {
+  background: var(--vl-wash-normal);
+}
+.vl-tool-index-row--failure {
+  background: var(--vl-wash-neutral);
+}
+.vl-tool-index-row[aria-current="true"] {
+  background: var(--vl-wash-structure);
+  outline: var(--vl-rule-thin) solid var(--vl-structure);
+  outline-offset: -1.5px;
+}
+
+/* TECHNICAL PLANE & CODE LISTINGS ----------------------------------------- */
+.vl-code,
+.vl-tool-tech {
+  --vl-caution: var(--vl-tech-caution);
+  --vl-normal: var(--vl-tech-normal);
+  --vl-path: var(--vl-tech-path);
+  --vl-path-caught: var(--vl-tech-path-caught);
+  background-color: var(--vl-paper-tech);
+}
+
+.vl-code {
+  font-family: var(--vl-font-mono);
+  font-size: var(--vl-t-micro);
+  line-height: 1.8;
+  border: var(--vl-rule-hair) solid var(--vl-ink-30);
+  padding: var(--vl-s2) 0;
+}
+
+.vl-code-kw { color: var(--vl-syntax); font-weight: 600; }
+.vl-code-name { color: var(--vl-ink); }
+.vl-code-lit { color: var(--vl-ink-80); }
+.vl-code-note { color: var(--vl-ink-70); }
+.vl-code-site { color: var(--vl-ink); font-weight: 600; border-bottom: var(--vl-rule-hair) dotted var(--vl-ink-30); }
+.vl-code-site--path { color: var(--vl-path); border-bottom: var(--vl-rule-hair) solid var(--vl-path); }
+.vl-code-site--caught { color: var(--vl-path-caught); border-bottom: var(--vl-rule-hair) solid var(--vl-path-caught); }
+
+/* MATRIX CELLS ------------------------------------------------------------ */
+.vl-matrix-cell--normal {
+  background-color: var(--vl-normal);
+  color: var(--vl-paper);
+}
+.vl-matrix-cell--caution {
+  background-color: var(--vl-caution);
+  color: var(--vl-paper);
+}
