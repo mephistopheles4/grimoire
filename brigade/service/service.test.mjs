@@ -390,6 +390,8 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   await first.close();
   const second = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
   const status = async () => (await session.ask('tools/call', { name: 'status', arguments: {} })).result.content.map(c => c.text);
+  // The mod's own call, whose answer reaches no model, does not use the warning up.
+  assert.equal((await session.ask('tools/call', { name: 'stop', arguments: { engine: { job: 'x' } } })).result.content.length, 1);
   const [answer, warning] = await status();
   assert.equal(answer, 'No members.');
   assert.match(warning, OLD);

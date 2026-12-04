@@ -138,6 +138,17 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   }
 });
 
+test('GRIM-123: a member with two shims, one of an older copy, is still shown to its lead as on the older one', async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const { id } = harness.members.get('worker');
+  await connect(at, { folder: work, member: id });
+  assert.equal((await seen(lead)).worker.olderCopy, undefined);
+  for (const version of ['0.0.0', '0.0.1']) await connect(at, { folder: work, member: id, version });
+  assert.match((await seen(lead)).worker.olderCopy, /version 0\.0\.0, older than the Brigade service's 0\.0\.1/);
+});
+
 test('claim 9: only the starter sends, reads and stops, and only the lead of its chain answers', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];

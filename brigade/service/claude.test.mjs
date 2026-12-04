@@ -175,7 +175,7 @@ test('GRIM-123: a lead that starts a member on an older copy is told in the star
   assert.equal(status.find(m => m.name === 'plain-same').olderCopy, undefined);
 });
 
-test('GRIM-123: a start whose member never connects still answers', LIMIT, async () => {
+test('GRIM-123: a start whose member never connects answers once the wait is over', { timeout: 5000 }, async () => {
   await serve({ helloMs: 50 });
   assert.match(await (await asLead()).call('start', fields()), /^Started worker: /);
 });
