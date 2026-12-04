@@ -11,10 +11,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
-import { openPanel } from './panel.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { CODE_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
+import { CODE_REFUSALS, MIC_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -25,7 +24,7 @@ const STEERING = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', '
 const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail'];
-const ACTING = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
+const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_mic_command'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
 const PAGES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } };
@@ -226,15 +225,15 @@ test('claim 7: two chats on one connection, and two on two, see and steer their 
 const ROSTER = { cards: [{ title: 'build-1', work: 'GRIM-1', status: 'working' }], todos: [{ id: 't1', text: 'A to-do of A' }] };
 const PICK = { source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.' };
 
-test('claims 2, 12 and 13: the app gets the panel, with the thread entry, the docked form, the hints, and no tool that acts', async () => {
+test("claims 2 and 12: the app gets the panel, with the thread entry, the docked form, the hints, and each of its tools but the browser's", async () => {
   await serve();
   const lead = await app();
   assert.deepEqual(lead.greeted.capabilities, { tools: {}, resources: {} });
   const { tools } = await lead.ask('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PAGE]);
+  assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
   const { title, inputSchema, _meta } = tools.find(({ name }) => name === 'open_brigade');
   assert.deepEqual([title, inputSchema.properties, _meta], ['Brigade', {}, { ui: { resourceUri: PAGE }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } }]);
-  for (const name of OF_PAGE) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
+  for (const name of OF_PANEL) assert.deepEqual(tools.find(tool => tool.name === name)._meta, { ui: { visibility: ['app'] } });
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
@@ -246,7 +245,7 @@ test('claims 2, 12 and 13: the app gets the panel, with the thread entry, the do
   const page = await lead.page();
   assert.deepEqual([(await lead.ask('resources/list')).resources[0]._meta, page._meta], [look, look]);
   assert.match(page.text, /id="page-host">"codex"</);
-  for (const name of ACTING) assert.equal((await lead.press(name)).error.code, -32602, name);
+  assert.equal((await lead.press('panel_open_browser')).error.code, -32602);
 });
 
 test("claim 1: the hints, the docked form and the counts alone are a Codex lead's", async () => {
@@ -286,11 +285,11 @@ test('claim 2: the shim tells the service that replaces its own that the app can
   const lead = shim(['--host=codex']);
   await lead.ask('initialize', { capabilities: PAGES, clientInfo: { name: 'renamed' } });
   const names = async () => (await lead.ask('tools/list')).result.tools.map(tool => tool.name);
-  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PAGE]);
+  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
   await first.close();
   await serve();
   await reachesNext(lead);
-  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PAGE]);
+  assert.deepEqual(await names(), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
   assert.equal((await lead.ask('resources/read', { uri: PAGE })).result.contents[0].uri, PAGE);
 });
 
@@ -334,7 +333,7 @@ test("claims 8 and 9: two chats have their own roster, log, level and requests, 
   const shown = async (who, id) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent;
 
   const own = await shown(one, A);
-  assert.deepEqual([own.fallbackMode, own.activeLead, own.leads, own.acts], [false, A, undefined, 'none']);
+  assert.deepEqual([own.fallbackMode, own.activeLead, own.leads, own.acts], [false, A, undefined, 'on']);
   assert.deepEqual([own.cards.map(({ title }) => title), own.todos.map(({ id }) => id), own.decisions.counts.history, own.requests.map(({ input }) => input), own.autonomy.level], [['build-1', 'ofa'], ['t1'], 1, ['npm test'], 2]);
   assert.equal((await one.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
   for (const [who, id] of [[one, B], [two, B]]) {
@@ -351,14 +350,7 @@ test("claims 8 and 9: two chats have their own roster, log, level and requests, 
   assert.ok(!JSON.stringify(await shown(one, A)).includes(D));
 });
 
-test('claim 13: a tool that acts is refused in the panel itself too, and not only left out of the list', async () => {
-  const panel = openPanel({ folder: at.folder, leads: {}, members: { leadOf: () => ({ lead: A }), of: () => assert.fail('it got as far as the members') }, pullRequests: {}, usage: {}, web: { canOpen: () => true, open: () => assert.fail('it opened a browser') } });
-  const who = { connection: 'c', host: 'codex', hasPage: true, isStranger: false };
-  const key = /id="page-key">"([^"]*)"</.exec(panel.read(who, PAGE)[0].text)[1];
-  for (const tool of ACTING) assert.deepEqual(await panel.call(tool, who, { key }, undefined, ofPage(A)._meta), { refused: PANEL_REFUSALS.acts }, tool);
-});
-
-/** Nothing in the app sets a level yet, so its file is written as a press would leave it. */
+/** Writes a level's file as a press would leave it. */
 function setLevel(lead, level, more = {}) {
   const path = join(at.folder, 'leads', lead, 'autonomy.json');
   writeFileSync(path, JSON.stringify({ kind: 'autonomy', v: 1, level, setAt: Date.now(), source: 'owner', ...more }));
@@ -419,6 +411,153 @@ test('claims 12 and 14: open_brigade counts for a call that names its chat and g
 
   assert.deepEqual((await lead.press('panel_snapshot', { countsOnly: true })).structuredContent, { counts });
   assert.equal((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).content[0].text, `Refused: ${REFUSALS.codexForm}.`);
+});
+
+// --- what the owner presses (S6) ---
+
+const said = async given => (await given).content[0].text;
+const shownActs = async (who, id = A) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent.acts;
+const alarms = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('codex form'));
+
+/** A worker of chat A that waits for a permission, and a helper which that worker started. The lead's client then starts over. */
+async function withMembers(lead) {
+  await lead.call('set_roster', ROSTER, ofChat(A));
+  await run(lead, 'worker', ofChat(A));
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  await run(member, 'helper');
+  const waiting = waitsOn('worker');
+  await lead.ask('initialize', { ...GREETING, capabilities: PAGES });
+  return waiting;
+}
+
+/** A press for each act that needs the proof, with its answer once it passes. The last four pass too, and are then refused for what they ask. */
+const presses = request => [
+  ['panel_set_autonomy', { level: 3, goal: 'GRIM-1' }, 'ok'],
+  ['panel_toggle_todo', { id: 't1' }, 'ok'],
+  ['panel_answer_request', { request, decision: 'allow' }, 'ok'],
+  ['panel_take_over', { member: recordOf('worker').id }, `Refused: ${REFUSALS.leadConnected}.`],
+  ['panel_mark_decision', { action: 'none' }, `Refused: ${PANEL_REFUSALS.action}.`],
+  ['panel_open_plan', { harness: 'none', isOpen: true }, `Refused: ${PANEL_REFUSALS.input}.`],
+  ['panel_mic_command', { command: 'none' }, `Refused: ${MIC_REFUSALS.command}.`],
+];
+
+/** While the buttons are off, for either reason: what is refused, and what still works. */
+async function onlyLess(lead, waiting, acts) {
+  const refused = `Refused: ${PANEL_REFUSALS[acts]}.`;
+  const level = setLevel(A, 2, { goal: 'GRIM-1' });
+  assert.equal(await shownActs(lead), acts);
+  for (const [tool, args] of presses(waiting)) assert.equal(await said(lead.press(tool, args)), refused, tool);
+  for (const args of [{ level: 2 }, { level: 1, goal: 'mine' }, { level: 3 }]) assert.equal(await said(lead.press('panel_set_autonomy', args)), refused, JSON.stringify(args));
+  assert.deepEqual([level(), recordOf('worker').state], [2, 'waiting']);
+
+  assert.equal(await said(lead.press('panel_set_autonomy', { level: 1 })), 'ok');
+  assert.equal(level(), 1);
+  assert.equal(await said(lead.press('panel_answer_request', { request: waiting, decision: 'deny' })), 'ok');
+  const { answer, who } = recordOf('worker').answered.at(-1);
+  assert.deepEqual([answer, who], ['deny', recordOf('worker').lead.split(':')[0]], "it is the lead's, and not the owner's");
+  assert.equal(await said(lead.press('panel_stop_member', { member: recordOf('helper').id })), 'ok');
+  assert.equal(recordOf('helper').state, 'stopped');
+}
+
+test("claim 16: before a call of the chat's model in full form, only Stop, Deny and a lower level pass", async () => {
+  await serve();
+  const lead = await app();
+  const waiting = await withMembers(lead);
+  // None of these is that call.
+  for (const params of [ofPage(A), ofHelper(A, B), {}]) await lead.call('open_brigade', {}, params);
+  await lead.call('read_autonomy', {}, ofHelper(A, B));
+  await onlyLess(lead, waiting, 'unproven');
+});
+
+test("claim 16: after one each act passes as the owner's, with a key of this connection alone", async () => {
+  await serve();
+  const lead = await app();
+  const waiting = await withMembers(lead);
+  const other = await app();
+  await lead.call('read_autonomy', {}, ofChat(A));
+  assert.deepEqual([await shownActs(lead), await shownActs(other)], ['on', 'unproven']);
+  for (const [tool, args, answer] of presses(waiting)) {
+    assert.equal(await said(lead.press(tool, { ...args, key: other.key })), `Refused: ${PANEL_REFUSALS.key}.`, tool);
+    assert.equal(await said(lead.press(tool, args)), answer, tool);
+  }
+  const { answer, who } = recordOf('worker').answered.at(-1);
+  assert.deepEqual([answer, who], ['allow', 'owner']);
+  assert.match(await lead.call('read_autonomy', {}, ofChat(A)), /^Autonomy level 3 .*: GRIM-1$/);
+  assert.equal('canOpenBrowser' in (await lead.press('panel_snapshot')).structuredContent, false);
+});
+
+/** S6.4's events, as the rows of S6.6 bring them: the tool, and the form of its call. */
+const ALARMS = {
+  "a model's call without its turn metadata": ['status', ofChat(A, {}, { 'x-codex-turn-metadata': undefined })],
+  "a model's call without its sessionId": ['set_roster', ofChat(A, {}, { sessionId: undefined })],
+  "a model's call in the page's form": ['log_decision', ofPage(A)],
+  "a model's call with nothing": ['read_autonomy', {}],
+  "a code tool's call in the page's form": ['install_language_server', ofPage(A)],
+  "a page's call with a new key": ['panel_snapshot', ofPage(A, { 'openai/new': true })],
+  "a page's call without thread_id": ['panel_request_detail', ofPage(A, { thread_id: undefined })],
+  "a page's tool that the model calls": ['panel_answer_request', ofChat(A)],
+  "a page's tool that a helper calls": ['panel_stop_member', ofHelper(A, B)],
+  "a member's chat that calls in a broken form": ['status', ofChat(D, {}, { sessionId: undefined })],
+};
+
+test('claims 17 and 18: a change in how Codex marks calls turns the buttons off until the connection ends, and puts its levels back to 1', async () => {
+  await serve();
+  const other = await app();
+  await other.call('set_roster', ROSTER, ofChat(A));
+  await run(other, 'worker', ofChat(A));
+  harness.members.get('worker').events.session(D);
+  let count = 0;
+  for (const [what, [tool, params]] of Object.entries(ALARMS)) {
+    const lead = await app();
+    await lead.call('status', {}, ofChat(A));
+    await lead.call('set_roster', ROSTER, ofChat(B));
+    const levels = [setLevel(A, 3, { goal: 'GRIM-1' }), setLevel(B, 2)];
+    // None of these is an event: a helper's call, a member's chat in either whole form, a fork of it, the one tool that takes any form, and a wrong key.
+    await lead.call('status', {}, ofHelper(A, B));
+    await lead.call('status', {}, ofChat(D));
+    await lead.call('status', {}, ofChat(C, { forked_from_thread_id: D }));
+    await lead.press('panel_snapshot', {}, ofPage(D));
+    await lead.call('open_brigade');
+    await lead.press('panel_snapshot', { key: 'x' });
+    assert.deepEqual([await shownActs(lead), ...levels.map(level => level())], ['on', 3, 2], what);
+
+    assert.match(await said(lead.press(tool, {}, params)), /^Refused: /, what);
+    assert.deepEqual([...levels.map(level => level()), alarms().length], [1, 1, ++count], what);
+    const shown = (await lead.press('panel_snapshot')).structuredContent;
+    assert.deepEqual([shown.acts, shown.autonomy.level, shown.autonomy.goal, shown.decisions.history[0].source], ['changed', 1, undefined, 'pane'], what);
+    assert.equal(await shownActs(other), 'on', 'another connection goes by its own calls');
+
+    // A second event is not logged again, and neither a whole call nor a new start clears the first.
+    await lead.press(tool, {}, params);
+    await lead.ask('initialize', { ...GREETING, capabilities: PAGES });
+    await lead.call('status', {}, ofChat(A));
+    assert.deepEqual([await shownActs(lead), alarms().length], ['changed', count], what);
+  }
+  assert.equal(await shownActs(await app()), 'unproven');
+  assert.deepEqual([...new Set(alarms().flatMap(line => Object.keys(JSON.parse(line))))], ['at', 'what'], 'nothing of a call is in the log');
+});
+
+test('claim 17: after such a change only Stop, Deny and a lower level pass', async () => {
+  await serve();
+  const lead = await app();
+  const waiting = await withMembers(lead);
+  await lead.call('status');
+  await onlyLess(lead, waiting, 'changed');
+});
+
+test("claim 18: a new name for the client and a new key on the model's calls change nothing, and a model whose calls all have the page's form gets no act", async () => {
+  await serve();
+  const renamed = shim(['--host=codex']);
+  await renamed.ask('initialize', { capabilities: PAGES, clientInfo: { name: 'renamed' } });
+  const key = /id="page-key">"([^"]*)"</.exec((await renamed.ask('resources/read', { uri: PAGE })).result.contents[0].text)[1];
+  assert.equal(await renamed.call('read_autonomy', {}, ofChat(A, { new_mark: 1 }, { 'openai/new': true })), 'Autonomy level 1 (Manual).');
+  assert.equal(await renamed.call('panel_set_autonomy', { key, level: 2 }, ofPage(A)), 'ok');
+
+  const lead = await app();
+  for (const acts of ['unproven', 'changed']) {
+    assert.equal(await said(lead.press('panel_set_autonomy', { level: 3 })), `Refused: ${PANEL_REFUSALS[acts]}.`);
+    await lead.call('read_autonomy', {}, ofPage(A));
+  }
 });
 
 // --- a member's chat that comes back as a lead's ---

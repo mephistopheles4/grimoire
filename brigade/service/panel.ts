@@ -1,5 +1,5 @@
 // The Brigade panel's side of the service (docs/spec/0020-brigade-panel-antigravity.md, S6,
-// and for Codex docs/spec/0022-brigade-panel-codex.md, S5):
+// and for Codex docs/spec/0022-brigade-panel-codex.md, S5 and S6):
 // its page, the lead's tools that go with it, and the tools that only the page may call.
 // The owner's own acts come through here, so each of them needs the key of a page that was
 // served on the same connection, and none may come from the model. A page in a browser has
@@ -49,8 +49,7 @@ const lookFor = ({ host }: Caller) => ({
 export const panelResources = (who: Caller) => [{ uri: PANEL_URI, name: 'Brigade panel', mimeType: MIME, _meta: lookFor(who) }]
 
 /** The tools that go with the panel, for one caller. One that it is not offered is none. */
-export const panelTools = (who: Caller): Tool[] =>
-  hasPanel(who) ? TOOLS_FOR[who.host as Host].filter(({ name }) => actsOf(who) !== 'none' || !name.startsWith('panel_') || SHOWING.includes(name)) : []
+export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[who.host as Host] : []
 
 /** How many pages of one connection work at once. An app may have several open. */
 const MAX_KEYS = 10
@@ -68,19 +67,18 @@ type Asked = Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>
 type Pages = { keys: string[]; asked: Asked }
 
 /**
- * Whether the owner's acts pass, and if not, why: the panel only shows (`none`), the app has not yet shown how it
- * marks the model's calls (`unproven`), or it marks them in a new way (`changed`). The snapshot tells it, and the page draws it.
+ * Whether the owner's acts pass, and if not, why: the app has not yet shown how it marks the model's calls
+ * (`unproven`), or it marks them in a new way (`changed`). The snapshot tells it, and the page draws it.
  */
-export type Acts = 'on' | 'none' | 'unproven' | 'changed'
+export type Acts = 'on' | 'unproven' | 'changed'
 
-/** Codex's panel only shows until spec 0022's S6 is built, which brings the other two. */
-const actsOf = ({ host }: Caller): Acts => (host === 'codex' ? 'none' : 'on')
+const actsOf = ({ host, marks }: Caller): Acts => (host !== 'codex' || marks === 'proven' ? 'on' : (marks ?? 'unproven'))
 
 /** What names a lead to ./members.ts as its own app would. */
 const metaFor = ({ host }: Caller, lead: string) => (host === 'codex' ? metaOfChat(lead) : metaOf(lead))
 
-/** Whether a tool of the panel passes. Anything but `on` lets only those through that show something. */
-const mayRun = (tool: string, acts: Acts) => acts === 'on' || SHOWING.includes(tool)
+/** The acts that only end, refuse or lower something. They pass without the proof, as the owner may need them most then. `setLevel` sees to it that the level is lower. */
+const isLess = (tool: string, { decision }: Args) => tool === 'panel_stop_member' || tool === 'panel_set_autonomy' || (tool === 'panel_answer_request' && decision === 'deny')
 
 /** Who presses, and for which lead. Each host has its own way to find that out, and what is done goes by this alone. */
 export type Asker = {
@@ -91,8 +89,8 @@ export type Asker = {
   meta: unknown
   asked: Asked
   acts: Acts
-  /** Whether the level may go up from this page. */
-  canRaise: boolean
+  /** Why the level may only go down from this page. */
+  onlyDown?: string
 }
 
 type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'> }
@@ -161,7 +159,9 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
     if (isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
     if (!pagesOf(who).keys.includes(args.key as string)) return { refused: PANEL_REFUSALS.key }
-    if (!mayRun(tool, actsOf(who))) return { refused: PANEL_REFUSALS.acts }
+    const acts = actsOf(who)
+    const off = acts === 'on' ? undefined : PANEL_REFUSALS[acts]
+    if (off && !SHOWING.includes(tool) && !isLess(tool, args)) return { refused: off }
     if (tool === 'panel_mic_command') {
       const given = writeMicCommand(args.command)
       return 'refused' in given ? given : done(given)
@@ -178,9 +178,9 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     const choice = fallbackMode ? leads.all() : undefined
     if (args.lead !== undefined && (choice ? !choice.some(({ lead }) => lead === args.lead) : args.lead !== from.lead)) return { refused: PANEL_REFUSALS.lead }
     const lead = from.lead ?? (args.lead as string | undefined)
-    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked: pagesOf(who).asked, acts: actsOf(who), canRaise: true }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaFor(who, lead), asked: pagesOf(who).asked, acts, onlyDown: off }
     if (args.countsOnly === true && lead !== undefined) return done({ counts: countsOf(sources, who.connection, lead) })
-    if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : actsOf(who) === 'on' && web.canOpen() ? { canOpenBrowser: true } : {}), ...(args.includeMic === true ? { mic: readMic() } : {}), ...snapshot(asker, args) })
+    if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : who.host === 'antigravity' && web.canOpen() ? { canOpenBrowser: true } : {}), ...(args.includeMic === true ? { mic: readMic() } : {}), ...snapshot(asker, args) })
     if (tool === 'panel_open_browser') {
       // A lead that the page only chose has not asked for it.
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
@@ -199,7 +199,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     const who = leads.callerOf(args.lead as string)
     if (args.lead !== undefined && !who) return { refused: PANEL_REFUSALS.lead }
     const lead = args.lead as string
-    const asker: Asker | undefined = who && { lead, who, meta: metaFor(who, lead), asked, acts: 'on', canRaise: false }
+    const asker: Asker | undefined = who && { lead, who, meta: metaFor(who, lead), asked, acts: 'on', onlyDown: PANEL_REFUSALS.onlyDown }
     if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...snapshot(asker, args) })
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
   }
@@ -210,9 +210,9 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
     const { lead, who, meta, asked, acts } = asker
-    if (!mayRun(tool, acts)) return { refused: PANEL_REFUSALS.acts }
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
-      const answer = await members.call(act, who, given, signal, meta, 'owner')
+      // Without the proof nobody can say that a Deny was the owner's, so the record names the lead. A stop keeps its reach.
+      const answer = await members.call(act, who, given, signal, meta, acts === 'on' || act === 'stop' ? 'owner' : undefined)
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
     const own = members.of(who.connection, lead)
@@ -271,10 +271,10 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     return done({ request: found.id, input: found.input, fullLength: found.inputLength, isUntrusted: true })
   }
 
-  function setLevel({ who, lead, canRaise }: Asker, { level, goal }: Args): PanelAnswer {
+  function setLevel({ who, lead, onlyDown }: Asker, { level, goal }: Args): PanelAnswer {
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
     // Nothing runs between this look at the level and the change, so it cannot become a raise.
-    if (!canRaise && (goal !== undefined || (level as number) >= leads.autonomy(lead).level)) return { refused: PANEL_REFUSALS.onlyDown }
+    if (onlyDown && (goal !== undefined || (level as number) >= leads.autonomy(lead).level)) return { refused: onlyDown }
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.hold(who, lead)
     return kept(leads.setAutonomy(lead, level, goal), set => ({ level: set.level, previousLevel: set.previousLevel, setAt: set.setAt, ...(set.goal === undefined ? {} : { goal: set.goal }) }))

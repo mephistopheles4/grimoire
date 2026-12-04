@@ -108,6 +108,8 @@ export type Leads = {
   seen(caller: Caller, lead: string): void
   /** The lead's level lasts as long as this connection. */
   hold(caller: Caller, lead: string): void
+  /** The app marks this connection's calls in a new way, so a press there may be the model's: each level that it holds goes back to 1, though another connection holds it too. */
+  distrust(caller: Caller): void
   /** The connection ended or starts over: the levels that it alone held go back to 1. */
   release(caller: Caller): void
 }
@@ -435,6 +437,11 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     holding.set(connection, leads.add(lead))
   }
 
+  function distrust({ connection }: Caller): void {
+    files.error('codex form', undefined)
+    for (const lead of holding.get(connection) ?? []) reset(lead)
+  }
+
   const callersBut = (caller: Caller, lead: string) => (callers.get(lead) ?? []).filter(one => one !== caller)
 
   function seen(caller: Caller, lead: string): void {
@@ -460,5 +467,5 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   mkdirSync(home, { recursive: true })
   for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
 
-  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
+  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, distrust, release }
 }

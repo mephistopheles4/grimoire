@@ -5,7 +5,7 @@
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
-import { isCodexLead } from './codex.ts'
+import { isCodexLead, marksOf } from './codex.ts'
 import { ownCopyIsOld } from './copies.ts'
 import { hasPanel } from './leads.ts'
 import type { Leads } from './leads.ts'
@@ -97,6 +97,8 @@ export async function answer(
       who.host = hostOf(params, who.host)
       who.hasPage = showsPages(params)
       who.isGreeted = true
+      // The proof starts over with the client. The alarm lasts as long as the connection.
+      if (who.marks === 'proven') who.marks = undefined
       const notes = [
         ...(service.restartWaits ? [RESTART_WAITS] : []),
         ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : (params.clientInfo as Message | undefined)?.name)] : []),
@@ -129,8 +131,16 @@ export async function answer(
       const args = (params.arguments ?? {}) as Args
       const name = params.name as string
       const from = service.members.leadOf(who, params._meta, name)
-      // It acts for nobody, so it installs nothing either.
-      if (isCodexLead(who) && 'refused' in from) return result(toResult(from))
+      if (isCodexLead(who)) {
+        const marks = marksOf(name, params._meta)
+        if (marks === 'changed' && who.marks !== 'changed') {
+          who.marks = 'changed'
+          service.leads.distrust(who)
+        }
+        // It acts for nobody, so it installs nothing either.
+        if ('refused' in from) return result(toResult(from))
+        who.marks ??= marks
+      }
       if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
       if (isPanel) {
         const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)

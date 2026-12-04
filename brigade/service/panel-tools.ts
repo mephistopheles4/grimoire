@@ -146,7 +146,8 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
 /** All the tools that go with the panel, as each app is told of them. */
 export const TOOLS_FOR: { [host in Host]: Tool[] } = {
   antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
-  codex: [...LEAD_TOOLS, ...APP_TOOLS].map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
+  // The way into a browser is none of those that spec 0022 (S6.1) gives Codex.
+  codex: [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name !== 'panel_open_browser').map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }
 
 /** The panel's tools that only show something. Each other one of `APP_TOOLS` acts for the owner. */

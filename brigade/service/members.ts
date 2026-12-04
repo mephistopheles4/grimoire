@@ -15,6 +15,7 @@ import type { EngineAnswer, Known } from '../start-run.ts'
 import { stopAnswer } from '../stop.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isCodexLead, leadOfTool } from './codex.ts'
+import type { Marks } from './codex.ts'
 import { memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
 import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
@@ -112,6 +113,8 @@ export type Caller = {
   host?: Host
   /** A Codex client that can show pages, as they say too: the app can, the command line can't. */
   hasPage?: boolean
+  /** For a lead in Codex, what its calls have shown so far (./codex.ts). */
+  marks?: Marks
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
   /** It initialized on this connection, or was told of its older copy in an answer. */
