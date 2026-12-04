@@ -391,7 +391,9 @@
   let notice; // the newest one that the app has not answered
   /** Tells a lead that its level fell, and puts up the warning when that fails. */
   async function tell(of, before, level) {
-    const mine = (notice = { of, before: Math.max(before, untold.get(of) ?? 0) });
+    // What an earlier notice left open still counts: the lead may not have heard of that fall either.
+    const open = notice?.of === of ? notice.before : 0;
+    const mine = (notice = { of, before: Math.max(before, untold.get(of) ?? 0, open) });
     const sent = canSend() ? await host.send(levelLine(level)) : 'never';
     if (mine !== notice) return; // The level fell again, and that notice decides, or it is back where it was.
     notice = undefined;
@@ -960,8 +962,8 @@
           const height = isMuted ? 1 : 1 + Number(digit) * 2.4;
           return h('rect', { x: index * 4 + 0.5, y: 11 - height / 2, width: 2.4, height, fill: 'currentColor' });
         })),
-        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic') }),
-        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic') })),
+        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
+        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
       noteAt('mic'));
   }
 

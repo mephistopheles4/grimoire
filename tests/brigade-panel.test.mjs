@@ -329,6 +329,8 @@ test('claim 11: the mic\'s band shows while there is a frame, with a poll each h
   const { snapshot, seen, passed, asked, press, callsOf, app } = opened;
   assert.match(seen(), /Hearing/);
   app.tools.panel_mic_command = () => ({ written: 'mute' });
+  for (const label of ['Mute mic', 'Mute voice']) await press(label, { detail: 2 });
+  assert.equal(callsOf('panel_mic_command').length, 0, 'the second click of a double click does not undo the first');
   await press('Mute mic');
   assert.deepEqual(callsOf('panel_mic_command'), [{ tool: 'panel_mic_command', command: 'mute', key: KEY }]);
   const before = asked();
@@ -603,6 +605,7 @@ test('claim 7: nothing is sent while another lead\'s first answer is under way, 
   const opened = await openPage({ fallbackMode: true, leads });
   const { app, root, press } = opened;
   levels(opened, 2);
+  app.tools.panel_snapshot = ({ lead }) => ({ ...opened.snapshot, activeLead: lead ?? null });
   app.holds.add('panel_set_autonomy').add('panel_snapshot');
   await press('level-1');
   await press('Change');
@@ -611,19 +614,26 @@ test('claim 7: nothing is sent while another lead\'s first answer is under way, 
   app.held.shift()();
   await settle();
   assert.deepEqual(app.messages, []);
+  app.holds.clear();
   app.release();
+  await settle();
+  assert.doesNotMatch(opened.seen(), /the lead was not told/, 'the other lead has no such warning');
+  await press('Change');
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
   await settle();
   assert.match(opened.seen(), /the lead was not told/);
 });
 
-test('claim 7: a level that is back where it was needs no warning when the notice gets no answer', async () => {
-  const opened = await openPage();
-  levels(opened, 2);
-  opened.app.holds.add('ui/message');
-  await opened.press('level-1');
-  await opened.press('level-2');
-  await opened.passed(31_000);
-  assert.doesNotMatch(opened.seen(), /the lead was not told/);
+test('claim 7: when no notice gets an answer, only a level that is back where it was needs no warning', async () => {
+  for (const [from, presses, isWarned] of [[2, [1, 2], false], [3, [2, 1, 2], true]]) {
+    const opened = await openPage();
+    levels(opened, from);
+    await opened.passed(2500);
+    opened.app.holds.add('ui/message');
+    for (const level of presses) await opened.press(`level-${level}`);
+    await opened.passed(31_000);
+    assert.equal(opened.seen().includes('the lead was not told'), isWarned, `from ${from}`);
+  }
 });
 
 test('claim 7: the level shown is the service\'s, and a drop that it made without an answer is told too', async () => {
