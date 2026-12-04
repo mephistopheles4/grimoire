@@ -10,7 +10,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assemblePage } from '../panel/assemble.ts';
+import { assembleBrowserPage, assemblePage } from '../panel/assemble.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
@@ -693,6 +693,7 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
     return [await answer.text(), answer.headers.get('content-security-policy')];
   };
   const [html, policy] = await read({});
+  assert.equal(html, assembleBrowserPage().html, 'nothing of its link is in it');
   assert.deepEqual(await read({ Authorization: 'Bearer x', Origin: 'https://elsewhere.example' }), [html, policy]);
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(html)[1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`);

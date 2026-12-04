@@ -241,8 +241,9 @@ You can do there what you do in the app, with these differences:
 - There is no voice bar.
 
 The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
-the app. While it is open, anything that can act in that browser can press in it too, an extension or an agent that
-drives the browser. So sign out when you let one loose there. If the page says that its link was used already and that
+the app. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
+open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
+maker, and a permission request can hold a password or a key. So sign out before you let one loose there. If the page says that its link was used already and that
 was not you, open it again at once, which ends the other page. What it can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 

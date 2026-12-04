@@ -63,10 +63,10 @@ export const LEAD_REFUSALS = {
   levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says: set it again',
 } as const
 
-/** Why a tool for the panel, or one of the panel itself, was refused (S6). */
 /** A refusal as a model and a page are told it. The page knows one of them by these words. */
 export const refusalText = ({ refused, more }: { refused: string; more?: string }): string => `Refused: ${refused}${refused.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}`
 
+/** Why a tool for the panel, or one of the panel itself, was refused (S6). */
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
   noConversation: 'this call names no conversation, so there is no lead to keep it for',

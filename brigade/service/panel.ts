@@ -76,7 +76,7 @@ export type Asker = {
   meta: unknown
   asked: Asked
   acts: Acts
-  /** Whether the level may go up from this page. Only then does the page keep the lead's level up, too. */
+  /** Whether the level may go up from this page. */
   canRaise: boolean
 }
 

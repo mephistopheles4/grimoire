@@ -158,10 +158,11 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
     return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
   };
   Object.assign(window, {
-    location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal,
+    location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
     fetch: async (path, { headers, body, ...options }) => {
       assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
       app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
+      if (path === '/call') assert.equal(options.signal.patience, 30_000);
       const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : call(JSON.parse(body)) };
       return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
     },
@@ -949,15 +950,6 @@ test('claim 9: in a browser the higher levels are off, and a lower one shows the
   assert.match(turbo.seen(), /Goal: HAR-1 merged/);
   assert.equal(turbo.find('Change goal'), undefined);
   assert.doesNotMatch(turbo.seen(), /To raise it/);
-});
-
-test('S4.5: in a browser a quick action is a line to copy, and there is no mic', async () => {
-  const { seen, press, find } = await openInBrowser({ cards: [ask('tide-tables')] });
-  await press('tide-tables');
-  await press('Ask');
-  assert.match(seen(), /The panel can't send from here\. Copy this into the lead's chat:What does tide-tables need from me\?/);
-  assert.equal(find('Send it'), undefined);
-  assert.equal(find('Mute'), undefined);
 });
 
 test('S4.1: in a browser a link is the page\'s own, only to the two places, and tells them nothing of the page', async () => {

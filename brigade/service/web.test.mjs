@@ -443,7 +443,8 @@ const chrome = CHROMES.find(path => path && existsSync(path));
 
 /** A headless Chrome, driven over its own debugging connection. Answers what opens a tab. */
 async function browser(t) {
-  const profile = join(work, 'profile');
+  // One of its own, for Chrome leaves the file with its port behind.
+  const profile = mkdtempSync(join(work, 'profile-'));
   assert.ok(chrome, 'the runner has a Chrome');
   const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   const gone = new Promise(done => child.once('exit', done));
@@ -512,11 +513,12 @@ test('claim 7: in Chrome the page runs no script that is added to it, and a page
   const origin = `http://127.0.0.1:${other.address().port}`;
   const stranger = await openTab(origin);
   await stranger.shows('other');
-  assert.equal(await stranger.run(add.replace('= 1', "= 'added'")), 'added', 'the control: without the policy it runs');
+  assert.equal(await stranger.run(add), '1', 'the control: without the policy it runs');
   await stranger.run("document.readyState === 'complete' || new Promise(done => addEventListener('load', done))");
   assert.deepEqual(await stranger.frames(), ['chrome-error://chromewebdata/', `${origin}/framed`]);
   const read = options => stranger.run(`fetch('${page}', ${JSON.stringify(options)}).then(answer => answer.text(), problem => problem.name)`);
   assert.deepEqual([await read({}), await read({ mode: 'no-cors' })], ['TypeError', 'TypeError']);
+  assert.equal(await tab.run("fetch('/').then(answer => answer.status)"), 200, 'the control: it was there to read');
 });
 
 test('claim 5: in Chrome the page signs in, keeps nothing, and is signed out when its tab is loaded again or closed', IN_CHROME, async t => {

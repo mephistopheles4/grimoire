@@ -25,9 +25,11 @@ site read it. [The Brigade page](../security/brigade.md#the-brigade-panel-in-a-b
 has each with what it stops.
 
 **What the page may not do.** It cannot raise an autonomy level, set a goal,
-write into a lead's chat or switch the microphone. Most of what it can do, a
-lead can do with its own tools already. Raising a level is what no model can
-do, and a model that drives the owner's browser could do it there.
+write into a lead's chat or switch the microphone. Raising a level is what no
+model can do, and a model that drives the owner's browser could do it there.
+Most of the rest a lead can do with its own tools already. A member cannot: the
+service refuses it an answer to its own permission request, and through the
+owner's browser it could give one.
 
 **Why a port at all.** A browser reaches nothing else. The other ways were a
 window of Claude Desktop, which shows one lead's pane and no other app's, and a
@@ -38,7 +40,8 @@ hosted page, which would send what the panel shows off the machine.
 Whoever can act in the owner's browser can read and press in the page, for
 every live lead, while it is signed in: an extension with access to every site,
 and a model that drives the browser. No accepted class of the threat model
-covers that. It is an open issue there, for the owner to rule on at the merge.
+covers that. The owner approved the spec with this risk as drafted (S14, question
+4; PR #763), and it is an open issue there until the merge.
 
 Anything else that wants a page of its own on this machine needs the owner's
 word for its own port, and can take `brigade/service/web.ts`, which knows
