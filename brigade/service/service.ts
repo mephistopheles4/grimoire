@@ -153,7 +153,7 @@ export async function startService({ place, version, settings, harnesses = new M
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
-  members = openMembers({ folder: place.folder, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests })

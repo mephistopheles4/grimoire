@@ -107,10 +107,15 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
   const named = ({ worktree }: Asked, path: string) => relative(worktree, path).split(sep).join('/')
 
   /** What an answer can't know, in a line each. */
-  const limits = ({ language }: Asked, { isPartial }: Ready) => [
+  const limits = ({ language }: Asked, { isPartial, environment }: Ready) => [
     ...(isPartial ? ['The project has more source files, or larger ones, than its language server was given, so some may be missing here.'] : []),
-    ...(language === 'python' && !settings.pythonInterpreter ? ['No Python interpreter is set in the settings, so packages outside the project may be unknown.'] : []),
+    ...(language === 'python' && !settings.pythonInterpreter ? [noInterpreter(environment)] : []),
   ]
+
+  const noInterpreter = (environment: string | undefined) =>
+    environment
+      ? `No Python interpreter is set in the settings. Installed packages were looked for in the project's ${environment}, or in the environment its pyright settings name.`
+      : 'No Python interpreter is set in the settings, so packages outside the project may be unknown.'
 
   const listed = (lines: string[]) => [...lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? [`${lines.length - MAX_LINES} more are left out.`] : [])]
 
