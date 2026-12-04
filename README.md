@@ -158,9 +158,10 @@ What it does not tell:
 
 **What it costs.** Each project in which an agent edits gets a language server of 0.5 to
 1.3 GB until 15 minutes after the last edit, for at most six projects. In Antigravity each
-edit takes about 0.2 seconds longer. In a folder that you trusted in Claude Code, the first
-edit starts the project's own TypeScript, with no question. The errors hold names and types
-of the project and its packages, and go to the provider of the chat's model.
+edit takes about 0.2 seconds longer. The errors hold names, types and pieces of strings of
+the project and its packages, also from files that the edited one imports, and go to the
+provider of the chat's model. The service's own TypeScript 6 finds them, also in a project
+that has another version. The answer then says so.
 
 **To turn it off** in all three apps, put `"errorsAfterEdits": false` into
 `.grimoire/brigade-service/settings.json` in your home folder. The service reads that file only when

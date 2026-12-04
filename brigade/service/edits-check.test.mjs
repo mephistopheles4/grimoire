@@ -93,16 +93,21 @@ test('claims 1 and 2: an edit that brings an error answers that one and no other
   assert.equal(await edit('a.ts', 'const ok = LONG\n'), undefined);
 });
 
-test('claims 1 and 2: the same with the TypeScript 7 of a project that the owner trusts, and for Python', async () => {
+test("claims 1 and 2: the same for Python, and in a project that the owner trusts, whose own TypeScript does not run", async () => {
   write({ 'pyproject.toml': '', 'a.py': 'x = BAD\n', 'a.ts': OLD });
   assert.equal(await edit('a.py', 'x = BAD\ny = BAD\n'), 'New errors since your edit, from the Python language server:\na.py:2:5 error: This is BAD. (fake)');
   assert.equal(await edit('a.py', 'x = BAD\ny = BAD\nz = 1\n'), undefined);
-  plantTypescript(join(repo, 'node_modules'), '7.0.2', { ran: join(work, `ran-${count}`), scratch: work });
+  const ran = join(work, `ran-${count}`);
+  plantTypescript(join(repo, 'node_modules'), '7.0.2', { ran, scratch: work });
   const instead = "Answered by the service's TypeScript 6.0.3. The project has 7.0.2.";
   assert.equal(await edit('a.ts', `${OLD}const two = BAD\n`), said(bad('a.ts', 2), instead));
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [repo.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } } }));
-  assert.equal(await edit('a.ts', `${OLD}const two = BAD\nconst three = BAD\n`), said('a.ts:3:15 error: This is BAD. (7)'));
+  assert.equal(await edit('a.ts', `${OLD}const two = BAD\nconst three = BAD\n`), said(bad('a.ts', 3, 15), instead));
+  assert.ok(!existsSync(ran));
+  // A code tool's call runs it.
+  assert.match(await claude.call('code_diagnostics', { file: 'a.ts' }), /\(7\)/);
+  assert.ok(existsSync(ran));
 });
 
 test("claim 3: an old error is not told again when its line moved, when its line was edited, and when another file's change brought it", async () => {
@@ -219,7 +224,8 @@ test('claim 8: with no language server, one that ends, a path that is refused or
   write({ 'a.ts': OLD, 'a.txt': 'x', 'other/a.py': 'x = 1\n' });
   assert.equal(await edit('a.ts', 'CRASH\n'), undefined);
   // That check failed, so its text is gone: what it had missed does not come later.
-  assert.equal(await edit('a.ts', 'const ok = 1\n'), undefined);
+  write({ 'a.ts': 'const x = BAD\nconst y = BAD\n' });
+  assert.equal(await edit('a.ts', 'const x = BAD\nconst y = BAD\nconst ok = 1\n'), undefined);
   assert.equal(await edit('a.txt', 'BAD'), undefined);
   // With no marker file of its language.
   assert.equal(await edit('other/a.py', 'x = BAD\n'), undefined);
@@ -273,7 +279,7 @@ test('claim 9: a new file has all its errors told, and a patch of two changed fi
   assert.equal(await codex(patch, 'before'), undefined);
   rmSync(path('gone.ts'));
   rmSync(path('from.ts'));
-  write({ 'a.ts': `${OLD}const x = BAD\n`, 'lib/b.ts': `${OLD}const x = BAD\n`, 'lib/c.ts': 'const x = BAD\n', 'to.ts': `${OLD}const x = BAD\n` });
+  write({ 'a.ts': `${OLD}const x = BAD\n`, 'lib/b.ts': `${OLD}const x = BAD\n`, 'lib/c.ts': 'const x = BAD\n', 'not.ts': 'const x = BAD\n', 'to.ts': `${OLD}const x = BAD\n` });
   assert.equal(await codex(patch), said(bad(shown('a.ts'), 2, 11), bad(shown('lib/b.ts'), 2, 11), bad(shown('lib/c.ts'), 1, 11)));
 });
 
@@ -351,9 +357,9 @@ test('claims 11 and 12: in Antigravity the old text is undone where that is cert
     assert.equal(await overwritten(replaced('a.ts', 'const two =\n  1', 'const two =\n  BAD')), said(bad(shown('a.ts'), 3, 3)));
   }
   // With a list of edits, each is undone.
-  write({ 'b.ts': 'const x = BAD\nconst y = 1\nconst z = BAD\n' });
-  const Edits = [{ Target: 'z = 1', Replacement: 'z = BAD' }, { Target: 'y = 2', Replacement: 'y = 1' }];
-  assert.equal(await overwritten(made('edit_file', { Path: path('b.ts'), Edits }, MADE(2))), said(bad(shown('b.ts'), 3, 11)));
+  write({ 'b.ts': 'const x = BAD\nconst y = BAD\nconst z = BAD\n' });
+  const Edits = [{ Target: 'y = 1', Replacement: 'y = BAD' }, { Target: 'z = 1', Replacement: 'z = BAD' }];
+  assert.equal(await overwritten(made('edit_file', { Path: path('b.ts'), Edits }, MADE(2))), said(bad(shown('b.ts'), 2, 11), bad(shown('b.ts'), 3, 11)));
   // A new file. An overwrite has the same result, and says so in its arguments.
   write({ 'c.ts': 'const c = BAD\n' });
   assert.equal(await overwritten(written('c.ts')), said(bad(shown('c.ts'), 1, 11)));
@@ -410,7 +416,7 @@ test('claim 11: a late check in Antigravity keeps the old text, and another conv
 test('claim 12: with no service, a broken input and nothing new, the role prints {} and exits with 0', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
   const none = { folder: join(work, 'no-service'), address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-none-${process.pid}` : join(work, 'no-service', 's') };
-  for (const ran of [await edited(replaced('a.ts', 'x = 1', 'x = BAD'), none), await edited('{"result": '), await edited(''), await edited({}), await edited(replaced('a.ts', 'x', 'const')), await edited(replaced('a.txt', 'x', 'const'))]) assert.deepEqual([ran.out, ran.code], [NOTHING, 0]);
+  for (const ran of [await edited(replaced('a.ts', 'x = 1', 'x = BAD'), none), await edited('{"result": '), await edited(''), await edited({}), await edited(made('edit_file', { Path: path('a.ts'), Edits: [null] }, MADE(1))), await edited(replaced('a.ts', 'x', 'const')), await edited(replaced('a.txt', 'x', 'const'))]) assert.deepEqual([ran.out, ran.code], [NOTHING, 0]);
   assert.ok(!existsSync(none.folder));
   // The entry file has the role.
   const ran = await run([MAIN, 'edited'], 'not JSON');
@@ -438,7 +444,7 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   const input = replaced('a.ts', 'x', 'y');
   const mute = await edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' });
   assert.deepEqual([mute.out, mute.code], [NOTHING, 0]);
-  assert.ok(mute.ms > 2000 && mute.ms < 3300, `${mute.ms} ms`);
+  assert.ok(mute.ms > 2000 && mute.ms < 3000, `${mute.ms} ms`);
   assert.deepEqual(lines.map(({ brigade, method }) => brigade ?? method), ['hello', 'client', 'tools/call']);
   assert.deepEqual([lines[0].member, lines[1].ui], ['a-member', true]);
   assert.ok(lines[2].params.arguments.ms < 2500);
@@ -452,8 +458,9 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
 test('claim 13: a network path is not opened by either step', async () => {
   const asked = [];
   const real = { ...fs };
-  const names = ['readFileSync', 'openSync', 'statSync', 'lstatSync', 'existsSync'];
-  for (const name of names) fs[name] = (given, ...rest) => (asked.push(String(given)), real[name](given, ...rest));
+  const names = ['readFileSync', 'openSync', 'statSync', 'lstatSync', 'existsSync', 'realpathSync'];
+  const noted = call => (given, ...rest) => (asked.push(String(given)), call(given, ...rest));
+  for (const name of names) fs[name] = Object.assign(noted(real[name]), real[name].native && { native: noted(real[name].native) });
   syncBuiltinESMExports();
   try {
     const codex = await codexChat();

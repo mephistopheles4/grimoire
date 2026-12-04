@@ -46,6 +46,15 @@ export function openEditsCheck({ code, settings, failed }: { code: Code; setting
 
   const keyOf = (chat: string, path: string) => `${chat}\0${path}`
 
+  /**
+   * The service's own TypeScript answers here, also where the project's may run. An agent that
+   * may write files could put its own program in that place, and before a hook nobody is asked.
+   */
+  function reading(who: Caller, path: string): Asked | undefined {
+    const asked = code.reading(who, path)
+    return asked && { ...asked, own: undefined }
+  }
+
   function keep(chat: string, path: string, text: string, isOpen: boolean): void {
     texts.delete(keyOf(chat, path))
     texts.set(keyOf(chat, path), { chat, path, text, isOpen, at: Date.now() })
@@ -65,7 +74,7 @@ export function openEditsCheck({ code, settings, failed }: { code: Code; setting
     const key = keyOf(chat, path)
     if (texts.get(key)?.isOpen) return
     texts.delete(key)
-    const asked = code.reading(who, path)
+    const asked = reading(who, path)
     if (!asked) {
       if (lstatSync(path, { throwIfNoEntry: false }) === undefined) keep(chat, path, '', false)
       return
@@ -84,7 +93,7 @@ export function openEditsCheck({ code, settings, failed }: { code: Code; setting
       if (kept) keep(chat, path, kept.text, true)
       return
     }
-    const asked = code.reading(who, path)
+    const asked = reading(who, path)
     const now = asked && textWithin(asked.file)
     if (now === undefined) return
     const old = kept?.isOpen ? kept.text : (textBefore(now, made) ?? kept?.text)
@@ -117,7 +126,7 @@ export function openEditsCheck({ code, settings, failed }: { code: Code; setting
       if (left <= 0) break
       const key = keyOf(chat, kept.path)
       const drop = () => texts.get(key) === kept && texts.delete(key)
-      const asked = code.reading(who, kept.path)
+      const asked = reading(who, kept.path)
       const now = asked && textWithin(asked.file)
       if (!asked || now === undefined) {
         drop()

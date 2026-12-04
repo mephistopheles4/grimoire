@@ -26,8 +26,8 @@ function editOf(input: Message): Call | undefined {
   // An overwrite and an appended text have this result too.
   if (name === 'write_file' && result === 'Created file.') return { ...call, made: { isNew: !args.Overwrite && !args.Append } }
   if (name !== 'edit_file' || !/^Made \d+ replacements? in /.test(result)) return undefined
-  const edits = (Array.isArray(args.Edits) && args.Edits.length > 0 ? args.Edits : [args]) as Message[]
-  return { ...call, made: { edits: edits.map(({ Target, Replacement }) => ({ target: String(Target ?? ''), replacement: String(Replacement ?? '') })) } }
+  const edits = (Array.isArray(args.Edits) && args.Edits.length > 0 ? args.Edits : [args]) as (Message | null)[]
+  return { ...call, made: { edits: edits.map(edit => ({ target: String(edit?.Target ?? ''), replacement: String(edit?.Replacement ?? '') })) } }
 }
 
 /** The errors that the edit brought, as the service says them, or undefined when there are none or it does not say. */

@@ -6,6 +6,19 @@ Route: Standard, with the spec pair. The security pair reads the diff before the
 
 <!-- toc -->
 
+- [S1. What it is for](#s1-what-it-is-for)
+- [S2. What was measured](#s2-what-was-measured)
+- [S3. `check`: the new errors of one file](#s3-check-the-new-errors-of-one-file)
+- [S4. The old text, and several edits](#s4-the-old-text-and-several-edits)
+- [S5. Time](#s5-time)
+- [S6. What is left out, and why](#s6-what-is-left-out-and-why)
+- [S7. The hooks](#s7-the-hooks)
+- [S8. What reaches the agent](#s8-what-reaches-the-agent)
+- [S9. How it is built](#s9-how-it-is-built)
+- [S10. The ticket, its order and the owner's steps](#s10-the-ticket-its-order-and-the-owners-steps)
+- [S11. Claims](#s11-claims)
+- [S12. For the owner](#s12-for-the-owner)
+
 <!-- /toc -->
 
 ## S1. What it is for
@@ -51,7 +64,7 @@ Not measured: the desktop apps, a helper agent's edit in Codex and in Antigravit
 
 One module of the service, `edits-check.ts`. It is given a caller, an edit's key, a file's full path and, from S4, the file's old text. It answers a text or nothing.
 
-1. **Which file.** The file and the caller pass the code-tools spec's S3 for a caller that reads. A hook's call in Codex counts there as a chat in Codex, although its form is an unknown one (M7). A member reads its own worktree alone. Its rule for a path (S3.2) comes before the file is first looked at, also when the old text is taken. Which TypeScript answers is its S5. A file that fails either, one of another language, one over 1 MB and one with no project marker are nothing.
+1. **Which file.** The file and the caller pass the code-tools spec's S3 for a caller that reads. A hook's call in Codex counts there as a chat in Codex, although its form is an unknown one (M7). A member reads any checkout, as there. Its rule for a path (S3.2) comes before the file is first looked at, also when the old text is taken. **The service's own TypeScript answers, never the project's,** also where that spec's S5 lets a code tool run the project's. An agent that may only write files could otherwise put a program of its own in `node_modules/typescript`, and the hook would run it with nobody asked. Where the project has another version, the answer says which one checked. A file that fails that S3, one of another language, one over 1 MB and one with no project marker are nothing.
 2. **The errors** come from the function of the code-tools spec's S7.4. Only errors count, no warnings and no hints.
 3. **The comparison.** In one use of the project's language server, so that no other call comes between:
    1. The server is brought up to the disk, as for every call.
@@ -61,10 +74,10 @@ One module of the service, `edits-check.ts`. It is given a caller, an edit's key
    5. What is in the first list and not in the second is new.
 
    With an empty old text, for a file that the edit made, step 3 is left out and every error is new.
-4. **The same error** in both lists is found in two passes. First by code, text and the trimmed text of its first line. Then, among what is left, by code and text. Each error pairs once. So an error that moved, or whose line was touched and not repaired, is not told again. One that was repaired in one place and made in another with the same words is missed, which is accepted.
+4. **The same error** in both lists is found in two passes. First by code, text and the trimmed text of its first line. Then, among what is left, by code and text. Each error pairs once. So an error that moved, or whose line was touched and not repaired, is not told again. One that was repaired in one place and made in another with the same words is missed, and an old one whose message the edit changed, as when it names a type that the edit renames, is told as new. Both are accepted.
 5. **The text.** One line that says what it is, then the errors by file and line, in the form that `code_diagnostics` prints, with at most 300 characters of each message, then the count of the rest. **At most 10 errors in the whole answer,** however many files it is about:
 
-   ```
+   ```text
    New errors since your edit, from the TypeScript language server:
    src/total.ts:14:9 error: Type 'string' is not assignable to type 'number'. (2322)
    3 more, in src/total.ts and src/tax.ts. code_diagnostics lists them.
@@ -163,8 +176,8 @@ The answer after the edit is one text: `{"hookSpecificOutput":{"hookEventName":"
 
 1. **The text** is the project's: names, types and pieces of strings from the edited file and from what it imports, installed packages included, with a path and a place. It is what `code_diagnostics` answers for the same file and what the project's own type check prints. The caller may already ask for it by the code-tools spec's S3, so no file is newly in reach. It goes to the model's provider and into the transcript, as that answer does.
 2. **Two things are new, and both are accepted here:**
-   - **It comes unasked.** In a checkout that Claude Code's list trusts, the first edit starts the project's own TypeScript by the code-tools spec's S5.2, with no call that the owner could be asked about. Such a checkout's own hooks run there with no question as well.
-   - **In Codex it comes as a developer message,** which weighs more than a tool's result. Someone who writes a project's types can put a sentence in one. They can put the same sentence in its `AGENTS.md`, which Codex reads as instructions, so this buys them nothing. The text's first line says where it is from. No filter is built.
+   - **It comes unasked,** and goes to the chat's model provider unasked, also where the owner would have refused a call of `code_diagnostics`. Each edit starts the service's language server for the project. It starts no program of the project's (S3.1).
+   - **In Codex it comes as a developer message,** which weighs more than a tool's result. Someone who writes a project's types can put a sentence in one. They can put the same sentence in its `AGENTS.md`, which Codex reads as instructions, so this buys them nothing. The author of an installed package can't write that file, so for them this is a new way in, and a weightier one. It is accepted, because the same words already reach an agent that asks for the errors. The text's first line says where it is from. No filter is built.
 3. **In a project whose own Codex settings name a server `brigade-lead`,** that server gets the patch and answers the hook. The README and `docs/security/brigade.md` already say that such a server takes the plugin's place, and get this in the same sentence.
 
 ## S9. How it is built
@@ -201,7 +214,7 @@ The answer after the edit is one text: `{"hookSpecificOutput":{"hookEventName":"
 | Needed | Where | From |
 | -- | -- | -- |
 | A file's checkout and project from its full path, and who may read it | S3 | GRIM-154 |
-| Which TypeScript answers | S5 | GRIM-155 |
+| The line that names which TypeScript answered | S5 | GRIM-155 |
 | A file's problems as data, with their first and last place | S7.4 | GRIM-156 |
 
 If one of them changes there, this spec follows it.
@@ -226,12 +239,12 @@ So nothing was left out by these.
 
 **The manual check,** written down in the pull request, on Windows: in each of the three command lines, with the real servers installed in the test copy's own data folder and a workspace outside the plugin, one edit that brings an error, one that brings none in a file with an old error, and one with the service stopped. For Codex in a home of its own. And once on Linux, in a container: the module with the real TypeScript server, and the role `edited`. The apps on Linux stay untried, and the README says so.
 
-**The owner's steps,** on the merged and updated plugin. Before them, ask a chat for `code_diagnostics` of the file. When it says that the language server is missing, let it install that first:
+**The owner's steps,** on the merged and updated plugin, but for B. Before them, ask a chat for `code_diagnostics` of the file. When it says that the language server is missing, let it install that first:
 
 | Step | What |
 | -- | -- |
 | A | In Claude Code, ask for an edit that breaks a type, and see that the agent speaks of it |
-| B | The same in the Antigravity app |
+| B | The same in the Antigravity app, **before the merge,** in a test project that holds a file of its own at `brigade/service/main.ts`. The hook's command is a short path, and only the command line was seen to start it in the plugin's folder. When the app starts the project's file, or nobody tried it, the hook for Antigravity is taken out of the change |
 | C | Add the Codex block by the README, trust it, and do the same in the Codex app. It may wait, and nothing else waits for it |
 
 When an app shows nothing though `code_diagnostics` answers there, the README names that app as left out, a new item holds it, and the others stand.
@@ -240,13 +253,13 @@ When an app shows nothing though `code_diagnostics` answers there, the README na
 
 ## S11. Claims
 
-1. An edit that adds a type error to a file answers that error and no other, with an old error in the same file that stays.
+1. An edit that adds a type error to a file answers that error and no other, with an old error in the same file that stays. The project's own TypeScript does not run for it, in a checkout that the owner trusts either.
 2. An edit that adds none answers nothing: no text, no empty frame.
 3. An old error is not told again when its line moved, when its line was edited and it stayed, and when another file's change brought it.
 4. Two errors with the same code and text, where one was there before, answer one.
 5. After a check, and after one whose old text was put in place and then failed or came late, the next `code_diagnostics` answers for the text on disk, and no file was opened twice.
 6. A check that is not done after 2.5 seconds answers nothing. The same error comes with the next edit of the chat, of that file or of another one, and only once. With two files of which one is late, the first one's errors come now and the other's with the next edit.
-7. The call before the edit answers without waiting for a language server, with one that never answers.
+7. The call before the edit answers without waiting for a language server, with one that never answers, and starts it.
 8. With no language server installed, a server that ends in the middle, a refused path, a file of another language, and each of the two settings off, the answer is nothing, and no text is kept with the settings off.
 9. A new file's errors are all told. A patch with two changed files and a new one answers for the three.
 10. In Claude Code and Codex, after an edit that did not happen, a change by someone else to that file is not told at the next edit, of that file or of another. Two chats, and a chat and its subagent in Claude Code, are each told of their own edits.
@@ -266,9 +279,9 @@ When an app shows nothing though `code_diagnostics` answers there, the README na
 Each has the pick this spec goes on with.
 
 1. **When the agent makes one edit in a large project and stops, it may not hear of the error.** The first answer there takes 5 to 6 seconds, and the check after the edit waits at most 3. Pick: accept it, as silence was chosen for a late answer. The other way is a check when the agent ends its turn, in Claude Code and Codex: it works there, and costs one more turn when there is an error. In Antigravity it ran in a circle.
-2. **Every project in which an agent edits gets a language server, with 0.5 to 1.3 GB of memory,** until 15 minutes after the last edit, for at most six projects, 3 to 8 GB in all by the sizes measured. Each member's worktree is a project of its own. With a seventh the longest idle server ends, and in a large project that member's next edit may then be told late. Today that happens only when an agent asks. Pick: yes, as an editor does. The setting turns it off. On Windows a project on its own TypeScript 7 can't be deleted until 2 minutes after the last edit, and a worktree's cleanup can meet that.
+2. **Every project in which an agent edits gets a language server, with 0.5 to 1.3 GB of memory,** until 15 minutes after the last edit, for at most six projects, 3 to 8 GB in all by the sizes measured. Each member's worktree is a project of its own. With a seventh the longest idle server ends, and in a large project that member's next edit may then be told late. Today that happens only when an agent asks. Pick: yes, as an editor does. The setting turns it off. A project whose own TypeScript answers the code tools can have two.
 3. **Errors that an edit causes in other files are not told** (S6.1). Pick: not in version 1.
-4. **In a checkout that you trusted in Claude Code, the first edit starts the project's own TypeScript** with no question. Pick: yes. It follows from the code-tools spec and from this item together, and that checkout's hooks already run so.
+4. **Which TypeScript the hooks use.** Pick: the service's own, always. The approved text let the first edit in a checkout that you trusted in Claude Code start the project's own. The review of the code found that an agent steered by outside text could write that program itself, and the lead changed the pick. The price: a project on another version is checked by TypeScript 6, and the answer says so.
 5. **In Codex you add one block to your own `hooks.json` and trust its two hooks once.** Pick: yes, as the lead picked, and you do it yourself when you want it.
 6. **Antigravity tells less than the other two** (S6.4): nothing for the first time that a conversation writes over a whole file. A hook before the edit would close that, but Antigravity refuses the edit when such a hook fails. Pick: accept it.
 7. **Text from a project reaches a chat by a new way, unasked** (S8). What it says is what `code_diagnostics` says. Pick: accept it at the merge, after the security pair has read the code.
