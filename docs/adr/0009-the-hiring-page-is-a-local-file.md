@@ -46,10 +46,36 @@ say nothing about who made a block. What the block says is checked field by
 field, printed back by the script rather than retold, and every term that
 can do damage goes back to the person in chat, in their own words.
 
+## Addition: the page may be linked to its agent
+
+Accepted when the owner merges GRIM-151, from
+[spec 0024](../spec/0024-page-channel.md) and
+[ADR 0022](0022-a-skills-page-may-be-linked-to-its-agent.md). The file and its
+paste stay, and everything above stays true of them. The skill now opens the file
+through the page link, a small server on this machine, when it can. A linked page
+differs in three ways:
+
+- **It has an address,** on `127.0.0.1`, which only this machine can reach. It is
+  still not hosted, not published, and loads nothing from the network.
+- **Its answers are stored for that address,** unencrypted as before, and apart
+  from those of pages opened from disk. The port is the same each time, unless another program has it, so a
+  half-done interview is there again at the next link. Other pages from disk
+  cannot read them. An extension that may read every site can, and so can a
+  program that takes the port after the link has ended, once the browser loads that
+  address, which another page can make it do. Reset clears them, and the skill asks for it before it closes the
+  link. The browser's data for `127.0.0.1` is the last way.
+- **It needs no paste.** The button sends the same block to the agent, and the
+  script checks it as it checks a pasted one.
+
+The agent can read the linked page, unsent answers too, and change an answer when
+the person asks in chat. Such an answer counts as the person's. The person can ask
+for the file instead.
+
 ## What would change this
 
 A hosted page becomes worth it if the copy and paste turns out to be where
 people stall, in the field tests that rebuild head-chef and eagle-eye through
-the page. Encryption becomes worth it if the page ever holds something a
+the page. The link takes the paste away on this machine, so what is left of this
+is a page for another device. Encryption becomes worth it if the page ever holds something a
 local reader should not see even when the person is the only user of the
 machine.

@@ -356,7 +356,7 @@ tests run the page in headless Chrome, and are skipped or fail where the one abo
 `tests/brigade-service.test.mjs` imports all ten, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
-Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `tests/page-link.test.mjs`
+Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
 brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
 tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are
 skipped where there is no Chrome, as in the container. When you change how a page is opened, or the script that is added to it, also open a
