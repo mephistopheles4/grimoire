@@ -210,6 +210,7 @@ type World = ReturnType<typeof makeFs> & {
   registered: string[]
   descriptions: Map<string, string>
   commands: Map<string, string>
+  hints: Map<string, unknown>
   schemas: Map<string, any>
   roster: unknown[]
   toasts: string[]
@@ -362,6 +363,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     registered: [] as string[],
     descriptions: new Map<string, string>(),
     commands: new Map<string, string>(),
+    hints: new Map<string, unknown>(),
     schemas: new Map<string, any>(),
     roster: [] as unknown[],
     toasts: [] as string[],
@@ -569,6 +571,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   on('session.start', ($, e: any) => ({ cwd: e.cwd }))
   on('command.register', ($, e: any) => {
     w.commands.set(String(e.name), String(e.description))
+    w.hints.set(String(e.name), e.argumentHint)
     return { value: { command: e.name } }
   })
   on('classic.UserPromptSubmit', () => ({}))
@@ -9557,6 +9560,22 @@ test('GRIM-54: the mod registers /brigade once, its description naming the three
   expect(d).toContain('/brigade turbo')
   expect(d).not.toMatch(/level/i)
   expect([...w.commands.keys()]).toEqual(['brigade'])
+})
+
+test('GRIM-172: /brigade has its gray hint, and its words join the rows of others while one is typed', async ($, on) => {
+  // Another plugin's row, beneath ours.
+  on('prompt.autocomplete', () => ({ suggestions: [{ text: 'other' }] }))
+  const w = await decisionsPane(on, $)
+  await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
+  await w.clock.settle()
+  expect(w.hints.get('brigade')).toBe('[manual | auto [goal] | turbo <goal> | browser]')
+  const rows = async (text: string, token: string) =>
+    (await ($ as any).prompt.autocomplete({ text, cursor: text.length, token, start: text.length - token.length })).suggestions.map((r: any) => r.text)
+  expect(await rows('/brigade t', 't')).toEqual(['other', 'turbo'])
+  expect(await rows('fix t', 't')).toEqual(['other'])
+  expect(await rows('/brigade', '/brigade')).toEqual(['other'])
+  // Nothing was set by the offer.
+  expect((await readLevel($)).text).toBe(LEVEL_1)
 })
 
 const level2cmd = (at: number, goal = GOAL) =>

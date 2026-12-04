@@ -344,9 +344,12 @@ test('the skill is under 500 lines and its frontmatter holds only the keys the c
   assert.ok(text.split('\n').length < 500);
   const front = /^---\n([\s\S]*?)\n---\n/.exec(text)[1];
   const keys = [...front.matchAll(/^([A-Za-z-]+):/gm)].map(m => m[1]);
-  assert.deepEqual(keys, ['name', 'description', 'disable-model-invocation']);
+  assert.deepEqual(keys, ['name', 'description', 'argument-hint', 'disable-model-invocation']);
   // The frontmatter keeps the model from starting the skill on its own.
   assert.match(front, /^disable-model-invocation: true$/m);
+  // GRIM-172: the hint after the typed name holds the words the description says start it, in order.
+  const words = /typed \/incantation, \/incantation ([^.]+)\./.exec(front)[1].split(/, | or /);
+  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)[1], `[${words.join(' | ')}]`);
   // GRIM-72 (r291): the start-or-install stop stays cut, in the skill and its contract.
   assert.doesNotMatch(text, /start or install/);
   assert.doesNotMatch(readFileSync(join(SKILL, 'references', 'CONTRACT.md'), 'utf8'), /start or install/);

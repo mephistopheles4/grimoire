@@ -1066,7 +1066,9 @@ export const LEVEL_REPLIES = {
   notOffered: ' The lead cannot read it until the Brigade pane opens: type /brigade.',
 } as const
 
-const LEVEL_ARGS = /^(manual|auto|turbo|level)(?:\s+([\s\S]*))?$/i
+/** The words that set a mode, as the owner types them. */
+export const MODES = ['manual', 'auto', 'turbo'] as const
+const LEVEL_ARGS = new RegExp(`^(${[...MODES, 'level'].join('|')})(?:\\s+([\\s\\S]*))?$`, 'i')
 /** Whether `/brigade`'s args are a mode command: the word `manual`, `auto`,
  *  `turbo` or the retired `level`, alone or before a space. Read before the
  *  origin gate, and nothing more of the args. */

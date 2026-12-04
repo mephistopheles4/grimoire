@@ -277,6 +277,10 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './send.ts'
 import {
+  HINT, brigadeRows,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './command-hint.ts'
+import {
   registerMic,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './mic-band.tsx'
@@ -3633,6 +3637,7 @@ export const register: Register = on => {
       name: 'brigade',
       description:
         'Show the Brigade pane: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode. /brigade browser opens the Brigade panel in a browser on this computer.',
+      argumentHint: HINT,
     })
     // The permission warning's tool, offered in every session: the head chef
     // calls it before its first launch, with or without the pane.
@@ -3775,6 +3780,13 @@ export const register: Register = on => {
     commandsVoided++
     return { text: LEVEL_REPLIES.failed }
   })
+
+  // The words `/brigade` takes, offered while the owner types one. Any other
+  // text in the box gets no row of ours, and nothing of it is kept.
+  on('prompt.autocomplete', { token: /^[a-z]+$/i }, async ($, e, next) => {
+    const { suggestions } = await next(e)
+    return { suggestions: [...suggestions, ...brigadeRows(e)] }
+  }).catch(($, e, next) => next(e))
 
   // The head-chef skill's load opens the pane, or finds it open, and appends
   // one fixed line to the skill's text, one per outcome (#380). Every other

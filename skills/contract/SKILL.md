@@ -1,6 +1,7 @@
 ---
 name: contract
 description: Builds a reusable skill, agent or main agent file (CLAUDE.md) from terms a person agrees, and keeps those terms as a contract its file is generated from. Use when someone wants a new skill or agent, wants to turn a prompt they keep pasting into one, or wants to change or write the contract for one. Not for a one-off prompt, for running a skill or agent that already exists, or for a legal or business contract.
+argument-hint: "[the skill or agent you want]"
 compatibility: Needs Node.js 24 or later to run its interview script and its page link. No install and no other dependencies.
 ---
 
