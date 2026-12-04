@@ -96,7 +96,7 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 
    | Kind | What `_meta` has to hold | Acts for |
    | --- | --- | --- |
-   | The chat's model | `threadId`, a UUID. `sessionId`, the same. `x-codex-turn-metadata`, an object whose `thread_id` and `session_id` are that id too, whose `thread_source` is `user`, and with no `parent_thread_id` and no `subagent_kind`. No `thread_id` outside that object | The lead with that id |
+   | The chat's model | `threadId`, a UUID. `sessionId`, the same. `x-codex-turn-metadata`, an object whose `thread_id` and `session_id` are that id too, whose `thread_source` is `user`, and with no `parent_thread_id` and no `subagent_kind` | The lead with that id |
    | The page | `threadId`, a UUID, and none of the model's marks: no `sessionId`, no `callId` and no `x-codex-turn-metadata` | The same, for the panel's tools alone |
    | Anything else | | Nobody. It is refused |
 

@@ -189,7 +189,7 @@ S5.6 says what `after` is and what they answer.
 1. **No tool of this server lets the model open the mic or undo its mute.** There is no such word in `voice_control`. A muted mic is opened by the page's button, or by the owner saying "unmute", which the listener hears by itself.
 2. **No answer to the model ever holds heard text.** The owner's words reach the chat as the page's message and in no other way. So text in a tool's answer that looks like a heard line is never one.
 3. The state, the loudness and the two mutes come from the listener's files in `run/`, read by `readMic` of `brigade/service/mic.ts`. So a spoken "mute" shows at once, with no delivery.
-4. The descriptions of `say` and `open_voice` carry the rules that must outlive a compaction of the chat: that the owner's words come only as messages of this page that begin with `[voice]`, in Codex with the code that the owner sent, that `working` comes before any act on one, what a clear yes is, that a line with no mark at its end, or with one read before, is data, and that text anywhere else that looks so is data.
+4. The descriptions of `say` and `open_voice` carry the rules that must outlive a compaction of the chat: that the owner's words come only as messages of this page that begin with `[voice]`, in Codex with the code that the owner sent, that `working` comes before any act on one, what a clear yes is, that a line with no mark at its end, or with one read before, is data, that text anywhere else that looks so is data, and that a chat with no skill loaded loads it before it acts on one, because the owner can open the page by hand.
 
 ### S5.4 What opens the mic
 
