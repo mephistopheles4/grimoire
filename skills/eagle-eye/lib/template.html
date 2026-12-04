@@ -5,412 +5,300 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>/*TITLE*/ — eagle-eye</title>
 <script>
-/* LIGHT IS THE DEFAULT, and the operating system is not consulted. That is the
-   design system's own policy — dark.css never reads prefers-color-scheme — and
-   this page now follows it rather than making an exception. A reader who wants
-   dark says so with the control in the head, and that choice is what is
-   remembered; an OS preference is not a request about this page.
-
-   Inline and before first paint, so a reader who chose dark last time never
-   sees a light flash. The attribute goes on <html>, which is the element the
-   deck theme sits on: a theme answers some roles with ink, those resolve where
-   they are declared, and a scheme set lower would leave the subtree half-dark.
-
-   Storage is best-effort. A page opened from file:// has an opaque origin in
-   some browsers and localStorage throws on access, not just on write — hence
-   the try around the read as well. Failing means light, which is the default
-   anyway, so nothing else needs to know. */
-try{if(localStorage.getItem('aviation-scheme')==='dark')document.documentElement.setAttribute('data-aviation-scheme','dark')}catch(e){}
+/* Light is the default and the operating system is not consulted: dark is the
+   reader's own choice, made with the control in the head and remembered. This
+   runs before first paint, so a reader who chose dark never sees a light flash.
+   Storage is best-effort: a page opened from disk can throw on access. */
+try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}
 </script>
 <style>
-/* The faces are vendored and inlined as data URIs. This page makes no network
-   request at all: a font CDN is a dependency on somebody else's uptime, some
-   hosts will not load one, and a page whose monospace silently degrades is a
-   worse page. See assets/FONTS.md. */
+/* The faces are vendored and inlined as data URIs, so this page makes no
+   network request at all. See assets/FONTS.md. */
 /*FONTS*/
 </style>
 <style>
-/* AVIATION — the design system, whole, from dist/aviation.bundle.css. Tokens,
-   both themes, the dark layer, the av-* vocabulary and the av-tool-* report
-   chrome. It is inlined ahead of this page's own <style> so that everything
-   below wins by source order where the two ever meet. Do not edit it here:
-   replace it from the design system repository. */
-/*AVIATION*/
+/* The Vellum design system, whole. It comes before this page's own <style>, so
+   the page wins by source order. Do not edit it here. See assets/FONTS.md. */
+/*VELLUM*/
 </style>
 <style>
-/* This page's own, and only this page's. The palette, the neutral ramp, the
-   face, the rules and the dark layer all arrive from the bundle inlined above;
-   nothing here re-declares one.
-
-   THE SPACING SCALE STAYS LOCAL. The system's is 6/12/24/36/48/72, geometric
-   off a 24px pitch, and this page's is 8/14/20/28/36/48 — a flatter run that
-   was solved against the option cards and the index gutter. Rewriting onto the
-   system scale would move every gap on the page, which is a design change and
-   not a rename. --sp-* is what a reader loosens; --av-s* is what the system
-   sets, and neither is pretending to be the other. */
-:root{
-  --sp-1:8px; --sp-2:14px; --sp-3:20px; --sp-4:28px; --sp-5:36px; --sp-6:48px;
-  --sp-gutter:36px;              /* the left/right margin every band shares */
-  --card-min:350px;              /* option card track width in the row detail */
-  --ease:cubic-bezier(.2,.7,.3,1);
-}
+/* This page's own. Every colour, size, gap and face is a Vellum token, and
+   nothing here re-declares one. What is here is what Vellum has no part for:
+   the grid, the option cards' states, the verdict and the coach's marks. */
+:root{--card-min:320px}
 *{box-sizing:border-box}
-/* `hidden` is a property the shell sets on .exportbox and .preset-note. Both carry display:flex,
-   which outranks the UA rule for [hidden] — so without this line neither panel ever hides. */
+/* The shell shows and hides panels with `hidden`, and several of them set a
+   display, which outranks the browser's own rule for [hidden]. */
 [hidden]{display:none!important}
 html,body{height:100%}
-/* The ground, the ink, the face and the ruling all come from the system now:
-   the page wears av-paper on <body>, and the zone border's field wears av-grid.
-
-   THE RÉSEAU, not graph paper. .av-grid is one cross per major division now,
-   a single background image the system sizes for itself, so nothing here sets
-   background-size. It sits on the field and not on <body> because the zone
-   labels are text, and text never sits bare on the crosses.
-
-   THE ZONE BORDER is the sheet's frame, the way a drawing's border is: numbers
-   across the top and bottom, letters down the sides, so a reader can say
-   "see B3". The system's markup is used as it ships; the shell counts the
-   zones from the frame's size, about 240px each, because a page has no fixed
-   size to count them from. Below 560px wide the frame takes the compact
-   variant, since two 36px side bands would eat a fifth of a phone. */
 body{margin:0}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
-input,textarea{font:inherit;color:inherit;background:var(--av-paper);border:1px solid var(--av-ink-30)}
-.label{font-size:11px;text-transform:uppercase;letter-spacing:.16em;font-weight:500;color:var(--av-ink-55)}
-.num{font-variant-numeric:tabular-nums}
-.chip{font-size:11px;text-transform:uppercase;letter-spacing:.16em;padding:6px 14px;border:1px solid var(--av-ink);color:var(--av-ink);background:transparent;white-space:nowrap;
-  transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease)}
-.chip:hover{color:var(--av-caution);border-color:var(--av-caution)}
-.chip.on{background:var(--av-ink);color:var(--av-paper);border-color:var(--av-ink)}
-.chip.on:hover{color:var(--av-paper);border-color:var(--av-ink)}
-/* Three weights of chip, separated by line weight and by where the label sits on the ink ramp — never by colour (Drafting rule 1).
-   Drafting annotates that ramp by role: ink-80 is secondary prose, ink-55 is annotation and captions, ink-30 and ink-12 are
-   hairlines and dividers. A control label set at ink-55 is typeset as a caption, which is why Coach, Export, Reset and Close
-   all read as switched off. Secondary keeps the hairline border and takes ink-80, the system's own secondary-prose alpha. */
-.chip.ghost{border-color:var(--av-ink-30);color:var(--av-ink-80)}
-/* Ghost sits after .chip:hover at equal specificity, so without this line it silently ate its own hover state
-   and answered the pointer with nothing. A secondary control still responds; that is what makes it not-disabled. */
-.chip.ghost:hover{color:var(--av-caution);border-color:var(--av-caution)}
-/* Disabled is the only chip allowed to sit at rule alpha, and the only one that does not answer the pointer.
-   Two tells, not one: the label drops to hairline alpha and the hover response goes away. */
-/* The scheme control, last in the actions row so it sits top right.
+p{margin:0}
 
-   It shows the DESTINATION, not the state: the moon is offered while the page
-   is light. Both drawings ship in the markup and one carries [hidden], rather
-   than one drawing whose path is rewritten — nothing has to reflow, and the
-   geometry stays readable in the source. Stroke reads currentColor, so the
-   icon is whatever the chip is: colour is signal in this system and a scheme
-   is not a condition.
-
-   A chip like every other control in this row — same type, same border, same
-   vertical padding — carrying a drawing instead of a word, so the horizontal
-   padding comes in to match.
-
-   THE HEIGHT IS NOT ARITHMETIC. The ::before is a zero-width strut exactly one
-   line box tall, the same box a word makes in a text chip, and the icon is
-   deliberately shorter than it. So the strut sets the height and the two kinds
-   of chip match by construction — and keep matching if the type scale moves. */
-.chip--scheme{padding-left:8px;padding-right:8px;display:inline-flex;align-items:center}
-.chip--scheme::before{content:"";display:block;width:0;height:1.6em}
-/* HIDDEN BY DEFAULT, SHOWN WHEN NOT [hidden] — this pair does the hiding
-   itself rather than leaning on the [hidden] rule above or on the UA. The
-   `hidden` attribute does nothing to an <svg> on its own: the UA stylesheet
-   declares @namespace as XHTML, so its [hidden] rule never matches an SVG
-   element. This page's own !important rule would have covered it, but stating
-   both halves here keeps the control correct on its own terms — and it is the
-   form groundtrack needs, where no blanket rule exists. */
-.chip--scheme svg{display:none;width:16px;height:16px}
-.chip--scheme svg:not([hidden]){display:block}
-.chip:disabled,.chip.disabled{border-color:var(--av-ink-12);color:var(--av-ink-30);cursor:not-allowed}
-.chip:disabled:hover,.chip.disabled:hover{color:var(--av-ink-30);border-color:var(--av-ink-12)}
-/* Reset holding an undo offer. Amber, because taking a reset back is a recovery, not a normal move. */
-/* Filled, not outlined: every chip goes amber on hover, so an outline would say nothing here. */
-#reset.armed{background:var(--av-caution);border-color:var(--av-caution);color:var(--av-paper)}
-/* "Undo" is shorter than "Reset", so the swap used to resize the button mid-hover, drop it back under a
-   pointer on its way out, and oscillate. Reserve one box for both labels and the resize cannot happen. */
-#reset{min-width:9ch;text-align:center}
-.state{display:inline-flex;align-items:center;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.16em;padding:4px 13px;border:1px solid currentColor;white-space:nowrap}
-.state::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
-.state.caution{color:var(--av-caution)} .state.normal{color:var(--av-normal)} .state.ink{color:var(--av-ink-55)}
-.tier{font-size:11px;text-transform:uppercase;letter-spacing:.16em;color:var(--av-ink-55);white-space:nowrap}
-.tier.measured{color:var(--av-normal)} .tier.sourced{color:var(--av-ink)} .tier.argued{color:var(--av-caution)}
-.dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex:none}
-.dot.caution{background:var(--av-caution)} .dot.normal{background:var(--av-normal)} .dot.ink{background:var(--av-ink)}
-.page{min-height:100%;padding:var(--sp-4);display:flex;flex-direction:column}
-.av-zones{flex:1;min-height:calc(100vh - var(--sp-4) * 2)}
-/* The zone border is the sheet's only frame. The sheet fills the field edge to edge, with no border
-   or inset of its own, and its surface fill is what keeps the text off the crosses. The id outranks
-   the system's compact rule, which would put the inset back. */
-#zones>.av-zones-field{display:flex;flex-direction:column;padding:0}
-.sheet{flex:1;background:var(--av-surface);display:flex;flex-direction:column}
+/* The zone border is the sheet's frame, the way a drawing's border is: numbers
+   across, letters down, so a reader can say "see B3". The shell counts the
+   zones from the frame's size. The crosses are on the field and the sheet's
+   paper covers them, because text never sits bare on the crosses. */
+.vl-zones{flex:1;min-width:0}
+/* The zone border is the only frame: the sheet fills the field edge to edge.
+   The id outranks the system's compact rule, which would put an inset back. */
+#zones>.vl-zones-field{display:flex;flex-direction:column;padding:0}
+.sheet{flex:1;background:var(--vl-paper);display:flex;flex-direction:column}
 #view{flex:1;display:flex;flex-direction:column;min-height:0}
-/* Two columns. The left holds the lockup over the view and preset controls. The right, .head-end,
-   spans both rows: the page tools (tour, scheme) sit level with the title, and the session actions
-   (coach, export, reset) sit level with the controls. Below 760px the actions drop under the controls. */
-.head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id end" "controls end";gap:var(--sp-3) var(--sp-4);padding:var(--sp-4) var(--sp-gutter) var(--sp-3);border-bottom:1px solid var(--av-ink-30)}
-.head h1{font-size:24px;font-weight:600;line-height:1.25;margin:10px 0 0}
-/* The lockup: mark and text in a flex row, gap 16, vertically centred — the brand's own rule.
-   The mark is sized to the two text rows it stands beside (eyebrow 11px at 1.6, plus the h1's
-   10px top margin and its 24px at 1.25 = 57.6px), so it covers both rather than floating on one. */
-.head-id{display:flex;align-items:center;gap:16px;min-width:0}
-/* THE MARK DOES NOT FOLLOW THE SCHEME, and its fills say so by reading
-   --av-deck-* rather than the live names.
 
-   It used to read --av-ink and --av-paper, which swap under a dark scheme —
-   so the mark turned into a pale square with dark linework, the logo
-   inverted. It is not a light mark that needs a dark counterpart; it already
-   carries its own dark ground, and it should look the same in both schemes.
-
-   --av-deck-* is the deck theme's STAGED palette: declared once at :root,
-   unconditionally, read by nothing else, and never remapped by dark.css. That
-   is the system's own way of writing "this value does not invert", so the
-   fills stay token references rather than becoming hardcoded hexes.
-
-   Stated here rather than beside the <svg> because the markup ships to every
-   reader of every report and this is a note for whoever edits the template. */
-.head-mark{flex:none;display:block;width:56px;height:56px}
-.head-id{grid-area:id}
-.controls{grid-area:controls;display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap}
-.head-end{grid-area:end;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:var(--sp-3)}
-.controls .group,.head-end .group{display:flex;gap:var(--sp-1);align-items:center;flex-wrap:wrap}
+/* Two columns. The left holds the lockup over the view and preset controls. The
+   right, .head-end, spans both rows: the page tools (tour, scheme) sit level
+   with the title, and the session actions with the controls. Below 760px the
+   actions drop under the controls. */
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.head .vl-tool-head-id{grid-area:id}
+/* The mark does not follow the scheme. It carries its own dark ground, so its
+   fills read --vl-sheet-*, the light theme's staged palette, which the dark
+   layer never remaps. */
+.vl-tool-head-mark{width:48px;height:48px}
+.controls{grid-area:controls;display:flex;gap:var(--vl-s1) var(--vl-s3);align-items:center;flex-wrap:wrap}
+.head-end{grid-area:end;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:var(--vl-s2)}
+.group{display:flex;gap:var(--vl-s1);align-items:center;flex-wrap:wrap}
 .head-end .group{justify-content:flex-end}
-/* The preset label stays on the first line of its buttons, as View does; only the buttons wrap. */
+/* The same height as the tabs, so the actions sit on the controls' line. */
+.head-end .group:last-child{min-height:var(--vl-control-h)}
+.controls .vl-tabs{border-bottom:0}
+.controls .vl-tabs>[role=tab]{padding-inline:var(--vl-s2)}
+/* The preset label stays on the first line of its buttons; only the buttons wrap. */
 #presetGroup{flex-wrap:nowrap;align-items:baseline;flex:1 1 auto;min-width:0}
-#presets{min-width:0}
+#presets{display:flex;gap:var(--vl-s1);flex-wrap:wrap;min-width:0}
+/* One box for both labels, so the swap to "Undo" never moves the button out
+   from under the pointer. */
+#reset{min-width:10ch}
+.preset-note{display:flex;gap:var(--vl-s4);align-items:flex-start;padding:var(--vl-s2) var(--vl-s4);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-80)}
+.preset-note p{flex:1;max-width:var(--vl-measure)}
+/* A preset's title and a step's label are sentences from the box, so these
+   chips wrap where the system's do not. */
+.steps{display:flex;gap:var(--vl-s1);flex-wrap:wrap}
+:is(.steps,#presets) .vl-tool-chip{height:auto;min-height:30px;padding-block:var(--vl-s1);line-height:1.3;white-space:normal;text-align:left}
+.steps .next{border-color:var(--vl-ink);color:var(--vl-ink);font-weight:600}
+.steps .done{border-color:var(--vl-ink-12);color:var(--vl-ink-70)}
+/* Export: the one line worth reading stays open; the long Markdown folds away. */
+.exportbox{padding:var(--vl-s2) var(--vl-s4) var(--vl-s3);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);display:flex;flex-direction:column;gap:var(--vl-s2)}
+.exportbox .row{display:flex;gap:var(--vl-s1) var(--vl-s2);align-items:center;flex-wrap:wrap}
+.exportbox .vl-input{flex:1;width:auto;min-width:200px}
+.exportbox .vl-input,.exportbox .vl-textarea{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+.exportbox .spacer{margin-left:auto;display:flex;gap:var(--vl-s1)}
+.exportbox .vl-tool-code{flex:1}
+
+/* findings view */
+.findings{flex:1;display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
+.index{border-right:var(--vl-rule-thin) solid var(--vl-ink);display:flex;flex-direction:column;min-width:0}
+.index .name{font-weight:600}
+.muted{color:var(--vl-ink-70)}
+/* An option you changed is the ink fill here, in the sheet and on its card. */
+.index .over{background:var(--vl-ink);color:var(--vl-paper)}
+.index .over:hover{background:var(--vl-ink-80)}
+.index .over :is(.muted,.vl-label){color:inherit}
+/* The open row keeps the fill when it is also changed, so its outline steps in. */
+.index .over[aria-current=true]{background:var(--vl-ink);outline:var(--vl-rule-bold) solid var(--vl-paper);outline-offset:-5px}
+/* The coach's marks differ in line and not only in colour: dashed is your
+   prediction alone, solid is a row the change affects. */
+.index :is(.predicted,.hit,.miss,.fp){outline-offset:-3px}
+.index .predicted{outline:var(--vl-rule-bold) dashed var(--vl-caution);background:var(--vl-wash-caution)}
+.index .hit{outline:var(--vl-rule-thin) solid var(--vl-normal);background:var(--vl-wash-normal)}
+.index .miss{outline:3px solid var(--vl-caution);background:var(--vl-wash-caution)}
+.index .fp{outline:var(--vl-rule-thin) dashed var(--vl-ink-55)}
+/* The marks above are outlines, and so is the focus ring: without this rule a
+   marked row shows no focus. */
+.index .vl-tool-index-row:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:2px;position:relative;z-index:1}
+/* Solid is a conflict or a requirement not met; a ring is a requirement met. */
+.dot{display:inline-block;width:8px;height:8px;border-radius:var(--vl-radius-dot);border:var(--vl-rule-bold) solid currentColor;flex:none}
+.dot.caution{color:var(--vl-caution);background:currentColor}
+.dot.normal{color:var(--vl-normal)}
+.index .over .dot{color:var(--vl-paper)}
+.legend{margin-top:auto;padding:var(--vl-s2) var(--vl-s3);border-top:var(--vl-rule-hair) solid var(--vl-ink-30);display:flex;gap:var(--vl-s1) var(--vl-s3);flex-wrap:wrap;font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
+.right{display:flex;flex-direction:column;min-width:0}
+.verdict-bar{display:flex;justify-content:space-between;align-items:center;gap:var(--vl-s2) var(--vl-s4);flex-wrap:wrap;padding:var(--vl-s2) var(--vl-s4);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.vl-state{white-space:nowrap}
+.verdict{font-size:var(--vl-t-body);font-weight:600;padding:var(--vl-s1) var(--vl-s2);border-width:var(--vl-rule-bold)}
+.tier{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);text-transform:uppercase;letter-spacing:var(--vl-track-label);white-space:nowrap;color:var(--vl-ink)}
+.tier.measured{color:var(--vl-normal)} .tier.argued{color:var(--vl-caution)}
+.body{flex:1;padding:var(--vl-s3) var(--vl-s4) var(--vl-s5);display:flex;flex-direction:column;gap:var(--vl-s3);min-width:0}
+.lede{display:flex;flex-direction:column;gap:var(--vl-s2)}
+/* The brief sits in the findings list, under the lead block, and scrolls with
+   it. Who and when take a line each, in the problem's own ink and size. */
+.brief{display:flex;flex-direction:column;gap:var(--vl-s1)}
+.brief .facts{display:flex;flex-direction:column}
+/* The reframe is the author speaking about this configuration. It shows only
+   while the preset that wrote it owns the grid. */
+.vl-callout.reframe{max-width:var(--vl-measure);font-size:var(--vl-t-body)}
+.finds{display:flex;flex-direction:column;gap:var(--vl-s2)}
+.vl-callout.find{display:grid;grid-template-columns:72px minmax(0,var(--vl-measure));gap:0 var(--vl-s2);align-items:baseline;font-size:var(--vl-t-body);line-height:1.5;color:var(--vl-ink)}
+.find.vl-callout--caution .vl-label{color:var(--vl-caution)}
+.body>.vl-disclosure+.vl-disclosure{margin-top:calc(-1*var(--vl-s2))}
+.vl-disclosure ul{margin:0;padding-left:var(--vl-s3);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-80)}
+.vl-disclosure li{margin-bottom:var(--vl-s1)}
+.row-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--vl-s2) var(--vl-s4);flex-wrap:wrap}
+.row-head>.lede{flex:1 1 280px;min-width:0}
+.question{font-family:var(--vl-font-heading);font-size:var(--vl-t-lead);font-weight:600;line-height:1.35;max-width:var(--vl-measure)}
+/* The row in plain sentences, above the cards: the authored `problem`, then the
+   derived lines that say where the row stands. */
+.summary{display:flex;flex-direction:column;gap:var(--vl-s1);max-width:var(--vl-measure)}
+.derived{display:flex;flex-direction:column;gap:var(--vl-s1);border-top:var(--vl-rule-hair) solid var(--vl-ink-30);padding-top:var(--vl-s2);margin-top:var(--vl-s1);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-80)}
+.derived b{color:var(--vl-ink)}
+.derived .hot,.derived .hot b{color:var(--vl-caution)}
+
+/* Option cards: Vellum's cutaway, with the tag on its top rule. The line says
+   the state: hair is an option, bold is chosen, dashed is a strawman, and the
+   ink fill is your change. A ruled-out option's title is struck through. */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--card-min),100%),1fr));gap:var(--vl-s3);margin-top:var(--vl-s1)}
+.card{border:var(--vl-rule-hair) solid var(--vl-ink-55);display:flex;flex-direction:column;gap:var(--vl-s2);min-width:0;font-size:var(--vl-t-annot);line-height:1.5;
+  transition:border-color var(--vl-dur-fast) var(--vl-ease),background-color var(--vl-dur-fast) var(--vl-ease)}
+.card:not(.chosen,.over){cursor:pointer}
+.card:not(.chosen,.over):hover{border-color:var(--vl-ink)}
+.card.straw{border:var(--vl-rule-thin) dashed var(--vl-ink-55)}
+.card.chosen{border-width:var(--vl-rule-bold);border-color:var(--vl-ink)}
+.card.over{background:var(--vl-ink);color:var(--vl-paper);border-color:var(--vl-ink)}
+.card.over :is(.muted,.vl-label,.tier,.vl-callout,.dot,.vl-state){color:inherit}
+.card.over .vl-callout::before{border-top-color:currentColor}
+.card.over .vl-callout::after{background:currentColor}
+.card.closed .ttl{text-decoration:line-through}
+.card .ttl{font-family:var(--vl-font-heading);font-size:var(--vl-t-body);font-weight:700;line-height:1.35}
+.card>.vl-cutaway-tag{max-width:calc(100% - 2*var(--vl-s3));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card.over>.vl-cutaway-tag{color:var(--vl-ink)}
+.cons{border-top:var(--vl-rule-hair) solid var(--vl-ink-30);padding-top:var(--vl-s2);display:flex;flex-direction:column;gap:var(--vl-s1)}
+.cons>.if{display:flex;flex-wrap:wrap;gap:var(--vl-s1) var(--vl-s2);align-items:center}
+.cons>.edge{display:flex;gap:var(--vl-s1)}
+.cons>.edge .dot{margin-top:6px}
+.act{margin-top:auto;display:flex;gap:var(--vl-s2);align-items:center;justify-content:space-between;flex-wrap:wrap}
+.card.over .vl-tool-chip{background:var(--vl-paper);border-color:var(--vl-paper);color:var(--vl-ink)}
+.coach{display:flex;flex-direction:column;gap:var(--vl-s2);border-color:var(--vl-caution)}
+.coach>.vl-cutaway-tag{color:var(--vl-caution)}
+
+/* sheet view. Every state has a mark besides its colour:
+     chosen     a bold frame and bold text
+     changed    the ink fill and an arrow
+     conflict   the word
+     required   the word; filled when it is selected, a wash when it is not
+     ruled out  struck through
+     strawman   a dashed frame */
+.sheetview{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
+.grid{flex:1;display:grid;grid-template-columns:56px minmax(110px,220px) repeat(var(--cols,4),minmax(140px,1fr));grid-auto-rows:minmax(54px,auto);grid-template-rows:auto;font-size:var(--vl-t-annot);line-height:1.4;overflow:auto}
+.grid>*{padding:var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);min-width:0}
+.grid .hd{border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.grid :is(.ref,.dim){display:flex;align-items:center}
+.grid :is(.hd:first-child,.ref){padding-left:var(--vl-s3)}
+.grid .dim{font-weight:600;transition:color var(--vl-dur-fast) var(--vl-ease)}
+.grid .dim:hover{color:var(--vl-caution)}
+.grid .cell{border-left:var(--vl-rule-hair) solid var(--vl-ink-30);display:flex;flex-direction:column;justify-content:center;gap:2px;color:var(--vl-ink-70);
+  transition:background-color var(--vl-dur-fast) var(--vl-ease),color var(--vl-dur-fast) var(--vl-ease)}
+.grid button.cell:hover{background-color:var(--vl-wash-neutral);color:var(--vl-ink)}
+.grid .straw{outline:var(--vl-rule-thin) dashed var(--vl-ink-55);outline-offset:-5px}
+.grid .out{text-decoration:line-through}
+.grid button.req{background-color:var(--vl-wash-normal);color:var(--vl-normal)}
+.grid .chosen{outline:var(--vl-rule-bold) solid var(--vl-ink);outline-offset:-2px;color:var(--vl-ink);font-weight:600}
+.grid button.chosen.req{background-color:var(--vl-normal);color:var(--vl-paper)}
+.grid button.chosen.conf{background-color:var(--vl-caution);color:var(--vl-paper)}
+.grid button.over{background-color:var(--vl-ink);color:var(--vl-paper);font-weight:600}
+.grid button.over.straw{outline-color:var(--vl-paper)}
+.grid .cell:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:2px;z-index:1}
+.sheetview .vl-titleblock{border-width:var(--vl-rule-bold) 0 0}
+.sheetview .vl-titleblock-cell{align-items:flex-start}
+.sheetview .vl-titleblock-val{font-size:var(--vl-t-annot)}
+.vl-tip .ttl{color:var(--vl-ink);font-weight:600}
+.vl-tip .foot{margin:var(--vl-s1) 0;display:flex;gap:var(--vl-s1) var(--vl-s2);align-items:center;flex-wrap:wrap}
+.vl-tour .tour-head{display:flex;justify-content:space-between;gap:var(--vl-s2)}
+.vl-tour .now{margin-top:var(--vl-s1);font-weight:600}
+
+/* Motion: a band animates when the reader moved to it, never on every click.
+   .anim is a new view. .anim-body is the right pane alone: a row opened, or the
+   coach moved on. The index holds still for that one. */
+@keyframes ee-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#view.anim :is(.verdict-bar,.index,.grid),#view:is(.anim,.anim-body) .body>*,.verdict.vchg{animation:ee-rise var(--vl-dur-med) var(--vl-ease) both}
+
+@media (max-width:1000px){
+  .findings{grid-template-columns:minmax(0,1fr)}
+  .index{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+}
 @media (max-width:760px){
+  .vl-tool{padding:var(--vl-s1)}
   .head{grid-template-columns:minmax(0,1fr);grid-template-areas:"end" "id" "controls" "actions"}
   .head-end{display:contents}
   .head-end .group:first-child{grid-area:end}
   .head-end .group:last-child{grid-area:actions;justify-content:flex-start}
+  .head,.preset-note,.exportbox,.verdict-bar,.body{padding-inline:var(--vl-s2)}
+  .legend,.index .vl-tool-index-row{padding-inline:var(--vl-s2)}
+  .preset-note,#presetGroup{flex-direction:column;gap:var(--vl-s2)}
+  #presetGroup{gap:var(--vl-s1)}
+  .vl-tool-chip,:is(.steps,#presets) .vl-tool-chip{min-height:var(--vl-control-h)}
+  .vl-tool-chip--scheme{min-width:var(--vl-control-h)}
+  .vl-callout.find{grid-template-columns:minmax(0,1fr)}
+  .vl-callout.find,.vl-callout.reframe{padding-left:var(--vl-s3)}
+  .vl-callout.find::before,.vl-callout.reframe::before{width:var(--vl-s2)}
+  .card{padding:var(--vl-s3) var(--vl-s2) var(--vl-s2)}
+  .grid{grid-template-columns:36px 104px repeat(var(--cols,4),minmax(124px,1fr))}
+  .sheetview .vl-titleblock-cell{padding-inline:var(--vl-s2)}
+  .grid>*{padding:var(--vl-s1)}
+  .grid :is(.hd:first-child,.ref){padding-left:var(--vl-s1)}
 }
-.preset-note{display:flex;gap:var(--sp-4);align-items:flex-start;padding:var(--sp-2) var(--sp-gutter);border-bottom:1px solid var(--av-ink-12);font-size:13px;line-height:1.55;color:var(--av-ink-80)}
-.preset-note p{margin:0;flex:1;max-width:78ch}
-.steps{display:flex;gap:var(--sp-1);flex-wrap:wrap}
-.steps button{font-size:11px;text-transform:uppercase;letter-spacing:.16em;padding:5px 12px;border:1px solid var(--av-ink-30);color:var(--av-ink-80);
-  transition:color .16s var(--ease),border-color .16s var(--ease),opacity .2s var(--ease)}
-.steps button:hover{color:var(--av-caution);border-color:var(--av-caution)}
-.steps button.next{border-color:var(--av-ink);color:var(--av-ink)}
-.steps button.done{opacity:.4}
-/* Export: the one line worth reading stays open; the long Markdown folds away. */
-.exportbox{padding:var(--sp-2) var(--sp-gutter) var(--sp-3);border-bottom:1px solid var(--av-ink-12);display:flex;flex-direction:column;gap:var(--sp-2)}
-.exportbox textarea{width:100%;font-size:12.5px;line-height:1.5;padding:var(--sp-2);resize:vertical;margin-top:var(--sp-1)}
-.exportbox .row{display:flex;gap:var(--sp-1);align-items:center;flex-wrap:wrap}
-.exportbox input{flex:1;min-width:240px;font-size:12.5px;padding:7px 10px}
-.exportbox details{border-top:1px solid var(--av-ink-12);padding-top:var(--sp-2);margin-top:0}
-.exportbox .spacer{margin-left:auto;display:flex;gap:var(--sp-1)}
-.restore{flex:1;min-width:0;font-size:12.5px;padding:7px 10px;border:1px dashed var(--av-ink-30);color:var(--av-ink-80);overflow-x:auto;white-space:nowrap;user-select:all}
-/* findings view */
-.findings{flex:1;display:grid;grid-template-columns:400px minmax(0,1fr);min-height:0}
-.index{border-right:1px solid var(--av-ink-30);display:flex;flex-direction:column}
-.index .row{display:grid;grid-template-columns:28px 1fr auto;gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-4);border-bottom:1px solid var(--av-ink-12);font-size:13px;line-height:1.5;width:100%;
-  transition:background-color .16s var(--ease),box-shadow .2s var(--ease),color .16s var(--ease)}
-.index .row:hover{background:rgb(from var(--av-ink) r g b / .04)}
-.index .row.open{box-shadow:inset 3px 0 0 var(--av-ink)}
-.index .row.over{background:var(--av-ink);color:var(--av-paper)}
-.index .row.over .label,.index .row.over .muted{color:rgb(from var(--av-paper) r g b / .55)}
-.index .row.predict{cursor:pointer}
-.index .row.predicted{box-shadow:inset 3px 0 0 var(--av-caution)}
-.index .row.hit{box-shadow:inset 3px 0 0 var(--av-normal)}
-.index .row.miss{box-shadow:inset 3px 0 0 var(--av-caution);background:rgb(from var(--av-caution) r g b / .08)}
-.index .row.fp{box-shadow:inset 3px 0 0 var(--av-ink-30)}
-.muted{color:var(--av-ink-55)}
-.index .legend{margin-top:auto;padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--av-ink-30);display:flex;gap:var(--sp-3);flex-wrap:wrap;line-height:1.9}
-.right{display:flex;flex-direction:column;min-width:0}
-/* The brief sits in the findings list, under the lead block, and scrolls with it. It was pinned above
-   the verdict bar first. That cost the whole right pane a band of text on every view, including the
-   open row, where the reader has already asked a narrower question and wants the option cards. Here it
-   is in front of the reader who opens the page, and out of the way of the reader who went deeper. */
-.brief{display:flex;flex-direction:column;gap:var(--sp-1);margin:var(--sp-3) 0 0}
-.brief p{margin:0;font-size:14px;line-height:1.6;color:var(--av-ink-80);max-width:78ch}
-/* Who and when take a line each, in the problem's own ink and size. Set smaller and paler, they read as
-   a caption and the reader skipped them. The bold lead-in is what the eye catches. */
-.brief .facts{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.6;color:var(--av-ink-80)}
-.brief .facts b{font-weight:600;color:var(--av-ink)}
-/* The reframe is the author speaking about this configuration, so it is marked as an aside and not as
-   more of the problem. It shows only while the preset that wrote it owns the grid. */
-.brief .reframe{border-left:2px solid var(--av-caution);padding-left:var(--sp-2);font-size:13px;color:var(--av-ink-80)}
-.verdict-bar{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-4);padding:var(--sp-3) var(--sp-6);border-bottom:1px solid var(--av-ink-12)}
-.stamp{border:2.5px solid currentColor;padding:4px 14px;font-size:18px;text-transform:uppercase;letter-spacing:.12em;font-weight:600;transform:rotate(-2.5deg);white-space:nowrap}
-.stamp.caution{color:var(--av-caution)} .stamp.normal{color:var(--av-normal)} .stamp.ink{color:var(--av-ink-30)}
-.body{flex:1;padding:var(--sp-5) var(--sp-6) var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
-.find{display:grid;grid-template-columns:11px 48px 84px minmax(0,1fr);gap:var(--sp-2);align-items:baseline}
-.find .pt{width:11px;height:11px;border-radius:50%;background:var(--av-ink);align-self:center}
-.find .lead{border-top:1.5px dashed var(--av-ink-30);align-self:center}
-.find .tag{color:var(--av-caution);font-size:11px;text-transform:uppercase;letter-spacing:.16em;font-weight:500}
-.find .tag.ink{color:var(--av-ink-55)}
-.find .txt{font-size:15px;line-height:1.6}
-.h2{font-size:30px;text-transform:uppercase;letter-spacing:.12em;font-weight:600;line-height:1.15;margin:0}
-.annot{font-size:13px;line-height:1.6;color:var(--av-ink-80);max-width:68ch}
-/* The row's question, under its name. It is the thing the row asks the reader to decide, so it reads as
-   a heading and not as a caption: set as .annot, it was the easiest line on the view to miss. */
-.h3{font-size:19px;font-weight:500;line-height:1.4;color:var(--av-ink);max-width:68ch;margin:0}
-details{border-top:1px solid var(--av-ink-12);padding-top:var(--sp-2);margin-top:var(--sp-1)}
-summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:var(--sp-2);padding:2px 0;transition:color .16s var(--ease)}
-summary:hover{color:var(--av-caution)}
-summary::-webkit-details-marker{display:none}
-summary::after{content:'+';color:var(--av-ink-55);transition:transform .2s var(--ease)}
-details[open] summary::after{content:'–'}
-details ul{margin:var(--sp-2) 0 var(--sp-1);padding-left:20px;font-size:13px;line-height:1.6;color:var(--av-ink-80)}
-details li{margin-bottom:var(--sp-1)}
-details[open] > :not(summary){animation:ee-unfold .22s var(--ease) both}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card-min),1fr));gap:var(--sp-4)}
-.card{position:relative;border:1px solid var(--av-ink-30);padding:var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2);font-size:13px;line-height:1.6;
-  transition:border-color .2s var(--ease),background-color .2s var(--ease),color .2s var(--ease),opacity .25s var(--ease)}
-.card:not(.chosen):not(.over){cursor:pointer}
-.card:not(.chosen):not(.over):hover{border-color:var(--av-ink)}
-.card.chosen{border:2px solid var(--av-ink)}
-.card.over{background:var(--av-ink);color:var(--av-paper);border-color:var(--av-ink)}
-.card.over .muted,.card.over .label,.card.over .tier{color:rgb(from var(--av-paper) r g b / .6)}
-/* The tab straddles the card's top border and keeps a paper background, so it never sits on the
-   dark fill. Paper-on-paper is the rule above's blind spot: it must stay ink, not go pale. */
-.card.over .tab{color:var(--av-ink)}
-.card.straw{border-style:dashed;border-width:1.5px}
-.card.closed{opacity:.5}
-.card .tab{position:absolute;top:0;left:16px;transform:translateY(-50%);background:var(--av-paper);padding:0 8px}
-.card .ttl{font-size:15.5px;font-weight:600;line-height:1.45;margin-top:6px}
-.card .cons{border-top:1px solid var(--av-ink-12);padding-top:var(--sp-2);margin-top:var(--sp-1);display:flex;flex-direction:column;gap:var(--sp-1)}
-.card.over .cons{border-top-color:rgb(from var(--av-paper) r g b / .2)}
-.card .cons div{display:flex;gap:var(--sp-1);align-items:baseline}
-.card .act{margin-top:auto;display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;padding-top:var(--sp-2);flex-wrap:wrap}
-.card .act .chip{padding:5px 12px}
-.card.over .act .chip{border-color:var(--av-paper);color:var(--av-paper)}
-.card.over .act .chip.on{background:var(--av-paper);color:var(--av-ink)}
-/* The row in plain sentences, above the cards. Two halves: the authored `problem` says what the
-   row is about to somebody who does not know the domain, and the derived lines say where it stands.
-   Only an author can write the first — a row named "Reachable by whom" explains itself to nobody. */
-.summary{border-left:2px solid var(--av-ink);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3);margin-top:var(--sp-2);display:flex;flex-direction:column;gap:6px;max-width:84ch}
-.summary p{margin:0;font-size:14px;line-height:1.65;color:var(--av-ink-80)}
-.summary p b{color:var(--av-ink);font-weight:600}
-.summary .problem{font-size:14.5px;line-height:1.75;color:var(--av-ink)}
-/* Not `.state` — that name is the status pill above, and it carries nowrap, a border and a ::before
-   dot. A wrapper called .state inherited all three and overflowed the row. */
-.summary .derived{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--av-ink-12);padding-top:var(--sp-2);margin-top:2px}
-.summary .hot{color:var(--av-caution)}
-.summary .hot b{color:var(--av-caution)}
-.coach{border:1.5px dashed var(--av-caution);padding:var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2);font-size:13px;line-height:1.6}
-.coach p{margin:0}
-/* sheet view */
-.sheetview{flex:1;display:flex;flex-direction:column;min-height:0}
-.grid{flex:1;display:grid;grid-template-columns:72px 220px repeat(var(--cols,4),minmax(0,1fr));grid-auto-rows:minmax(60px,auto);font-size:13px;line-height:1.55;overflow:auto}
-.grid .hd{padding:var(--sp-2) var(--sp-2);border-bottom:1px solid var(--av-ink-30)}
-.grid .ref{padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);border-bottom:1px solid var(--av-ink-12)}
-.grid .dim{padding:var(--sp-2);font-weight:500;border-bottom:1px solid var(--av-ink-12);width:100%;transition:color .16s var(--ease)}
-.grid .dim:hover{color:var(--av-caution)}
-.grid .cell{position:relative;padding:var(--sp-2);border-bottom:1px solid var(--av-ink-12);border-right:1px solid var(--av-ink-12);width:100%;height:100%;color:var(--av-ink-55);
-  transition:background-color .16s var(--ease),color .16s var(--ease),box-shadow .2s var(--ease)}
-.grid .cell:hover{background:rgb(from var(--av-ink) r g b / .04);color:var(--av-ink)}
-.grid .cell.empty{cursor:default;border-right:0}
-.grid .cell.chosen{box-shadow:inset 0 0 0 2px var(--av-ink);color:var(--av-ink);font-weight:600}
-.grid .cell.over{background:var(--av-ink);color:var(--av-paper);font-weight:600}
-.grid .cell.straw{border-left:1.5px dashed var(--av-ink-30);border-right:1.5px dashed var(--av-ink-30)}
-.grid .cell.conf{color:var(--av-caution)}
-.grid .cell.out{color:var(--av-ink-30);text-decoration:line-through}
-.grid .cell.req{color:var(--av-normal)}
-.grid .cell.over.conf{background:var(--av-ink);color:var(--av-caution)}
-.tip{position:fixed;z-index:10;max-width:400px;background:var(--av-paper);border:1px solid var(--av-ink);padding:var(--sp-2) var(--sp-3);font-size:13px;line-height:1.55;color:var(--av-ink-80);pointer-events:none;
-  opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .13s var(--ease),transform .13s var(--ease),visibility .13s}
-.tip.show{opacity:1;visibility:visible;transform:none}
-.tip .ttl{color:var(--av-ink);font-weight:600;margin-bottom:6px}
-.tip .foot{margin-top:var(--sp-2);display:flex;gap:var(--sp-2);flex-wrap:wrap}
-/* THE TOUR. The box's own walk through this page. A frame marks one region in
-   the focus treatment — 2px caution, 2px off the box — because a tour stop is
-   an attention state. The rest of the page recedes under a wash of its own
-   paper, drawn as a spread shadow on the frame: the design system's rule 5
-   exception for a dense interface. The paper token lightens a light page and
-   darkens a dark one, and never tints. The card sits above the wash. */
-.chip--tour[aria-disabled=true]{color:var(--av-ink-70);border-color:var(--av-ink-12);cursor:default}
-.tour-frame{position:fixed;z-index:19;pointer-events:none;outline:2px solid var(--av-caution);outline-offset:2px;box-shadow:0 0 0 200vmax color-mix(in srgb,var(--av-paper) 72%,transparent)}
-.tour-card{position:fixed;z-index:21;width:min(44ch,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box;padding:var(--sp-3);background:var(--av-paper);color:var(--av-ink);border:2px solid var(--av-ink)}
-.tour-frame[hidden],.tour-card[hidden]{display:none}
-.tour-card .tour-head{display:flex;justify-content:space-between;gap:var(--sp-2)}
-.tour-card p{margin:var(--sp-2) 0 0}
-.tour-card .tour-now{font-weight:600}
-.tour-card .tour-nav{display:flex;gap:6px;margin-top:var(--sp-3)}
-.tour-card .tour-nav .end{margin-left:auto}
-.titleblock{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr .8fr;border-top:2px solid var(--av-ink)}
-.titleblock > div{padding:var(--sp-3) var(--sp-4);border-right:1px solid var(--av-ink-12);display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
-.titleblock > div:last-child{border-right:0}
-
-/* ---- motion. One rule: a band animates when the reader moved to it, never on every click. ---- */
-@keyframes ee-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-@keyframes ee-unfold{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-@keyframes ee-stamp{0%{opacity:0;transform:rotate(-2.5deg) scale(.9)}60%{transform:rotate(-2.5deg) scale(1.04)}100%{opacity:1;transform:rotate(-2.5deg) scale(1)}}
-/* .anim — the whole band arrived: a different view. .anim-body — only the right pane changed:
-   a row opened, a coach phase advanced. The index and the verdict bar hold still for that one,
-   because restacking a list the reader is pointing at reads as a flash. */
-#view.anim .verdict-bar,#view.anim .index .row,#view.anim .grid{animation:ee-rise .3s var(--ease) both}
-#view.anim .index .row:nth-child(n+2){animation-delay:.015s}
-#view.anim .index .row:nth-child(n+5){animation-delay:.03s}
-#view:is(.anim,.anim-body) .body > *{animation:ee-rise .3s var(--ease) both}
-#view:is(.anim,.anim-body) .body > :nth-child(2){animation-delay:.04s}
-#view:is(.anim,.anim-body) .body > :nth-child(3){animation-delay:.07s}
-#view:is(.anim,.anim-body) .body > :nth-child(n+4){animation-delay:.1s}
-#view:is(.anim,.anim-body) .card{animation:ee-rise .34s var(--ease) both}
-#view:is(.anim,.anim-body) .card:nth-child(2){animation-delay:.05s}
-#view:is(.anim,.anim-body) .card:nth-child(3){animation-delay:.09s}
-#view:is(.anim,.anim-body) .card:nth-child(n+4){animation-delay:.13s}
-.stamp.vchg{animation:ee-stamp .34s var(--ease) both}
-@media (max-width:1000px){.findings{grid-template-columns:1fr}.index{border-right:0;border-bottom:1px solid var(--av-ink-30)}
-  :root{--sp-gutter:24px;--sp-6:32px;--card-min:280px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
-<body class="av-paper">
-<div class="page"><div class="av-zones" id="zones">
-<ol class="av-zones-edge av-zones-edge--top" aria-hidden="true"></ol>
-<ol class="av-zones-edge av-zones-edge--left" aria-hidden="true"></ol>
-<div class="av-zones-field av-grid"><div class="sheet">
+<body class="vl-paper">
+<div class="vl-tool"><div class="vl-zones" id="zones">
+<ol class="vl-zones-edge vl-zones-edge--top" aria-hidden="true"></ol>
+<ol class="vl-zones-edge vl-zones-edge--left" aria-hidden="true"></ol>
+<div class="vl-zones-field vl-grid"><div class="sheet">
   <div class="head">
-    <div class="head-id">
+    <div class="vl-tool-head-id">
       <!-- The eagle-eye mark, the 40px-and-up variant, inlined so the page
            still fetches nothing. Geometry is the brand handoff's, coordinate
-           for coordinate; do not tidy the paths. Colours are --av-deck-*, so
-           the mark does not invert — see .head-mark in the stylesheet. -->
-      <svg class="head-mark" viewBox="0 0 24 24" role="img" aria-label="eagle-eye">
-        <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--av-deck-ink)"></rect>
-        <circle cx="12" cy="12" r="8.8" fill="none" stroke="var(--av-deck-paper)" stroke-width="1.4"></circle>
-        <path d="M9.85 10.5 L5.7 16.95 H18.3 L14.15 10.5" fill="none" stroke="var(--av-deck-paper)" stroke-width="1.4" stroke-linejoin="miter"></path>
-        <path d="M12 4.2 L14.15 8.2 H9.85 Z" fill="var(--av-deck-caution)"></path>
-        <line x1="8.0" y1="12.85" x2="16.0" y2="12.85" stroke="var(--av-deck-paper)" stroke-width="1.4"></line>
+           for coordinate; do not tidy the paths. Its colours do not invert:
+           see .vl-tool-head-mark in the stylesheet. -->
+      <svg class="vl-tool-head-mark" viewBox="0 0 24 24" role="img" aria-label="eagle-eye">
+        <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--vl-sheet-ink)"></rect>
+        <circle cx="12" cy="12" r="8.8" fill="none" stroke="var(--vl-sheet-paper)" stroke-width="1.4"></circle>
+        <path d="M9.85 10.5 L5.7 16.95 H18.3 L14.15 10.5" fill="none" stroke="var(--vl-sheet-paper)" stroke-width="1.4" stroke-linejoin="miter"></path>
+        <path d="M12 4.2 L14.15 8.2 H9.85 Z" fill="var(--vl-sheet-caution)"></path>
+        <line x1="8.0" y1="12.85" x2="16.0" y2="12.85" stroke="var(--vl-sheet-paper)" stroke-width="1.4"></line>
       </svg>
-      <div>
-        <div class="label" id="eyebrow"></div>
-        <h1 id="title"></h1>
+      <div class="vl-tool-head-text">
+        <h1 class="vl-tool-title" id="title"></h1>
+        <p class="vl-tool-blurb" id="eyebrow"></p>
       </div>
     </div>
     <div class="controls">
-      <div class="group"><span class="label">View</span><button class="chip" id="viewFind">Findings</button><button class="chip" id="viewSheet">Sheet</button></div>
-      <div class="group" id="presetGroup"><span class="label">Presets</span><span id="presets" style="display:flex;gap:6px;flex-wrap:wrap"></span></div>
+      <div class="vl-tabs" role="tablist" aria-label="View"><button type="button" role="tab" id="viewFind" aria-selected="true">Findings</button><button type="button" role="tab" id="viewSheet" aria-selected="false">Sheet</button></div>
+      <div class="group" id="presetGroup"><span class="vl-label">Presets</span><span id="presets"></span></div>
     </div>
-    <!-- Page tools at the top right, session actions under them. See .head-end.
-         The scheme control's two drawings both ship; one carries [hidden]. See .chip--scheme. -->
+    <!-- Page tools at the top right, session actions under them. See .head-end. -->
     <div class="head-end">
-      <div class="group"><!--TOUR--><button class="chip chip--scheme" id="schemeToggle" type="button">
-        <svg class="scheme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true"><path d="M16.124 4 A 9 9 0 1 0 16.124 20 A 8 8 0 0 1 16.124 4 Z"></path></svg>
-        <svg class="scheme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true" hidden><circle cx="12" cy="12" r="5"></circle><line x1="19.6" y1="12" x2="22.4" y2="12"></line><line x1="18.582" y1="8.2" x2="21.007" y2="6.8"></line><line x1="15.8" y1="5.418" x2="17.2" y2="2.993"></line><line x1="12" y1="4.4" x2="12" y2="1.6"></line><line x1="8.2" y1="5.418" x2="6.8" y2="2.993"></line><line x1="5.418" y1="8.2" x2="2.993" y2="6.8"></line><line x1="4.4" y1="12" x2="1.6" y2="12"></line><line x1="5.418" y1="15.8" x2="2.993" y2="17.2"></line><line x1="8.2" y1="18.582" x2="6.8" y2="21.007"></line><line x1="12" y1="19.6" x2="12" y2="22.4"></line><line x1="15.8" y1="18.582" x2="17.2" y2="21.007"></line><line x1="18.582" y1="15.8" x2="21.007" y2="17.2"></line></svg>
+      <div class="group"><!--TOUR--><button class="vl-tool-chip vl-tool-chip--scheme" id="schemeToggle" type="button" data-vl-scheme-toggle aria-pressed="false" aria-label="Dark scheme" data-vl-help="Switch between light and dark">
+        <svg class="vl-scheme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" aria-hidden="true"><path d="M16.124 4 A 9 9 0 1 0 16.124 20 A 8 8 0 0 1 16.124 4 Z"></path></svg>
+        <svg class="vl-scheme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="19.6" y1="12" x2="22.4" y2="12"></line><line x1="18.582" y1="8.2" x2="21.007" y2="6.8"></line><line x1="15.8" y1="5.418" x2="17.2" y2="2.993"></line><line x1="12" y1="4.4" x2="12" y2="1.6"></line><line x1="8.2" y1="5.418" x2="6.8" y2="2.993"></line><line x1="5.418" y1="8.2" x2="2.993" y2="6.8"></line><line x1="4.4" y1="12" x2="1.6" y2="12"></line><line x1="5.418" y1="15.8" x2="2.993" y2="17.2"></line><line x1="8.2" y1="18.582" x2="6.8" y2="21.007"></line><line x1="12" y1="19.6" x2="12" y2="22.4"></line><line x1="15.8" y1="18.582" x2="17.2" y2="21.007"></line><line x1="18.582" y1="15.8" x2="21.007" y2="17.2"></line></svg>
       </button></div>
-      <div class="group"><button class="chip ghost" id="coachToggle">Coach: off</button><button class="chip ghost" id="exportBtn">Export</button><button class="chip ghost" id="reset">Reset</button></div>
+      <div class="group"><button class="vl-tool-chip vl-tool-chip--ghost" id="coachToggle" type="button">Coach: off</button><button class="vl-tool-chip vl-tool-chip--ghost" id="exportBtn" type="button">Export</button><button class="vl-tool-chip vl-tool-chip--ghost" id="reset" type="button">Reset</button></div>
     </div>
   </div>
   <div class="preset-note" id="presetNote" hidden><p id="presetText"></p><div class="steps" id="presetSteps"></div></div>
   <div class="exportbox" id="exportBox" hidden>
-    <div class="row"><span class="label">Paste this to the agent</span><span class="label" id="exportStatus"></span><span class="spacer"><button class="chip" id="copyBtn">Copy</button><button class="chip ghost" id="closeExport">Close</button></span></div>
-    <div class="row"><code class="restore" id="restoreCode" title="Your configuration, as one line"></code></div>
+    <div class="row"><span class="vl-field-label">Paste this to the agent</span><span class="vl-tool-stamp" id="exportStatus" role="status"></span><span class="spacer"><button class="vl-tool-chip" id="copyBtn" type="button">Copy</button><button class="vl-tool-chip vl-tool-chip--ghost" id="closeExport" type="button">Close</button></span></div>
+    <div class="row"><code class="vl-tool-code vl-tool-code--key" id="restoreCode" data-vl-help="Your configuration, as one line"></code></div>
     <!-- Load stays open beside the restore code it accepts. Reading a configuration back is the common move;
          the full Markdown is the rare one, so that is what folds away. Layout only — the format is in SKILL.md. -->
-    <div class="row"><label class="label" for="loadCode">Load</label><input id="loadCode" type="text" spellcheck="false" placeholder="eagle-eye: option-id, option-id"><button class="chip" id="loadBtn">Load</button></div>
-    <details id="exportDetails">
-      <summary class="label">Full Markdown</summary>
-      <textarea id="exportText" rows="14" spellcheck="false" aria-label="Your configuration as Markdown"></textarea>
+    <div class="row"><label class="vl-field-label" for="loadCode">Load</label><input class="vl-input" id="loadCode" type="text" spellcheck="false" placeholder="eagle-eye: option-id, option-id"><button class="vl-tool-chip" id="loadBtn" type="button">Load</button></div>
+    <details class="vl-disclosure" id="exportDetails">
+      <summary>Full Markdown</summary>
+      <div class="vl-disclosure-body"><textarea class="vl-textarea" id="exportText" rows="14" spellcheck="false" aria-label="Your configuration as Markdown"></textarea></div>
     </details>
   </div>
   <div id="view"></div>
 </div></div>
-<ol class="av-zones-edge av-zones-edge--right" aria-hidden="true"></ol>
-<ol class="av-zones-edge av-zones-edge--bottom" aria-hidden="true"></ol>
+<ol class="vl-zones-edge vl-zones-edge--right" aria-hidden="true"></ol>
+<ol class="vl-zones-edge vl-zones-edge--bottom" aria-hidden="true"></ol>
 </div></div>
-<div class="tip" id="tip"></div>
+<div class="vl-tip" id="tip" hidden></div>
 
+<script>
+/* Vellum's behaviours, whole: the scheme control, the view tabs and the help
+   notes. Do not edit it here. See assets/FONTS.md. */
+/*BEHAVIOURS*/
+</script>
 <script>
 const BOX = /*DATA*/;
 </script>
@@ -458,11 +346,11 @@ function override(d, o){
   if (pending) { openRow = null; view = 'findings'; }
   update();
 }
-const vcls = v => ({ 'does not hold': 'caution', 'incomplete': 'caution', 'consistent': 'normal', 'as chosen': 'ink' }[v]);
+const vcls = v => ({ 'does not hold': 'vl-state vl-state--caution', 'incomplete': 'vl-state vl-state--caution', 'consistent': 'vl-state vl-state--normal', 'as chosen': 'vl-state muted' }[v]);
 
 function verdictBar(r){
   const basis = r.overrides.length ? `Active edges: ${r.basis.map(([t, n]) => `${n} ${tierTag(t)}`).join(' · ')}` : 'No option changed. Nobody tested the chosen set.';
-  return `<div class="verdict-bar"><div><div class="label">Verdict for the selected options · ${r.overrides.length} change${r.overrides.length === 1 ? '' : 's'}</div><div class="annot">${basis}</div></div><div class="stamp ${vcls(r.verdict)}">${r.verdict}</div></div>`;
+  return `<div class="verdict-bar"><div><div class="vl-label">Verdict for the selected options · ${r.overrides.length} change${r.overrides.length === 1 ? '' : 's'}</div><div>${basis}</div></div><div class="verdict ${vcls(r.verdict)}">${r.verdict}</div></div>`;
 }
 function cellState(r, id){
   const o = optById[id], isChosen = id === chosenOf[o.dim.id], c = [];
@@ -494,9 +382,9 @@ function briefBlock(){
   // The reframe follows the problem it changes, and the facts come last. Who and when never move,
   // and the block is bounded in height, so a reader on a short screen must not scroll past two
   // static lines to reach the one sentence that answers the configuration in front of them.
-  return `<div class="brief"><div class="label">The problem</div><p>${esc(BOX.problem)}</p>`
-    + (frame ? `<p class="reframe"><b>${esc(p.title)}.</b> ${esc(p.reframe)}</p>` : '')
-    + (facts ? `<div class="facts">${facts}</div>` : '')
+  return `<div class="brief"><div class="vl-label">The problem</div><p class="vl-body">${esc(BOX.problem)}</p>`
+    + (frame ? `<p class="reframe vl-callout vl-callout--caution"><b>${esc(p.title)}.</b> ${esc(p.reframe)}</p>` : '')
+    + (facts ? `<div class="facts vl-body">${facts}</div>` : '')
     + '</div>';
 }
 
@@ -505,16 +393,16 @@ function renderFindings(r){
   const veil = pending && !pending.revealed;
   const rows = BOX.dims.map(d => {
     const id = sel[d.id], isOver = id !== chosenOf[d.id];
-    const cls = ['row', openRow === d.id ? 'open' : '', isOver && !pending ? 'over' : ''];
-    if (pending) { if (!pending.revealed) { if (d.id !== pending.dimId) cls.push('predict'); if (pending.predicted.has(d.id)) cls.push('predicted'); }
+    const cls = ['vl-tool-index-row', isOver && !pending ? 'over' : ''];
+    if (pending) { if (!pending.revealed) { if (pending.predicted.has(d.id)) cls.push('predicted'); }
       else { const hit = r.affected.has(d.id), g = pending.predicted.has(d.id); if (hit && g) cls.push('hit'); else if (hit) cls.push('miss'); else if (g) cls.push('fp'); } }
-    return `<button class="${cls.join(' ')}" data-row="${d.id}"><span class="label num">${ref(d)}</span><span><span style="font-weight:500">${esc(d.name)}</span> <span class="muted">· ${esc(S(id))}${isOver ? ' ←' : ''}</span></span>${veil ? '<span></span>' : rowDot(r, d)}</button>`;
+    return `<button class="${cls.join(' ')}" data-row="${d.id}" aria-current="${openRow === d.id}"><span class="vl-label vl-num">${ref(d)}</span><span><span class="name">${esc(d.name)}</span> <span class="muted">· ${esc(S(id))}${isOver ? ' ←' : ''}</span></span>${veil ? '<span></span>' : rowDot(r, d)}</button>`;
   }).join('');
-  const legend = `<div class="legend label"><span><span class="dot caution"></span> conflict, or requirement not met</span><span><span class="dot normal"></span> requirement met</span><span>← option you changed</span></div>`;
+  const legend = `<div class="legend"><span><span class="dot caution"></span> conflict, or requirement not met</span><span><span class="dot normal"></span> requirement met</span><span>← option you changed</span></div>`;
   let right = verdictBar(r);
   if (veil) {
     const o = optById[sel[pending.dimId]];
-    right += `<div class="body"><div class="coach"><div class="label" style="color:var(--av-caution)">Coach · predict, then reveal</div><p>You changed <b>${esc(o.dim.name)}</b> to “${esc(S(o.id))}”. Which rows does this change affect? Click those rows in the index. Then click Reveal.</p><p class="label">${pending.predicted.size} row${pending.predicted.size === 1 ? '' : 's'} predicted</p><div style="display:flex;gap:8px"><button class="chip on" id="reveal">Reveal</button><button class="chip" id="skipPredict">Skip</button></div></div><p class="annot">The index shows no colours and the findings are hidden until you predict. You remember more when you predict first.</p></div>`;
+    right += `<div class="body"><div class="coach vl-cutaway"><div class="vl-cutaway-tag">Coach · predict, then reveal</div><p>You changed <b>${esc(o.dim.name)}</b> to “${esc(S(o.id))}”. Which rows does this change affect? Click those rows in the index. Then click Reveal.</p><p class="vl-label">${pending.predicted.size} row${pending.predicted.size === 1 ? '' : 's'} predicted</p><div class="group"><button class="vl-tool-chip vl-tool-chip--on" id="reveal">Reveal</button><button class="vl-tool-chip" id="skipPredict">Skip</button></div></div><p class="vl-body">The index shows no colours and the findings are hidden until you predict. You remember more when you predict first.</p></div>`;
   } else if (openRow) right += renderRowDetail(r, BOX.dims.find(d => d.id === openRow));
   else right += renderFindList(r);
   $('view').innerHTML = `<div class="findings"><div class="index">${rows}${legend}</div><div class="right">${right}</div></div>`;
@@ -528,24 +416,24 @@ function renderFindings(r){
 function renderFindList(r){
   let h = '<div class="body">';
   if (pending && pending.revealed) { const hits = [...pending.predicted].filter(d => r.affected.has(d)).length, missed = [...r.affected].filter(d => !pending.predicted.has(d)).length, fp = pending.predicted.size - hits;
-    h += `<div class="coach"><div class="label" style="color:var(--av-caution)">Coach · result</div><p><b>${hits} correct</b> · ${missed} not predicted (amber rows) · ${fp} predicted, not affected. ${missed ? 'You did not know the edges of the amber rows. Read their reasons below.' : 'You predicted every affected row.'}</p></div>`; }
+    h += `<div class="coach vl-cutaway"><div class="vl-cutaway-tag">Coach · result</div><p><b>${hits} correct</b> · ${missed} not predicted (amber rows) · ${fp} predicted, not affected. ${missed ? 'You did not know the edges of the amber rows. Read their reasons below.' : 'You predicted every affected row.'}</p></div>`; }
   // The brief goes under the lead block's title, so the reader meets what the box decides before the
   // findings that argue about it. It is here and not above the verdict bar because that band showed on
   // every view, the open row included, where it pushed the option cards down the page.
-  if (r.overrides.length) h += `<div><div class="label">Options you changed</div><div class="h2" style="margin-top:6px">${r.overrides.map(id => esc(S(id))).join(' + ')}</div>${briefBlock()}<p class="annot" style="margin:12px 0 0">${r.overrides.map(id => `<b>${esc(optById[id].dim.name)}.</b> ${esc(BOX.rel[id]?.why || '')}`).join(' ')}</p></div>`;
-  else h += `<div><div class="label">Start here</div><div class="h2" style="margin-top:6px">${BOX.dims.length} rows, one chosen option in each</div>${briefBlock()}<p class="annot" style="margin:12px 0 0">Click a row in the index. You see its options and the effect of each one. Change an option there, or in the Sheet view. The findings below describe a set that nobody tested.</p></div>`;
+  if (r.overrides.length) h += `<div class="lede"><h2 class="vl-h3">Options you changed: ${r.overrides.map(id => esc(S(id))).join(' + ')}</h2>${briefBlock()}<p class="vl-body">${r.overrides.map(id => `<b>${esc(optById[id].dim.name)}.</b> ${esc(BOX.rel[id]?.why || '')}`).join(' ')}</p></div>`;
+  else h += `<div class="lede"><h2 class="vl-h3">Start here: ${BOX.dims.length} rows, one chosen option in each</h2>${briefBlock()}<p class="vl-body">Click a row in the index. You see its options and the effect of each one. Change an option there, or in the Sheet view. The findings below describe a set that nobody tested.</p></div>`;
   const finds = [];
   r.conflicts.forEach(e => finds.push({ tag: 'conflict', caution: true, txt: `${nm(e.from)} vs ${nm(e.to)}. ${esc(e.why)} ${tierTag(e.tier)}` }));
   r.unmet.forEach(e => finds.push({ tag: 'requirement not met', caution: true, txt: `${nm(e.from)} requires ${nm(e.to)}. ${esc(e.why)} ${tierTag(e.tier)} <i>That option is not selected.</i>` }));
   r.moves.forEach(m => finds.push({ tag: m.kind, caution: false, txt: m.text }));
-  h += `<div style="display:flex;flex-direction:column;gap:var(--sp-3)">${finds.map((f, i) => `<div class="find"><span class="pt"></span><span class="lead"></span><span class="tag ${f.caution ? '' : 'ink'}">Find ${String(i + 1).padStart(2, '0')}</span><span class="txt"><b>${f.tag}.</b> ${f.txt}</span></div>`).join('')}</div>`;
+  h += `<div class="finds">${finds.map((f, i) => `<div class="find vl-callout ${f.caution ? 'vl-callout--caution' : ''}"><span class="vl-label">Find ${String(i + 1).padStart(2, '0')}</span><span class="txt"><b>${f.tag}.</b> ${f.txt}</span></div>`).join('')}</div>`;
   if (r.overrides.length) {
-    if (r.closed.size) h += `<details><summary class="label">Options ruled out (${r.closed.size})</summary><ul>${[...r.closed.entries()].map(([tid, es]) => `<li>${nm(tid)} — ${es.map(e => esc(e.why) + ' ' + tierTag(e.tier)).join(' ')}</li>`).join('')}</ul></details>`;
-    if (r.met.length) h += `<details><summary class="label">Requirements met (${r.met.length})</summary><ul>${r.met.map(e => `<li>${nm(e.from)} requires ${nm(e.to)} ${tierTag(e.tier)}</li>`).join('')}</ul></details>`;
+    if (r.closed.size) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Options ruled out (${r.closed.size})</summary><div class="vl-disclosure-body"><ul>${[...r.closed.entries()].map(([tid, es]) => `<li>${nm(tid)} — ${es.map(e => esc(e.why) + ' ' + tierTag(e.tier)).join(' ')}</li>`).join('')}</ul></div></details>`;
+    if (r.met.length) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Requirements met (${r.met.length})</summary><div class="vl-disclosure-body"><ul>${r.met.map(e => `<li>${nm(e.from)} requires ${nm(e.to)} ${tierTag(e.tier)}</li>`).join('')}</ul></div></details>`;
     const notes = r.overrides.flatMap(id => (BOX.rel[id]?.notes || []).map(n => `<li><b>${esc(optById[id].dim.name)}.</b> ${esc(n)}</li>`));
-    if (notes.length) h += `<details><summary class="label">Notes (${notes.length})</summary><ul>${notes.join('')}</ul></details>`;
+    if (notes.length) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Notes (${notes.length})</summary><div class="vl-disclosure-body"><ul>${notes.join('')}</ul></div></details>`;
   }
-  if (r.suspected?.length) h += `<details><summary class="label">Suspected edges, not in the grid (${r.suspected.length})</summary><ul>${r.suspected.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>`;
+  if (r.suspected?.length) h += `<details class="vl-disclosure vl-disclosure--quiet"><summary>Suspected edges, not in the grid (${r.suspected.length})</summary><div class="vl-disclosure-body"><ul>${r.suspected.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div></details>`;
   return h + '</div>';
 }
 // The row said plainly, before the reader meets four cards of detail. The `problem` half is
@@ -583,7 +471,7 @@ function rowSummary(r, d){
   if (unmet.length) L.push(`<span class="hot">It requires ${unmet.length} option${unmet.length > 1 ? 's' : ''} you have not selected.</span> Read the card below for each one.`);
   if (closedHere.length) L.push(`${closedHere.length} option${closedHere.length > 1 ? 's here are' : ' here is'} ruled out by what you selected in other rows.`);
   const problem = d.problem ? `<p class="problem">${esc(d.problem)}</p>` : '';
-  return `<div class="summary"><div class="label">In short</div>${problem}<div class="derived">${L.map(t => `<p>${t}</p>`).join('')}</div></div>`;
+  return `<div class="summary"><div class="vl-label">In short</div>${problem}<div class="derived">${L.map(t => `<p>${t}</p>`).join('')}</div></div>`;
 }
 function renderRowDetail(r, d){
   const cards = d.opts.map(o => {
@@ -592,36 +480,39 @@ function renderRowDetail(r, d){
     const out = edgesOf(id).filter(e => optById[e.to].dim.id !== d.id);
     const inbound = [];
     [...r.selected].filter(s => optById[s].dim.id !== d.id).forEach(s => edgesOf(s).forEach(e => { if (e.to === id) inbound.push(e); }));
-    const line = e => `<div><span class="dot ${e.kind === 'conf' ? 'caution' : 'normal'}" style="margin-top:8px"></span><span>${e.kind === 'conf' ? 'Rules out' : 'Requires'} ${nm(e.to)}${r.selected.has(e.to) ? (e.kind === 'conf' ? ' <b>— that option is selected: conflict.</b>' : ' — that option is selected.') : (e.kind === 'req' ? ' <b>— that option is not selected.</b>' : '.')} ${esc(e.why)} ${tierTag(e.tier)}</span></div>`;
-    const inl = e => `<div><span class="dot ${e.kind === 'conf' ? 'caution' : 'normal'}" style="margin-top:8px"></span><span>${nm(e.from)} ${e.kind === 'conf' ? 'rules this option out' : 'requires this option'}. ${esc(e.why)} ${tierTag(e.tier)}</span></div>`;
-    const cls = ['card', isSel ? (isChosen ? 'chosen' : 'over') : '', o.strawman ? 'straw' : '', st.includes('out') ? 'closed' : ''].join(' ');
-    return `<div class="${cls}" data-card="${id}"><span class="tab label">${o.strawman ? 'strawman' : isChosen ? 'chosen' : isSel ? 'your change' : 'option'}${o.src ? ' · ' + esc(o.src) : ''}</span>
+    const line = e => `<div class="edge"><span class="dot ${e.kind === 'conf' ? 'caution' : 'normal'}"></span><span>${e.kind === 'conf' ? 'Rules out' : 'Requires'} ${nm(e.to)}${r.selected.has(e.to) ? (e.kind === 'conf' ? ' <b>— that option is selected: conflict.</b>' : ' — that option is selected.') : (e.kind === 'req' ? ' <b>— that option is not selected.</b>' : '.')} ${esc(e.why)} ${tierTag(e.tier)}</span></div>`;
+    const inl = e => `<div class="edge"><span class="dot ${e.kind === 'conf' ? 'caution' : 'normal'}"></span><span>${nm(e.from)} ${e.kind === 'conf' ? 'rules this option out' : 'requires this option'}. ${esc(e.why)} ${tierTag(e.tier)}</span></div>`;
+    const cls = ['card vl-cutaway', isSel ? (isChosen ? 'chosen' : 'over') : '', o.strawman ? 'straw' : '', st.includes('out') ? 'closed' : ''].join(' ');
+    return `<div class="${cls}" data-card="${id}"><span class="vl-cutaway-tag">${o.strawman ? 'strawman' : isChosen ? 'chosen' : isSel ? 'your change' : 'option'}${o.src ? ' · ' + esc(o.src) : ''}</span>
       <div class="ttl">${esc(o.label)}</div>
       <div class="muted">${esc(BOX.rel[id]?.why || '')}</div>
-      ${(BOX.rel[id]?.notes || []).map(n => `<div class="muted" style="border-left:1.5px solid var(--av-ink-30);padding-left:8px">${esc(n)}</div>`).join('')}
-      <div class="cons"><div class="label" style="display:block">${isSel ? 'Verdict with this option' : 'Verdict if you pick this option'} <span class="state ${vcls(what.verdict)}">${what.verdict}</span></div>${out.map(line).join('')}${inbound.map(inl).join('')}${!out.length && !inbound.length ? '<div class="muted">This option has no edges. It is independent, or an edge is missing.</div>' : ''}</div>
-      <div class="act"><span class="muted">rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length} · ${inbound.length} edge${inbound.length === 1 ? '' : 's'} in</span><button class="chip ${isSel ? 'on' : ''}" data-pick="${id}">${isSel ? (isChosen ? 'Chosen' : 'Undo change') : 'Pick'}</button></div></div>`;
+      ${(BOX.rel[id]?.notes || []).map(n => `<div class="vl-callout">${esc(n)}</div>`).join('')}
+      <div class="cons"><div class="if"><span class="vl-label">${isSel ? 'Verdict with this option' : 'Verdict if you pick this option'}</span> <span class="${vcls(what.verdict)}">${what.verdict}</span></div>${out.map(line).join('')}${inbound.map(inl).join('')}${!out.length && !inbound.length ? '<div class="muted">This option has no edges. It is independent, or an edge is missing.</div>' : ''}</div>
+      <div class="act"><span class="muted">rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length} · ${inbound.length} edge${inbound.length === 1 ? '' : 's'} in</span><button class="vl-tool-chip ${isSel ? 'vl-tool-chip--on' : ''}" data-pick="${id}">${isSel ? (isChosen ? 'Chosen' : 'Undo change') : 'Pick'}</button></div></div>`;
   }).join('');
   // The summary sits inside the header column, directly under the question: same subject, so a
   // full body gap between them would read as two separate things.
-  return `<div class="body"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-4);flex-wrap:wrap"><div style="flex:1;min-width:0"><div class="label">Row ${ref(d)} · ${d.opts.length} options${d.opts.some(o => o.strawman) ? ' · ' + d.opts.filter(o => o.strawman).length + ' strawman' : ''}</div><div class="h2" style="margin-top:6px">${esc(d.name)}</div>${d.question ? `<p class="h3" style="margin:10px 0 0">${esc(d.question)}</p>` : ''}${rowSummary(r, d)}</div><button class="chip ghost" data-back>← Findings</button></div><div class="cards">${cards}</div></div>`;
+  return `<div class="body"><div class="row-head"><div class="lede"><div><h2 class="vl-h3">${esc(d.name)}</h2><div class="vl-label">Row ${ref(d)} · ${d.opts.length} options${d.opts.some(o => o.strawman) ? ' · ' + d.opts.filter(o => o.strawman).length + ' strawman' : ''}</div></div>${d.question ? `<p class="question">${esc(d.question)}</p>` : ''}${rowSummary(r, d)}</div><button class="vl-tool-chip vl-tool-chip--ghost" data-back>← Findings</button></div><div class="cards">${cards}</div></div>`;
 }
 
 // ---- sheet view ----
 function renderSheet(r){
-  const hd = ['Ref', 'Decision', ...Array.from({ length: COLS }, (_, i) => String.fromCharCode(65 + i))].map(h => `<div class="hd label">${h}</div>`).join('');
+  const hd = ['Ref', 'Decision', ...Array.from({ length: COLS }, (_, i) => String.fromCharCode(65 + i))].map(h => `<div class="hd vl-label">${h}</div>`).join('');
   const rows = BOX.dims.map(d => {
-    let h = `<div class="ref label num">${ref(d)}</div><button class="dim" data-open="${d.id}" title="Read this row in Findings">${esc(d.name)}</button>`;
+    let h = `<div class="ref vl-label vl-num">${ref(d)}</div><button class="dim" data-open="${d.id}" data-vl-help="Read this row in Findings">${esc(d.name)}</button>`;
     for (let i = 0; i < COLS; i++) { const o = d.opts[i]; if (!o) { h += '<div class="cell empty"></div>'; continue; }
-      h += `<button class="cell ${cellState(r, o.id).join(' ')}" data-cell="${o.id}">${esc(S(o.id))}${sel[d.id] === o.id && chosenOf[d.id] !== o.id ? ' ←' : ''}</button>`; }
+      const st = cellState(r, o.id), mark = st.includes('conf') ? 'conflict' : st.includes('req') ? 'required' : '';
+      h += `<button class="cell ${st.join(' ')}" data-cell="${o.id}"><span>${esc(S(o.id))}${sel[d.id] === o.id && chosenOf[d.id] !== o.id ? ' ←' : ''}</span>${mark ? `<span class="vl-tool-stamp">${mark}</span>` : ''}</button>`; }
     return h;
   }).join('');
-  const tb = `<div class="titleblock">
-    <div><span class="label">Verdict</span><span class="state ${vcls(r.verdict)}">${r.verdict}</span></div>
-    <div><span class="label">Active edges</span><span class="num" style="font-size:13px">${r.overrides.length ? r.basis.map(([t, n]) => `${n} ${t}`).join(' · ') : '—'}</span></div>
-    <div><span class="label">Changed</span><span class="num" style="font-size:13px">${r.overrides.length} of ${BOX.dims.length}${r.overrides.length ? ' · rows ' + r.overrides.map(id => ref(optById[id].dim)).join(', ') : ''}</span></div>
-    <div><span class="label">Problems</span><span class="num" style="font-size:13px">${r.conflicts.length} conflict${r.conflicts.length === 1 ? '' : 's'} · ${r.unmet.length} not met</span></div>
-    <div><span class="label">Findings</span><button class="chip" data-tofind style="padding:3px 10px">Read ${r.moves.length + r.conflicts.length + r.unmet.length} →</button></div></div>`;
+  const tbCell = (k, v) => `<div class="vl-titleblock-cell"><span class="vl-titleblock-key">${k}</span>${v}</div>`, val = t => `<span class="vl-titleblock-val">${t}</span>`;
+  const tb = `<div class="vl-titleblock">${[
+    tbCell('Verdict', `<span class="${vcls(r.verdict)}">${r.verdict}</span>`),
+    tbCell('Active edges', val(r.overrides.length ? r.basis.map(([t, n]) => `${n} ${t}`).join(' · ') : '—')),
+    tbCell('Changed', val(`${r.overrides.length} of ${BOX.dims.length}${r.overrides.length ? ' · rows ' + r.overrides.map(id => ref(optById[id].dim)).join(', ') : ''}`)),
+    tbCell('Problems', val(`${r.conflicts.length} conflict${r.conflicts.length === 1 ? '' : 's'} · ${r.unmet.length} not met`)),
+    tbCell('Findings', `<button class="vl-tool-chip" data-tofind>Read ${r.moves.length + r.conflicts.length + r.unmet.length} →</button>`),
+  ].join('')}</div>`;
   $('view').innerHTML = `<div class="sheetview"><div class="grid">${hd}${rows}</div>${tb}</div>`;
   $('view').querySelectorAll('[data-cell]').forEach(b => {
     const o = optById[b.dataset.cell];
@@ -635,14 +526,16 @@ function renderSheet(r){
 function showTip(r, o, el){
   const out = edgesOf(o.id).filter(e => optById[e.to].dim.id !== o.dim.id);
   const st = cellState(r, o.id);
-  const status = st.includes('conf') ? '<span class="state caution">conflict</span>' : st.includes('out') ? '<span class="state caution">ruled out</span>' : st.includes('req') ? '<span class="state normal">required</span>' : st.includes('over') ? '<span class="state ink">your change</span>' : st.includes('chosen') ? '<span class="state ink">chosen</span>' : '';
+  const status = st.includes('conf') ? '<span class="vl-state vl-state--caution">conflict</span>' : st.includes('out') ? '<span class="vl-state vl-state--caution">ruled out</span>' : st.includes('req') ? '<span class="vl-state vl-state--normal">required</span>' : st.includes('over') ? '<span class="vl-state">your change</span>' : st.includes('chosen') ? '<span class="vl-state">chosen</span>' : '';
   const why = (BOX.rel[o.id]?.why || '').split(/(?<=\.)\s/)[0];
-  $('tip').innerHTML = `<div class="ttl">${esc(o.label)}</div><div>${esc(why)}</div><div class="foot"><span class="label">rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length}</span>${status}</div><div class="label" style="margin-top:6px">Click the option to pick it. Click the row name to read the row.</div>`;
-  const b = el.getBoundingClientRect(), t = $('tip'); t.classList.add('show');
-  let x = b.left, y = b.bottom + 8; if (x + 412 > innerWidth) x = innerWidth - 412; if (y + t.offsetHeight > innerHeight) y = b.top - t.offsetHeight - 8;
-  t.style.left = x + 'px'; t.style.top = y + 'px';
+  $('tip').innerHTML = `<div class="ttl">${esc(o.label)}</div><div>${esc(why)}</div><div class="foot"><span>rules out ${out.filter(e => e.kind === 'conf').length} · requires ${out.filter(e => e.kind === 'req').length}</span>${status}</div><div class="muted">Click the option to pick it. Click the row name to read the row.</div>`;
+  const t = $('tip');
+  t.style.left = t.style.top = '0px'; t.hidden = false;
+  const at = vellum.helpAt(el.getBoundingClientRect(), t.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+  t.classList.toggle('vl-tip--above', at.above);
+  t.style.left = at.left + 'px'; t.style.top = at.top + 'px'; t.style.setProperty('--vl-tip-lead', at.lead + 'px');
 }
-function hideTip(){ $('tip').classList.remove('show'); }
+function hideTip(){ $('tip').hidden = true; }
 
 // ---- export / restore: the round trip. Format is specified in SKILL.md; change both together. ----
 function encodeSel(){ return BOX.dims.filter(d => sel[d.id] !== chosenOf[d.id]).map(d => sel[d.id]).join(', '); }
@@ -697,8 +590,11 @@ function paintExport(){
 }
 function update(){
   hideTip();
+  // A repaint removes the focused control. Blurring it first lets Vellum close a help note it opened.
+  if ($('view').contains(document.activeElement)) document.activeElement.blur();
   const r = EagleEye.analyse(BOX, sel, touched);
-  $('viewFind').classList.toggle('on', view === 'findings'); $('viewSheet').classList.toggle('on', view === 'sheet');
+  // Presets and the tour move the view too, so the tabs follow `view` and not only the click.
+  [['viewFind', 'findings'], ['viewSheet', 'sheet']].forEach(([id, v]) => { $(id).setAttribute('aria-selected', view === v); $(id).tabIndex = view === v ? 0 : -1; });
   view === 'sheet' ? renderSheet(r) : renderFindings(r);
   const pane = `${openRow || ''}|${pending ? (pending.revealed ? 'reveal' : 'predict') : ''}`;
   const v = $('view');
@@ -706,13 +602,13 @@ function update(){
   if (view !== lastView) { void v.offsetWidth; v.classList.add('anim'); }
   else if (pane !== lastPane) { void v.offsetWidth; v.classList.add('anim-body'); }
   lastView = view; lastPane = pane;
-  const stamp = v.querySelector('.stamp');
+  const stamp = v.querySelector('.verdict');
   if (stamp && r.verdict !== lastVerdict) { void stamp.offsetWidth; stamp.classList.add('vchg'); }
   lastVerdict = r.verdict;
   markSteps(); syncHash(); paintExport();
 }
-$('viewFind').addEventListener('click', () => { view = 'findings'; update(); });
-$('viewSheet').addEventListener('click', () => { view = 'sheet'; update(); });
+// Vellum's tabs fire this on a click and on the arrow keys.
+$('viewFind').parentNode.addEventListener('vl-tab', e => { view = e.detail.tab.id === 'viewSheet' ? 'sheet' : 'findings'; update(); });
 // ---- Reset, and the ten seconds you have to take it back ----
 // `presetOwned` travels with the snapshot, and is never set true by restoring one. Undo puts back the
 // state before the reset: if a preset owned the grid then, it owns the grid again; if the reader had
@@ -723,8 +619,8 @@ function restoreState(s){ Object.assign(sel, s.sel); touched.clear(); s.touched.
 function paintReset(){
   const offering = !!undoSnap && resetHot;
   $('reset').textContent = offering ? 'Undo' : 'Reset';
-  $('reset').classList.toggle('armed', offering);
-  $('reset').title = offering ? 'Put back the options you had before the reset'
+  $('reset').classList.toggle('vl-tool-chip--on', offering);
+  $('reset').dataset.vlHelp = offering ? 'Put back the options you had before the reset'
     : undoSnap ? 'Reset. Hover to take the last reset back' : 'Put every row back to its chosen option';
 }
 function disarmUndo(){ clearTimeout(undoFuse); undoFuse = null; undoSnap = null; paintReset(); }
@@ -753,48 +649,12 @@ $('reset').addEventListener('click', () => {
   resetAll(); clearPreset(); update();       // resetAll disarms, so arm after it
   if (hadOverrides || hadPreset) { undoSnap = before; paintReset(); }
 });
-const setCoach = on => { coach = on; pending = null; $('coachToggle').textContent = `Coach: ${on ? 'on' : 'off'}`; $('coachToggle').classList.toggle('on', on); $('coachToggle').classList.toggle('ghost', !on); };
+const setCoach = on => { coach = on; pending = null; $('coachToggle').textContent = `Coach: ${on ? 'on' : 'off'}`; $('coachToggle').classList.toggle('vl-tool-chip--on', on); $('coachToggle').classList.toggle('vl-tool-chip--ghost', !on); };
 // Coach stays off while a tour runs: a prediction would veil the stop the tour is showing. The tour
 // saved the reader's setting and puts it back when it ends.
 $('coachToggle').addEventListener('click', () => { if (tourAt >= 0) return; setCoach(!coach); update(); });
 $('exportBtn').addEventListener('click', () => { const b = $('exportBox'); b.hidden = !b.hidden; $('exportStatus').textContent = ''; paintExport(); });
 
-/* THE SCHEME CONTROL. The attribute on <html> is the whole of the mechanism —
- * the design system's dark layer keys off it — so this only sets it, remembers
- * it, and keeps the button describing what it will do next.
- *
- * It names the DESTINATION, not the state: while the page is light the button
- * shows a moon and says "Switch to dark". The label is what a screen reader
- * gets and what a hover reveals, so the drawing never has to carry the meaning
- * alone.
- *
- * The inline script in <head> applied the saved choice before first paint;
- * this reads the attribute back rather than keeping a second copy of the
- * truth. Storage stays best-effort: a page opened from file:// can throw on
- * access in some browsers, and a toggle that works for this sitting but is not
- * remembered is a much smaller failure than one that throws. */
-/* toggleAttribute, NOT `.hidden`. The `hidden` IDL property is defined on
- * HTMLElement, and these two are SVGElement — so `svg.hidden = true` sets a
- * plain JS expando and never touches the attribute the [hidden] rule matches.
- * Written that way first, and the effect was a toggle that flipped the scheme,
- * the title and the stored value while the icon sat unchanged: the property
- * and the attribute disagreed, and only the attribute renders. */
-const paintScheme = () => {
-  const dark = document.documentElement.getAttribute('data-aviation-scheme') === 'dark';
-  document.querySelector('.scheme-moon').toggleAttribute('hidden', dark);
-  document.querySelector('.scheme-sun').toggleAttribute('hidden', !dark);
-  const next = dark ? 'light' : 'dark';
-  $('schemeToggle').title = `Switch to ${next}`;
-  $('schemeToggle').setAttribute('aria-label', `Switch to ${next}`);
-};
-$('schemeToggle').addEventListener('click', () => {
-  const dark = document.documentElement.getAttribute('data-aviation-scheme') === 'dark';
-  if (dark) document.documentElement.removeAttribute('data-aviation-scheme');
-  else document.documentElement.setAttribute('data-aviation-scheme', 'dark');
-  try { localStorage.setItem('aviation-scheme', dark ? 'light' : 'dark'); } catch (e) {}
-  paintScheme();
-});
-paintScheme();
 $('closeExport').addEventListener('click', () => { $('exportBox').hidden = true; });
 $('exportDetails').addEventListener('toggle', paintExport);
 $('copyBtn').addEventListener('click', async () => { $('exportText').value = exportMarkdown(); try { await navigator.clipboard.writeText($('exportText').value); $('exportStatus').textContent = 'Copied.'; } catch { $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C.'; } });
@@ -821,7 +681,7 @@ function runStep(s){
 function clearPreset(){ preset = -1; stepIdx = 0; presetOwned = false; paintPresets(); }
 function paintPresets(){
   if (!PRESETS.length) { $('presetGroup').hidden = true; return; }
-  $('presets').innerHTML = PRESETS.map((p, i) => `<button class="chip ${i === preset ? 'on' : ''}" data-p="${i}">${esc(p.title)}</button>`).join('') + `<button class="chip ghost" data-p="-1">Free</button>`;
+  $('presets').innerHTML = PRESETS.map((p, i) => `<button class="vl-tool-chip ${i === preset ? 'vl-tool-chip--on' : ''}" data-p="${i}">${esc(p.title)}</button>`).join('') + `<button class="vl-tool-chip vl-tool-chip--ghost" data-p="-1">Free</button>`;
   // Picking a preset starts it from the baseline. Every preset used to open with a Reset step that did this
   // by hand, which spent the reader's first click on housekeeping and left the grid stale until they made it.
   // "Free" is not a preset — it means stop guiding me — so it changes no option.
@@ -830,7 +690,7 @@ function paintPresets(){
   // No preset means no steps. Emptying the list rather than hiding it stops a stale "next" mark
   // from surviving inside the hidden note and reappearing with the next preset.
   if (preset < 0) { $('presetText').textContent = ''; $('presetSteps').innerHTML = ''; }
-  else { $('presetText').textContent = PRESETS[preset].text || ''; $('presetSteps').innerHTML = PRESETS[preset].steps.map((s, i) => `<button data-i="${i}">${i + 1}. ${esc(s.label)}</button>`).join('');
+  else { $('presetText').textContent = PRESETS[preset].text || ''; $('presetSteps').innerHTML = PRESETS[preset].steps.map((s, i) => `<button class="vl-tool-chip vl-tool-chip--ghost" data-i="${i}">${i + 1}. ${esc(s.label)}</button>`).join('');
     $('presetSteps').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.i; runStep(PRESETS[preset].steps[i]); stepIdx = i + 1; update(); })); }
   markSteps();
 }
@@ -846,17 +706,17 @@ const REGION_EL = {
   views: () => $('viewFind').parentNode, presets: () => $('presetGroup'), coach: () => $('coachToggle'),
   export: () => $('exportBtn'), reset: () => $('reset'),
   index: () => document.querySelector('#view .index'), verdict: () => document.querySelector('#view .verdict-bar'),
-  start: () => document.querySelector('#view .right .body > div'),
+  start: () => document.querySelector('#view .right .body > .lede'),
   findings: () => { const f = document.querySelector('#view .find'); return f ? f.parentNode : document.querySelector('#view .right .body'); },
   cards: () => document.querySelector('#view .cards') || document.querySelector('#view .right .body'),
   sheet: () => document.querySelector('#view .grid'),
 };
-const tourFrame = document.createElement('div'); tourFrame.className = 'tour-frame'; tourFrame.hidden = true;
-const tourCard = document.createElement('div'); tourCard.className = 'tour-card'; tourCard.hidden = true;
+const tourFrame = document.createElement('div'); tourFrame.className = 'vl-tour-frame'; tourFrame.hidden = true;
+const tourCard = document.createElement('div'); tourCard.className = 'vl-tour'; tourCard.hidden = true;
 tourCard.setAttribute('role', 'dialog'); tourCard.setAttribute('aria-label', 'Tour of this page');
-tourCard.innerHTML = '<div class="tour-head"><span class="label" id="tourRegion"></span><span class="label" id="tourCount"></span></div>'
-  + '<p id="tourWhat" class="annot"></p><p id="tourNow" class="tour-now" aria-live="polite"></p>'
-  + '<div class="tour-nav"><button class="chip" id="tourPrev" type="button">Back</button><button class="chip on" id="tourNext" type="button">Next</button><button class="chip ghost end" id="tourEnd" type="button">End</button></div>';
+tourCard.innerHTML = '<div class="tour-head"><span class="vl-label" id="tourRegion"></span><span class="vl-label vl-num" id="tourCount"></span></div>'
+  + '<p id="tourWhat" class="vl-tour-text"></p><p id="tourNow" class="now" aria-live="polite"></p>'
+  + '<div class="vl-tour-nav"><button class="vl-tool-chip" id="tourPrev" type="button">Back</button><button class="vl-tool-chip vl-tool-chip--on" id="tourNext" type="button">Next</button><button class="vl-tool-chip vl-tool-chip--ghost vl-tour-end" id="tourEnd" type="button">End</button></div>';
 document.body.append(tourFrame, tourCard);
 let tourAt = -1, tourFrom = null;
 function placeTour(){
@@ -934,13 +794,13 @@ if (TOUR.length) {
   let cols = 0, rows = 0;
   const count = () => {
     const r = zones.getBoundingClientRect();
-    zones.classList.toggle('av-zones--compact', r.width < 560);
+    zones.classList.toggle('vl-zones--compact', r.width < 560);
     const c = Math.max(1, Math.round(r.width / ZONE)), w = Math.min(LETTERS.length, Math.max(1, Math.round(r.height / ZONE)));
     if (c === cols && w === rows) return;
     cols = c; rows = w;
     const nums = Array.from({ length: c }, (_, i) => String(i + 1)), lets = [...LETTERS.slice(0, w)];
-    zones.querySelectorAll(':scope > .av-zones-edge').forEach(ol =>
-      ol.replaceChildren(...(ol.matches('.av-zones-edge--top, .av-zones-edge--bottom') ? nums : lets).map(label)));
+    zones.querySelectorAll(':scope > .vl-zones-edge').forEach(ol =>
+      ol.replaceChildren(...(ol.matches('.vl-zones-edge--top, .vl-zones-edge--bottom') ? nums : lets).map(label)));
   };
   new ResizeObserver(count).observe(zones);
   count();
