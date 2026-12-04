@@ -5778,6 +5778,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(w.toasts.at(-1)).toBe('Opening carded in Codex. Branch chat there works in the same folder.')
     await m.press({ key: 'grp-finished' })
     await opens(other, act(m, surface, 'open-1-ended'))
+    expect(w.toasts.at(-1)).toBe('Opening ended in Codex. What you write there works in the same folder, and Brigade does not see it.')
     expect(await has(m, surface, 'open-2-agy')).toBeUndefined()
     await opens(CHAT_LINK, m.press({ key: alone }))
     await opens(CHAT_LINK, m.press({ key: 'go-0-t1' }))

@@ -173,7 +173,7 @@ export async function readMembers(folder: string, io: Io, memory: RecordMemory):
   return { members, complete }
 }
 
-const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.get(m.state) === 'idle'
+export const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.get(m.state) === 'idle'
 
 /** A member's state as its card says it. The service follows a Claude Code member without running it, so only another one's silence says the service has gone. */
 export const memberWord = (m: Member, now: number): string =>

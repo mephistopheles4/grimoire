@@ -158,7 +158,7 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, harnessName, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
+  RECORDS_UNREAD, harnessName, isLive, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
@@ -1618,7 +1618,9 @@ async function openMember($: EngineInterface, m: Member | undefined) {
   await hostOpen($, m.chat, {
     none: 'Open has no opener on this system.',
     failed: program => `Could not open ${name} with ${program}.`,
-    done: () => `Opening ${name} in Codex. Branch chat there works in the same folder.`,
+    done: () => `Opening ${name} in Codex. ${isLive(m)
+      ? 'Branch chat there works in the same folder.'
+      : 'What you write there works in the same folder, and Brigade does not see it.'}`,
   })
 }
 
