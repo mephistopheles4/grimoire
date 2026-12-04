@@ -5,3 +5,4 @@ import '../brigade/service/members.test.mjs';
 import '../brigade/service/acp.test.mjs';
 import '../brigade/service/claude.test.mjs';
 import '../brigade/service/code.test.mjs';
+import '../brigade/service/mic.test.mjs';
