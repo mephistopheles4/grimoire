@@ -4,6 +4,7 @@
 
 import { spawn } from 'node:child_process'
 import { envFor } from './claude.ts'
+import { endGroup } from './processes.ts'
 
 export type Position = { line: number; character: number }
 export type Range = { start: Position; end: Position }
@@ -41,7 +42,8 @@ type Message = { id?: number | string; method?: string; params?: unknown; result
 const HUNG_MS = 5 * 60000
 
 export function startClient({ entry, folder, configuration, ended }: ClientOptions): Client {
-  const child = spawn(process.execPath, [entry, '--stdio'], { cwd: folder, env: { ...process.env, ...envFor() }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+  // It leads a process group of its own, so that the programs it starts can be ended with it.
+  const child = spawn(process.execPath, [entry, '--stdio'], { cwd: folder, env: { ...process.env, ...envFor() }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: process.platform !== 'win32' })
   const waiting = new Map<number, { done: (result: unknown) => void; failed: (problem: NoAnswer) => void; timer: NodeJS.Timeout }>()
   let id = 0
   let hasEnded = false
@@ -55,6 +57,9 @@ export function startClient({ entry, folder, configuration, ended }: ClientOptio
   function end(problem?: unknown): void {
     if (hasEnded) return
     hasEnded = true
+    // A program it started that hangs, such as tsserver, does not see it end. On
+    // Windows such a program was measured to end with it.
+    if (child.pid !== undefined) endGroup(child.pid)
     child.kill('SIGKILL')
     for (const { failed, timer } of waiting.values()) {
       clearTimeout(timer)
