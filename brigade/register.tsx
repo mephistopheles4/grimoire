@@ -91,8 +91,6 @@ import {
   isTypedHere,
   pressId,
   stateOf,
-  STATUS_DENIED,
-  STATUS_NAME,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import type { Inputs as StartInputs } from './start.ts'
@@ -3004,14 +3002,18 @@ type Seat = {
 }
 let browserSeat: Seat | undefined
 
-/** One call for the panel in a browser. Undefined when it failed. */
+/**
+ * One call for the panel in a browser. Undefined when it failed on its way or in the service.
+ * `$.mcp.call` throws only for a call that never left: one that did answers with `isError`, after a
+ * crash or a timeout too (measured on 2.1.336).
+ */
 async function askBrowser($: EngineInterface, config: string, browser: BrowserInput): Promise<BrowserAnswer | { refused: string } | undefined> {
   try {
     const server = await $.mcp.connect('brigade')
     if (!server.isConnected) return NOT_CONNECTED
     return browserAnswer(await $.mcp.call(server.server, 'status', { engine: { config, browser } }))
-  } catch {
-    return undefined
+  } catch (err) {
+    return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
   }
 }
 
@@ -3779,11 +3781,6 @@ export const register: Register = on => {
       return progress.written ? failedAfterLog() : refuseLog('error: the tool failed')
     }
   }).catch(() => ({ ...LOG_CAUGHT }))
-
-  // The service takes `engine` from this module alone, and a model can write an input that no
-  // tool declares. The engine shows this hook the calls of the model and of its subagents, and
-  // not the module's own. It decides from the call by itself, and denies when it fails.
-  on('tool.call', { tool: STATUS_NAME }, ($, e, next) => (Object.hasOwn(e, 'engine') ? { deny: STATUS_DENIED } : next(e))).catch(() => ({ deny: STATUS_DENIED }))
 
   // read_autonomy, answered here and nowhere beneath. A throw becomes a
   // refusal with no engine message, which means level 1.
