@@ -584,7 +584,7 @@ async function beTheApp(html, steps) {
   let give;
   let show;
   const say = message => frame.contentWindow.postMessage(message, '*');
-  const TOOLS = { voice_view: () => view, voice_start: () => ({ state: 'starting' }), voice_next: () => new Promise(done => (give = done)) };
+  const tools = new Map([['voice_view', () => view], ['voice_start', () => ({ state: 'starting' })], ['voice_next', () => new Promise(done => (give = done))]]);
   addEventListener('message', async ({ data }) => {
     if (data.shown) return show(data.shown);
     const { id, method, params } = data;
@@ -596,7 +596,8 @@ async function beTheApp(html, steps) {
     }
     if (method !== 'tools/call') return;
     if (params.name !== 'voice_view') seen.calls.push(params.name);
-    answer({ content: [], structuredContent: (await TOOLS[params.name]?.(params.arguments)) ?? {} });
+    const tool = tools.get(params.name);
+    answer({ content: [], structuredContent: typeof tool === 'function' ? await tool() : {} });
   });
   frame.srcdoc = html;
   const loaded = new Promise(done => (frame.onload = done));
