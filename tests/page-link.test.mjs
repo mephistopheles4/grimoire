@@ -648,7 +648,7 @@ test('claims 1 and 7, in the tab: a second open shows the changed file, and afte
 });
 
 test('claim 14: a tab whose stream broke connects again by itself, and one whose server was replaced says that the link has ended', IN_CHROME, async () => {
-  const page = newPage('<!doctype html><title>t</title><button data-send onclick="pageLink.send(\'after the break\')">Send to your agent</button>');
+  const page = newPage('<!doctype html><title>t</title><button data-send>Send to your agent</button><script>document.querySelector("[data-send]").onclick = () => pageLink.send("after the break")</script>');
   // This server runs in this process, so that its side of the stream can be broken here.
   const streams = [];
   subscribe('http.server.request.start', ({ request, response }) => void (request.url.endsWith('/stream') && streams.push(response)));
@@ -657,7 +657,7 @@ test('claim 14: a tab whose stream broke connects again by itself, and one whose
   streams.at(-1).destroy();
   await until('the page says so', async () => (await tab.js(CORNER)) === 'The connection to your agent broke. The page tries again by itself.');
   await until('it connected again', () => streams.length === 2);
-  const waiting = command(['wait', page]);
+  const waiting = command(['wait', page, '--for', '20']);
   await until('the page says that the agent listens', async () => (await tab.js(CORNER)) === 'Your agent is listening.');
   await tab.click('[data-send]');
   assert.match((await waiting).text, /\nafter the break\n$/);
