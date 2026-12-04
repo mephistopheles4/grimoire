@@ -15,6 +15,9 @@
 
 import type { Socket } from 'node:net'
 
+/** An app whose calls say which of its conversations they come from. */
+export type Host = 'antigravity' | 'codex'
+
 export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */

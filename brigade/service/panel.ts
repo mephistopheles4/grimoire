@@ -5,7 +5,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { LEVEL_NAMES, markKey, MAX_ENTRIES } from '../decisions.ts'
-import { assemblePage, KEY_MARK } from '../panel/assemble.ts'
+import { assemblePage, HOST_MARK, KEY_MARK } from '../panel/assemble.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { conversationOf, isOfModel, metaOf } from './leads.ts'
@@ -39,8 +39,8 @@ export const PANEL_RESOURCES = [{ uri: PANEL_URI, name: 'Brigade panel', mimeTyp
 /** The tools that go with the panel. */
 export const PANEL_TOOLS = [...LEAD_TOOLS, ...APP_TOOLS]
 
-/** Whether a caller gets the panel: a lead whose client can show it. */
-export const hasPanel = (who: Caller): boolean => who.hasUi === true && !who.member && !who.isStranger
+/** Whether a caller gets the panel: a lead in the Antigravity app, when that says it can show it. */
+export const hasPanel = (who: Caller): boolean => who.host === 'antigravity' && !who.member && !who.isStranger
 
 /** How many pages of one connection work at once. An app may have several open. */
 const MAX_KEYS = 10
@@ -48,8 +48,25 @@ const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 const OPEN_BY_HAND = "Open Brigade from the side pane's + menu if it did not open automatically."
 
-/** What the pages of one connection have: their keys, the oldest first, and by lead the requests they were shown. */
-type Pages = { keys: string[]; asked: Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>> }
+/** By lead, the requests that a page was shown. */
+type Asked = Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>>
+
+/** What the pages of one connection have: their keys, the oldest first, and the requests they were shown. */
+type Pages = { keys: string[]; asked: Asked }
+
+/** Whether the owner's acts pass, and if not, why. The snapshot tells it, and the page draws it. */
+export type Acts = 'on'
+
+/** Who presses, and for which lead. Each host has its own way to find that out, and what is done goes by this alone. */
+export type Asker = {
+  lead: string
+  /** The lead's open connection. */
+  who: Caller
+  /** What names the lead to members.ts in a call on that connection. */
+  meta: unknown
+  asked: Asked
+  acts: Acts
+}
 
 export function openPanel({ folder, leads, members, pullRequests, usage }: { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage }): Panel {
   const page = assemblePage()
@@ -68,7 +85,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
     const own = pagesOf(who)
     const key = randomBytes(16).toString('hex')
     own.keys = [...own.keys, key].slice(-MAX_KEYS)
-    return [{ uri: PANEL_URI, mimeType: MIME, text: page.replaceAll(KEY_MARK, key), _meta: { ui: LOOK } }]
+    return [{ uri: PANEL_URI, mimeType: MIME, text: page.replaceAll(KEY_MARK, key).replaceAll(HOST_MARK, who.host ?? ''), _meta: { ui: LOOK } }]
   }
 
   // --- the lead's own tools (S3.4 and S6.2) ---
@@ -106,7 +123,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
     }
   }
 
-  // --- the panel's tools (S6.3) ---
+  // --- the panel's tools (S6.3): who asks, for a page in the app ---
 
   async function callOfPage(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
     if (isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
@@ -127,17 +144,23 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
     const choice = fallbackMode ? leads.all() : undefined
     if (args.lead !== undefined && (choice ? !choice.some(({ lead }) => lead === args.lead) : args.lead !== from.lead)) return { refused: PANEL_REFUSALS.lead }
     const lead = from.lead ?? (args.lead as string | undefined)
-    if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : {}), ...snapshot(who, lead, args) })
-    if (lead === undefined) return { refused: PANEL_REFUSALS.lead }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaOf(lead), asked: pagesOf(who).asked, acts: 'on' }
+    if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : {}), ...(args.includeMic === true ? { mic: readMic() } : {}), ...snapshot(asker, args) })
+    return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
+  }
 
+  // --- and what is done, for a page of any host ---
+
+  async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
+    const { lead, who, meta, asked } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
-      const answer = await members.call(act, who, given, signal, metaOf(lead), 'owner')
+      const answer = await members.call(act, who, given, signal, meta, 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
     const own = members.of(who.connection, lead)
     switch (tool) {
       case 'panel_set_autonomy':
-        return setLevel(who, lead, args)
+        return setLevel(asker, args)
       case 'panel_mark_decision':
         return kept(mark(lead, args), () => ({}))
       case 'panel_toggle_todo':
@@ -148,25 +171,26 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
         if (!own.some(({ id }) => id === args.member)) return { refused: REFUSALS.member }
         return steer(tool === 'panel_stop_member' ? 'stop' : 'take_over', { member: args.member })
       case 'panel_request_detail':
-        return detail(who, lead, own, args.request)
+        return detail(asker, own, args.request)
       default: {
-        const asked = requestsOf(own).find(({ request }) => request.id === args.request)?.request
-        if (!asked) return { refused: REFUSALS.request }
-        const isLoaded = pagesOf(who).asked.get(lead)?.get(asked.id)?.isLoaded
-        if (args.decision === 'allow' && asked.inputLength > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
+        const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
+        if (!waits) return { refused: REFUSALS.request }
+        const isLoaded = asked.get(lead)?.get(waits.id)?.isLoaded
+        if (args.decision === 'allow' && waits.inputLength > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
         return steer('answer', { request: args.request, decision: args.decision })
       }
     }
   }
 
-  function snapshot(who: Caller, lead: string | undefined, args: Args) {
-    const always = { activeLead: lead ?? null, linearSlug: ownSlug() ?? null, ...(args.includeMic === true ? { mic: readMic() } : {}) }
-    if (lead === undefined) return { ...always, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
-    return { ...always, ...viewOf(sources, who.connection, lead, args as Wanted), requests: shownRequests(who, lead) }
+  /** What the page shows of the asker's lead, or of none. */
+  function snapshot(asker: Asker | undefined, args: Args) {
+    const linearSlug = ownSlug() ?? null
+    if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
+    const { lead, who, acts } = asker
+    return { activeLead: lead, linearSlug, acts, ...viewOf(sources, who.connection, lead, args as Wanted), requests: shownRequests(asker) }
   }
 
-  function shownRequests(who: Caller, lead: string) {
-    const { asked } = pagesOf(who)
+  function shownRequests({ who, lead, asked }: Asker) {
     const before = asked.get(lead)
     const now = Date.now()
     const waiting = requestsOf(members.of(who.connection, lead))
@@ -181,16 +205,15 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
     }))
   }
 
-  function detail(who: Caller, lead: string, own: readonly DispatchRecord[], request: unknown): PanelAnswer {
+  function detail({ lead, asked }: Asker, own: readonly DispatchRecord[], request: unknown): PanelAnswer {
     const found = requestsOf(own).find(one => one.request.id === request)?.request
     if (!found) return { refused: REFUSALS.request }
-    const { asked } = pagesOf(who)
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead.set(found.id, { firstSeenAt: Date.now(), ...ofLead.get(found.id), isLoaded: true }))
     return done({ request: found.id, input: found.input, fullLength: found.inputLength, isUntrusted: true })
   }
 
-  function setLevel(who: Caller, lead: string, { level, goal }: Args): PanelAnswer {
+  function setLevel({ who, lead }: Asker, { level, goal }: Args): PanelAnswer {
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.seen(who, lead)

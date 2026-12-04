@@ -1,10 +1,14 @@
-// The page's way out, and the only file that knows the page is an MCP App in Antigravity
+// The page's way out, and the only file that knows the page is an MCP App, and in which app
 // (docs/spec/0020-brigade-panel-antigravity.md, S7.2). panel.js and panel.css know nothing of
 // the app, so a page that runs elsewhere brings another file with this one function.
 //
 // connectHost() answers:
+//   words                       the sentences that name what is around the page, each a title and
+//                               its paragraphs: `end` when the page has ended, `pick` above the
+//                               list of leads, `none` when there is no lead.
 //   call(tool, inputs, isPoll)  one call to the Brigade service. Never rejects. Answers { data },
-//                               { refused: words }, or {} when no answer came.
+//                               { refused: words }, { hasEnded: true } when the service no longer
+//                               knows this page, or {} when no answer came.
 //   send(text)                  one message to the lead as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came.
 //   canSend()                   whether there is a chat to send to.
@@ -15,8 +19,25 @@ function connectHost() {
   const MAX_CALLS = 4;
   const PATIENCE = 30_000;
   const LINKS = ['https://github.com/', 'https://linear.app/'];
+  // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
+  const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
+  // By the name that the service gives the app (`Host` in brigade/service/wire.ts).
+  const WORDS = {
+    antigravity: {
+      end: {
+        title: 'Close this panel and open it again',
+        says: [
+          "The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the side pane's + menu, under Plugins.",
+          "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on.",
+        ],
+      },
+      pick: { title: 'Which lead?', says: ['The app did not say which conversation this panel belongs to.'] },
+      none: { title: 'No lead yet', says: ['In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.'] },
+    },
+  };
 
-  const key = JSON.parse(document.getElementById('page-key').textContent);
+  const ownData = id => JSON.parse(document.getElementById(id).textContent);
+  const key = ownData('page-key');
   const waiting = new Map();
   const queue = [];
   let last = 0;
@@ -98,7 +119,10 @@ function connectHost() {
     request('tools/call', { name, arguments: { ...inputs, key } }).then(({ result }) => {
       running--;
       if (!result) done({});
-      else if (result.isError) done({ refused: String(result.content?.[0]?.text ?? 'Refused.') });
+      else if (result.isError) {
+        const refused = String(result.content?.[0]?.text ?? 'Refused.');
+        done(refused === KEY_GONE ? { hasEnded: true } : { refused });
+      }
       else done(result.structuredContent ? { data: result.structuredContent } : {});
       next();
     });
@@ -123,6 +147,7 @@ function connectHost() {
   const isLink = url => typeof url === 'string' && LINKS.some(start => url.startsWith(start));
 
   return {
+    words: WORDS[ownData('page-host')],
     call: async (name, inputs, isPoll = false) => {
       await ready;
       return new Promise(done => {

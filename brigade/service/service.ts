@@ -98,7 +98,7 @@ export async function startService({ place, version, settings, harnesses = new M
       } else if (message?.brigade === 'account') {
         who.account = message.digest
       } else if (message?.brigade === 'client') {
-        who.hasUi = message.ui === true
+        who.host = message.ui === true ? 'antigravity' : undefined
       } else if (message?.brigade === 'restart') {
         restartWanted = true
         if (answering > 0 || web.answering() > 0 || members.held() > 0) send(socket, { brigade: 'waits' })

@@ -87,7 +87,7 @@ export async function answer(
     case 'initialize': {
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
-      who.hasUi = showsPanel(params)
+      who.host = showsPanel(params) ? 'antigravity' : undefined
       who.isGreeted = true
       const notes = [
         ...(service.restartWaits ? [RESTART_WAITS] : []),
