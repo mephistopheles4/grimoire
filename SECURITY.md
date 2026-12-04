@@ -55,7 +55,7 @@ it and who can still read a linked page, and
 **The Brigade service is a background process that the plugin starts.**
 Its code is in `brigade/service/`. Since 0.208.0 the plugin registers its shim as an MCP server, and since 0.210.0 Antigravity can install it too, so every
 Claude Code or Antigravity session that has the plugin runs the shim, and the first one starts the service: one per user, and one more for each checkout loaded as a plugin, which outlives the session, answers on a local
-pipe and opens no network port. It keeps a record of each member it starts and two logs
+pipe. Since 0.236.0 it also listens on `127.0.0.1`, on Windows alone, while a Brigade panel that the owner opened in a browser is signed in, 12 hours at most: one page at a time, let in by a link that works once ([detail](docs/security/brigade.md#the-brigade-panel-in-a-browser)). Otherwise it opens no network port. It keeps a record of each member it starts and two logs
 in its data folder, and since 0.220.0 has a `leads/` folder there for each lead's roster, to-do ticks, decisions, marks and autonomy level, which stays until the owner deletes it. Since 0.222.0 a lead in the Antigravity app fills it through the tools of the Brigade panel, whose inputs and answers go to the provider of that conversation's model ([detail](docs/security/brigade.md#the-brigade-panel)). While such a panel is open the service runs `gh pr list` for the pull requests on that lead's roster, under the owner's GitHub sign-in. It can start members on Claude Code, on Antigravity, on Codex through an adapter the owner installs, and on
 agents the owner names in its settings file. An Antigravity member starts in Antigravity's own auto mode: Antigravity's checker approves most of its edits and commands, and the session that leads it sees only what that mode still asks. A Codex member starts in Codex's `agent` mode or not at all: Codex's own reviewer decides most requests there, and a command it approves leaves Codex's sandbox with nobody asked. A Codex member starts only in a folder that Codex's own settings trust, and those settings, `.codex/config.toml` in the home folder, can hold keys; the service keeps only the project entries while it checks. The output of a Codex member's commands goes to OpenAI too, or to the provider Codex's settings name, and those commands can read almost any file of the owner's. A member's task, its messages and the code it reads
 go to that agent's provider. What a member writes and asks for also goes to its lead's provider, and the name and repository of every member to the provider of any session that asks for the status: for Antigravity, Google or the provider of another model picked there. The service has the environment of the session that started it for as long as it runs, secrets included, and gives it, less the variables that name a session, and for every agent but Claude Code less git's own variables, to the members it starts for any session. It refuses to start a Claude Code member for a session whose API key, gateway or provider settings differ from its own, and runs `claude agents --json` every 15 seconds while it has a Claude Code member to follow. Its code tools run a language server over a project, and a rename writes the worktree's files; they do nothing until one is installed in the service's tools folder. `install_language_server` puts one there when a session asks: it downloads the latest packages from npm (of TypeScript, the latest 6), held to no exact version and no hash, and the code tools then run them. The [Brigade page](docs/security/brigade.md#the-brigade-service) has the detail.
@@ -153,15 +153,15 @@ list, with at most one checked owner/name from a card's field passed as
 `GH_REPO` in the run's environment, whose characters keep any host form out
 (no host part such as `example.com/` can pass): once a minute per repository,
 the named repositories taking turns past five, with a
-15-second limit and one run at a time. Since 0.218.0 a second fixed list
-follows for a repository where a shown card's pull request is open: `gh pr list
---state open` with each pull request's checks, merge state and reviews, whose
-bodies a fixed filter drops inside `gh`. Together that is at most 12 runs a
+15-second limit and one run at a time. Since 0.218.0 a second run
+follows for a repository where a shown card's pull request is open, since 0.231.0
+`gh api graphql` with one fixed query: it only reads, and asks for each open pull request's checks,
+merge state, target branch and reviews, without the reviews' text. Together that is at most 12 runs a
 minute. From it the pane hands the lead one note, in fixed words, when a
-member's pull request has failed checks, a conflict or a new review, is ready to
-merge, or can't be read: so anyone who can review a pull request on a card can
+member's pull request has failed checks, a conflict, an approval or a new review, is
+ready to merge, had its target branch move, or can't be read: so anyone who can review a pull request on a card can
 start a lead turn, at most one every 15 reads on each pull request, with none of
-their own text in it. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
+their own text in it, and so can anyone who can push to the branch it targets. The lead then sends the member to read that review. Since 0.122.0 a press of a pull request
 pill also runs `gh pr view <number> --web`, a second fixed list: its one
 variable argument is the card's checked pull request number, on the command
 line, and the repository `gh` answered with is its `GH_REPO`, behind a constant `github.com/` host. It has the
@@ -218,7 +218,7 @@ and drops the rest of the answer, its cost included. The file holds numbers only
 of an install, and each turn overwrites it. With no such limits, as off a
 claude.ai subscription, nothing is written. The Brigade service reads it, and the
 usage summaries of a lead's sessions, for the Brigade panel in the Antigravity
-app. No tool gives a model the plan's limits, and none of the service's tools
+app and in a browser. No tool gives a model the plan's limits, and none of the service's tools
 gives it the summaries; a Claude Desktop lead's `read_context` gives each session's
 context figure, as before. The points below hold for this file too,
 except that it does not pile up.
@@ -669,7 +669,7 @@ edge audit sends to a provider: see
 installer downloads files: see
 [What Incantation's runtime installer contacts](#what-incantations-runtime-installer-contacts).
 The Brigade service also sends requests, to the npm registry, when a session asks it to
-install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity app: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
+install a language server, and to GitHub through `gh` while a Brigade panel is open in the Antigravity app or in a browser: see the [Brigade page](docs/security/brigade.md#the-brigade-service).
 
 No script in the tree rewrites a file a person hands it. The contract skill
 validates what it builds with `claude plugin validate --strict`, the standard

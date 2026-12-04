@@ -7,6 +7,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
 - [What the head chef does](#what-the-head-chef-does)
 - [The Brigade pane](#the-brigade-pane)
   - [In the Antigravity app](#in-the-antigravity-app)
+  - [In a browser](#in-a-browser)
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
 
@@ -77,9 +78,10 @@ can name it on the row (`repo`, as `owner/name`): the pane then asks `gh` about
 that repository too, the repositories taking
 turns past five, and the pane names it on the Pull
 requests row. While one of these pull requests is open, the pane also reads its
-checks, merge state and reviews in the same minute, at most 12 runs a minute in
-all. It tells the lead when one has failed checks, a conflict or a new review, or
-is ready to merge, and when it can't read them three times in a row. **The
+checks, merge state, target branch and reviews in the same minute, at most 12 runs a
+minute in all. Once the lead is idle, it tells it when one has failed checks, a conflict,
+an approval or a new review, or is ready to merge, when the branch it targets moved,
+and when it can't read them three times in a row. **The
 details need `gh` installed, signed in, and run from a github.com repository.**
 Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". A pull request opened from a
@@ -225,6 +227,26 @@ service, and after the page was read ten more times. Your decisions are kept. Af
 sessions other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).
+
+### In a browser
+
+On Windows you can have the Antigravity app's panel in your ordinary browser, as wide as you like. Press
+**Open in browser** at the end of **Sessions**. The page starts on that conversation, and **Change** lists the others
+that are open now. There is one page at a time: opening another ends the one before.
+
+You can do there what you do in the app, with these differences:
+
+- **The level only goes down.** To raise it, or to write a goal, use the panel in the app.
+- **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
+  to copy. Paste the line in the lead's chat and send it yourself.
+- There is no voice bar.
+
+The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
+the app. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
+open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
+maker, and a permission request can hold a password or a key. So sign out before you let one loose there. If the page says that its link was used already and that
+was not you, open it again at once, which ends the other page. What it can reach:
+[the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
 ## The skill's own pages
 

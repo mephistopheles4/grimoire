@@ -66,7 +66,8 @@ background process the Claude Code plugin uses, and can start members on
 Antigravity and Claude Code. The Antigravity app also has the Brigade panel, with
 the sessions, the decisions, the pull requests, the autonomy level and the voice
 bar: open it from the side pane's + menu, under Plugins
-([more](docs/brigade-pane.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
+([more](docs/brigade-pane.md#in-the-antigravity-app)). On Windows it also opens
+[in your browser](docs/brigade-pane.md#in-a-browser). Most of head-chef's text describes a Claude Desktop lead,
 and the service's tools that look up and rename code don't work for an
 Antigravity lead. It needs `node` 24 on your PATH.
 
@@ -342,9 +343,10 @@ files you ask for:
   or pull request, is opened by the app or terminal itself, with no `gh` run; a to-do's Linear identifier opens its
   Linear page only when you set `GRIMOIRE_LINEAR_SLUG`, through the same opener as Open in app), and once a minute for each other repository a
   row names, the repositories taking turns past five. While one of those pull
-  requests is open, a second `gh pr list` in the same minute reads the open ones'
-  checks, merge state and reviews' authors, so the pane can hand the lead a note
-  when one needs something (since 0.218.0). That is at most 12 runs a minute,
+  requests is open, a second run in the same minute, one fixed `gh api graphql` query
+  that only reads, gets the open ones' checks, merge state, target branch, and reviews'
+  authors and states, so the pane can hand the lead a note when one needs something
+  (since 0.218.0). That is at most 12 runs a minute,
   which use your GitHub sign-in. Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then
   fills it with one checked line; it keeps neither the draft nor the engine's
@@ -409,6 +411,7 @@ files you ask for:
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
   A lead in the Antigravity app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
+  On Windows, while you have that panel open in a browser, the service listens on `127.0.0.1` for that one page, 12 hours at most.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
   A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).

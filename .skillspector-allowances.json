@@ -144,6 +144,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/holder.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The line between a listener and the program that holds it: JSON lines over the listener's own standard input and output. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-04 (GRIM-142): the file holds no rm, del or erase, and its one delete takes an answered ask out of a Set in memory; it has no eval, no Function constructor and no shell string, starts no program, touches no file and reaches no network."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/lib.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [

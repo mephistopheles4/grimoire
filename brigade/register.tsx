@@ -1129,6 +1129,10 @@ const MAX_NAMED_ROWS = 100
 // The pull request watch (spec 0019): module memory, as above. The base
 // repository's reads are counted under the empty name.
 const prWatch = newPrWatch()
+// The lead's own turns, from the turn hooks, pane open or not: how many started,
+// and whether one runs. The engine queues a prompt submitted while one runs, and a
+// pull request note could be false by the time it is handed over.
+const leadTurns = { started: 0, running: false }
 
 // The PRs the shown cards carry: the numbers of those that name no
 // repository, and, by repository, the numbers of those that name one. A card
@@ -1199,11 +1203,11 @@ async function runGh($: EngineInterface, repo?: string): Promise<ReadonlyMap<num
 }
 
 // The watch's read of one repository, after the pane's own (spec 0019): the
-// second list runs only when the first says a shown pull request is open. Either
-// list failing is a failed read, and so is a second one without a pull request the
+// second run goes only when the first says a shown pull request is open. Either
+// run failing is a failed read, and so is a second one without a pull request the
 // first called open: an entry of another shape is left out, and the lead would
-// have neither a note nor a timer for it. The base answer counts only for the
-// pinned repository, as `takeBase` holds it.
+// have neither a note nor a timer for it. The base run asks for the pinned
+// repository, as `takeBase` holds it.
 async function watchPrs($: EngineInterface, open: () => boolean, repo: string, wanted: readonly number[]): Promise<readonly WatchedPr[]> {
   const b = repo === '' ? { answers: ghAnswers, down: ghDown } : ghNamed.get(repo)
   const isOpen = (n: number) => ['open', 'draft'].includes(b?.answers.get(n)?.state ?? '')
@@ -1212,15 +1216,15 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
     return []
   }
   let found: readonly WatchedPr[] = []
-  const run = watchRun(repo === '' ? undefined : repo)
+  const want = repo === '' ? ghRepo : repo
+  const run = watchRun(want)
   if (run !== undefined && (await hostTold($))) {
     if (!open()) return []
     try {
       const ran = await $.process.run([...run.argv], run.init)
       if (ran.exitCode === 0 && ran.isStdoutTruncated === false && typeof ran.stdout === 'string') {
         const parsed = parseWatch(ran.stdout)
-        const want = (repo === '' ? (ghRepo ?? '') : repo).toLowerCase()
-        if ('value' in parsed && parsed.value.every(p => p.repo === want)) found = parsed.value
+        if ('value' in parsed && parsed.value.every(p => p.repo === want?.toLowerCase())) found = parsed.value
       }
     } catch {
       // A failed read.
@@ -1233,8 +1237,9 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
 
 // Hands the lead what one pass of reads found, as one fixed note, not awaited: a
 // submit that is dropped or rejected leaves it for the next read. A card whose pull
-// request is known merged is not one to keep a timer for.
-function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[]) {
+// request is known merged is not one to keep a timer for. `idle` is false when a
+// turn of the lead's ran during the pass: it may have merged what the pass read.
+function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly WatchedPr[], idle: boolean) {
   const members = new Map<string, string>()
   const cardsOf = new Map<string, string[]>()
   for (const { title, repo, n } of shown) {
@@ -1243,7 +1248,7 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
     const merged = repo === '' ? ghMerged : ghNamed.get(repo)?.merged
     if (merged?.has(n) !== true) cardsOf.set(repo, [...(cardsOf.get(repo) ?? []), title])
   }
-  const note = prNote(prWatch, members, found, cardsOf)
+  const note = prNote(prWatch, members, found, cardsOf, idle)
   if (note === undefined) return
   void Promise.resolve($.prompt.submit({ text: note.text }))
     .then(r => {
@@ -1260,6 +1265,8 @@ function notePrs($: EngineInterface, shown: readonly ShownPr[], found: readonly 
 async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
   if (asking) return
   asking = true
+  const turns = leadTurns.running ? undefined : leadTurns.started
+  const idle = () => leadTurns.started === turns
   try {
     const [{ cards }, hid, moves] = await Promise.all([read($, roster), read($, dismissed), movesOf($)])
     const { base, named, shown } = shownPrs(cards, new Set(hid), moves)
@@ -1272,7 +1279,7 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
     const namedWanted = [...named].filter(([r, ns]) => !ns.every(n => ghNamed.get(r)?.merged.has(n) === true)).map(([r]) => r)
     if (!baseWanted && namedWanted.length === 0) {
       // Nothing to read, but the watch forgets what no card carries.
-      notePrs($, shown, found)
+      notePrs($, shown, found, idle())
       return
     }
     const now = await $.clock.now()
@@ -1288,7 +1295,7 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
         readDone(prWatch, r, false)
       }
       if (due.length > 0) ghLast = due[due.length - 1]
-      notePrs($, shown, found)
+      notePrs($, shown, found, idle())
     }
     if (baseWanted) {
       if (!(await hostTold($))) {
@@ -1318,7 +1325,7 @@ async function askGh($: EngineInterface, open: () => boolean, tick: boolean) {
       found.push(...(await watchPrs($, open, r, named.get(r) ?? [])))
       if (!open()) return
     }
-    notePrs($, shown, found)
+    notePrs($, shown, found, idle())
   } finally {
     asking = false
   }
@@ -3345,6 +3352,7 @@ export const register: Register = on => {
   // Every session's own usage summary, written from its steps and turn ends.
   registerWriter(on, e => {
     if (e.agentId !== undefined) return undefined
+    leadTurns.running = false
     // With the pane closed nothing is added.
     if (timers.length === 0) {
       endTurn(owedRoster)
@@ -3629,6 +3637,10 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     // The Incantation relay's flag for a lead turn that runs (voice-relay.ts); it cannot throw.
     relayTurnStart(e)
+    if (e.agentId === undefined) {
+      leadTurns.started++
+      leadTurns.running = true
+    }
     if (lateOffer && e.agentId === undefined) {
       try {
         await lateTurn($)
