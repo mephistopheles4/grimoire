@@ -588,7 +588,7 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.deepEqual([next.worker.leadGone, next.later.state, Object.keys(next).length], [true, 'failed', 2]);
 });
 
-test('claim 16: an error line holds its time and its place in the code, and goes only after 30 days', async t => {
+test('claim 16: an error line holds its time, its text and its place in the code, and goes only after 30 days', async t => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -605,13 +605,13 @@ test('claim 16: an error line holds its time and its place in the code, and goes
   harness.members.get('worker').events.state('working');
   const lines = log('service.log');
   assert.deepEqual(lines.map(line => [line.what, line.member, line.at]), times.map(time => ['record', id, time]));
-  for (const line of lines) assert.match(line.place, /^files\.ts:\d+$/);
+  for (const line of lines) assert.deepEqual([/^files\.ts:\d+$/.test(line.place), line.message.includes(path)], [true, true]);
   t.mock.timers.setTime(begun + 31 * DAY);
   await lead.call('status');
   assert.deepEqual(log('service.log').filter(line => times.includes(line.at)), [lines[1]]);
 });
 
-test('claim 28: error text of a harness is in nothing the service answers or keeps', async () => {
+test('claim 28: error text of a harness is in the service log, and in nothing the service answers or keeps elsewhere', async () => {
   await serve();
   const lead = await asLead();
   const answers = [];
@@ -623,8 +623,8 @@ test('claim 28: error text of a harness is in nothing the service answers or kee
   sends.events.state('idle');
   sends.problem = new Error(SECRET);
   answers.push(await lead.call('send', { member: 'sends', message: 'x' }));
-  fails.events.failed('ended', `stderr: ${SECRET}`);
-  stops.onStop = () => stops.events.failed('ended', SECRET);
+  fails.events.failed('ended', new Error(SECRET));
+  stops.onStop = () => stops.events.failed('ended', new Error(SECRET));
   answers.push(await lead.call('stop', { member: 'stops' }));
   const throws = () => {
     throw new Error(SECRET);
@@ -641,10 +641,11 @@ test('claim 28: error text of a harness is in nothing the service answers or kee
   assert.deepEqual(records().map(record => [record.name, record.state, record.reason]).sort(), [
     ['fails', 'failed', 'ended'], ['never', 'failed', 'start'], ['sends', 'failed', 'send'], ['sticks', 'failed', 'stop'], ['stops', 'stopped', undefined],
   ]);
-  for (const kept of [answers, records(), log('start.log'), log('service.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
+  for (const kept of [answers, records(), log('start.log')]) assert.ok(!JSON.stringify(kept).includes(SECRET));
   const lines = log('service.log');
   assert.deepEqual(lines.map(line => line.what), ['start', 'send', 'ended', 'ended', 'tool answer', 'stop']);
   assert.deepEqual([lines[0].member, lines[0].error], [recordOf('never').id, 'Error']);
+  for (const { what, message } of lines) assert.equal(message, SECRET, what);
 });
 
 // --- a Claude Code lead in the browser panel (spec 0021, S5) ---
@@ -691,7 +692,7 @@ async function seated(web, session = ONE, fields = {}) {
   return { lead, seat, tell: more => lead.ask({ seat, state: shown({ ...fields, ...more }) }), listen: (results = []) => lead.ask({ seat, listen: { results } }) };
 }
 
-test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name its client gave', { timeout: 20000 }, async t => {
+test("0021 claim 13: an app's chat and a member get no seat, and a Claude Code session gets one for an id that can be its own", { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const worker = await asLead();
   await run(worker, 'worker');
@@ -699,7 +700,6 @@ test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name
   const refused = async (given, why) => assert.deepEqual(await given, { refused: why });
   const CONVERSATION = { _meta: { 'antigravity.google/conversation_id': TWO } };
   for (const [who, more] of [
-    [await claude({ folder }, {})], [await claude({ folder }, { clientInfo: { name: 'claude-code-2' } })],
     [await claude({ folder }, { ...CLAUDE, capabilities: { extensions: { 'com.google.antigravity/ui': {} } } })],
     [await claude(), CONVERSATION], [await claude({ folder, member: id })], [await claude({ folder, member: 'unknown' })],
   ]) await refused(who.ask({ open: { session: ONE } }, more), SEAT_REFUSALS.client);
@@ -764,6 +764,14 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   assert.deepEqual(await first.tell({ level: { level: 4, setAt: 0 } }), { refused: SEAT_REFUSALS.state });
   assert.deepEqual(await first.tell({ roster: { cards: [], todos: [], more: 'a'.repeat(1024 * 1024) } }), { refused: SEAT_REFUSALS.state });
 
+  // What another version of the mod sends beside that, or in another form, is left out, and the lead stays.
+  assert.deepEqual(await first.tell({
+    more: 1, level: { level: 2, setAt: 3000, goal: 'a'.repeat(301), more: 1 }, moves: [{ name: 'build-1', value: 'waiting', more: 1 }, { name: 'other', value: 'gone' }],
+    pulls: { base: [{ ...row, title: 'b'.repeat(500), more: 1 }, { ...row, number: -1 }], named: 1, pinned: 'owner/repo', isDown: false, more: 1 },
+  }), {});
+  const lenient = await now.snapshot({ lead: ONE });
+  assert.deepEqual([lenient.errors, lenient.autonomy, lenient.cards[0].word, lenient.pullRequests.open.map(({ title }) => title[0])], [{}, { level: 2, setAt: 3000 }, 'idle', ['b', 'o']]);
+
   assert.equal(look.mock.callCount(), 0);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
   assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat));
@@ -799,6 +807,26 @@ test('0021 claim 15: from the page a member\'s request is answered, and one take
   assert.deepEqual([now.left.request.input, now['not-mine'].id], [SECRET, undefined]);
 });
 
+test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex member's chat opens, and its mod hears nothing of it", { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  harnesses.set('codex', harness);
+  t.after(() => harnesses.delete('codex'));
+  const { lead } = await seated(web);
+  const other = await asLead();
+  for (const [who, name] of [[lead, 'own'], [other, 'not-mine']]) {
+    await run(who, name, { harness: 'codex' });
+    harness.members.get(name).events.session(TWO);
+  }
+  const page = await web.signIn();
+  const { cards } = await page.snapshot({ lead: ONE });
+  assert.deepEqual(cards.map(({ member }) => [member.name, member.canOpen]), [['own', true]]);
+  const before = web.links.length;
+  const openMember = name => page.call('panel_open_member', { lead: ONE, member: recordOf(name).id });
+  assert.deepEqual(await openMember('not-mine'), { refused: `Refused: ${REFUSALS.member}.` });
+  assert.deepEqual(await openMember('own'), { data: {} });
+  assert.deepEqual(web.links.slice(before).map(String), [`codex://threads/${TWO}`]);
+});
+
 test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
@@ -810,13 +838,13 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   const { decisions } = await page.snapshot({ lead: ONE });
   const key = decisions.toReview.entry.key;
 
-  for (const level of [3, 4, 0, '1']) await says(press('panel_set_autonomy', { level }), PANEL_REFUSALS.onlyDown);
-  await says(press('panel_set_autonomy', { level: 1, goal: 'x' }), PANEL_REFUSALS.onlyDown);
+  for (const level of [4, 0, '1']) await says(press('panel_set_autonomy', { level }), LEAD_REFUSALS.level);
   await says(press('panel_toggle_todo', { id: 't9' }), LEAD_REFUSALS.todo);
   await says(press('panel_mark_decision', { action: 'read', ids: ['x'] }), LEAD_REFUSALS.entry);
 
   const all = [
     [press('panel_set_autonomy', { level: 2 }), { act: 'level', level: 2 }, ({ level, previousLevel }) => assert.deepEqual([level, previousLevel], [2, 3])],
+    [press('panel_set_autonomy', { level: 3, goal: ' GRIM-1\n' }), { act: 'level', level: 3, goal: 'GRIM-1' }, ({ level, goal }) => assert.deepEqual([level, goal], [3, 'GRIM-1'])],
     [press('panel_toggle_todo', { id: 't1' }), { act: 'tick', todo: 't1', isTicked: true }, data => assert.equal(data.isTicked, true)],
     [press('panel_mark_decision', { action: 'flag', ids: [key] }), { act: 'mark', state: 'flagged', entries: [{ id: '1', at: 1000 }] }, data => assert.deepEqual(data, {})],
     [press('panel_mark_decision', { action: 'mark_all_read', digest: decisions.markAllDigest }), { act: 'mark_all', digest: decisions.markAllDigest }, data => assert.deepEqual(data, {})],
@@ -832,7 +860,7 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   const failed = press('panel_set_autonomy', { level: 1 });
   const { presses: [{ id }] } = await mod.listen();
   void mod.listen([{ id, result: 'changed' }]);
-  await says(failed, PANEL_REFUSALS.onlyDown);
+  await says(failed, SEAT_REFUSALS.level);
 
   // The call that brought it is still held, so it has to end before nobody listens.
   t.mock.timers.tick(10000);
@@ -858,22 +886,16 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   assert.deepEqual(await unsure, {});
 });
 
-test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 20000 }, async t => {
+test('0021 claim 17: a session has one seat, which the last to ask has, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const { lead, seat, listen } = await seated(web);
   const other = await claude();
   const refused = async (given, why) => assert.deepEqual(await given, { refused: why });
-  for (const who of [lead, other]) {
-    await refused(who.open(), SEAT_REFUSALS.taken);
-    for (const key of [undefined, 'x']) {
-      await refused(who.ask({ seat: key, state: shown() }), SEAT_REFUSALS.seat);
-      await refused(who.ask({ seat: key, listen: { results: [] } }), SEAT_REFUSALS.seat);
-    }
+  // The lead's own model calls on the same connection, and has not the key.
+  for (const [who, key] of [[lead], [lead, 'x'], [other], [other, seat]]) {
+    for (const asked of [{ state: shown() }, { listen: { results: [] } }, { move: { session: TWO } }, { leave: true }]) await refused(who.ask({ seat: key, ...asked }), SEAT_REFUSALS.seat);
   }
-  await refused(other.open(ONE, seat), SEAT_REFUSALS.taken);
-  await refused(other.ask({ seat, state: shown() }), SEAT_REFUSALS.seat);
-  await refused(other.ask({ seat, listen: { results: [] } }), SEAT_REFUSALS.seat);
   assert.equal(web.links.length, 1);
 
   // With its key it gets a new page, and takes the session's new id along.
@@ -887,13 +909,18 @@ test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its conne
   await lead.ask({ seat, state: shown() });
   assert.deepEqual([await leads(), web.links.length], [[TWO], 2]);
 
+  // A session that asks again without its key, also on another connection, has a new seat at once.
   const third = await claude();
+  const lost = await third.open();
   const its = await third.open();
+  await refused(third.ask({ seat: lost.seat, state: shown() }), SEAT_REFUSALS.seat);
   await third.ask({ seat: its.seat, state: shown() });
+  const back = await other.open();
+  await refused(third.ask({ seat: its.seat, state: shown() }), SEAT_REFUSALS.seat);
+  await other.ask({ seat: back.seat, state: shown() });
   const last = await web.signIn();
   assert.equal((await last.snapshot()).leads.length, 2);
-  await refused(lead.ask({ seat, move: { session: ONE } }), SEAT_REFUSALS.taken);
-  await third.close();
+  await other.close();
   while ((await last.snapshot()).leads.length > 1);
 
   await lead.ask({ seat, state: shown() });

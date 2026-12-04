@@ -1618,7 +1618,8 @@ const linking = new Set<string>()
 // one press at a time.
 async function openInApp($: EngineInterface, c: Card) {
   const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined || linking.has(app)) return
+  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
+  if (linking.has(app)) return
   const session = toolSession(c)
   if (session !== undefined) {
     if (opening.has(session)) return
@@ -1636,8 +1637,22 @@ async function openInApp($: EngineInterface, c: Card) {
 // tool, for a card that has a link.
 async function openLink($: EngineInterface, c: Card) {
   const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined) return
+  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
   await viaLink($, c, app)
+}
+
+// A Codex member's chat in the Codex app (GRIM-159), by the same opener. The link
+// comes from the service's record and is built from a checked id (`chatLink`).
+async function openMember($: EngineInterface, m: Member | undefined) {
+  if (m?.chat === undefined) return
+  const name = oneLine(m.name, 40)
+  await hostOpen($, m.chat, {
+    none: 'Open has no opener on this system.',
+    failed: program => `Could not open ${name} with ${program}.`,
+    done: () => `Opening ${name} in Codex. ${isLive(m)
+      ? 'Branch chat there works in the same folder.'
+      : 'What you write there works in the same folder, and Brigade does not see it.'}`,
+  })
 }
 
 // The Desktop menu's Split: the tool route alone, for a card with a Desktop
@@ -1674,8 +1689,8 @@ type OpenerWords = { none: string; failed: (program: string) => string; done?: (
 // The host's opener (explorer.exe, /usr/bin/open or /usr/bin/xdg-open, as the
 // host is proven below) given one address as one argument, with no shell, for at
 // most 15 s, one press per address at a time. The address is a link the caller
-// built from constants and a checked id: the card app link, or (the-pact#580) a
-// Linear item's page.
+// built from constants and a checked id: the card app link, a Codex member's chat,
+// or (the-pact#580) a Linear item's page.
 async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
   if (linking.has(app)) return
   linking.add(app)
@@ -2669,7 +2684,7 @@ const beforeGoal = (text: string, tail: string) => {
   const i = text.indexOf(REPLY_GOAL)
   return i < 0 ? `${text}${tail}` : `${text.slice(0, i)}${tail}${text.slice(i)}`
 }
-async function commandLevel($: EngineInterface, l: Level, goal: string | undefined): Promise<LevelAnswer> {
+async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry): Promise<LevelAnswer> {
   await landWaitingReset($)
   if (resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const sid = await levelSid($)
@@ -2704,14 +2719,14 @@ async function commandLevel($: EngineInterface, l: Level, goal: string | undefin
         : `Autonomy set to ${l} (${LEVEL_NAMES[l]}).`
   if (step.kind === 'none') return { line: `Autonomy is already ${l} (${LEVEL_NAMES[l]}).`, landed: false }
   if (step.kind === 'lower') {
-    await appendFixed($, sid, commandEntry(l), l)
+    await appendFixed($, sid, entryOf(l), l)
     await redraw($)
     return { line: set, landed: true }
   }
   // What waits to be logged goes first, as for a raise from the slider.
   await flushPane($, sid)
   const stuck = paneWaits.get(sid)?.writing === false
-  const entry = stuck ? undefined : await appendFixed($, sid, commandEntry(l), step.from)
+  const entry = stuck ? undefined : await appendFixed($, sid, entryOf(l), step.from)
   let landed = false
   await levelTurn(async () => {
     if (raising.get(sid)?.turn === step.turn) raising.delete(sid)
@@ -3020,8 +3035,8 @@ async function askService($: EngineInterface, tool: 'start' | 'stop', args: Part
 // The owner types /brigade browser, and the service opens the panel and gives this session a
 // seat in it. From then on the mod tells the service what the pane shows, on the pane's own
 // ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
-// a press goes the way of the same press in the pane, and a level only goes down. The key of
-// the seat is in this module alone. With no seat nothing here calls the service.
+// a press goes the way of the same press in the pane. The key of the seat is in this module alone.
+// With no seat nothing here calls the service.
 
 type Seat = {
   key: string
@@ -3140,16 +3155,22 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
   }
 }
 
-// What one press does: the whole list, each by the path of the same press in the pane. No press
-// carries text that reaches the conversation.
+// What one press does: the whole list, each by the path of the same press in the pane. A goal goes
+// the way of the mode command's, with the press's own entry in the log.
 async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
   if (press.act === 'level') {
-    // As on a pane that is not placed, so what would be a raise by now is dropped.
-    await pressLevel($, press.level, async () => false)
+    const { level, goal } = press
+    if (goal === undefined) {
+      // The press was made in the browser, so the pane need not be shown here.
+      await pressLevel($, level, async () => true)
+      if (raiseFailed) return 'unwritten'
+    } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
+      return 'unwritten'
+    }
     const sid = await levelSid($)
-    const now = sid === undefined ? undefined : await levelTurn(() => levelNow($, sid))
-    return now === press.level ? 'done' : 'changed'
+    const now = sid === undefined ? undefined : await levelTurn(() => levelState($, sid))
+    return now?.level === level && now.command?.goal === goal ? 'done' : 'changed'
   }
   if (press.act === 'tick') {
     const { todos } = await read($, roster)
@@ -4190,6 +4211,12 @@ export const register: Register = on => {
       return { element: e.element }
     }
 
+    // A member with no roster card, by its record's id.
+    if (verb === 'chat') {
+      await openMember($, members.find(m => slug(m.id) === slugged))
+      return { element: e.element }
+    }
+
     const now = await $.clock.now()
     // A member's row can move between the draw and the press, so it is found by its id, which is its own slug.
     const c = i < current.cards.length ? current.cards[i] : memberCards(current.cards, members, now).find(row => row.title === slugged && isFinished(row))
@@ -4327,7 +4354,7 @@ export const register: Register = on => {
     // The cards in their groups, each with its place in the roster, which every
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
-    // Then the members with no roster card. Their places are past the roster's, and a finished one can be dismissed.
+    // Then the members with no roster card. Their places are past the roster's, so a press finds one by its id.
     const all = paneRows(cards, now)
     const awayRows = awayTitles(awayNow, all, members, now)
     const hidden = new Set([...dismissedNow, ...awayRows])
@@ -4583,6 +4610,8 @@ export const register: Register = on => {
     // A done or stopped card draws no views, ◆ line, bar, meter or sparkline: a
     // finished session's cache and context mean nothing. No card draws a nudge to
     // reply or hand off (issue 581).
+    // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
+    const opens = (c: Card) => (appLink(c, found.get(c.title)) ?? memberOf(c, members, now)?.chat) !== undefined
     // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
     // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
     const messagesOf = (member: Member | undefined, place: string) => {
@@ -4612,8 +4641,6 @@ export const register: Register = on => {
         </Box>
       )
     }
-    // A member with no roster card: what its record says, and no button but Messages, since
-    // each other one of the pane's acts on a roster card.
     // Dismiss on a finished row itself, with no menu to open first (GRIM-170).
     const dismissButton = (i: number, title: string) => (
       <Box flexShrink={0}>
@@ -4645,6 +4672,8 @@ export const register: Register = on => {
         </Button>
       </Box>
     )
+    // A member with no roster card: what its record says, Open for a Codex one, Messages, and
+    // Dismiss once it has ended, since each other act of the pane's is on a roster card.
     const memberCard = (c: MemberCard, i: number) => {
       const { member, status } = c
       const ended = isFinished(c)
@@ -4677,6 +4706,13 @@ export const register: Register = on => {
                   <Text dimColor tabular>
                     {age}
                   </Text>
+                </Box>
+              )}
+              {member.chat !== undefined && (
+                <Box flexShrink={0}>
+                  <Button key={keyFor('chat', i, member.id)} plain dimColor onPress={noop}>
+                    Open
+                  </Button>
                 </Box>
               )}
               {ended && dismissButton(i, c.title)}
@@ -4730,7 +4766,7 @@ export const register: Register = on => {
       const report = last(c.title)
       // An idle card has no checkbox: its dot is full size and its title bold.
       const needs = markLook === IDLE_LOOK
-      const canOpen = appLink(c, found.get(c.title)) !== undefined
+      const canOpen = opens(c)
       const scope = `row-${i}-${slug(c.title)}`
       const shownSettings = settingsOrModel(c.settings, modelOf.get(c.title))
       const short = compactSettings(shownSettings)
@@ -5148,7 +5184,7 @@ export const register: Register = on => {
                 </Text>
               ))}
           </Box>
-          {t.session !== undefined && cards.some(c => c.title === t.session && appLink(c, found.get(c.title)) !== undefined) && (
+          {t.session !== undefined && cards.some(c => c.title === t.session && opens(c)) && (
             <Box flexShrink={0}>
               <Button key={keyFor('go', i, t.id)} onPress={noop}>
                 Open

@@ -12,11 +12,11 @@
 import child from 'node:child_process'
 import { searchPaths } from './python-packages.ts'
 
-const { folder, packages, worktree } = JSON.parse(new URL(import.meta.url).searchParams.get('environment')!)
+const { folder, packages } = JSON.parse(new URL(import.meta.url).searchParams.get('environment')!)
 const run = child.execFileSync as (...given: unknown[]) => unknown
 
 child.execFileSync = ((...given: unknown[]) => {
   const code = Array.isArray(given[1]) ? given[1].at(-1) : undefined
   if (typeof code !== 'string' || !code.includes('sys.prefix')) return run(...given)
-  return JSON.stringify({ path: searchPaths(packages, worktree), prefix: folder })
+  return JSON.stringify({ path: searchPaths(packages), prefix: folder })
 }) as typeof child.execFileSync

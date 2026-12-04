@@ -1,5 +1,5 @@
 import {
-  foldsCase, oneLine, pathKey, sepOf,
+  foldsCase, oneLine, pathKey, SESSION_ID, sepOf,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './roster.ts'
 
@@ -9,7 +9,8 @@ import {
 // session file, so its record is all the pane has of it. No engine or Node import.
 //
 // A record also holds a member's permission request, which is the member's own
-// text. None of that is kept here, nor a path, a connection or a process id.
+// text. None of that is kept here, nor a path, a connection or a process id. Of its
+// agent's own session only the link to a Codex chat is kept, for Open.
 
 /** What the pane keeps of one dispatch record. Times are in milliseconds. */
 export type Member = {
@@ -23,6 +24,8 @@ export type Member = {
   heartbeat: number
   /** A Claude Code member's job id, which a roster card may hold as `bgId`. */
   job?: string
+  /** The link to a Codex member's chat (`chatLink`). It is for the host's opener alone, so it goes into no state, tool answer or text. */
+  chat?: string
 }
 
 type Status = 'working' | 'idle' | 'done' | 'stopped'
@@ -47,6 +50,12 @@ const HARNESS_NAMES: ReadonlyMap<string, string> = new Map([
 
 /** The harness as a card names it. One from the service's settings file has the name it has there. */
 export const harnessName = (harness = CLAUDE_CODE): string => HARNESS_NAMES.get(harness) ?? oneLine(harness, 40)
+
+/** The link that opens a Codex member's chat in the Codex app, or undefined for any other member, and before Codex has named the chat. */
+export function chatLink({ harness, session }: { harness: string; session?: unknown }): string | undefined {
+  const id = harness === 'codex' && typeof session === 'string' ? session.toLowerCase() : ''
+  return SESSION_ID.test(id) ? `codex://threads/${id}` : undefined
+}
 
 const RECORD_FILE = /^[0-9a-f]{32}\.json$/
 const MAX_RECORD_BYTES = 2 * 1024 * 1024
@@ -90,6 +99,7 @@ function memberIn(text: string, id: string): Member | undefined {
   const isText = (v: unknown) => typeof v === 'string' && v !== ''
   const isTime = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
   if (r?.id !== id || ![r.name, r.harness, r.repository, r.issue].every(isText) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
+  const chat = chatLink(r)
   return {
     id,
     name: oneLine(r.name, 80),
@@ -100,6 +110,7 @@ function memberIn(text: string, id: string): Member | undefined {
     stateAt: r.stateAt,
     heartbeat: r.heartbeat,
     ...(isText(r.job) ? { job: r.job } : {}),
+    ...(chat === undefined ? {} : { chat }),
   }
 }
 

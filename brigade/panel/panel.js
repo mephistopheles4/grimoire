@@ -772,6 +772,7 @@
     const asked = ui.question?.uid === uid ? ui.question : undefined;
     const row = pr && pullRows(snap.pullRequests).find(({ number, cardTitle }) => cardTitle === title && number === pr);
     const doing = ui.busy.get(place)?.word;
+    const label = (text, word) => (doing === word ? word : text);
     const open = () => {
       if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
       show(`card-${uid}`);
@@ -784,6 +785,7 @@
       leaves(look.group, uid, index, `Stopped ${title}.`);
     });
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
+    const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     return h('li', { key: uid, class: 'card' },
       box || h('span', { class: one.graph ? `dial-box ${appOf(one)}` : 'dial-box plain', onclick: open }, dial(one)),
@@ -802,16 +804,20 @@
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once you take it over.`),
+          asked?.kind !== 'stop' && member?.canOpen && small(member.isLive
+            ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
+            : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            member?.canOpen && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isOff(place) }),
             member?.isLive && (member.leadGone
-              ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
+              ? button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isOff(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
             CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
-            button(doing ?? 'Stop it', stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
+            button(label('Stop it', 'Stopping'), stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
         noteAt(place),
@@ -1164,10 +1170,9 @@
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
     const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane' && snap.acts !== 'changed'; // A8
     const off = isOff('level');
-    const isTooHigh = one => !host.canRaise && one > level; // B4
-    const isShut = one => isTooHigh(one) || (one < level ? isWaiting('level') : off);
+    const isShut = one => (one < level ? isWaiting('level') : off);
     const pressLevel = one => () => {
-      if (isShut(one) || (!host.canRaise && one === level)) return;
+      if (isShut(one)) return;
       if (one === 3) return openGoal();
       setLevel(one);
     };
@@ -1184,9 +1189,8 @@
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
-          isTooHigh(3) && howToRaise(level),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
-            level === 3 && host.canRaise && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
+            level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
           h('label', { for: 'goal', class: 'strong' }, 'Goal for Turbo'),
           h('textarea', { id: 'goal', maxlength: '300', rows: '3', value: ui.goal, oninput: typeGoal }),
@@ -1217,13 +1221,6 @@
     return h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
       h('button', { key: id, id: `tab-${id}`, type: 'button', role: 'tab', 'aria-selected': String(isShown(id)), 'aria-controls': `view-${id}`, tabindex: isShown(id) ? '0' : '-1', onclick: () => go(id) },
         VIEWS[id][0], counts[id] > 0 && h('span', { class: 'badge' }, String(counts[id])))));
-  }
-
-  /** How the owner raises the level in the lead's own app (B4). */
-  function howToRaise(level) {
-    const way = host.words.raise[snap.leads?.find(one => one.lead === snap.activeLead)?.harness];
-    return way && h('div', { key: 'raise' }, h('p', {}, way.says), way.lines.filter(one => one.level > level).map(({ id, text, then }) =>
-      h('div', { key: id, class: 'row typed' }, h('span', { id: `line-${id}`, class: 'line' }, text), then && h('span', {}, then), copyButton(id), noteAt(`copy ${id}`))));
   }
 
   const shortOf = id => id.slice(0, 8);

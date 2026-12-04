@@ -4,6 +4,7 @@
 // the very program a dispatch record names, not another that took its id.
 
 import { execFile } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { readFileSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -23,6 +24,16 @@ export function run([program, ...args]: readonly string[], { timeoutMs, cwd, env
       resolve(typeof exitCode === 'number' ? { exitCode, stdout, isStdoutTruncated: false } : undefined)
     })
   })
+}
+
+/** How much of a program's error output is kept, in characters. */
+const MAX_ERRORS = 4000
+
+/** Keeps the last of what a program writes to its error output. The answer puts it on a problem, for the service log (./files.ts). */
+export function errorsOf({ stderr }: ChildProcess): <T>(problem: T) => T {
+  let output = ''
+  stderr?.setEncoding('utf8').on('data', (piece: string) => (output = (output + piece).slice(-MAX_ERRORS)))
+  return problem => (problem instanceof Error && output !== '' ? Object.assign(problem, { output }) : problem)
 }
 
 /** A running program, by what the system says of it. `startedAt` is in milliseconds. */

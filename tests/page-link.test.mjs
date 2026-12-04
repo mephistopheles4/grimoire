@@ -5,8 +5,9 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { subscribe } from 'node:diagnostics_channel';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
@@ -21,7 +22,7 @@ const work = mkdtempSync(join(tmpdir(), 'page-link-'));
 process.env.LOCALAPPDATA = work;
 process.env.HOME = work;
 const base = process.platform === 'win32' ? join(work, 'page-link') : join(work, '.cache', 'page-link');
-const { run, linked } = await import('../skills/eagle-eye/lib/page-link.mjs');
+const { run, linked, serve } = await import('../skills/eagle-eye/lib/page-link.mjs');
 
 const LIMIT = { timeout: 90_000 };
 const MIB = 1024 * 1024;
@@ -63,7 +64,7 @@ const ask = (address, { method = 'GET', headers = {}, body } = {}) =>
     req.end(body);
   });
 
-/** Plays a tab: loads the page from the file that the browser is started with, and listens to the stream. */
+/** Plays a tab: loads the page from the address that the browser is started with, and listens to the stream. */
 class Tab {
   heard = [];
   async load(address) {
@@ -107,9 +108,9 @@ async function openTab(page) {
   const tab = new Tab();
   const started = [];
   const result = await command(['open', page], {
-    start: file => {
-      started.push(file);
-      void tab.load(/url=([^"]+)"/.exec(readFileSync(file, 'utf8'))[1]);
+    start: address => {
+      started.push(address);
+      void tab.load(address);
     },
   });
   assert.equal(result.code, 0, result.text);
@@ -237,16 +238,15 @@ test('claim 7: with a send that nobody took, close changes nothing until it is t
   assert.equal(await listens(tab.port), false);
 });
 
-test('claim 8: a wrong Host, a wrong Origin, no secret, the other side\'s secret and one byte over 1 MiB are refused, on both sides', LIMIT, async () => {
+test('claim 8: a wrong Host, a wrong Origin, a wrong secret and one byte over 1 MiB are refused, on both sides', LIMIT, async () => {
   const page = newPage();
   const { tab } = await openTab(page);
-  const { agent } = JSON.parse(readFileSync(join(folderOf(page), 'link.json'), 'utf8'));
   const own = new URL(tab.address);
-  const pageSecret = own.pathname.split('/')[1];
+  const secret = own.pathname.split('/')[1];
   const json = { 'content-type': 'application/json' };
   const origin = own.origin;
   const agentAsks = (headers, body = '{"do":"reload"}') => ask(origin + '/agent', { method: 'POST', headers: { ...json, ...headers }, body });
-  const bearer = { authorization: 'Bearer ' + agent };
+  const bearer = { authorization: 'Bearer ' + secret };
 
   // The controls: the same requests with nothing wrong.
   assert.equal((await ask(tab.address)).status, 200);
@@ -264,12 +264,12 @@ test('claim 8: a wrong Host, a wrong Origin, no secret, the other side\'s secret
   for (const site of [undefined, 'cross-site', 'none']) assert.equal((await ask(tab.address + 'stream', { headers: site ? { 'sec-fetch-site': site } : {} })).status, 403, 'the stream for ' + site);
   for (const any of [origin, 'null']) assert.equal((await agentAsks({ ...bearer, origin: any })).status, 403, 'no browser is the agent');
 
-  for (const secret of ['', 'x'.repeat(pageSecret.length), agent]) {
-    assert.equal((await ask(origin + '/' + secret + '/')).status, 403);
-    assert.equal((await ask(origin + '/' + secret + '/send', { method: 'POST', headers: { ...json, origin }, body: '{"text":"x"}' })).status, 403);
+  for (const wrong of ['', 'x'.repeat(secret.length)]) {
+    assert.equal((await ask(origin + '/' + wrong + '/')).status, 403);
+    assert.equal((await ask(origin + '/' + wrong + '/send', { method: 'POST', headers: { ...json, origin }, body: '{"text":"x"}' })).status, 403);
   }
   assert.equal((await agentAsks({})).status, 403);
-  assert.equal((await agentAsks({ authorization: 'Bearer ' + pageSecret })).status, 403);
+  assert.equal((await agentAsks({ authorization: 'Bearer ' + 'x'.repeat(secret.length) })).status, 403);
 
   const filled = size => JSON.stringify({ text: 'x'.repeat(size - JSON.stringify({ text: '' }).length) });
   assert.equal((await tab.post('send', filled(MIB))).status, 200);
@@ -282,28 +282,15 @@ test('claim 8: a wrong Host, a wrong Origin, no secret, the other side\'s secret
   assert.equal(kept.length, 2, 'only the two good sends were kept');
 });
 
-test('claim 9: neither secret is in what a command prints or on a command line', LIMIT, async () => {
+test('claim 9: the secret is not in what a command prints', LIMIT, async () => {
   const page = newPage();
-  const { tab, started, text } = await openTab(page);
-  const { agent, pid } = JSON.parse(readFileSync(join(folderOf(page), 'link.json'), 'utf8'));
-  const secrets = [agent, new URL(tab.address).pathname.split('/')[1]];
+  const { tab, text } = await openTab(page);
+  const secret = new URL(tab.address).pathname.split('/')[1];
+  assert.match(secret, /^[0-9a-f]{64}$/);
   await tab.send('x');
   let printed = text;
-  for (const args of [['open', page], ['wait', page], ['wait', page, '--for', '0.2'], ['close', page, '--drop']]) {
-    if (args[0] === 'close') {
-      const line = process.platform === 'win32'
-        ? spawnSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`], { encoding: 'utf8' }).stdout
-        : process.platform === 'linux' ? readFileSync(`/proc/${pid}/cmdline`, 'utf8') : spawnSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
-      assert.match(line, /page-link\.mjs/, 'this is the server');
-      printed += line;
-    }
-    printed += (await command(args)).text;
-  }
-  printed += started.join();
-  for (const secret of secrets) {
-    assert.match(secret, /^[0-9a-f]{64}$/);
-    assert.ok(!printed.includes(secret));
-  }
+  for (const args of [['open', page], ['wait', page], ['wait', page, '--for', '0.2'], ['close', page, '--drop']]) printed += (await command(args)).text;
+  assert.ok(!printed.includes(secret));
 });
 
 test('claim 12: every copy of page-link.mjs in this repository is the same bytes', () => {
@@ -372,11 +359,11 @@ async function browser() {
   })());
 }
 
-/** Opens a page in Chrome through the file that the command starts the browser with. */
+/** Opens a page in Chrome at the address that the command starts the browser with. */
 async function openChrome(page) {
   const newTab = await browser();
   let tab;
-  const result = await command(['open', page], { start: async file => void (tab = await newTab(pathToFileURL(file).href)) });
+  const result = await command(['open', page], { start: async address => void (tab = await newTab(address)) });
   assert.equal(result.code, 0, result.text);
   return tab;
 }
@@ -658,6 +645,30 @@ test('claims 1 and 7, in the tab: a second open shows the changed file, and afte
   assert.equal(await tab.js(`document.getElementById('sendStatus').textContent`), 'Copied. Paste it in the chat.');
   await sleep(4000);
   assert.equal(tab.requests().length, before, 'a stream that came back by itself would have shown by now');
+});
+
+test('claim 14: a tab whose stream broke connects again by itself, and one whose server was replaced says that the link has ended', IN_CHROME, async () => {
+  const page = newPage('<!doctype html><title>t</title><button data-send>Send to your agent</button><script>document.querySelector("[data-send]").onclick = () => pageLink.send("after the break")</script>');
+  // This server runs in this process, so that its side of the stream can be broken here.
+  const streams = [];
+  subscribe('http.server.request.start', ({ request, response }) => void (request.url.endsWith('/stream') && streams.push(response)));
+  await serve(page);
+  const tab = await openChrome(page);
+  streams.at(-1).destroy();
+  await until('the page says so', async () => (await tab.js(CORNER)) === 'The connection to your agent broke. The page tries again by itself.');
+  await until('it connected again', () => streams.length === 2);
+  const waiting = command(['wait', page, '--for', '20']);
+  await until('the page says that the agent listens', async () => (await tab.js(CORNER)) === 'Your agent is listening.');
+  await tab.click('[data-send]');
+  assert.match((await waiting).text, /\nafter the break\n$/);
+
+  const other = newPage();
+  const old = await openChrome(other);
+  process.kill(JSON.parse(readFileSync(join(folderOf(other), 'link.json'), 'utf8')).pid);
+  await until('the page says so', async () => (await old.js(CORNER)) === 'The connection to your agent broke. The page tries again by itself.');
+  await openTab(other);
+  await until('the old tab is told', async () => /^The link to your agent has ended\./.test(await old.js(CORNER)));
+  assert.equal(await old.js('pageLink.on'), false);
 });
 
 test('claim 11, in the tab: the file works without a link, its button copies, and its picks are in the address', IN_CHROME, async () => {

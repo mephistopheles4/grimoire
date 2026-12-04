@@ -5754,6 +5754,48 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+const CHAT = '0a1b2c3d-0000-4000-8000-0000000000cc'
+const CHAT_LINK = `codex://threads/${CHAT}`
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-159 claim 5, ${surface}: Open of a Codex member's card, of one with no roster card and of a to-do's session opens its chat, and no other member has one`, async ($, on) => {
+    const cards = [card('carded'), card('ended', { status: 'done' }), card('agy')]
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards, todos: [{ id: 't1', text: 'look', session: 'carded' }, { id: 't2', text: 'look', session: 'agy' }] }) } })
+    })
+    const other = CHAT_LINK.replace(/cc$/, 'dd')
+    putRecord(w, 1, { name: 'carded', harness: 'codex', state: 'working', session: CHAT })
+    putRecord(w, 2, { name: 'ended', harness: 'codex', state: 'done', stateAt: w.clock.now(), session: other.slice(-36) })
+    putRecord(w, 3, { name: 'agy', harness: 'antigravity', state: 'working', session: CHAT })
+    putRecord(w, 4, { name: 'alone', harness: 'codex', state: 'working', session: CHAT.toUpperCase() })
+    putRecord(w, 5, { name: 'agy-alone', harness: 'antigravity', state: 'working', session: CHAT })
+    putRecord(w, 6, { name: 'no-chat-yet', harness: 'codex', state: 'starting' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const opens = async (link: string, press: Promise<unknown>) => {
+      await press
+      expect(explorer(w)).toEqual([['explorer.exe', link]])
+      w.procs.length = 0
+    }
+    const [alone, ...more] = (await m.findAll({})).map((n: Drawn) => String(n.props.key)).filter((key: string) => key.startsWith('chat-'))
+    expect([alone?.endsWith(`-${'4'.padStart(32, '0')}`), more]).toEqual([true, []])
+    await opens(CHAT_LINK, act(m, surface, 'open-0-carded'))
+    expect(w.toasts.at(-1)).toBe('Opening carded in Codex. Branch chat there works in the same folder.')
+    await m.press({ key: 'grp-finished' })
+    await opens(other, act(m, surface, 'open-1-ended'))
+    expect(w.toasts.at(-1)).toBe('Opening ended in Codex. What you write there works in the same folder, and Brigade does not see it.')
+    expect(await has(m, surface, 'open-2-agy')).toBeUndefined()
+    await opens(CHAT_LINK, m.press({ key: alone }))
+    await opens(CHAT_LINK, m.press({ key: 'go-0-t1' }))
+    expect(await m.find({ key: 'go-1-t2' })).toBeUndefined()
+    expect(`${await textOf(m)}${JSON.stringify(w.states)}`.toLowerCase().includes(CHAT)).toBe(false)
+  })
+}
+
 // What such a member wrote (docs/spec/0026-brigade-member-messages.md, S5), as the service writes it.
 const putMessages = (w: World, n: number, texts: string[]) =>
   w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${String(n).padStart(32, '0')}.json`, {
@@ -11086,14 +11128,32 @@ test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the
   expect(parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').length).toBe(2)
 })
 
-test('0021 claim 16: a lower level that has become a raise changes nothing, and any other act is refused', async ($, on) => {
+test('0021 claim 16: a level and a goal from the browser are set and logged as a press, also with the pane not shown, and what else the press holds is left', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  w.unplaced = true
+  const level = (n: number, more: Record<string, unknown>) => browserPress(w, s, { id: pressIdOf(n), act: 'level', ...more })
+  const now = () => [s.states.at(-1).level.level, s.states.at(-1).level.goal]
+  expect(await level(1, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  expect(await level(2, { level: 3, goal: 'GRIM-1', more: 1 })).toEqual(['done'])
+  expect(now()).toEqual([3, 'GRIM-1'])
+  expect((await readLevel($)).text).toContain('GRIM-1')
+  expect(await level(3, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  const entries = parsed(w, LOG).entries.filter((e: any) => e.source === 'owner')
+  expect(entries.map((e: any) => e.pick[0])).toEqual(['2', '3', '2'])
+  expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
+})
+
+test('0021 claim 16: an act that the mod does not know is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
   const before = w.text(LOG)
-  expect(await browserPress(w, s, { id: pressIdOf(1), act: 'level', level: 2 })).toEqual(['changed'])
   const others = [
-    { act: 'level', level: 3 }, { act: 'level', level: 1, goal: 'SECRET' }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
+    { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
     { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
   ]
   expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))

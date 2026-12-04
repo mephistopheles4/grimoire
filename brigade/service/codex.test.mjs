@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mjs';
 import { CODE_REFUSALS, MIC_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -24,7 +24,7 @@ const STEERING = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', '
 const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
-const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_mic_command'];
+const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_mic_command'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
 const PAGES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } };
@@ -56,13 +56,6 @@ async function serve() {
   open.push(service);
   return service;
 }
-
-/** What Codex sends with a call of the model in a chat. `turn` and `beside` change it: a key set to undefined is not sent. */
-const ofChat = (id, turn = {}, beside = {}) => ({
-  _meta: { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't', ...turn }, ...beside },
-});
-/** And of a helper agent of that chat, which has a thread of its own. */
-const ofHelper = (id, own) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
 
 /** The tools that tell Codex something of themselves. */
 const hinted = async who => (await who.ask('tools/list')).tools.filter(tool => tool.annotations).map(({ name }) => name);
@@ -140,7 +133,7 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the twelve tools 
     lead = await connect(at, { folder });
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: {} });
     assert.deepEqual(await lead.tools(), TODAY);
-    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status']);
+    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'code_diagnostics', 'code_references']);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -181,7 +174,7 @@ const OF_HELPER = {
   'a thread_source nobody knows': ofChat(A, { thread_source: 'other' }),
 };
 
-test("claim 4: a call that lacks one mark of the chat's model, or has one of something else, is refused every tool", async () => {
+test("claim 4: a call that lacks one mark of the chat's model, or has one of something else, is refused every tool but the code tools", async () => {
   await serve();
   const lead = await codex();
   await run(lead, 'worker', ofChat(A));
@@ -189,7 +182,7 @@ test("claim 4: a call that lacks one mark of the chat's model, or has one of som
   const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'allow' }, install_language_server: { language: 'typescript' } };
   for (const [calls, why] of [[BROKEN, REFUSALS.codexForm], [OF_HELPER, REFUSALS.subagent]]) {
     for (const [what, params] of Object.entries(calls)) {
-      for (const tool of TODAY) assert.equal(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), `Refused: ${why}.`, `${tool} with ${what}`);
+      for (const tool of TODAY.filter(name => !name.startsWith('code_'))) assert.equal(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), `Refused: ${why}.`, `${tool} with ${what}`);
     }
   }
   // The mod's own inputs are no way round it.
@@ -237,7 +230,7 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
-  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, wait: reads, read: own, set_roster: own, log_decision: own };
+  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, wait: reads, code_diagnostics: reads, code_references: reads, read: own, set_roster: own, log_decision: own };
   assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : []))), hints);
   assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
 
@@ -254,7 +247,7 @@ test("claim 1: the hints, the docked form and the counts alone are a Codex lead'
     const other = await connect(at, { folder });
     await other.ask('initialize', hello);
     const { tools } = await other.ask('tools/list');
-    assert.ok(tools.every(tool => !('annotations' in tool) && !('title' in tool)));
+    assert.ok(tools.every(tool => !('title' in tool) && (!('annotations' in tool) || tool.name.startsWith('code_'))));
     assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => [...OF_LEAD, ...OF_PAGE].includes(name))), /countsOnly|openai|Codex/);
   }
   const other = await connect(at, { folder });
@@ -274,7 +267,7 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
     const who = await connect(at, { folder, member });
     assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: {} });
     assert.deepEqual(await who.tools(), TODAY.filter(name => name !== 'answer' && name !== 'take_over'));
-    assert.deepEqual(await hinted(who), []);
+    assert.deepEqual(await hinted(who), ['code_diagnostics', 'code_references']);
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -434,12 +427,13 @@ async function withMembers(lead) {
   return waiting;
 }
 
-/** A press for each act that needs the proof, with its answer once it passes. The last four pass too, and are then refused for what they ask. */
+/** A press for each act that needs the proof, with its answer once it passes. The last five pass too, and are then refused for what they ask. */
 const presses = request => [
   ['panel_set_autonomy', { level: 3, goal: 'GRIM-1' }, 'ok'],
   ['panel_toggle_todo', { id: 't1' }, 'ok'],
   ['panel_answer_request', { request, decision: 'allow' }, 'ok'],
   ['panel_take_over', { member: recordOf('worker').id }, `Refused: ${REFUSALS.leadConnected}.`],
+  ['panel_open_member', { member: recordOf('worker').id }, `Refused: ${PANEL_REFUSALS.noChat}.`],
   ['panel_mark_decision', { action: 'none' }, `Refused: ${PANEL_REFUSALS.action}.`],
   ['panel_open_plan', { harness: 'none', isOpen: true }, `Refused: ${PANEL_REFUSALS.input}.`],
   ['panel_mic_command', { command: 'none' }, `Refused: ${MIC_REFUSALS.command}.`],
@@ -589,7 +583,7 @@ test("claim 9: a chat that is a Codex member's, live or ended, or a fork of one,
     for (const id of [A, B]) {
       const forms = { itself: ofChat(id), 'a helper of it': ofHelper(id, D), 'its threadId alone': { _meta: { threadId: id } }, 'its sessionId alone': { _meta: { sessionId: id } }, 'a fork of it': ofChat(D, { forked_from_thread_id: id.toUpperCase() }) };
       for (const [what, params] of Object.entries(forms)) {
-        for (const tool of TODAY) assert.equal(await lead.call(tool, { request: waiting, decision: 'allow', language: 'typescript' }, params), `Refused: ${REFUSALS.codexMember}.`, `${tool} from ${what}`);
+        for (const tool of TODAY.filter(name => !name.startsWith('code_'))) assert.equal(await lead.call(tool, { request: waiting, decision: 'allow', language: 'typescript' }, params), `Refused: ${REFUSALS.codexMember}.`, `${tool} from ${what}`);
       }
     }
   };
@@ -620,23 +614,6 @@ test("claim 9: a member's own connection is that member's, whatever Codex sends 
   }
   const stranger = await codex({ folder, member: 'nobody' });
   for (const params of [ofChat(D), {}]) assert.equal(await stranger.call('status', {}, params), `Refused: ${REFUSALS.stranger}.`);
-});
-
-// --- the code tools ---
-
-test('claim 10: the code tools refuse a Codex lead that was launched in a git checkout with a project', async () => {
-  await serve();
-  writeFileSync(join(folder, 'tsconfig.json'), '{}');
-  writeFileSync(join(folder, 'a.ts'), 'export const foo = 1\n');
-  const lead = await codex();
-  const symbol = { file: 'a.ts', line: 1, symbol: 'foo' };
-  for (const [tool, args] of Object.entries({ code_diagnostics: { file: 'a.ts' }, code_references: symbol, code_rename: { ...symbol, new_name: 'bar' } })) {
-    assert.equal(await lead.call(tool, args, ofChat(A)), `Refused: ${CODE_REFUSALS.noWorktree}.`, tool);
-    // Another client launched there gets as far as its language server.
-    assert.equal(await (await connect(at, { folder })).call(tool, args), `Refused: ${CODE_REFUSALS.noTypescript}.`, tool);
-  }
-  // An install is for no worktree, so it gets as far as its input, as from Antigravity.
-  assert.equal(await lead.call('install_language_server', { language: 'cobol' }, ofChat(A)), `Refused: ${CODE_REFUSALS.installLanguage}.`);
 });
 
 // --- the shim that Codex starts ---
@@ -681,7 +658,7 @@ async function pretend(welcome) {
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
       seen.push(message);
-      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION, key: 'k', ...welcome })}\n`);
+      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION, ...welcome })}\n`);
       if (message.brigade === 'restart') socket.write(`${JSON.stringify({ brigade: 'waits' })}\n`);
       if (message.id) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: message.method }] } })}\n`);
     });

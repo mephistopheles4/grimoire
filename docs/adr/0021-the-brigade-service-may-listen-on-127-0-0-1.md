@@ -46,3 +46,14 @@ covers that. The owner approved the spec with this risk as drafted (S14, questio
 Anything else that wants a page of its own on this machine needs the owner's
 word for its own port, and can take `brigade/service/web.ts`, which knows
 nothing of the panel.
+
+## Changed since
+
+The owner approved rows 2 to 6 of the audit on GRIM-164 on 2026-12-04, and
+GRIM-165 built them. The end after 12 hours is gone, the token is kept for the
+tab so that a page goes on when it is loaded again, and the page sets a level
+and a goal as the panel in the Antigravity app does. That another account could
+read the link is no longer the reason for Windows alone: on the other systems it
+has not been built and tried yet. A program, an account or an extension on the owner's machine is
+outside the threat model's scope, so the consequence above is no open issue.
+The checks on a website stay as they were.

@@ -17,7 +17,7 @@ import { folderSpelling } from '../start.ts'
 import type { Pair, Roster } from '../types'
 import { sweepTicks, ticksFrom, toggleTick } from '../view.ts'
 import { originRepository } from './checkout.ts'
-import { count, each, isFileOrNothing, openFiles, shape } from './files.ts'
+import { count, each, openFiles, shape } from './files.ts'
 import type { Args, Caller } from './members.ts'
 import { PLATFORM } from './ports.ts'
 import { LEAD_REFUSALS } from './words.ts'
@@ -94,6 +94,12 @@ export type Leads = {
 }
 
 const MAX_TICKS = 50
+
+/** A goal as it is kept: on one line, whole, and none at level 1. */
+export function goalFor(level: Level, goal: string): Checked<string> {
+  const clean = level === 1 ? '' : oneLine(goal, Number.MAX_SAFE_INTEGER)
+  return [...clean].length > GOAL_MAX ? { error: LEVEL_REPLIES.goalLong } : { value: clean }
+}
 const MAX_TITLE = 80
 const MAX_WORKSPACE = 260
 const MAX_LISTED = 50
@@ -140,7 +146,7 @@ const isMeta = shape({
 function isText(v: unknown): v is string {
   return typeof v === 'string'
 }
-function isLevel(v: unknown): v is Level {
+export function isLevel(v: unknown): v is Level {
   return v === 1 || v === 2 || v === 3
 }
 
@@ -189,7 +195,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     const path = pathOf(lead, file)
     try {
       const body = JSON.stringify(value)
-      if (Buffer.byteLength(body) > MAX_BYTES[file] || !isFileOrNothing(path)) throw new Error('The file failed its check.')
+      if (Buffer.byteLength(body) > MAX_BYTES[file]) throw new Error('The file is too large.')
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, body)
       return true
@@ -392,8 +398,9 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
 
   function setAutonomy(lead: string, level: unknown, goal = ''): Checked<Autonomy & { previousLevel: Level }> {
     if (!isLevel(level)) return { error: LEAD_REFUSALS.level }
-    const clean = level === 1 ? '' : oneLine(goal, Number.MAX_SAFE_INTEGER)
-    if ([...clean].length > GOAL_MAX) return { error: LEVEL_REPLIES.goalLong }
+    const kept = goalFor(level, goal)
+    if ('error' in kept) return kept
+    const clean = kept.value
     const previousLevel = autonomy(lead).level
     const isLower = level === 1 || level < previousLevel
     // A lower level is never held up by the log. Anything else needs its entry there first.

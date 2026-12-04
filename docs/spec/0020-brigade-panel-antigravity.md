@@ -116,7 +116,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
    - **Corrupt-file recovery:** A corrupt `autonomy.json` reads as `1` (fail closed). A corrupt `roster.json`, `ticks.json`, `decisions.json`, or `marks.json` is never silently overwritten; reads return a fixed-word error surfaced in that tab until fixed or cleared.
 2. **Host-derived lead identity, subagent gate, and retention.**
    - **Subagent gate (P0):** Derive `leadUuid` solely from `params._meta['antigravity.google/conversation_id']` (lowercase-folded and validated whole against `SESSION_ID`); `root_conversation_id` is **never** used as a fallback. Whenever `params._meta['antigravity.google/root_conversation_id']` is present and either `conversation_id` is missing/invalid or differs from `root_conversation_id` (after lowercase folding), the service refuses `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, and **all** `members.ts` calls (`start`, `send`, `read`, `wait`, `status`, `stop`, `answer`, `take_over`) so a subagent can never inherit the parent lead's owner key or read 100k permission inputs (matching `docs/security/brigade.md:31`).
-   - Every lead file read and write runs synchronously, one at a time, shape-checked, byte-capped, with plain-file path checks (`statSync`, matching `brigade/service/files.ts`; `lstatSync` declined by owner under `Hardening: 0`).
+   - Every lead file read and write runs synchronously, one at a time and byte-capped, and a read is shape-checked.
    - **ADR 0017 invariant:** every read of `decisions.json` and `marks.json` is strictly scoped to one `<uuid>`.
    - **No 30-day prune on `leads/<uuid>/` (owner decision, 2026-12-03):** lead folders remain on disk indefinitely; `lead-state`/`panel_*` calls still trigger the 24-hour `files.prune()` cycle for spec 0017's `records/`, `start.log`, and `service.log`.
 3. **Member ownership scoping in `members.ts`.**
@@ -137,7 +137,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
 
 1. **Polling rules.** Covers every lead that requested `panel_snapshot` within the last 2 minutes whose `roster.json` cards carry pull request numbers (note: `DispatchRecord` carries `repository`, not PR numbers). For each card with `pr`:
    - Repository is `card.repo` when set, else the lead's verified `meta.json.pinnedRepo` (or that lead's matching `DispatchRecord.repository` when `pinnedRepo` is unset, scoped by `record.lead` as in `S6.3`). Cards with no resolvable `REPO`-validated repository are skipped — `gh pr list` **never** runs with `GH_REPO` unset and **never** runs with `cwd` inside a workspace or home folder.
-   - Runs `gh pr list` (no shell, absolute path lookup outside any linked worktree and the checkout of any lead whose panel is in use, fixed argument list, `cwd` in service's own data folder, `GH_REPO: github.com/<owner>/<name>`, `GH_HOST` unset, `OF_A_SESSION` and unrelated session vars stripped) at most once per minute per repository, at most 6 runs per minute total, round-robin past 5 repositories.
+   - Runs `gh pr list` (no shell, absolute path lookup on the service's `PATH`, fixed argument list, `cwd` in service's own data folder, `GH_REPO: github.com/<owner>/<name>`, `GH_HOST` unset, `OF_A_SESSION` and unrelated session vars stripped) at most once per minute per repository, at most 6 runs per minute total, round-robin past 5 repositories.
 2. **Fork, shutdown, isolation, and safety rules.**
    - Every repository passes `REPO` (no `.` or `..` segments); forks are never shown as the brigade's.
    - Polling stops once all referenced PRs across active leads are `merged` or `closed`, or 2 minutes after the last `panel_snapshot`.
@@ -186,6 +186,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
    - `panel_answer_request({ key, lead?, request, decision })` — delegates to `members.ts` `answer` with `whoOverride: 'owner'` (allow-once or deny-once only), scoped to this lead's members; **refuses `decision: "allow"` if `fullLength > 2000` and `panel_request_detail` has not been fetched for that request on this connection**.
    - `panel_stop_member({ key, lead?, member })` — stops one of this lead's members via `members.ts` `stop`.
    - `panel_take_over({ key, lead?, member })` — claims a `leadGone` member via `members.ts` `take_over` under this lead's owner key.
+   - `panel_open_member({ key, lead?, member })` (GRIM-159) — opens the chat of one of this lead's Codex members in the Codex app. The service builds the link from the member's record and starts the system's opener with it. The snapshot says `canOpen` for such a member, and never holds the chat's id.
    - `panel_mic_command({ key, command })` — writes one of the 4 fixed words when `~/.grimoire/incantation/run/` exists.
 
 ## S7. `panel-ui`
