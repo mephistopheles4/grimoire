@@ -449,6 +449,66 @@ test('claim 13: read answers the last 20,000 characters of the member\'s message
   assert.equal(rest, 'y'.repeat(20000));
 });
 
+// The claims of docs/spec/0026-brigade-member-messages.md, S9.
+const keptOf = name => JSON.parse(readFileSync(join(at.folder, 'messages', `${recordOf(name).id}.json`), 'utf8'));
+
+test("0026 claims 1 and 2: a member's messages are kept by themselves, and read neither sees nor empties them", async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const { events } = harness.members.get('worker');
+  const begun = Date.now();
+  events.text('Hel');
+  events.text('lo.');
+  ask('worker', { title: 'Tool title', input: 'tool content' });
+  events.text('Ready.', true);
+  // A change of state writes them at once.
+  events.state('idle');
+  const { messages, isCut } = keptOf('worker');
+  assert.deepEqual([messages.map(({ n, text }) => [n, text]), isCut], [[[1, 'Hello.'], [2, 'Ready.']], false]);
+  assert.ok(messages.every(({ at: time }) => time >= begun && time <= Date.now()));
+
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
+  assert.deepEqual(keptOf('worker').messages, messages);
+  events.text(' And on.');
+  // While it only writes, they follow within a second or so.
+  await until(() => keptOf('worker').messages[1].text === 'Ready. And on.');
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\n And on\.$/);
+});
+
+test('0026 claim 3: of over 100,000 characters the oldest go, and the file says so', async () => {
+  await serve();
+  await run(await asLead(), 'worker');
+  const { events } = harness.members.get('worker');
+  const shown = () => {
+    events.state('working');
+    events.state('idle');
+    const { messages, isCut } = keptOf('worker');
+    return [messages.map(({ n, text }) => [n, text[0], text.length]), isCut];
+  };
+  for (const letter of 'abc') events.text(letter.repeat(40000), letter !== 'a');
+  assert.deepEqual(shown(), [[[1, 'a', 20000], [2, 'b', 40000], [3, 'c', 40000]], true]);
+  events.text('d'.repeat(20000), true);
+  assert.deepEqual(shown(), [[[2, 'b', 40000], [3, 'c', 40000], [4, 'd', 20000]], true]);
+  events.text('e'.repeat(100001), true);
+  assert.deepEqual(shown(), [[[5, 'e', 100000]], true]);
+});
+
+test('0026 claim 4: the messages go with the record, 30 days after the end', async t => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'ended');
+  await run(lead, 'lives');
+  for (const name of ['ended', 'lives']) harness.members.get(name).events.text('Said.');
+  harness.members.get('ended').events.failed('ended', 'why');
+  harness.members.get('lives').events.state('idle');
+  const files = () => readdirSync(join(at.folder, 'messages')).sort();
+  assert.deepEqual(files(), [recordOf('ended').id, recordOf('lives').id].map(id => `${id}.json`).sort());
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * DAY });
+  await lead.call('status');
+  assert.deepEqual(files(), [`${recordOf('lives').id}.json`]);
+});
+
 test('claim 14: wait returns at once on a change', { timeout: 20000 }, async () => {
   await serve();
   const lead = await asLead();

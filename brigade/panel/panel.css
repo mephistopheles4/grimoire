@@ -146,6 +146,13 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .figure dt { display: flex; align-items: center; gap: 6px; width: 74px; }
 .figure .icon { width: 14px; height: 14px; }
 
+/* What a member wrote */
+.messages { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); }
+.messages li { margin-top: 8px; }
+.messages li + li { margin-top: 12px; }
+.messages .written { max-width: 68ch; white-space: pre-wrap; tab-size: 4; }
+.messages > .text-button, .messages > .small { margin-top: 8px; }
+
 /* A permission request */
 .rows > li.request, .rows > li.request:first-child { margin-bottom: 10px; padding: 12px; border: 1px solid var(--you-line); border-radius: var(--r); background: var(--you-bg); }
 .input { margin: 10px 0; padding: 9px 10px; border-radius: calc(var(--r) - 2px); background: var(--ground); font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }

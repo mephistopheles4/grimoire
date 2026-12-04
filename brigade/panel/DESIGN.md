@@ -83,6 +83,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [In a browser](#in-a-browser)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
   - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
+  - [What it wrote](#what-it-wrote)
 - [Do's and Don'ts](#dos-and-donts)
 - [What the data cannot show](#what-the-data-cannot-show)
 - [Where the spec's safety rules are](#where-the-specs-safety-rules-are)
@@ -492,6 +493,10 @@ X6. There is almost no movement. Nothing slides, pulses or spins.
 
 X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. Where the control is on again before a second click can come, it ignores the second click of a double click. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 
+### What it wrote
+
+C17. **An opened row ends with what the session wrote**, under its buttons, when the data says `hasMessages`: the heading `Messages`, a hairline above it, and the messages, the newest first. Each has its time in small soft type and under it its whole text, with its line breaks and at most 68 characters wide. The newest three show, and `Show 10 older` adds ten. The text is the session's own, so it is drawn as text: no link, no Markdown, and none of it in a button. The words for none, for older text that is gone and for a failed call are in S4 of [spec 0026](../../docs/spec/0026-brigade-member-messages.md).
+
 ## Do's and Don'ts
 
 **Do**
@@ -532,7 +537,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 
 | Rule in S7.4 | Here |
 | --- | --- |
-| Text stays text, links are rebuilt | P8, C3, C7, G2, Do's and Don'ts |
+| Text stays text, links are rebuilt | P8, C3, C7, C17, G2, Do's and Don'ts |
 | No `<form>` | X1, Do's and Don'ts |
 | Patching keeps typing, focus and scroll | X5 |
 | 500 ms delay and the full-input gate | P3, P4, P5, P6, P7 |
