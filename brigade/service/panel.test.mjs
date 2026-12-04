@@ -14,6 +14,8 @@ import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { configDigest } from './ports.ts';
+import { openUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -24,7 +26,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_mic_command'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -257,7 +259,7 @@ test('claim 4: the last ten pages of a connection work, and an older one no more
 test('claim 6: a panel with no conversation chooses among the leads there are, and one with a conversation has its own', async () => {
   await serve();
   const lead = await app();
-  assert.deepEqual(await lead.snapshot({}, null), { fallbackMode: true, leads: [], activeLead: null, linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, errors: {} });
+  assert.deepEqual(await lead.snapshot({}, null), { fallbackMode: true, leads: [], activeLead: null, linearSlug: null, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} });
   const C = B.replace(/b$/, 'c');
   const D = B.replace(/b$/, 'd');
   const meta = (id, updatedAt, more) => plant(id, 'meta', { id, createdAt: 1, updatedAt, ...more });
@@ -533,3 +535,95 @@ test('claim 11: the mic comes only when asked for, and its command is written fo
     }
   }
 });
+
+// --- what the panel draws of usage (GRIM-126 and GRIM-127) ---
+
+const MINUTE = 60_000;
+/** Puts down a file of the mod in an install's data folder, under a Claude Code config folder of the test's own. */
+function ofMod(config, install, file, content) {
+  const path = join(config, 'plugins', 'data', install, 'brigade', file);
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
+}
+const sessionFile = (job, end = '0') => join('usage', `${job}-1111-4222-8333-44444444444${end}.json`);
+const summary = (lastAt, more = {}) => ({ version: 1, at: Math.ceil(lastAt / MINUTE) * MINUTE, window: 1000000, burn: [...Array(29).fill(0), 600], context: [90000], lastAt, lastTokens: 90000, cache: 1, ...more });
+/** Runs with a config folder of its own, so no test sees another's files. */
+function withConfig(act) {
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  const config = (process.env.CLAUDE_CONFIG_DIR = join(work, `config-${count}`));
+  mkdirSync(config, { recursive: true });
+  return Promise.resolve().then(() => act(config)).finally(() => {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = before;
+  });
+}
+
+test('GRIM-127: a member of this config folder has the newest numbers of its own job, up to where its session compacts', () => withConfig(config => {
+  const now = Date.now();
+  for (const install of ['grimoire-early', 'grimoire-market']) ofMod(config, install, sessionFile('0000000a'), summary(now - 9 * MINUTE, { lastTokens: 1 }));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now - 2 * MINUTE));
+  ofMod(config, 'other-plugin', sessionFile('0000000a'), summary(now, { lastTokens: 2 }));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000b'), summary(now, { cache: 0, window: 200000 }));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000c'), '{"version":1,');
+  ofMod(config, 'grimoire-inline', sessionFile('0000000d'), summary(now + 60 * MINUTE));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000e'), summary(now));
+  ofMod(config, 'grimoire-inline', sessionFile('0000000f'), JSON.stringify(summary(now)).padEnd(1025));
+  const member = (id, more) => ({ id, job: `0000000${id}`, config: configDigest(), ...more });
+  const members = [...'abcdf'].map(id => member(id)).concat(member('e', { config: 'another' }), { id: 'acp', config: configDigest() });
+  const { graphs } = openUsage({ folder: at.folder });
+  const shown = graphs(members);
+  assert.deepEqual([...shown.keys()], ['a', 'b']);
+  const { burn, ...a } = shown.get('a');
+  assert.deepEqual(a, { used: 90000, full: 967000, warmUntil: now + 58 * MINUTE });
+  assert.equal(burn.length, 30);
+  assert.equal(burn.reduce((sum, tokens) => sum + tokens), 600);
+  assert.ok(burn.at(-1) === 0, 'the burn moved on with the clock');
+  assert.deepEqual(['full', 'warmUntil'].map(key => shown.get('b')[key]), [167000, undefined]);
+  writeFileSync(join(config, 'settings.json'), JSON.stringify({ autoCompactWindow: 400000 }));
+  assert.equal(graphs(members).get('a').full, 400000);
+}));
+
+test('GRIM-126: the plan is the newest one there is, without a limit whose reset has passed, and none when none is left', () => withConfig(config => {
+  const now = Date.now();
+  const { plans } = openUsage({ folder: at.folder });
+  assert.deepEqual(plans(), []);
+  const [hours, week] = [{ percent: 18, resetsAt: now + MINUTE }, { percent: 32, resetsAt: now + 9000 * MINUTE }];
+  ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now - 9000, five_hour: { ...hours, percent: 99 }, seven_day: week });
+  ofMod(config, 'grimoire-market', 'plan.json', { version: 1, at: now - 1000, five_hour: hours, seven_day: week });
+  ofMod(config, 'grimoire-broken', 'plan.json', '{');
+  ofMod(config, 'grimoire-ahead', 'plan.json', { version: 1, at: now + 60 * MINUTE, seven_day: week });
+  assert.deepEqual(plans(), [{ harness: 'claude', name: 'Claude', isOpen: false, readAt: now - 1000, hours, week }]);
+  const passed = { percent: 90, resetsAt: now - 1 };
+  ofMod(config, 'grimoire-market', 'plan.json', { version: 1, at: now, five_hour: passed, seven_day: week });
+  assert.deepEqual(plans().map(plan => Object.keys(plan)), [['harness', 'name', 'isOpen', 'readAt', 'week']]);
+  ofMod(config, 'grimoire-market', 'plan.json', { version: 1, at: now, five_hour: passed, seven_day: passed });
+  assert.deepEqual(plans(), []);
+}));
+
+test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, and the service remembers what is open', () => withConfig(async config => {
+  const now = Date.now();
+  ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now, seven_day: { percent: 32, resetsAt: now + 9000 * MINUTE } });
+  ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now));
+  // The stand-in has no job, so its listing gives the record the config folder and its start the job.
+  const start = harness.start.bind(harness);
+  harness.start = async (...given) => ({ ...(await start(...given)), job: '0000000a' });
+  harness.listing = { source: configDigest(), read: async () => undefined };
+  const service = await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const { cards, usage } = await lead.snapshot();
+  assert.equal(cards[0].graph.used, 90000);
+  assert.deepEqual(usage.map(({ name, isOpen }) => [name, isOpen]), [['Claude', false]]);
+  isRefused(await lead.press('panel_open_plan', { harness: 'codex', isOpen: true }), PANEL_REFUSALS.input);
+  isRefused(await lead.press('panel_open_plan', { harness: 'claude', isOpen: 1 }), PANEL_REFUSALS.input);
+  assert.deepEqual((await lead.press('panel_open_plan', { harness: 'claude', isOpen: true })).structuredContent, { isOpen: true });
+  await service.close();
+  await serve();
+  const next = await app();
+  assert.equal((await next.snapshot({}, B)).usage[0].isOpen, true);
+  await next.press('panel_open_plan', { harness: 'claude', isOpen: false });
+  assert.equal((await next.snapshot({}, B)).usage[0].isOpen, false);
+  rmSync(join(at.folder, 'panel.json'));
+  mkdirSync(join(at.folder, 'panel.json'));
+  isRefused(await next.press('panel_open_plan', { harness: 'claude', isOpen: true }), PANEL_REFUSALS.unkept);
+}));

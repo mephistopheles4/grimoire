@@ -20,7 +20,7 @@ export const isFile = (path: string) => statSync(path, { throwIfNoEntry: false }
 export const programPath = (name: string, folder: string) => resolveProgram(name, process.env.PATH, PLATFORM, folder, isFile)
 
 /** The Claude Code config folder `claude` uses here. */
-const ownConfig = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+export const ownConfig = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 
 /** That folder, as a record names it. */
 export function configDigest(): string {

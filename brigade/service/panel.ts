@@ -16,6 +16,8 @@ import { APP_TOOLS, FILE_RULE, LEAD_TOOLS, PANEL_URI } from './panel-tools.ts'
 import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
 import type { Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
+import { PLAN_HARNESSES } from './usage.ts'
+import type { Usage } from './usage.ts'
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts'
 
 /** `data` is for the panel's page, beside the text for the model. */
@@ -49,10 +51,10 @@ const OPEN_BY_HAND = "Open Brigade from the side pane's + menu if it did not ope
 /** What the pages of one connection have: their keys, the oldest first, and by lead the requests they were shown. */
 type Pages = { keys: string[]; asked: Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>> }
 
-export function openPanel({ folder, leads, members, pullRequests }: { folder: string; leads: Leads; members: Members; pullRequests: PullRequests }): Panel {
+export function openPanel({ folder, leads, members, pullRequests, usage }: { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage }): Panel {
   const page = assemblePage()
   const files = openFiles(folder)
-  const sources = { leads, members, pullRequests }
+  const sources = { leads, members, pullRequests, usage }
   const pages = new WeakMap<Caller, Pages>()
 
   function pagesOf(who: Caller): Pages {
@@ -113,6 +115,11 @@ export function openPanel({ folder, leads, members, pullRequests }: { folder: st
       const given = writeMicCommand(args.command)
       return 'refused' in given ? given : done(given)
     }
+    if (tool === 'panel_open_plan') {
+      const { harness, isOpen } = args
+      if (!PLAN_HARNESSES.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
+      return usage.turn(harness as string, isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
+    }
     const from = conversationOf(meta)
     if ('refused' in from) return from
     const fallbackMode = from.lead === undefined
@@ -154,7 +161,7 @@ export function openPanel({ folder, leads, members, pullRequests }: { folder: st
 
   function snapshot(who: Caller, lead: string | undefined, args: Args) {
     const always = { activeLead: lead ?? null, linearSlug: ownSlug() ?? null, ...(args.includeMic === true ? { mic: readMic() } : {}) }
-    if (lead === undefined) return { ...always, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, errors: {} }
+    if (lead === undefined) return { ...always, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
     return { ...always, ...viewOf(sources, who.connection, lead, args as Wanted), requests: shownRequests(who, lead) }
   }
 

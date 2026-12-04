@@ -91,6 +91,12 @@ function shim(args, env = {}) {
   return { ask, call: async (name, args = {}, params = {}) => (await ask('tools/call', { ...params, name, arguments: args })).result.content[0].text };
 }
 
+/** Settles once a shim has reached the service that is there now. Its first message can still go to one that has ended, and gets an error then. */
+async function reachesNext(client) {
+  for (let i = 0; i < 5; i++) if (!(await client.ask('ping')).error) return;
+  assert.fail('the shim reached no service');
+}
+
 // --- who is a Codex client ---
 
 test('claim 1: what Codex sends with a call means nothing on a connection of another client', async () => {
@@ -275,6 +281,7 @@ test("claim 4: the shim's --host=codex makes a client of any name Codex's, also 
   await isCodex();
   await first.close();
   await serve();
+  await reachesNext(lead);
   await isCodex();
 });
 
@@ -336,5 +343,8 @@ test('claim 3: a shim for Codex answers each tool call itself while the service 
   // It goes by what each service it reaches says.
   await older.close();
   await pretend({ hosts: ['codex'] });
-  for (const client of [flagged, named, empty]) assert.equal(await client.call('status'), 'tools/call');
+  for (const client of [flagged, named, empty]) {
+    await reachesNext(client);
+    assert.equal(await client.call('status'), 'tools/call');
+  }
 });
