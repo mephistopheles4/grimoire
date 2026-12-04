@@ -239,11 +239,14 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 | The session | Act |
 | --- | --- |
 | has a `quickAction` in the data | **Ask**, **Merge** or **Clean up** (Q1) |
+| has a member with `canOpen` in the data | **Open in Codex** (C9a) |
 | has a live member, and the member has a lead | **Stop** |
 | has a live member with `leadGone` | **Take over**, with `This session lost its lead when the service restarted. What it waits for shows once you take it over.` |
 | is drawn as idle, done, stopped or failed | **Dismiss** |
 
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
+
+C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.` The button needs the proof that the other acts need (N1).
 
 C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 

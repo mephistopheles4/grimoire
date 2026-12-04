@@ -443,6 +443,39 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
 });
 
+test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its line of buttons, with what it can do there above it', async () => {
+  const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
+  const live = /In Codex you can read along\. Branch chat there starts a second chat that works in the same folder\./;
+  const ended = /In Codex you can write in this chat again\. It then works in the same folder, and Brigade does not see it\./;
+  const one = { word: 'done', group: 'finished' };
+  for (const [more, member_, buttons, says] of [
+    [{}, { canOpen: true }, ['crane-hours', 'Open in Codex', 'Stop', 'Dismiss'], live],
+    [{}, { canOpen: true, leadGone: true }, ['crane-hours', 'Open in Codex', 'Take over', 'Dismiss'], live],
+    [one, { canOpen: true, isLive: false, state: 'done' }, ['crane-hours', 'Open in Codex', 'Dismiss'], ended],
+    [{}, {}, ['crane-hours', 'Stop', 'Dismiss'], undefined],
+  ]) {
+    const opened = await openPage({ cards: [card('crane-hours', { ...more, member: member('crane-hours', member_) })] });
+    if (more === one) await opened.press('Done and stopped1');
+    await opened.press('crane-hours');
+    assert.deepEqual(buttonsOf(opened), buttons);
+    const before = opened.root.querySelectorAll('.card')[0].textContent.split('Open in Codex')[0];
+    for (const words of [live, ended]) assert.equal(words.test(before), words === says);
+  }
+});
+
+test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stands in the row', async () => {
+  const { app, press, seen, passed, callsOf } = await openPage({ cards: [card('crane-hours', { member: member('crane-hours', { canOpen: true }) })] });
+  app.tools.panel_open_member = () => ({});
+  await press('crane-hours');
+  await press('Open in Codex');
+  assert.deepEqual(callsOf('panel_open_member').map(call => call.member), [member('crane-hours').id]);
+  assert.match(seen(), /Opening crane-hours in Codex\./);
+  await passed(HALF + 10_000);
+  app.tools.panel_open_member = () => PANEL_REFUSALS.unopened;
+  await press('Open in Codex');
+  assert.match(seen(), /the Codex app could not be opened on this machine/);
+});
+
 test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
   const { app, snapshot, press, seen, passed } = await openPage({ cards: [ask('crane-hours'), card('tide-tables')] });
   app.tools.panel_stop_member = () => {
@@ -844,7 +877,7 @@ const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', sourc
 /** A snapshot with something for each act of the panel. */
 const full = acts => ({
   acts,
-  cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true }) })],
+  cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
   todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
   mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
@@ -882,7 +915,7 @@ test('claims 16 and 17: while the acts do not pass, a notice says why, and only 
     const all = await controls(opened);
     const works = ['Ask: tide-tables', 'Stop', 'Deny', '1 Manual'];
     assert.deepEqual(all.filter(name => !name.endsWith('*') && !VIEWING.includes(name)).sort(), works.sort(), acts);
-    const off = ['Allow once*', 'Done: Merge it*', 'Take over*', 'Mute*', 'Stop*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
+    const off = ['Allow once*', 'Done: Merge it*', 'Open in Codex*', 'Take over*', 'Mute*', 'Stop*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
     assert.deepEqual(all.filter(name => name.endsWith('*')).sort(), off.sort(), acts);
     await opened.press('2 Auto');
     await opened.press('tab-sessions');

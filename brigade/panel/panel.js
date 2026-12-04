@@ -772,6 +772,7 @@
     const asked = ui.question?.uid === uid ? ui.question : undefined;
     const row = pr && pullRows(snap.pullRequests).find(({ number, cardTitle }) => cardTitle === title && number === pr);
     const doing = ui.busy.get(place)?.word;
+    const label = (text, word) => (doing === word ? word : text);
     const open = () => {
       if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
       show(`card-${uid}`);
@@ -784,6 +785,7 @@
       leaves(look.group, uid, index, `Stopped ${title}.`);
     });
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
+    const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     return h('li', { key: uid, class: 'card' },
       box || h('span', { class: one.graph ? `dial-box ${appOf(one)}` : 'dial-box plain', onclick: open }, dial(one)),
@@ -802,16 +804,20 @@
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once you take it over.`),
+          asked?.kind !== 'stop' && member?.canOpen && small(member.isLive
+            ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
+            : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            member?.canOpen && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isOff(place) }),
             member?.isLive && (member.leadGone
-              ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
+              ? button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isOff(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
             CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
-            button(doing ?? 'Stop it', stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
+            button(label('Stop it', 'Stopping'), stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
         noteAt(place),

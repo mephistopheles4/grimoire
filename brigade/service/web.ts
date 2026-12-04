@@ -2,16 +2,15 @@
 // (docs/spec/0021-brigade-panel-browser.md, S3). It knows nothing of what the page is for: its
 // caller brings the page and the answers. It writes no file and no log.
 
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
-import { win32 } from 'node:path'
 import { finished } from 'node:stream/promises'
+import type { Opener } from './opener.ts'
 
-/** Whether the browser was started. `unsupported` is every system but Windows: no other has an opener here yet. */
+/** Whether the browser was started. `unsupported` is every system but Windows: it has been built and tried on no other yet. */
 export type Opened = 'opened' | 'failed' | 'unsupported'
 
 export type WebOptions = {
@@ -19,17 +18,14 @@ export type WebOptions = {
   page: { html: string; policy: string }
   /** Answers one call of a page. `body` is what it sent, unchecked, and undefined when that was no JSON. `caller` is the same object for all calls of one page, and another for the next. */
   answer(body: unknown, caller: object): Promise<object>
-  /** The folder the program that opens the browser runs in. */
-  folder: string
+  /** What opens the browser. */
+  opener: Opener
   /** Hears that a call has been answered. */
   answered?(): void
   /** Hears that no page is signed in and no link waits any more. */
   ended?(): void
   /** Hears of a problem, and what failed in fixed words. The problem's own text can hold the link. */
   failed?(what: string, problem: unknown): void
-  /** Here for the tests. */
-  platform?: string
-  start?: typeof spawn
 }
 
 export type Web = {
@@ -48,7 +44,6 @@ export type Web = {
 const HOST = '127.0.0.1'
 const LINK_MS = 60 * 1000
 const ARRIVE_MS = 10 * 1000
-const OPENER_MS = 15 * 1000
 const MAX_CONNECTIONS = 32
 const MAX_BODY = 64 * 1024
 
@@ -93,7 +88,7 @@ function parsed(body: string): unknown {
   }
 }
 
-export function openWeb({ page, answer, folder, answered, ended, failed, platform = process.platform, start = spawn }: WebOptions): Web {
+export function openWeb({ page, answer, opener, answered, ended, failed }: WebOptions): Web {
   /** One link and the page it signs in, on a port of their own. */
   type Door = { address: string; end(): void }
   /** Ends the one there is. Its address is not kept, for the code is in it. */
@@ -185,16 +180,7 @@ export function openWeb({ page, answer, folder, answered, ended, failed, platfor
     return server
   }
 
-  async function startBrowser(address: string): Promise<void> {
-    const root = process.env.SystemRoot
-    if (!root) throw new Error('Windows named no folder of its own.')
-    const opener = start(win32.join(root, 'explorer.exe'), [address], { cwd: folder, stdio: 'ignore', timeout: OPENER_MS })
-    // It exits 1 also when it worked, so a start is all there is to know.
-    await once(opener, 'spawn')
-    opener.on('error', () => {})
-  }
-
-  const canOpen = () => platform === 'win32'
+  const canOpen = () => opener.platform === 'win32'
 
   async function open(lead: string): Promise<Opened> {
     if (!canOpen()) return 'unsupported'
@@ -213,7 +199,7 @@ export function openWeb({ page, answer, folder, answered, ended, failed, platfor
       }
       const door = openDoor(server, lead)
       end = endDoor = door.end
-      await startBrowser(door.address)
+      await opener.open(door.address)
       return 'opened'
     } catch (problem) {
       end()

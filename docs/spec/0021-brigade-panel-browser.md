@@ -164,7 +164,7 @@ Checks 1 to 3 hold browsers. A program can send any header it likes, so against 
 
 There `/brigade browser` answers `The browser panel works on Windows only for now.`, and the panel in the Antigravity app has no **Open in browser**. The service refuses to make a link, whoever asks.
 
-**Why.** Nobody has built an opener for them yet. It is an item of its own.
+**Why.** It has not been built and tried there yet. It is an item of its own.
 
 ## S4. `web-panel`
 
@@ -192,7 +192,7 @@ A browser names no conversation, so the panel runs as it does in fallback mode t
 
 `panel.ts` splits in two what `callOfPage` does now: finding out who asks and for which lead, and doing it. A page in the app and a page in a browser differ in the first part only.
 
-1. `POST /call` takes `{ tool, inputs }`. `tool` is one of `panel_snapshot`, `panel_request_detail`, `panel_set_autonomy`, `panel_mark_decision`, `panel_toggle_todo`, `panel_answer_request`, `panel_stop_member` and `panel_take_over`, and since [spec 0026](0026-brigade-member-messages.md) `panel_member_messages`. Every other name is refused: the service's own tools for leads, `panel_open_browser` and `panel_mic_command` included. The inputs are checked as they are for the app, and a snapshot for a browser never holds the microphone's state.
+1. `POST /call` takes `{ tool, inputs }`. `tool` is one of `panel_snapshot`, `panel_request_detail`, `panel_set_autonomy`, `panel_mark_decision`, `panel_toggle_todo`, `panel_answer_request`, `panel_stop_member`, `panel_take_over`, and since [spec 0026](0026-brigade-member-messages.md) `panel_member_messages`, and `panel_open_member` (GRIM-159). Every other name is refused: the service's own tools for leads, `panel_open_browser` and `panel_mic_command` included. The inputs are checked as they are for the app, and a snapshot for a browser never holds the microphone's state.
 2. An act runs as the owner, on the connection of the chosen lead and under that lead's own key, so a member of another lead is out of its reach. For an Antigravity lead the key is the connection with the conversation, as today. For a seat it is the bare connection, which is how the service files the members that a Claude Code lead started. That holds for finding its members, for an answer, for a stop and for a takeover.
 3. "The whole input was loaded before **Allow once**" is kept for each page by itself. One page's loading does not let another allow.
 4. The panel's own guards stay: the half second before a new request's buttons work, the two presses for **Stop**, the digest for **Mark all as read**.

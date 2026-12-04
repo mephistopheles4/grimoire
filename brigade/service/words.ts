@@ -82,6 +82,8 @@ export const PANEL_REFUSALS = {
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
+  noChat: 'this member has no chat that the Codex app on this computer can open',
+  unopened: 'the Codex app could not be opened on this machine',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
