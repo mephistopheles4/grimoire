@@ -282,6 +282,9 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 /* The tabs sit on the head's own rule. */
 .cut-head .vl-tabs { margin-left: auto; border-bottom: 0; }
 .cut-head .vl-tabs > [role="tab"] { padding: var(--vl-s2); }
+/* The tree and the listing scroll, so the keyboard reaches them. Their panels
+   clip, so their focus ring is drawn inside the edge. */
+.tree:focus-visible, .tape:focus-visible { outline-offset: calc(-1 * var(--vl-rule-bold)); }
 .tape { flex: 1; min-height: 0; overflow: auto; padding: var(--vl-s2) var(--vl-s3) var(--vl-s3); background: var(--vl-surface); }
 /* The listing fills the tape: the technical paper is a plane, and a plane with
    a margin around it reads as a card. */
