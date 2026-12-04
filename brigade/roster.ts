@@ -47,7 +47,7 @@ export function oneLine(text: string, max: number): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : flat
 }
 
-type Checked<T> = { value: T } | { error: string }
+export type Checked<T> = { value: T } | { error: string }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
