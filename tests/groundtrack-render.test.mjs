@@ -2091,6 +2091,14 @@ test('a cut, an error on its way back and a failed effect part from the rest wit
   assert.match(html, /\.fx--fail \.fx-lead \{[^}]*dashed/, 'and a dashed leader');
 });
 
+test('a box that throws carries the tree\'s mark and a word, not its border colour alone', () => {
+  const box = between(pageOf(exampleFlightpath), 'function nodeBox(', 'function drawTree(');
+  assert.match(box, /erroring\s*\? [^;]*PATH_MARK\.thrown\.glyph/, 'the lozenge is the one the tree draws');
+  // Asked before the walk state, which says "running" until the frame has left.
+  assert.match(box, /const chip = erroring\b/);
+  assert.match(box, /state === 'threw' \? 'threw' : 'thrown'/);
+});
+
 test('the open box keeps its outline when it is also on the stack', () => {
   // Both rules have the same weight, so the later one wins. The open box is
   // on the stack on every step, and drawn alike it cannot be told apart.
@@ -2410,7 +2418,7 @@ test("the page and Vellum's script agree on the scheme, the tabs and the help no
   const key = vellum.match(/SCHEME_KEY = '([^']+)'/)[1];
   assert.equal(key, 'vellum-scheme');
   assert.doesNotMatch(html.match(/<html[^>]*>/)[0], /data-vl-scheme/, 'light is the default');
-  const first = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const first = between(html, '<script>', '</script>');
   assert.ok(first.includes(`localStorage.getItem('${key}')==='dark'`), 'the saved choice is read before first paint');
   assert.ok(first.includes("setAttribute('data-vl-scheme','dark')"));
   assert.match(html, /<button[^>]*id="schemeToggle"[^>]*data-vl-scheme-toggle/, "the switch is Vellum's");

@@ -74,6 +74,10 @@ That is the change working as intended rather than a regression — a node that
 raised had no mark in the site theme and now has one — but it is a visible
 change to the drawing and it is recorded rather than slipped through.
 
+**A box that throws does not rely on its border colour.** While the error is in
+flight it carries the tree's lozenge and the word `thrown`, or `threw` once its
+frame has left. That word takes the place of `running` or `waiting`.
+
 **The drawing's on-stack outline wears the state rule (#85).** Ink 30 measures
 1.94:1 on sheet paper, 1.89:1 on site paper and 2.25:1 on dark, under the 3:1 a
 stroke carrying a signal is held to. So it takes `--vl-state-rule` (3.92:1,
@@ -81,13 +85,13 @@ stroke carrying a signal is held to. So it takes `--vl-state-rule` (3.92:1,
 node, so one box can stand for several call sites and the running-frame
 distinction the tree makes has no box to land on. The drawing says only that a
 box has an open frame; the chip on the box, summed over its sites, says running
-or waiting. The open box keeps its own outline when it is also on the stack,
-which it is on every step: `.nd--sel` is declared after `.nd--active`, and the
-two rules have the same weight, so the later one wins. The open box then loses
-its on-stack ring, and the chip still says which frame is running. The cold box,
-the unwalked wire and their arrowheads stay at ink 30 as construction ink: they
-mark a call that has not happened, not a position, and the system holds
-hairlines and leaders to no floor.
+or waiting, except on a box that throws. The open box keeps its own outline when
+it is also on the stack, which it is on every step: `.nd--sel` is declared after
+`.nd--active`, and the two rules have the same weight, so the later one wins.
+The open box then loses its on-stack ring, and the chip still says which frame
+is running. The cold box, the unwalked wire and their arrowheads stay at ink 30
+as construction ink: they mark a call that has not happened, not a position, and
+the system holds hairlines and leaders to no floor.
 
 **One word per row is read off the filtered path, never off the fold's raw
 entries.** The fold records a throwing frame twice — thrown, then passed through

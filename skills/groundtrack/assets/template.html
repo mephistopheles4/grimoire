@@ -289,7 +289,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
    this page's waiting rule are. The line the cursor is on is the selected one. A
    line with a frame waiting on it is dashed. A line the run reached has a bold
    number, and a line it never reached drops its ink and its token colours. */
-.gt-line { display: grid; grid-template-columns: 2.4rem 3.2rem minmax(0, 1fr); gap: 0 var(--vl-s2); align-items: baseline;
+.gt-line { display: grid; grid-template-columns: 2.4rem 5rem minmax(0, 1fr); gap: 0 var(--vl-s2); align-items: baseline;
   padding: 0 var(--vl-s2); outline-offset: calc(-1 * var(--vl-rule-thin)); }
 .gt-line > span:last-child { overflow-wrap: anywhere; }
 .gt-line--cursor { background: var(--vl-wash-structure); outline: var(--vl-rule-thin) solid var(--vl-structure); }
@@ -815,7 +815,16 @@ function start() {
        that threw does — one condition, one role, and never caution directly,
        which the site theme folds to ink. */
     const state = G.nodeState(st, id);
-    const chip = state === 'running'
+    /* A throw is said on the box as the tree says it, with the same mark and
+       word, for as long as the error is in flight. It goes before the walk
+       state, which still says "running" at the throw itself. */
+    const mark = erroring
+      ? '<span class="tr-gl chip-help" data-vl-help="' + HELP.err.thrown + '">' + PATH_MARK.thrown.glyph + '</span>'
+      : '';
+    const chip = erroring
+      ? '<span style="margin-left:auto">' + mark + '<span class="vl-state caut chip-help" data-vl-help="' + HELP.err.thrown + '">' +
+        (state === 'threw' ? 'threw' : 'thrown') + '</span></span>'
+      : state === 'running'
       ? '<span class="vl-label chip-help" style="margin-left:auto" data-vl-help="The frame the cursor is in">running</span>'
       : state === 'waiting'
         ? '<span class="vl-label chip-help" style="margin-left:auto" data-vl-help="On the stack, suspended at a call, waiting for the callee to return">waiting</span>'
