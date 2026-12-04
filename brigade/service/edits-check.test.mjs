@@ -366,6 +366,16 @@ test('claims 11 and 12: in Antigravity the old text is undone where that is cert
   assert.equal(await overwritten(replaced('a.ts', 'x', 'const old')), undefined);
 });
 
+test('claims 11 and 12: the same with the two lines that the Antigravity app puts before a result', async () => {
+  const app = input => ({ ...input, result: `Created At: 2026-12-04T17:23:57-05:00\nCompleted At: 2026-12-04T17:23:57-05:00\n${input.result}` });
+  write({ 'a.ts': `${OLD}const two = BAD\n`, 'b.ts': 'const b = BAD\n' });
+  assert.equal(await overwritten(app(replaced('a.ts', 'two = 1', 'two = BAD'))), said(bad(shown('a.ts'), 2)));
+  assert.equal(await overwritten(app(written('b.ts'))), said(bad(shown('b.ts'), 1, 11)));
+  // An edit that was not made has them too.
+  write({ 'c.ts': 'const x = BAD\n' });
+  for (const result of ['', 'Refused by the user.', 'Not made.\nMade 1 replacement in c.ts']) assert.equal((await edited(app(replaced('c.ts', 'x = 1', 'x = BAD', { result })))).out, NOTHING);
+});
+
 test('claim 11: an edit in Antigravity that was not made answers nothing', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
   const failed = { result: '', error: 'target content not found in the file' };

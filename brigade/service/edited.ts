@@ -23,9 +23,11 @@ function editOf(input: Message): Call | undefined {
   if (typeof session !== 'string' || typeof result !== 'string' || typeof args?.Path !== 'string') return undefined
   const file = isAbsolute(args.Path) ? args.Path : join(String(cwd), args.Path)
   const call = { file, session, result }
+  // The app puts these two lines before what the command line gives.
+  const says = result.replace(/^Created At: .*\r?\nCompleted At: .*\r?\n/, '')
   // An overwrite and an appended text have this result too.
-  if (name === 'write_file' && result === 'Created file.') return { ...call, made: { isNew: !args.Overwrite && !args.Append } }
-  if (name !== 'edit_file' || !/^Made \d+ replacements? in /.test(result)) return undefined
+  if (name === 'write_file' && says === 'Created file.') return { ...call, made: { isNew: !args.Overwrite && !args.Append } }
+  if (name !== 'edit_file' || !/^Made \d+ replacements? in /.test(says)) return undefined
   const edits = (Array.isArray(args.Edits) && args.Edits.length > 0 ? args.Edits : [args]) as (Message | null)[]
   return { ...call, made: { edits: edits.map(edit => ({ target: String(edit?.Target ?? ''), replacement: String(edit?.Replacement ?? '') })) } }
 }
