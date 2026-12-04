@@ -7,6 +7,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
 - [What the head chef does](#what-the-head-chef-does)
 - [The Brigade pane](#the-brigade-pane)
   - [In the Antigravity app](#in-the-antigravity-app)
+  - [In the Codex app](#in-the-codex-app)
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
 
@@ -226,6 +227,20 @@ sessions other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).
 
+### In the Codex app
+
+The same panel opens in the Codex app. Open **Brigade** from the app's own list, beside a chat. The lead opens it too when
+it loads head-chef. It belongs to the chat it stands beside, and the Codex command line has none.
+
+- **In the chat.** The app can draw Brigade in the chat itself. It then shows only how much waits, as it was at that
+  moment. Press **Expand** to open it beside the chat.
+- **It only shows.** There you see the sessions with what they wait for, the to-dos, the decisions, the pull requests and
+  the plans. To answer a request, stop a session or mark a decision, tell the lead in its chat. The level is 1.
+- The two limits of the Antigravity panel hold: the lead gets no note of a quiet session or of a pull request.
+
+When the panel says to close it and open it again, open **Brigade** from the app's list once more. When it says that this
+chat's session was a member's, the chat can't lead: start another one.
+
 ## The skill's own pages
 
 What it does, what counts as your yes, and what cleanup names back:
@@ -236,7 +251,7 @@ its `SKILL.md` is generated from:
 ## Usage summaries, and the limits of what the pane draws
 
 Since 0.60.0 every session with the plugin writes its own usage numbers to a
-small summary file. Since 0.228.0 the Brigade panel in the Antigravity app draws its Claude Code
+small summary file. Since 0.228.0 the Brigade panel draws its Claude Code
 sessions from these files too, and Claude's plan limits from `plan.json` beside them, which the
 pane does not read. Since 0.61.0 the pane draws a member's card from that file
 whenever it passes its checks, so a member whose transcript is too large to

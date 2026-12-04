@@ -289,7 +289,7 @@ const HEAD_CHEF_PENDING = [
   'SKILL.md: The start prompt',
   "SKILL.md: Actions that need the owner's yes",
   'SKILL.md: The Brigade pane',
-  'SKILL.md: Leading from the Antigravity app',
+  'SKILL.md: Leading from the Antigravity or the Codex app',
   'SKILL.md: Rules',
   'SKILL.md: Additional resources',
   'references/starting.md: Starting a session',

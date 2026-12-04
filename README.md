@@ -79,9 +79,15 @@ codex plugin add grimoire@mephistopheles4
 ```
 
 Every Codex chat, the command line's too, then has the skills and the tools that
-start, message, read and stop members. There is no Brigade panel in Codex yet, and
-most of head-chef's text describes a Claude Desktop lead. The tools that look up
-and rename code don't work for a Codex lead.
+start, message, read and stop members. The tools that look up and rename code don't
+work for a Codex lead.
+
+**To lead from Codex,** use the app and ask a chat to load the head-chef skill. The
+Brigade panel stands beside that chat, with its sessions, decisions, pull requests
+and plans. The lead opens it, or you open **Brigade** from the app's own list. It
+only shows what there is: you answer the lead in its chat, and the autonomy level is
+1 ([more](docs/brigade-pane.md#in-the-codex-app)). The command line has no panel.
+Most of head-chef's text describes a Claude Desktop lead.
 
 - **What it needs.** `node` 24 or later on the Codex app's `PATH`. It was built for
   the Codex desktop app 26.1123 on Windows, with Codex 0.173. The app on macOS is
@@ -98,8 +104,10 @@ and rename code don't work for a Codex lead.
   this plugin's, and Codex doesn't tell you. A later commit can add one.
 - **What reaches OpenAI.** What a Codex chat gives the tools and what they answer
   goes to OpenAI, or to the provider your Codex settings name: its members'
-  messages and permission requests, and the name and repository of every member
-  that any of your sessions started.
+  messages and permission requests, its roster, decisions and level, and the name
+  and repository of every member that any of your sessions started. What the app
+  keeps or sends of what the panel shows, a waiting request's whole text included,
+  is not known.
 
 **The app you open first decides what all members get.** Every app shares one
 Brigade service, which keeps the environment of the session that started it.
@@ -455,7 +463,7 @@ files you ask for:
 - **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, since 0.210.0 each Antigravity session with it, and since 0.237.0 each Codex chat with it, starts an MCP server, `brigade` (`brigade-lead` in Codex), with the `node` on
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
-  A lead in the Antigravity app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
+  A lead in the Antigravity or the Codex app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
   A checkout you install with `agy plugin install` or `codex plugin add` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there, for Codex OpenAI or the provider your Codex settings name ([SECURITY.md](SECURITY.md)).
