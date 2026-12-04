@@ -1,0 +1,1 @@
+{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }

@@ -8,6 +8,7 @@ import type { Code } from './code.ts'
 import { chatCopyIsOld, ownCopyIsOld } from './copies.ts'
 import { isCodexLead } from './hosts.ts'
 import { hasPanel } from './leads.ts'
+import type { EditsCheck } from './edits-check.ts'
 import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
@@ -19,6 +20,9 @@ import type { Seats } from './seats.ts'
 import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
 import type { Message } from './wire.ts'
 import { refusalText } from './words.ts'
+
+/** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
+export const ERRORS_SINCE_EDIT = 'errors_since_edit'
 
 const RESTART_WAITS = 'A newer version of the Brigade service is installed. Its restart waits until no member is live.'
 
@@ -77,7 +81,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; leads: Leads; panel: Panel; seats: Seats },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -123,6 +127,8 @@ export async function answer(
       return contents ? result({ contents }) : error(-32002, 'The Brigade service has no such resource.')
     }
     case 'tools/call': {
+      // Ahead of all that sorts a call by whose it is: it acts for no lead.
+      if (params.name === ERRORS_SINCE_EDIT) return result({ content: (await service.edits.call(who, params.arguments, params._meta)).map(text => ({ type: 'text', text })) })
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       const isPanel = panelTools(who).some(({ name }) => name === params.name)
       if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')

@@ -10,6 +10,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { assembleBrowserPage } from '../panel/assemble.ts'
 import { openCode } from './code.ts'
 import type { Code } from './code.ts'
+import { openEditsCheck } from './edits-check.ts'
+import type { EditsCheck } from './edits-check.ts'
 import { openFiles } from './files.ts'
 import { openLeads } from './leads.ts'
 import type { Leads } from './leads.ts'
@@ -69,6 +71,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // Set once the pipe is this service's, and before any connection on it is read.
   let members: Members
   let code: Code
+  let edits: EditsCheck
   let leads: Leads
   let pullRequests: PullRequests
   let panel: Panel
@@ -118,7 +121,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, leads, panel, seats }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -173,6 +176,7 @@ export async function startService({ place, version, settings, harnesses = new M
   seats = openSeats({ folder: place.folder, leads, members, web })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
+  edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
   endOrWait()
   return {

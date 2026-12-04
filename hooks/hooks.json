@@ -1,1 +1,3 @@
-{ "modules": ["../brigade/register.tsx"] }
+{ "modules": ["../brigade/register.tsx"], "hooks": {
+  "PreToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "mcp_tool", "server": "plugin:grimoire:brigade", "tool": "errors_since_edit", "timeout": 1, "input": { "step": "before", "session": "${session_id}", "agent": "${agent_id}", "file": "${tool_input.file_path}" } }] }],
+  "PostToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "mcp_tool", "server": "plugin:grimoire:brigade", "tool": "errors_since_edit", "timeout": 3, "input": { "step": "after", "session": "${session_id}", "agent": "${agent_id}", "file": "${tool_input.file_path}" } }] }] } }

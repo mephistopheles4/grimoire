@@ -3,10 +3,12 @@
 //   node main.ts [--member=<id>] [--host=codex]  the shim, as a harness starts it
 //   node main.ts launch <folder> <address>  starts the service and exits
 //   node main.ts service <folder> <address> the service
+//   node main.ts edited                     what Antigravity's hook after an edit runs
 
 import { spawn } from 'node:child_process'
 import { acpHarnesses } from './acp.ts'
 import { claudeAdapter } from './claude.ts'
+import { runEdited } from './edited.ts'
 import { CLAUDE_CODE, readSettings, VERSION } from './names.ts'
 import { startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
@@ -21,6 +23,9 @@ if (role === 'launch') {
   const service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => void service?.close())
   await service?.done
+  process.exit(0)
+} else if (role === 'edited') {
+  await runEdited({ env: process.env })
   process.exit(0)
 } else {
   await runShim(ownOptions(process.argv.slice(2), process.env))

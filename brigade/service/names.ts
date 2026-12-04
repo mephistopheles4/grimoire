@@ -53,6 +53,10 @@ export type Settings = {
   agents: { readonly [name: string]: readonly string[] }
   /** Whether the code tools are on (S6.1). */
   languageServers: boolean
+  /** Whether an agent is told of the errors that its edit brings (docs/spec/0027-errors-after-an-edit.md, S7). */
+  errorsAfterEdits: boolean
+  /** How long the check after an edit may take. An app's hook waits 3 seconds. The settings file does not change it. */
+  errorsAfterEditMs: number
   /** The Python that pyright may run to find installed packages. With none it runs none (S6.5). */
   pythonInterpreter?: string
   /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
@@ -66,7 +70,7 @@ export type Settings = {
   installMs: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
@@ -93,6 +97,7 @@ export function readSettings(folder: string): Settings {
   return {
     ...DEFAULTS,
     languageServers: given.languageServers !== false,
+    errorsAfterEdits: given.errorsAfterEdits !== false,
     ...(typeof python === 'string' && isAbsolute(python) ? { pythonInterpreter: python } : {}),
     idleExitMs: typeof minutes === 'number' && minutes > 0 && minutes <= MAX_IDLE_EXIT_MINUTES ? minutes * 60000 : DEFAULTS.idleExitMs,
     maxDepth: limit('maxDepth'),

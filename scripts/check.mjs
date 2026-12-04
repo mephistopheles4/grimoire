@@ -110,6 +110,7 @@ const pluginNames = existsSync(join(root, PLUGINS_DIR))
 // folder: its manifest and its MCP registration. Rule 6c holds both.
 const ANTIGRAVITY_DIR = '.antigravity-plugin';
 const ANTIGRAVITY_MCP = 'mcp_config.json';
+const ANTIGRAVITY_HOOKS = 'hooks.json';
 // What Codex reads of the same folder: its manifest and its MCP registration,
 // both in this one. Rule 6c holds them.
 const CODEX_DIR = '.codex-plugin';
@@ -690,7 +691,7 @@ if (!mergeBase) {
   // plugins/<name>/ by its whole folder against its own manifest. A change in
   // one asks for no bump of another.
   const targets = [
-    { where: 'skill or mod file(s)', its: '', then: 'the ', manifest: '.claude-plugin/plugin.json', version: plugin.version, paths: ['skills', ...MOD_DIRS, ANTIGRAVITY_DIR, ANTIGRAVITY_MCP, CODEX_DIR] },
+    { where: 'skill or mod file(s)', its: '', then: 'the ', manifest: '.claude-plugin/plugin.json', version: plugin.version, paths: ['skills', ...MOD_DIRS, ANTIGRAVITY_DIR, ANTIGRAVITY_MCP, ANTIGRAVITY_HOOKS, CODEX_DIR] },
     ...pluginNames.map(name => ({
       where: `file(s) in ${PLUGINS_DIR}/${name}/`,
       its: 'its ',
@@ -981,6 +982,15 @@ for (const f of files.filter(f => CODE.test(f))) {
 // the diff. A hooks file holding anything but "modules" is refused rather
 // than read, because a command hook runs a shell command this check cannot
 // follow, and a key this check does not know is a pointer it cannot hold.
+// The one exception is hooks/hooks.json as the text below: its two hooks ask
+// the Brigade service for the errors that an edit brought
+// (docs/spec/0027-errors-after-an-edit.md, S7), and run nothing.
+const HOOKS_FILE = 'hooks/hooks.json';
+const HOOKS_TEXT = [
+  '{ "modules": ["../brigade/register.tsx"], "hooks": {',
+  '  "PreToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "mcp_tool", "server": "plugin:grimoire:brigade", "tool": "errors_since_edit", "timeout": 1, "input": { "step": "before", "session": "${session_id}", "agent": "${agent_id}", "file": "${tool_input.file_path}" } }] }],',
+  '  "PostToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "mcp_tool", "server": "plugin:grimoire:brigade", "tool": "errors_since_edit", "timeout": 3, "input": { "step": "after", "session": "${session_id}", "agent": "${agent_id}", "file": "${tool_input.file_path}" } }] }] } }',
+].join('\n');
 const MOD_OUTSIDE = "outside the mod's folders (" + MOD_DIRS.map(d => `${d}/`).join(', ') + ') — the engine would run code no rule here reads';
 // The path a pointer lands on, from the repository root, or why it has none.
 function landing(fromDir, spec) {
@@ -1009,15 +1019,18 @@ function pointer(what, fromDir, spec) {
 }
 function hooksFile(src) {
   let parsed;
+  const text = readFileSync(join(root, ...src.split('/')), 'utf8');
+  const isHeld = src === HOOKS_FILE && text.trim().replaceAll('\r\n', '\n') === HOOKS_TEXT;
+  if (src === HOOKS_FILE && !isHeld) fail(`${src} is not the text that names the mod's module and the two hooks around an edit — Claude Code runs what it names in every session. To change it, change HOOKS_TEXT in rule 6b of scripts/check.mjs.`);
   try {
-    parsed = JSON.parse(readFileSync(join(root, ...src.split('/')), 'utf8'));
+    parsed = JSON.parse(text);
   } catch (e) {
     return fail(`${src} is not JSON (${shown(e.message)}) — the engine cannot read which modules it names, and neither can this check`);
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return fail(`${src} is not a JSON object with a "modules" list`);
   }
-  for (const key of Object.keys(parsed).filter(k => k !== 'modules')) {
+  for (const key of Object.keys(parsed).filter(k => k !== 'modules' && !(isHeld && k === 'hooks'))) {
     fail(`${src} holds "${shown(key)}" — the check reads only "modules", so anything else is engine-run code it cannot follow`);
   }
   const mods = parsed.modules ?? [];
@@ -1141,7 +1154,7 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 // 5's pathspec, as MOD_DIRS is. To use a key, add it to its set with a reason:
 // a key that loads or runs nothing needs only the reason, and a key that does
 // needs a rule that reads where it points, as 6b reads "hooks".
-const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md', 'plugin.json', '.gemini-plugin', 'hooks.json', 'rules', 'sidecars', '.app.json', '.agents'];
+const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md', 'plugin.json', '.gemini-plugin', 'rules', 'sidecars', '.app.json', '.agents'];
 const PLUGIN_KEYS = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'types', 'hooks', 'mcpServers']);
 const MARKET_KEYS = new Set(['$schema', 'name', 'owner', 'description', 'plugins']);
 // version stays on the entry's list so rule 4's message to drop it still fires.
@@ -1200,8 +1213,17 @@ for (const e of existsSync(join(root, ANTIGRAVITY_DIR)) ? readdirSync(join(root,
 if (!existsSync(join(root, ANTIGRAVITY_MCP)) || readFileSync(join(root, ANTIGRAVITY_MCP), 'utf8').trim() !== ANTIGRAVITY_TEXT) {
   fail(`${ANTIGRAVITY_MCP} is not the one line that registers the Brigade service and the voice server with Antigravity, which runs what it names in every session. To change it, change ANTIGRAVITY_TEXT in rule 6c of scripts/check.mjs.`);
 }
+// Antigravity reads its hooks in hooks.json at the root, which Claude Code and Codex do not
+// load, and runs the command in the plugin's folder. The one hook asks the service for the
+// errors that an edit brought (docs/spec/0027-errors-after-an-edit.md, S7). It never gets a
+// hook before an edit: Antigravity refuses the edit when such a hook fails or answers {} (M4).
+const ANTIGRAVITY_HOOKS_TEXT = '{ "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }';
+if (!existsSync(join(root, ANTIGRAVITY_HOOKS)) || readFileSync(join(root, ANTIGRAVITY_HOOKS), 'utf8').trim() !== ANTIGRAVITY_HOOKS_TEXT) {
+  fail(`${ANTIGRAVITY_HOOKS} is not the one line that has Antigravity ask for the errors after an edit, and Antigravity runs what it names. To change it, change ANTIGRAVITY_HOOKS_TEXT in rule 6c of scripts/check.mjs.`);
+}
 for (const e of readdirSync(root)) {
-  if (caseTwin(e, ANTIGRAVITY_MCP)) fail(`${shown(e)} at the root is ${ANTIGRAVITY_MCP} in another case — an install that folds case loads it, and the check reads only ${ANTIGRAVITY_MCP}. Rename it.`);
+  const twin = [ANTIGRAVITY_MCP, ANTIGRAVITY_HOOKS].find(file => caseTwin(e, file));
+  if (twin) fail(`${shown(e)} at the root is ${twin} in another case — an install that folds case loads it, and the check reads only ${twin}. Rename it.`);
 }
 // Codex installs the same root too (docs/spec/0022-brigade-panel-codex.md, S8).
 // Without its manifest it reads .claude-plugin/plugin.json, which is not made for
@@ -1262,7 +1284,7 @@ for (const e of readdirSync(root, { withFileTypes: true })) {
 // version, because rule 5 reads it, and the skills/ and .claude-plugin/ names
 // are read by exact spelling, as the root's are.
 const PLUGIN_ONLY_KEYS = new Set([...PLUGIN_KEYS].filter(k => !['types', 'hooks', 'mcpServers'].includes(k)));
-const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks', ANTIGRAVITY_DIR, ANTIGRAVITY_MCP, CODEX_DIR];
+const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks', ANTIGRAVITY_DIR, ANTIGRAVITY_MCP, ANTIGRAVITY_HOOKS, CODEX_DIR];
 for (const name of pluginNames) {
   const dir = `${PLUGINS_DIR}/${name}`;
   const m = pluginManifests.get(name);

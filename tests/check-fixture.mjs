@@ -64,7 +64,7 @@ const copied = src => notEngineTypes(src) && !(src.endsWith('.flightpath.json') 
 export function tree({ renderers = false } = {}) {
   const dir = join(work, `case-${n++}`);
   mkdirSync(dir);
-  for (const part of ['scripts', 'skills', '.claude-plugin', '.antigravity-plugin', '.codex-plugin', 'mcp_config.json']) {
+  for (const part of ['scripts', 'skills', '.claude-plugin', '.antigravity-plugin', '.codex-plugin', 'mcp_config.json', 'hooks.json']) {
     cpSync(join(root, part), join(dir, part), { recursive: true, filter: copied });
   }
   if (!renderers) for (const { renderer } of ARTIFACTS) writeFileSync(join(dir, renderer), '// A stand-in for the renderer: it passes whatever it is given.\n');
