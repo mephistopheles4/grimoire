@@ -91,7 +91,7 @@ export function linked(html) {
   // A browser hashes a script after it made every line end a line feed, so this does too.
   let text = html.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   const own = ('(' + pageSide + ')(' + show + ');').replace(/\r\n?/g, '\n');
-  const inFile = [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(found => hashOf(found[1]));
+  const inFile = [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script(?:[\s/][^>]*)?>/gi)].map(found => hashOf(found[1]));
 
   const head = text.slice(0, text.search(/<script\b|<\/head\b|<body\b/i) >>> 0);
   const meta = /<meta\b[^>]*\bhttp-equiv\s*=\s*[\x22\x27]?content-security-policy\b[^>]*>/i.exec(head)?.[0];
