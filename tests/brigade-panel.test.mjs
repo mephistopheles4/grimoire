@@ -934,6 +934,15 @@ test('claims 16 and 17: while the acts do not pass, a notice says why, and only 
     await opened.press('Claudeweek 32%');
     assert.match(opened.seen(), /resets in 4d/, 'a plan opens in this page alone');
     assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))], ['panel_snapshot'], 'what is off does nothing');
+
+    const answer = { said: 'Done.', level: 1, previousLevel: 2, setAt: 1, request: 'r1', input: 'x'.repeat(2500), fullLength: 2500 };
+    const ACTS = ['panel_request_detail', 'panel_answer_request', 'panel_set_autonomy', 'panel_stop_member'];
+    for (const tool of ACTS) opened.app.tools[tool] = () => answer;
+    for (const label of ['Show all 2,500', 'Deny', '1 Manual', 'Stop', 'Stop it']) {
+      await opened.press(label);
+      await opened.passed(HALF);
+    }
+    assert.deepEqual(opened.app.calls.map(({ tool }) => tool).filter(tool => tool !== 'panel_snapshot'), ACTS);
   }
   const opened = await openPage(full('on'), DOCKED);
   assert.equal(opened.root.querySelectorAll('.notice').length, 0);
@@ -946,6 +955,8 @@ test('S6.4: when the service refuses the page\'s own calls as of an unknown form
   const says = 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.';
   const opened = await openPage(full('on'), DOCKED);
   const { panel_snapshot: snapshot } = opened.app.tools;
+  await opened.press('tide-tables');
+  await opened.press('Stop');
   opened.app.tools.panel_snapshot = () => REFUSALS.codexForm;
   await opened.passed(600);
   assert.equal(opened.seen(), says);
@@ -955,6 +966,7 @@ test('S6.4: when the service refuses the page\'s own calls as of an unknown form
   opened.snapshot.acts = 'changed';
   await opened.passed(2500);
   assert.equal(opened.isOff('Allow once'), true);
+  assert.equal(opened.find('Stop it'), undefined, 'what was open is gone too');
 });
 
 test('A8: a level that a change in Codex put back is not said to come from a restart', async () => {

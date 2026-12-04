@@ -189,8 +189,7 @@
     if (refused === LEAD_GONE && lead !== undefined) return change();
     if (refused !== undefined && refused === host.words.acts?.changed) { // What it shows is no longer true, the level first (N2).
       if (snap) speak(refused);
-      ui = fresh();
-      snap = undefined;
+      drop();
       misses = 2;
       return render();
     }
@@ -217,6 +216,13 @@
     if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
   }
 
+  function drop() {
+    ui = fresh();
+    snap = mic = undefined;
+    texts.clear();
+    still.clear();
+  }
+
   let moves = 0;
   /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
   function dock() {
@@ -224,12 +230,10 @@
     isDocked = host.isDocked();
     isPolling = false;
     for (const timer of [pollTimer, searchTimer]) clearTimeout(timer);
-    ui = fresh();
-    snap = mic = counts = refusal = undefined;
+    drop();
+    counts = refusal = undefined;
     misses = 0;
     askedAt = Date.now();
-    texts.clear();
-    still.clear();
     unsaid.length = 0;
     live.textContent = '';
     render();

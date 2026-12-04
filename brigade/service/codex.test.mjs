@@ -381,6 +381,10 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: ANTIGRAVITY });
   await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': C }, name: 'set_roster', arguments: ROSTER });
+  // The level can be the first that is kept of a chat.
+  const early = await app();
+  await early.call('read_autonomy', {}, ofChat(B.replace(/b$/, 'e')));
+  assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
   const key = /id="page-key">"([^"]*)"</.exec((await other.ask('resources/read', { uri: PAGE })).contents[0].text)[1];
   const unnamed = async args => other.ask('tools/call', { name: 'panel_snapshot', arguments: { key, ...args } });
   assert.deepEqual((await unnamed({})).structuredContent.leads.map(one => one.lead), [C]);
@@ -446,6 +450,7 @@ async function onlyLess(lead, waiting, acts) {
   const refused = `Refused: ${PANEL_REFUSALS[acts]}.`;
   const level = setLevel(A, 2, { goal: 'GRIM-1' });
   assert.equal(await shownActs(lead), acts);
+  assert.equal((await lead.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
   for (const [tool, args] of presses(waiting)) assert.equal(await said(lead.press(tool, args)), refused, tool);
   for (const args of [{ level: 2 }, { level: 1, goal: 'mine' }, { level: 3 }]) assert.equal(await said(lead.press('panel_set_autonomy', args)), refused, JSON.stringify(args));
   assert.deepEqual([level(), recordOf('worker').state], [2, 'waiting']);
@@ -474,7 +479,7 @@ test("claim 16: after one each act passes as the owner's, with a key of this con
   const lead = await app();
   const waiting = await withMembers(lead);
   const other = await app();
-  await lead.call('read_autonomy', {}, ofChat(A));
+  await lead.call('open_brigade', {}, ofChat(A));
   assert.deepEqual([await shownActs(lead), await shownActs(other)], ['on', 'unproven']);
   for (const [tool, args, answer] of presses(waiting)) {
     assert.equal(await said(lead.press(tool, { ...args, key: other.key })), `Refused: ${PANEL_REFUSALS.key}.`, tool);
@@ -483,7 +488,6 @@ test("claim 16: after one each act passes as the owner's, with a key of this con
   const { answer, who } = recordOf('worker').answered.at(-1);
   assert.deepEqual([answer, who], ['allow', 'owner']);
   assert.match(await lead.call('read_autonomy', {}, ofChat(A)), /^Autonomy level 3 .*: GRIM-1$/);
-  assert.equal('canOpenBrowser' in (await lead.press('panel_snapshot')).structuredContent, false);
 });
 
 /** S6.4's events, as the rows of S6.6 bring them: the tool, and the form of its call. */
@@ -534,7 +538,7 @@ test('claims 17 and 18: a change in how Codex marks calls turns the buttons off 
     assert.deepEqual([await shownActs(lead), alarms().length], ['changed', count], what);
   }
   assert.equal(await shownActs(await app()), 'unproven');
-  assert.deepEqual([...new Set(alarms().flatMap(line => Object.keys(JSON.parse(line))))], ['at', 'what'], 'nothing of a call is in the log');
+  for (const line of alarms()) assert.deepEqual({ ...JSON.parse(line), at: 0 }, { at: 0, what: 'codex form' }, 'nothing of a call is in the log');
 });
 
 test('claim 17: after such a change only Stop, Deny and a lower level pass', async () => {

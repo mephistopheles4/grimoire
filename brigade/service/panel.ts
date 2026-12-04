@@ -275,6 +275,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
     // Nothing runs between this look at the level and the change, so it cannot become a raise.
     if (onlyDown && (goal !== undefined || (level as number) >= leads.autonomy(lead).level)) return { refused: onlyDown }
+    // It can be the first that is kept of a chat. A lower level never waits for this.
+    if (who.host === 'codex' && !leads.noteCodex(lead) && (level as number) >= leads.autonomy(lead).level) return { refused: LEAD_REFUSALS.unwritten }
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.hold(who, lead)
     return kept(leads.setAutonomy(lead, level, goal), set => ({ level: set.level, previousLevel: set.previousLevel, setAt: set.setAt, ...(set.goal === undefined ? {} : { goal: set.goal }) }))
