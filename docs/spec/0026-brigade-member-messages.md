@@ -50,7 +50,7 @@ The dispatch record does not change. `read` does not touch the messages, and a l
 
 ## S3. Who sees it
 
-The owner, and no model. No tool that a lead or a member can call gives these messages. So the head-chef contract and its `SKILL.md` do not change, and the lead has a member's text by `read`, as before.
+The owner. No tool that a lead or a member can call gives these messages. So the head-chef contract and its `SKILL.md` do not change, and the lead has a member's text by `read`, as before.
 
 - **The panel** shows the messages of the members that it shows already, the current lead's own. Its page asks with `panel_member_messages`, a tool of the page like `panel_request_detail`, with that one's rules and no new ones. It also works in the browser, and in Codex while the owner's acts are off, because it only shows something.
 - **The pane** reads the file, as it reads the records. It shows the messages of each member that has a card there.
@@ -111,7 +111,7 @@ The text can still be false. So can a member's report, and no rule here changes 
 | The panel in a browser, and the threat model's boundary for it | Eight tools, and what the page shows | Nine, and the messages |
 | The threat model's open data flows | What the Antigravity and the Codex app keep or send of the page's calls is not known | The messages are in those calls too |
 
-**What newly leaves the machine, for the owner to confirm.** Where the pane is drawn on another device through Remote Control, an opened card's messages go there. The lead's `read` sends the same text there already, in the lead's transcript.
+**What newly leaves the machine, for the owner to confirm.** Where the pane is drawn on another device through Remote Control, an opened card's messages go there. For a member that this session leads, the lead's `read` sends the text there too, as far as the lead has read it. For a member that an Antigravity, a Codex or another Claude Code lead started, this is new: its text can go to claude.ai and those devices for the first time. What the Antigravity and the Codex app keep or send of the page's calls is not known, and the messages are now in those calls. Whoever can act in the owner's browser, such as an extension, can read them in the panel there while it is signed in, those of a member that another lead left behind included, with no **Take over** first. And they are in a file, in the folder that Codex's sandbox could read in the one trial, so a Codex member that a stranger's text steers could send another member's messages to its provider.
 
 `DESIGN.md` gets one rule, C17, for S4's look. Spec 0017 gets one sentence that points here.
 
@@ -169,4 +169,5 @@ Commands: `athanor run check`, `athanor run plugin-test`, and `node scripts/reco
 
 1. **A file, kept as long as the record** (S2). The other way is memory alone, where a plugin update takes the messages of the members that ended.
 2. **Codex members and named agents too** (S1), and not only Antigravity's.
-3. **The pane shows them wherever it is drawn,** another device included (S7).
+3. **The pane shows them wherever it is drawn,** another device included, and it draws the members of every lead. So the text of a member that an Antigravity or a Codex chat leads can reach claude.ai for the first time (S7).
+4. **The other three roads in S7:** the two apps' own storage, whoever can act in the owner's browser, and a Codex member's sandbox.
