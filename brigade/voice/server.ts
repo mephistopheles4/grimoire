@@ -107,17 +107,16 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     return { text: voice?.isActive() || readMic() ? ELSEWHERE : OPENED[app] }
   }
 
-  async function callOfModel(app: Host, name: string, args: Args, meta: unknown): Promise<Given> {
+  async function callOfModel(app: Host, name: string, args: Args, meta: unknown, signal: AbortSignal): Promise<Given> {
     if (name === 'open_voice') return openVoice(app, meta)
     const from = senderOf(app, meta)
-    if (from.by === 'helper') return refused(REFUSED.helper)
-    if (from.by !== 'model') return change()
+    if (from.by !== 'model') return refused(REFUSED.helper)
     const own = voice?.chat === from.chat ? voice : undefined
     if (name === 'say') {
       const say = args as Say
       if (say.goOn && say.ask) return refused(REFUSED.input)
       if (!own) return { text: 'off' }
-      return { text: [...say.line].length > MAX_LINE || say.line.trim() === '' ? 'say-refused' : await own.say(say) }
+      return { text: [...say.line].length > MAX_LINE || say.line.trim() === '' ? 'say-refused' : await own.say(say, signal) }
     }
     const { act, after, step } = args as { act: string; after?: string; step?: string }
     if (act === 'working' && after === undefined) return refused(REFUSED.input)
@@ -163,14 +162,18 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     return done({ state: 'starting' })
   }
 
+  /** Also asked while voice is off (S6.4), so it says what stands between the owner and a start. */
   function view(app: Host, chat: string): object {
-    if (voice?.chat === chat && voice.isOn()) return voice.view()
-    if (hasChanged) return { state: 'changed', reason: REFUSED.changed }
-    const said = opened.get(chat)
-    if (said === undefined) return { state: 'unopened', reason: REFUSED.unopened }
-    if (said !== 'ok') return { state: 'guard', reason: said }
     const sentence = app === 'codex' ? { sentence: sentenceOf(code) } : {}
-    return { ...(voice?.chat === chat ? voice.view() : { state: 'ready' }), ...sentence }
+    const own = voice?.chat === chat ? voice.view() : undefined
+    if (voice?.isOn() && own) return { ...own, ...sentence }
+    if (hasChanged) return { state: 'changed' }
+    const said = opened.get(chat)
+    if (said === undefined) return { state: 'unopened' }
+    if (said !== 'ok') return { state: 'guard', guard: said }
+    // After a start that another voice stood in the way of, each look asks whether it still does.
+    if (own && own.why !== 'busy') return { ...own, ...sentence }
+    return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence }
   }
 
   async function call(app: Host, { id, params }: Message): Promise<Given | undefined> {
@@ -184,9 +187,9 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     try {
       // Whose call it is comes first, so that a wrong form is seen whatever else it holds.
       const from = senderOf(app, meta)
-      if (isOfPage && from.by !== 'page') return change()
+      if (isOfPage ? from.by !== 'page' : name !== 'open_voice' && from.by !== 'model' && from.by !== 'helper') return change()
       if (!fits(tool, args)) return refused(REFUSED.input)
-      return await (isOfPage ? callOfPage(app, tool.name, args, meta, cancel.signal) : callOfModel(app, tool.name, args, meta))
+      return await (isOfPage ? callOfPage(app, tool.name, args, meta, cancel.signal) : callOfModel(app, tool.name, args, meta, cancel.signal))
     } catch {
       return refused(REFUSED.failed)
     } finally {

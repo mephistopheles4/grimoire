@@ -1,6 +1,6 @@
 // The voice server (docs/spec/0023-incantation-page.md, S5 and S8), as an app and its page call
-// it. The claim numbers are that spec's S13. The listener is the stand-in beside this file, but
-// for one test that runs the skill's own with a made-up mic. No test opens a microphone.
+// it. The claim numbers are that spec's S13. The listener is the stand-in beside this file;
+// tests/brigade-voice.test.mjs has one test with the skill's own. No test opens a microphone.
 
 import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,11 +10,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { PassThrough, Transform } from 'node:stream';
-import { heldRig, texts, until } from '../../tests/incantation-listen-fixture.mjs';
+import { PassThrough } from 'node:stream';
 import { VERSION } from '../service/names.ts';
 import { openListener } from './listener.ts';
-import { connection, metaOf, pass, relay, settle, voiceOn } from './stand-in.mjs';
+import { bodies, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mjs';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -24,9 +23,6 @@ const MINUTE = 60_000;
 
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_700_000_000_000 }));
 afterEach(() => mock.timers.reset());
-
-const read = line => /^\[voice(?: [a-z0-9]{6})?\] (.*) · line (\d+)-([a-z0-9]{4})$/.exec(line.text);
-const bodies = relayed => relayed.lines.map(line => read(line)[1]);
 
 // --- who gets it, and what opens the mic ---
 
@@ -91,7 +87,9 @@ for (const name of APPS) {
       [marks => marks.page(A), 'voice_control', { act: 'mute' }],
       // Its input is wrong too, and that hides nothing.
       [marks => marks.model(A), 'voice_start', { more: 1 }],
+      [() => ({}), 'say', { more: 1 }],
     ];
+    if (name === 'antigravity') for (const root of [null, 7, '']) wrong.push([marks => ({ ...marks.page(A), 'antigravity.google/root_conversation_id': root }), 'voice_next']);
     for (const [meta, tool, args] of wrong) {
       const { app, page, listener } = await voiceOn({ app: name });
       const given = await app.call(tool, { ...(tool.startsWith('voice_') && tool !== 'voice_control' ? { key: page.key } : {}), ...args }, meta(app.marks));
@@ -277,6 +275,63 @@ test('claim 10: the page shows what the listener\'s files say at that moment', a
   assert.equal((await page.view()).mic.word, 'muted');
 });
 
+test('claim 10: the page can look while voice is off, and gets what stands between the owner and a start', async () => {
+  let mic = null;
+  const app = await connection({ readMic: () => mic });
+  const page = await app.page(A);
+  assert.deepEqual(await page.view(), { state: 'unopened' });
+  app.state.guard = 'guard: ffmpeg is not where setup found it.';
+  await app.model(A).open();
+  assert.deepEqual(await page.view(), { state: 'guard', guard: app.state.guard });
+  app.state.guard = 'ok';
+  await app.model(A).open();
+  assert.deepEqual(await page.view(), { state: 'ready' });
+  mic = { word: 'listening' };
+  assert.deepEqual(await page.view(), { state: 'elsewhere' });
+  assert.equal(app.listeners.length, 0);
+});
+
+test('claim 10: the page gets why voice is over as a fixed word', async () => {
+  const ways = {
+    button: ({ page }) => page.stop(),
+    phrase: ({ listener }) => listener.hears('stop'),
+    chat: ({ model }) => model.act('stop'),
+    page: async ({ relayed }) => {
+      relayed.close();
+      await pass(31_000);
+    },
+    sleep: () => mock.timers.setTime(Date.now() + MINUTE),
+  };
+  for (const [word, end] of Object.entries(ways)) {
+    const on = await voiceOn();
+    await end(on);
+    await pass(11_000);
+    assert.deepEqual(await on.page.view(), { state: 'over', why: word });
+  }
+});
+
+test('claim 10: the page gets what went wrong, each for as long as it holds', async () => {
+  const { model, page, listener, last } = await voiceOn();
+  const notices = async () => (await page.view()).notices;
+  assert.deepEqual(await notices(), []);
+  await listener.hears('one', { more: ['mic-fallback "USB Audio"', 'stt-dropped'] });
+  const fallback = { what: 'mic-fallback', name: 'USB Audio' };
+  assert.deepEqual(await notices(), [fallback, { what: 'stt-dropped' }]);
+  await listener.hears('two');
+  assert.deepEqual(await notices(), [fallback]);
+  for (const answer of ['say-failed', 'say-no-player']) {
+    listener.answers.say = answer;
+    await model.say(`This one ends as ${answer}.`, last().id);
+    assert.deepEqual(await notices(), [fallback, { what: answer }]);
+    assert.equal((await page.view()).said.at(-1), `This one ends as ${answer}.`);
+  }
+  delete listener.answers.say;
+  await model.say('Can you hear me?', last().id);
+  assert.deepEqual(await notices(), [fallback]);
+  await listener.hears('three', { more: ['say-failed'] });
+  assert.deepEqual(await notices(), [fallback, { what: 'say-failed' }]);
+});
+
 // --- no act over words the model has not read ---
 
 const both = async (model, after) => [await model.say('Hello.', after), await model.working(after)];
@@ -318,6 +373,29 @@ test('claim 11: words that wait, that are on their way or that the listener stil
   await pass(MINUTE);
   assert.equal(await model.working(last().id), 'working');
   assert.equal(relayed.lines.length, 3);
+});
+
+test('claim 11: words that wait for the page hold both back', async () => {
+  const { model, listener, relayed, last } = await voiceOn();
+  const read = last().id;
+  relayed.close();
+  await pass(21_000);
+  await listener.hears('wait');
+  assert.deepEqual(await both(model, read), ['held', 'held']);
+  assert.deepEqual(listener.asked, []);
+});
+
+test('claim 11: words that come while the listener answers working stop the act', async () => {
+  const { model, listener, last } = await voiceOn();
+  listener.answers.working = () => {
+    void listener.hears('wait');
+    return 'working';
+  };
+  assert.equal(await model.working(last().id), 'held');
+  const said = model.say('Renaming it.', last().id, { goOn: true });
+  await settle();
+  await listener.over('played');
+  assert.equal(await said, 'held');
 });
 
 test('claim 11: a lost line is told once, and its own mark always', async () => {
@@ -363,6 +441,19 @@ test('claim 11: a say that gets no turn within the minute, or ends in no word, w
   // The line plays to its end after all, and nobody waits for a `go on` any more.
   await listener.over('played');
   assert.equal(listener.verbs().includes('working'), false);
+});
+
+test('a say that the app gives up is not spoken when its turn comes', async () => {
+  const { app, listener, last } = await voiceOn();
+  let idle;
+  listener.answers.idle = ask => void (idle = ask.id);
+  const params = { name: 'say', arguments: { line: 'Deleting it.', after: last().id }, _meta: app.marks.model(A) };
+  const said = app.server.answer({ jsonrpc: '2.0', id: 'given-up', method: 'tools/call', params });
+  await settle();
+  await app.server.answer({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'given-up' } });
+  listener.program.stdout.write(`${JSON.stringify({ id: idle, answer: 'idle' })}\n`);
+  await said;
+  assert.deepEqual(listener.lines(), []);
 });
 
 test('claim 11: goOn answers each of its four words in its case', async () => {
@@ -412,6 +503,20 @@ test('claim 11: after a say-back nothing goes on with the mark from before, unti
   assert.match(await model.say('Both?', last().id, { ask: true, goOn: true }), /^Refused/);
 });
 
+test('claim 11: an answer that was lost on its way is no yes', async () => {
+  let isSilent = false;
+  const { model, listener, last } = await voiceOn({ take: async () => (isSilent ? 'silent' : 'taken') });
+  await listener.hears('delete the branch');
+  const before = last().id;
+  await model.say('Delete the branch, yes?', before, { ask: true });
+  isSilent = true;
+  await listener.hears('no');
+  isSilent = false;
+  assert.deepEqual([await model.working(before), await model.working(before)], ['lost', 'waiting']);
+  await listener.hears('yes');
+  assert.equal(await model.working(last().id), 'working');
+});
+
 test('claim 11: words heard before the say-back played are no yes to it', async () => {
   const { model, listener, last } = await voiceOn();
   await listener.hears('delete the branch');
@@ -426,7 +531,7 @@ test('claim 11: words heard before the say-back played are no yes to it', async 
   assert.equal(await model.working(last().id), 'waiting');
 });
 
-test('claim 11: with voice off, an unread line is held, and lost words are told once', async () => {
+test('claim 11: with voice off, an unread line is held', async () => {
   const { model, page, listener, last } = await voiceOn();
   assert.equal(await (await connection()).model(A).say('Hello.'), 'off');
   const first = last().id;
@@ -448,6 +553,7 @@ test('claim 12: each line in Codex has the connection\'s code, and no made-up ma
   const codes = [one, two].map(({ relayed }) => new Set(relayed.lines.map(line => /^\[voice ([a-z0-9]{6})\] /.exec(line.text)[1])));
   assert.deepEqual(codes.map(set => set.size), [1, 1]);
   assert.notDeepEqual(codes[0], codes[1]);
+  assert.equal(/\[voice ([a-z0-9]{6})\]/.exec((await one.page.view()).sentence)[1], [...codes[0]][0]);
   assert.deepEqual(await both(one.model, '3-aaaa'), ['unknown', 'unknown']);
   const fresh = await connection({ app: 'codex' });
   await fresh.model(A).open();
@@ -528,18 +634,32 @@ test('claim 13: what was heard before the phrase and not sent goes with its line
   assert.equal(relayed.lines.length, 3);
 });
 
-test('claim 13: words that can\'t go any more count as one lost line', async () => {
-  const { listener, relayed, model, last } = await voiceOn();
-  const read = last().id;
-  relayed.close();
-  await pass(21_000);
-  await listener.hears('one');
-  await listener.hears('two');
-  listener.isHolding = true;
-  await pass(15_000);
-  assert.equal(listener.isOver, true);
-  assert.deepEqual([await model.working(read), await model.working(read), await model.say('Done.', read)], ['lost', 'off', 'off']);
-});
+for (const [which, lose] of [
+  ['that waited for the page', async ({ listener, relayed }) => {
+    relayed.close();
+    await pass(21_000);
+    await listener.hears('one');
+    await listener.hears('two');
+  }],
+  ['that the listener still held', async ({ listener, relayed }) => {
+    relayed.close();
+    listener.isHolding = true;
+  }],
+  ['that the page took and never passed on', async ({ listener, relayed }) => {
+    relayed.take = async () => undefined;
+    await listener.hears('one');
+    relayed.close();
+  }],
+]) {
+  test(`claim 13: with the page gone, words ${which} count as one lost line`, async () => {
+    const on = await voiceOn();
+    const read = on.last().id;
+    await lose(on);
+    await pass(45_000);
+    assert.equal(on.listener.isOver, true);
+    assert.deepEqual([await on.model.working(read), await on.model.working(read), await on.model.say('Done.', read)], ['lost', 'off', 'off']);
+  });
+}
 
 test('words that a mute throws away in the listener count as a lost line', async () => {
   for (const mute of [({ page }) => page.mute('mute'), ({ model }) => model.act('mute')]) {
@@ -554,11 +674,12 @@ test('words that a mute throws away in the listener count as a lost line', async
   const { page, model, last } = await voiceOn();
   assert.deepEqual(await page.mute('mute'), { said: 'mic-muted' });
   assert.equal(await model.working(last().id), 'working');
+  assert.deepEqual(await page.mute('unmute'), { said: 'mic-unmuted' });
 });
 
 test('claim 13: a jump of the clock closes the mic', async () => {
   const { listener, relayed } = await voiceOn();
-  mock.timers.setTime(Date.now() + 30 * MINUTE);
+  mock.timers.setTime(Date.now() + MINUTE);
   await pass(1250);
   assert.equal(listener.isOver, true);
   assert.match(bodies(relayed).at(-1), /^voice ended: the computer slept$/);
@@ -576,9 +697,12 @@ test('the page\'s Stop ends it at once with nothing said aloud, also while it st
   const early = await app.page(A);
   await early.start();
   app.listener.answers = { working: undefined, mute: undefined };
+  const told = relay(early);
   await early.stop();
   await settle();
   assert.equal(app.listener.isOver, true);
+  assert.deepEqual(told.lines, [], 'the chat never heard of it');
+  assert.deepEqual(await early.view(), { state: 'over', why: 'button' });
 });
 
 test('the model\'s stop says so aloud and tells the chat', async () => {
@@ -590,11 +714,11 @@ test('the model\'s stop says so aloud and tells the chat', async () => {
 });
 
 test('a listener that ends by itself tells the chat and the page why', async () => {
-  for (const [reason, why] of [['mic', 'the microphone was lost or did not open'], ['ended', 'nothing was heard for a long time'], ['stopped', 'the owner pressed Stop'], ['new word', 'the listener ended']]) {
+  for (const [reason, why, word] of [['mic', 'the microphone was lost or did not open', 'mic'], ['ended', 'nothing was heard for a long time', 'ended'], ['stopped', 'the owner pressed Stop', 'outside'], ['new word', 'the listener ended', 'error']]) {
     const { listener, relayed, page } = await voiceOn();
     await listener.end(reason);
     assert.equal(bodies(relayed).at(-1), `voice ended: ${why}`);
-    assert.equal((await page.view()).reason, why);
+    assert.equal((await page.view()).why, word);
     assert.deepEqual(listener.lines(), []);
   }
 });
@@ -608,14 +732,17 @@ test('claim 14: a second start is refused, in another chat and in another app, a
   assert.deepEqual(await other.start(), { state: 'elsewhere' });
   assert.equal(app.listeners.length, 1);
 
-  const second = await connection({ app: 'codex' });
+  let mic = { word: 'listening' };
+  const second = await connection({ app: 'codex', readMic: () => mic });
   await second.model(C).open();
   const page = await second.page(C);
   await page.start();
   const sent = relay(page);
   await second.listener.end('busy');
-  assert.equal((await page.view()).reason, 'voice is on in another chat or app');
+  assert.deepEqual(await page.view(), { state: 'elsewhere' });
   assert.deepEqual(sent.lines, []);
+  mic = null;
+  assert.equal((await page.view()).state, 'ready');
 
   await listener.hears('still here');
   assert.equal(bodies(relayed).at(-1), 'Heard: "still here" · plays 0');
@@ -683,55 +810,23 @@ test('claim 15: progress lines from before the say-back are not in the plays of 
   assert.match(last().text, /"yes" · plays 2 · line/);
 });
 
-// --- with the skill's own listener, and as a process ---
-
-test('the skill\'s own listener, with a made-up mic, hears, speaks and ends through the server', async () => {
-  mock.timers.reset();
-  const rig = heldRig({ engineOptions: { text: texts('rename the file', 'stop') } });
-  // As over a real pipe, an ask never comes in the same turn of the loop as the answer before it.
-  const stdin = new Transform({ transform: (chunk, _, done) => setImmediate(done, null, chunk) });
-  stdin.pipe(rig.pipe.input);
-  const program = Object.assign(new EventEmitter(), { stdin, stdout: rig.pipe.output, kill() {} });
-  const app = await connection({ listen: () => program });
-  const started = rig.start();
-  try {
-    await app.model(A).open();
-    const page = await app.page(A);
-    await page.start();
-    const relayed = relay(page);
-    const { done } = await started;
-    await until(() => relayed.lines.length === 1, 'the ready line', 5000);
-    assert.match(bodies(relayed)[0], /^ready \d+ voice everly$/);
-    rig.turn();
-    await until(() => relayed.lines.length === 2, 'the heard line', 5000);
-    assert.equal(bodies(relayed)[1], 'Heard: "rename the file" · plays 0');
-    const said = app.model(A).say('Renaming it.', relayed.lines[1].id, { goOn: true });
-    await until(() => rig.player.plays.length === 1, 'the line to play', 5000);
-    rig.player.plays[0].end();
-    assert.equal(await said, 'go on');
-    rig.turn();
-    await until(() => rig.player.plays.length === 2, 'the goodbye to play', 5000);
-    assert.equal(rig.engine.synthesized.at(-1), 'Voice is off.');
-    rig.player.plays[1].end();
-    assert.equal(await done, 'stopped');
-    await until(() => relayed.ended, 'the end at the page', 5000);
-    assert.match(bodies(relayed)[2], /^Heard(?: \(after reply\))?: "stop" · plays 1 · voice ended: the owner said so$/);
-  } finally {
-    app.close();
-    rig.cleanup();
-  }
-});
+// --- as a process ---
 
 const homes = [];
 after(() => homes.forEach(home => rmSync(home, { recursive: true, force: true })));
 
-test('the server as an app starts it answers, opens no mic without a setup, and ends with its input', async () => {
-  mock.timers.reset();
+const emptyHome = () => {
   const home = mkdtempSync(join(tmpdir(), 'gbv-'));
   homes.push(home);
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.GRIMOIRE_BRIGADE_MEMBER;
-  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts')], { cwd: home, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  return { cwd: home, env };
+};
+
+/** The server as an app starts it. */
+function started(args = [], more = {}) {
+  const { cwd, env } = emptyHome();
+  const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), ...args], { cwd, env: { ...env, ...more }, stdio: ['pipe', 'pipe', 'pipe'] });
   const exit = new Promise(done => child.on('close', done));
   let errors = '';
   child.stderr.on('data', chunk => (errors += chunk));
@@ -744,12 +839,56 @@ test('the server as an app starts it answers, opens no mic without a setup, and 
     waiting.set(id, done);
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
   });
-  const { serverInfo } = await ask(1, 'initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  return {
+    ask,
+    async end() {
+      child.stdin.end();
+      assert.equal(await exit, 0);
+      assert.equal(errors, '');
+    },
+  };
+}
+
+const ANTIGRAVITY = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
+const CODEX = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client' } };
+
+test('the server as an app starts it answers, opens no mic without a setup, and ends with its input', async () => {
+  mock.timers.reset();
+  const { ask, end } = started();
+  const { serverInfo } = await ask(1, 'initialize', ANTIGRAVITY);
   assert.deepEqual(serverInfo, { name: 'grimoire-incantation', version: VERSION });
   const { content } = await ask(2, 'tools/call', { name: 'open_voice', arguments: {}, _meta: metaOf.antigravity.model(A) });
   assert.match(content[0].text, /^guard: .*incantation/s);
-  child.stdin.end();
-  assert.equal(await exit, 0);
+  await end();
+});
+
+test('claim 4: the started server goes by the member variable and by Codex\'s argument', async () => {
+  mock.timers.reset();
+  for (const [args, env, client, count] of [
+    [[], {}, ANTIGRAVITY, 9],
+    [[], { GRIMOIRE_BRIGADE_MEMBER: 'm' }, ANTIGRAVITY, 0],
+    [['--host=codex'], {}, CODEX, 9],
+    [[], {}, CODEX, 0],
+  ]) {
+    const { ask, end } = started(args, env);
+    await ask(1, 'initialize', client);
+    assert.equal((await ask(2, 'tools/list')).tools.length, count);
+    await end();
+  }
+});
+
+test('the server starts the skill\'s listener held by its pipe, and throws its error output away', async () => {
+  mock.timers.reset();
+  // With an empty home folder the listener ends at its settings and opens no mic.
+  const { cwd, env } = emptyHome();
+  const code = `import { openListener, runListener } from ${JSON.stringify(new URL('./listener.ts', import.meta.url).href)}; console.log(await openListener(runListener()).ended)`;
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', code], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  let errors = '';
+  child.stdout.on('data', chunk => (out += chunk));
+  child.stderr.on('data', chunk => (errors += chunk));
+  assert.equal(await new Promise(done => child.on('close', done)), 0);
+  assert.equal(out, 'settings\n');
   assert.equal(errors, '');
 });
 

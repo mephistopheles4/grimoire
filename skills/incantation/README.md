@@ -284,7 +284,8 @@ never moved, and neither is a folder when the new one already exists.
   speaks, over the listener's own input and output, so no file and no command line
   holds the text of what is heard or said (without `ffplay`, a line's audio is in a file
   while it plays, as above). When it closes the input or ends, the mic
-  closes. Others on this machine can still mute, unmute and stop the listener, and an
+  closes. A spoken "unmute" is not taken while a line plays or in the second and a half after it,
+  so that program's own lines can't open a muted mic. Others on this machine can still mute, unmute and stop the listener, and an
   open Claude Code session's band shows that a mic is open, but not what is said.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be

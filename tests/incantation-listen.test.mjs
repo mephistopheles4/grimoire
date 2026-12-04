@@ -890,6 +890,39 @@ test('0023 claim 1: on the channel of a held listener nobody hears or speaks, an
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
+test('0023 claim 7: with a holder, an "unmute" heard near a line does not open the muted mic, and one after it does', async t => {
+  const r = await held(t, { engineOptions: { text: () => 'Unmute.' } });
+  await r.ask('mute');
+  const heard = async n => {
+    await until(() => r.engine.calls === n, `turn ${n} is written out`, 3000);
+    await tick(60);
+    return statusOf(r.home);
+  };
+  // Begun over a line, whose words need not be the ones that were heard.
+  const said = r.ask('say', { text: 'An mute.', end: true });
+  await until(() => r.player.plays.length === 1, 'the line plays', 3000);
+  r.voice();
+  assert.equal(await heard(1), 'muted');
+  r.player.plays[0].end();
+  await said;
+  r.voice();
+  assert.equal(await heard(2), 'muted', 'right after the line');
+  r.push(1000, 60);
+  // Begun before a line that then plays.
+  r.push(3163, 5);
+  await tick();
+  const second = r.ask('say', { text: 'Unmute.', end: true });
+  await until(() => r.player.plays.length === 2, 'the second line plays', 3000);
+  r.push(3163, 10);
+  r.push(1000, 15);
+  assert.equal(await heard(3), 'muted', 'a line that began while the mic heard something');
+  r.player.plays[1].end();
+  await second;
+  r.push(1000, 60);
+  r.voice();
+  assert.notEqual(await heard(4), 'muted');
+});
+
 test('0023 S4.5: with a holder the four closing phrases pass the limit of deliveries, the wait for a second half and the echo check; without one goodbye waits as before', async t => {
   for (const phrase of ['Stop', "That's all", 'Goodbye', "we're done"]) {
     const r = await held(t, { engineOptions: { text: texts('One.', 'Two.', 'Three.', 'Four.', phrase, phrase) }, knobs: { joinMs: 60_000 } });

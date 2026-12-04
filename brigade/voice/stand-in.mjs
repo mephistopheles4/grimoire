@@ -170,8 +170,8 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
 }
 
 /**
- * A page that relays as S5.5 says: the next call is open before a line goes to the chat. `take`
- * is the app: it answers how it took a line. `lines` is all that the chat got, each with its mark.
+ * A page that hands each line on and always opens the next call. `take` is the app: it answers
+ * how it took a line. `lines` is all that the chat got, each with its mark.
  */
 export function relay(page, take = async () => 'taken') {
   const it = { lines: [], isClosed: false, ended: undefined, take, close: () => (it.isClosed = true) };
@@ -203,7 +203,12 @@ export async function voiceOn(options = {}) {
   await settle();
   await app.listener.deliver('ready 900 voice made-up');
   const last = () => relayed.lines.at(-1);
-  if (!options.isUnread) await model.working(last().id);
+  await model.working(last().id);
   app.listener.asked.length = 0;
   return { app, chat, model, page, relayed, listener: app.listener, last };
 }
+
+/** A line for the chat, taken apart: its body, its number and its mark. */
+export const read = line => /^\[voice(?: [a-z0-9]{6})?\] (.*) · line (\d+)-([a-z0-9]{4})$/.exec(line.text);
+/** The bodies of all that the chat got. */
+export const bodies = relayed => relayed.lines.map(line => read(line)[1]);

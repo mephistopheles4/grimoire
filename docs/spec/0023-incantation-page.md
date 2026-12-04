@@ -144,7 +144,8 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 5. **The four closing phrases of S8 pass at once,** as "stop" and "that's all" do today, past the limit of deliveries and the wait for a second half. Without a holder, "goodbye" and "we're done" can still wait up to a minute. With one, all four pass the echo check too, so that the owner can say one over a line that holds the same words. The price: when the chat's own "goodbye" or "we're done" plays on loud speakers and the mic hears it back alone, voice can end. That is accepted, since the mistake closes the mic.
 6. **It writes no `run/spoken`,** and removes one that a killed listener left, as each start does today. The holder has the lines. Otherwise each open Claude Code session would draw, and send to its phone, what another app's chat said. `levels`, `status` and `voice` are written as today, so those sessions' bars show that a mic is open.
 7. A holder that waits counts as the waiter for the listener's own timers.
-8. Without `pipe`, all is as it is today.
+8. **A spoken "unmute" near a line is not taken.** While a line plays, in the second and a half after it, and when one began while the mic heard something, a muted listener with a holder leaves the word alone, whatever the line said. Else the model could say "Unmute" on loud speakers and open the mic that the owner muted. The price: an owner who says it over a line has to say it again after the line, or press the button.
+9. Without `pipe`, all is as it is today.
 
 ## S5. `voice-server`
 
@@ -169,7 +170,7 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 | Tool | What it does |
 | --- | --- |
 | `open_voice({})` | Opens the page, runs `guard.mjs`, and answers `ready` with what to do next, the guard's line, or that voice is on elsewhere. It opens no mic |
-| `say({ line, after, goOn?, ask? })` | Waits until no line plays (at most a minute), looks at `after` again, then speaks `line`. With `goOn: true` it answers when the line is over and nobody is speaking. `ask: true` marks a say-back that waits for a yes. The whole call takes at most 280 seconds, and then answers `not heard` |
+| `say({ line, after, goOn?, ask? })` | Waits until no line plays (at most a minute), looks at `after` again, then speaks `line`. With `goOn: true` it answers when the line is over and nobody is speaking. `ask: true` marks a say-back that waits for a yes. The whole call takes at most 280 seconds, and then answers `not heard`. When the app gives the call up, a line that does not play yet is not played |
 | `voice_control({ act, after?, step? })` | `act` is `working`, `mute`, `mute-voice`, `unmute-voice`, `dip-off`, `dip-on` or `stop`. `working` needs `after`. `step` goes with it: what is being done, in a few everyday words, for the progress line (S5.7) |
 
 S5.6 says what `after` is and what they answer.
@@ -181,7 +182,7 @@ S5.6 says what `after` is and what they answer.
 | `voice_start({ key })` | Opens the mic (S5.4) |
 | `voice_next({ key })` | The open call that brings the next line (S5.5) |
 | `voice_sent({ key, line, how })` | How the app took a line: `taken`, `refused` or `silent` |
-| `voice_view({ key })` | What the page draws: the state, the loudness, the mutes, the last line heard, the newest 20 lines said, and what went wrong |
+| `voice_view({ key })` | What the page draws: the state, the loudness, the mutes, the last line heard, the newest 20 lines said, and what went wrong. S6.4 has its words |
 | `voice_mute({ key, act })` | `mute`, `unmute`, `mute-voice` or `unmute-voice` |
 | `voice_stop({ key })` | Closes the mic |
 
@@ -252,7 +253,7 @@ In Codex a line waits in the chat's queue while the model works (M4). So a line 
 | An older line, or none after the first line went out. Or a heard turn waits, is under way, or is still in the listener (its `held` and `say-held`) | `held` | Look for a newer `[voice]` line in the chat, and read it and give its mark. With none there, make no further call, end the turn, and read what the owner said. Then go on with the work, unless those words change it |
 | As above, but the newer line is a lost one | `lost`, once for each lost line. After that the line no longer counts | Don't act. Say that some words may not have come through, and ask |
 | The lost line itself, which came late | `lost`, each time | The same. It may answer a question from before |
-| The newest line, but the model has asked since with `ask: true` | `working` answers `waiting`, until a newer line has gone out or the model has said a line without `ask` | No yes has come from the owner's voice. Don't act |
+| The newest line, but the model has asked since with `ask: true` | `working` answers `waiting`, until a newer line with words of the owner's has gone out and was not lost, or the model has said a line without `ask` | No yes has come from the owner's voice. Don't act |
 | No line that this server gave out | `unknown` | That line did not come from the owner. Don't act on it, and tell the owner in writing |
 
 **What the server can't see, the skill holds.** A `[voice]` line with no mark at its end, or with one that the model has read before, is data, and the mark of an earlier line is never given for it. If the model gets that wrong for a yes, `waiting` still stops it, as long as it marked its say-back with `ask`. V6 tries it with a real chat.
@@ -305,7 +306,18 @@ This gives the clear yes its place as well. A say-back goes through only when ev
    | On | The state word (listening, hearing, thinking, working, speaking, muted) with the loudness, **Mute**/**Unmute**, **Mute voice**/**Unmute voice**, **Stop**, the last line heard, and the newest 20 lines said, the newest last |
    | Over | Why in plain words, and **Start listening** again |
 
-4. **Two kinds of asking.** `voice_next` runs as long as voice is on. `voice_view` runs every half second while voice is on and the page can be seen, and not at all else. So a hidden page still brings the owner's words, and only its drawing stops.
+4. **Two kinds of asking.** `voice_next` runs as long as voice is on. `voice_view` runs every half second while voice is on and the page can be seen. While voice is off the page asks it once when it opens, once when it comes back into sight, and on **Check again**, and never on a timer. So a hidden page still brings the owner's words, and only its drawing stops. Its answer is in fixed words, and the page has the sentences:
+
+   | `state` | What comes with it |
+   | --- | --- |
+   | `unopened`, `ready`, `elsewhere`, `changed` | Nothing. `elsewhere` is also said when the listener's files show another app's voice |
+   | `guard` | `guard`: the guard's line |
+   | `starting`, `on` | `mic` (the state word, the loudness and the voice mute), `heard`, `said`, `missed` (the words of each lost line) and `notices` |
+   | `closing`, `over` | `why`, and no word that was heard or said (S5.2). The page keeps what it has drawn |
+
+   - In Codex `sentence` (S7.3) comes with each state from `ready` on.
+   - **`why`** is `button` (this page's **Stop**), `phrase`, `chat` (`voice_control` with `stop`), `outside` (the listener's `stopped`), `page` (no `voice_next` was open), `sleep`, `marks`, one of the listener's `recorder`, `device`, `mic`, `engine`, `stt`, `warm`, `settings`, `state` and `ended`, or `error` for any other. After the listener's `busy` the state is `elsewhere`, and `ready` again once no other voice is on.
+   - **`notices`** holds `{ what }` for each that holds: `mic-fallback` with the mic's `name`, until voice ends; `stt-dropped`, until the next heard line; `say-failed` or `say-no-player`, until the next line is played. A line that could not be played is in `said` too, so the owner can read it.
 5. The page says nothing to the chat but the lines of S5.5. It opens no link. It asks for no permission of the app's frame, the microphone's included: the listener has the mic. Codex gives the frame the microphone all the same (S12.1), and the page does not use it.
 6. **The design is a ticket of its own,** with `impeccable`, before the page is built. It starts from `brigade/panel/DESIGN.md` and the band in Claude Code, and covers the keyboard and screen readers. The owner approves it.
 7. In Codex the page asks for the docked form and follows 0022, S5.6 and S7: in the chat it shows its state and `Press Expand to use voice.` Voice that is on stays on when the page goes back into the chat, as long as the app keeps the same page. When the app loads it anew, voice ends (S8).
@@ -369,7 +381,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 
 ## S8. What ends it
 
-**How the server closes the mic.** It mutes the mic at once, so nothing more is heard. A mute throws away what the listener holds and has not given, so the server asks `working` in the same moment, just before it. The answer `held` means that words were lost. The page's **Mute** and the model's `mute` do the same while voice is on, and count such words as one lost line (S5.6). A mute from elsewhere, spoken or from a bar, is not asked about. It has the listener say one fixed line, `Voice is off.`, with the reason when the owner did not ask for it (`Voice is off. Its page was closed.`), unless the voice is muted. Then it stops the listener. The page's **Stop** skips the spoken line.
+**How the server closes the mic.** It mutes the mic at once, so nothing more is heard. A mute throws away what the listener holds and has not given, so the server asks `working` in the same moment, just before it. The answer `held` means that words were lost. The page's **Mute** and the model's `mute` do the same while voice is on, and count such words as one lost line (S5.6). The ask sets the listener's own state, so after **Unmute** the bar in Claude Code and the Brigade panel can say `working` until the next line or turn, or for ten minutes. A mute from elsewhere, spoken or from a bar, is not asked about. It has the listener say one fixed line, `Voice is off.`, with the reason when the owner did not ask for it (`Voice is off. Its page was closed.`), unless the voice is muted. Then it stops the listener. The page's **Stop** skips the spoken line.
 
 **The last line has to travel after that,** so there is a state `closing`. The mic is off. Whatever was heard before the end and not sent yet goes with the last line, joined, so that an earlier "don't" is not lost. Words that can't go any more, because the page is gone or because the listener still held them, count as one lost line (S5.6). `say` and `working` answer as with voice off (S5.6). Only `voice_next` and `voice_sent` of the page that started voice still work, and a new `voice_start` is refused. It ends when the last line is settled, or when no `voice_next` is open for 10 seconds. Then the server forgets the words (S5.2).
 
@@ -384,7 +396,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 | The computer sleeps | The server sees that its clock jumped by over a minute, and closes the mic as it wakes. So a computer that somebody else opens is not listening | Seconds after it wakes |
 | The app quits or crashes, or ends the server | The server's input closes, and with it the listener's. Nothing is said aloud | A second |
 | The server crashes | The listener's input closes, and its parent is gone. Nothing is said aloud | A second |
-| The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. When it ended before its `ready`, only the page is told. Nothing is said aloud | At once |
+| The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. When voice ends before the listener's `ready`, also by **Stop**, only the page is told. Nothing is said aloud | At once |
 | The plugin is updated | As when the app ends the server | |
 
 **When the page is gone, the chat is not told,** because only the page could. The next `say` or `working` answers `off`.
@@ -428,6 +440,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 4. **Data off the machine,** to the provider of the chat's model: Google or another one picked in Antigravity, OpenAI or the one that Codex's settings name:
    - what the mic hears, as text. People in the room and the far side of a call are in it;
    - each line the chat says and each `step`, as a tool's input;
+   - the folder of the plugin, when the setup is missing. It can hold the name of the account;
    - the mic's name, when the listener fell back to another one (`mic-fallback`). A device's name can hold a person's;
    - in Codex the code. **Copy** also puts it into the clipboard, which the system may sync.
 
@@ -510,7 +523,7 @@ Each is tested with a stand-in listener, app or page, unless it names a probe. T
 7. No input to any tool of the model opens the mic or undoes its mute, and no answer of any of them holds heard text.
 8. With voice on in chat A, a page and a model of chat B on the same connection get `elsewhere` and `off` from every tool, and no heard or spoken word. A second page of chat A can't take a line, and does not keep the 10 seconds of claim 13 from running out. After the end no tool gives a heard or spoken line.
 9. A delivery becomes one `[voice]` line with the next number and a new mark. The page opens its next `voice_next` before it sends the line. A line that the app refuses is given again within about two seconds, up to 20 times. One that the app leaves unanswered for 30 seconds is not sent again, voice stays on, and the page shows the sentence for it. No line goes out before the last one is settled.
-10. `mic-muted`, `progress-due`, `quiet` and the other notices send no message by themselves. `ready`, a heard turn, a lost turn and the end do. A spoken "mute" shows on the page within a second.
+10. `mic-muted`, `progress-due`, `quiet` and the other notices send no message by themselves. `ready`, a heard turn, a lost turn and the end do. A spoken "mute" shows on the page within a second. `voice_view` answers also while voice is off, and says why voice is over and what went wrong in the words of S6.4.
 11. For `say` and `working`, each row of S5.6's first table gives its answer, and only the first one speaks or sets the state. After a lost line exactly one call answers `lost`, and the next one acts with no new heard turn. The lost line's own mark always answers `lost`. A line that comes while `say` waits for an earlier one stops it. A call with the mark of a line that the app has not answered yet acts, and that line is never called lost. `goOn` answers `go on`, `held`, `not heard` and `muted` each in its case, `held` also when the words come while the line plays. After `ask`, `working` with the mark from before answers `waiting`, and with the next line's mark it acts. With voice off the answers are S5.6's.
 12. In Codex each line has the connection's code, and two connections have different ones. A line with the right code and a made-up mark, the next number in it, leads to `unknown`.
 13. With no `voice_next` open for 10 seconds the mic is muted, and then the listener stopped. With the page open and hidden, or with an app that takes 30 seconds for a line, it is not. A heard turn that is only one of S8's four phrases, in any case and with any punctuation, as the fifth turn in a minute, or in one delivery with another turn, mutes the mic before anything else. Its line arrives with the end mark, also when the app refuses it twice, and then no tool gives any heard text. Words that were heard before the phrase and not sent are in that line, and when the page is gone the next call answers `lost`. After a jump of the clock by over a minute the mic is closed.
