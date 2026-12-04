@@ -5,19 +5,16 @@
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
-import { isCodexLead } from './codex.ts'
 import { ownCopyIsOld } from './copies.ts'
+import { isCodexLead } from './hosts.ts'
 import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
 import { hasPanel, PANEL_RESOURCES, PANEL_TOOLS } from './panel.ts'
 import type { Panel } from './panel.ts'
-import { hostOf } from './wire.ts'
+import { hostOf, protocolOf } from './wire.ts'
 import type { Message } from './wire.ts'
-
-// 2025-03-26 is left out: it lets a client send a batch, which the service does not read.
-const PROTOCOLS = ['2025-11-25', '2025-06-18', '2024-11-05']
 
 const RESTART_WAITS = 'A newer version of the Brigade service is installed. Its restart waits until no member is live.'
 
@@ -94,7 +91,7 @@ export async function answer(
         ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, (params.clientInfo as Message | undefined)?.name)] : []),
       ]
       return result({
-        protocolVersion: PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0],
+        protocolVersion: protocolOf(params),
         capabilities: { tools: {}, ...(hasPanel(who) ? { resources: {} } : {}) },
         serverInfo: { name: SERVER_NAME, version: service.version },
         ...(notes.length > 0 ? { instructions: notes.join(' ') } : {}),

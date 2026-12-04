@@ -33,6 +33,12 @@ export function parse(line: string): Message | undefined {
   }
 }
 
+// 2025-03-26 is left out: it lets a client send a batch, which no server here reads.
+const PROTOCOLS = ['2025-11-25', '2025-06-18', '2024-11-05']
+
+/** The version of the protocol to answer an `initialize` with: the client's, when it is a known one. */
+export const protocolOf = (params: Message) => PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0]
+
 const UI = 'com.google.antigravity/ui'
 const PAGES = 'io.modelcontextprotocol/ui'
 const CODEX_CLIENT = 'codex-mcp-client'

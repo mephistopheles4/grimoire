@@ -20,30 +20,9 @@ import { originRepository } from './checkout.ts'
 import { count, each, isFileOrNothing, openFiles, shape } from './files.ts'
 import type { Args, Caller } from './members.ts'
 import { PLATFORM } from './ports.ts'
-import { LEAD_REFUSALS, REFUSALS } from './words.ts'
+import { LEAD_REFUSALS } from './words.ts'
 
-const CONVERSATION = 'antigravity.google/conversation_id'
-const ROOT = 'antigravity.google/root_conversation_id'
-
-/**
- * Which lead makes a call, by its request's `_meta`: the conversation it comes from. A
- * subagent's call names the conversation at its root beside its own, and is refused, so
- * that it never passes for its parent. A client that names no conversation has no lead.
- */
-export function conversationOf(meta: unknown): { lead?: string } | { refused: string } {
-  const given = (meta ?? {}) as Args
-  const fold = (id: unknown) => (typeof id === 'string' ? id.toLowerCase() : undefined)
-  const own = fold(given[CONVERSATION])
-  const lead = own !== undefined && SESSION_ID.test(own) ? own : undefined
-  if (given[ROOT] !== undefined && (lead === undefined || fold(given[ROOT]) !== lead)) return { refused: REFUSALS.subagent }
-  return lead === undefined ? {} : { lead }
-}
-
-/** What a call for a lead that its request does not name carries in place of that request's `_meta`. */
-export const metaOf = (lead: string) => ({ [CONVERSATION]: lead })
-
-/** Whether a call is the model's. One of the panel names its conversation and no root. */
-export const isOfModel = (meta: unknown): boolean => ((meta ?? {}) as Args)[ROOT] !== undefined
+export { conversationOf, isOfModel, metaOf } from './hosts.ts'
 
 export type Checked<T> = { value: T } | { error: string }
 
