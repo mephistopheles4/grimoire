@@ -49,8 +49,8 @@ const OPEN_BY_HAND = "Open Brigade from the side pane's + menu if it did not ope
 /** What the pages of one connection have: their keys, the oldest first, and by lead the requests they were shown. */
 type Pages = { keys: string[]; asked: Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>> }
 
-/** `page` is for a test. */
-export function openPanel({ folder, leads, members, pullRequests, page = assemblePage() }: { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; page?: string }): Panel {
+export function openPanel({ folder, leads, members, pullRequests }: { folder: string; leads: Leads; members: Members; pullRequests: PullRequests }): Panel {
+  const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests }
   const pages = new WeakMap<Caller, Pages>()

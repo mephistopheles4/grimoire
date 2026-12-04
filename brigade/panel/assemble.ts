@@ -14,7 +14,7 @@ const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'ut
 const hash = (text: string) => createHash('sha256').update(text).digest('base64')
 
 /** The whole page, with `KEY_MARK` in place of a key. */
-export function assemblePage(style = read('panel.css'), script = read('panel.js')): string {
+export function assemblePage(style = read('panel.css'), script = read('bridge.js') + read('panel.js')): string {
   if (/<\/(script|style)/i.test(style + script)) throw new Error('A part of the panel would end its own element.')
   const parts: { [name: string]: string } = { style, script, styleHash: hash(style), scriptHash: hash(script) }
   return read('template.html').replace(/\{\{(\w+)\}\}/g, (mark, name) => parts[name] ?? mark)

@@ -204,10 +204,23 @@ without it.
 
 ### In the Antigravity app
 
-The Antigravity app has no Brigade pane. Since 0.222.0 it lists a Brigade panel under its side pane's + menu
-([spec 0020](spec/0020-brigade-panel-antigravity.md)). The page is not built yet and only says whether it is connected.
-The lead's own tools work: it keeps its roster and its decision log for the panel, and reads its autonomy level,
-which is 1 until the panel has its slider.
+The Antigravity app has a Brigade panel in place of the pane. Open it from the side pane's **+** menu, under
+**Plugins**. The lead opens it too when it starts a brigade. The panel belongs to the conversation it was opened in.
+
+- **Sessions** shows what waits on you, then the sessions. A permission request has **Allow once** and **Deny**. They
+  work after they stood still for half a second. A long request has a button that loads all of it, and can be allowed
+  only then. Ask, Merge and Clean up show the line they send, and send it to the chat on a second press.
+- **Decisions** shows what the lead decided, one at a time: read it, flag it or skip it.
+- **Pull requests** groups those on the lead's cards by state.
+- **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
+  service puts it back to 1.
+- The voice bar is there while Incantation runs.
+
+When the panel says that this page has ended, close it and open it again. That happens after a restart of the Brigade
+service, and after the page was read ten more times. Your decisions are kept. After a restart the level is 1, and
+sessions other than Claude Code's have ended. How it looks and why:
+[`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
+[the Brigade panel](security/brigade.md#the-brigade-panel).
 
 ## The skill's own pages
 

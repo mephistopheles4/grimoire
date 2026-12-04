@@ -1,0 +1,774 @@
+// The Brigade panel's page (docs/spec/0020-brigade-panel-antigravity.md, S7), as its script runs:
+// on a small stand-in document, with a stand-in app and a clock that moves when a test says so.
+// The claim numbers are that spec's S11, and the letters and numbers are the rules of
+// brigade/panel/DESIGN.md. The last test runs the page in a real Chrome, because a stand-in
+// cannot show what the page's policy stops.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { createContext, runInContext } from 'node:vm';
+import { assemblePage } from '../brigade/panel/assemble.ts';
+import { PANEL_REFUSALS } from '../brigade/service/words.ts';
+
+const KEY = 'a'.repeat(32);
+const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
+const script = assemblePage().split('<script>')[1].split('</script>')[0];
+
+// --- a document with only what the page uses ---
+
+class Style extends Map {
+  setProperty(name, value) { this.set(name, value); }
+  getPropertyValue(name) { return this.get(name) ?? ''; }
+  removeProperty(name) { this.delete(name); }
+}
+
+class Element {
+  constructor(tag, page) {
+    Object.assign(this, { tag, page, kids: [], attributes: new Map(), style: new Style(), parent: undefined, value: '', checked: false });
+    this.classList = { toggle: (name, isOn) => this.setAttribute('class', isOn ? name : '') };
+  }
+  get tagName() { return this.tag.toUpperCase(); }
+  get firstChild() { return this.kids[0] ?? null; }
+  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
+  get isConnected() { return this === this.page.body || (this.parent?.isConnected ?? false); }
+  get textContent() { return this.kids.map(kid => kid.data ?? kid.textContent).join(''); }
+  set textContent(text) { this.kids = text === '' ? [] : [{ data: text, parent: this }]; }
+  set innerHTML(_) { throw new Error('The page made markup from a string.'); }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  removeAttribute(name) { this.attributes.delete(name); }
+  insertBefore(node, at) {
+    node.remove();
+    this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, node);
+    node.parent = this;
+  }
+  remove() {
+    this.parent?.kids.splice(this.parent.kids.indexOf(this), 1);
+    this.parent = undefined;
+    if (!this.page.activeElement.isConnected) this.page.activeElement = this.page.body;
+  }
+  all() { return this.kids.flatMap(kid => (kid.all ? [kid, ...kid.all()] : [])); }
+  is(selector) {
+    if (selector.startsWith('.')) return (this.getAttribute('class') ?? '').split(' ').includes(selector.slice(1));
+    return selector.startsWith('[') ? this.attributes.has(selector.slice(1, -1)) : this.tag === selector;
+  }
+  querySelectorAll(selectors) { return this.all().filter(node => selectors.split(', ').some(selector => node.is(selector))); }
+  querySelector(selectors) { return this.querySelectorAll(selectors)[0] ?? null; }
+  closest(selector) { return this.is(selector) ? this : (this.parent?.closest(selector) ?? null); }
+  focus() { this.page.activeElement = this; }
+  scrollIntoView() {}
+  // Each element stands 10 lower than the one before it, so a new one above moves it.
+  getBoundingClientRect() { return { left: 0, top: this.page.body.all().indexOf(this) * 10 - this.page.window.scrollY, width: 0, height: 0 }; }
+}
+
+class Text {
+  constructor(data) { this.data = data; }
+  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
+  remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = undefined; }
+}
+
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+};
+
+/**
+ * The page, drawn and connected. `snapshot` is what the service answers, and a test changes it.
+ * `app` holds what the page sent: `app.calls`, `app.messages`, `app.links`. A function in
+ * `app.tools` answers a tool. What `app.holds` names gets no answer until `app.release()`.
+ */
+async function openPage(changes = {}, { abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false } = {}) {
+  const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map(), last: 0 };
+  const listeners = new Map();
+  const listen = (name, act) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
+  const parent = {};
+  const page = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
+  const window = {
+    parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
+    matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
+    ResizeObserver: class { observe() {} },
+    setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
+    clearTimeout: id => clock.timers.delete(id),
+    Date: class extends Date {
+      constructor(...given) { super(...(given.length ? given : [clock.now])); }
+      static now() { return clock.now; }
+    },
+  };
+  page.window = window;
+  page.createElement = tag => {
+    assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
+    return new Element(tag, page);
+  };
+  page.createElementNS = (_, tag) => new Element(tag, page);
+  page.createTextNode = data => new Text(data);
+  page.documentElement = new Element('html', page);
+  page.body = new Element('body', page);
+  page.activeElement = page.body;
+  page.getElementById = id => page.body.all().find(node => node.getAttribute('id') === id) ?? null;
+  for (const id of ['panel', 'live', 'page-key']) {
+    const node = new Element('div', page);
+    node.setAttribute('id', id);
+    page.body.insertBefore(node);
+  }
+  page.getElementById('page-key').textContent = JSON.stringify(KEY);
+
+  const snapshot = {
+    fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], errors: {},
+    pullRequests: { open: [], draft: [], merged: [], closed: [] },
+    decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
+    autonomy: { level: 2, setAt: clock.now }, ...changes,
+  };
+  const app = {
+    calls: [], messages: [], links: [], replies: [], holds: new Set(), held: [], takes: () => ({}),
+    tools: { panel_snapshot: () => snapshot },
+    deliver: (data, source = parent) => { for (const act of listeners.get('message')) act({ source, data }); },
+    say: (method, params) => app.deliver({ jsonrpc: '2.0', method, params }),
+    release: () => { for (const answer of app.held.splice(0)) answer(); },
+  };
+  parent.postMessage = message => {
+    const { id, method, params } = structuredClone(message);
+    const answer = result => () => app.deliver({ jsonrpc: '2.0', id, result: structuredClone(result) });
+    const give = (name, act) => (app.holds.has(name) ? app.held.push(act) : setImmediate(act));
+    if (method === undefined) app.replies.push(message);
+    if (method === 'ui/initialize') give(method, answer({ hostCapabilities: abilities, hostContext: context }));
+    if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
+    if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, answer(app.takes())); }
+    if (method !== 'tools/call') return;
+    app.calls.push({ tool: params.name, ...params.arguments });
+    give(params.name, () => {
+      const given = app.tools[params.name](params.arguments);
+      answer(typeof given === 'string' ? { isError: true, content: [{ type: 'text', text: `Refused: ${given}.` }] } : { content: [], structuredContent: given })();
+    });
+  };
+
+  createContext(window);
+  window.window = window;
+  runInContext(script, window);
+  await settle();
+
+  const passed = async ms => {
+    const end = clock.now + ms;
+    for (;;) {
+      const [id, timer] = [...clock.timers].sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
+      if (!timer || timer.at > end) break;
+      clock.timers.delete(id);
+      clock.now = Math.max(clock.now, timer.at);
+      timer.act();
+      await settle();
+    }
+    clock.now = end;
+    await settle();
+  };
+  const root = page.getElementById('panel');
+  const seen = () => root.textContent;
+  const buttons = () => root.querySelectorAll('button, a, input, textarea').filter(node => !node.closest('[hidden]'));
+  const find = label => buttons().find(node => node.textContent === label || node.getAttribute('aria-label') === label || node.getAttribute('id') === label);
+  const event = (more = {}) => ({ detail: 1, preventDefault() {}, ...more });
+  const press = async (label, more) => {
+    const node = find(label);
+    assert.ok(node, `no "${label}" in: ${seen()}`);
+    node.focus();
+    node.onclick(event(more));
+    await settle();
+  };
+  const type = async (id, text) => {
+    const node = page.getElementById(id);
+    node.focus();
+    node.value = text;
+    node.oninput({ target: node });
+    await settle();
+  };
+  const turnTo = async isHidden => {
+    page.hidden = isHidden;
+    for (const act of listeners.get('visibilitychange')) act();
+    await settle();
+  };
+  const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
+  const callsOf = tool => app.calls.filter(call => call.tool === tool);
+  const asked = () => callsOf('panel_snapshot').length;
+  return { app, snapshot, page, root, passed, seen, find, press, type, turnTo, isOff, callsOf, asked };
+}
+
+const member = (name, more = {}) => ({ id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more });
+const card = (title, more = {}) => ({ title, work: `${title} does its work`, settings: 'GPT, high', status: 'idle', word: 'idle', group: 'working', since: 0, member: member(title), ...more });
+const ask = (title, quickDigest = 'q1') => card(title, { quickAction: { action: 'ask', label: 'Ask', line: `What does ${title} need from me?`, quickDigest } });
+const request = (input = 'npm test', more = {}) => ({ id: 'r1', member: 'm1', name: 'tide-tables', kind: 'execute', title: 'Run the tests', options: [], input: input.slice(0, 2000), fullLength: input.length, detailLoaded: false, firstSeenAt: 0, ...more });
+const HALF = 500;
+
+// --- what reaches the page ---
+
+test('claim 12: the page takes no message but the app\'s, and answers a ping', async () => {
+  const { app, seen } = await openPage({ cards: [card('tide-tables')] });
+  assert.match(seen(), /tide-tables/);
+  for (const source of [{}, null]) app.deliver({ jsonrpc: '2.0', id: 'p0', method: 'ping' }, source);
+  assert.equal(app.replies.length, 0);
+  app.deliver({ jsonrpc: '2.0', id: 'p1', method: 'ping' });
+  assert.deepEqual(app.replies.map(({ id, result }) => [id, { ...result }]), [['p1', {}]]);
+});
+
+test('claim 12: an answer from another window is not taken for the app\'s', async () => {
+  const opened = await openPage();
+  opened.app.holds.add('panel_snapshot');
+  await opened.passed(2500);
+  const forged = { ...opened.snapshot, cards: [card('forged')] };
+  for (let id = 1; id < 9; id++) opened.app.deliver({ jsonrpc: '2.0', id, result: { structuredContent: forged } }, {});
+  await settle();
+  assert.doesNotMatch(opened.seen(), /forged/);
+});
+
+test('claim 12: hostile text stays text', async () => {
+  const hostile = '<img src=x onerror=alert(1)><script>alert(1)</script>';
+  const { seen, root } = await openPage({
+    cards: [card(hostile, { work: hostile })], todos: [{ id: 't1', text: hostile, session: hostile, isDone: false }], requests: [request(hostile, { title: hostile, name: hostile })],
+  });
+  assert.equal(seen().split(hostile).length - 1, 7);
+  assert.equal(root.querySelectorAll('img, script').length, 0);
+});
+
+test('claim 12: the app\'s variables pass only with a plain name, and its colours only as a full set', async () => {
+  const { page, app } = await openPage({}, { context: { theme: 'dark' } });
+  const root = page.documentElement.style;
+  const change = variables => app.say('ui/notifications/host-context-changed', { styles: { variables } });
+  assert.equal(root.get('color-scheme'), 'dark');
+  change({ '--font-sans': 'Inter', 'color': 'red', '--a b': 'red', [`--${'a'.repeat(81)}`]: 'red', '--color-text-primary': '#111' });
+  assert.deepEqual([...root.keys()].filter(name => !['color-scheme', '--head', '--foot'].includes(name)), ['--font-sans', '--color-text-primary']);
+  assert.equal(page.body.style.get('--sans'), 'var(--font-sans)');
+  assert.equal(page.body.style.has('--text'), false, 'one colour alone is not used');
+  const names = ['background', 'text', 'border'].flatMap(part => ['primary', 'secondary', 'info', 'warning', 'danger'].map(kind => `--color-${part}-${kind}`));
+  change(Object.fromEntries([...names, '--color-background-inverse', '--color-text-inverse'].map(name => [name, '#123456'])));
+  assert.equal(page.body.style.get('--text'), 'var(--color-text-primary)');
+  assert.equal([...page.body.style.keys()].length, 18);
+  app.say('ui/notifications/host-context-changed', { theme: 'light', styles: { variables: { '--color-border-danger': null } } });
+  assert.equal(root.get('color-scheme'), 'light');
+  assert.equal(page.body.style.has('--text'), false, 'the set is no longer whole');
+});
+
+test('claim 12: a link opens only on a press, through the app, and only to the two places', async () => {
+  const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
+  const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'http://github.com/1', 'javascript:alert(1)'];
+  const { app, find, press } = await openPage({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
+  await press('tab-pulls');
+  assert.deepEqual(app.links, []);
+  let kept = 0;
+  for (const number of [1, 2]) await press(`PR ${number}`, { preventDefault: () => kept++ });
+  assert.equal(kept, 2, 'the page itself goes nowhere');
+  assert.deepEqual(app.links, urls.slice(0, 2));
+  for (const number of [3, 4, 5]) assert.equal(find(`PR ${number}`), undefined);
+});
+
+test('E6: a link that the app does not open shows its address', async () => {
+  const url = 'https://linear.app/acme/issue/HAR-1';
+  const { press, root, app } = await openPage({ todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }] }, { abilities: {} });
+  await press('HAR-1');
+  assert.deepEqual(root.querySelectorAll('.note').map(node => node.textContent), [url]);
+  assert.deepEqual(app.links, []);
+});
+
+// --- the calls ---
+
+test('claim 12: every call carries the page\'s key, and at most four are under way, a press before a poll', async () => {
+  const todos = [1, 2, 3, 4, 5, 6].map(id => ({ id: `t${id}`, text: `to-do ${id}`, isDone: false }));
+  const { app, press, passed, asked } = await openPage({ todos });
+  app.tools.panel_toggle_todo = () => ({ isTicked: true, isDone: false });
+  app.holds.add('panel_toggle_todo');
+  for (const id of [1, 2, 3, 4]) await press(`Done: to-do ${id}`);
+  const before = app.calls.length;
+  await passed(2500); // A poll is due, and waits.
+  await press('Done: to-do 5');
+  assert.equal(app.calls.length, before);
+  app.held.shift()();
+  await settle();
+  assert.equal(app.calls[before].id, 't5');
+  assert.ok(app.calls.every(({ key }) => key === KEY));
+  const polls = asked();
+  await passed(31_000); // None of the four gets an answer.
+  assert.ok(asked() > polls, 'their places are free again');
+});
+
+test('claim 12: a call that the app never answers gives its place back after 30 seconds', async () => {
+  const { app, press, passed, seen, asked, callsOf } = await openPage({ todos: [{ id: 't1', text: 'one', isDone: false }] });
+  app.holds.add('panel_snapshot');
+  await passed(2500);
+  const before = asked();
+  await passed(29_000);
+  assert.equal(asked(), before, 'one poll is under way at most');
+  app.holds.clear();
+  app.holds.add('panel_toggle_todo');
+  await passed(4000);
+  assert.ok(asked() > before, 'the poll that got no answer holds up no other');
+  app.tools.panel_toggle_todo = () => ({ isTicked: true, isDone: false });
+  await press('Done: one', { detail: 2 });
+  assert.equal(callsOf('panel_toggle_todo').length, 0, 'the second click of a double click does not untick it');
+  await press('Done: one');
+  await press('Done: one');
+  assert.equal(callsOf('panel_toggle_todo').length, 1, 'the box is off until the answer (X7)');
+  await passed(30_000);
+  assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
+});
+
+test('claim 12: a hidden page asks nothing, and asks at once when it is seen again', async () => {
+  const { asked, passed, turnTo, app } = await openPage();
+  assert.equal(app.calls[0].includeMic, true);
+  await passed(2500);
+  assert.equal(asked(), 2);
+  await turnTo(true);
+  await passed(60_000);
+  assert.equal(asked(), 2);
+  await turnTo(false);
+  assert.equal(asked(), 3);
+  const unseen = await openPage({}, { isHidden: true });
+  assert.equal(unseen.asked(), 0);
+});
+
+test('claim 11: the mic\'s band shows while there is a frame, with a poll each half second, and one gap keeps it', async () => {
+  const opened = await openPage({ mic: { stamp: 1, word: 'hearing', digits: '012345670123456701234567', voice: 'on' } });
+  const { snapshot, seen, passed, asked, press, callsOf, app } = opened;
+  assert.match(seen(), /Hearing/);
+  app.tools.panel_mic_command = () => ({ written: 'mute' });
+  for (const label of ['Mute mic', 'Mute voice']) await press(label, { detail: 2 });
+  assert.equal(callsOf('panel_mic_command').length, 0, 'the second click of a double click does not undo the first');
+  await press('Mute mic');
+  assert.deepEqual(callsOf('panel_mic_command'), [{ tool: 'panel_mic_command', command: 'mute', key: KEY }]);
+  const before = asked();
+  await passed(2500);
+  assert.equal(asked() - before, 5);
+  snapshot.mic = null;
+  await passed(500);
+  assert.match(seen(), /Hearing/);
+  await passed(500);
+  assert.doesNotMatch(seen(), /Hearing/);
+});
+
+test('claim 12: a refresh keeps the typing, the focus and what is open', async () => {
+  const { snapshot, page, press, type, passed, seen, find } = await openPage({ cards: [card('berth-planner')] });
+  await press('berth-planner');
+  await press('level-3');
+  await type('goal', 'HAR-1 merged');
+  const box = page.getElementById('goal');
+  const row = find('berth-planner');
+  snapshot.cards = [card('crane-hours'), card('berth-planner', { word: 'working' })];
+  snapshot.requests = [request()];
+  page.window.scrollY = 300;
+  await passed(2500);
+  assert.equal(page.window.scrollY, 300);
+  assert.equal(page.activeElement, box);
+  assert.equal(page.getElementById('goal'), box);
+  assert.equal(box.value, 'HAR-1 merged');
+  assert.equal(find('berth-planner'), row);
+  assert.match(seen(), /SettingsGPT, high/);
+});
+
+// --- a permission request ---
+
+test('claim 12: a new request\'s buttons are off for half a second, and again when they move or the page comes back', async () => {
+  const { app, snapshot, press, passed, isOff, turnTo, callsOf } = await openPage();
+  app.tools.panel_answer_request = () => ({ said: 'ok' });
+  snapshot.requests = [request()];
+  await passed(2500);
+  assert.equal(isOff('Allow once'), true);
+  for (const label of ['Allow once', 'Deny']) await press(label);
+  assert.equal(callsOf('panel_answer_request').length, 0);
+  await passed(HALF - 1);
+  assert.equal(isOff('Deny'), true);
+  await passed(20);
+  assert.deepEqual([isOff('Allow once'), isOff('Deny')], [false, false]);
+
+  snapshot.requests = [request('rm -r build', { id: 'r0', name: 'fog-signal' }), request()];
+  await passed(2000);
+  await press('Deny'); // The first request's, which is new.
+  assert.equal(callsOf('panel_answer_request').length, 0);
+  snapshot.requests = [request()];
+  await passed(2500 + HALF);
+  assert.equal(isOff('Allow once'), false);
+  await turnTo(true);
+  await turnTo(false);
+  assert.equal(isOff('Allow once'), true);
+  await passed(HALF + 20);
+
+  await press('Allow once', { detail: 2 });
+  assert.equal(callsOf('panel_answer_request').length, 0, 'the second half of a double click allows nothing');
+  snapshot.requests = [];
+  await press('Allow once');
+  assert.deepEqual(callsOf('panel_answer_request'), [{ tool: 'panel_answer_request', request: 'r1', decision: 'allow', key: KEY }]);
+});
+
+test('claim 12: buttons that moved since the last drawing take no press', async () => {
+  const { page, root, press, passed, callsOf, app } = await openPage({ requests: [request()] });
+  app.tools.panel_answer_request = () => ({ said: 'ok' });
+  await passed(HALF + 20);
+  page.body.insertBefore(page.createElement('p'), page.body.firstChild);
+  await press('Allow once');
+  assert.equal(callsOf('panel_answer_request').length, 0);
+  await passed(HALF + 20);
+  root.querySelector('footer').offsetHeight = 40;
+  await press('Allow once');
+  assert.equal(callsOf('panel_answer_request').length, 0, 'a lower foot may have uncovered them');
+  await passed(HALF + 20);
+  await press('Allow once');
+  assert.equal(callsOf('panel_answer_request').length, 1);
+});
+
+test('claim 12: a long request is allowed only after this page drew all of it, whatever the service says of another', async () => {
+  const whole = `${'x'.repeat(2500)}the end`;
+  const { app, seen, press, passed, isOff, find } = await openPage({ requests: [request(whole, { detailLoaded: true })] });
+  await passed(HALF + 20);
+  assert.match(seen(), /The first 2,000 of 2,507 characters\./);
+  assert.deepEqual([isOff('Allow once'), isOff('Deny')], [true, false]);
+  app.tools.panel_request_detail = () => ({ request: 'r1', input: whole, fullLength: whole.length, isUntrusted: true });
+  await press('Show all 2,507');
+  assert.ok(seen().includes(whole));
+  assert.equal(isOff('Allow once'), true, 'the buttons moved, so the half second begins again');
+  await passed(HALF + 20);
+  assert.equal(isOff('Allow once'), false);
+  assert.equal(find('Show all 2,507'), undefined);
+});
+
+test('P7: a request whose end nobody has can only be denied', async () => {
+  const { app, seen, press, passed, find } = await openPage({ requests: [request('x'.repeat(100_001))] });
+  assert.equal(find('Allow once'), undefined);
+  assert.equal(find('Show all 100,001'), undefined);
+  assert.match(seen(), /You can only deny it\./);
+  app.tools.panel_answer_request = () => ({ said: 'ok' });
+  await passed(HALF + 20);
+  await press('Deny');
+  assert.equal(app.calls.findLast(({ tool }) => tool === 'panel_answer_request').decision, 'deny');
+
+  const short = await openPage({ requests: [request('x'.repeat(3000))] });
+  short.app.tools.panel_request_detail = () => ({ request: 'r1', input: 'x'.repeat(2999), fullLength: 3000, isUntrusted: true });
+  await short.press('Show all 3,000');
+  assert.equal(short.find('Allow once'), undefined);
+});
+
+test('claim 12: each hidden character is drawn, and plain text that looks the same is not', async () => {
+  const input = 'a\u202Eb\u200Bc\u00A0d\u0007e\uD800f\u{E0041}g\rh\r\n\ti \\u{202E} \u2028\u3164\u2800';
+  const { root, seen } = await openPage({ requests: [request(input, { title: 'Run\u202E it', kind: 'ex\u2066ec' })] });
+  assert.deepEqual(root.querySelectorAll('.hidden-char').map(node => node.textContent), ['202E', '2066', '202E', '200B', 'A0', '7', 'D800', 'E0041', 'D', '2028', '3164', '2800'].map(code => `\\u{${code}}`));
+  assert.match(seen(), /12 hidden characters, drawn in red where they stand\./);
+  assert.doesNotMatch(seen(), /[\u202E\u2066\u200B\u2028]/);
+  const cut = await openPage({ requests: [request(`${'x'.repeat(1999)}\u{1F600}${'x'.repeat(9)}`)] });
+  assert.equal(cut.root.querySelectorAll('.hidden-char').length, 0, 'the service cut this pair in two');
+});
+
+// --- what the panel asks twice ---
+
+test('claim 12: a quick action goes out on the second press, word for word', async () => {
+  const { app, press, seen, passed } = await openPage({ cards: [ask('crane-hours')] });
+  await press('Ask: crane-hours');
+  assert.deepEqual(app.messages, []);
+  assert.match(seen(), /This goes to the lead as your words:What does crane-hours need from me\?/);
+  await press('Send it', { detail: 2 });
+  assert.deepEqual(app.messages, [], 'a double click does not send');
+  app.holds.add('ui/message');
+  await press('Send it');
+  await press('Sending');
+  assert.deepEqual(app.messages, ['What does crane-hours need from me?']);
+  app.release();
+  await settle();
+  assert.match(seen(), /Sent to the lead\./);
+  await passed(10_020);
+  assert.doesNotMatch(seen(), /Sent to the lead\./);
+});
+
+test('claim 12: when the card changes, its question closes and nothing is sent', async () => {
+  for (const cards of [[ask('crane-hours', 'q2')], [card('crane-hours')], []]) {
+    const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [ask('crane-hours')] });
+    await press('Ask: crane-hours');
+    snapshot.cards = cards;
+    await passed(2500);
+    assert.equal(find('Send it'), undefined);
+    assert.match(seen(), /The card changed, so nothing was sent\./);
+    assert.deepEqual(app.messages, []);
+  }
+  const silent = await openPage({ cards: [ask('crane-hours')] });
+  await silent.press('Ask: crane-hours');
+  silent.app.tools.panel_snapshot = () => 'no';
+  await silent.passed(5000);
+  assert.ok(silent.isOff('Send it'), 'nobody knows whether it changed');
+});
+
+test('claim 12: where nothing can be sent, the line is there to copy and there is no Send it', async () => {
+  const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
+  for (const [changes, options] of [[{ fallbackMode: true, leads }, {}], [{}, { abilities: {} }]]) {
+    const { app, press, seen, find } = await openPage({ cards: [ask('crane-hours')], ...changes }, options);
+    await press('Ask: crane-hours');
+    assert.match(seen(), /The panel can't send from here\. Copy this into the lead's chat:What does crane-hours need from me\?/);
+    assert.equal(find('Send it'), undefined);
+    await press('Copy');
+    assert.ok(find('Copied'));
+    assert.deepEqual(app.messages, []);
+  }
+  const refused = await openPage({ cards: [ask('crane-hours')] });
+  refused.app.takes = () => ({ isError: true });
+  await refused.press('Ask: crane-hours');
+  await refused.press('Send it');
+  assert.match(refused.seen(), /The app did not take the message\./);
+  assert.equal(refused.find('Send it'), undefined);
+
+  const silent = await openPage({ cards: [ask('crane-hours')] });
+  silent.app.holds.add('ui/message');
+  await silent.press('Ask: crane-hours');
+  await silent.press('Send it');
+  await silent.passed(30_000);
+  assert.match(silent.seen(), /The app did not answer\. Look in the lead's chat before you send this again\./);
+});
+
+test('C9: Stop asks in the row, and stops the member that it named', async () => {
+  const { app, snapshot, press, seen, passed, find, callsOf } = await openPage({ cards: [card('berth-planner')] });
+  app.tools.panel_stop_member = () => ({ said: 'ok' });
+  await press('berth-planner');
+  await press('Stop');
+  assert.match(seen(), /Stop berth-planner\? It ends at once, even in the middle of a step\./);
+  assert.equal(callsOf('panel_stop_member').length, 0);
+  snapshot.cards = [card('berth-planner', { member: member('another') })];
+  await passed(2500);
+  assert.equal(find('Stop it'), undefined, 'the member it named is gone');
+  await press('berth-planner');
+  await press('Stop');
+  await press('Stop it');
+  assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
+});
+
+test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
+  const { app, snapshot, press, seen, passed } = await openPage({ cards: [ask('crane-hours'), card('tide-tables')] });
+  app.tools.panel_stop_member = () => {
+    snapshot.cards = [card('tide-tables')];
+    return { said: 'ok' };
+  };
+  await press('Ask: crane-hours');
+  snapshot.cards = [card('crane-hours', { word: 'done', group: 'finished' }), card('tide-tables')];
+  await passed(2500);
+  snapshot.cards = [card('crane-hours'), card('tide-tables')];
+  await passed(2500);
+  await press('crane-hours');
+  await press('Stop');
+  await press('Stop it');
+  assert.equal(seen().match(/Stopped crane-hours\./g).length, 1);
+  await passed(12_500);
+  assert.doesNotMatch(seen(), /Stopped crane-hours\.|The card changed/);
+});
+
+// --- the level ---
+
+const levels = (opened, level) => {
+  opened.app.tools.panel_set_autonomy = given => {
+    const previousLevel = opened.snapshot.autonomy.level;
+    opened.snapshot.autonomy = { level: given.level, setAt: 1, ...(given.goal ? { goal: given.goal } : {}) };
+    return { ...opened.snapshot.autonomy, previousLevel };
+  };
+  opened.snapshot.autonomy.level = level;
+};
+const isSet = (opened, level) => opened.find(`level-${level}`).getAttribute('aria-checked') === 'true';
+const LINE = 'Autonomy level is now 1 (Manual). Call read_autonomy before continuing.';
+
+test('claim 7: a lower level is told to the lead in one fixed line, and a higher one is not', async () => {
+  const opened = await openPage();
+  levels(opened, 2);
+  await opened.press('level-3');
+  assert.equal(opened.callsOf('panel_set_autonomy').length, 0, 'the goal comes first (A2)');
+  await opened.type('goal', 'HAR-1 merged');
+  await opened.press('Set Turbo');
+  assert.equal(opened.callsOf('panel_set_autonomy')[0].goal, 'HAR-1 merged');
+  assert.ok(isSet(opened, 3));
+  assert.deepEqual(opened.app.messages, []);
+  await opened.press('level-1');
+  assert.ok(isSet(opened, 1));
+  assert.deepEqual(opened.app.messages, [LINE]);
+  assert.doesNotMatch(opened.seen(), /the lead was not told/);
+});
+
+test('claim 7: when the lead could not be told, a warning with the line stays until the owner told it', async () => {
+  const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
+  const ways = [[{}, {}, app => (app.takes = () => ({ isError: true }))], [{}, { abilities: {} }, () => {}], [{ fallbackMode: true, leads }, {}, () => {}], [{}, {}, app => app.holds.add('ui/message')]];
+  for (const [changes, options, spoil] of ways) {
+    const opened = await openPage(changes, options);
+    levels(opened, 2);
+    spoil(opened.app);
+    await opened.press('level-1');
+    await opened.passed(31_000);
+    for (const tab of ['tab-decisions', 'tab-pulls', 'tab-sessions']) {
+      await opened.press(tab);
+      assert.match(opened.seen(), /The level is 1 Manual, but the lead was not told\. Send this in its chat:/);
+      assert.ok(opened.seen().includes(LINE));
+    }
+    await opened.press('I told it');
+    assert.doesNotMatch(opened.seen(), /the lead was not told/);
+  }
+});
+
+test('claim 7: nothing is sent while another lead\'s first answer is under way, and the first lead\'s warning stays', async () => {
+  const other = `77d0be41${LEAD.slice(8)}`;
+  const leads = [LEAD, other].map(lead => ({ lead, label: lead, updatedAt: 0 }));
+  const opened = await openPage({ fallbackMode: true, leads });
+  const { app, root, press } = opened;
+  levels(opened, 2);
+  app.tools.panel_snapshot = ({ lead }) => ({ ...opened.snapshot, activeLead: lead ?? null });
+  app.holds.add('panel_set_autonomy').add('panel_snapshot');
+  await press('level-1');
+  await press('Change');
+  root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
+  await settle();
+  app.held.shift()();
+  await settle();
+  assert.deepEqual(app.messages, []);
+  app.holds.clear();
+  app.release();
+  await settle();
+  assert.doesNotMatch(opened.seen(), /the lead was not told/, 'the other lead has no such warning');
+  await press('Change');
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
+  await settle();
+  assert.match(opened.seen(), /the lead was not told/);
+});
+
+test('claim 7: when no notice gets an answer, only a level that is back where it was needs no warning', async () => {
+  for (const [from, presses, isWarned] of [[2, [1, 2], false], [3, [2, 1, 2], true]]) {
+    const opened = await openPage();
+    levels(opened, from);
+    await opened.passed(2500);
+    opened.app.holds.add('ui/message');
+    for (const level of presses) await opened.press(`level-${level}`);
+    await opened.passed(31_000);
+    assert.equal(opened.seen().includes('the lead was not told'), isWarned, `from ${from}`);
+  }
+});
+
+test('claim 7: the level shown is the service\'s, and a drop that it made without an answer is told too', async () => {
+  const opened = await openPage();
+  levels(opened, 2);
+  opened.app.tools.panel_set_autonomy = () => 'the level could not be written';
+  await opened.press('level-1');
+  assert.ok(isSet(opened, 2));
+  assert.match(opened.seen(), /Refused: the level could not be written\./);
+  assert.deepEqual(opened.app.messages, []);
+  opened.app.tools.panel_set_autonomy = () => {
+    opened.snapshot.autonomy = { level: 1, setAt: 1 };
+    return 'it could not be logged';
+  };
+  await opened.press('level-1');
+  assert.deepEqual(opened.app.messages, [LINE]);
+});
+
+// --- whose panel it is, and when it ends ---
+
+test('E1: a page that the service no longer knows says how to go on, and stops asking', async () => {
+  const { app, seen, passed, asked } = await openPage({ cards: [card('tide-tables')] });
+  app.tools.panel_snapshot = () => PANEL_REFUSALS.key;
+  await passed(2500);
+  assert.match(seen(), /^Close this panel and open it again.*Open Brigade again from the side pane's \+ menu, under Plugins\..*Without one, the level and the sessions are as they were/);
+  const before = asked();
+  await passed(60_000);
+  assert.equal(asked(), before);
+});
+
+test('L1 to L5: without a conversation the owner picks a lead by its whole short id, and one that leaves brings the picker back', async () => {
+  const other = `77d0be41${LEAD.slice(8)}`;
+  const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }, { lead: other, label: `${'long '.repeat(40)}(77d0be41)`, updatedAt: 0 }];
+  const { app, snapshot, root, seen, press, type, passed } = await openPage();
+  app.tools.panel_snapshot = ({ lead }) => {
+    if (lead === undefined) return { ...snapshot, fallbackMode: true, leads, activeLead: null, pullRequests: null, decisions: null, autonomy: null };
+    return leads.some(one => one.lead === lead) ? { ...snapshot, fallbackMode: true, leads, activeLead: lead } : PANEL_REFUSALS.lead;
+  };
+  await passed(2500);
+  assert.match(seen(), /^Which lead\?/);
+  assert.deepEqual(root.querySelectorAll('.id').map(node => node.textContent), ['1f3c9a2b', '77d0be41']);
+  const pick = root.querySelectorAll('.pick')[1];
+  pick.onclick({ detail: 1 });
+  await settle();
+  assert.match(seen(), /77d0be41Change/);
+  await press('level-3');
+  await type('goal', 'for the second lead');
+  leads.pop();
+  await passed(2500);
+  assert.match(seen(), /^Which lead\?/, 'also with one lead left');
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
+  await settle();
+  assert.match(seen(), /harbour1f3c9a2bChange/);
+  assert.doesNotMatch(seen(), /Goal for Turbo/, 'nothing typed for one lead is there for another');
+  assert.ok(app.calls.at(-1).lead === LEAD);
+});
+
+test('C5: a card shows what its member does, and a failed one is never folded away', async () => {
+  const cards = [
+    card('a', { word: 'working', member: member('a', { state: 'failed', isLive: false }) }), card('b', { word: 'idle', member: member('b', { state: 'stopped', isLive: false }) }),
+    card('c', { word: 'done', group: 'finished', member: member('c', { state: 'failed' }) }), card('d', { settings: undefined, word: 'stopped', group: 'finished', member: member('d', { state: 'failed', isLive: false }) }),
+  ];
+  cards.push(card('e', { member: member('e', { leadGone: true }) }));
+  const { seen, find } = await openPage({ cards });
+  assert.match(seen(), /Working3/);
+  assert.match(seen(), /e does its workidlelost its lead/);
+  assert.match(seen(), /Done and stopped2/);
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(title => find(title) !== undefined), [true, false, false, true]);
+});
+
+test('X4: requests that come together are all spoken, and so is what a search found', async () => {
+  const { page, snapshot, passed, press, type } = await openPage();
+  const spoken = () => page.getElementById('live').textContent;
+  snapshot.requests = [request(), request('npm run b', { id: 'r2', name: 'crane-hours' })];
+  await passed(2600);
+  assert.equal(spoken(), 'tide-tables asks for permission, crane-hours asks for permission');
+  snapshot.decisions.counts.history = 2;
+  await passed(2500);
+  await press('tab-decisions');
+  await type('search', 'fee');
+  await passed(400);
+  assert.equal(spoken(), '2 decisions found.');
+  snapshot.decisions.counts.history = 0;
+  await type('search', 'feet');
+  await passed(400);
+  assert.equal(spoken(), 'Nothing matches.');
+});
+
+test('D7: Read, next marks a question with its answer once, and is off until the next one is drawn', async () => {
+  const entry = { key: 'k1', id: '11', at: 1, level: 2, levelName: 'Auto', source: 'lead', waiting: true, work: 'HAR-33', question: 'Who sees the weeks?', options: ['Only theirs', 'All'], pick: '', why: '', undo: '', revisit: '', answers: '' };
+  const answer = { ...entry, key: 'k2', id: '12', source: 'relayed', waiting: false, pick: 'Only theirs', why: 'Hours are personal.', answers: '11' };
+  const opened = await openPage();
+  const { app, snapshot, press, seen, passed, callsOf, isOff } = opened;
+  Object.assign(snapshot.decisions, { toReview: { entry, answer, place: 1 }, counts: { toReview: 2, toReviewInAll: 2, history: 3 }, markAllCount: 3 });
+  await passed(2500);
+  await press('tab-decisions');
+  assert.match(seen(), /1 of 2Your answer, as the lead relayed it.*Only theirs \(your answer\).*Decision 11, answered by decision 12/);
+  app.tools.panel_mark_decision = () => ({});
+  app.holds.add('panel_snapshot');
+  await press('Read, next');
+  assert.equal(opened.find('Marking').getAttribute('aria-disabled'), 'true');
+  await press('Marking');
+  assert.deepEqual(callsOf('panel_mark_decision'), [{ tool: 'panel_mark_decision', action: 'read', ids: ['k1', 'k2'], key: KEY }]);
+  snapshot.decisions.toReview = { entry: { ...entry, key: 'k3', question: 'The next one?' }, place: 1 };
+  app.release();
+  await settle();
+  assert.match(seen(), /The next one\?/);
+  assert.equal(isOff('Read, next'), false);
+  for (const label of ['Read, next', 'Flag']) await press(label, { detail: 2 });
+  assert.equal(callsOf('panel_mark_decision').length, 1, 'the second click of a double click lands on the next one');
+});
+
+// --- the page's policy, in a real browser ---
+
+const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+const chrome = CHROMES.find(path => path && existsSync(path));
+
+test('claim 12: in Chrome the page makes no markup from a string and runs no other script, and without its policy both work', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  // The added line runs inside the page's own script, where the policy lets it run, and tries to leave it.
+  const attack = `
+    const tell = (name, value) => document.body.setAttribute('data-' + name, value);
+    try { document.createElement('p').innerHTML = '<img src=x>'; tell('markup', 'made'); } catch (problem) { tell('markup', problem.name); }
+    try { const other = document.createElement('script'); other.append("document.body.setAttribute('data-other', 'ran')"); document.body.append(other); } catch {}
+  `;
+  const page = assemblePage(undefined, script + attack);
+  const run = html => {
+    const file = join(folder, 'page.html');
+    writeFileSync(file, html);
+    const { stdout } = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000 });
+    const [body] = /<body[^>]*>/.exec(stdout) ?? [stdout];
+    return [/data-markup="(\w+)"/.exec(body)?.[1], /data-other="(\w+)"/.exec(body)?.[1]];
+  };
+  assert.deepEqual(run(page), ['TypeError', undefined]);
+  assert.deepEqual(run(page.replace(/<meta http-equiv[^>]*>/, '')), ['made', 'ran'], 'the control: the policy is what stops them');
+});
