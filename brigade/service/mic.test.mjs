@@ -1,4 +1,4 @@
-// The panel's mic line (GRIM-111, S5 and claim 11; docs/spec/0023-incantation-page.md, S8): what the
+// The mic's state and the panel's line (GRIM-111, S5 and claim 11; docs/spec/0023-incantation-page.md, S8): what the
 // service reads from Incantation's run folder, the word it writes there, and the stop it sends.
 
 import { after, beforeEach, test } from 'node:test';
@@ -21,29 +21,42 @@ beforeEach(() => {
   run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, 'levels'), `${NOW} hearing ${DIGITS}\n`);
+  writeFileSync(join(run, 'voice'), 'on\n');
 });
 
 after(() => rmSync(work, { recursive: true, force: true }));
 
-test('a fresh reading says whether the mic is muted, and no loudness', () => {
-  assert.deepEqual(readMic(home, NOW), { isMuted: false });
-  writeFileSync(join(run, 'levels'), `${NOW} muted ${DIGITS}\n`);
-  assert.deepEqual(readMic(home, NOW + FRESH_MS), { isMuted: true });
+test('a fresh reading gives the frame and whether the voice is muted', () => {
+  assert.deepEqual(readMic(home, NOW), { stamp: NOW, word: 'hearing', digits: DIGITS, voice: 'on' });
+  writeFileSync(join(run, 'voice'), 'muted\n');
+  assert.equal(readMic(home, NOW + FRESH_MS).voice, 'muted');
 });
 
 test('a stale reading is none', () => {
   assert.equal(readMic(home, NOW + FRESH_MS + 1), null);
 });
 
-test('with the file absent, not a plain file or not in its one shape, there is no reading', () => {
-  const path = join(run, 'levels');
-  rmSync(path);
-  assert.equal(readMic(home, NOW), null, 'absent');
-  mkdirSync(path);
-  assert.equal(readMic(home, NOW), null, 'a folder');
-  rmSync(path, { recursive: true });
-  writeFileSync(path, 'loud\n');
-  assert.equal(readMic(home, NOW), null, 'something else');
+test('with either file absent, not a plain file or not in its one shape, there is no reading', () => {
+  for (const file of ['levels', 'voice']) {
+    const path = join(run, file);
+    const good = readFileSync(path);
+    rmSync(path);
+    assert.equal(readMic(home, NOW), null, `no ${file}`);
+    mkdirSync(path);
+    assert.equal(readMic(home, NOW), null, `${file} is a folder`);
+    rmSync(path, { recursive: true });
+    writeFileSync(path, 'loud\n');
+    assert.equal(readMic(home, NOW), null, `${file} says something else`);
+    writeFileSync(path, good);
+    assert.ok(readMic(home, NOW), `${file} is back`);
+  }
+});
+
+test('a voice file over 16 bytes gives no reading, though its word is a good one', () => {
+  writeFileSync(join(run, 'voice'), 'on'.padEnd(16));
+  assert.equal(readMic(home, NOW).voice, 'on');
+  writeFileSync(join(run, 'voice'), 'on'.padEnd(17));
+  assert.equal(readMic(home, NOW), null);
 });
 
 test('each of the two words is written whole, over one the listener has not read yet', () => {

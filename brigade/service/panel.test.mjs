@@ -233,6 +233,7 @@ test('claim 4: a tool of the panel is hidden from the model, and refused to it a
   const listed = (await lead.ask('tools/list')).tools.filter(({ name }) => name.startsWith('panel_'));
   assert.deepEqual(listed.map(({ name }) => name), OF_PAGE);
   for (const tool of listed) assert.deepEqual([tool._meta, tool.inputSchema.required[0]], [{ ui: { visibility: ['app'] } }, 'key'], tool.name);
+  assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
   const other = await app();
   const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_mic_command: { command: 'mute' } };
@@ -530,6 +531,7 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     assert.deepEqual((await lead.press('panel_mic_command', { command: 'mute' })).structuredContent, { written: 'mute' });
     assert.equal(readFileSync(join(listener, 'command'), 'utf8'), 'mute');
     writeFileSync(join(listener, 'levels'), `${Date.now()} speaking ${'4'.repeat(24)}\n`);
+    writeFileSync(join(listener, 'voice'), 'on\n');
     assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: false });
 
     assert.match(refusal(await lead.press('panel_mic_command', { command: 'stop' })), /may still be open/);

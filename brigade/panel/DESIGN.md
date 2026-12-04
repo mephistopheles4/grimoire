@@ -384,9 +384,9 @@ M1. It shows only while `mic` holds a state, which is while Incantation's listen
 
 M2. One poll with `mic: null` keeps the last state. After two in a row the line goes away. A refresh after a press does not ask for the mic, so its answer has no `mic` at all, and that changes nothing.
 
-M3. **Stop** ends voice, with no question first: it closes the mic, and the owner can start voice again. The line goes away when the service says that the listener has ended, and the live region says `The mic is closed.`
+M3. **Stop** ends voice, with no question first: it closes the mic, and the owner can start voice again. The line goes away when the service says that the listener has ended, and the live region says `The mic is closed.` An older answer that comes after that does not bring the line back.
 
-M4. **Mute** and **Unmute** change only when a new state says so. If the service refuses a press, its words stand under the line for 10 seconds. After a **Stop** that got no answer they say that the mic may still be open, and the line stays.
+M4. **Mute** and **Unmute** change only when a new state says so. If the service refuses a press, its words stand under the line for 10 seconds. After a **Stop** that got no answer they say that the mic may still be open, and the line stays for as long as the listener says that it runs.
 
 ### The plan usage
 

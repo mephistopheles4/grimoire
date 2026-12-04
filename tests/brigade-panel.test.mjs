@@ -195,9 +195,15 @@ test('M4: Stop takes the line away once the listener has ended, and a refused on
     snapshot.mic = null;
     return { stopped: true };
   };
+  app.holds.add('panel_snapshot');
+  await passed(500); // This poll's answer still says that the mic is open, and comes last.
+  const late = app.held.splice(0);
+  app.tools.panel_snapshot = () => ({ ...snapshot, mic: { isMuted: false } });
   await press('Stop');
+  for (const answer of late) answer();
+  await passed(0);
   assert.deepEqual(callsOf('panel_mic_command').at(-1), { tool: 'panel_mic_command', command: 'stop', key: KEY });
-  assert.equal(root.querySelector('.mic'), null);
+  assert.equal(root.querySelector('.mic')?.textContent, undefined);
   await passed(100);
   assert.match(page.getElementById('live').textContent, /The mic is closed\./);
 });

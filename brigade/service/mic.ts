@@ -1,22 +1,25 @@
-// The mic's line in the Brigade panel an Antigravity lead opens (GRIM-111, S5, and
-// docs/spec/0023-incantation-page.md, S8), not the mod's own band in ../mic-band.tsx.
-// Incantation's listener writes its state to a file in the person's own folder, reads one word
-// back from a file there, and takes `stop` on its own channel. No audio and no text is in any of them.
+// The mic's state for the Brigade panel an Antigravity lead opens (GRIM-111, S5, and
+// docs/spec/0023-incantation-page.md, S8) and for the voice server in ../voice, not for the
+// mod's own band in ../mic-band.tsx. Incantation's listener writes its loudness and its voice
+// switch to files in the person's own folder, reads one word back from a file there, and takes
+// `stop` on its own channel. No audio and no text is in any of them.
 
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, levelsFile, parseLevels } from '../mic-view.ts'
+import { commandFile, levelsFile, parseLevels, voiceFile } from '../mic-view.ts'
+import type { MicFrame } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
 
 const MAX_LEVELS_BYTES = 80
+const MAX_VOICE_BYTES = 16
 const MAX_CHANNEL_BYTES = 256
 const STOP_MS = 5000
 const COMMANDS: readonly unknown[] = ['mute', 'unmute']
 
-export type Mic = { isMuted: boolean }
+export type Mic = MicFrame & { voice: 'muted' | 'on' }
 
 /** A plain file's text, or undefined when it is no plain file or over the cap. Throws when it is absent. A link is followed, as in files.ts. */
 function readSmall(path: string, maxBytes: number): string | undefined {
@@ -24,11 +27,12 @@ function readSmall(path: string, maxBytes: number): string | undefined {
   return stats.isFile() && stats.size <= maxBytes ? readFileSync(path, 'utf8') : undefined
 }
 
-/** Whether the listener's mic is muted, or null when none is running or its file is not in its one shape. */
+/** What the listener says now, or null when none is running or either file is not in its one shape. */
 export function readMic(home = homedir(), now = Date.now()): Mic | null {
   try {
     const frame = parseLevels(readSmall(levelsFile(home), MAX_LEVELS_BYTES), now)
-    return frame && { isMuted: frame.word === 'muted' }
+    const voice = readSmall(voiceFile(home), MAX_VOICE_BYTES)?.trim()
+    return frame && (voice === 'muted' || voice === 'on') ? { ...frame, voice } : null
   } catch {
     return null
   }

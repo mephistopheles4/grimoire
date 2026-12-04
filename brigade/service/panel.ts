@@ -160,7 +160,9 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
   }
 
   function snapshot(who: Caller, lead: string | undefined, args: Args) {
-    const always = { activeLead: lead ?? null, linearSlug: ownSlug() ?? null, ...(args.includeMic === true ? { mic: readMic() } : {}) }
+    const mic = args.includeMic === true ? readMic() : undefined
+    // The panel shows no loudness (docs/spec/0023-incantation-page.md, S8), so it gets none.
+    const always = { activeLead: lead ?? null, linearSlug: ownSlug() ?? null, ...(mic === undefined ? {} : { mic: mic && { isMuted: mic.word === 'muted' } }) }
     if (lead === undefined) return { ...always, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
     return { ...always, ...viewOf(sources, who.connection, lead, args as Wanted), requests: shownRequests(who, lead) }
   }

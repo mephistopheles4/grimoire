@@ -54,12 +54,16 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
   }
 });
 
-test('0023 S8: the Brigade panel mutes and stops the skill\'s own listener, and the chat gets its last line, with nothing said aloud', async () => {
+test('0023 S8: the Brigade panel mutes and stops the skill\'s own listener, the voice page shows it, and the chat gets its last line, with nothing said aloud', async () => {
   mock.timers.reset();
   const rig = heldRig();
   const program = Object.assign(new EventEmitter(), { stdin: rig.pipe.input, stdout: rig.pipe.output, kill() {} });
-  const app = await connection({ listen: () => program });
-  const started = rig.start();
+  let started;
+  const listen = () => {
+    started = rig.start();
+    return program;
+  };
+  const app = await connection({ listen, readMic: () => readMic(rig.home) });
   try {
     await app.model(A).open();
     const page = await app.page(A);
@@ -69,7 +73,9 @@ test('0023 S8: the Brigade panel mutes and stops the skill\'s own listener, and 
     await until(() => relayed.lines.length === 1, 'the ready line', 5000);
     for (const [word, isMuted] of [['mute', true], ['unmute', false]]) {
       assert.deepEqual(writeMicCommand(word, rig.home), { written: word });
-      await until(() => readMic(rig.home)?.isMuted === isMuted, word, 5000);
+      await until(() => (readMic(rig.home)?.word === 'muted') === isMuted, word, 5000);
+      const { mic } = await page.view();
+      assert.deepEqual([mic.word === 'muted', mic.voice, mic.digits.length], [isMuted, 'on', 24]);
     }
     assert.deepEqual(await stopMic(rig.home), { stopped: true });
     assert.equal(rig.recorder.exited, true, 'the mic is closed when the answer comes');

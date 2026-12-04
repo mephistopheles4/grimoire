@@ -40,6 +40,7 @@
   let hasEnded = false;
   let mic;
   let micGaps = 0;
+  let micEndedAt = 0; // the newest question when Stop was answered
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
   let uids = 0;
@@ -155,6 +156,7 @@
       return;
     }
     if (snap?.activeLead && data.activeLead !== snap.activeLead) ui = fresh();
+    if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
     if (data.mic) [mic, micGaps] = [data.mic, 0];
     else if (data.mic === null && ++micGaps >= 2) mic = undefined;
 
@@ -965,6 +967,7 @@
     const order = (command, taken) => () => press('mic', undefined, 'panel_mic_command', { command }, taken);
     const closed = () => {
       mic = undefined;
+      micEndedAt = turn;
       speak('The mic is closed.');
     };
     return h('section', { key: 'mic', class: 'mic', 'aria-label': 'Incantation' },
