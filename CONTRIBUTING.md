@@ -347,12 +347,12 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` for what no tool reaches yet: the members a conversation left behind, an answer by the owner, and the prune.
 `brigade/service/mic.test.mjs` calls `readMic` and `writeMicCommand` on a throwaway home folder.
 `brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
-`brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page, and compares two of the words a lead gets with `brigade/register.tsx`'s own.
+`brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page, and compares two of the words a lead gets with `brigade/register.tsx`'s own. Its last part signs in as a page in a browser does, over the service's own web server.
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
-sends. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
+sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
-`brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. One of its
-tests runs the page in headless Chrome, and is skipped or fails where the one above does.
+`brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
+tests run the page in headless Chrome, and are skipped or fail where the one above does.
 `tests/brigade-service.test.mjs` imports all ten, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so

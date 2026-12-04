@@ -1,14 +1,16 @@
 // The Brigade panel's side of the service (docs/spec/0020-brigade-panel-antigravity.md,
 // S6), through the service's pipe: who gets it, its page, the lead's own tools and the
-// page's. The claim numbers are that spec's S11.
+// page's. The claim numbers are that spec's S11. The last part is a page in a browser, over its
+// own connections, with the claims of docs/spec/0021-brigade-panel-browser.md, S12.
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assemblePage } from '../panel/assemble.ts';
+import { assembleBrowserPage, assemblePage } from '../panel/assemble.ts';
 import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
@@ -16,7 +18,7 @@ import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 import { configDigest } from './ports.ts';
 import { openUsage } from './usage.ts';
-import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
+import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -26,7 +28,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -130,6 +132,7 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.equal((await lead.ask('resources/read', { uri: 'ui://brigade/other.html' })).error.code, -32002);
 
   const page = await lead.read();
+  assert.ok(page.text.includes(`<script type="application/json" id="page-host">"antigravity"</script>`));
   assert.deepEqual([page.uri, page.mimeType], [PAGE, 'text/html;profile=mcp-app']);
   const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)[1];
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)[1]).digest('base64');
@@ -279,7 +282,7 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   const chosen = await lead.snapshot({ lead: C }, null);
   assert.deepEqual([chosen.fallbackMode, chosen.activeLead, chosen.cards.length], [true, C, 1]);
   const own = await lead.snapshot({ lead: A });
-  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead], [false, undefined, A]);
+  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead, own.acts], [false, undefined, A, 'on']);
   isRefused(await lead.press('panel_snapshot', { lead: C }), PANEL_REFUSALS.lead);
   for (const given of [B.replace(/b$/, 'e'), '..', 7]) isRefused(await lead.press('panel_set_autonomy', { level: 2, lead: given }, null), PANEL_REFUSALS.lead);
   isRefused(await lead.press('panel_set_autonomy', { level: 2 }, null), PANEL_REFUSALS.lead);
@@ -625,3 +628,192 @@ test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, a
   mkdirSync(join(at.folder, 'panel.json'));
   isRefused(await next.press('panel_open_plan', { harness: 'claude', isOpen: true }), PANEL_REFUSALS.unkept);
 }));
+
+// --- a page in a browser (spec 0021, S4) ---
+
+/** A service that opens its links in a stand-in for a browser. `signIn` signs in with the last link, as the page does. */
+async function serveWeb(t, platform = 'win32') {
+  process.env.SystemRoot ??= 'C:\\Windows';
+  const links = [];
+  const start = (_program, [address]) => {
+    links.push(new URL(address));
+    const opener = new EventEmitter();
+    setImmediate(() => opener.emit('spawn'));
+    return opener;
+  };
+  const service = await serve({ web: { platform, start } });
+  // The web server's own tests count the open ports of this process.
+  t.after(() => service.close());
+  const signIn = async () => {
+    const { origin, hash } = links.at(-1);
+    const post = async (path, body, token) => {
+      const answer = await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+      const text = await answer.text();
+      return text && JSON.parse(text);
+    };
+    const { token, lead } = await post('/sign-in', { code: hash.slice(1) });
+    const call = (tool, inputs = {}) => post('/call', { tool, inputs }, token);
+    return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
+  };
+  return { links, service, signIn };
+}
+/** Opens the page as the owner does, from the app's panel. */
+async function inBrowser(web, lead, id) {
+  assert.deepEqual((await lead.press('panel_open_browser', {}, id)).structuredContent, { isOpen: true, said: WEB_SAYS.opened });
+  return web.signIn();
+}
+const says = (given, why) => assert.deepEqual(given, { refused: `Refused: ${why}.` });
+
+test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or off Windows', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  assert.equal((await lead.snapshot()).canOpenBrowser, true);
+  assert.equal((await lead.snapshot({}, null)).canOpenBrowser, undefined);
+  const page = await inBrowser(web, lead, B);
+  assert.equal(page.lead, B);
+  await lead.call('set_roster', { cards: [], todos: [] }, ofModel(A));
+  isRefused(await lead.press('panel_open_browser', { lead: A }, null), PANEL_REFUSALS.noConversation);
+  assert.equal(web.links.length, 1);
+
+  at = { folder: join(work, `data-${count++}`), address: `${at.address}x` };
+  const elsewhere = await serveWeb(t, 'linux');
+  const other = await app();
+  assert.equal((await other.snapshot()).canOpenBrowser, undefined);
+  assert.deepEqual((await other.press('panel_open_browser')).structuredContent, { isOpen: false, said: WEB_SAYS.unsupported });
+  assert.equal(elsewhere.links.length, 0);
+});
+
+test('claim 7: everyone gets the same page, whose policy is a header that names its own script and style', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await lead.snapshot();
+  const { origin } = await inBrowser(web, lead);
+  const read = async headers => {
+    const answer = await fetch(origin, { headers });
+    return [await answer.text(), answer.headers.get('content-security-policy')];
+  };
+  const [html, policy] = await read({});
+  assert.equal(html, assembleBrowserPage().html, 'nothing of its link is in it');
+  assert.deepEqual(await read({ Authorization: 'Bearer x', Origin: 'https://elsewhere.example' }), [html, policy]);
+  const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(html)[1]).digest('base64');
+  assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`);
+  assert.match(html, /<html lang="en" translate="no" spellcheck="false"/);
+  assert.doesNotMatch(html, /\{\{|\ssrc=|@import|url\(/);
+});
+
+test('claim 8: a page in a browser lists the live leads, and a call for any other is refused', async t => {
+  const web = await serveWeb(t);
+  plant(B.replace(/b$/, 'c'), 'roster', { cards: [card()], todos: [] });
+  const [first, second] = [await app(), await app()];
+  await first.call('set_roster', { cards: [card()], todos: [] }, ofModel(A));
+  await second.call('read_autonomy', {}, ofModel(B));
+  // A subagent's call, and one of a client that shows no panel, make no lead live.
+  await first.call('status', {}, ofModel(B.replace(/b$/, 'd'), A));
+  await (await connect(at, { folder })).call('status', {}, ofModel(B.replace(/b$/, 'e')));
+  const page = await inBrowser(web, first);
+  const { leads, activeLead, ...rest } = await page.snapshot({ includeMic: true });
+  assert.deepEqual(leads.map(({ lead, label, harness }) => [lead, label, harness]), [[A, `build-1 (${A.slice(0, 8)})`, 'Antigravity'], [B, B.slice(0, 8), 'Antigravity']]);
+  assert.deepEqual([activeLead, rest.fallbackMode, 'mic' in rest], [null, true, false]);
+  assert.equal('mic' in (await page.snapshot({ lead: A, includeMic: true })), false);
+
+  // A lead that a page in the app only chose is not live by that.
+  await second.press('panel_set_autonomy', { level: 2, lead: A }, null);
+  await first.close();
+  await until(async () => (await page.snapshot()).leads.length === 1);
+  for (const lead of [A, B.replace(/b$/, 'c'), B.toUpperCase(), '..', null]) {
+    says(await page.call('panel_snapshot', { lead }), PANEL_REFUSALS.lead);
+    says(await page.call('panel_toggle_todo', { lead, id: 't1' }), PANEL_REFUSALS.lead);
+  }
+  says(await page.call('panel_toggle_todo', { id: 't1' }), PANEL_REFUSALS.lead);
+  assert.equal((await page.snapshot({ lead: B })).activeLead, B);
+});
+
+test('claim 8: a page in a browser has the eight tools, with their inputs checked, and no other', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await run(lead, 'worker');
+  const page = await inBrowser(web, lead);
+  const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_mic_command'].includes(name));
+  for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
+  assert.equal(allowed.length, 8);
+  for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
+  assert.equal(web.links.length, 1);
+});
+
+test('claim 8: what is pressed in a browser is done as the owner, for the chosen lead\'s members alone', async t => {
+  const web = await serveWeb(t);
+  const [older, newer] = [await app(), await app()];
+  await run(older, 'ofa');
+  await run(newer, 'ofb', ofModel(B));
+  const [ofA, ofB] = [waitsOn('ofa'), waitsOn('ofb')];
+  const page = await inBrowser(web, older);
+  assert.deepEqual((await page.snapshot({ lead: A })).requests.map(({ name }) => name), ['ofa']);
+  says(await page.call('panel_answer_request', { lead: A, request: ofB.request, decision: 'allow' }), REFUSALS.request);
+  says(await page.call('panel_request_detail', { lead: A, request: ofB.request }), REFUSALS.request);
+  for (const tool of ['panel_stop_member', 'panel_take_over']) says(await page.call(tool, { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
+  await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'allow' });
+  assert.deepEqual([ofA.given, ofB.given, recordOf('ofa').answered[0].who], [[true], [], 'owner']);
+
+  // With two connections for one conversation, the one that called for it last is the lead's.
+  await newer.call('status', {}, ofModel(A));
+  assert.deepEqual((await page.snapshot({ lead: A })).cards, []);
+  await older.call('status', {}, ofModel(A));
+  assert.deepEqual((await page.call('panel_stop_member', { lead: A, member: recordOf('ofa').id })).data, { said: 'ofa is stopped.' });
+  assert.equal(harness.members.get('ofb').stops, 0);
+
+  await older.close();
+  await until(async () => (await page.snapshot()).leads.length === 1 || recordOf('ofa').leadGone);
+  await newer.call('set_roster', { cards: [card()], todos: [{ id: 't1', text: 'Do it' }] }, ofModel(A));
+  await newer.call('log_decision', entry(), ofModel(A));
+  assert.equal((await page.call('panel_toggle_todo', { lead: A, id: 't1' })).data.isTicked, true);
+  const { toReview } = (await page.snapshot({ lead: A })).decisions;
+  assert.deepEqual(await page.call('panel_mark_decision', { lead: A, action: 'read', ids: [toReview.entry.key] }), { data: {} });
+  assert.equal((await page.snapshot({ lead: A })).decisions.toReview, null);
+});
+
+test('claim 9: from a browser a level only goes down, and a page that opens or closes changes none', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  const set = (level, goal) => lead.press('panel_set_autonomy', { level, ...(goal ? { goal } : {}) });
+  const held = () => [stored(A, 'autonomy').level, stored(A, 'autonomy').goal];
+  await set(3, 'GRIM-1');
+  const page = await inBrowser(web, lead);
+  const press = inputs => page.call('panel_set_autonomy', { lead: A, ...inputs });
+  assert.deepEqual((await page.snapshot({ lead: A })).autonomy.level, 3);
+  says(await press({ level: 3 }), PANEL_REFUSALS.onlyDown);
+  says(await press({ level: 2, goal: 'GRIM-2' }), PANEL_REFUSALS.onlyDown);
+  assert.deepEqual(held(), [3, 'GRIM-1']);
+  // The level fell after the page drew it, so what was lower then is a raise now.
+  await set(1);
+  for (const level of [1, 2, 3]) says(await press({ level }), PANEL_REFUSALS.onlyDown);
+  assert.deepEqual(held(), [1, undefined]);
+  await set(3, 'GRIM-1');
+  assert.deepEqual([(await press({ level: 2 })).data.previousLevel, held()], [3, [2, undefined]]);
+  await page.leave();
+  assert.deepEqual(held(), [2, undefined]);
+
+  // The page is no reason for a level to stay up.
+  await (await inBrowser(web, lead)).snapshot({ lead: A });
+  await lead.close();
+  await until(() => held()[0] === 1);
+});
+
+test('claim 10: a long request is allowed only from the page that loaded all of it', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  await run(lead, 'worker');
+  const { request: id, given } = waitsOn('worker', 'x'.repeat(3000));
+  const allow = page => page.call('panel_answer_request', { lead: A, request: id, decision: 'allow' });
+  await lead.press('panel_request_detail', { request: id });
+  const first = await inBrowser(web, lead);
+  says(await allow(first), PANEL_REFUSALS.unread);
+  assert.equal((await first.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
+  assert.equal((await first.snapshot({ lead: A })).requests[0].detailLoaded, true);
+  const second = await inBrowser(web, lead);
+  assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false);
+  says(await allow(second), PANEL_REFUSALS.unread);
+  assert.deepEqual(given, []);
+  await second.call('panel_request_detail', { lead: A, request: id });
+  assert.match((await allow(second)).data.said, /^Answered allow/);
+  assert.deepEqual(given, [true]);
+});

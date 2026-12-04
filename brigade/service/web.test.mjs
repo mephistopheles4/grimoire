@@ -40,7 +40,7 @@ after(() => {
 
 const EXITS_1 = [process.execPath, ['-e', 'process.exit(1)']];
 
-/** A service whose opener is `program`, and the links that one was given. */
+/** A service whose opener is `program`, and the links that one was given. With `answer` null its page is answered by the panel. */
 async function serve({ answer = async () => ({}), program = EXITS_1, platform = 'win32', settings = {} } = {}) {
   const folder = join(work, String(places++));
   const at = { folder, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-web-${process.pid}-${places}` : join(folder, 's') };
@@ -50,7 +50,7 @@ async function serve({ answer = async () => ({}), program = EXITS_1, platform = 
     opened.push({ path, args, options });
     return spawn(program[0], program[1] ?? args, options);
   };
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, answer } });
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, ...(answer ? { answer } : {}) } });
   services.push(service);
   const open = () => service.web.open(LEAD);
   return {
@@ -443,7 +443,9 @@ const chrome = CHROMES.find(path => path && existsSync(path));
 
 /** A headless Chrome, driven over its own debugging connection. Answers what opens a tab. */
 async function browser(t) {
-  const profile = join(work, 'profile');
+  // One of its own, for Chrome leaves the file with its port behind.
+  const profile = mkdtempSync(join(work, 'profile-'));
+  assert.ok(chrome, 'the runner has a Chrome');
   const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill(), gone));
@@ -476,26 +478,60 @@ async function browser(t) {
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return {
       run,
+      /** Waits until the page starts with these words, on however many lines. */
       async shows(wanted) {
-        let text;
-        for (const end = Date.now() + 10000; text !== wanted && Date.now() < end; await sleep(50)) text = await run('document.body?.innerText.trim()');
-        assert.equal(text, wanted);
+        let text = '';
+        for (const end = Date.now() + 10000; !text.startsWith(wanted) && Date.now() < end; await sleep(50)) text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim();
+        assert.equal(text.slice(0, wanted.length), wanted);
       },
+      /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere. */
+      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url),
       reload: () => tell('Page.reload', {}, sessionId),
       close: () => tell('Target.closeTarget', { targetId }),
     };
   };
 }
 
-test('claim 5: in Chrome the page signs in, keeps nothing, and is signed out when its tab is loaded again or closed', { ...LIMIT, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const { link, opened } = await serve();
+const IN_CHROME = { ...LIMIT, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+/** What the panel shows when the lead that asked has no open connection. */
+const SIGNED_IN = 'No lead is open';
+
+test('claim 7: in Chrome the page runs no script that is added to it, and a page of another origin can neither frame nor read it', IN_CHROME, async t => {
+  const { link, opened } = await serve({ answer: null });
+  const openTab = await browser(t);
+  const { port } = await link();
+  const tab = await openTab(opened.at(-1).args[0]);
+  await tab.shows(SIGNED_IN);
+  const add = "(() => { const added = document.createElement('script'); try { added.append('document.title = 1'); } catch {} document.body.append(added); return document.title; })()";
+  assert.equal(await tab.run(add), 'Brigade');
+
+  const page = `http://127.0.0.1:${port}/`;
+  const serves = async body => {
+    const server = http.createServer((_request, response) => response.end(body));
+    t.after(() => (server.close(), server.closeAllConnections()));
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    return `http://127.0.0.1:${server.address().port}/`;
+  };
+  const plain = await serves('A page of a third origin, which any page may frame.');
+  const origin = await serves(`<!doctype html><div id="panel">other</div><iframe src="${page}"></iframe><iframe src="${plain}"></iframe>`);
+  const stranger = await openTab(origin);
+  await stranger.shows('other');
+  assert.equal(await stranger.run(add), '1', 'the control: without the policy it runs');
+  await stranger.run("document.readyState === 'complete' || new Promise(done => addEventListener('load', done))");
+  assert.deepEqual(await stranger.frames(), [plain]);
+  const read = options => stranger.run(`fetch('${page}', ${JSON.stringify(options)}).then(answer => answer.text(), problem => problem.name)`);
+  assert.deepEqual([await read({}), await read({ mode: 'no-cors' })], ['TypeError', 'TypeError']);
+  assert.equal(await tab.run("fetch('/').then(answer => answer.status)"), 200, 'the control: it was there to read');
+});
+
+test('claim 5: in Chrome the page signs in, keeps nothing, and is signed out when its tab is loaded again or closed', IN_CHROME, async t => {
+  const { link, opened } = await serve({ answer: null });
   const openTab = await browser(t);
 
   const first = await link();
   const address = opened.at(-1).args[0];
   const tab = await openTab(address);
-  await tab.shows('Signed in.');
+  await tab.shows(SIGNED_IN);
   assert.equal(await tab.run('location.href'), `http://127.0.0.1:${first.port}/`);
   assert.deepEqual(await tab.run('(async () => [localStorage.length, sessionStorage.length, document.cookie, (await indexedDB.databases()).length, (await caches.keys()).length])()'), [0, 0, '', 0, 0]);
 
@@ -511,7 +547,7 @@ test('claim 5: in Chrome the page signs in, keeps nothing, and is signed out whe
 
   const again = await link();
   const closed = await openTab(opened.at(-1).args[0]);
-  await closed.shows('Signed in.');
+  await closed.shows(SIGNED_IN);
   await closed.close();
   await closes(again.port);
 
