@@ -515,8 +515,8 @@ test('claim 11, in the tab: the file works without a link, its button copies, an
   await until('it is drawn', () => tab.js(`!!document.querySelector('[data-send]') && !!document.querySelector('#view button')`));
   await tab.js(`navigator.clipboard.writeText = async text => void (window.copied = text)`);
   await tab.click('#viewSheet');
-  await tab.click('#view button.cell:not(.chosen)');
-  assert.match(await tab.js('location.hash'), /^#sel=/);
+  await tab.click('[data-cell="driver-method"]');
+  assert.equal(await tab.js('location.hash'), '#sel=driver-method');
   await tab.click('[data-send]');
   await until('it copied', () => tab.js('!!window.copied'));
   assert.equal(await tab.js(`document.getElementById('exportBox').hidden`), true);
@@ -524,7 +524,7 @@ test('claim 11, in the tab: the file works without a link, its button copies, an
   await tab.js(`navigator.clipboard.writeText = () => Promise.reject(new Error('no'))`);
   await tab.click('[data-send]');
   await until('the panel opens when copying fails', () => tab.js(`!document.getElementById('exportBox').hidden`));
-  assert.equal(await tab.js(`getSelection().toString() || exportText.value.slice(exportText.selectionStart, exportText.selectionEnd)`), await tab.js('copied'));
+  assert.equal(await tab.js(`exportText.value.slice(exportText.selectionStart, exportText.selectionEnd)`), await tab.js('copied'));
 });
 
 const SCRIPT = `<script>window.own = true</script>`;
