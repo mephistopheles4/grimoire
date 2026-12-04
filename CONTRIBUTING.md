@@ -338,7 +338,8 @@ folder. When you change how a language server is started or asked, run the real 
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
 the three tools, through a service started as `code.test.mjs` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
-answers, that the package is found, and that no planted program ran. `code.test.mjs` also tests `install_language_server`, with the
+answers, that the package is found, that no planted program ran and that no file of the project changed.
+Check too that a second Python project, whose `pyrightconfig.json` names another environment, gets that one's packages. `code.test.mjs` also tests `install_language_server`, with the
 real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same machine. When you
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.

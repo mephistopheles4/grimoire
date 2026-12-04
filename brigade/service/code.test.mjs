@@ -5,7 +5,7 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { installFakes } from './fake-language-server.mjs';
@@ -263,11 +263,20 @@ test("claim 47: pyright is told of the packages in the project's own virtual env
   await serve();
   const other = SITE.replace('.venv', 'venv');
   write(repo, { ...PY, ...VENV, 'other/pyproject.toml': '', 'other/a.py': '', 'other/venv/pyvenv.cfg': '', [join('other', other, 'x.py')]: '' });
+  // Where both are, .venv counts.
+  write(repo, { 'venv/pyvenv.cfg': '', [join(other, 'x.py')]: '' });
   // Of what a .pth file names, only the folder in the worktree counts: not one a link leads to, out of it or in.
   const [out, into] = [join(repo, 'out'), join(work, `into-${count}`)];
-  symlinkSync(work, out, 'junction');
+  // One folder by its name here, and a way out of the worktree to pyright.
+  const odd = WINDOWS ? [] : [join(repo, 'a\\..\\..\\lib')];
+  for (const path of odd) mkdirSync(path);
+  const away = join(work, `away-${count}`);
+  mkdirSync(join(away, 'in'), { recursive: true });
+  symlinkSync(away, out, 'junction');
   symlinkSync(join(repo, 'lib'), into, 'junction');
-  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', 'import os', '', join(repo, 'lib'), work, out, into, join(repo, 'gone')].join('\n') });
+  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', `import os; ${'x'.repeat(5000)}`, '', join(repo, 'lib'), away, out, join(out, 'in'), into, join(repo, 'gone'), ...odd].join('\n') });
+  const files = () => readdirSync(repo, { recursive: true }).sort();
+  const before = files();
   const lead = await connect(at, { folder: repo });
   ends(await lead.call('code_diagnostics', { file: 'a.py' }), FROM('.venv'));
   ends(await lead.call('code_diagnostics', { file: 'other/a.py' }), FROM('venv'));
@@ -276,6 +285,7 @@ test("claim 47: pyright is told of the packages in the project's own virtual env
     { path: [join(repo, SITE), join(repo, 'lib')], prefix: join(repo, '.venv') },
     { path: [join(repo, 'other', other)], prefix: join(repo, 'other', 'venv') },
   ]);
+  assert.deepEqual(files(), before);
 });
 
 test('claim 47: an environment made, or a package installed, after the server started is known to the next call', async () => {
@@ -312,6 +322,9 @@ test('claim 47: no environment is taken from a link or from a folder with no pyv
   ends(await call(), UNKNOWN);
   rmSync(join(repo, '.venv'));
   write(repo, { '.venv/pyvenv.cfg': '' });
+  link(join('.venv', 'lib'));
+  ends(await call(), UNKNOWN);
+  rmSync(join(repo, '.venv', 'lib'));
   mkdirSync(dirname(join(repo, SITE)), { recursive: true });
   link(SITE);
   ends(await call(), UNKNOWN);

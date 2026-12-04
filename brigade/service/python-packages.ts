@@ -2,8 +2,8 @@
 // (docs/spec/0017-brigade-service.md, S6.5). It is read here, so that nothing of it runs.
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { isInside, isNamedInside } from './checkout.ts'
+import { join, relative, resolve, sep } from 'node:path'
+import { isNamedInside } from './checkout.ts'
 
 const NAMES = ['.venv', 'venv']
 
@@ -24,6 +24,9 @@ export type Environment = {
 const isFolder = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
 const isFile = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
+/** pyright takes a backslash in a name for a step, on every system, so such a name could lead it elsewhere. */
+const isPlain = (name: string) => !name.includes('\\')
+
 /** The virtual environment in the project's root, or undefined. No step to its packages is a link. */
 export function environmentOf(root: string): Environment | undefined {
   for (const name of NAMES) {
@@ -32,7 +35,7 @@ export function environmentOf(root: string): Environment | undefined {
     const lib = join(folder, 'lib')
     try {
       if (!isFolder(folder) || !isFile(join(folder, 'pyvenv.cfg')) || !isFolder(lib)) continue
-      const packages = [lib, ...readdirSync(lib).map(entry => join(lib, entry)).filter(isFolder)].map(at => join(at, 'site-packages')).filter(isFolder)
+      const packages = [lib, ...readdirSync(lib).filter(isPlain).map(entry => join(lib, entry)).filter(isFolder)].map(at => join(at, 'site-packages')).filter(isFolder)
       if (packages.length > 0) return { name, folder, packages, stamp: packages.map(path => `${path}:${statSync(path).mtimeMs}`).join('\0') }
     } catch {
       // A folder that cannot be read has no packages to give.
@@ -43,22 +46,34 @@ export function environmentOf(root: string): Environment | undefined {
 
 /**
  * The folders Python would look for packages in: each `site-packages`, and the folders
- * that its `.pth` files name, where an editable install lies. Of those only the ones in
- * the worktree: a path that does not start there is never looked at, for on Windows a
- * look at one can be a connection to another machine.
+ * that its `.pth` files name, where an editable install lies. Of those only the
+ * worktree's own.
  */
 export function searchPaths(packages: string[], worktree: string): string[] {
-  return packages.flatMap(folder => [folder, ...named(folder).filter(path => isNamedInside(path, worktree) && isInside(path, worktree))])
+  return packages.flatMap(folder => [folder, ...named(folder).filter(path => isOwnFolder(path, worktree))])
 }
 
+// Whether a path is a folder of the worktree's, with no link on the way. It goes step by
+// step from the worktree, so no path outside is looked at and no link is followed: on
+// Windows that can be a connection to another machine.
+function isOwnFolder(path: string, worktree: string): boolean {
+  if (!isNamedInside(path, worktree)) return false
+  let at = worktree
+  try {
+    return relative(worktree, path).split(sep).every(step => isPlain(step) && isFolder((at = join(at, step))))
+  } catch {
+    // No path at all, such as a line of code that is too long for one.
+    return false
+  }
+}
+
+/** Lines of another kind, a comment or an `import` that Python would run, lead to no folder. */
 function named(folder: string): string[] {
-  const files = readdirSync(folder).filter(name => name.endsWith('.pth')).sort()
-  return files.flatMap(name => {
-    const file = join(folder, name)
+  const files = readdirSync(folder).filter(name => name.endsWith('.pth')).sort().map(name => join(folder, name))
+  return files.flatMap(file => {
     const at = lstatSync(file, { throwIfNoEntry: false })
     if (!at?.isFile() || at.size > MAX_PTH_BYTES) return []
     const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(line => line.trim())
-    // Python runs a line that starts with `import`.
-    return lines.filter(line => line !== '' && !line.startsWith('#') && !/^import\s/.test(line)).map(line => resolve(folder, line))
+    return lines.filter(line => line !== '').map(line => resolve(folder, line))
   })
 }
