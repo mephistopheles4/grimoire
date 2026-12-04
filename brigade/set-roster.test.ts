@@ -10754,6 +10754,229 @@ test('GRIM-96, 0008 S2 and S3.7: a second start does not wait on the first one\'
   expect((await first).text).toBe('Started one.')
 })
 
+// --- spec 0021, S5: the Brigade panel in a browser ---------------------------------
+
+const SERVICE_STATUS = 'mcp__plugin_grimoire_brigade__status'
+const BROWSER_OPENED = 'Opened the Brigade panel in your browser.'
+const pressIdOf = (n: number) => String(n).repeat(32)
+const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($, 'browser', kind)
+
+// A service with one seat: it keeps what the mod sent, and answers each `listen`
+// with the presses the test put in.
+function browserService(w: World) {
+  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown> }
+  const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
+  w.service = (_$, e) => {
+    s.calls++
+    const b = e.args.engine?.browser
+    if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
+    if ('open' in b) return s.opens.push(b), says(s.opened)
+    if (b.seat !== 'seat-key') return { deny: 'no such seat' }
+    if (s.isOver) return s.listens++, says({ isOver: true })
+    if ('state' in b) return s.states.push(b.state), s.order.push('state'), says({})
+    if ('move' in b) return s.moves.push(b.move), says({})
+    if ('leave' in b) return s.leaves++, says({})
+    s.listens++
+    if (b.listen.results.length > 0) s.order.push('results')
+    s.results.push(...b.listen.results)
+    return says({ presses: s.presses.splice(0) })
+  }
+  return s
+}
+// The presses, and what the mod answered for them at the `listen` after.
+async function browserPress(w: World, s: ReturnType<typeof browserService>, ...presses: unknown[]) {
+  s.results.length = 0
+  s.presses.push(...presses)
+  for (let n = 0; n < 2; n++) {
+    await w.clock.advance(1000)
+    await w.clock.settle()
+  }
+  return s.results.map(r => r.result)
+}
+
+test('0021 claim 12: /brigade browser opens the pane and a browser for the owner at the prompt, and nothing for anyone else', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w)
+  await start($)
+  for (const kind of ['bridge', 'model', 'plugin', null]) expect((await typedBrowser($, kind)).text).toBe('Type it on the computer: it opens a browser there.')
+  expect(w.open).toBe(false)
+  expect(s.calls).toBe(0)
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect(w.open).toBe(true)
+  expect(s.opens).toEqual([{ open: { session: SID } }])
+  // A second one sends the key, and gets a new page on the same seat.
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect(s.opens[1]).toEqual({ open: { session: SID }, seat: 'seat-key' })
+})
+
+test('0021 claim 12: with the pane not placed it says so and opens no browser, and it says what the service says when it opens none', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w)
+  await start($)
+  await brigade($)
+  w.unplaced = true
+  expect((await typedBrowser($)).text).toBe('Brigade pane is open but not shown: the pane is too narrow. No browser was opened.')
+  expect(s.calls).toBe(0)
+  w.unplaced = false
+  s.opened = {}
+  expect((await typedBrowser($)).text).toBe('The Brigade service is being updated. Try again when no member is running.')
+  s.opened = { said: 'The browser could not be opened on this machine.' }
+  expect((await typedBrowser($)).text).toBe('The browser could not be opened on this machine.')
+  await w.clock.advance(20000)
+  expect(s.calls).toBe(2)
+  w.isServed = false
+  expect((await typedBrowser($)).text).toBe('service: the brigade MCP server is not connected; the owner can look in /mcp.')
+})
+
+test("0021 claim 13: a model's status call with engine is denied, a subagent's included, and one without it passes on", async ($, on) => {
+  const w = world(on)
+  const s = browserService(w)
+  await start($)
+  await brigade($)
+  const asked = { engine: { config: CONFIG, browser: { open: { session: SID } } } }
+  for (const over of [{}, { agentId: 'sub' }]) {
+    const r: any = await $.tool.call({ tool: SERVICE_STATUS, ...asked, ...over } as any)
+    expect(r.deny).toBe('status refused: engine: only the Brigade mod sends it. Call it with no input, or with a request.')
+  }
+  const plain = await $.tool.call({ tool: SERVICE_STATUS } as any).catch((err: unknown) => ({ err: String(err) }))
+  expect(JSON.stringify(plain)).not.toContain('only the Brigade mod sends it')
+  expect(s.calls).toBe(0)
+})
+
+test('0021 claim 14: the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText([kept(1, 100), kept(2, 200, { source: 'owner', question: 'Out of its fixed shape' })]))
+    seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 100, state: 'flagged', at: 150 }]))
+  })
+  const s = browserService(w)
+  await call($, { cards: [card('alpha')], todos: [{ id: 'one', text: 'Look at it' }] })
+  await typedBrowser($)
+  const [first] = s.states
+  expect(first.name).toBe('lead-a')
+  expect(first.roster).toEqual(parsed(w, FILE))
+  expect(first.level).toEqual({ level: 1, setAt: 0 })
+  expect(first.log.entries.map((e: any) => e.id)).toEqual(['1'])
+  expect(first.marks.marks).toEqual([{ log: SID, id: '1', entryAt: 100, state: 'flagged', at: 150 }])
+  await w.clock.advance(30000)
+  await w.clock.settle()
+  const still = s.states.length
+  await w.clock.advance(30000)
+  await w.clock.settle()
+  expect(s.states.length).toBe(still)
+  await call($, { cards: [card('beta')], todos: [] })
+  await w.clock.advance(15000)
+  await w.clock.settle()
+  expect(s.states.at(-1).roster.cards.map((c: any) => c.title)).toEqual(['beta'])
+})
+
+test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the browser are written by the mod, once each', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200), kept(3, 300)])))
+  const s = browserService(w)
+  await call($, { cards: [], todos: [{ id: 'one', text: 'Look at it' }] })
+  await press($, 'level-2')
+  await typedBrowser($)
+  await w.clock.settle()
+
+  const flag = { id: pressIdOf(1), act: 'mark', state: 'flagged', entries: [{ id: '2', at: 200 }] }
+  s.order.length = 0
+  expect(await browserPress(w, s, flag)).toEqual(['done'])
+  // The page has the state that a press left before it has the press's end.
+  expect(s.order.slice(0, 2)).toEqual(['state', 'results'])
+  const marks = writesTo(w, OWN_MARKS)
+  expect(parsed(w, OWN_MARKS).marks.map((m: any) => [m.id, m.state])).toEqual([['2', 'flagged']])
+  expect(await browserPress(w, s, flag)).toEqual([])
+  // An entry that is not in this session's log by that time writes nothing.
+  expect(await browserPress(w, s, { id: pressIdOf(2), act: 'mark', state: 'read', entries: [{ id: '1', at: 101 }] })).toEqual(['changed'])
+  expect(writesTo(w, OWN_MARKS)).toBe(marks)
+
+  const [key] = await markAllKeys()
+  const digest = String(key).split('-').at(-1)
+  expect(await browserPress(w, s, { id: pressIdOf(3), act: 'mark_all', digest: '0'.repeat(16) }, { id: pressIdOf(4), act: 'mark_all', digest })).toEqual(['changed', 'done'])
+  expect(writesTo(w, OWN_MARKS)).toBe(marks + 1)
+  expect(await markAllKeys()).toEqual([])
+
+  const tick = (n: number, isTicked: boolean, todo = 'one') => ({ id: pressIdOf(n), act: 'tick', todo, isTicked })
+  expect(await browserPress(w, s, tick(5, true), tick(6, true), tick(7, true, 'gone'))).toEqual(['done', 'done', 'changed'])
+  expect(s.states.at(-1).ticks.ticking.map((t: any) => t.name)).toEqual(['one'])
+  expect(await browserPress(w, s, tick(8, false))).toEqual(['done'])
+  expect(s.states.at(-1).ticks).toEqual({ ticking: [], done: [] })
+
+  expect(await browserPress(w, s, { id: pressIdOf(9), act: 'level', level: 1 })).toEqual(['done'])
+  expect(s.states.at(-1).level.level).toBe(1)
+  expect(parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').length).toBe(2)
+})
+
+test('0021 claim 16: a lower level that has become a raise changes nothing, and any other act is refused', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const s = browserService(w)
+  await typedBrowser($)
+  const before = w.text(LOG)
+  expect(await browserPress(w, s, { id: pressIdOf(1), act: 'level', level: 2 })).toEqual(['changed'])
+  const others = [
+    { act: 'level', level: 3 }, { act: 'level', level: 1, goal: 'SECRET' }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
+    { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
+  ]
+  expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))
+  expect(w.text(LOG)).toBe(before)
+  expect((await readLevel($)).text).toBe(LEVEL_1)
+})
+
+test('0021 claim 17: the mod calls nothing before the command, nor after the page has ended, a call has failed or the pane has closed', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w)
+  await start($)
+  await brigade($)
+  await w.clock.advance(30000)
+  expect(s.calls).toBe(0)
+  const quiet = async () => {
+    const { calls } = s
+    await w.clock.advance(30000)
+    await w.clock.settle()
+    expect(s.calls).toBe(calls)
+  }
+  const second = async () => {
+    await w.clock.advance(1000)
+    await w.clock.settle()
+  }
+  const seated = async () => {
+    await typedBrowser($)
+    await second()
+    const before = s.listens
+    for (let n = 0; n < 3; n++) await second()
+    expect(s.listens).toBe(before + 3)
+  }
+  await seated()
+  s.isOver = true
+  await second()
+  await quiet()
+  s.isOver = false
+  await seated()
+  expect(s.opens[1]).toEqual({ open: { session: SID } })
+  const answers = w.service
+  w.service = () => (s.calls++, { deny: 'SECRET' })
+  await second()
+  await quiet()
+  w.service = answers
+  await seated()
+  w.open = false
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  expect(s.leaves).toBe(1)
+  await quiet()
+})
+
+test('0021 claim 17: after a clear the seat moves to the new session id with the same key', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
+  const s = browserService(w)
+  await typedBrowser($)
+  expect(s.states[0].log.entries.length).toBe(1)
+  await switchTo($, w, NEW_SID, 'clear')
+  await w.clock.advance(10)
+  await w.clock.settle()
+  expect(s.moves).toEqual([{ session: NEW_SID }])
+  expect(s.states.at(-1).log).toBe(null)
+})
+
 // --- read_context (issue 492, spec v3 S2.1) ------------------------------------
 //
 // The tool reads the meters the last poll kept in module memory, never the

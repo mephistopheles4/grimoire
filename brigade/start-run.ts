@@ -100,9 +100,11 @@ export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; press
 /** What one answer of the service tells the mod: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: { isError?: boolean; content?: unknown }): BrowserAnswer | { refused: string } | undefined {
   const given = engineAnswer(answer)
-  if (answer.isError || (given && 'refused' in given)) return given && 'refused' in given ? given : undefined
+  if (given && 'refused' in given) return given
+  const text = (answer.content as { text?: unknown }[] | undefined)?.[0]?.text
+  if (answer.isError || typeof text !== 'string') return undefined
   try {
-    const { said, seat, isOver, presses } = JSON.parse((answer.content as { text: string }[])[0].text)
+    const { said, seat, isOver, presses } = JSON.parse(text)
     return {
       ...(typeof said === 'string' ? { said } : {}),
       ...(typeof seat === 'string' ? { seat } : {}),
