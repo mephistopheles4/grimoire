@@ -244,6 +244,9 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 /* A frame is one of Vellum's index rows, cut to one line of text. The frame the
    cursor is in is its current row. */
 .frame.vl-tool-index-row { display: block; padding: 3px var(--vl-s2); font-family: var(--vl-font-mono); }
+/* Vellum marks the current row with an outline, and that mark beats its focus
+   ring. The keyboard's place goes on top. */
+.frame.vl-tool-index-row:focus-visible { outline: var(--vl-rule-bold) solid var(--vl-focus); outline-offset: 2px; }
 .var { display: flex; align-items: baseline; gap: var(--vl-s2); margin-bottom: 2px; }
 .var-k { width: 6rem; flex: none; font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); color: var(--vl-ink-70); overflow-wrap: anywhere; }
 .var-v { min-width: 0; flex: 1; font-family: var(--vl-font-mono); font-size: var(--vl-t-micro); overflow-wrap: anywhere; }

@@ -2099,6 +2099,13 @@ test('a box that throws carries the tree\'s mark and a word, not its border colo
   assert.match(box, /state === 'threw' \? 'threw' : 'thrown'/);
 });
 
+test('the current row of the call stack still shows the focus ring', () => {
+  // Vellum marks a current row with an outline, which beats its own focus ring.
+  // This rule carries one class more than that mark, so the ring wins.
+  const html = pageOf(exampleFlightpath);
+  assert.match(html, /\n\.frame\.vl-tool-index-row:focus-visible \{ outline: var\(--vl-rule-bold\) solid var\(--vl-focus\);/);
+});
+
 test('the open box keeps its outline when it is also on the stack', () => {
   // Both rules have the same weight, so the later one wins. The open box is
   // on the stack on every step, and drawn alike it cannot be told apart.
