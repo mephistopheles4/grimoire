@@ -27,7 +27,7 @@ const CONVERSATION = 'antigravity.google/conversation_id';
 const ROOT = 'antigravity.google/root_conversation_id';
 const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
-const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
+const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 

@@ -121,7 +121,7 @@ export const MIC_REFUSALS = {
 
 /** The refusals of the code tools (S6). */
 export const CODE_REFUSALS = {
-  input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name',
+  input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name; for code_symbol also kind, one of those it lists; for code_find file and name alone',
   off: 'the code tools are off in the settings',
   fullPath: 'file: your session has no worktree of its own, so give the full path',
   notLocal: 'file: not a plain path on this machine, which is a drive letter and a folder on Windows, and starts with one / elsewhere',

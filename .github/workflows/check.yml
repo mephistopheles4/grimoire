@@ -266,7 +266,7 @@ jobs:
 
       # The pipe is a socket file here, as on Linux.
       - name: The tests of the Brigade service and the voice server
-        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/claude.test.mjs brigade/service/code.test.mjs brigade/service/code-typescript.test.mjs brigade/service/codex.test.mjs brigade/service/leads.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/voice/server.test.mjs
+        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/claude.test.mjs brigade/service/code.test.mjs brigade/service/code-look.test.mjs brigade/service/code-scope.test.mjs brigade/service/code-typescript.test.mjs brigade/service/local-files.test.mjs brigade/service/codex.test.mjs brigade/service/leads.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/voice/server.test.mjs
 
       # The `check` job's rule, unchanged; change both together.
       - name: Does the change touch Incantation's runtime?
@@ -424,7 +424,7 @@ jobs:
 
       # The service answers on a named pipe here and on a socket file elsewhere.
       - name: The tests of the Brigade service and the voice server
-        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/claude.test.mjs brigade/service/code.test.mjs brigade/service/code-typescript.test.mjs brigade/service/codex.test.mjs brigade/service/leads.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/voice/server.test.mjs
+        run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/claude.test.mjs brigade/service/code.test.mjs brigade/service/code-look.test.mjs brigade/service/code-scope.test.mjs brigade/service/code-typescript.test.mjs brigade/service/local-files.test.mjs brigade/service/codex.test.mjs brigade/service/leads.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/voice/server.test.mjs
 
       # The `check` job's fetch, of the Windows package, whose one executable
       # is `package/claude.exe`. Its version strings move with the `check`

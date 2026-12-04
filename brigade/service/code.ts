@@ -18,6 +18,7 @@ import type { Answer, Args, Caller, Members } from './members.ts'
 import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { PLATFORM } from './ports.ts'
+import { problemsOf } from './problems.ts'
 import { isTrusted } from './trust.ts'
 import { mayRun, typescriptOf } from './typescript.ts'
 import type { Typescript } from './typescript.ts'
@@ -41,6 +42,9 @@ const tool = (name: string, description: string, properties: object, optional: s
 const FOR = 'For TypeScript, JavaScript and Python, in a project with a tsconfig.json, a package.json or a pyproject.toml.'
 const SEARCHED = "The project is the nearest folder above the file that holds one of those. node_modules, virtual environments and folders whose name starts with a dot are not searched."
 
+/** What `code_symbol` answers, each with what a server says in its answer to `initialize` when it can. */
+const KINDS = { definition: 'definitionProvider', about: 'hoverProvider', implementations: 'implementationProvider', callers: 'callHierarchyProvider', calls: 'callHierarchyProvider' }
+
 const INSTALL = 'install_language_server'
 /** What a client can go by when it asks its user before a call. */
 const READS_ONLY = { readOnlyHint: true }
@@ -48,6 +52,30 @@ const READS_ONLY = { readOnlyHint: true }
 export const CODE_TOOLS = [
   tool('code_diagnostics', `Use it before and after you edit a file, to see its errors and warnings as an IDE shows them, from its language server. ${FOR}`, FILE, [], READS_ONLY),
   tool('code_references', `Use it before you change a symbol, to find every reference to it in its project, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence'], READS_ONLY),
+  tool(
+    'code_symbol',
+    `Use it to follow a symbol as an IDE does, not by a text search: see who calls a function before you change it, what it calls, where a symbol is defined, its type and documentation, or what implements an interface. ${FOR}`,
+    {
+      ...SYMBOL,
+      kind: {
+        type: 'string',
+        enum: Object.keys(KINDS),
+        description: 'definition: where it is defined. about: its type and documentation. implementations: what implements it. callers: who calls it, with the line of each call. calls: what it calls.',
+      },
+    },
+    ['occurrence'],
+    READS_ONLY,
+  ),
+  tool(
+    'code_find',
+    `Use it when you know a symbol's name, or how it or a word in it starts, and not its file: it finds where the project defines it, with its kind. ${FOR}`,
+    {
+      file: { type: 'string', description: 'Any source file of the project: a full path, or one from the top of your own worktree when your session has one.' },
+      name: { type: 'string', description: 'The name, or the start of it or of a word in it, such as count for totalCount. Small letters find capitals too.' },
+    },
+    [],
+    READS_ONLY,
+  ),
   tool(
     'code_rename',
     `Use it to rename a symbol everywhere in its project: it writes the files. Outside your own worktree it works only in a git checkout that the owner trusts in your app. It changes nothing when one edit would be outside the file's checkout or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
@@ -70,7 +98,10 @@ export type Code = {
 type Edit = { range: Range; newText: string }
 /** One file of a rename, open since it was checked. */
 type Write = { path: string; file: number; before: Buffer; after: Buffer; count: number }
-type Problem = { line: number; column: number; severity: string; code: unknown; text: string }
+/** A place that a server's answer names. With a `name`, its range can start before that. `says` goes before the line's text. */
+type Found = Location & { name?: string; says?: string }
+/** A function, a class or a whole file in an answer about calls. */
+type CallItem = { name: string; kind: number; uri: string; selectionRange: Range }
 
 /** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. */
 type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; args: Args }
@@ -78,8 +109,16 @@ type Asked = { worktree: string; isOwn: boolean; file: string; root: string; lan
 const MAX_LINES = 200
 const MAX_LINE = 200
 const MAX_MESSAGE = 500
+const MAX_ABOUT = 4000
+/** TypeScript 7 gives no more symbols than this, and does not say that there are more. */
+const MAX_NATIVE_FOUND = 256
+
+const LANGUAGE_NAMES = { typescript: 'TypeScript', python: 'Python' }
+/** The protocol's kinds of symbols, from 1. */
+const SYMBOL_KINDS = 'file module namespace package class method property field constructor enum interface function variable constant string number boolean array object key null enum-member struct event operator type-parameter'.split(' ')
 
 const IDENTIFIER = { typescript: /^#?[$_\p{ID_Start}][$\p{ID_Continue}]*$/u, python: /^[_\p{ID_Start}]\p{ID_Continue}*$/u }
+const counted = (count: number, one: string) => `${count === 0 ? 'no' : count} ${one}${count === 1 ? '' : 's'}`
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1
 
 /** A refusal in fixed words, from anywhere below a call. `more` goes to the caller alone, and into no record or log. */
@@ -125,8 +164,10 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     if ('refused' in reach) return refuse(reach.refused)
     const { properties, required } = CODE_TOOLS.find(({ name }) => name === tool)!.inputSchema
     const isKnown = Object.keys(args).every(key => key in properties) && required.every(key => key in args)
-    const isSymbol = tool === 'code_diagnostics' || (isCount(args.line) && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
-    if (!isKnown || typeof args.file !== 'string' || !isSymbol) return refuse(CODE_REFUSALS.input)
+    const isKind = !('kind' in properties) || (typeof args.kind === 'string' && Object.hasOwn(KINDS, args.kind))
+    const isName = !('name' in properties) || (typeof args.name === 'string' && args.name !== '')
+    const isSymbol = !('symbol' in properties) || (isCount(args.line) && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
+    if (!isKnown || typeof args.file !== 'string' || !isKind || !isName || !isSymbol) return refuse(CODE_REFUSALS.input)
 
     const { file, worktree, isOwn } = fileOf(args.file, reach.own)
     const language = languageOf(file) ?? refuse(CODE_REFUSALS.language)
@@ -161,43 +202,91 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
       ? `No Python interpreter is set in the settings. Installed packages were looked for in the project's ${environment}, or in the environment its pyright settings name.`
       : 'No Python interpreter is set in the settings, so packages outside the project may be unknown.'
 
-  const listed = (lines: string[]) => [...lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? [`${lines.length - MAX_LINES} more are left out.`] : [])]
+  const listed = (lines: string[], more = 'more') => [...lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? [`${lines.length - MAX_LINES} ${more} are left out.`] : [])]
 
-  const place = (asked: Asked) => (asked.root === asked.worktree ? 'the project at the top of the worktree' : `the project ${named(asked, asked.root)}`)
+  const projectOf = (asked: Asked) => (asked.root === asked.worktree ? 'the project at the top of the worktree' : `the project ${named(asked, asked.root)}`)
 
   const unsearched = (asked: Asked) => (asked.root === asked.worktree ? [] : ['Files of the worktree outside that project were not searched.'])
 
   async function diagnostics(asked: Asked, server: Ready): Promise<string> {
-    const problems = await (asked.language === 'python' || server.typescript?.isNative ? problemsOf : typescriptProblems)(asked.file, server)
+    const problems = await problemsOf(asked.file, asked.language, server)
     const name = named(asked, asked.file)
-    const lines = problems
-      .sort((a, b) => a.line - b.line || a.column - b.column)
-      .map(({ line, column, severity, code, text }) => `${name}:${line}:${column} ${severity}: ${text.replace(/\s+/g, ' ').slice(0, MAX_MESSAGE)}${code === undefined ? '' : ` (${code})`}`)
-    const count = lines.length === 0 ? 'no problems' : lines.length === 1 ? '1 problem' : `${lines.length} problems`
-    return [`${name} has ${count}.`, ...listed(lines), ...limits(asked, server)].join('\n')
+    const lines = problems.map(
+      ({ start: { line, column }, severity, code, text }) => `${name}:${line}:${column} ${severity}: ${text.replace(/\s+/g, ' ').slice(0, MAX_MESSAGE)}${code === undefined ? '' : ` (${code})`}`,
+    )
+    return [`${name} has ${counted(lines.length, 'problem')}.`, ...listed(lines), ...limits(asked, server)].join('\n')
   }
+
+  /** The places of an answer that the checkout holds, in the answer's order, and how many it does not hold. */
+  function placesOf(asked: Asked, found: Found[]) {
+    const files = new Map<string, { path: string; lines: string[] } | undefined>()
+    const fileAt = (uri: string) => {
+      const path = pathOf(uri)
+      const real = path === undefined ? undefined : ownFile(path, asked.worktree)
+      return real === undefined ? undefined : { path: named(asked, real), lines: linesOf(textOf(real)) }
+    }
+    const places = found.flatMap(({ uri, range, name, says }) => {
+      if (!files.has(uri)) files.set(uri, fileAt(uri))
+      const file = files.get(uri)
+      if (!file) return []
+      const start = name === undefined ? range.start : startOf(name, range, file.lines)
+      const text = (file.lines[start.line] ?? '').trim().slice(0, MAX_LINE)
+      return [{ path: file.path, start, line: `${file.path}:${start.line + 1}:${start.character + 1} ${says === undefined ? '' : `${says}: `}${text}` }]
+    })
+    return { places, outside: found.length - places.length }
+  }
+
+  const sorted = (places: ReturnType<typeof placesOf>['places']) =>
+    places.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start.line - b.start.line || a.start.character - b.start.character)).map(({ line }) => line)
+
+  const left = (outside: number, shown: number) => (outside > 0 ? [`${outside} ${shown > 0 ? 'more ' : ''}${outside === 1 ? 'is' : 'are'} outside the worktree.`] : [])
 
   async function references(asked: Asked, server: Ready): Promise<string> {
     const found = ((await server.ask('textDocument/references', { ...symbolAt(asked), context: { includeDeclaration: true } })) ?? []) as Location[]
-    const texts = new Map<string, string[]>()
-    const own = found.flatMap(({ uri, range: { start } }) => {
-      const path = pathOf(uri)
-      const real = path === undefined ? undefined : ownFile(path, asked.worktree)
-      if (real === undefined) return []
-      if (!texts.has(real)) texts.set(real, linesOf(textOf(real)))
-      return [{ name: named(asked, real), start, text: (texts.get(real)![start.line] ?? '').trim().slice(0, MAX_LINE) }]
-    })
-    const lines = own
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.start.line - b.start.line || a.start.character - b.start.character))
-      .map(({ name, start, text }) => `${name}:${start.line + 1}:${start.character + 1} ${text}`)
-    const outside = found.length - own.length
-    return [
-      `${asked.args.symbol} has ${lines.length} ${lines.length === 1 ? 'reference' : 'references'} in ${place(asked)}.`,
-      ...listed(lines),
-      ...(outside > 0 ? [`${outside} more ${outside === 1 ? 'is' : 'are'} outside the worktree.`] : []),
-      ...unsearched(asked),
-      ...limits(asked, server),
-    ].join('\n')
+    const { places, outside } = placesOf(asked, found)
+    const count = places.length
+    return [`${asked.args.symbol} has ${count} ${count === 1 ? 'reference' : 'references'} in ${projectOf(asked)}.`, ...listed(sorted(places)), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
+  }
+
+  async function about(asked: Asked, server: Ready): Promise<string> {
+    const answer = (await server.ask('textDocument/hover', symbolAt(asked))) as { contents?: { value?: string } } | null
+    const text = (answer?.contents?.value ?? '').trim()
+    const rest = text.length - MAX_ABOUT
+    return [text.slice(0, MAX_ABOUT) || `The language server says nothing about ${asked.args.symbol}.`, ...(rest > 0 ? [`${rest} more characters are left out.`] : []), ...limits(asked, server)].join('\n')
+  }
+
+  async function symbol(asked: Asked, server: Ready): Promise<string> {
+    const { kind, symbol } = asked.args as { kind: keyof typeof KINDS; symbol: string }
+    if (!server.can[KINDS[kind]]) return `The language server for ${LANGUAGE_NAMES[asked.language]} has no answer for ${kind}.`
+    if (kind === 'about') return about(asked, server)
+
+    let found: Found[]
+    if (kind === 'definition' || kind === 'implementations') found = await locationsOf(kind === 'definition' ? 'definition' : 'implementation', symbolAt(asked), server)
+    else {
+      const items = await callItemsOf(symbolAt(asked), server)
+      if (items.length === 0) return [`The language server finds no function, class or method at this ${symbol}. Where it is imported from a package, ask at a call of it.`, ...limits(asked, server)].join('\n')
+      found = await (kind === 'callers' ? callersOf : callsOf)(items, server)
+    }
+    const { places, outside } = placesOf(asked, found)
+    const count = places.length
+    const first = {
+      definition: `${symbol} has ${counted(count, 'definition')} in the worktree.`,
+      implementations: `${symbol} has ${counted(count, 'implementation')} in ${projectOf(asked)}.`,
+      callers: `${symbol} has ${count === 0 ? 'no callers' : `callers at ${counted(count, 'place')}`} in ${projectOf(asked)}.`,
+      calls: `${symbol} calls ${count === 0 ? 'nothing' : counted(count, 'symbol')} in the worktree.`,
+    }
+    const isSearch = kind === 'implementations' || kind === 'callers'
+    return [first[kind], ...listed(sorted(places)), ...left(outside, count), ...(isSearch ? unsearched(asked) : []), ...limits(asked, server)].join('\n')
+  }
+
+  async function find(asked: Asked, server: Ready): Promise<string> {
+    const name = asked.args.name as string
+    const found = await symbolsNamed(name, asked.language, server)
+    const { places, outside } = placesOf(asked, found)
+    const count = places.length
+    const isCut = server.typescript?.isNative === true && found.length >= MAX_NATIVE_FOUND
+    const first = count === 0 ? 'No symbol matches' : count === 1 ? '1 symbol matches' : `${count}${isCut ? ' or more' : ''} symbols match`
+    return [`${first} ${name} in ${projectOf(asked)}.`, ...listed(places.map(({ line }) => line), isCut ? 'or more' : 'more'), ...left(outside, count), ...unsearched(asked), ...limits(asked, server)].join('\n')
   }
 
   async function rename(asked: Asked, server: Ready): Promise<string> {
@@ -230,7 +319,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const lines = writes.map(write => `${named(asked, write.path)}: ${write.count}`).sort()
     const kept = [...changes.values()].flat().filter(isKept).length
     return [
-      `Renamed ${symbol} to ${newName}: ${count} ${count === 1 ? 'edit' : 'edits'} in ${writes.length} ${writes.length === 1 ? 'file' : 'files'}, in ${place(asked)}.`,
+      `Renamed ${symbol} to ${newName}: ${count} ${count === 1 ? 'edit' : 'edits'} in ${writes.length} ${writes.length === 1 ? 'file' : 'files'}, in ${projectOf(asked)}.`,
       ...listed(lines),
       ...(kept > 0 ? [`${kept} of the edits ${kept === 1 ? 'keeps' : 'keep'} ${symbol} as the name others use there, as in "${newName} as ${symbol}" or "${symbol}: ${newName}".`] : []),
       ...unsearched(asked),
@@ -239,7 +328,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     ].join('\n')
   }
 
-  const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references, code_rename: rename }
+  const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references, code_symbol: symbol, code_find: find, code_rename: rename }
 
   async function install(who: Caller, args: Args): Promise<Answer> {
     if (!settings.languageServers) return { refused: CODE_REFUSALS.off }
@@ -286,17 +375,21 @@ function pathOf(uri: string): string | undefined {
   }
 }
 
-/** Where the caller's symbol is, as a whole word on its line. */
-function symbolAt({ file, args }: Asked): { textDocument: { uri: string }; position: Position } {
-  const symbol = args.symbol as string
-  const line = (args.line as number) - 1
-  const text = linesOf(textOf(file))[line] ?? ''
+/** Where a symbol starts on a line, each time that it is a whole word there. */
+function wordsIn(text: string, symbol: string): number[] {
   const isWord = (character: string | undefined) => character !== undefined && /[$\p{ID_Continue}]/u.test(character)
   const starts: number[] = []
   for (let at = text.indexOf(symbol); at >= 0; at = text.indexOf(symbol, at + 1)) {
     const isCutOff = (isWord(symbol[0]) && isWord(text[at - 1])) || (isWord(symbol.at(-1)) && isWord(text[at + symbol.length]))
     if (!isCutOff) starts.push(at)
   }
+  return starts
+}
+
+/** Where the caller's symbol is, as a whole word on its line. */
+function symbolAt({ file, args }: Asked): { textDocument: { uri: string }; position: Position } {
+  const line = (args.line as number) - 1
+  const starts = wordsIn(linesOf(textOf(file))[line] ?? '', args.symbol as string)
   const character = starts[((args.occurrence as number | undefined) ?? 1) - 1] ?? refuse(CODE_REFUSALS.symbol)
   return { textDocument: { uri: pathToFileURL(file).href }, position: { line, character } }
 }
@@ -323,33 +416,71 @@ async function definitionOf(asked: Asked, server: Ready): Promise<{ at: ReturnTy
   return isElsewhere ? refuse(CODE_REFUSALS.definition) : { at: here, isMissed }
 }
 
-// The protocol has no request for the diagnostics of one file that the server of
-// TypeScript 6 and older answers, so it is asked to pass on two of TypeScript's own.
-async function typescriptProblems(file: string, server: Ready): Promise<Problem[]> {
-  const problems: Problem[] = []
-  for (const command of ['syntacticDiagnosticsSync', 'semanticDiagnosticsSync']) {
-    const answer = (await server.ask('workspace/executeCommand', { command: 'typescript.tsserverRequest', arguments: [command, { file }] })) as {
-      success?: boolean
-      body?: { start: { line: number; offset: number }; category: string; code?: number; text: string }[]
-    } | null
-    if (!answer?.success) throw new Error(`${command} was not answered.`)
-    for (const { start, category, code, text } of answer.body ?? []) problems.push({ line: start.line, column: start.offset, severity: category, code, text })
+/** Where a name stands in its declaration, which can start with a keyword or a decorator. */
+function startOf(name: string, { start, end }: Range, lines: string[]): Position {
+  for (let line = start.line; line <= end.line; line++) {
+    const character = wordsIn(lines[line] ?? '', name).find(at => line > start.line || at >= start.character)
+    if (character !== undefined) return { line, character }
   }
-  return problems
+  return start
 }
 
-const SEVERITIES = ['error', 'warning', 'information']
+type At = ReturnType<typeof symbolAt>
 
-/** As the protocol has it, for pyright and for TypeScript from version 7 on. */
-async function problemsOf(file: string, server: Ready): Promise<Problem[]> {
-  const answer = (await server.ask('textDocument/diagnostic', { textDocument: { uri: pathToFileURL(file).href } })) as {
-    items?: { range: Range; severity?: number; code?: string | number; message: string }[]
+const locationsOf = async (what: 'definition' | 'implementation', at: At, server: Ready) => [((await server.ask(`textDocument/${what}`, at)) ?? []) as Location | Location[]].flat()
+
+/** The functions, classes and methods that a symbol stands for. */
+async function callItemsOf(here: At, server: Ready): Promise<CallItem[]> {
+  const prepare = async (at: At) => ((await server.ask('textDocument/prepareCallHierarchy', at)) ?? []) as CallItem[]
+  const items = await prepare(here)
+  if (items.length > 0) return items
+  // At an import TypeScript knows none, and at the definition it does.
+  for (const { uri, range } of await locationsOf('definition', here, server)) items.push(...(await prepare({ textDocument: { uri }, position: range.start })))
+  return items
+}
+
+/** An import can lead to a definition for each form of an overloaded function, and each of them has all the calls. */
+const unique = (found: Found[]) => [...new Map(found.map(one => [JSON.stringify([one.uri, one.range.start]), one])).values()]
+
+async function callersOf(items: CallItem[], server: Ready): Promise<Found[]> {
+  const found: Found[] = []
+  for (const item of items) {
+    const answer = ((await server.ask('callHierarchy/incomingCalls', { item })) ?? []) as { from: CallItem; fromRanges: Range[] }[]
+    for (const { from, fromRanges } of answer) {
+      // A call in no function is one of the file, whose name can be its whole path.
+      const says = ['file', 'module'].includes(SYMBOL_KINDS[from.kind - 1]) ? 'in no function' : `in ${from.name.slice(0, MAX_LINE)}`
+      for (const range of fromRanges) found.push({ uri: from.uri, range, says })
+    }
+  }
+  return unique(found)
+}
+
+async function callsOf(items: CallItem[], server: Ready): Promise<Found[]> {
+  const found: Found[] = []
+  for (const item of items) {
+    const answer = ((await server.ask('callHierarchy/outgoingCalls', { item })) ?? []) as { to: CallItem }[]
+    for (const { to } of answer) found.push({ uri: to.uri, range: to.selectionRange })
+  }
+  return unique(found)
+}
+
+// The server of TypeScript 6 and older looks only in what the settings file of one open
+// file covers. TypeScript itself, asked with no file, looks in every part of the project.
+async function symbolsNamed(name: string, language: Language, server: Ready): Promise<Found[]> {
+  if (language === 'python' || server.typescript?.isNative) {
+    const found = ((await server.ask('workspace/symbol', { query: name })) ?? []) as { name: string; kind: number; location: Location }[]
+    return found.map(one => ({ ...one.location, name: one.name, says: SYMBOL_KINDS[one.kind - 1] }))
+  }
+  type Spot = { line: number; offset: number }
+  const positionOf = ({ line, offset }: Spot) => ({ line: line - 1, character: offset - 1 })
+  const answer = (await server.ask('workspace/executeCommand', { command: 'typescript.tsserverRequest', arguments: ['navto', { searchValue: name }] })) as {
+    success?: boolean
+    body?: { name: string; kind: string; file: string; start: Spot; end: Spot }[]
   } | null
-  if (!answer?.items) throw new Error('textDocument/diagnostic was not answered.')
-  // The fourth kind, a hint, marks unused code and is no problem.
-  return answer.items.flatMap(({ range: { start }, severity = 1, code, message }) =>
-    SEVERITIES[severity - 1] ? [{ line: start.line + 1, column: start.character + 1, severity: SEVERITIES[severity - 1], code, text: message }] : [],
-  )
+  if (!answer?.success) throw new Error('navto was not answered.')
+  // An address can spell a path that is not local as one that is, so such a path gets none.
+  const uriOf = (file: string) => (isLocal(file) ? pathToFileURL(file).href : '')
+  return (answer.body ?? []).map(one => ({ uri: uriOf(one.file), range: { start: positionOf(one.start), end: positionOf(one.end) }, name: one.name, says: one.kind }))
 }
 
 /** A rename's edits by file, in either of the protocol's two shapes. */

@@ -21,7 +21,8 @@ const C = '0a1b2c3d-0000-4000-8000-00000000000c';
 const D = '0a1b2c3d-0000-4000-8000-00000000000d';
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const STEERING = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over'];
-const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
+const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'install_language_server'];
+const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
 const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_mic_command'];
@@ -125,14 +126,14 @@ test('claim 1: what Codex sends with a call means nothing on a connection of ano
   assert.match(recordOf('worker').lead, /^c-[0-9a-f]+$/);
 });
 
-test("S4.1 and claim 2: a Codex client that shows no page gets the twelve tools and no panel, and stays Codex's", async () => {
+test("S4.1 and claim 2: a Codex client that shows no page gets the fourteen tools and no panel, and stays Codex's", async () => {
   await serve();
   let lead;
   for (const capabilities of [{}, ANTIGRAVITY, { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html'] } } }]) {
     lead = await connect(at, { folder });
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: {} });
     assert.deepEqual(await lead.tools(), TODAY);
-    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', 'code_diagnostics', 'code_references']);
+    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', ...LOOKS]);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -228,7 +229,7 @@ test("claims 2 and 12: the app gets the panel, with the thread entry, the docked
 
   const reads = { readOnlyHint: true };
   const own = { destructiveHint: false, openWorldHint: false };
-  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, wait: reads, code_diagnostics: reads, code_references: reads, read: own, set_roster: own, log_decision: own };
+  const hints = { read_autonomy: reads, open_brigade: reads, status: reads, wait: reads, ...Object.fromEntries(LOOKS.map(name => [name, reads])), read: own, set_roster: own, log_decision: own };
   assert.deepEqual(Object.fromEntries(tools.flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : []))), hints);
   assert.doesNotMatch(JSON.stringify(tools.filter(({ name }) => OF_LEAD.includes(name))), /side pane|Antigravity/);
 
@@ -263,7 +264,7 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
     const who = await connect(at, { folder, member });
     assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: {} });
     assert.deepEqual(await who.tools(), TODAY.filter(name => name !== 'answer' && name !== 'take_over'));
-    assert.deepEqual(await hinted(who), ['code_diagnostics', 'code_references']);
+    assert.deepEqual(await hinted(who), LOOKS);
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
