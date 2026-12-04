@@ -1,6 +1,7 @@
 // The language servers behind the code tools (docs/spec/0017-brigade-service.md,
 // S6.1 and S6.4 to S6.7): which one a file needs, whether it is installed and how it
 // gets there, whose code it runs, what it knows of the project, and how long it lives.
+// Which TypeScript runs is in ./typescript.ts.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -12,6 +13,8 @@ import type { Settings } from './names.ts'
 import { npmInstall } from './npm.ts'
 import { environmentOf } from './python-packages.ts'
 import type { Environment } from './python-packages.ts'
+import { installsOf, modulesOf, typescriptAt } from './typescript.ts'
+import type { Typescript } from './typescript.ts'
 
 export type Language = 'typescript' | 'python'
 
@@ -85,8 +88,14 @@ export function projectRoot(file: string, worktree: string, language: Language):
 /** The text of a source file, with no byte-order mark, as the servers count its lines. */
 export const textOf = (path: string) => readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
 
+/** What a project's own version 7 is told of when it changes. It watches nothing by itself. */
+const WATCHED = /\.(?:[cm]?[jt]s|[jt]sx|json)$/i
+
+/** What keeps version 7 from starting npm for the types of a JavaScript project's packages. It asks for both and goes by either. */
+const NO_TYPES = { 'js/ts': { tsserver: { automaticTypeAcquisition: { enabled: false } } }, typescript: { disableAutomaticTypeAcquisition: true } }
+
 /** How one server is started, or why not. */
-type Launch = { entry: string; given: object; configuration: { [section: string]: object } }
+type Launch = { command: string[]; given: object; configuration: { [section: string]: object } }
 export type NotRun = 'missing' | 'busy' | 'slow' | 'installing'
 export type NotInstalled = 'installing' | 'noNpm' | 'npmFailed' | 'npmStopped'
 
@@ -103,25 +112,26 @@ function packageJson(tools: string, name: string): { version?: unknown; bin?: { 
 
 // Whose code runs (S6.5). Both servers look for programs of the project's when
 // they are not given the service's own, so a server whose own part is missing is
-// not started at all.
-function launch(tools: string, language: Language, pythonInterpreter: string | undefined): Launch | NotRun {
+// not started at all. `typescript` is the one that is to answer.
+function launch(tools: string, language: Language, pythonInterpreter: string | undefined, typescript: Typescript | undefined): Launch | NotRun {
+  // The project's own version 7 is the server. `runExternalCode` lets its content mappers run, as in an editor.
+  if (typescript?.isNative) return { command: [typescript.program!, '--lsp', '--stdio'], given: { runExternalCode: true }, configuration: NO_TYPES }
   if (existsSync(unfinished(tools, language))) return 'missing'
   const { package: name, bin } = LANGUAGES[language]
   const path = packageJson(tools, name).bin?.[bin]
   const entry = typeof path === 'string' ? resolve(tools, 'node_modules', name, path) : undefined
   if (!entry || !isFile(entry)) return 'missing'
+  const command = [process.execPath, entry, '--stdio']
 
   if (language === 'typescript') {
     // With a path that leads to no TypeScript, or to one with no version, the server runs the worktree's.
-    const path = join(tools, 'node_modules', 'typescript', 'lib', 'tsserver.js')
-    const { version } = packageJson(tools, 'typescript')
-    if (!isFile(path) || typeof version !== 'string' || !/^\d+\.\d+\.\d+/.test(version)) return 'missing'
-    return { entry, given: { tsserver: { path, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true }, configuration: {} }
+    if (!typescript?.program) return 'missing'
+    return { command, given: { tsserver: { path: typescript.program, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true }, configuration: {} }
   }
 
   // With no interpreter, pyright runs the `python` it finds. With a path that leads
   // nowhere it runs none.
-  return { entry, given: {}, configuration: { python: { pythonPath: pythonInterpreter ?? join(tools, NO_PYTHON) } } }
+  return { command, given: {}, configuration: { python: { pythonPath: pythonInterpreter ?? join(tools, NO_PYTHON) } } }
 }
 
 /** The module that tells pyright of the environment's packages, with what it needs to know. */
@@ -136,13 +146,17 @@ export type Ready = {
   ask: Client['ask']
   /** The name of the project's virtual environment whose packages the server was given. */
   environment?: string
+  /** The TypeScript that answers, and whether it is in place of the project's own, which did not start. */
+  typescript?: Typescript
+  isInstead: boolean
   /** Whether the project has more source files than the server was given. */
   isPartial: boolean
   /** Whether the caller has been told that the call took too long. Then it must change nothing. */
   isLate: () => boolean
 }
 
-export type Project = { worktree: string; root: string; language: Language }
+/** `own` is the project's own TypeScript, when this call may run it. */
+export type Project = { worktree: string; root: string; language: Language; own?: Typescript }
 
 export type LanguageServers = {
   /** Runs `work` with the project's server, which it starts first when none runs. */
@@ -153,10 +167,13 @@ export type LanguageServers = {
 }
 
 type Server = {
-  /** The project, as the start of the server's key. */
+  /** The project, and where its TypeScript lies, as the start of the server's key. */
   project: string
   language: Language
   environment?: string
+  typescript?: Typescript
+  /** Whether it has answered a question of a call's. */
+  hasAnswered: boolean
   client: Client
   ready: Promise<unknown>
   /** The calls run one after another. */
@@ -167,14 +184,28 @@ type Server = {
   idle?: NodeJS.Timeout
   /** What it was given: each file's change stamp, and the version of its text. */
   known: Map<string, { stamp: string; version: number }>
+  /** For version 7: the change stamps of the checkout's other files. */
+  others?: Map<string, string>
 }
+
+const idOf = ({ folder, version, stamp }: Typescript) => [folder, version, stamp].join('\0')
+
+/** A project's own TypeScript as it is installed now. One that was tried in the middle of an install is another one after it. */
+const installOf = ({ root, worktree }: Project, own: Typescript) => [idOf(own), installsOf(modulesOf(root, worktree))].join('\0')
 
 export function openLanguageServers({ tools, settings, failed }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void }): LanguageServers {
   const servers = new Map<string, Server>()
   let uses = 0
+  /** The projects' own TypeScripts that did not start, or ended before they answered. */
+  const broken = new Set<string>()
   /** The language npm works on. */
   let installing: Language | undefined
   const closing = new AbortController()
+
+  function servicesTypescript(): Typescript | undefined {
+    const found = typescriptAt(join(tools, 'node_modules', 'typescript'))
+    return found?.isNative ? undefined : found
+  }
 
   function stop(key: string): void {
     const server = servers.get(key)
@@ -183,27 +214,44 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     server?.client.stop()
   }
 
-  function start(key: string, project: string, { worktree, root, language }: Project, environment: Environment | undefined): Server | NotRun {
+  function start(key: string, project: string, asked: Project, environment: Environment | undefined, typescript: Typescript | undefined): Server | NotRun {
+    const { root, language, own } = asked
     if (installing === language) return 'installing'
-    const how = launch(tools, language, settings.pythonInterpreter)
+    const how = launch(tools, language, settings.pythonInterpreter, typescript)
     if (typeof how === 'string') return how
-    // One that was given other packages answers no later call.
+    // One that was given other packages, or another version, answers no later call.
     for (const [old, server] of servers) if (server.project === project && server.calls === 0) stop(old)
     if (servers.size >= settings.maxLanguageServers) {
       const idle = [...servers].filter(([, { calls }]) => calls === 0).sort(([, a], [, b]) => a.used - b.used)[0]
       if (!idle) return 'busy'
       stop(idle[0])
     }
-    const client = startClient({
-      entry: how.entry,
-      before: environment && answerFor(environment),
-      folder: tools,
-      configuration: how.configuration,
-      ended: problem => {
-        if (servers.get(key)?.client === client) stop(key)
-        failed(`language server ${language}`, problem)
-      },
-    })
+    const install = own && installOf(asked, own)
+    const gone = (problem: unknown) => {
+      // One that did not start is of no use to the next call.
+      if (servers.get(key) === server) {
+        stop(key)
+        if (install && !server.hasAnswered) broken.add(install)
+      }
+      failed(`language server ${language}`, problem)
+    }
+    const [program, ...args] = how.command
+    // A project's own TypeScript may need no install, so the folder may not be there yet.
+    mkdirSync(tools, { recursive: true })
+    let client: Client
+    try {
+      client = startClient({
+        command: [program, ...(environment ? ['--import', answerFor(environment)] : []), ...args],
+        folder: tools,
+        configuration: how.configuration,
+        ended: gone,
+      })
+    } catch (problem) {
+      // On Windows a file that is no program.
+      if (install) broken.add(install)
+      failed(`language server ${language}`, problem)
+      throw new NoAnswer('ended', 'The language server did not start.')
+    }
     const uri = pathToFileURL(root).href
     const ready = client
       .ask('initialize', {
@@ -219,19 +267,18 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       })
       .then(() => client.tell('initialized', {}))
       .catch(problem => {
-        // One that did not start is of no use to the next call.
-        if (servers.get(key)?.client === client) stop(key)
-        failed(`language server ${language}`, problem)
+        gone(problem)
         throw new NoAnswer('ended', 'The language server did not start.')
       })
-    const server: Server = { project, language, environment: environment?.name, client, ready, last: ready.catch(() => {}), calls: 0, used: 0, known: new Map() }
+    const server: Server = { project, language, environment: environment?.name, typescript, hasAnswered: false, client, ready, last: ready.catch(() => {}), calls: 0, used: 0, known: new Map() }
     servers.set(key, server)
     return server
   }
 
   // Every source file of the project is open in the server. So a call knows each
   // change made before it, and a file no setting of the project names is searched too.
-  async function sync({ client, known }: Server, root: string, language: Language, file: string): Promise<boolean> {
+  async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<boolean> {
+    const { client, known } = server
     const { files, isPartial } = await projectFiles(root, language, file)
     const isFirst = known.size === 0
     const changes: { uri: string; type: 1 | 2 | 3 }[] = []
@@ -261,22 +308,65 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       if (LANGUAGES[language].source.test(path)) client.tell('textDocument/didClose', { textDocument: { uri } })
       if (!existsSync(path)) changes.push({ uri, type: 3 })
     }
+    if (server.typescript?.isNative) {
+      const before = server.others
+      server.others = new Map([...around].filter(([path]) => !files.has(path)))
+      for (const [path, stamp] of server.others) if (before?.get(path) !== stamp) changes.push({ uri: pathToFileURL(path).href, type: before?.has(path) ? 2 : 1 })
+      for (const path of before?.keys() ?? []) if (!server.others.has(path) && !existsSync(path)) changes.push({ uri: pathToFileURL(path).href, type: 3 })
+    }
     if (!isFirst && changes.length > 0) client.tell('workspace/didChangeWatchedFiles', { changes })
     return isPartial
   }
 
-  return {
-    async use({ worktree, root, language }, file, work) {
-      const environment = language === 'python' && !settings.pythonInterpreter ? environmentOf(root) : undefined
-      const project = [worktree, root, language].join('\0')
-      // pyright asks where the packages are once, so a new one starts when they have changed.
-      const key = [project, environment?.stamp].join('\0')
-      const server = servers.get(key) ?? start(key, project, { worktree, root, language }, environment)
-      if (typeof server === 'string') return { not: server }
-      server.calls++
-      server.used = ++uses
-      clearTimeout(server.idle)
+  /** Runs `work` with the server that this call is for, when it can run. */
+  async function ask<T>(asked: Project, file: string, work: (server: Ready) => Promise<T>, isInstead: boolean, isLate: () => boolean): Promise<{ value: T } | { not: NotRun }> {
+    const { worktree, root, language, own } = asked
+    const environment = language === 'python' && !settings.pythonInterpreter ? environmentOf(root) : undefined
+    const typescript = language === 'typescript' ? (own ?? servicesTypescript()) : undefined
+    const project = [worktree, root, language, typescript?.folder].join('\0')
+    const around = typescript?.isNative ? await lookAround(worktree) : { files: new Map<string, string>(), modules: [] }
+    // pyright asks where the packages are once, and version 7 is not told of them, so a new one starts when they have changed.
+    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules])].join('\0')
+    const server = servers.get(key) ?? start(key, project, asked, environment, typescript)
+    if (typeof server === 'string') return { not: server }
+    server.calls++
+    server.used = ++uses
+    clearTimeout(server.idle)
+    const run = server.last.then(async () => {
+      await server.ready
+      const isPartial = await sync(server, asked, file, around.files)
+      const askServer: Client['ask'] = async (...question) => {
+        const answer = await server.client.ask(...question)
+        server.hasAnswered = true
+        return answer
+      }
+      return { value: await work({ ask: askServer, environment: server.environment, typescript, isInstead, isPartial, isLate }) }
+    })
+    // A call that is late goes on, so the next one finds the server further.
+    server.last = run
+      .catch(() => {})
+      .then(() => {
+        if (--server.calls === 0 && servers.get(key) === server) server.idle = setTimeout(() => stop(key), typescript?.isNative ? settings.nativeServerIdleMs : settings.languageServerIdleMs)
+      })
+    return run
+  }
 
+  /** As `ask`, with the service's own TypeScript where the project's own is broken (S5.6). */
+  async function askEither<T>(asked: Project, file: string, work: (server: Ready) => Promise<T>, isLate: () => boolean): Promise<{ value: T } | { not: NotRun }> {
+    const { own } = asked
+    const install = own && installOf(asked, own)
+    if (install && !broken.has(install)) {
+      try {
+        return await ask(asked, file, work, false, isLate)
+      } catch (problem) {
+        if (!broken.has(install)) throw problem
+      }
+    }
+    return ask({ ...asked, own: undefined }, file, work, own !== undefined, isLate)
+  }
+
+  return {
+    async use(asked, file, work) {
       let isLate = false
       let timer: NodeJS.Timeout | undefined
       const late = new Promise<{ not: NotRun }>(resolve => {
@@ -285,18 +375,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
           resolve({ not: 'slow' })
         }, CALL_MS)
       })
-      const run = server.last.then(async () => {
-        await server.ready
-        const isPartial = await sync(server, root, language, file)
-        return { value: await work({ ask: server.client.ask, environment: server.environment, isPartial, isLate: () => isLate }) }
-      })
-      // A call that is late goes on, so the next one finds the server further.
-      server.last = run
-        .catch(() => {})
-        .then(() => {
-          if (--server.calls === 0 && servers.get(key) === server) server.idle = setTimeout(() => stop(key), settings.languageServerIdleMs)
-        })
-      return Promise.race([run, late]).finally(() => clearTimeout(timer))
+      return Promise.race([askEither(asked, file, work, () => isLate), late]).finally(() => clearTimeout(timer))
     },
     async install(language) {
       if (installing) return { not: 'installing' }
@@ -306,7 +385,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         for (const [key, server] of servers) if (server.language === language) stop(key)
         const { install } = LANGUAGES[language]
         const names = Object.keys(install)
-        const isMissing = () => launch(tools, language, settings.pythonInterpreter) === 'missing'
+        const isMissing = () => launch(tools, language, settings.pythonInterpreter, servicesTypescript()) === 'missing'
         mkdirSync(tools, { recursive: true })
         // npm takes a package that is half there, after a run that was cut short, for whole.
         if (isMissing()) for (const name of names) rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 })
@@ -333,6 +412,8 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   }
 }
 
+const stampOf = ({ mtimeMs, size }: { mtimeMs: number; size: number }) => `${mtimeMs}:${size}`
+
 // The project's source and settings files, each with a stamp that changes with it,
 // and `file` among them whatever the limits. A folder that is a git worktree or a
 // repository of its own is not the project's, nor is a folder of installed packages.
@@ -344,17 +425,36 @@ async function projectFiles(root: string, language: Language, file: string): Pro
     const at = statSync(path, { throwIfNoEntry: false })
     if (!at?.isFile()) return
     if (isSource && path !== file && (at.size > MAX_FILE_BYTES || files.size >= MAX_FILES)) isPartial = true
-    else files.set(path, `${at.mtimeMs}:${at.size}`)
+    else files.set(path, stampOf(at))
   }
   add(file, true)
+  for await (const { path, name } of filesBelow(root)) if (source.test(name) || config.test(name)) add(path, source.test(name))
+  return { files, isPartial }
+}
+
+/** What version 7 is told of: the checkout's source and `.json` files, each with its stamp, in folders like `.next` too, where tools write types, and each `node_modules`. */
+async function lookAround(worktree: string): Promise<{ files: Map<string, string>; modules: string[] }> {
+  const files = new Map<string, string>()
+  const modules: string[] = []
+  for await (const { path, name } of filesBelow(worktree, modules)) {
+    const at = WATCHED.test(name) ? statSync(path, { throwIfNoEntry: false }) : undefined
+    if (at) files.set(path, stampOf(at))
+  }
+  return { files, modules }
+}
+
+/** With `modules` it also looks in folders whose name starts with a dot, and puts there each `node_modules` it leaves out. */
+async function* filesBelow(root: string, modules?: string[]): AsyncGenerator<{ path: string; name: string }> {
   const folders = [root]
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
     if (folder !== root && entries.some(({ name }) => name === '.git' || name === 'pyvenv.cfg')) continue
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== '__pycache__') folders.push(join(folder, entry.name))
-      if (entry.isFile() && (source.test(entry.name) || config.test(entry.name))) add(join(folder, entry.name), source.test(entry.name))
+      if (entry.isDirectory()) {
+        if (entry.name === 'node_modules') modules?.push(join(folder, entry.name))
+        else if (entry.name !== '.git' && entry.name !== '__pycache__' && (modules || !entry.name.startsWith('.'))) folders.push(join(folder, entry.name))
+      }
+      if (entry.isFile()) yield { path: join(folder, entry.name), name: entry.name }
     }
   }
-  return { files, isPartial }
 }

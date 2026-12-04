@@ -58,13 +58,15 @@ export type Settings = {
   /** How long a language server lives with no call, and how many may run (S6.4). The settings file changes neither. */
   languageServerIdleMs: number
   maxLanguageServers: number
+  /** How long a project's own TypeScript 7 lives with no call (docs/spec/0025-code-tools-in-every-chat.md, S5.5). The settings file does not change it. */
+  nativeServerIdleMs: number
   /** How long a start waits for a Claude Code member's first connection, which tells its copy's version. The settings file does not change it. */
   helloMs: number
   /** How long one install of a language server may take. The settings file does not change it. */
   installMs: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, helloMs: 10000, installMs: 5 * 60000 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440

@@ -1,6 +1,6 @@
 # Spec: the code tools in every chat
 
-Status: Draft, revision 4: revision 3 without the guards that stop no attacker of the threat model's In side, or one who has another road. In force when the owner merges it. Built: ticket 1 of S10. Not built: tickets 2 to 4, so S5, S7, and what S6 adds to the tools describe code that is not there yet.
+Status: Draft, revision 4: revision 3 without the guards that stop no attacker of the threat model's In side, or one who has another road. In force when the owner merges it. Built: tickets 1 and 2 of S10. Not built: tickets 3 and 4, so S7 and what S6 adds to the tools describe code that is not there yet. Ticket 2 added M11 to M13 and S5.9, the part of S5.4 on installed packages, in S5.2 the member's agent, in S5.6 and claim 18 the try after an install, and three clauses in S11.
 It changes [spec 0017](0017-brigade-service.md), S3.5, S6 and S8, and [spec 0022](0022-brigade-panel-codex.md), S4.11. What it does not name stays as it is there.
 Route: Thorough, with the security pair on this spec. It starts a project's own code, and it takes a path from any chat.
 
@@ -62,10 +62,13 @@ On 2026-12-04, Windows 11, Node 24.22.0, in throwaway projects of a few files. E
 | M8 | Read in Codex's code at 0.173.0: a call's turn metadata holds `sandbox_mode`, one of `read-only`, `workspace-write`, `danger-full-access` and `external-sandbox`. Codex says there that the label must not be used to allow anything |
 | M9 | Read in Claude Code 2.1.336: it keeps the trust box's answer in `~/.claude.json`, as `projects["<path with />"].hasTrustDialogAccepted`, for the top of the checkout. It looks no higher than that, and a worktree counts as its main checkout. |
 | M10 | Read in TypeScript's code on `main`: from 7.1 a project's `contentMappers` run a command the project names, and only when `initializationOptions` has `runExternalCode: true` |
+| M11 | `typescript-language-server` 6.1.0 gives the same errors, uses, definitions and renames with a project on TypeScript 5.0.4, on 5.9.3 and on 6.0.3 |
+| M12 | TypeScript 7.0.2 gives the same edits as 6.0.3 for 17 renames: from an import, at a shorthand, a destructured name, an export with and without another name, a default export, an overridden and an implemented method, a private name, a quoted key, a namespace, a file with a byte-order mark and Windows line ends, a JavaScript file, a keyword as the new name. Its uses and definitions are the same too |
+| M13 | TypeScript 7.0.2 watches no file by itself. A package that is installed, or a file outside the project that changes, stays as it was until the client tells of it with `workspace/didChangeWatchedFiles`. Version 6 sees both |
 
 **What the client said it can do** for M1 to M3, which the service's `initialize` has to say too: `workspace.configuration`, `workspace.workspaceFolders`, `workspace.workspaceEdit.documentChanges`, `workspace.fileOperations.willRename`, `textDocument.diagnostic`, `hover` with `plaintext`, `definition` without links, `implementation`, `callHierarchy`, and `codeAction` with `codeActionLiteralSupport` (`quickfix`, `source`), `dataSupport` and `resolveSupport` for `edit`.
 
-Not measured: a project's TypeScript 5 with the language server's current version, rename's special cases (spec 0017, S6.3) on version 7, and any of it on Linux. S10 says when each is.
+M1, M4, M6, M11, M12 and M13 were the same in a Linux container with Node 24.22.1, but for one thing: there a project can be deleted while its TypeScript 7 runs. Not measured: the rest on Linux, and any of it on macOS.
 
 ## S3. `code-scope`: which file a caller may name
 
@@ -108,7 +111,7 @@ Not measured: a project's TypeScript 5 with the language server's current versio
 
 1. **What the project has.** From the project's root up to the checkout's top, the first `node_modules/typescript` whose `package.json` has that name and a version. A link there is followed, as Node does. It is read as data.
 2. **The project's own runs** when all of these hold. Otherwise the service's own copy of TypeScript 6 does, as today.
-   - The caller is Claude Code, a lead or a member, by the client's name in `initialize`.
+   - The caller is Claude Code, a lead or a member, by the client's name in `initialize`. A member is one only when it was started as a Claude Code member: an agent that the owner named can have Claude Code inside.
    - Claude Code's list trusts the checkout (S4). An own worktree that the list does not name is not enough.
    - On macOS and Linux, no settings file of Claude Code turns its sandbox on (`sandbox.enabled: true`): `settings.json` in `~/.claude`, or in the folder that `CLAUDE_CONFIG_DIR` names, and `.claude/settings.json` and `.claude/settings.local.json` in the caller's launch folder, its worktree and its main checkout. One that is there and can't be read or parsed counts as a sandbox that is on. On Windows nothing is looked at.
    - It is version 5 or newer, with the file the service needs: `lib/tsserver.js`, or from 7 the program of M1, found as Node finds it from the package's real folder.
@@ -122,11 +125,12 @@ Not measured: a project's TypeScript 5 with the language server's current versio
    | 7 and newer, the project's own alone | The program itself, with `--lsp --stdio` and no shell | M4's two settings, and `runExternalCode: true` in `initializationOptions`, so that its content mappers work as in an editor |
 
    The working folder is the tools folder, as today. The environment is the service's own, with S3.4's `NODE_OPTIONS`.
-4. **A server belongs to one TypeScript.** The key of spec 0017, S6.4 also holds the path of the TypeScript, its version and the change time of its `package.json`. A new server replaces only one of the same path with another version or time. Servers of different paths live side by side, within the limit of six. So an upgrade starts a new server, a Codex chat never gets one that runs the project's code, and two chats that take turns do not stop each other's.
+4. **A server belongs to one TypeScript.** The key of spec 0017, S6.4 also holds the path of the TypeScript, its version, and the change time of its `package.json` and of its program. A new server replaces only one of the same path with another version or time. Servers of different paths live side by side, within the limit of six. The key of a version 7 also holds the change times of each `node_modules` from the project's root up to the checkout's top, of the scopes in it and of the files there whose names start with a dot, where installers keep their lists, and those of each `node_modules` that S5.9's look meets. So an install starts a new one (M13). An upgrade starts a new server too, a Codex chat never gets one that runs the project's code, and two chats that take turns do not stop each other's.
 5. **A project's own version 7 ends after 2 minutes with no call,** not 15, so that the owner can delete a worktree (M6).
-6. **One that does not start,** or that ends before its first answer, is not tried again until its `package.json` changes. The service's copy answers, and S5.8's line says why.
+6. **One that does not start,** or that ends before its first answer, is not tried again until its `package.json`, its program or the packages of S5.4's folders up to the checkout's top change. A call in the middle of an install can find it half there, and after the install it is another one. The service's copy answers, and S5.8's line says why.
 7. **Errors.** Version 7 is asked with `textDocument/diagnostic`, as pyright is. Version 6 and older stay with the two commands of today.
-8. **The answer says who answered** when the project has another version than the one that did: `Answered by the service's TypeScript 6.0.3. The project has 7.0.2.`
+8. **The answer says who answered** when the project has another version than the one that did: `Answered by the service's TypeScript 6.0.3. The project has 7.0.2.` One that S5.6 is about adds why: `The project has 7.0.2, which did not start.`
+9. **What version 7 is told.** Before each call the service looks through the whole checkout, with the folders that spec 0017's S6.4 skips left out, but not those whose names start with a dot, where tools write types. It tells a version 7 which source and `.json` files outside the project are new, changed or gone since the last call (M13). It reads their names, sizes and times alone. A folder that is a repository of its own, a submodule included, is left out: an answer that rests on a change in one can be old until that version 7 ends. With 30,000 files beside the project a call took 0.4 seconds longer.
 
 ## S6. `code-look`: the tools that read
 
@@ -208,7 +212,7 @@ Whose TypeScript (ticket 2):
 15. Dropped, with the short list of variables that it was about.
 16. The service's copy loads no plugin of the project, and no version starts npm for a JavaScript project with dependencies.
 17. After an upgrade of the project's TypeScript the next call is answered by the new one. Calls from Claude Code, then Codex, then Claude Code on one project use two servers, and the first answers the third call.
-18. A project's own version 7 ends after 2 minutes with no call. One that does not start leads to an answer from the service's copy that says so.
+18. A project's own version 7 ends after 2 minutes with no call. One that does not start leads to an answer from the service's copy that says so, and is tried again once it or the project's packages have changed.
 19. The answer names the version that answered when the project has another.
 
 Looking (ticket 3):
@@ -265,9 +269,9 @@ For the owner to accept at the merge of the ticket in brackets:
 - **The service reads `~/.claude.json`** and Claude Code's settings files. They can hold sign-in data, and it keeps none of it. (1 and 2)
 - **Staying on the local disks** goes by how a path is spelled (S3.4). (1)
 - **More text from outside reaches a chat.** A project's settings and imports can lead a server to other files on this machine, and a piece of one can show in an answer. Types and documentation, of installed packages too, show with up to 4,000 characters. (1 and 3)
-- **In a checkout that Claude Code's list trusts, a look from Claude Code runs the project's own TypeScript,** with the plugins and content mappers that its settings name, with the owner's rights and the service's environment. That includes a branch of someone else's, as with that branch's hooks and tests, something unpacked into the checkout with a `node_modules` of its own, what a sandboxed chat of another app wrote there, and what the asking session wrote there itself. Where the owner allowed the tool for good, nothing asks. (2)
+- **In a checkout that Claude Code's list trusts, a look from Claude Code runs the project's own TypeScript,** with the plugins and content mappers that its settings name, with the owner's rights and the service's environment. That is the environment of whichever of the owner's sessions started the service, secrets included, so one project's token can reach another project's code. The tool that looks goes on saying that it only reads (S6.2). All this holds for a branch of someone else's too, as with that branch's hooks and tests, something unpacked into the checkout with a `node_modules` of its own, what a sandboxed chat of another app wrote there, and what the asking session wrote there itself. Where the owner allowed the tool for good, nothing asks. (2)
 - **A project's own version 7 is not held to the local disks,** because it is a native program that S3.4 does not reach. (2)
-- **The look for Claude Code's sandbox** does not see one turned on by a managed setting, on the command line, or in a folder the session moved to later. It also does not tell plan mode from any other. (2)
+- **The look for Claude Code's sandbox** does not see one turned on by a managed setting, on the command line, in a folder the session moved to later, or in another folder of Claude Code's settings than the one that `CLAUDE_CONFIG_DIR` names to the service. It also does not tell plan mode from any other. (2)
 
 ## S12. Not in this version
 
