@@ -245,6 +245,8 @@ test('--site builds a page with no store, no Reset and no folder, saying it keep
   assert.match(page, /const store = D\.site \? null : /);
   const uses = [...scriptBlocks(html).join('\n').matchAll(/localStorage\.([a-zA-Z]+)\(\s*'([^']*)'/g)].map(m => m[2]);
   assert.deepEqual([...new Set(uses)], ['vellum-scheme']);
+  // Vellum writes the choice through a name, so the key behind it is checked too.
+  assert.match(html, /var SCHEME_KEY = 'vellum-scheme';/);
   assert.equal((page.match(/window\.localStorage/g) || []).length, 1);
   assert.match(page, /if \(D\.site\) box\.append\(h\('p', null, 'This example keeps nothing\.'\)\);/);
   assert.match(page, /D\.site \? null : resetButton\(\),/);
@@ -304,11 +306,13 @@ const VELLUM = {
   },
 };
 
-test('the copy of Vellum is the pinned commit\'s, byte for byte', () => {
+test('the copy of Vellum is the pinned commit\'s, byte for byte, and the page carries it whole', () => {
   const assets = join(root, 'skills', 'contract', 'assets');
   assert.ok(readFileSync(join(assets, 'VELLUM.md'), 'utf8').includes(VELLUM.commit), 'VELLUM.md names another commit');
+  const html = render(example, join(work, `vellum-${n++}.html`));
   for (const [f, hash] of Object.entries(VELLUM.files)) {
     const bytes = readFileSync(join(assets, f));
+    if (f !== 'OFL.txt') assert.ok(html.includes(bytes.toString(f.endsWith('.woff2') ? 'base64' : 'utf8')), `the page does not carry ${f}`);
     assert.equal(sha(f.endsWith('.woff2') ? bytes : bytes.toString('utf8').replaceAll('\r\n', '\n')), hash, f);
   }
 });
