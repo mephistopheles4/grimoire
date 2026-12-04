@@ -110,6 +110,9 @@ const pluginNames = existsSync(join(root, PLUGINS_DIR))
 // folder: its manifest and its MCP registration. Rule 6c holds both.
 const ANTIGRAVITY_DIR = '.antigravity-plugin';
 const ANTIGRAVITY_MCP = 'mcp_config.json';
+// What Codex reads of the same folder: a manifest that starts nothing. Rule 6c
+// holds it.
+const CODEX_DIR = '.codex-plugin';
 // Every other place the engine loads from is refused by rule 6c, so none of
 // them is read here.
 const isShipped = src => src.startsWith('skills/') || underMod(src) || underPlugin(src);
@@ -530,8 +533,8 @@ for (const md of files.filter(f => f.endsWith('.md'))) {
 // "./"; plugin.json is the book and sits at the same root. That pairing is not
 // in the docs, and mattpocock/skills ships it, which is the evidence it works.
 //
-// The version lives in the two plugin.json files, Claude Code's and
-// Antigravity's, which rule 6c holds equal. A version in a marketplace entry
+// The version lives in the three plugin.json files, Claude Code's, Antigravity's
+// and Codex's, which rule 6c holds equal. A version in a marketplace entry
 // would be one more place to forget, so this check rejects it.
 const mkt = JSON.parse(readFileSync(join(root, '.claude-plugin', 'marketplace.json'), 'utf8'));
 const pluginManifestPath = join(root, '.claude-plugin', 'plugin.json');
@@ -685,7 +688,7 @@ if (!mergeBase) {
   // plugins/<name>/ by its whole folder against its own manifest. A change in
   // one asks for no bump of another.
   const targets = [
-    { where: 'skill or mod file(s)', its: '', then: 'the ', manifest: '.claude-plugin/plugin.json', version: plugin.version, paths: ['skills', ...MOD_DIRS, ANTIGRAVITY_DIR, ANTIGRAVITY_MCP] },
+    { where: 'skill or mod file(s)', its: '', then: 'the ', manifest: '.claude-plugin/plugin.json', version: plugin.version, paths: ['skills', ...MOD_DIRS, ANTIGRAVITY_DIR, ANTIGRAVITY_MCP, CODEX_DIR] },
     ...pluginNames.map(name => ({
       where: `file(s) in ${PLUGINS_DIR}/${name}/`,
       its: 'its ',
@@ -1080,7 +1083,7 @@ for (const f of files.filter(f => CODE.test(f) && underMod(rel(f)))) {
 // counts, and an install on Windows or macOS folds it, so `Hooks/hooks.json`
 // would load there and be read by nothing here. skills/ for the same reason,
 // and .claude-plugin/, whose manifest rule 6b reads by its exact name.
-const ROOT_DIRS = ['skills', '.claude-plugin', ANTIGRAVITY_DIR, PLUGINS_DIR, ...MOD_DIRS];
+const ROOT_DIRS = ['skills', '.claude-plugin', ANTIGRAVITY_DIR, CODEX_DIR, PLUGINS_DIR, ...MOD_DIRS];
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const twin = ROOT_DIRS.find(d => caseTwin(e.name, d));
   if (twin) fail(`${shown(e.name)}/ at the root is ${twin}/ in another case — an install that folds case loads it, and the check reads only ${twin}/. Rename it ${twin}/.`);
@@ -1192,6 +1195,33 @@ if (!existsSync(join(root, ANTIGRAVITY_MCP)) || readFileSync(join(root, ANTIGRAV
 }
 for (const e of readdirSync(root)) {
   if (caseTwin(e, ANTIGRAVITY_MCP)) fail(`${shown(e)} at the root is ${ANTIGRAVITY_MCP} in another case — an install that folds case loads it, and the check reads only ${ANTIGRAVITY_MCP}. Rename it.`);
+}
+// Codex is not supported yet, and its manifest is a placeholder. Without one,
+// Codex reads .claude-plugin/plugin.json, which is not made for it. Each of the
+// three values is there because Codex reads a default place when the key is
+// missing: .mcp.json, hooks/hooks.json and skills/. An empty "skills" counts as
+// missing, so it names the manifest's own folder, which holds no skill.
+const CODEX_MANIFEST = `${CODEX_DIR}/plugin.json`;
+const CODEX_VALUES = { skills: `./${CODEX_DIR}/`, mcpServers: {}, hooks: {} };
+const CODEX_KEYS = new Set(['name', 'version', ...Object.keys(CODEX_VALUES)]);
+let codex = null;
+try {
+  codex = JSON.parse(readFileSync(join(root, CODEX_DIR, 'plugin.json'), 'utf8'));
+} catch {
+  // No parser text, as for a second plugin's manifest.
+}
+if (codex === null || typeof codex !== 'object' || Array.isArray(codex)) {
+  fail(`${CODEX_MANIFEST} is missing or is not a JSON object — without it Codex reads Claude Code's manifest`);
+} else {
+  for (const key of Object.keys(codex)) if (!CODEX_KEYS.has(key)) keyFail(CODEX_MANIFEST, key, CODEX_KEYS);
+  if (codex.name !== plugin.name) fail(`${CODEX_MANIFEST} calls the plugin "${shown(String(codex.name))}", .claude-plugin/plugin.json calls it "${shown(String(plugin.name))}"`);
+  if (codex.version !== plugin.version) fail(`${CODEX_MANIFEST} is at version ${shown(String(codex.version))} and .claude-plugin/plugin.json at ${shown(String(plugin.version))} — set one version in all three manifests`);
+  for (const [key, value] of Object.entries(CODEX_VALUES)) {
+    if (!isDeepStrictEqual(codex[key], value)) fail(`${CODEX_MANIFEST} "${key}" is not ${JSON.stringify(value)} — Codex is not supported yet, so its manifest starts nothing and loads no skill`);
+  }
+}
+for (const e of existsSync(join(root, CODEX_DIR)) ? readdirSync(join(root, CODEX_DIR)) : []) {
+  if (e !== 'plugin.json') fail(`${shown(`${CODEX_DIR}/${e}`)} is in a folder that holds plugin.json alone — no rule here reads it. Remove it.`);
 }
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));

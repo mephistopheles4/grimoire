@@ -32,7 +32,7 @@ const notEngineTypes = src => !/[\\/]\.claude-plugin[\\/]types(?:[\\/]|$)/.test(
 function tree() {
   const dir = join(work, `case-${n++}`);
   mkdirSync(dir);
-  for (const part of ['scripts', 'skills', '.claude-plugin', '.antigravity-plugin', 'mcp_config.json']) {
+  for (const part of ['scripts', 'skills', '.claude-plugin', '.antigravity-plugin', '.codex-plugin', 'mcp_config.json']) {
     cpSync(join(root, part), join(dir, part), { recursive: true, filter: notEngineTypes });
   }
   // The mod's folders, which plugin.json and hooks/hooks.json point into; the

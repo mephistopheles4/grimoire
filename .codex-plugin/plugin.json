@@ -1,0 +1,7 @@
+{
+  "name": "grimoire",
+  "version": "0.227.0",
+  "skills": "./.codex-plugin/",
+  "mcpServers": {},
+  "hooks": {}
+}
