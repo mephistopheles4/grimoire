@@ -11,11 +11,16 @@ import { folderRefusal, originRefusal } from '../start-run.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 
+/** Whether a path is `outer` or lies inside it, as they are spelled. Nothing on disk is looked at. */
+export function isNamedInside(path: string, outer: string): boolean {
+  const way = relative(outer, path)
+  return way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way)
+}
+
 /** Whether `folder` is `outer` or lies inside it, by their real paths. A path that leads nowhere lies in nothing. */
 export function isInside(folder: string, outer: string): boolean {
   try {
-    const path = relative(realpathSync.native(outer), realpathSync.native(folder))
-    return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
+    return isNamedInside(realpathSync.native(folder), realpathSync.native(outer))
   } catch {
     return false
   }

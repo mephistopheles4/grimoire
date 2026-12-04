@@ -1934,7 +1934,7 @@ export const LARGE_TURN = 20000
 const MAX_DOTS = 5
 // The settings file's cap: 1 MiB as a stat size in bytes, and as a text length in
 // UTF-16 units (never smaller than the bytes it came from).
-const MAX_SETTINGS_BYTES = 1024 * 1024
+export const MAX_SETTINGS_BYTES = 1024 * 1024
 const LEAST_COMPACT_WINDOW = 50000
 
 /** The owner's `autoCompactWindow` out of their settings text, or undefined:
@@ -1983,6 +1983,13 @@ export type ContextOutlook = {
   dotsText?: string
 }
 
+/** Where a session with this window compacts: at the owner's `autoCompactWindow`
+ *  when that is a whole number from 50,000 up and under the window, else at the estimate. */
+export function compactionLine(window: number, compactAt?: unknown): { line: number; set: boolean } {
+  const set = typeof compactAt === 'number' && Number.isInteger(compactAt) && compactAt >= LEAST_COMPACT_WINDOW && compactAt < window
+  return { line: set ? (compactAt as number) : Math.max(window - COMPACT_BUFFER, window / 2), set }
+}
+
 /** One card's outlook, or undefined with no window or fewer than 2 calls.
  *  `compactAt` is the owner's `autoCompactWindow` when set: used as the tick
  *  only if a whole number from 50,000 up and under the window, else the
@@ -1995,8 +2002,7 @@ export function contextOutlook(m: Meter | undefined, compactAt?: unknown): Conte
   if (window === undefined || !Number.isFinite(window) || window <= 0) return undefined
   const values = m.context.slice(-SPARK_COLUMNS).map(seriesValue)
   const used = values[values.length - 1] ?? 0
-  const set = typeof compactAt === 'number' && Number.isInteger(compactAt) && compactAt >= LEAST_COMPACT_WINDOW && compactAt < window
-  const line = set ? (compactAt as number) : Math.max(window - COMPACT_BUFFER, window / 2)
+  const { line, set } = compactionLine(window, compactAt)
   const marks = values.map((v, i) => i > 0 && v < (values[i - 1] ?? 0) / 2)
   const start = marks.lastIndexOf(true) === -1 ? 0 : marks.lastIndexOf(true)
   const dots: { at: number; added: number }[] = []
@@ -2391,7 +2397,7 @@ export type SummaryReads = { plugin: string; held: SummaryMemory }
 // from another install of this plugin writes its summary there. Only a plain
 // folder named `grimoire-` and an id of 1 to 80 characters is taken, the lead's own never
 // counted, and at most seven of them, in sorted order.
-const INSTALL_NAME = /^grimoire-[A-Za-z0-9_-]{1,80}$/
+export const INSTALL_NAME = /^grimoire-[A-Za-z0-9_-]{1,80}$/
 const MAX_OTHER_INSTALLS = 7
 
 /** The other installs' data folder names under `<config>/plugins/data`, at
@@ -3137,6 +3143,56 @@ export function serializeSummary(s: Summary): { value: string } | { error: strin
   if (bytes > MAX_SUMMARY_BYTES) return { error: `the summary is ${bytes} bytes, over the cap of ${MAX_SUMMARY_BYTES}` }
   const checked = checkSummary(text)
   return 'error' in checked ? checked : { value: text }
+}
+
+// --- The plan file --------------------------------------------------------------
+//
+// The account's own limits, which only a Claude Code session can ask for. The
+// writer puts them down at a turn end for the Brigade service, whose panel draws
+// them (GRIM-126). Every session writes the one file, and the newest turn wins.
+
+/** The plan file's format version. */
+export const PLAN_VERSION = 1
+/** The limits the file can hold. Any other kind, a gateway's included, stays out, as a kind is free text. */
+export const PLAN_LIMITS = ['five_hour', 'seven_day'] as const
+
+/** One limit: the percent used, 0 to 100, and when it resets, in epoch ms. */
+export type PlanLimit = { percent: number; resetsAt: number }
+/** The plan file: when its figures were read, in epoch ms, and each limit there was. */
+export type Plan = { version: number; at: number } & { [kind in (typeof PLAN_LIMITS)[number]]?: PlanLimit }
+
+/** The cap on a plan file, in bytes. The longest one the writer makes is 157 bytes, and the rest is headroom. */
+export const MAX_PLAN_BYTES = 256
+
+/** The plan in a `$.session.usage()` reading, or undefined with neither limit. A limit with no reset time is left out: nobody could tell when its percent stops being true. */
+export function planFrom(reading: unknown, now: number): Plan | undefined {
+  const { limits } = snapshotFrom(reading)
+  const plan: Plan = { version: PLAN_VERSION, at: Math.round(now) }
+  for (const kind of PLAN_LIMITS) {
+    const limit = limits.find(l => l.kind === kind)
+    const resetsAt = limit?.resetsAt === undefined ? undefined : isoTime(limit.resetsAt)
+    if (limit !== undefined && wholeIn(resetsAt, 0, MAX_TIME)) plan[kind] = { percent: Math.min(100, Math.round(limit.percent * 10) / 10), resetsAt }
+  }
+  return PLAN_LIMITS.some(kind => plan[kind] !== undefined) ? plan : undefined
+}
+
+/** A plan file's text, checked strictly, or undefined: exactly the keys above, each a number in its range. Never throws. */
+export function checkPlan(raw: string): Plan | undefined {
+  let p: unknown
+  try {
+    p = JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(p) || p.version !== PLAN_VERSION || !wholeIn(p.at, 0, MAX_TIME)) return undefined
+  const plan: Plan = { version: PLAN_VERSION, at: p.at }
+  for (const kind of PLAN_LIMITS) {
+    const limit = p[kind]
+    if (limit === undefined) continue
+    if (!isRecord(limit) || Object.keys(limit).length !== 2 || !inRange(limit.percent, 100) || !wholeIn(limit.resetsAt, 0, MAX_TIME)) return undefined
+    plan[kind] = { percent: limit.percent, resetsAt: limit.resetsAt }
+  }
+  return Object.keys(p).length === Object.keys(plan).length ? plan : undefined
 }
 
 /** The throttle: while a turn runs, a write starts at most this often. */
