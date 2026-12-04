@@ -342,12 +342,13 @@ for the service, over the files and programs of its own world.
 `brigade/service/code.test.mjs` drives the code tools through the pipe, against
 `brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
 folder. `brigade/service/code-scope.test.mjs` does the same for who may name which file and whose list of trusted folders counts, with lists in a
-home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-typescript.test.mjs` does it for which
+home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mjs` does it for what
+`code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-typescript.test.mjs` does it for which
 TypeScript answers, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
 `brigade/service/local-files.test.mjs` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
-the three tools, through a service started as `code.test.mjs` starts it, on a small TypeScript and
+the five tools, `code_symbol` with each kind, through a service started as `code.test.mjs` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
 TypeScript must run for a client that calls itself `claude-code`, in a checkout that the `.claude.json` of the test's home folder trusts. It must not
@@ -372,7 +373,7 @@ That one is skipped where there is no Chrome, as in the container, and fails in 
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it. Both files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`tests/brigade-service.test.mjs` imports all fourteen, so the one command runs them, and CI
+`tests/brigade-service.test.mjs` imports all fifteen, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
@@ -425,7 +426,7 @@ check; there is nothing to install, link, or copy first.
 ### The code tools on this repository
 
 The root `tsconfig.json` is there for editors and for the Brigade service's code
-tools (`code_references`, `code_diagnostics`, `code_rename`). Nothing builds with
+tools (`code_diagnostics`, `code_references`, `code_symbol`, `code_find`, `code_rename`). Nothing builds with
 it, and neither the check nor CI checks types. It covers `brigade/`, `scripts/`,
 `tests/` and the skills' scripts as one project, so a search from any of them finds
 uses in the others. JavaScript files are searched, and their types are not checked.

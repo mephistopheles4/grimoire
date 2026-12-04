@@ -249,6 +249,7 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
   }
 
   codexList([worktree.slice(0, -1)]);
+  const LOOKS = [['from.ts', 'three', 'definition'], ['look.ts', 'one', 'implementations'], ['calls.ts', 'five', 'calls']];
   const answers = [];
   const seen = await opened(async () => answers.push(await rename(lead, worktree, ofChat(A))));
   assert.deepEqual([answers, seen.filter(path => path.startsWith(repo))], [[untrusted(worktree)], []]);
@@ -280,7 +281,8 @@ test("claim 5: the service opens only local paths: the caller's, a .git file's, 
   const planted = join(work, `planted-${count}`);
   const main = shares[0].replace('a.ts', 'x');
   write(planted, { ...TS, '.git': `gitdir: ${main}/.git/worktrees/y\n` });
-  write(repo, { 'look.ts': `one //also ${address}\n`, 'edit.ts': `two //also ${address}\n`, 'from.ts': `three //from ${address}\n` });
+  write(repo, { 'look.ts': `one //also ${address}\n`, 'edit.ts': `two //also ${address}\n`, 'from.ts': `three //from ${address}\n`, 'calls.ts': `function five() { six() } //from ${address}\n` });
+  const LOOKS = [['from.ts', 'three', 'definition'], ['look.ts', 'one', 'implementations'], ['calls.ts', 'five', 'calls']];
   const answers = [];
   const seen = await opened(async () => {
     for (const { hello, params, list } of Object.values(APPS)) {
@@ -292,6 +294,8 @@ test("claim 5: the service opens only local paths: the caller's, a .git file's, 
       await ask('code_rename', { ...RENAMED, file: join(planted, 'a.ts') });
       noList();
       await ask('code_references', { file: join(repo, 'look.ts'), line: 1, symbol: 'one' });
+      for (const [file, symbol, kind] of LOOKS) await ask('code_symbol', { file: join(repo, file), line: 1, symbol, kind });
+      await ask('code_find', { file: join(repo, 'look.ts'), name: 'one' });
       list([repo]);
       await ask('code_rename', { file: join(repo, 'edit.ts'), line: 1, symbol: 'two', new_name: 'bar' });
       await ask('code_rename', { file: join(repo, 'from.ts'), line: 1, symbol: 'three', new_name: 'four' });
@@ -299,10 +303,11 @@ test("claim 5: the service opens only local paths: the caller's, a .git file's, 
   });
   assert.deepEqual(seen.filter(path => path.includes('other-machine')), []);
   for (const [at, [tool, answer]] of answers.entries()) {
-    const step = at % (shares.length + 4);
+    const step = at % (shares.length + 8);
     if (step < shares.length) assert.equal(answer, `Refused: ${CODE_REFUSALS.notLocal}.`);
     else if (step === shares.length) assert.equal(answer, untrusted(planted));
     else if (step === shares.length + 1) assert.match(answer, /\none has 1 reference in [^\n]*\nlook\.ts:1:1 [^\n]*\n2 more are outside the worktree\.$/);
+    else if (step < shares.length + 6) assert.match(answer, /\n\d (?:is|are) outside the worktree\.$/, tool);
     else assert.equal(answer, `Refused: ${CODE_REFUSALS.outside}.`, tool);
   }
   assert.ok(readFileSync(join(repo, 'edit.ts'), 'utf8').startsWith('two'));
@@ -379,11 +384,11 @@ test("claim 9: any call of a Codex chat gets the code tools, and a helper agent 
   assert.match(await lead.call('status'), /^Refused: /);
 });
 
-test('claim 11: the tools that only read say so, and no description speaks of a worktree that the caller may not have', async () => {
+test('claims 11 and 22: the tools that only read say so, and no description speaks of a worktree that the caller may not have', async () => {
   await serve();
   const codeTools = async one => (await (await app(one)).ask('tools/list')).tools.filter(({ name }) => /^code_|^install_/.test(name));
   const hints = async one => Object.fromEntries((await codeTools(one)).flatMap(({ name, annotations }) => (annotations ? [[name, annotations]] : [])));
-  for (const hello of [CODEX, CLAUDE, ANTIGRAVITY, { capabilities: {} }]) assert.deepEqual(await hints({ hello }), { code_diagnostics: { readOnlyHint: true }, code_references: { readOnlyHint: true } });
+  for (const hello of [CODEX, CLAUDE, ANTIGRAVITY, { capabilities: {} }]) assert.deepEqual(await hints({ hello }), Object.fromEntries(['code_diagnostics', 'code_references', 'code_symbol', 'code_find'].map(name => [name, { readOnlyHint: true }])));
   const tools = await codeTools(APPS.codex);
   assert.ok(JSON.stringify(tools).length <= 6500);
   assert.doesNotMatch(JSON.stringify(tools), /your worktree/);

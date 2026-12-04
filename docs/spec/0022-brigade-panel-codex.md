@@ -123,7 +123,7 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
    - it shows the counts and the line `Press Expand to open Brigade beside this chat.`, has no button, and does not poll.
 
    When the page is docked, it asks for everything at once and starts to poll. When it goes back into the chat, it stops, drops what it held and draws the small form again.
-7. **Hints.** `code_diagnostics` and `code_references` say `readOnlyHint: true` to every client. For a Codex lead's connection alone, `read_autonomy`, `open_brigade`, `status` and `wait` say so too. `read`, `set_roster` and `log_decision` say `destructiveHint: false` and `openWorldHint: false`: `read` empties what it gives, and the other two write only the lead's own state. Every other tool gets no hint, `start`, `send`, `stop`, `answer` and `take_over` among them, so Codex asks as the owner has set it. P1 looks at whether it does.
+7. **Hints.** `code_diagnostics`, `code_references`, `code_symbol` and `code_find` say `readOnlyHint: true` to every client. For a Codex lead's connection alone, `read_autonomy`, `open_brigade`, `status` and `wait` say so too. `read`, `set_roster` and `log_decision` say `destructiveHint: false` and `openWorldHint: false`: `read` empties what it gives, and the other two write only the lead's own state. Every other tool gets no hint, `start`, `send`, `stop`, `answer` and `take_over` among them, so Codex asks as the owner has set it. P1 looks at whether it does.
 8. **The page itself** is the same document, with the same policy.
 
 ## S6. `codex-buttons`: step 3

@@ -1,6 +1,6 @@
 # Spec: the code tools in every chat
 
-Status: Draft, revision 4: revision 3 without the guards that stop no attacker of the threat model's In side, or one who has another road. In force when the owner merges it. Built: tickets 1 and 2 of S10. Not built: tickets 3 and 4, so S7 and what S6 adds to the tools describe code that is not there yet. Ticket 2 added M11 to M13 and S5.9, the part of S5.4 on installed packages, in S5.2 the member's agent, in S5.6 and claim 18 the try after an install, and three clauses in S11.
+Status: Draft, revision 4: revision 3 without the guards that stop no attacker of the threat model's In side, or one who has another road. In force when the owner merges it. Built: tickets 1 to 3 of S10. Not built: ticket 4, so S7.1 to S7.3 and `fixes` in S6 describe code that is not there yet. Ticket 2 added M11 to M13 and S5.9, the part of S5.4 on installed packages, in S5.2 the member's agent, in S5.6 and claim 18 the try after an install, and three clauses in S11. Ticket 3 added M14 to M16, in S2 that TypeScript's `hover` is asked for in markdown, the last two sentences of S6.3 and S6.4, and S6.6 to S6.8.
 It changes [spec 0017](0017-brigade-service.md), S3.5, S6 and S8, and [spec 0022](0022-brigade-panel-codex.md), S4.11. What it does not name stays as it is there.
 Route: Thorough, with the security pair on this spec. It starts a project's own code, and it takes a path from any chat.
 
@@ -65,10 +65,13 @@ On 2026-12-04, Windows 11, Node 24.22.0, in throwaway projects of a few files. E
 | M11 | `typescript-language-server` 6.1.0 gives the same errors, uses, definitions and renames with a project on TypeScript 5.0.4, on 5.9.3 and on 6.0.3 |
 | M12 | TypeScript 7.0.2 gives the same edits as 6.0.3 for 17 renames: from an import, at a shorthand, a destructured name, an export with and without another name, a default export, an overridden and an implemented method, a private name, a quoted key, a namespace, a file with a byte-order mark and Windows line ends, a JavaScript file, a keyword as the new name. Its uses and definitions are the same too |
 | M13 | TypeScript 7.0.2 watches no file by itself. A package that is installed, or a file outside the project that changes, stays as it was until the client tells of it with `workspace/didChangeWatchedFiles`. Version 6 sees both |
+| M14 | Asked for a symbol's type and documentation as plain text, TypeScript 7.0.2 puts nothing between the two: `number[]): numberAdds up`. As markdown its answer is right. `typescript-language-server` 6.1.0 gives markdown whatever it is asked for, and pyright's plain text is right |
+| M15 | `typescript-language-server` looks for symbols by name only in what the settings file of one open file covers. TypeScript 6.0.3's own command `navto`, given no file, looks in all that is open. Both give the range of the whole declaration, which can start at a decorator. TypeScript 7.0.2 gives the name's own range, and stops at 256 symbols without saying so. Version 6 finds a name by its start and by the start of a word in it, and version 7 by any part |
+| M16 | At an import, TypeScript 6.0.3 and 7.0.2 know nothing that could have callers, and pyright does. Version 6 gives the place of some calls twice. A call in no function is given as one of the whole file. `typescript-language-server` says that it has callers and calls only to a client that says it can use them |
 
-**What the client said it can do** for M1 to M3, which the service's `initialize` has to say too: `workspace.configuration`, `workspace.workspaceFolders`, `workspace.workspaceEdit.documentChanges`, `workspace.fileOperations.willRename`, `textDocument.diagnostic`, `hover` with `plaintext`, `definition` without links, `implementation`, `callHierarchy`, and `codeAction` with `codeActionLiteralSupport` (`quickfix`, `source`), `dataSupport` and `resolveSupport` for `edit`.
+**What the client said it can do** for M1 to M3, which the service's `initialize` has to say too: `workspace.configuration`, `workspace.workspaceFolders`, `workspace.workspaceEdit.documentChanges`, `workspace.fileOperations.willRename`, `textDocument.diagnostic`, `hover` with `markdown` for TypeScript and `plaintext` for Python (M14), `definition` without links, `implementation`, `callHierarchy`, and `codeAction` with `codeActionLiteralSupport` (`quickfix`, `source`), `dataSupport` and `resolveSupport` for `edit`.
 
-M1, M4, M6, M11, M12 and M13 were the same in a Linux container with Node 24.22.1, but for one thing: there a project can be deleted while its TypeScript 7 runs. Not measured: the rest on Linux, and any of it on macOS.
+M1, M4, M6 and M11 to M16 were the same in a Linux container with Node 24.22.1, but for one thing: there a project can be deleted while its TypeScript 7 runs. Not measured: the rest on Linux, and any of it on macOS.
 
 ## S3. `code-scope`: which file a caller may name
 
@@ -143,9 +146,12 @@ M1, M4, M6, M11, M12 and M13 were the same in a Linux container with Node 24.22.
 
 1. **One tool with a kind.** Five tools would have the same four inputs and five descriptions. `code_references` stays apart, because other text names it already.
 2. **These four say to every client that they only read** (`readOnlyHint`), so that an app need not ask the owner at each look (M7).
-3. **Places** are lines of the form of today's: path, line, column and the line's text, at most 200, with the count of the rest. A place outside the checkout is counted and not shown, and not opened when it fails S3.2.
-4. **What a server can't do** is taken from its answer to `initialize` (M3). Then the tool says: `The language server for Python has no answer for implementations.` No result is another answer: `total has no callers in the project.`
-5. **Descriptions.** Each first sentence says when to use the tool, such as "Finds who calls a function, before you change it". None speaks of "your worktree" any more, since a Codex chat has none. All code tools together take at most 6,500 characters in the tool list. Today it is 3,243 for four tools.
+3. **Places** are lines of the form of today's: path, line, column and the line's text, at most 200, with the count of the rest. A place outside the checkout is counted and not shown, and not opened when it fails S3.2. Before the line's text, a caller's place has `in` and the function that the call is in, or `in no function`, and a symbol that `code_find` found has its kind. A place that a server gives twice is shown once.
+4. **What a server can't do** is taken from its answer to `initialize` (M3). Then the tool says: `The language server for Python has no answer for implementations.` No result is another answer: `total has no callers in the project.` At a symbol that nothing can call, such as a type, the answer for `callers` and `calls` says that the server finds no function, class or method there.
+5. **Descriptions.** Each first sentence says when to use the tool, such as "Finds who calls a function, before you change it". None speaks of "your worktree" any more, since a Codex chat has none. All code tools together take at most 6,500 characters in the tool list. Today it is 5,432 for six tools.
+6. **Callers and calls from an import.** Where the server knows nothing to call at the symbol, the service asks at the symbol's definition (M16). For a package's function, TypeScript 6 has no answer there either: the file is not open. The answer then says to ask at a call.
+7. **How `code_find` matches** is the server's way: the start of a name, or of a word in it, is found with each of them. For TypeScript 6 and older the service asks `navto`, so that each part of the project is searched (M15). At 256 symbols from version 7 the answer says "or more".
+8. **`calls` counts what is called,** once each, at the place where that is defined. `callers` counts the calls.
 
 ## S7. `code-change`: the tools that write
 
@@ -170,7 +176,7 @@ M1, M4, M6, M11, M12 and M13 were the same in a Linux container with Node 24.22.
 ## S8. How it is built
 
 - **Stack.** Node 24 built-ins, and TypeScript that Node runs as it is. No dependency in the repository and no new download.
-- **Files,** all in `brigade/service/`. New: `trust.ts` (S4; the readers of the two lists move there from `acp.ts`), `local-files.ts` (S3.4's module), `typescript.ts` (S5.1 to S5.3), `edits.ts` (the checked write, out of `code.ts`). Changed: `code.ts`, `language-servers.ts`, `lsp.ts` (a program with its arguments and environment, and the server's own list of what it can do), `members.ts` (`worktree`), `tools.ts`, `hosts.ts` (any Codex call of a code tool), `words.ts`, `fake-language-server.mjs`.
+- **Files,** all in `brigade/service/`. New: `trust.ts` (S4; the readers of the two lists move there from `acp.ts`), `local-files.ts` (S3.4's module), `typescript.ts` (S5.1 to S5.3), `problems.ts` (S7.4), `edits.ts` (the checked write, out of `code.ts`). Changed: `code.ts`, `language-servers.ts`, `lsp.ts` (a program with its arguments and environment, and the server's own list of what it can do), `members.ts` (`worktree`), `tools.ts`, `hosts.ts` (any Codex call of a code tool), `words.ts`, `fake-language-server.mjs`.
 - **Commands.** `athanor run check`, `athanor run plugin-test`, and `node --test brigade/service/code.test.mjs` for one file.
 - **Style** is the folder's own: one function for each question, refusals in fixed words from `words.ts`, a comment only where the reason is not in the code:
 

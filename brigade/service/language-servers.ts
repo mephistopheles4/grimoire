@@ -141,9 +141,14 @@ function answerFor({ folder, packages }: Environment): string {
   return module.href
 }
 
+/** As the protocol names them, such as `implementationProvider`. */
+type Capabilities = { [capability: string]: unknown }
+
 /** A server that is ready for one call: it knows the project as it is on disk. */
 export type Ready = {
   ask: Client['ask']
+  /** What it said that it can do. */
+  can: Capabilities
   /** The name of the project's virtual environment whose packages the server was given. */
   environment?: string
   /** The TypeScript that answers, and whether it is in place of the project's own, which did not start. */
@@ -175,7 +180,7 @@ type Server = {
   /** Whether it has answered a question of a call's. */
   hasAnswered: boolean
   client: Client
-  ready: Promise<unknown>
+  ready: Promise<Capabilities>
   /** The calls run one after another. */
   last: Promise<unknown>
   calls: number
@@ -262,10 +267,19 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         capabilities: {
           workspace: { configuration: true, workspaceFolders: true, didChangeWatchedFiles: { dynamicRegistration: true } },
           // pyright answers a request for diagnostics only to a client that says this.
-          textDocument: { diagnostic: { dynamicRegistration: true } },
+          textDocument: {
+            diagnostic: { dynamicRegistration: true },
+            // In plain text, TypeScript 7 puts nothing between a type and its documentation.
+            hover: { contentFormat: [language === 'python' ? 'plaintext' : 'markdown'] },
+            // TypeScript's server has callers and calls only for a client that says this.
+            callHierarchy: {},
+          },
         },
       })
-      .then(() => client.tell('initialized', {}))
+      .then(answer => {
+        client.tell('initialized', {})
+        return (answer as { capabilities: Capabilities }).capabilities
+      })
       .catch(problem => {
         gone(problem)
         throw new NoAnswer('ended', 'The language server did not start.')
@@ -333,14 +347,14 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     server.used = ++uses
     clearTimeout(server.idle)
     const run = server.last.then(async () => {
-      await server.ready
+      const can = await server.ready
       const isPartial = await sync(server, asked, file, around.files)
       const askServer: Client['ask'] = async (...question) => {
         const answer = await server.client.ask(...question)
         server.hasAnswered = true
         return answer
       }
-      return { value: await work({ ask: askServer, environment: server.environment, typescript, isInstead, isPartial, isLate }) }
+      return { value: await work({ ask: askServer, can, environment: server.environment, typescript, isInstead, isPartial, isLate }) }
     })
     // A call that is late goes on, so the next one finds the server further.
     server.last = run
