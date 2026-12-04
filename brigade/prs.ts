@@ -2,13 +2,14 @@
 // import, so tests/brigade-prs.test.mjs runs it directly. A member's open pull
 // request that has failed checks, a conflict or a new review, or is ready to
 // merge, is noted to the lead once while that stands. The lead then keeps no
-// timer for it. A repository that can't be read is told once too, since the
-// lead would otherwise have neither.
+// timer for it. A target branch that moved gives one reminder. A repository that
+// can't be read is told once too, since the lead would otherwise have neither.
 //
 // Everything here is module memory: a reload starts it over, and a state that
 // still stands is noted again. Nothing reaches plugin state or a file, and no
 // tool reads it: the lead sees it only as the note's text. Check names, review
-// ids and logins are outside text, compared here and never put in a note.
+// ids, logins and branch names are outside text, compared here and never put in a
+// note.
 
 import {
   TITLE,
@@ -30,48 +31,63 @@ const MAX_NAMED = 10
 const REVIEW_GAP = 15
 const MAX_ENTRIES = 100
 
-// `gh` applies the filter itself, so no review body reaches the mod. GitHub also
-// gives the owner their own review before they submit it, under the same id.
+/** The reads after a move in which GitHub may still be working out a conflict,
+ *  before the reminder goes without it. */
+const MOVE_WAIT = 3
+
+// A query, and not `gh pr list`, whose base commit is not where the target branch
+// is now. It is read-only, and asks for no title, body or review text.
+const QUERY =
+  'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){' +
+  'pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{' +
+  'number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus author{login} baseRefName baseRef{target{oid}} ' +
+  'reviews(last:100){nodes{id state authorAssociation author{login}}} ' +
+  'statusCheckRollup{contexts(first:100){nodes{' +
+  '...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ' +
+  '...on StatusContext{context state createdAt}}}}}}}}'
+
+// GitHub also gives the owner their own review before they submit it, under the
+// same id: the filter drops it.
 const FILTER =
-  '[.[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,author:.author.login,' +
-  'checks:[.statusCheckRollup[]?|{n:(.name // .context),w:.workflowName,at:.startedAt,s:(.conclusion // .state)}],' +
-  'reviews:[.reviews[]?|select(.state != "PENDING")|{id,by:.author.login}]}]'
+  '[.data.repository.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,' +
+  'author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,' +
+  'checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],' +
+  'reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login}]}]'
 
-/** The watch's list: the open pull requests alone, since GitHub takes many
- *  seconds to work out the checks and reviews of the pane's hundred. */
-const WATCH_ARGV: readonly string[] = [
-  'gh',
-  'pr',
-  'list',
-  '--state',
-  'open',
-  '--limit',
-  '100',
-  '--json',
-  'number,url,isDraft,isCrossRepository,author,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,reviews',
-  '--jq',
-  FILTER,
-]
+/** The watch's run: the open pull requests alone, since GitHub takes many
+ *  seconds to work out the checks and reviews of the pane's hundred. `gh` fills
+ *  the two placeholders from GH_REPO. */
+const WATCH_ARGV: readonly string[] = ['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${QUERY}`, '--jq', FILTER]
 
-/** The watch's run, held as `ghRun` holds the pane's: a checked owner/name as
- *  GH_REPO, and none for the base repository. */
-export function watchRun(repo?: unknown): GhRun | undefined {
-  if (repo === undefined) return { argv: WATCH_ARGV, init: { timeoutMs: 15000 } }
+/** The watch's run for a checked owner/name, its GH_REPO. */
+export function watchRun(repo: unknown): GhRun | undefined {
   if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
   return { argv: WATCH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
 }
 
-type Standing = 'has failed checks' | 'has a conflict' | 'is ready to merge'
+const CONFLICT = 'has a conflict'
+const BEHIND = 'is green but behind its base'
+const READY = 'is ready to merge'
+type Standing = 'has failed checks' | typeof CONFLICT | typeof BEHIND | typeof READY
+
+// What a review is, in the note's words and their order.
+const OWNER_APPROVED = "has an approval by the repository's owner"
+const REVIEW_WORDS = [OWNER_APPROVED, "has an approval, not by the repository's owner", 'has a new review'] as const
+type Review = { id: string; what: (typeof REVIEW_WORDS)[number] }
 
 /** One open pull request, after its checks. A standing of undefined is GitHub's
- *  UNKNOWN: it says nothing either way. `reviews` holds the ids of the reviews
- *  by anyone but the author. */
+ *  UNKNOWN: it says nothing either way. `base` is its target branch and the commit
+ *  that is at now, or undefined for a branch that is gone. `reviews` holds those by
+ *  anyone but the author. */
 export type WatchedPr = {
   number: number
   repo: string
   head: string
+  base: { name: string; tip: string } | undefined
+  /** GitHub says the branch lacks its target's commits. */
+  behind: boolean
   standing: ReadonlyMap<Standing, boolean | undefined>
-  reviews: readonly string[]
+  reviews: readonly Review[]
 }
 
 const GH_URL = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/([0-9]{1,7})$/
@@ -118,37 +134,59 @@ export function parseWatch(stdout: string): Checked<WatchedPr[]> {
       typeof e.isDraft !== 'boolean' ||
       typeof e.headRefOid !== 'string' ||
       typeof e.author !== 'string' ||
+      typeof e.base !== 'string' ||
       !Array.isArray(e.checks) ||
       !Array.isArray(e.reviews)
     ) {
       continue
     }
-    // `gh` prints an app's pull request by `app/<name>` and its review by `<name>`.
-    const author = e.author.replace(/^app\//, '')
+    const author = e.author
     const checks = checksState(e.checks)
     const merge = e.mergeStateStatus
+    // Green, and GitHub's merge state is this one.
+    const green = (state: string) => (e.isDraft || checks !== 'passed' ? false : merge === 'UNKNOWN' ? undefined : merge === state)
     out.push({
       number: Number(url[2]),
       repo: (url[1] ?? '').toLowerCase(),
       head: e.headRefOid,
+      base: typeof e.tip === 'string' ? { name: e.base, tip: e.tip } : undefined,
+      behind: merge === 'BEHIND',
       standing: new Map<Standing, boolean | undefined>([
         ['has failed checks', checks === 'failed'],
-        ['has a conflict', e.mergeable === 'UNKNOWN' ? undefined : e.mergeable === 'CONFLICTING'],
-        // A green branch behind its base counts: where a ruleset wants an
-        // up-to-date branch, each merge puts every other one there.
-        ['is ready to merge', e.isDraft || checks !== 'passed' ? false : merge === 'UNKNOWN' ? undefined : merge === 'CLEAN' || merge === 'BEHIND'],
+        [CONFLICT, e.mergeable === 'UNKNOWN' ? undefined : e.mergeable === 'CONFLICTING'],
+        // Where a ruleset wants an up-to-date branch, each merge puts every other
+        // green one here, and GitHub refuses to merge it.
+        [BEHIND, green('BEHIND')],
+        [READY, green('CLEAN')],
       ]),
-      reviews: e.reviews.flatMap(r => (isRecord(r) && typeof r.id === 'string' && r.by !== author ? [r.id] : [])),
+      // Who approved is GitHub's own word for the account, never its login.
+      reviews: e.reviews.flatMap(r =>
+        isRecord(r) && typeof r.id === 'string' && r.by !== author
+          ? [{ id: r.id, what: REVIEW_WORDS[r.state !== 'APPROVED' ? 2 : r.as === 'OWNER' ? 0 : 1] }]
+          : [],
+      ),
     })
   }
   return { value: out }
 }
 
+/** A move of the target branch the lead was not told of: the pull request's head
+ *  before it, and the reads since. */
+type Move = { head: string; reads: number }
+type Watched = {
+  head: string
+  base: WatchedPr['base']
+  move: Move | undefined
+  noted: Set<Standing>
+  seen: Set<string>
+  /** The reads left before its next review note. */
+  hold: number
+}
+
 /** The watch's state. Pull requests are keyed by `owner/name#number` and
  *  repositories by `owner/name`, both in lower case. */
 export type PrWatch = {
-  /** `hold` is the reads left before its next review note. */
-  prs: Map<string, { head: string; noted: Set<Standing>; seen: Set<string>; hold: number }>
+  prs: Map<string, Watched>
   /** The failed reads in a row, by repository. */
   fails: Map<string, number>
   /** The card titles told of a repository's failure, until a good read. */
@@ -162,7 +200,7 @@ export const newPrWatch = (): PrWatch => ({ prs: new Map(), fails: new Map(), to
  *  takes the marks back when the submit is dropped or rejected. */
 export type PrNote = {
   text: string
-  prs: readonly { key: string; events: readonly Standing[]; reviews: readonly string[] }[]
+  prs: readonly { key: string; events: readonly Standing[]; reviews: readonly string[]; move?: Move }[]
   down: readonly { repo: string; titles: readonly string[] }[]
 }
 
@@ -178,19 +216,62 @@ export function readDone(w: PrWatch, repo: string, ok: boolean): void {
 
 const says = `as head-chef's "Pull request notes" says.`
 const named = (title: string) => (TITLE.test(title) ? title : 'a member')
+// At most MAX_NAMED of them, and a count of the rest.
+const listed = (who: readonly string[]) => `${who.slice(0, MAX_NAMED).join(', ')}${who.length > MAX_NAMED ? ` and ${who.length - MAX_NAMED} more` : ''}`
+
+// One read of a pull request, taken into what is kept of it: what stands now.
+function take(was: Watched, p: WatchedPr): ReadonlyMap<Standing, boolean | undefined> {
+  const before = was.head
+  if (before !== p.head) was.noted.clear()
+  was.head = p.head
+  if (was.hold > 0) was.hold--
+  if (was.move !== undefined) was.move.reads++
+  let moved = false
+  if (p.base !== undefined) {
+    const same = was.base?.name === p.base.name
+    moved = same && was.base?.tip !== p.base.tip
+    if (moved) was.move = { head: before, reads: 0 }
+    else if (!same) was.move = undefined
+    was.base = p.base
+  }
+  // GitHub may still give the merge state from before the move.
+  const now = moved ? new Map([...p.standing].map(([e, stands]) => [e, e === 'has failed checks' ? stands : undefined] as const)) : p.standing
+  for (const [event, stands] of now) if (stands === false) was.noted.delete(event)
+  return now
+}
+
+// What a pull request whose target branch moved is now. Its head from before the
+// move can't hold the new commits, whatever GitHub's merge state says.
+const afterMove = (p: WatchedPr, move: Move): string => {
+  if (p.standing.get(CONFLICT) === true) return ' (conflict)'
+  if (p.standing.get(BEHIND) === true) return ' (green, behind)'
+  return p.behind || p.head === move.head ? ' (behind)' : ''
+}
 
 /** The note after a pass of reads, or undefined. `members` gives the card's
  *  title for each pull request a shown card carries, `found` what was read in
  *  this pass, and `cardsOf` the titles of each shown repository's cards. What
- *  neither map names any more is forgotten. */
+ *  neither map names any more is forgotten. With the lead not `idle` the pass is
+ *  taken in and nothing is told: a later one finds what still stands. */
 export function prNote(
   w: PrWatch,
   members: ReadonlyMap<string, string>,
   found: readonly WatchedPr[],
   cardsOf: ReadonlyMap<string, readonly string[]>,
+  idle: boolean,
 ): PrNote | undefined {
   for (const k of [...w.prs.keys()]) if (!members.has(k)) w.prs.delete(k)
   for (const r of [...w.fails.keys()]) if (!cardsOf.has(r)) readDone(w, r, true)
+
+  // Each once: a card can name the base repository too, which is then read twice.
+  const read = [...new Map(found.map(p => [`${p.repo}#${p.number}`, p]))].flatMap(([key, p]) => {
+    const title = members.get(key)
+    if (title === undefined) return []
+    const was: Watched = w.prs.get(key) ?? { head: p.head, base: undefined, move: undefined, noted: new Set(), seen: new Set(), hold: 0 }
+    w.prs.set(key, was)
+    return [{ key, p, was, who: `${named(title)} PR ${p.number}`, now: take(was, p) }]
+  })
+  if (!idle) return undefined
 
   const down: PrNote['down'][number][] = []
   for (const [repo, n] of w.fails) {
@@ -202,40 +283,53 @@ export function prNote(
   }
 
   const prs: PrNote['prs'][number][] = []
+  // The moves, a whole target branch at a time: GitHub works out each of its pull
+  // requests again, and one that is still open would come as a turn of its own.
+  const target = (p: WatchedPr) => JSON.stringify([p.repo, p.base?.name])
+  const waits = new Set(
+    read.flatMap(({ p, was }) =>
+      was.move !== undefined && (was.move.reads === 0 || (was.move.reads < MOVE_WAIT && p.standing.get(CONFLICT) === undefined)) ? [target(p)] : [],
+    ),
+  )
+  const moves: { text: string; conflict: boolean }[] = []
+  for (const { key, p, was, who } of read) {
+    const move = was.move
+    if (move === undefined || waits.has(target(p))) continue
+    moves.push({ text: `${who}${afterMove(p, move)}`, conflict: p.standing.get(CONFLICT) === true })
+    const events = ([CONFLICT, BEHIND] as const).filter(e => p.standing.get(e) === true && !was.noted.has(e))
+    for (const e of events) was.noted.add(e)
+    was.move = undefined
+    prs.push({ key, events, reviews: [], move })
+  }
+
   const lines: string[] = []
-  for (const p of found) {
-    const key = `${p.repo}#${p.number}`
-    const title = members.get(key)
-    if (title === undefined) continue
-    const was = w.prs.get(key) ?? { head: p.head, noted: new Set<Standing>(), seen: new Set<string>(), hold: 0 }
-    if (was.head !== p.head) was.noted.clear()
-    was.head = p.head
-    if (was.hold > 0) was.hold--
-    w.prs.set(key, was)
-    for (const [event, stands] of p.standing) if (stands === false) was.noted.delete(event)
-    if (prs.length === MAX_NAMED) continue
-    const events = [...p.standing].filter(([event, stands]) => stands === true && !was.noted.has(event)).map(([event]) => event)
+  for (const { key, p, was, who, now } of read) {
+    if (lines.length === MAX_NAMED) break
+    const events = [...now]
+      .filter(([event, stands]) => stands === true && !was.noted.has(event) && (was.move === undefined || (event !== CONFLICT && event !== BEHIND)))
+      .map(([event]) => event)
+    const fresh = p.reviews.filter(r => !was.seen.has(r.id))
     // A held review still goes with a note that is sent anyway, so ready never passes it.
-    const reviews = was.hold > 0 && events.length === 0 ? [] : p.reviews.filter(id => !was.seen.has(id))
+    const reviews = was.hold > 0 && events.length === 0 && !fresh.some(r => r.what === OWNER_APPROVED) ? [] : fresh
     if (events.length === 0 && reviews.length === 0) continue
     for (const e of events) was.noted.add(e)
-    for (const id of reviews) was.seen.add(id)
+    for (const r of reviews) was.seen.add(r.id)
     if (reviews.length > 0) was.hold = REVIEW_GAP
     // Ready comes last, after a review the lead should know of first.
-    const words: string[] = [...events.filter(e => e !== 'is ready to merge'), ...(reviews.length === 0 ? [] : ['has a new review']), ...events.filter(e => e === 'is ready to merge')]
-    prs.push({ key, events, reviews })
-    lines.push(`${named(title)} PR ${p.number} ${words.join(' and ')}`)
+    const last = (e: Standing) => e === READY || e === BEHIND
+    const words = [...events.filter(e => !last(e)), ...REVIEW_WORDS.filter(what => reviews.some(r => r.what === what)), ...events.filter(last)]
+    prs.push({ key, events, reviews: reviews.map(r => r.id) })
+    lines.push(`${who} ${words.join(' and ')}`)
   }
-  if (down.length === 0 && prs.length === 0) return undefined
 
   const text: string[] = []
-  if (down.length > 0) {
-    const who = down.flatMap(d => d.titles)
-    const rest = who.length - MAX_NAMED
-    text.push(`Brigade (plugin note): pull requests can't be read for ${who.slice(0, MAX_NAMED).map(named).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}. Keep a timer, ${says}`)
-  }
-  if (prs.length > 0) text.push(`Brigade (plugin note): ${lines.join('; ')}. Act ${says}`)
-  return { text: text.join('\n'), prs, down }
+  if (down.length > 0) text.push(`pull requests can't be read for ${listed(down.flatMap(d => d.titles).map(named))}. Keep a timer, ${says}`)
+  // Conflicts first, so the count of the rest hides none while others are named.
+  moves.sort((a, b) => Number(b.conflict) - Number(a.conflict))
+  if (moves.length > 0) text.push(`the target branch moved for ${listed(moves.map(m => m.text))}. A reminder, ${says}`)
+  if (lines.length > 0) text.push(`${lines.join('; ')}. Act ${says}`)
+  if (text.length === 0) return undefined
+  return { text: text.map(t => `Brigade (plugin note): ${t}`).join('\n'), prs, down }
 }
 
 /** The note was dropped or rejected: the next read finds it again. */
@@ -247,5 +341,6 @@ export function prReleased(w: PrWatch, note: PrNote): void {
     for (const e of p.events) was.noted.delete(e)
     for (const id of p.reviews) was.seen.delete(id)
     if (p.reviews.length > 0) was.hold = 0
+    was.move ??= p.move
   }
 }

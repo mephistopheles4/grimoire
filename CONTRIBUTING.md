@@ -351,7 +351,9 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
-`tests/brigade-service.test.mjs` imports all nine, so the one command runs them, and CI
+`brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. One of its
+tests runs the page in headless Chrome, and is skipped or fails where the one above does.
+`tests/brigade-service.test.mjs` imports all ten, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
