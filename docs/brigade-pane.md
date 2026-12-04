@@ -276,7 +276,8 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
 your lead. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
 open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
-maker, and a permission request can hold a password or a key. So sign out before you let one loose there. If the page says that its link was used already and that
+maker, and a permission request can hold a password or a key. So sign out before you let one loose there. A Claude Code agent that may use
+Brigade's `status` without asking you can open the page again by itself, so do not allow both to the same one. If the page says that its link was used already and that
 was not you, open it again at once, which ends the other page. What it can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
