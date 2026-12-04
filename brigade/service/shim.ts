@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_SERVICE } from '../start-run.ts'
 import { accountDigest } from './account.ts'
+import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { onLines, parse, send, showsPanel } from './wire.ts'
@@ -47,14 +48,6 @@ const START_AGAIN_MS = 5000
 const RETRY_MS = 50
 
 const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.'
-
-/** Whether version `a` is newer than `b`. Text that is no version is never newer, nor older. */
-export function isNewer(a: unknown, b: unknown): boolean {
-  const [left, right] = [a, b].map(v => /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v))?.slice(1).map(Number))
-  if (!left || !right) return false
-  const i = left.findIndex((part, at) => part !== right[at])
-  return i >= 0 && left[i] > right[i]
-}
 
 // A launcher starts the service and exits at once, so the service is nobody's
 // child: a harness that ends a session by killing its process tree does not
