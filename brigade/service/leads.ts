@@ -1,0 +1,398 @@
+// What the Brigade service keeps for each lead (docs/spec/0019-brigade-panel-antigravity.md,
+// S3): its roster, ticks, decision log, marks and autonomy level, in a folder named by
+// its conversation's id. The shapes and their rules are the mod's own. Every read and
+// write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
+// Nothing here is pruned.
+
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import {
+  addMarks, appendEntry, changedTodos, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES, LEVEL_REPLIES,
+  logAnswer, mapInput, markAllSet, markKey, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, ownerEntry, paneEntry, reviewCards, serializeLog, serializeMarks,
+  SHAPE_TAIL, TODO_WAIT_RULE, todosHaveOpenWaits, withLeadFlags,
+} from '../decisions.ts'
+import type { DecisionLog, Level, MarksFile, MarkState } from '../decisions.ts'
+import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, serialize, SESSION_ID, stampSince } from '../roster.ts'
+import { folderSpelling } from '../start.ts'
+import type { Pair, Roster } from '../types'
+import { sweepTicks, ticksFrom, toggleTick } from '../view.ts'
+import { originRepository } from './checkout.ts'
+import { count, each, isFileOrNothing, openFiles, shape } from './files.ts'
+import type { Args, Caller } from './members.ts'
+import { PLATFORM } from './ports.ts'
+import { LEAD_REFUSALS, REFUSALS } from './words.ts'
+
+const CONVERSATION = 'antigravity.google/conversation_id'
+const ROOT = 'antigravity.google/root_conversation_id'
+
+/**
+ * Which lead makes a call, by its request's `_meta`: the conversation it comes from. A
+ * subagent's call names the conversation at its root beside its own, and is refused, so
+ * that it never passes for its parent. A client that names no conversation has no lead.
+ */
+export function conversationOf(meta: unknown): { lead?: string } | { refused: string } {
+  const given = (meta ?? {}) as Args
+  const fold = (id: unknown) => (typeof id === 'string' ? id.toLowerCase() : undefined)
+  const own = fold(given[CONVERSATION])
+  const lead = own !== undefined && SESSION_ID.test(own) ? own : undefined
+  if (given[ROOT] !== undefined && (lead === undefined || fold(given[ROOT]) !== lead)) return { refused: REFUSALS.subagent }
+  return lead === undefined ? {} : { lead }
+}
+
+type Checked<T> = { value: T } | { error: string }
+
+/** A file that is not there holds undefined. One that fails its check is told in fixed words, and is never written over. */
+type Kept<T> = Checked<T | undefined>
+
+export type Ticks = { kind: 'ticks'; v: 1; ticking: Pair[]; done: string[] }
+
+/** `pane` is a level the service put back by itself. */
+export type Autonomy = { kind: 'autonomy'; v: 1; level: Level; setAt: number; goal?: string; source: 'owner' | 'pane' }
+
+export type Meta = {
+  id: string
+  title?: string
+  /** The folder the lead says it works in. */
+  workspace?: string
+  /** The repository of the first such folder that was one. It never changes. */
+  pinnedRepo?: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type Leads = {
+  roster(lead: string): Kept<Roster>
+  /** Keeps `{ cards, todos, workspace? }`, as `set_roster` takes it, and answers how many of each. */
+  setRoster(lead: string, input: Args): Promise<Checked<{ cards: number; todos: number }>>
+  /** The ticks, once the due ones are done. */
+  ticks(lead: string): Checked<Ticks>
+  /** Ticks an open to-do, or undoes its tick. */
+  toggleTodo(lead: string, id: string): Checked<Ticks>
+  decisions(lead: string): Kept<DecisionLog>
+  /** Logs one decision, as `log_decision` takes it, and answers the tool's words. */
+  logDecision(lead: string, input: unknown): Checked<string>
+  marks(lead: string): Kept<MarksFile>
+  /** Marks entries of the lead's own log, in one write. */
+  mark(lead: string, state: MarkState, entries: readonly { id: string; at: number }[]): Checked<true>
+  /** What Mark all as read takes, with the `hash` a press on it gives back. */
+  toReview(lead: string): Checked<ReturnType<typeof markAllSet>>
+  markAllRead(lead: string, hash: string): Checked<true>
+  /** Level 1 when the file is missing or fails its check. */
+  autonomy(lead: string): Autonomy
+  /** The owner's own change of the level. */
+  setAutonomy(lead: string, level: unknown, goal?: string): Checked<Autonomy & { previousLevel: Level }>
+  meta(lead: string): Meta | undefined
+  /** The lead called on this connection. One with a panel holds the lead's level. */
+  seen(caller: Caller, lead: string): void
+  /** The connection ended or starts over: the levels that it alone held go back to 1. */
+  release(caller: Caller): void
+}
+
+const MAX_TICKS = 50
+const MAX_TITLE = 80
+const MAX_WORKSPACE = 260
+
+/** Each file of a lead, and the most bytes it may hold. */
+const MAX_BYTES = {
+  roster: MAX_ROSTER_BYTES,
+  ticks: 64 * 1024,
+  decisions: MAX_LOG_BYTES,
+  marks: MAX_MARKS_BYTES,
+  autonomy: 8 * 1024,
+  meta: 8 * 1024,
+}
+type File = keyof typeof MAX_BYTES
+
+const isLine = (max: number) => (v: unknown) => typeof v === 'string' && v !== '' && oneLine(v, max) === v
+const isWorkspace = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_WORKSPACE && 'value' in folderSpelling(v, PLATFORM)
+
+const isTicks = shape({
+  kind: v => v === 'ticks',
+  v: v => v === 1,
+  // As many pairs as the mod's own reading keeps, so that it drops none.
+  ticking: v => each(shape({ name: isText, value: isText }))(v) && ticksFrom(v).length === (v as Pair[]).length,
+  done: v => each(isText)(v) && (v as string[]).length <= MAX_TICKS,
+})
+const isAutonomy = shape({
+  kind: v => v === 'autonomy',
+  v: v => v === 1,
+  level: isLevel,
+  setAt: count,
+  'goal?': isLine(GOAL_MAX),
+  source: v => v === 'owner' || v === 'pane',
+})
+const isMeta = shape({
+  id: isText,
+  'title?': isLine(MAX_TITLE),
+  'workspace?': isWorkspace,
+  'pinnedRepo?': v => typeof v === 'string' && REPO.test(v),
+  createdAt: count,
+  updatedAt: count,
+})
+
+function isText(v: unknown): v is string {
+  return typeof v === 'string'
+}
+function isLevel(v: unknown): v is Level {
+  return v === 1 || v === 2 || v === 3
+}
+
+/** The check of a file that only this service has, by its shape. */
+const held = <T>(isShape: (v: unknown) => boolean) => (body: string): Checked<T> => {
+  const value = JSON.parse(body)
+  return isShape(value) ? { value } : { error: 'shape' }
+}
+
+/** `prune` drops the service's old records and log lines, once a day at most. A call on a lead's state asks for it as a member's does. */
+export function openLeads({ folder, prune }: { folder: string; prune: () => void }): Leads {
+  const files = openFiles(folder)
+  const home = join(folder, 'leads')
+  /** The leads each connection with a panel holds. */
+  const holding = new Map<string, Set<string>>()
+  /** The leads whose level could not be written, or not be read to put it back. Each is at 1 until a write lands, whatever its file still holds. */
+  const unwritten = new Set<string>()
+
+  function pathOf(lead: string, file: File): string {
+    if (!SESSION_ID.test(lead)) throw new Error('Not a conversation id.')
+    prune()
+    return join(home, lead, `${file}.json`)
+  }
+
+  function load<T>(lead: string, file: File, check: (body: string) => Checked<T>): T | undefined | 'unusable' {
+    const path = pathOf(lead, file)
+    try {
+      const found = statSync(path, { throwIfNoEntry: false })
+      if (!found) return undefined
+      if (!found.isFile() || found.size > MAX_BYTES[file]) return 'unusable'
+      const checked = check(readFileSync(path, 'utf8'))
+      return 'value' in checked ? checked.value : 'unusable'
+    } catch {
+      return 'unusable'
+    }
+  }
+
+  function kept<T>(lead: string, file: 'roster' | 'ticks' | 'decisions' | 'marks', check: (body: string) => Checked<T>): Kept<T> {
+    const value = load(lead, file, check)
+    return value === 'unusable' ? { error: LEAD_REFUSALS[file] } : { value: value as T | undefined }
+  }
+
+  function save(lead: string, file: File, value: object): boolean {
+    const path = pathOf(lead, file)
+    try {
+      const body = JSON.stringify(value)
+      if (Buffer.byteLength(body) > MAX_BYTES[file] || !isFileOrNothing(path)) throw new Error('The file failed its check.')
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, body)
+      return true
+    } catch (problem) {
+      files.error(`lead ${file}`, problem)
+      return false
+    }
+  }
+
+  // --- the roster and its ticks (S3.1, S3.4) ---
+
+  const roster = (lead: string) => kept(lead, 'roster', body => checkRoster(body, true))
+
+  async function setRoster(lead: string, { workspace, ...lists }: Args): Promise<Checked<{ cards: number; todos: number }>> {
+    const sent = checkRoster(JSON.stringify(lists), true, 'tool')
+    if ('error' in sent) return sent
+    if (workspace !== undefined && !isWorkspace(workspace)) return { error: LEAD_REFUSALS.workspace }
+    const before = roster(lead)
+    if ('error' in before) return before
+    const changed = changedTodos(before.value?.todos, sent.value.todos)
+    if (autonomy(lead).level === 3 && changed.length > 0) {
+      const log = decisions(lead)
+      // A log that cannot be read has no open wait.
+      if (!todosHaveOpenWaits(changed, openWaitIds('value' in log ? log.value : undefined))) return { error: TODO_WAIT_RULE }
+    }
+    const cards = stampSince(before.value, sent.value.cards, Date.now())
+    if ('error' in cards) return cards
+    const next: Roster = { cards: cards.value, todos: sent.value.todos }
+    const text = serialize(next)
+    if ('error' in text) return text
+    if (!save(lead, 'roster', next)) return { error: LEAD_REFUSALS.unwritten }
+    ticks(lead)
+    saveMeta(lead, workspace === undefined ? {} : { workspace })
+    if (workspace !== undefined) await pin(lead, workspace)
+    return { value: { cards: next.cards.length, todos: next.todos.length } }
+  }
+
+  // A to-do that has left the roster takes its tick along. With no roster to go by every tick stays.
+  function ticks(lead: string): Checked<Ticks> {
+    const read = kept<Ticks>(lead, 'ticks', held(isTicks))
+    if ('error' in read) return read
+    const now = read.value ?? { kind: 'ticks', v: 1, ticking: [], done: [] }
+    const list = roster(lead)
+    const ids = 'value' in list ? list.value?.todos.map(({ id }) => id) : undefined
+    if (!ids) return { value: now }
+    const swept = sweepTicks(now.ticking, Date.now(), ids)
+    const done = [...new Set([...now.done, ...swept.done])].filter(id => ids.includes(id))
+    const next: Ticks = { ...now, ticking: swept.ticking, done }
+    if (JSON.stringify(next) !== JSON.stringify(now) && !save(lead, 'ticks', next)) return { error: LEAD_REFUSALS.unwritten }
+    return { value: next }
+  }
+
+  function toggleTodo(lead: string, id: string): Checked<Ticks> {
+    const list = roster(lead)
+    if ('error' in list) return list
+    const now = ticks(lead)
+    if ('error' in now) return now
+    if (!list.value?.todos.some(todo => todo.id === id) || now.value.done.includes(id)) return { error: LEAD_REFUSALS.todo }
+    const next: Ticks = { ...now.value, ticking: toggleTick(now.value.ticking, id, Date.now()) }
+    return save(lead, 'ticks', next) ? { value: next } : { error: LEAD_REFUSALS.unwritten }
+  }
+
+  // --- what the lead works in (S3.1) ---
+
+  // One that fails its check reads as none, and is never written over: its pin may still be good.
+  function meta(lead: string): Meta | undefined {
+    const found = load<Meta>(lead, 'meta', held(isMeta))
+    return found === 'unusable' ? undefined : found
+  }
+
+  function saveMeta(lead: string, changes: Partial<Meta>): void {
+    const now = Date.now()
+    const found = load<Meta>(lead, 'meta', held(isMeta))
+    if (found === 'unusable') files.error('lead meta', undefined)
+    else save(lead, 'meta', { id: lead, createdAt: now, ...found, ...changes, updatedAt: now })
+  }
+
+  async function pin(lead: string, workspace: string): Promise<void> {
+    if (meta(lead)?.pinnedRepo !== undefined) return
+    const pinnedRepo = await originRepository(workspace)
+    // Another call may have pinned one, or named another folder, meanwhile.
+    const now = meta(lead)
+    if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })
+  }
+
+  // --- the decision log and the owner's marks (S3.1, S3.4) ---
+
+  const decisions = (lead: string) => kept(lead, 'decisions', checkLog)
+  const marks = (lead: string) => kept(lead, 'marks', checkMarks)
+
+  function append(lead: string, raw: unknown, level: Level, fixed = false) {
+    const log = decisions(lead)
+    if ('error' in log) return log
+    const given = marks(lead)
+    // With no marks to go by every entry is unread, and none may drop.
+    const read = mergeMarks('value' in given && given.value ? [given.value] : [], Date.now())
+    const appended = appendEntry(log.value ?? emptyLog(null), raw, { at: Date.now(), level, read, sid: lead, fixed })
+    if ('error' in appended) return appended
+    const text = serializeLog(appended.value.log)
+    if ('error' in text) return text
+    return save(lead, 'decisions', appended.value.log) ? appended : { error: LEAD_REFUSALS.unwritten }
+  }
+
+  function logDecision(lead: string, input: unknown): Checked<string> {
+    const notes: string[] = []
+    const mapped = mapInput(input, notes)
+    const checked = checkInput(mapped)
+    if ('error' in checked) return { error: `${checked.error}. ${SHAPE_TAIL}` }
+    const { level } = autonomy(lead)
+    const asked = checkAsk(mapped, level)
+    if (asked !== undefined) return { error: asked }
+    const appended = append(lead, checked.value, level)
+    if ('error' in appended) return appended
+    const { entry } = appended.value
+    const base = `Logged decision ${entry.id} at ${new Date(entry.at).toISOString()}, at level ${level} (${LEVEL_NAMES[level]}).`
+    return { value: logAnswer(base, notes, appended.value) }
+  }
+
+  // A lead's log and the owner's marks on it, as the mod's rules take them.
+  function review(lead: string) {
+    const log = decisions(lead)
+    if ('error' in log) return log
+    const file = marks(lead)
+    if ('error' in file) return file
+    const entries = log.value?.entries ?? []
+    const logs = log.value ? [{ sid: lead, writer: '', log: log.value }] : []
+    const known = new Set(entries.map(({ id, at }) => markKey(lead, id, at)))
+    return { value: { logs, file: file.value, known } }
+  }
+
+  function toReview(lead: string): Checked<ReturnType<typeof markAllSet>> {
+    const now = review(lead)
+    if ('error' in now) return now
+    const { logs, file } = now.value
+    const states = withLeadFlags(mergeMarks(file ? [file] : [], Date.now()), logs, lead)
+    return { value: markAllSet(reviewCards(logs, lead, states, new Set(), []).cards) }
+  }
+
+  // With `isBulk` nothing is written when the cap would push out a mark that still counts.
+  function mark(lead: string, state: MarkState, entries: readonly { id: string; at: number }[], isBulk = false): Checked<true> {
+    const now = review(lead)
+    if ('error' in now) return now
+    const { logs, file, known } = now.value
+    const keys = new Set(entries.map(({ id, at }) => markKey(lead, id, at)))
+    if (keys.size === 0 || ![...keys].every(key => known.has(key))) return { error: LEAD_REFUSALS.entry }
+    const at = Date.now()
+    const added = entries.map(entry => ({ log: lead, id: entry.id, entryAt: entry.at, state, at }))
+    const next = addMarks(file, added, known, [], at, leadFlagKeys(logs, lead))
+    if (isBulk && dropsLiveMark(file, next, [], known, keys, at)) return { error: LEAD_REFUSALS.marksFull }
+    const text = serializeMarks(next)
+    if ('error' in text) return { error: LEAD_REFUSALS.marksFull }
+    return save(lead, 'marks', next) ? { value: true } : { error: LEAD_REFUSALS.unwritten }
+  }
+
+  function markAllRead(lead: string, hash: string): Checked<true> {
+    const set = toReview(lead)
+    if ('error' in set) return set
+    if (set.value.n === 0 || set.value.hash !== hash) return { error: LEAD_REFUSALS.changed }
+    return mark(lead, 'read', set.value.rows.map(({ entry }) => entry), true)
+  }
+
+  // --- the autonomy level (S3.1, S3.5) ---
+
+  function autonomy(lead: string): Autonomy {
+    const found = unwritten.has(lead) ? undefined : load<Autonomy>(lead, 'autonomy', held(isAutonomy))
+    return found === undefined || found === 'unusable' ? { kind: 'autonomy', v: 1, level: 1, setAt: 0, source: 'pane' } : found
+  }
+
+  function saveLevel(lead: string, next: Autonomy): boolean {
+    const isSaved = save(lead, 'autonomy', next)
+    if (isSaved) unwritten.delete(lead)
+    else unwritten.add(lead)
+    return isSaved
+  }
+
+  function setAutonomy(lead: string, level: unknown, goal = ''): Checked<Autonomy & { previousLevel: Level }> {
+    if (!isLevel(level)) return { error: LEAD_REFUSALS.level }
+    const clean = level === 1 ? '' : oneLine(goal, Number.MAX_SAFE_INTEGER)
+    if ([...clean].length > GOAL_MAX) return { error: LEVEL_REPLIES.goalLong }
+    const previousLevel = autonomy(lead).level
+    const isLower = level === 1 || level < previousLevel
+    // A lower level is never held up by the log. Anything else needs its entry there first.
+    if (!isLower && 'error' in append(lead, ownerEntry(level), previousLevel, true)) return { error: LEVEL_REPLIES.notLogged }
+    const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner' }
+    if (!saveLevel(lead, next)) return { error: LEAD_REFUSALS.levelUnwritten }
+    if (isLower && 'error' in append(lead, ownerEntry(level), level, true)) files.error('lead level entry', undefined)
+    return { value: { ...next, previousLevel } }
+  }
+
+  function reset(lead: string): void {
+    if (load<Autonomy>(lead, 'autonomy', held(isAutonomy)) === 'unusable') unwritten.add(lead)
+    if (autonomy(lead).level === 1) return
+    saveLevel(lead, { kind: 'autonomy', v: 1, level: 1, setAt: Date.now(), source: 'pane' })
+    if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
+  }
+
+  function seen({ connection, hasUi, member, isStranger }: Caller, lead: string): void {
+    if (!hasUi || member || isStranger) return
+    const leads = holding.get(connection) ?? new Set()
+    holding.set(connection, leads.add(lead))
+  }
+
+  function release({ connection }: Caller): void {
+    const leads = holding.get(connection) ?? []
+    holding.delete(connection)
+    const others = [...holding.values()]
+    for (const lead of leads) if (!others.some(open => open.has(lead))) reset(lead)
+  }
+
+  // No level above 1 outlives the service that it was set in.
+  mkdirSync(home, { recursive: true })
+  for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
+
+  return { roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), toReview, markAllRead, autonomy, setAutonomy, meta, seen, release }
+}

@@ -1,9 +1,11 @@
 // The service's side of the Model Context Protocol: the handshake, the tool list
 // and the tool calls. The steering tools go to ./members.ts and the code tools to
-// ./code.ts.
+// ./code.ts. Which conversations a connection speaks for is told to ./leads.ts.
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
+import { conversationOf } from './leads.ts'
+import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
@@ -60,12 +62,20 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
+const UI = 'com.google.antigravity/ui'
+
+/** Whether a client says that it can show the Brigade panel, in either place it may say so. */
+function showsPanel(capabilities: unknown): boolean {
+  const own = (capabilities ?? {}) as Args
+  return Boolean(own[UI] ?? (own.extensions as Args | undefined)?.[UI])
+}
+
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
 
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; leads: Leads },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -78,6 +88,9 @@ export async function answer(
 
   switch (method) {
     case 'initialize':
+      // A client that starts over has let go of its conversations.
+      service.leads.release(who)
+      who.hasUi = showsPanel(params.capabilities)
       return result({
         protocolVersion: PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0],
         capabilities: { tools: {} },
@@ -94,7 +107,9 @@ export async function answer(
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       if (!isCode && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args
-      const given = await (isCode ? service.code.call(params.name as string, who, args) : service.members.call(params.name as string, who, args, signal))
+      const from = conversationOf(params._meta)
+      if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
+      const given = await (isCode ? service.code.call(params.name as string, who, args) : service.members.call(params.name as string, who, args, signal, params._meta))
       if ('text' in given) return result(said(given.text))
       return result(said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}${given.more ? ` ${given.more}` : ''}`, true))
     }

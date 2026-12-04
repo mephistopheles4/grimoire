@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0019-brigade-panel-antigravity](0019-brigade-panel-antigravity.md) — the Brigade panel in Antigravity, an MCP App the service serves, and the lead state the service keeps for each conversation
 - [0019-brigade-pull-request-notes](0019-brigade-pull-request-notes.md) — a draft: the Brigade pane notes a member's pull request with failed checks, a conflict or a new review, or ready to merge, so the lead keeps no timer for them
 - [0018-incantation-lowers-other-sound](0018-incantation-lowers-other-sound.md) — a draft: while a line plays, every other program's sound goes down a little and then comes back, on Windows, macOS and Linux
 - [0017-brigade-service](0017-brigade-service.md) — a draft: one local service starts, follows and steers members on any harness, reached through a shim, and gives every session the same language-server tools

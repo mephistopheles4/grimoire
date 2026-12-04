@@ -11,6 +11,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { accountDigest } from './account.ts'
 import { openCode } from './code.ts'
 import type { Code } from './code.ts'
+import { openLeads } from './leads.ts'
+import type { Leads } from './leads.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
 import type { Place, Settings } from './names.ts'
@@ -50,6 +52,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // Set once the pipe is this service's, and before any connection on it is read.
   let members: Members
   let code: Code
+  let leads: Leads
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -63,6 +66,8 @@ export async function startService({ place, version, settings, harnesses = new M
     socket.on('close', () => {
       connections.delete(socket)
       if (who) members.left(who)
+      // The next service puts every level back, so one that is ending leaves the files to it.
+      if (who && !ending) leads.release(who)
       endOrWait()
     })
     onLines(socket, async line => {
@@ -85,7 +90,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, leads }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -128,6 +133,7 @@ export async function startService({ place, version, settings, harnesses = new M
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
   members = openMembers({ folder: place.folder, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
+  leads = openLeads({ folder: place.folder, prune: members.prune })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()

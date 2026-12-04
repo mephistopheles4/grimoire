@@ -32,9 +32,9 @@ export type DispatchRecord = {
   repository: string
   worktree: string
   issue: string
-  /** The connection that started it, or the id of the member that did. */
+  /** The lead that started it, named as in `lead`, or the id of the member that did. */
   starter: string
-  /** The connection of the lead at the top of its chain, or of the lead that took it over. */
+  /** The lead at the top of its chain, or the one that took it over: its connection, then `:` and its conversation's id when the call named one. */
   lead: string
   leadGone: boolean
   /** 1 for a member a lead started, 2 for one that member started. */
@@ -63,11 +63,11 @@ const KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 type Rule = (value: unknown) => boolean
 const text: Rule = v => typeof v === 'string'
-const count: Rule = v => Number.isSafeInteger(v) && (v as number) >= 0
-const each = (rule: Rule): Rule => v => Array.isArray(v) && v.every(rule)
+export const count: Rule = v => Number.isSafeInteger(v) && (v as number) >= 0
+export const each = (rule: Rule): Rule => v => Array.isArray(v) && v.every(rule)
 
 /** A rule for an object that holds exactly these keys. A key that ends in `?` may be missing. */
-const shape = (rules: { [key: string]: Rule }): Rule => {
+export const shape = (rules: { [key: string]: Rule }): Rule => {
   const keys = Object.entries(rules).map(([key, rule]) => ({ key: key.replace('?', ''), optional: key.endsWith('?'), rule }))
   return value =>
     typeof value === 'object' &&
@@ -135,14 +135,14 @@ function fixedForm(problem: unknown): object {
   return { error: constructor.name, ...(isCode ? { code } : {}), ...(at ? { at } : {}) }
 }
 
+/** Whether the service may write there. A link is followed: where it leads decides, as in the mod's path rule. */
+export const isFileOrNothing = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? true
+
 export function openFiles(folder: string): Files {
   const records = join(folder, 'records')
   const startLog = join(folder, 'start.log')
   const serviceLog = join(folder, 'service.log')
   mkdirSync(records, { recursive: true })
-
-  // A link is followed: where it leads decides, as in the mod's path rule.
-  const isFileOrNothing = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? true
 
   function append(path: string, line: object): void {
     try {
