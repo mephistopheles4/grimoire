@@ -1,6 +1,6 @@
 # Spec: read a member's messages in Brigade, version 1
 
-Status: Draft, revision 1. Nothing is built. In force when the owner merges it.
+Status: Built, in 0.260.0. In force when the owner merges it.
 Request: GRIM-163. It follows GRIM-158, which found that Antigravity's own app cannot show a member safely.
 Tier: Standard, with the security pair on the diff, as the item asks.
 
@@ -78,7 +78,7 @@ This is one page, for the panel in the Antigravity app, in the Codex app and in 
 
 The card of such a member gets one quiet button on a line of its own, `Messages`. A press opens the newest messages under the card, and a second press closes them. One card is open at a time.
 
-- It shows at most the newest five messages and 6,000 characters in all, the newest first, each with its time. When there is more, the last line says `More is in /brigade browser.`
+- It shows at most the newest five messages and 6,000 characters in all, the newest first, each with its age, such as `5m`, as the pane gives every time. Of a message over 100 lines it shows the last 100. When there is more, the last line says `More is in /brigade browser.`, and on macOS and Linux, where the panel does not open in a browser, `Older messages are not shown here.`
 - The mod reads the file at the press, and then with the pane's 10-second poll while it is open.
 - It uses the words of S4. Where the file can't be read it says `The messages can't be read now.`
 

@@ -5,7 +5,7 @@
 
 import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_ENTRIES, markKey, reviewCards, searchWords } from '../decisions.ts'
 import type { Row } from '../decisions.ts'
-import { harnessName, memberCards, memberOf, memberWord } from '../dispatch.ts'
+import { harnessName, hasMessages, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
@@ -15,7 +15,6 @@ import { isLive } from './files.ts'
 import type { DispatchRecord, Request } from './files.ts'
 import type { Leads } from './leads.ts'
 import type { Members } from './members.ts'
-import { CLAUDE_CODE } from './names.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Graph, Usage } from './usage.ts'
 
@@ -88,7 +87,7 @@ function shownMember(found: { id: string } | undefined, now: number, graphs: Rea
   if (!found) return {}
   const member = found as DispatchRecord
   const { id, name, harness, repository, issue, leadGone } = member
-  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone, hasMessages: harness !== CLAUDE_CODE }, graph: graphs.get(id) }
+  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone, hasMessages: hasMessages(member) }, graph: graphs.get(id) }
 }
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {

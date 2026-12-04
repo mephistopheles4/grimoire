@@ -158,9 +158,14 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, harnessName, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
+  RECORDS_UNREAD, harnessName, hasMessages, isLive, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './dispatch.ts'
+import type { Kept } from './messages.ts'
+import {
+  messagesFile, newest, readKept,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './messages.ts'
 import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
@@ -562,6 +567,15 @@ let polling = false
 let members: Member[] = []
 let membersUnread = false
 const recordMemory: RecordMemory = new Map()
+let recordsAt: string | undefined
+// The member whose messages the pane shows, and its file as last read: undefined while it can't be.
+// Module memory only, so no tool of the session reads them.
+let openedMember: { id: string; kept?: Kept } | undefined
+async function readOpened(id: string, $: EngineInterface) {
+  const kept = recordsAt === undefined ? undefined : await readKept(messagesFile(recordsAt, id), async path => String(await $.fs.read(path)))
+  // The service writes the file in place, so one caught half-written leaves what was read before.
+  return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
+}
 // The quiet-member watch's times and the last poll's matched rows (spec
 // 0006), in module memory only: a reload starts every window again.
 const watch = newWatch()
@@ -615,6 +629,11 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (!open()) return
     members = records.members
     membersUnread = !records.complete
+    recordsAt = folder
+    const wanted = openedMember?.id
+    const reread = wanted === undefined ? undefined : await readOpened(wanted, $)
+    // The owner may have closed it or opened another meanwhile.
+    if (openedMember?.id === wanted) openedMember = reread
     await redraw($)
     // The quiet-member watch (spec 0006): the send and receive hooks match
     // against this poll's rows, and a member idle with no report since the
@@ -4044,6 +4063,12 @@ export const register: Register = on => {
       await update($, query, () => '')
       return { element: e.element }
     }
+    const written = /^messages-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/.exec(e.element)?.[1]
+    if (written !== undefined) {
+      openedMember = openedMember?.id === written ? undefined : await readOpened(written, $)
+      await redraw($)
+      return { element: e.element }
+    }
     if (e.element.startsWith('grp-')) {
       const group = e.element.slice(4)
       if (GROUP_KEYS.includes(group)) {
@@ -4265,7 +4290,7 @@ export const register: Register = on => {
     // The cards in their groups, each with its place in the roster, which every
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
-    // Then the members with no roster card. Their places are past the roster's, and they have no button.
+    // Then the members with no roster card. Their places are past the roster's, and their one button is Messages.
     const all: (Card | MemberCard)[] = [...cards, ...memberCards(cards, members, now)]
     const { working, finished } = groupCards(all, hidden, moves, waitHidden)
     // The open popover, read again through its fixed shape. It draws only for
@@ -4515,8 +4540,37 @@ export const register: Register = on => {
     // A done or stopped card draws no views, ◆ line, bar, meter or sparkline: a
     // finished session's cache and context mean nothing. No card draws a nudge to
     // reply or hand off (issue 581).
-    // A member with no roster card: what its record says, and no button, since each of
-    // the pane's acts on a roster card.
+    // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
+    // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
+    const messagesOf = (member: Member | undefined, place: string) => {
+      if (member === undefined || !hasMessages(member)) return null
+      const opened = openedMember?.id === member.id ? openedMember : undefined
+      const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
+      const none = opened?.kept === undefined ? "The messages can't be read now." : isLive(member) ? 'It has written nothing yet.' : 'No messages are kept of it.'
+      return (
+        <Box flexDirection="column">
+          <Box flexDirection="row">
+            <Button key={`messages-${place}-${member.id}`} plain dimColor onPress={noop}>
+              {opened === undefined ? '▸ Messages' : '▾ Messages'}
+            </Button>
+          </Box>
+          {opened !== undefined && shownRows.length === 0 && <Text dimColor>{none}</Text>}
+          {opened !== undefined &&
+            shownRows.map(({ at, lines }) => (
+              <Box flexDirection="column" marginBottom={1}>
+                <Text dimColor>{ageText(at, now) ?? ''}</Text>
+                {lines.map(line => (
+                  <Text wrap="wrap">{line === '' ? ' ' : line}</Text>
+                ))}
+              </Box>
+            ))}
+          {/* The panel in a browser is there on Windows alone (spec 0021). */}
+          {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined && sepOf(recordsAt) === '\\' ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
+        </Box>
+      )
+    }
+    // A member with no roster card: what its record says, and no button but Messages, since
+    // each other one of the pane's acts on a roster card.
     const memberCard = ({ member, status }: MemberCard) => {
       const look = statusOf(status)
       const age = ageText(member.stateAt, now)
@@ -4549,6 +4603,7 @@ export const register: Register = on => {
             <Text dimColor wrap="truncate-end">
               {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
             </Text>
+            {messagesOf(member, 'm')}
           </Box>
         </Box>
       )
@@ -4969,6 +5024,7 @@ export const register: Register = on => {
               </Box>
             )}
           </Box>
+          {messagesOf(memberOf(c, members, now), String(i))}
         </Box>
       )
     }
