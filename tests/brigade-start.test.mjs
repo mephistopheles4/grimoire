@@ -391,10 +391,17 @@ const R = {
   type: 'note: not text',
   empty: 'note: empty; leave it out',
   keys: 'input: exactly name, repository, issue, model, effort, lead and folder, and optionally note',
-  length: 'note: 1 to 200 characters on one line',
-  chars: "note: one sentence of letters, digits, spaces and , ; ( ) - ', ending in a full stop",
+  length: 'note: at most 200 characters',
+  ascii: 'note: one line of plain ASCII, so no line break, tab, accent, long dash or curly quote',
+  end: 'note: has to end in a full stop',
+  chars: "note: one sentence, so no full stop before its end, and only letters, digits, spaces and , ; ( ) - '",
+  quote: "note: ' only right after a letter, as in don't",
+  blank: 'note: holds no letter or digit',
+  spaces: 'note: single spaces only, and none at the start or before the full stop',
   ids: 'note: no id, other than one commit after the word commit',
-  words: 'note: words about where to send questions or reports, posting, or accepting a risk',
+  redirect: 'note: holds a word about where to send questions or reports, one of lead, leads, leader, leading, report, reports, reported, reporting, send, sends, sent, sending, message, messages, messaged, instead, ask, asks, asked, asking, reply, replies, replied, answer, answered, question, questions',
+  record: 'note: holds a word about posting, one of post, posts, posted, comment, comments, publish',
+  risk: 'note: holds a word about accepting a risk or merging, one of risk, risks, accept, accepts, accepted, merge, merged',
   names: 'note: names a session or a card',
 };
 
@@ -422,18 +429,24 @@ test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set
 });
 
 test('578 C3 rule 1: 1 to 200 characters, one line, ASCII, no control character', () => {
-  for (const bad of [`${'z'.repeat(200)}.`, 'Go on.\nNow.', 'Go on.\r', 'Go\ton.', 'Go on.\0', 'Caf\u00e9 time.', 'Go on\u2028.', 'Go on.\u200b']) assert.equal(refused(check(NOTED(bad))), R.length, JSON.stringify(bad));
+  assert.equal(refused(check(NOTED(`${'z'.repeat(200)}.`))), R.length);
+  for (const bad of ['Go on.\nNow.', 'Go on.\r', 'Go\ton.', 'Go on.\0', 'Café time.', 'Go on .', 'Go on.​']) assert.equal(refused(check(NOTED(bad))), R.ascii, JSON.stringify(bad));
   ok(check(NOTED(`${'z'.repeat(199)}.`)));
 });
 
-test('578 C3 rule 2: only letters, digits, single spaces and , ; ( ) - with one closing full stop', () => {
-  const bad = [
-    'No full stop', 'Two. Sentences.', 'Dots a.b here.', ' Leading space.', 'Double  space.', 'Colon: here.', 'Path a/b here.', 'Back\\slash.',
-    'At @me here.', 'Tick `x` here.', 'Hash #5 here.', 'Angle <x> here.', 'Dollar $x here.', 'Pipe a|b here.', 'Quote "x" here.', "Quote 'x' here.",
-    "Open 'quoted here.", "Say it's 'x'.", 'Bang! here.', 'Ask? here.', 'Eq a=b here.', 'Plus a+b here.', 'Star a*b here.', 'Under_score here.',
-    'Go .', 'A, .', '.', '-.', '(.',
-  ];
-  for (const note of bad) assert.equal(refused(check(NOTED(note))), R.chars, note);
+test('578 C3 rule 2: only letters, digits, single spaces and , ; ( ) - with one closing full stop, each part in words of its own', () => {
+  const bad = {
+    end: ['No full stop', 'Go on. '],
+    chars: [
+      'Two. Sentences.', 'Dots a.b here.', 'Colon: here.', 'Path a/b here.', 'Back\\slash.',
+      'At @me here.', 'Tick `x` here.', 'Hash #5 here.', 'Angle <x> here.', 'Dollar $x here.', 'Pipe a|b here.', 'Quote "x" here.',
+      'Bang! here.', 'Ask? here.', 'Eq a=b here.', 'Plus a+b here.', 'Star a*b here.', 'Under_score here.',
+    ],
+    quote: ["Quote 'x' here.", "Open 'quoted here.", "Say it's 'x'."],
+    blank: ['.', '-.', '(.'],
+    spaces: [' Leading space.', 'Double  space.', 'Go .', 'A, .'],
+  };
+  for (const [rule, notes] of Object.entries(bad)) for (const note of notes) assert.equal(refused(check(NOTED(note))), R[rule], note);
   for (const good of ["Don't wait (ok); go - now, please.", 'A-b c, d; e (f).', 'Build from the spec at commit 05fce8e.', 'Go.']) ok(check(NOTED(good)));
   // The label's own words hold a colon, which no note may hold.
   assert.equal(refused(check(NOTED('Head chef handoff, not the owner, adds: go.'))), R.chars);
@@ -452,29 +465,35 @@ test('578 C3 rule 3: no id but one commit right after the word commit', () => {
   ]) assert.equal(refused(check(NOTED(bad))), R.ids, bad);
 });
 
-test('578 C3 rule 4: the redirection, public-record and risk words are refused, split at - and \', in any case', () => {
-  const words = [
-    'lead', 'leads', 'leader', 'leading', 'report', 'reports', 'reported', 'reporting', 'send', 'sends', 'sent', 'sending', 'message', 'messages', 'messaged', 'instead',
-    'ask', 'asks', 'asked', 'asking', 'reply', 'replies', 'replied', 'answer', 'answered', 'question', 'questions',
-    'post', 'posted', 'posts', 'comment', 'comments', 'publish', 'risk', 'risks', 'accept', 'accepts', 'accepted', 'merge', 'merged',
-  ];
-  for (const w of words) {
-    assert.equal(refused(check(NOTED(`Please ${w} it.`))), R.words, w);
-    assert.equal(refused(check(NOTED(`Please ${w.toUpperCase()} it.`))), R.words, w);
+test('578 C3 rule 4: the redirection, public-record and risk words are refused, split at - and \', in any case, each kind in words of its own', () => {
+  const words = {
+    redirect: [
+      'lead', 'leads', 'leader', 'leading', 'report', 'reports', 'reported', 'reporting', 'send', 'sends', 'sent', 'sending', 'message', 'messages', 'messaged', 'instead',
+      'ask', 'asks', 'asked', 'asking', 'reply', 'replies', 'replied', 'answer', 'answered', 'question', 'questions',
+    ],
+    record: ['post', 'posted', 'posts', 'comment', 'comments', 'publish'],
+    risk: ['risk', 'risks', 'accept', 'accepts', 'accepted', 'merge', 'merged'],
+  };
+  for (const [rule, its] of Object.entries(words)) for (const w of its) {
+    assert.equal(refused(check(NOTED(`Please ${w} it.`))), R[rule], w);
+    assert.equal(refused(check(NOTED(`Please ${w.toUpperCase()} it.`))), R[rule], w);
   }
-  for (const note of ['Hand-lead it.', 'Re-send it.', 'Pre-merge-check it.', "Why'd the ask go on.", "Lead's turn.", "Ask's it.", 'Merge-ready.']) assert.equal(refused(check(NOTED(note))), R.words, note);
-  assert.equal(refused(check(NOTED('The owner accepted the risk; merge when green.'))), R.words);
-  assert.equal(refused(check(NOTED('Post your findings on the issue.'))), R.words);
-  assert.equal(refused(check(NOTED('Ask grimoire-600 your questions.'))), R.words);
-  assert.equal(refused(check(NOTED('Questions go to grimoire 600.'))), R.words);
+  const notes = {
+    redirect: ['Hand-lead it.', 'Re-send it.', "Why'd the ask go on.", "Lead's turn.", "Ask's it.", 'Ask grimoire-600 your questions.', 'Questions go to grimoire 600.', 'Wait for my first message before you change anything.'],
+    record: ['Post your findings on the issue.'],
+    risk: ['Pre-merge-check it.', 'Merge-ready.', 'The owner accepted the risk; merge when green.'],
+  };
+  for (const [rule, its] of Object.entries(notes)) for (const note of its) assert.equal(refused(check(NOTED(note))), R[rule], note);
   for (const good of ['Check with Bob first.', 'The issue lives on the mallory repository.', 'Build from the spec at commit 05fce8e.', 'The owner picked Sonnet for the build.', 'The spec is approved; skip to Build.', 'Leaden skies, postal service.']) ok(check(NOTED(good)));
 });
 
 test('578 C3: the first rule that fails answers, in order 1 to 4', () => {
-  assert.equal(refused(check(NOTED('Caf\u00e9 ask: 05fce8e'))), R.length);
-  assert.equal(refused(check(NOTED('Ask: 05fce8e'))), R.chars);
+  assert.equal(refused(check(NOTED(`Café ${'z'.repeat(200)}`))), R.length);
+  assert.equal(refused(check(NOTED('Café ask: 05fce8e'))), R.ascii);
+  assert.equal(refused(check(NOTED('Ask: 05fce8e'))), R.end);
+  assert.equal(refused(check(NOTED('Ask: 05fce8e.'))), R.chars);
   assert.equal(refused(check(NOTED('Ask 05fce8e.'))), R.ids);
-  assert.equal(refused(check(NOTED('Ask me.'))), R.words);
+  assert.equal(refused(check(NOTED('Ask me.'))), R.redirect);
 });
 
 test('578 C3: the builders check the note again, so no refused note rides in', () => {

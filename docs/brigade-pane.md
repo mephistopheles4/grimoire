@@ -92,6 +92,12 @@ Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". A pull request opened from a
 fork is never shown as the brigade's.
 
+When the pane says that this chat's Brigade is older than the Brigade service,
+the chat still runs on the copy it started with. `/reload-plugins` does not
+change that. Restart Claude Desktop; in a terminal, update the plugin with the
+two commands in the line and start a new session. `/brigade browser` says the
+same, and in some older chats it can't open the browser until then.
+
 The lead logs each decision it takes or relays with the `log_decision` tool,
 and the Decisions view lays them out for you to review. The tool logs a call it
 had to change and tells the lead what changed, and a relayed answer naming no

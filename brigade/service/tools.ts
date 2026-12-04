@@ -5,7 +5,7 @@
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
-import { ownCopyIsOld } from './copies.ts'
+import { chatCopyIsOld, ownCopyIsOld } from './copies.ts'
 import { isCodexLead, marksOf } from './hosts.ts'
 import { hasPanel } from './leads.ts'
 import type { Leads } from './leads.ts'
@@ -149,6 +149,8 @@ export async function answer(
       // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
       const engine = args.engine as Args | null | undefined
       if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
+      // And its question for the pane: what the owner reads of this chat's copy.
+      if (name === 'status' && engine?.copy !== undefined) return result(said(JSON.stringify(who.olderCopy ? { said: chatCopyIsOld(who.olderCopy) } : {})))
       const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))
       // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
       if (who.olderCopy && !who.isGreeted && !args.engine) {

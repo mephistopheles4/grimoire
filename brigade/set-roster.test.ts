@@ -259,6 +259,8 @@ type World = ReturnType<typeof makeFs> & {
   isServed: boolean
   /** A test's own answer for the Brigade service, in place of `serviceStandIn`. */
   service?: ($: any, e: any) => unknown
+  /** What the service says of this chat's copy, for the pane. */
+  copy: Record<string, unknown>
   procs: string[][]
   env: Record<string, string>
   failEnv: boolean
@@ -430,6 +432,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     ghCalls: [] as string[][],
     watchCalls: [] as { argv: string[]; init: any }[],
     watchExit: 0,
+    copy: {},
     holdWatch: false,
     releaseWatch: () => {},
     watchOut: {} as Record<string, string>,
@@ -657,6 +660,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       // here. Nothing in the test serves the tool, so any answer but a refusal of a hook is left out.
       const shown = await w.top?.tool.call({ tool: `mcp__plugin_grimoire_brigade__${e.tool}`, ...e.args })
       if (shown?.deny !== undefined) return { deny: `refused: ${shown.deny}` }
+      if (e.args.engine?.copy === true) return { value: { content: [{ type: 'text', text: JSON.stringify(w.copy) }], isError: false } }
       return (w.service ?? service)($, e) as any
     }
     w.order.push('mcp')
@@ -10574,9 +10578,9 @@ test('578 C3: each note refusal answers in fixed words, never quotes the note, a
   const cases: [unknown, string][] = [
     [5, 'note: not text'],
     ['', 'note: empty; leave it out'],
-    ['No full stop', "note: one sentence of letters, digits, spaces and , ; ( ) - ', ending in a full stop"],
+    ['No full stop', 'note: has to end in a full stop'],
     ['SECRETWORD 05fce8e.', 'note: no id, other than one commit after the word commit'],
-    ['SECRETWORD questions go on.', 'note: words about where to send questions or reports, posting, or accepting a risk'],
+    ['SECRETWORD merge it.', 'note: holds a word about accepting a risk or merging, one of risk, risks, accept, accepts, accepted, merge, merged'],
   ]
   for (const [note, rule] of cases) {
     const r = await startTool($, { note })
@@ -10942,6 +10946,29 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
   expect((await typedBrowser($)).text).toMatch(/^Claude Code did not pass the call on to the Brigade service: .*not now\.$/)
   w.service = () => ({ value: { content: [{ type: 'text', text: 'Connection closed' }], isError: true } })
   expect((await typedBrowser($)).text).toBe('The Brigade service did not answer, so a browser may or may not have opened. Try again.')
+})
+
+test('GRIM-173: the pane says that this chat is older than the service while it is so, and nothing for an equal copy', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  const old = "This chat's Brigade is version 0.213.0, older than the Brigade service's 0.262.0."
+  expect((await textOf(m)).includes(old)).toBe(false)
+  const minute = async () => {
+    await w.clock.advance(60000)
+    await w.clock.settle()
+    return (await textOf(m)).includes(old)
+  }
+  w.copy = { said: old }
+  expect(await minute()).toBe(true)
+  // Nobody knows more while the service can't be reached.
+  w.isServed = false
+  expect(await minute()).toBe(true)
+  w.isServed = true
+  w.copy = {}
+  expect(await minute()).toBe(false)
 })
 
 test('0021 claim 14: the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {

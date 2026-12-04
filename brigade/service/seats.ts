@@ -11,6 +11,7 @@ import type { GhPr } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../start-run.ts'
 import { movesFrom } from '../view.ts'
+import { chatCopyIsOld } from './copies.ts'
 import { count, each, openFiles, shape } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
@@ -242,7 +243,10 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
   function refusalOf(who: Caller, engine: Args, meta: unknown): string | undefined {
     const from = conversationOf(meta)
     if ('refused' in from) return from.refused
-    if (who.client !== CLAUDE_CODE || who.host || who.isStranger || who.member || from.lead !== undefined) return SEAT_REFUSALS.client
+    if (who.host || who.isStranger || who.member || from.lead !== undefined) return SEAT_REFUSALS.client
+    // An old shim tells no service but the first its app's name.
+    if (who.client === undefined && who.olderCopy) return chatCopyIsOld(who.olderCopy)
+    if (who.client !== CLAUDE_CODE) return SEAT_REFUSALS.client
     return isOwnConfig(engine.config) ? undefined : REFUSALS.config
   }
 
@@ -251,7 +255,10 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     if (why) return { refused: why }
     const given = (engine.browser ?? {}) as Args
     const own = [...seats.values()].find(seat => seat.key === given.seat && seat.who === who)
-    if (given.open) return open(who, (given.open as Args).session as string, own)
+    if (given.open) {
+      const opened = await open(who, (given.open as Args).session as string, own)
+      return 'said' in opened && who.olderCopy ? { ...opened, said: `${opened.said} ${chatCopyIsOld(who.olderCopy)}` } : opened
+    }
     if (!own) return { refused: SEAT_REFUSALS.seat }
     if (given.leave) {
       drop(own)

@@ -721,6 +721,29 @@ test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name
   assert.equal(web.links.length, 1);
 });
 
+test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  const old = /^This chat's Brigade is version 0\.0\.0, older than the Brigade service's 0\.0\.1\. Restart Claude Desktop\. In a terminal, .* start a new session\.$/;
+  const copy = async who => JSON.parse(await who.call('status', { engine: { copy: true } }));
+  // A shim from before the app's name was sent, after the service it first met was replaced.
+  const nameless = await connect(at, { folder, version: '0.0.0' });
+  const { refused, ...rest } = JSON.parse(await nameless.call('status', { engine: { config: ownConfig(), browser: { open: { session: ONE } } } }));
+  assert.match(refused, old);
+  assert.deepEqual(rest, {});
+  assert.deepEqual(await copy(nameless), { said: refused });
+  assert.equal(web.links.length, 0);
+  // Who gave another app's name, or brings a member's id, is no Claude Code lead with any copy.
+  for (const [hello, params] of [[{ folder }, { clientInfo: { name: 'other' } }], [{ folder, member: 'unknown' }, {}]]) {
+    const who = await claude({ ...hello, version: '0.0.0' }, params);
+    assert.deepEqual(await who.open(), { refused: SEAT_REFUSALS.client });
+  }
+  // One that gave its name gets its page, and reads it too.
+  const named = await claude({ folder, version: '0.0.0' });
+  assert.equal((await named.open()).said, `${WEB_SAYS.opened} ${refused}`);
+  assert.equal(web.links.length, 1);
+  assert.deepEqual(await copy(await claude()), {});
+});
+
 test('0021 claim 14: the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
   // A look there is what makes the service run `gh`.
