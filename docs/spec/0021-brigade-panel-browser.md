@@ -1,6 +1,6 @@
 # Spec: the Brigade panel in a browser, version 1
 
-Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. Nothing here is built.
+Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. S3 is built, and nothing opens its page before ticket 3 of S11.
 
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 

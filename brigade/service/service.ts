@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { accountDigest } from './account.ts'
 import { openCode } from './code.ts'
 import type { Code } from './code.ts'
+import { openFiles } from './files.ts'
 import { openLeads } from './leads.ts'
 import type { Leads } from './leads.ts'
 import { openMembers } from './members.ts'
@@ -21,6 +22,9 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
+import { openWeb } from './web.ts'
+import type { Web, WebOptions } from './web.ts'
+import { SIGNED_IN_PAGE } from './web-page.ts'
 import { onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
 
@@ -32,6 +36,8 @@ export type Service = {
   close(): Promise<Ended>
   /** Here for the tests. */
   pullRequests: PullRequests
+  /** Here for the tests. Nothing else opens it yet (docs/spec/0021-brigade-panel-browser.md, S11). */
+  web: Web
 }
 
 export type ServiceOptions = {
@@ -40,13 +46,15 @@ export type ServiceOptions = {
   settings: Settings
   /** The harnesses a member can start on, by name. */
   harnesses?: ReadonlyMap<string, Adapter>
+  /** Here for the tests. */
+  web?: Partial<WebOptions>
 }
 
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map() }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), web: webOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Two accounts compare by digests made with it. It lives as long as this service, and is written nowhere. */
   const key = randomBytes(32).toString('hex')
@@ -61,6 +69,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let leads: Leads
   let pullRequests: PullRequests
   let panel: Panel
+  let web: Web
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -91,7 +100,7 @@ export async function startService({ place, version, settings, harnesses = new M
         who.hasUi = message.ui === true
       } else if (message?.brigade === 'restart') {
         restartWanted = true
-        if (answering > 0 || members.held() > 0) send(socket, { brigade: 'waits' })
+        if (answering > 0 || web.answering() > 0 || members.held() > 0) send(socket, { brigade: 'waits' })
         endOrWait()
       } else if (message?.method === 'notifications/cancelled') {
         calls.get((message.params as Message | undefined)?.requestId)?.abort()
@@ -115,7 +124,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && answering === 0 && members.held() === 0) return end('restart')
+    if (restartWanted && answering === 0 && web.answering() === 0 && members.held() === 0) return end('restart')
     if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
@@ -130,6 +139,7 @@ export async function startService({ place, version, settings, harnesses = new M
     clearTimeout(idle)
     code.close()
     pullRequests.close()
+    web.close()
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
       server.close(() => finish(why))
@@ -148,11 +158,13 @@ export async function startService({ place, version, settings, harnesses = new M
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
+  web = openWeb({ folder: place.folder, page: SIGNED_IN_PAGE, answer: async () => ({}), answered: endOrWait, failed: openFiles(place.folder).error, ...webOptions })
   server.on('error', () => {})
   endOrWait()
   return {
     done,
     pullRequests,
+    web,
     close: () => {
       end('closed')
       return done
