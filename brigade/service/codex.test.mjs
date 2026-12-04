@@ -100,14 +100,18 @@ test('claim 1: what Codex sends with a call means nothing on a connection of ano
     if (params) await other.ask('initialize', params);
     for (const meta of [ofChat(A), ofHelper(A, B), { _meta: { thread_id: A, threadId: A } }, {}]) assert.equal(await other.call('status', {}, meta), 'No members.');
   }
+  // The code tools ask nothing of whose call it is, and an Antigravity helper's goes as far as any.
+  const helper = { _meta: { 'antigravity.google/conversation_id': B, 'antigravity.google/root_conversation_id': A } };
+  assert.equal(await other.call('install_language_server', { language: 'cobol' }, helper), `Refused: ${CODE_REFUSALS.installLanguage}.`);
   await run(other, 'worker', ofChat(A));
   assert.match(recordOf('worker').lead, /^c-[0-9a-f]+$/);
 });
 
 test('S4.1: a Codex client gets the twelve tools and no panel, also when it says it can show one, and stays Codex\'s', async () => {
   await serve();
-  const lead = await connect(at, { folder });
+  let lead;
   for (const capabilities of [{}, PAGES, ANTIGRAVITY]) {
+    lead = await connect(at, { folder });
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: {} });
     assert.deepEqual(await lead.tools(), TODAY);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
@@ -146,7 +150,8 @@ const OF_HELPER = {
   'another sessionId': ofChat(A, {}, { sessionId: B }),
   'another thread_id': ofChat(A, { thread_id: B }),
   'another session_id': ofChat(A, { session_id: B }),
-  'another thread_source': ofChat(A, { thread_source: 'subagent' }),
+  'the thread_source of a helper agent': ofChat(A, { thread_source: 'subagent' }),
+  'a thread_source nobody knows': ofChat(A, { thread_source: 'other' }),
 };
 
 test("claim 4: a call that lacks one mark of the chat's model, or has one of something else, is refused every tool", async () => {
@@ -235,7 +240,7 @@ test("claim 9: a member's own connection is that member's, whatever Codex sends 
     assert.equal(await member.call('answer', {}, params), `Refused: ${REFUSALS.leadOnly}.`);
   }
   const stranger = await codex({ folder, member: 'nobody' });
-  assert.equal(await stranger.call('status', {}, ofChat(D)), `Refused: ${REFUSALS.stranger}.`);
+  for (const params of [ofChat(D), {}]) assert.equal(await stranger.call('status', {}, params), `Refused: ${REFUSALS.stranger}.`);
 });
 
 // --- the code tools ---
@@ -286,7 +291,7 @@ test("claim 20: a shim with a member's id in its environment and --host=codex is
   assert.equal(recordOf('worker').state, 'waiting');
 });
 
-/** A service that only greets, with `welcome` in its greeting, and answers each request with its method's name. */
+/** A service that only greets, with `welcome` in its greeting, stays when it is asked to make way, and answers each request with its method's name. */
 async function pretend(welcome) {
   const seen = [];
   const sockets = [];
@@ -296,7 +301,8 @@ async function pretend(welcome) {
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
       seen.push(message);
-      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: '999.0.0', key: 'k', ...welcome })}\n`);
+      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION, key: 'k', ...welcome })}\n`);
+      if (message.brigade === 'restart') socket.write(`${JSON.stringify({ brigade: 'waits' })}\n`);
       if (message.id) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: message.method }] } })}\n`);
     });
   });
@@ -307,17 +313,19 @@ async function pretend(welcome) {
 }
 
 test('claim 3: a shim for Codex answers each tool call itself while the service does not say that it knows Codex', async () => {
-  const older = await pretend({});
-  const [flagged, named, other, member] = [shim(['--host=codex']), shim([]), shim([]), shim(['--host=codex', '--member=abc'])];
-  for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [other, { capabilities: ANTIGRAVITY }], [member, GREETING]]) await client.ask('initialize', params);
+  const older = await pretend({ version: '0.0.1' });
+  // An empty id is none: the service is sent none, and takes the connection for a lead.
+  const [flagged, named, empty, other, member] = [shim(['--host=codex']), shim([]), shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: '' }), shim([]), shim(['--host=codex', '--member=abc'])];
+  for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [empty, GREETING], [other, { capabilities: ANTIGRAVITY }], [member, GREETING]]) await client.ask('initialize', params);
   // With `ui` true an older service would offer a panel.
   assert.deepEqual(older.seen.filter(({ brigade }) => brigade === 'client'), [
     { brigade: 'client', ui: false, host: 'codex', page: true },
     { brigade: 'client', ui: false, host: 'codex', page: false },
+    { brigade: 'client', ui: false, host: 'codex', page: false },
     { brigade: 'client', ui: true },
     { brigade: 'client', ui: false, host: 'codex', page: false },
   ]);
-  for (const client of [flagged, named]) {
+  for (const client of [flagged, named, empty]) {
     const { result } = await client.ask('tools/call', { ...ofChat(A), name: 'status', arguments: {} });
     assert.deepEqual([result.isError, result.content[0].text], [true, `Refused: ${REFUSALS.olderService}.`]);
     assert.equal((await client.ask('tools/list')).result.content[0].text, 'tools/list');
@@ -328,5 +336,5 @@ test('claim 3: a shim for Codex answers each tool call itself while the service 
   // It goes by what each service it reaches says.
   await older.close();
   await pretend({ hosts: ['codex'] });
-  for (const client of [flagged, named]) assert.equal(await client.call('status'), 'tools/call');
+  for (const client of [flagged, named, empty]) assert.equal(await client.call('status'), 'tools/call');
 });

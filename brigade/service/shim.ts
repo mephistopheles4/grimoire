@@ -128,7 +128,7 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
 
   // Answers a tool call of a Codex lead itself, when the service could not tell whose it is.
   function refuses(line: string): boolean {
-    if (host !== 'codex' || member !== undefined || !isOlder) return false
+    if (host !== 'codex' || member || !isOlder) return false
     const message = parse(line)
     if (message?.method !== 'tools/call') return false
     if (open.delete(message.id)) say(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: `Refused: ${REFUSALS.olderService}.` }], isError: true } }))
