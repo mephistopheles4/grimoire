@@ -162,7 +162,6 @@ type Member = {
   watchers: Set<() => void>
 }
 
-/** A tool's answer: text, or a refusal in fixed words. `more` goes to the caller after them, and into no record or log. */
 /** What a caller may ask the code tools about (./code.ts). */
 export type Reach = {
   /** A member's worktree, and for a lead the checkout it was launched in. A rename there asks for no trust, and a member changes nothing else. */
@@ -171,6 +170,7 @@ export type Reach = {
   app?: App
 }
 
+/** A tool's answer: text, or a refusal in fixed words. `more` goes to the caller after them, and into no record or log. */
 export type Answer = { text: string } | { refused: string; more?: string }
 
 export type Args = { [key: string]: unknown }

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, parse } from 'node:path';
+import { join } from 'node:path';
 import { isLocal, isNetwork, onLocalFiles } from './local-files.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -109,22 +109,21 @@ await (${makeCalls})(fs, named, { execFileSync, Worker, join }, process.argv[2],
 test("claim 5: with the module, a real path on a network drive keeps the drive's letter", t => {
   const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const { root } = parse(folder);
   const share = WINDOWS ? '\\\\other-machine\\share\\' : '//other-machine/share/';
   // As the system answers for a drive that is another machine's.
   const drive = join(folder, 'drive.cjs');
   writeFileSync(
     drive,
-    `const fs = require('node:fs'), to = real => real.replace(${JSON.stringify(root)}, () => ${JSON.stringify(share)})
+    `const fs = require('node:fs'), { root } = require('node:path').parse(__filename), to = real => real.replace(root, () => ${JSON.stringify(share)})
 const { native } = fs.realpathSync, late = fs.realpath.native, soon = fs.promises.realpath
 fs.realpathSync.native = path => to(native(path))
-fs.realpath.native = (path, options, done) => late(path, options, (problem, real) => done(problem, real && to(real)))
+fs.realpath.native = (path, ...rest) => late(path, (problem, real) => rest.at(-1)(problem, real && to(real)))
 fs.promises.realpath = async path => to(await soon(path))
 require('node:module').syncBuiltinESMExports()`,
   );
-  const ask = `const fs = require('node:fs'), path = ${JSON.stringify(drive)}
+  const ask = `const fs = require('node:fs'), path = process.argv[1]
 fs.realpath.native(path, (_, late) => fs.promises.realpath(path).then(soon => console.log(JSON.stringify([fs.realpathSync.native(path), late, soon]))))`;
-  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, ['-e', ask], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS } }));
+  const run = NODE_OPTIONS => JSON.parse(execFileSync(process.execPath, ['-e', ask, drive], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS } }));
   const onDrive = `--require=${JSON.stringify(drive)}`;
   assert.deepEqual(run(onLocalFiles({ NODE_OPTIONS: onDrive }).NODE_OPTIONS), Array(3).fill(drive));
 });
