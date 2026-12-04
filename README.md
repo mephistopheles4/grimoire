@@ -70,7 +70,10 @@ bar: open it from the side pane's + menu, under Plugins
 and the service's tools that look up and rename code don't work for an
 Antigravity lead. It needs `node` 24 on your PATH.
 
-One service runs for both, so update both plugins together; for Antigravity,
+**Codex is not supported as a plugin yet:** `.codex-plugin/plugin.json` is a
+placeholder that starts nothing and loads no skill.
+
+One service runs for Claude Code and Antigravity, so update both plugins together; for Antigravity,
 run the install again. When their versions differ, a session of the newer one
 restarts the service in its version once no member needs the old one, and works
 with the old one until then. Sessions of the older plugin go on working with the
@@ -291,9 +294,9 @@ default scan reads and the layout the `skills` installer finds first.
 
 The shelf and the book carry different names on purpose: the shelf is
 `mephistopheles4`, the book is `grimoire`. Antigravity installs the same folder
-by a manifest of its own, `.antigravity-plugin/plugin.json`. The version lives in
-those two `plugin.json` files, and the check fails when they differ; the shelf
-carries none.
+by a manifest of its own, `.antigravity-plugin/plugin.json`, and Codex has a
+placeholder, `.codex-plugin/plugin.json`. The version lives in those three
+`plugin.json` files, and the check fails when they differ; the shelf carries none.
 
 This shape follows [mattpocock/skills](https://github.com/mattpocock/skills),
 which ships a marketplace manifest and a plugin manifest side by side at the
