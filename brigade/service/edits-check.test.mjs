@@ -5,7 +5,7 @@
 import { after, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -127,7 +127,7 @@ nodeTest('claim 4: each old error is paired once, by its line first', () => {
 
 test('claim 5: after a check, and after one that was late or failed with the old text in place, the next answer is for the text on disk', async () => {
   const problems = async () => (await claude.call('code_diagnostics', { file: 'a.ts' })).split('\n').slice(1);
-  write({ 'a.ts': OLD, 'b.ts': 'const ok = 1\n' });
+  write({ 'a.ts': OLD });
   await edit('a.ts', `const ok = 1\n${OLD}`);
   assert.deepEqual(await problems(), [bad('a.ts', 2)]);
 
@@ -138,7 +138,18 @@ test('claim 5: after a check, and after one that was late or failed with the old
   release();
   assert.deepEqual(await next, [bad('a.ts', 1), bad('a.ts', 2)]);
 
-  // And here the server ends while it is.
+  // Here the file is away when its own text is to be put back, as it can be in a checkout of another branch.
+  rmSync(join(tools, 'go'));
+  write({ 'a.ts': 'SLOW\n' });
+  assert.equal(await edit('a.ts', OLD), undefined);
+  renameSync(path('a.ts'), path('away'));
+  release();
+  // Nothing says when that has failed.
+  await new Promise(done => setTimeout(done, 300));
+  renameSync(path('away'), path('a.ts'));
+  assert.deepEqual(await problems(), [bad('a.ts', 1)]);
+
+  // And here the server ends while it is in place.
   write({ 'a.ts': 'CRASH\n' });
   assert.equal(await edit('a.ts', OLD), undefined);
   assert.deepEqual(await problems(), [bad('a.ts', 1)]);
@@ -370,7 +381,8 @@ test('claim 11: where the old text is not certain, Antigravity gets a comparison
     assert.equal(await overwritten(input(file)), undefined, name);
     write({ [file]: 'const a = BAD\nconst b = BAD\n' });
     assert.equal(await overwritten(input(file)), said(bad(shown(file), 1, 11)), name);
-    assert.equal(await overwritten(input(file)), undefined, name);
+    write({ [file]: 'const a = BAD\nconst b = BAD\nconst c = BAD\n' });
+    assert.equal(await overwritten(input(file)), said(bad(shown(file), 3, 11)), name);
   }
 });
 
@@ -381,6 +393,18 @@ test('claim 11: a late check in Antigravity keeps the old text, and another conv
   assert.equal(await overwritten({ ...replaced('b.ts', 'ok = 2', 'ok = 1'), conversationId: B }), undefined);
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), said(bad(shown('a.ts'), 2, 11)));
   assert.equal(await overwritten(replaced('b.ts', 'ok = 2', 'ok = 1')), undefined);
+
+  // The same, and then a second edit of that file.
+  rmSync(join(tools, 'go'));
+  write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\n' });
+  const started = performance.now();
+  const made = { edits: [{ target: 'y = 1', replacement: 'y = BAD' }] };
+  assert.deepEqual(await hook(claude, { step: 'after', session: B, file: path('a.ts'), made, ms: 1 }), []);
+  assert.ok(performance.now() - started < 500);
+  release();
+  write({ 'a.ts': 'SLOW\nconst x = BAD\nconst y = BAD\nconst z = BAD\n' });
+  const [{ text }] = await hook(claude, { step: 'after', session: B, file: path('a.ts'), made: { edits: [{ target: 'z = 1', replacement: 'z = BAD' }] } });
+  assert.equal(text, said(bad('a.ts', 3, 11), bad('a.ts', 4, 11)));
 }, { errorsAfterEditMs: 700 });
 
 test('claim 12: with no service, a broken input and nothing new, the role prints {} and exits with 0', async () => {
@@ -409,6 +433,7 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
     });
   });
   await new Promise(done => server.listen(address, done));
+  after(() => server.close());
   repo = work;
   const input = replaced('a.ts', 'x', 'y');
   const mute = await edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' });
@@ -416,12 +441,12 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   assert.ok(mute.ms > 2000 && mute.ms < 3300, `${mute.ms} ms`);
   assert.deepEqual(lines.map(({ brigade, method }) => brigade ?? method), ['hello', 'client', 'tools/call']);
   assert.deepEqual([lines[0].member, lines[1].ui], ['a-member', true]);
+  assert.ok(lines[2].params.arguments.ms < 2500);
   // An older service has no such tool, and says so.
   answers = message => (message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.1' } : message.id ? { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'The Brigade service has no such tool.' } } : undefined);
   const older = await edited(input, { folder: work, address });
   assert.deepEqual([older.out, older.code], [NOTHING, 0]);
   assert.ok(older.ms < 2000);
-  server.close();
 });
 
 test('claim 13: a network path is not opened by either step', async () => {

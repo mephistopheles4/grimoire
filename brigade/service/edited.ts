@@ -16,11 +16,11 @@ const GRACE_MS = 200
 
 type Call = { file: string; session: string; result: string; made: object }
 
-/** The edit that a hook's input is about, or undefined for one that was not made. */
+/** The edit that a hook's input is about, or undefined for one that was not made, which has another result. */
 function editOf(input: Message): Call | undefined {
-  const { conversationId: session, cwd, error, result, toolCall } = input
+  const { conversationId: session, cwd, result, toolCall } = input
   const { name, args } = (toolCall ?? {}) as { name?: string; args?: Message }
-  if (error || typeof session !== 'string' || typeof result !== 'string' || typeof args?.Path !== 'string') return undefined
+  if (typeof session !== 'string' || typeof result !== 'string' || typeof args?.Path !== 'string') return undefined
   const file = isAbsolute(args.Path) ? args.Path : join(String(cwd), args.Path)
   const call = { file, session, result }
   // An overwrite and an appended text have this result too.

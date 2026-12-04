@@ -181,8 +181,8 @@ const joined = (names: string[]) => [...new Set(names)].join(', ').replace(/, ([
 /** A file's text, or undefined for one that a language server is not given. */
 const textWithin = (file: string) => (statSync(file).size > MAX_FILE_BYTES ? undefined : textOf(file))
 
-/** The files that a patch in Codex's form changes or makes. One that it moves is left out. */
-const patched = (patch: string) => [...patch.matchAll(/^\*\*\* (?:Update|Add) File: (.+?)[ \t\r]*$(?!\n\*\*\* Move to: )/gm)].map(([, file]) => file).slice(0, MAX_PATCHED)
+/** The files that a patch in Codex's form changes or makes. One that it moves is gone after it, so that one is not checked. */
+const patched = (patch: string) => [...patch.matchAll(/^\*\*\* (?:Update|Add) File: (.+?)[ \t\r]*$/gm)].map(([, file]) => file).slice(0, MAX_PATCHED)
 
 /**
  * The problems of `after` that `before` has not. Each of `before` pairs once: first with one of
