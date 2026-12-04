@@ -130,6 +130,7 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.equal((await lead.ask('resources/read', { uri: 'ui://brigade/other.html' })).error.code, -32002);
 
   const page = await lead.read();
+  assert.ok(page.text.includes(`<script type="application/json" id="page-host">"antigravity"</script>`));
   assert.deepEqual([page.uri, page.mimeType], [PAGE, 'text/html;profile=mcp-app']);
   const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)[1];
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)[1]).digest('base64');
@@ -279,7 +280,7 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   const chosen = await lead.snapshot({ lead: C }, null);
   assert.deepEqual([chosen.fallbackMode, chosen.activeLead, chosen.cards.length], [true, C, 1]);
   const own = await lead.snapshot({ lead: A });
-  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead], [false, undefined, A]);
+  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead, own.acts], [false, undefined, A, 'on']);
   isRefused(await lead.press('panel_snapshot', { lead: C }), PANEL_REFUSALS.lead);
   for (const given of [B.replace(/b$/, 'e'), '..', 7]) isRefused(await lead.press('panel_set_autonomy', { level: 2, lead: given }, null), PANEL_REFUSALS.lead);
   isRefused(await lead.press('panel_set_autonomy', { level: 2 }, null), PANEL_REFUSALS.lead);

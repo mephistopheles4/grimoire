@@ -109,12 +109,13 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
   page.body = new Element('body', page);
   page.activeElement = page.body;
   page.getElementById = id => page.body.all().find(node => node.getAttribute('id') === id) ?? null;
-  for (const id of ['panel', 'live', 'page-key']) {
+  for (const id of ['panel', 'live', 'page-key', 'page-host']) {
     const node = new Element('div', page);
     node.setAttribute('id', id);
     page.body.insertBefore(node);
   }
   page.getElementById('page-key').textContent = JSON.stringify(KEY);
+  page.getElementById('page-host').textContent = JSON.stringify('antigravity');
 
   const snapshot = {
     fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},

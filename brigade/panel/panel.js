@@ -11,8 +11,7 @@
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   const LEVELS = ['Manual', 'Auto', 'Turbo'];
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
-  // A refusal has no code, so these two are known by their words (brigade/service/words.ts).
-  const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
+  // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
 
   const host = connectHost();
@@ -173,7 +172,7 @@
   async function refresh(isPoll = false) {
     const mine = ++turn;
     const of = ui;
-    const { data, refused } = await host.call('panel_snapshot', {
+    const { data, refused, hasEnded: isOver } = await host.call('panel_snapshot', {
       ...(lead === undefined ? {} : { lead }),
       ...(ui.pages > 1 ? { historyPages: ui.pages } : {}),
       ...(ui.search.trim() === '' ? {} : { search: ui.search }),
@@ -181,7 +180,7 @@
       ...(isPoll ? { includeMic: true } : {}),
     }, isPoll);
     if (of !== ui || hasEnded) return;
-    if (refused === KEY_GONE) return end();
+    if (isOver) return end();
     if (refused === LEAD_GONE && lead !== undefined) return change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
@@ -249,7 +248,7 @@
   function end() {
     hasEnded = true;
     clearTimeout(pollTimer);
-    speak('Close this panel and open it again');
+    speak(host.words.end.title);
     render();
   }
 
@@ -284,9 +283,9 @@
     if (old) old.until = old.at + SHOWN_FOR;
     ui.busy.set(place, { word, after: Infinity });
     render();
-    const { data, refused } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
+    const { data, refused, hasEnded: isOver } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
     const answeredAt = turn;
-    if (refused === KEY_GONE) end();
+    if (isOver) end();
     if (hasEnded || of !== ui) return { data, answeredAt };
     if (data) taken?.(data);
     else note(place, refused ?? NO_ANSWER, { stays: tool !== 'panel_mic_command', tone: 'warn' });
@@ -1184,9 +1183,10 @@
 
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
+  const passage = ({ title, says }) => [h('h2', { tabindex: '-1' }, title), says.map(text => h('p', { class: 'soft' }, text))];
+
   const picker = () => whole(
-    h('h2', { tabindex: '-1' }, 'Which lead?'),
-    h('p', { class: 'soft' }, 'The app did not say which conversation this panel belongs to.'),
+    passage(host.words.pick),
     h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt }) => {
       const name = nameOf(id, label);
       return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
@@ -1207,20 +1207,12 @@
   }
 
   function page() {
-    if (hasEnded) {
-      return whole(
-        h('h2', { tabindex: '-1' }, 'Close this panel and open it again'),
-        h('p', { class: 'soft' }, "The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the side pane's + menu, under Plugins."),
-        h('p', { class: 'soft' }, "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on."));
-    }
+    if (hasEnded) return whole(passage(host.words.end));
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft' }, 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) {
-      if (snap.leads?.length) return picker();
-      return whole(h('h2', { tabindex: '-1' }, 'No lead yet'), h('p', { class: 'soft' }, 'In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.'));
-    }
+    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none));
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
