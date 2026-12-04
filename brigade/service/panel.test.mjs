@@ -632,7 +632,7 @@ test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, a
 // --- a page in a browser (spec 0021, S4) ---
 
 /** A service that opens its links in a stand-in for a browser. `signIn` signs in with the last link, as the page does. */
-async function serveWeb(platform = 'win32') {
+async function serveWeb(t, platform = 'win32') {
   process.env.SystemRoot ??= 'C:\\Windows';
   const links = [];
   const start = (_program, [address]) => {
@@ -642,6 +642,8 @@ async function serveWeb(platform = 'win32') {
     return opener;
   };
   const service = await serve({ web: { platform, start } });
+  // The web server's own tests count the open ports of this process.
+  t.after(() => service.close());
   const signIn = async () => {
     const { origin, hash } = links.at(-1);
     const post = async (path, body, token) => {
@@ -662,8 +664,8 @@ async function inBrowser(web, lead, id) {
 }
 const says = (given, why) => assert.deepEqual(given, { refused: `Refused: ${why}.` });
 
-test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or off Windows', async () => {
-  const web = await serveWeb();
+test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or off Windows', async t => {
+  const web = await serveWeb(t);
   const lead = await app();
   assert.equal((await lead.snapshot()).canOpenBrowser, true);
   assert.equal((await lead.snapshot({}, null)).canOpenBrowser, undefined);
@@ -674,15 +676,15 @@ test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks,
   assert.equal(web.links.length, 1);
 
   at = { folder: join(work, `data-${count++}`), address: `${at.address}x` };
-  const elsewhere = await serveWeb('linux');
+  const elsewhere = await serveWeb(t, 'linux');
   const other = await app();
   assert.equal((await other.snapshot()).canOpenBrowser, undefined);
   assert.deepEqual((await other.press('panel_open_browser')).structuredContent, { isOpen: false, said: WEB_SAYS.unsupported });
   assert.equal(elsewhere.links.length, 0);
 });
 
-test('claim 7: everyone gets the same page, whose policy is a header that names its own script and style', async () => {
-  const web = await serveWeb();
+test('claim 7: everyone gets the same page, whose policy is a header that names its own script and style', async t => {
+  const web = await serveWeb(t);
   const lead = await app();
   await lead.snapshot();
   const { origin } = await inBrowser(web, lead);
@@ -698,8 +700,8 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
   assert.doesNotMatch(html, /\{\{|\ssrc=|@import|url\(/);
 });
 
-test('claim 8: a page in a browser lists the live leads, and a call for any other is refused', async () => {
-  const web = await serveWeb();
+test('claim 8: a page in a browser lists the live leads, and a call for any other is refused', async t => {
+  const web = await serveWeb(t);
   plant(B.replace(/b$/, 'c'), 'roster', { cards: [card()], todos: [] });
   const [first, second] = [await app(), await app()];
   await first.call('set_roster', { cards: [card()], todos: [] }, ofModel(A));
@@ -725,8 +727,8 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the eight tools, with their inputs checked, and no other', async () => {
-  const web = await serveWeb();
+test('claim 8: a page in a browser has the eight tools, with their inputs checked, and no other', async t => {
+  const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
@@ -737,8 +739,8 @@ test('claim 8: a page in a browser has the eight tools, with their inputs checke
   assert.equal(web.links.length, 1);
 });
 
-test('claim 8: what is pressed in a browser is done as the owner, for the chosen lead\'s members alone', async () => {
-  const web = await serveWeb();
+test('claim 8: what is pressed in a browser is done as the owner, for the chosen lead\'s members alone', async t => {
+  const web = await serveWeb(t);
   const [older, newer] = [await app(), await app()];
   await run(older, 'ofa');
   await run(newer, 'ofb', ofModel(B));
@@ -768,8 +770,8 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   assert.equal((await page.snapshot({ lead: A })).decisions.toReview, null);
 });
 
-test('claim 9: from a browser a level only goes down, and a page that opens or closes changes none', async () => {
-  const web = await serveWeb();
+test('claim 9: from a browser a level only goes down, and a page that opens or closes changes none', async t => {
+  const web = await serveWeb(t);
   const lead = await app();
   const set = (level, goal) => lead.press('panel_set_autonomy', { level, ...(goal ? { goal } : {}) });
   const held = () => [stored(A, 'autonomy').level, stored(A, 'autonomy').goal];
@@ -795,8 +797,8 @@ test('claim 9: from a browser a level only goes down, and a page that opens or c
   await until(() => held()[0] === 1);
 });
 
-test('claim 10: a long request is allowed only from the page that loaded all of it', async () => {
-  const web = await serveWeb();
+test('claim 10: a long request is allowed only from the page that loaded all of it', async t => {
+  const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const { request: id, given } = waitsOn('worker', 'x'.repeat(3000));
