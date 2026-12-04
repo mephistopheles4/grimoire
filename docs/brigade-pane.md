@@ -45,10 +45,10 @@ dot, the title, the latest report's first line, the live busy or idle
 state (a row shows the session's own title) and how long the session has been in its status. Model and
 effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. Pressing it opens a small
 popover with the same words, and a `⋯` on each row holds Open, Split and
-Dismiss, each only where it applies; in the terminal Open and Dismiss are always shown. A pull request
+Dismiss, each only where it applies; a done or stopped row has its Dismiss on the row itself, and no `⋯` when nothing else applies. In the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
-row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, and for a Codex member **Open**.
+row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, for a Codex member **Open**, and once it has ended **Dismiss**.
 The row is there while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
 and one whose service stopped without ending it says `not answering`.
 **Open** on a Codex member's row opens its chat in the Codex app. While the member lives you can read along there. The
@@ -68,8 +68,17 @@ draft (a toast says so). If the box cannot be filled, a toast shows the line to 
 The terminal, the phone and VS Code draw no button; ask the lead in chat there.
 Tick several rows and a bar at the foot dismisses them together. An idle row has no
 checkbox and can be dismissed while it stays idle; it comes back when its status
-changes or it stops being idle. Reopening the pane brings
-dismissed rows back. The pane's section bars, hover and selection bar are drawn
+changes or it stops being idle. Reopening the pane brings back a row you dismissed
+while it was working or idle.
+
+To clear **Done · stopped**, press **Dismiss** on a row, tick several, or press
+**Dismiss all** in the group's heading. These rows stay away after `/reload-plugins`,
+when you reopen the pane, and when the lead takes the card off its roster. A row comes
+back when the pane sees its session work again, and **Show N dismissed** under the
+groups brings them all back. Dismiss only hides a row: it stops nothing and deletes
+nothing. A new lead session starts with nothing dismissed.
+
+The pane's section bars, hover and selection bar are drawn
 for Desktop's dark theme, so in a light theme they look darker than the rest of
 the app.
 
