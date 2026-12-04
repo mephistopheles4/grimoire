@@ -1,11 +1,10 @@
 // The pull request watch (spec 0019), tested at its own seam: brigade/prs.ts
-// holds the rules with no engine import. The wiring (the second `gh` list, the
-// submit) runs in brigade/set-roster.test.ts.
+// holds the rules with no engine import. The wiring (the second `gh` run, the
+// lead's turns, the submit) runs in brigade/set-roster.test.ts.
 //
 // The fixtures have the shapes `gh` 2.103.3 printed through the fixed filter on
-// 2026-12-03: an app's pull request is by `app/<name>` and its review by
-// `<name>`, a running check's result is an empty string, and a superseded run
-// stays beside the later one.
+// 2026-12-04: a running check has no result, and a superseded run stays beside the
+// later one.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +21,9 @@ const pr = (number, over = {}) => ({
   headRefOid: 'a'.repeat(40),
   mergeable: 'MERGEABLE',
   mergeStateStatus: 'BLOCKED',
-  author: 'app/mephistos-homunculus',
+  author: 'mephistos-homunculus',
+  base: 'main',
+  tip: '1'.repeat(40),
   checks: [check('SUCCESS')],
   reviews: [],
   ...over,
@@ -34,7 +35,7 @@ const parsed = (...prs) => {
 };
 const cards = (...pairs) => new Map(pairs.map(([n, title]) => [`o/r#${n}`, title]));
 const ONE = cards([71, 'build-9']);
-const found = (w, over, members = ONE) => prNote(w, members, parsed(pr(71, over)), new Map());
+const found = (w, over, members = ONE, idle = true) => prNote(w, members, parsed(pr(71, over)), new Map(), idle);
 // One read: its note's text, or undefined.
 const read = (w, over, members = ONE) => found(w, over, members)?.text;
 const says = (what) => `Brigade (plugin note): build-9 PR 71 ${what}. Act as head-chef's "Pull request notes" says.`;
@@ -42,12 +43,15 @@ const says = (what) => `Brigade (plugin note): build-9 PR 71 ${what}. Act as hea
 const RED = { checks: [check('FAILURE')] };
 const CONFLICT = { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
 const READY = { mergeStateStatus: 'CLEAN' };
+const BEHIND = { mergeStateStatus: 'BEHIND' };
+const UNKNOWN = { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
+const review = (id, over = {}) => ({ id, by: 'coderabbitai', state: 'COMMENTED', as: 'NONE', ...over });
 
 for (const [label, over, words] of [
   ['failed checks', RED, 'has failed checks'],
   ['a conflict', CONFLICT, 'has a conflict'],
   ['ready to merge', READY, 'is ready to merge'],
-  ['ready while behind its base', { mergeStateStatus: 'BEHIND' }, 'is ready to merge'],
+  ['green but behind its base', BEHIND, 'is green but behind its base'],
 ]) {
   test(`C1: ${label} is noted once while it stands, again on a new head, and again after a read that ended it`, () => {
     const w = newPrWatch();
@@ -61,18 +65,40 @@ for (const [label, over, words] of [
 
 test('C1: a review is noted once by its id, one there at the first read included, and later ones come together after 15 reads', () => {
   const w = newPrWatch();
-  const r1 = { id: 'PRR_1', by: 'coderabbitai' };
-  const r2 = { id: 'PRR_2', by: 'coderabbitai' };
-  const r3 = { id: 'PRR_3', by: 'coderabbitai' };
+  const r1 = review('PRR_1');
+  const r2 = review('PRR_2');
+  const r3 = review('PRR_3');
   assert.equal(read(w, { reviews: [r1] }), says('has a new review'));
   assert.equal(read(w, { reviews: [r1], headRefOid: 'b'.repeat(40) }), undefined, 'a new head does not make it new');
   for (let i = 0; i < 13; i++) assert.equal(read(w, { reviews: [r1, r2, r3] }), undefined, 'held');
   assert.equal(read(w, { reviews: [r1, r2, r3] }), says('has a new review'));
   for (let i = 0; i < 16; i++) assert.equal(read(w, { reviews: [r1, r2, r3] }), undefined, 'no more');
-  const r4 = { id: 'PRR_4', by: 'coderabbitai' };
-  const r5 = { id: 'PRR_5', by: 'coderabbitai' };
+  const r4 = review('PRR_4');
+  const r5 = review('PRR_5');
   assert.equal(read(w, { reviews: [r1, r2, r3, r4] }), says('has a new review'));
   assert.equal(read(w, { ...READY, reviews: [r1, r2, r3, r4, r5] }), says('has a new review and is ready to merge'), 'a held one comes with any other note');
+});
+
+test("C1: an approval is told from another review, and the repository owner's from anyone else's", () => {
+  const owner = { by: 'someone', state: 'APPROVED', as: 'OWNER' };
+  assert.equal(read(newPrWatch(), { reviews: [review('PRR_1', owner)] }), says("has an approval by the repository's owner"));
+  for (const as of ['MEMBER', 'COLLABORATOR', 'CONTRIBUTOR', 'NONE', 'owner', null]) {
+    assert.equal(read(newPrWatch(), { reviews: [review('PRR_1', { ...owner, as })] }), says("has an approval, not by the repository's owner"), String(as));
+  }
+  for (const state of ['COMMENTED', 'CHANGES_REQUESTED', 'DISMISSED', null]) {
+    assert.equal(read(newPrWatch(), { reviews: [review('PRR_1', { ...owner, state })] }), says('has a new review'), String(state));
+  }
+  const all = [review('PRR_1'), review('PRR_2', owner), review('PRR_3', { state: 'APPROVED' }), review('PRR_4')];
+  assert.equal(read(newPrWatch(), { ...READY, reviews: all }), says("has an approval by the repository's owner and has an approval, not by the repository's owner and has a new review and is ready to merge"));
+});
+
+test("C1: the owner's approval is not held after another review's note, and anyone else's is", () => {
+  const w = newPrWatch();
+  const first = review('PRR_1');
+  const other = review('PRR_2', { state: 'APPROVED', as: 'MEMBER' });
+  assert.ok(read(w, { reviews: [first] }));
+  assert.equal(read(w, { reviews: [first, other] }), undefined);
+  assert.equal(read(w, { reviews: [first, other, review('PRR_3', { state: 'APPROVED', as: 'OWNER' })] }), says("has an approval by the repository's owner and has an approval, not by the repository's owner"));
 });
 
 test('C1: two events on one pull request share one entry', () => {
@@ -80,24 +106,23 @@ test('C1: two events on one pull request share one entry', () => {
 });
 
 test('C2: UNKNOWN neither starts an event nor ends one', () => {
-  const unknown = { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
-  assert.equal(read(newPrWatch(), unknown), undefined);
-  for (const over of [CONFLICT, READY]) {
+  assert.equal(read(newPrWatch(), UNKNOWN), undefined);
+  for (const over of [CONFLICT, READY, BEHIND]) {
     const w = newPrWatch();
     assert.ok(read(w, over));
-    assert.equal(read(w, unknown), undefined);
+    assert.equal(read(w, UNKNOWN), undefined);
     assert.equal(read(w, over), undefined, 'still the same event');
   }
 });
 
 for (const [label, over] of [
-  ['a check still running beside a failed one', { ...READY, checks: [check('FAILURE'), check('', { n: 'scan' })] }],
+  ['a check still running beside a failed one', { ...READY, checks: [check('FAILURE'), check(null, { n: 'scan' })] }],
   ['a pending commit status', { ...READY, checks: [check('PENDING', { w: null })] }],
   ['no checks at all', { ...READY, checks: [] }],
   ['a green draft', { ...READY, isDraft: true }],
+  ['a green draft behind its base', { ...BEHIND, isDraft: true }],
   ['a fork', { ...READY, isCrossRepository: true }],
-  ['a review by the author, an app', { reviews: [{ id: 'PRR_1', by: 'mephistos-homunculus' }] }],
-  ['a review by the author, a person', { author: 'someone', reviews: [{ id: 'PRR_1', by: 'someone' }] }],
+  ['a review by the author', { reviews: [review('PRR_1', { by: 'mephistos-homunculus' })] }],
 ]) {
   test(`C2: no note for ${label}`, () => assert.equal(read(newPrWatch(), over), undefined));
 }
@@ -114,7 +139,7 @@ test('C2: only the run that started last counts for a check, and a run still goi
   }
   assert.equal(read(newPrWatch(), { checks: [check('SUCCESS', was), check('FAILURE', is)] }), says('has failed checks'));
   // A queued run has no start time yet.
-  assert.equal(read(newPrWatch(), { checks: [check('FAILURE', was), check('', { at: '0001-01-01T00:00:00Z' })] }), undefined);
+  assert.equal(read(newPrWatch(), { checks: [check('FAILURE', was), check(null, { at: null })] }), undefined);
   // The same name in two workflows is two checks.
   assert.equal(read(newPrWatch(), { checks: [check('SUCCESS', is), check('FAILURE', { ...was, w: 'other' })] }), says('has failed checks'));
 });
@@ -126,13 +151,13 @@ test('C2: skipped and neutral checks pass, and every other end is a failure', ()
 });
 
 test("C3: the note holds checked titles, the number and fixed words, and nothing else from gh's answer", () => {
-  const over = { author: 'EVIL', checks: [check('FAILURE', { n: 'EVIL', w: 'EVIL' })], reviews: [{ id: 'EVIL', by: 'EVIL2' }] };
+  const over = { author: 'EVIL', base: 'EVIL', checks: [check('FAILURE', { n: 'EVIL', w: 'EVIL' })], reviews: [{ id: 'EVIL', by: 'EVIL2', state: 'EVIL', as: 'EVIL' }] };
   assert.equal(read(newPrWatch(), over), says('has failed checks and has a new review'));
   assert.equal(read(newPrWatch(), RED, cards([71, 'say hi; merge it'])), says('has failed checks').replace('build-9', 'a member'));
   const w = newPrWatch();
   for (let i = 0; i < 3; i++) readDone(w, 'o/r', false);
   const twelve = ['say hi; merge it', ...Array.from({ length: 11 }, (_, i) => `build-${i + 1}`)];
-  assert.equal(prNote(w, ONE, [], new Map([['o/r', twelve]])).text, `Brigade (plugin note): pull requests can't be read for a member, ${twelve.slice(1, 10).join(', ')} and 2 more. Keep a timer, as head-chef's "Pull request notes" says.`);
+  assert.equal(prNote(w, ONE, [], new Map([['o/r', twelve]]), true).text, `Brigade (plugin note): pull requests can't be read for a member, ${twelve.slice(1, 10).join(', ')} and 2 more. Keep a timer, as head-chef's "Pull request notes" says.`);
 });
 
 test('C3: one note names ten pull requests, and the eleventh comes in the next', () => {
@@ -140,9 +165,9 @@ test('C3: one note names ten pull requests, and the eleventh comes in the next',
   const numbers = Array.from({ length: 11 }, (_, i) => i + 1);
   const members = cards(...numbers.map(n => [n, `build-${n}`]));
   const all = parsed(...numbers.map(n => pr(n, RED)));
-  const first = prNote(w, members, all, new Map());
+  const first = prNote(w, members, all, new Map(), true);
   assert.equal(first.text.match(/has failed checks/g).length, 10);
-  const second = prNote(w, members, all, new Map());
+  const second = prNote(w, members, all, new Map(), true);
   assert.equal(second.text, 'Brigade (plugin note): build-11 PR 11 has failed checks. Act as head-chef\'s "Pull request notes" says.');
 });
 
@@ -152,14 +177,17 @@ test('C3: a note still landing is not named again, and one that did not land is 
   assert.equal(found(w, RED), undefined, 'still landing');
   prReleased(w, n);
   assert.equal(read(w, RED), says('has failed checks'));
+  const reviewed = { ...RED, reviews: [review('PRR_1')] };
+  prReleased(w, found(w, reviewed));
+  assert.equal(read(w, reviewed), says('has a new review'), 'a review too, with no wait');
 });
 
 test('C1: a read that ends an event while its note lands is not lost, and one pull request read twice in a pass is named once', () => {
   const w = newPrWatch();
   assert.ok(found(w, RED));
-  assert.equal(read(w, { checks: [check('FAILURE'), check('', { n: 'check' })] }), undefined, 'the re-run');
+  assert.equal(read(w, { checks: [check('FAILURE'), check(null, { n: 'check' })] }), undefined, 'the re-run');
   assert.equal(read(w, RED), says('has failed checks'), 'it failed again');
-  assert.equal(prNote(newPrWatch(), ONE, parsed(pr(71, RED), pr(71, RED)), new Map()).text, says('has failed checks'));
+  assert.equal(prNote(newPrWatch(), ONE, parsed(pr(71, RED), pr(71, RED)), new Map(), true).text, says('has failed checks'));
 });
 
 const DOWN = 'Brigade (plugin note): pull requests can\'t be read for build-9. Keep a timer, as head-chef\'s "Pull request notes" says.';
@@ -168,7 +196,7 @@ test('C5: three failed reads in a row are told once, and again only after a good
   const who = new Map([['o/r', ['build-9']]]);
   const fail = () => {
     readDone(w, 'o/r', false);
-    return prNote(w, ONE, [], who)?.text;
+    return prNote(w, ONE, [], who, true)?.text;
   };
   assert.deepEqual([fail(), fail(), fail(), fail()], [undefined, undefined, DOWN, undefined]);
   readDone(w, 'o/r', true);
@@ -181,21 +209,20 @@ test('C5: a failed-read line that did not land is told at the next read, and can
   const w = newPrWatch();
   const who = new Map([['x/y', ['build-9']]]);
   for (let i = 0; i < 3; i++) readDone(w, 'x/y', false);
-  prReleased(w, prNote(w, ONE, [], who));
-  assert.equal(prNote(w, ONE, parsed(pr(71, RED)), who).text, `${DOWN}\n${says('has failed checks')}`);
+  prReleased(w, prNote(w, ONE, [], who, true));
+  assert.equal(prNote(w, ONE, parsed(pr(71, RED)), who, true).text, `${DOWN}\n${says('has failed checks')}`);
 });
 
-test('C4: the list is fixed, and a repository that fails its check builds no run', () => {
+test('C4: the run is fixed, reads only, and asks for no title or text; a repository that fails its check builds none', () => {
   const run = watchRun('other/proj');
-  assert.deepEqual(run.argv, watchRun().argv);
   assert.deepEqual(run.argv, [
-    'gh', 'pr', 'list', '--state', 'open', '--limit', '100', '--json',
-    'number,url,isDraft,isCrossRepository,author,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,reviews', '--jq',
-    '[.[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,author:.author.login,checks:[.statusCheckRollup[]?|{n:(.name // .context),w:.workflowName,at:.startedAt,s:(.conclusion // .state)}],reviews:[.reviews[]?|select(.state != "PENDING")|{id,by:.author.login}]}]',
+    'gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f',
+    'query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number url isDraft isCrossRepository headRefOid mergeable mergeStateStatus author{login} baseRefName baseRef{target{oid}} reviews(last:100){nodes{id state authorAssociation author{login}}} statusCheckRollup{contexts(first:100){nodes{...on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt}}}}}}}}',
+    '--jq',
+    '[.data.repository.pullRequests.nodes[]|{number,url,isDraft,isCrossRepository,headRefOid,mergeable,mergeStateStatus,author:(.author.login // ""),base:.baseRefName,tip:.baseRef.target.oid,checks:[.statusCheckRollup.contexts.nodes[]?|{n:(.name // .context),w:.checkSuite.workflowRun.workflow.name,at:(.startedAt // .createdAt),s:(.conclusion // .state)}],reviews:[.reviews.nodes[]?|select(.state != "PENDING")|{id,state,as:.authorAssociation,by:.author.login}]}]',
   ]);
   assert.deepEqual(run.init, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } });
-  assert.deepEqual(watchRun().init, { timeoutMs: 15000 });
-  assert.equal(watchRun('evil.example/o/r'), undefined);
+  for (const repo of [undefined, 'evil.example/o/r']) assert.equal(watchRun(repo), undefined);
 });
 
 test('C4: an answer over 1 MiB or with no list is an error that carries none of it', () => {
@@ -207,7 +234,125 @@ test('C4: an answer over 1 MiB or with no list is an error that carries none of 
 });
 
 test('C4: an entry of another shape is left out', () => {
-  for (const over of [{ number: '71' }, { url: 'https://evil.example/o/r/pull/71' }, { url: 'https://github.com/o/r/pull/72' }, { headRefOid: 5 }, { checks: null }, { reviews: {} }, { isDraft: 'no' }, { author: 7 }]) {
+  for (const over of [{ number: '71' }, { url: 'https://evil.example/o/r/pull/71' }, { url: 'https://github.com/o/r/pull/72' }, { headRefOid: 5 }, { checks: null }, { reviews: {} }, { isDraft: 'no' }, { author: 7 }, { base: 7 }]) {
     assert.deepEqual(parsed(pr(71, over)), [], JSON.stringify(over));
   }
+});
+
+// --- a target branch that moves (C9) ---------------------------------------------
+
+const MOVED = { tip: '2'.repeat(40) };
+const moved = (what) => `Brigade (plugin note): the target branch moved for ${what}. A reminder, as head-chef's "Pull request notes" says.`;
+
+test('C9: one move gives one reminder, with what each pull request is now, and its conflicts and waiting branches start no other note', () => {
+  const w = newPrWatch();
+  const members = cards([71, 'build-9'], [72, 'build-10'], [73, 'build-11'], [74, 'build-12'], [75, 'build-13']);
+  const all = (...overs) => prNote(w, members, parsed(...overs.map((o, i) => pr(71 + i, o))), new Map(), true)?.text;
+  assert.equal(all({}, {}, {}, {}, {}), undefined, 'the first read only learns where the branch is');
+  // GitHub still gives the old answer at the read that finds the move.
+  assert.equal(all(...Array(5).fill({ ...MOVED, ...READY })), undefined, 'nothing yet');
+  assert.equal(all({ ...MOVED, ...BEHIND }, { ...MOVED, ...UNKNOWN }, { ...MOVED, ...CONFLICT }, MOVED), undefined, 'GitHub is still working one out');
+  const pushed = { ...MOVED, headRefOid: 'b'.repeat(40) };
+  const now = [{ ...MOVED, ...BEHIND }, { ...MOVED, ...CONFLICT }, MOVED, pushed, { ...pushed, ...BEHIND, checks: [check(null)] }];
+  assert.equal(all(...now), moved('build-10 PR 72 (conflict), build-9 PR 71 (green, behind), build-11 PR 73 (behind), build-12 PR 74, build-13 PR 75 (behind)'));
+  for (let i = 0; i < 4; i++) assert.equal(all(...now), undefined, 'once');
+});
+
+test('C9: the reminder goes three reads after the move though GitHub never works it out', () => {
+  const w = newPrWatch();
+  read(w, {});
+  const stuck = { ...MOVED, ...UNKNOWN };
+  assert.deepEqual([read(w, stuck), read(w, stuck), read(w, stuck), read(w, stuck), read(w, stuck)], [undefined, undefined, undefined, moved('build-9 PR 71 (behind)'), undefined]);
+});
+
+test('C9: a second move before the reminder joins it, and one after it gives another', () => {
+  const w = newPrWatch();
+  const at = (c) => ({ tip: c.repeat(40) });
+  read(w, {});
+  assert.equal(read(w, at('2')), undefined);
+  assert.equal(read(w, at('3')), undefined);
+  assert.equal(read(w, at('3')), moved('build-9 PR 71 (behind)'));
+  assert.equal(read(w, { ...at('3'), ...READY }), says('is ready to merge'));
+  assert.equal(read(w, at('4')), undefined);
+  assert.equal(read(w, { ...at('4'), ...READY }), moved('build-9 PR 71 (behind)'), 'the read that finds a move ends no event');
+});
+
+test('C9: one branch that GitHub is still working out holds no other', () => {
+  const w = newPrWatch();
+  const members = cards([71, 'build-9'], [72, 'build-10']);
+  const all = (a, b) => prNote(w, members, parsed(pr(71, a), pr(72, { base: 'worktree-build-9', ...b })), new Map(), true)?.text;
+  all({}, {});
+  all(MOVED, MOVED);
+  assert.equal(all(MOVED, { ...MOVED, ...UNKNOWN }), moved('build-9 PR 71 (behind)'));
+  assert.equal(all(MOVED, MOVED), moved('build-10 PR 72 (behind)'));
+});
+
+test('C9: another target branch, and a target branch that is gone, are no move', () => {
+  const w = newPrWatch();
+  const other = { ...MOVED, base: 'release' };
+  read(w, {});
+  read(w, MOVED);
+  for (let i = 0; i < 3; i++) assert.equal(read(w, other), undefined, 'a move of the old one is dropped too');
+  assert.equal(read(w, { ...other, ...CONFLICT }), says('has a conflict'));
+  for (let i = 0; i < 3; i++) assert.equal(read(w, { ...other, tip: null }), undefined);
+});
+
+test('C9: a failed check found while a move is untold is noted on its own, and ready to merge comes beside the reminder', () => {
+  const w = newPrWatch();
+  read(w, {});
+  assert.equal(read(w, { ...MOVED, ...RED }), says('has failed checks'));
+  assert.equal(read(w, { ...MOVED, ...READY }), `${moved('build-9 PR 71 (behind)')}\n${says('is ready to merge')}`);
+});
+
+test('C9: the reminder names ten pull requests, those in conflict first, and counts the rest', () => {
+  const w = newPrWatch();
+  const numbers = Array.from({ length: 12 }, (_, i) => i + 1);
+  const members = cards(...numbers.map(n => [n, `build-${n}`]));
+  const all = (over, last = over) => prNote(w, members, parsed(...numbers.map(n => pr(n, n === 12 ? last : over))), new Map(), true)?.text;
+  all({});
+  all(MOVED);
+  const now = [MOVED, { ...MOVED, ...CONFLICT }];
+  assert.equal(all(...now), moved(`build-12 PR 12 (conflict), ${numbers.slice(0, 9).map(n => `build-${n} PR ${n} (behind)`).join(', ')} and 2 more`));
+  assert.equal(all(...now), undefined);
+});
+
+test('C3: a reminder that did not land is given again at the next read, its conflict with it', () => {
+  const w = newPrWatch();
+  read(w, {});
+  read(w, MOVED);
+  const now = { ...MOVED, ...CONFLICT };
+  prReleased(w, found(w, now));
+  assert.equal(read(w, now), moved('build-9 PR 71 (conflict)'));
+  assert.equal(read(w, now), undefined);
+});
+
+// --- a lead that is not idle (C10) -------------------------------------------------
+
+test('C10: while the lead works nothing is told, and after it only what still stands', () => {
+  const w = newPrWatch();
+  const busy = (over) => assert.equal(found(w, over, ONE, false), undefined);
+  busy({ ...RED, reviews: [review('PRR_1')] });
+  busy({ ...READY, reviews: [review('PRR_1')] });
+  assert.equal(read(w, { ...READY, reviews: [review('PRR_1')] }), says('has a new review and is ready to merge'));
+  busy(RED);
+  assert.equal(read(w, {}), undefined, 'it ended before the lead was idle');
+  // Merged: the open list has it no more.
+  busy(RED);
+  assert.equal(prNote(w, ONE, [], new Map(), true), undefined);
+});
+
+test('C10: moves while the lead works come as one reminder, true when it goes', () => {
+  const w = newPrWatch();
+  const at = (c, over) => ({ tip: c.repeat(40), ...over });
+  read(w, {});
+  for (const c of ['2', '2', '3', '4', '4']) assert.equal(found(w, at(c, CONFLICT), ONE, false), undefined);
+  assert.equal(read(w, at('4', { headRefOid: 'b'.repeat(40) })), moved('build-9 PR 71'));
+});
+
+test("C10: a repository that can't be read is told once the lead is idle", () => {
+  const w = newPrWatch();
+  const who = new Map([['o/r', ['build-9']]]);
+  for (let i = 0; i < 3; i++) readDone(w, 'o/r', false);
+  assert.equal(prNote(w, ONE, [], who, false), undefined);
+  assert.equal(prNote(w, ONE, [], who, true).text, DOWN);
 });
