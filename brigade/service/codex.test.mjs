@@ -434,12 +434,13 @@ async function withMembers(lead) {
   return waiting;
 }
 
-/** A press for each act that needs the proof, with its answer once it passes. The last four pass too, and are then refused for what they ask. */
+/** A press for each act that needs the proof, with its answer once it passes. The last five pass too, and are then refused for what they ask. */
 const presses = request => [
   ['panel_set_autonomy', { level: 3, goal: 'GRIM-1' }, 'ok'],
   ['panel_toggle_todo', { id: 't1' }, 'ok'],
   ['panel_answer_request', { request, decision: 'allow' }, 'ok'],
   ['panel_take_over', { member: recordOf('worker').id }, `Refused: ${REFUSALS.leadConnected}.`],
+  ['panel_open_member', { member: recordOf('worker').id }, `Refused: ${PANEL_REFUSALS.noChat}.`],
   ['panel_mark_decision', { action: 'none' }, `Refused: ${PANEL_REFUSALS.action}.`],
   ['panel_open_plan', { harness: 'none', isOpen: true }, `Refused: ${PANEL_REFUSALS.input}.`],
   ['panel_mic_command', { command: 'none' }, `Refused: ${MIC_REFUSALS.command}.`],

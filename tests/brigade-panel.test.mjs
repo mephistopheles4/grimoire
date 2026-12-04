@@ -457,7 +457,8 @@ test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its l
     if (more === one) await opened.press('Done and stopped1');
     await opened.press('crane-hours');
     assert.deepEqual(buttonsOf(opened), buttons);
-    for (const words of [live, ended]) assert.equal(words.test(opened.seen()), words === says);
+    const before = opened.root.querySelectorAll('.card')[0].textContent.split('Open in Codex')[0];
+    for (const words of [live, ended]) assert.equal(words.test(before), words === says);
   }
 });
 

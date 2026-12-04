@@ -810,11 +810,12 @@ test("GRIM-159 claim 1: the panel can open the chat of a Codex member, live or e
   await runCodex(lead, 'ended');
   harness.members.get('ended').events.state('done');
   await runCodex(lead, 'without', null);
+  await runCodex(lead, 'odd', 'no-chat-id');
   await run(lead, 'other');
   harness.members.get('other').events.session(CHAT);
   const shown = await lead.snapshot();
   const canOpen = Object.fromEntries(shown.cards.map(({ member }) => [member.name, member.canOpen]));
-  assert.deepEqual(canOpen, { live: true, ended: true, without: undefined, other: undefined });
+  assert.deepEqual(canOpen, { live: true, ended: true, without: undefined, odd: undefined, other: undefined });
   for (const given of [shown, await lead.call('status', {}, ofModel(A))]) assert.ok(!JSON.stringify(given).includes(CHAT));
 });
 
@@ -877,8 +878,14 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   const page = await inBrowser(web, lead);
   const { leads } = await page.snapshot();
   const key = /id="page-key">"([^"]*)"</.exec((await codex.ask('resources/read', { uri: 'ui://brigade/panel.html' })).contents[0].text)[1];
-  const { structuredContent: own } = await codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name: 'panel_snapshot', arguments: { key } });
+  const press = (name, args) => codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name, arguments: { key, ...args } });
+  const { structuredContent: own } = await press('panel_snapshot');
   assert.deepEqual([own.activeLead, own.acts, own.canOpenBrowser], [B, 'on', undefined], 'the app itself has no way into the browser');
+  // GRIM-159, claim 2: but one to a member's chat.
+  const member = await runCodex(codex, 'with-chat', CHAT, ofChat(B));
+  assert.deepEqual((await press('panel_open_member', { member })).structuredContent, {});
+  assert.deepEqual(web.links.slice(1).map(String), [CHAT_LINK]);
+  await codex.call('stop', { member: 'with-chat' }, ofChat(B));
   assert.deepEqual(leads.map(({ lead: id, harness: name }) => [id, name]).sort(), [[A, 'Antigravity'], [B, 'Codex']]);
   const shown = await page.snapshot({ lead: B });
   assert.deepEqual([shown.acts, shown.requests.map(({ name }) => name)], ['on', ['ofb']]);
