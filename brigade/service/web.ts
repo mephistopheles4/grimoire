@@ -156,6 +156,8 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
       return answerCall(body, response)
     }
 
+    // Node would answer one with an unknown `Expect` by itself, so it would not count as a request.
+    server.on('checkExpectation', request => request.socket.destroy())
     const asked = new WeakSet<Socket>()
     server.on('request', (request, response) => {
       // Each answer closes its connection, so no page sends a second request on one. Its answer would wait behind the first, for as long as a program does not take that.

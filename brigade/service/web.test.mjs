@@ -227,9 +227,10 @@ test('claim 6: a connection carries one request, so none is left waiting behind 
   const { port, code } = await link();
   const { token } = await signIn({ port, code });
   const request = path => `POST ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nAuthorization: Bearer ${token}\r\nContent-Length: 2\r\n\r\n{}`;
-  for (const second of ['/call', '/sign-out']) {
+  const unknown = request('/call').replace('Origin', 'Expect: x\r\nOrigin');
+  for (const sent of [request('/call') + request('/call'), request('/call') + request('/sign-out'), unknown]) {
     const { socket, ended } = await hold(port);
-    socket.write(request('/call') + request(second));
+    socket.write(sent);
     // Before the first has its answer.
     await soon(ended);
   }
