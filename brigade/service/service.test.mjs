@@ -23,8 +23,10 @@ import { accountDigest } from './account.ts';
 import { isNewer } from './copies.ts';
 import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
+import { ownConfig } from './ports.ts';
 import { ownOptions } from './shim.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { SEAT_REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
@@ -95,7 +97,7 @@ function shimOf(args, env) {
   return {
     child,
     ask,
-    open: (capabilities = {}) => ask('initialize', { protocolVersion: '2025-06-18', capabilities, clientInfo: { name: 'test', version: '0' } }),
+    open: (capabilities = {}, name = 'test') => ask('initialize', { protocolVersion: '2025-06-18', capabilities, clientInfo: { name, version: '0' } }),
     close: () => new Promise(done => (child.once('exit', done), child.stdin.end())),
   };
 }
@@ -331,6 +333,22 @@ test('spec 0020, claim 1: an app that can show the Brigade panel still gets it f
   assert.equal(page.result?.contents.length, 1);
   assert.deepEqual((await other.ask('tools/list')).result.tools.map(t => t.name), TOOLS);
   await Promise.all([app.close(), other.close()]);
+});
+
+test('0021 claim 13: after a restart a session that was open gets its browser panel, and another client still does not', LIMIT, async () => {
+  const at = place();
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
+  const ask = async who => JSON.parse((await who.ask('tools/call', { name: 'status', arguments: { engine: { config: ownConfig(), browser: { open: { session: '..' } } } } })).result.content[0].text).refused;
+  const [session, other] = [shim(at, { version: '0.0.1' }), shim(at, { version: '0.0.1' })];
+  await session.open({}, 'claude-code');
+  await other.open();
+  const newer = shim(at);
+  await newer.open();
+  assert.equal(await old.done, 'restart');
+  // A harness greets once, so each shim tells the new service its client's name. The first gets as far as its session id, which is none.
+  assert.equal(await ask(session), SEAT_REFUSALS.session);
+  assert.equal(await ask(other), SEAT_REFUSALS.client);
+  await Promise.all([session.close(), other.close(), newer.close()]);
 });
 
 test('claim 30: with a live member the older service stays and says a restart waits, then restarts when the member ends', LIMIT, async () => {

@@ -107,6 +107,8 @@ export type Caller = {
   folder?: string
   /** The app its client is, as its shim and its `initialize` say. Missing for any other client. */
   host?: Host
+  /** The name of its client, in the same way. */
+  client?: string
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
   /** It initialized on this connection, or was told of its older copy in an answer. */
@@ -172,6 +174,8 @@ export type Members = {
   leftBy(lead: string): DispatchRecord[]
   /** The members this conversation leads on this connection, and those it left behind. */
   of(connection: string, lead: string): DispatchRecord[]
+  /** The members that this connection leads by itself, with no conversation, and those that any lead left behind. */
+  ofConnection(connection: string): { own: DispatchRecord[]; left: DispatchRecord[] }
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -282,6 +286,11 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
     ...[...members.values()].map(({ record }) => record).filter(record => !record.leadGone && record.lead === `${connection}:${lead}`),
     ...leftBy(lead),
   ]
+
+  function ofConnection(connection: string) {
+    const records = [...members.values()].map(({ record }) => record)
+    return { own: records.filter(({ lead, leadGone }) => !leadGone && lead === connection), left: records.filter(({ leadGone }) => leadGone) }
+  }
 
   const hasEnded = ({ member }: Caller) => member !== undefined && (isOver(member) || member.stopping !== undefined)
 
@@ -869,6 +878,7 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
     leftBy,
     of,
+    ofConnection,
     prune,
     async call(tool, who, args, signal, meta, whoOverride) {
       try {

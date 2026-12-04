@@ -13,7 +13,7 @@ import { accountDigest } from './account.ts'
 import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
-import { onLines, parse, send, showsPanel } from './wire.ts'
+import { clientName, onLines, parse, send, showsPanel } from './wire.ts'
 
 export type ShimOptions = {
   /** The member this shim serves, when a start gave it one. */
@@ -70,8 +70,8 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
   let service: net.Socket | undefined
   let connecting = false
   let restartAsked = false
-  /** The harness can show the Brigade panel, as it said once. Each service this shim reaches has to hear it. */
-  let hasUi = false
+  /** Whether the harness can show the Brigade panel, and its name, as it said once. Each service this shim reaches has to hear it. */
+  let client: { ui: boolean; name?: string } | undefined
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -82,7 +82,7 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
   function fromHarness(line: string): void {
     const message = parse(line)
     if (message?.id !== undefined && message.method !== undefined) open.add(message.id)
-    if (message?.method === 'initialize') hasUi = showsPanel(message.params)
+    if (message?.method === 'initialize') client = { ui: showsPanel(message.params), name: clientName(message.params) }
     queue.push(line)
     void pass()
   }
@@ -146,7 +146,7 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
         if (message?.brigade === 'welcome') {
           // An older service has no key and checks no account.
           if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
-          if (hasUi) send(socket, { brigade: 'client', ui: true })
+          if (client) send(socket, { brigade: 'client', ...client })
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)

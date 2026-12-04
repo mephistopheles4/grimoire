@@ -23,6 +23,8 @@ export type WebOptions = {
   folder: string
   /** Hears that a call has been answered. */
   answered?(): void
+  /** Hears that no page is signed in and no link waits any more. */
+  ended?(): void
   /** Hears of a problem, and what failed in fixed words. The problem's own text can hold the link. */
   failed?(what: string, problem: unknown): void
   /** Here for the tests. */
@@ -35,6 +37,8 @@ export type Web = {
   canOpen(): boolean
   /** Ends the page or the link there was, and opens the browser on a new link. Its page starts on `lead`. */
   open(lead: string): Promise<Opened>
+  /** Whether a page is signed in or a link waits. */
+  isOpen(): boolean
   /** How many calls are not answered yet. */
   answering(): number
   /** Ends the page or the link for good. */
@@ -96,11 +100,11 @@ function parsed(body: string): unknown {
   }
 }
 
-export function openWeb({ page, answer, folder, answered, failed, platform = process.platform, start = spawn }: WebOptions): Web {
+export function openWeb({ page, answer, folder, answered, ended, failed, platform = process.platform, start = spawn }: WebOptions): Web {
   /** One link and the page it signs in, on a port of their own. */
   type Door = { address: string; end(): void }
-  /** Ends the last one. Its address is not kept, for the code is in it. */
-  let endDoor = () => {}
+  /** Ends the one there is. Its address is not kept, for the code is in it. */
+  let endDoor: (() => void) | undefined
   let isClosed = false
   let answering = 0
 
@@ -128,6 +132,9 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
       server.close()
       if (last) void last.then(() => server.closeAllConnections())
       else server.closeAllConnections()
+      if (endDoor !== end) return
+      endDoor = undefined
+      ended?.()
     }
 
     async function receive(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -214,7 +221,10 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
     try {
       // The old port is still taken here, so the new one is another.
       const server = await listen()
-      endDoor()
+      // Another takes its place, so nobody hears of this end.
+      const endBefore = endDoor
+      endDoor = undefined
+      endBefore?.()
       // It may have closed meanwhile.
       if (isClosed) {
         server.close()
@@ -234,10 +244,11 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
   return {
     canOpen,
     open,
+    isOpen: () => endDoor !== undefined,
     answering: () => answering,
     close() {
       isClosed = true
-      endDoor()
+      endDoor?.()
     },
   }
 }

@@ -6,7 +6,9 @@
 
 import { randomBytes } from 'node:crypto'
 import { LEVEL_NAMES, markKey, MAX_ENTRIES } from '../decisions.ts'
+import type { DecisionEntry } from '../decisions.ts'
 import { assemblePage, HOST_MARK, KEY_MARK } from '../panel/assemble.ts'
+import type { PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { conversationOf, isOfModel, metaOf } from './leads.ts'
@@ -15,13 +17,14 @@ import type { Answer, Args, Caller, Members } from './members.ts'
 import { readMic, writeMicCommand } from './mic.ts'
 import { APP_TOOLS, FILE_RULE, LEAD_TOOLS, PANEL_URI } from './panel-tools.ts'
 import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
-import type { Wanted } from './panel-view.ts'
+import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
+import type { SeatLead, Seats } from './seats.ts'
 import { PLAN_HARNESSES } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, WEB_SAYS } from './words.ts'
+import { LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 
 /** `data` is for the panel's page, beside the text for the model. */
 export type PanelAnswer = Answer & { data?: object }
@@ -31,8 +34,8 @@ export type Panel = {
   read(who: Caller, uri: unknown): object[] | undefined
   /** Runs one of `PANEL_TOOLS`. */
   call(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer>
-  /** Answers one call of a page in a browser, `{ tool, inputs }` as it came. */
-  callInBrowser(body: unknown, page: object): Promise<{ data: object } | { refused: string }>
+  /** Answers one call of a page in a browser, `{ tool, inputs }` as it came. With no data nobody can tell what it did. */
+  callInBrowser(body: unknown, page: object): Promise<{ data?: object } | { refused: string }>
 }
 
 const MIME = 'text/html;profile=mcp-app'
@@ -55,8 +58,11 @@ const OPEN_BY_HAND = "Open Brigade from the side pane's + menu if it did not ope
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
 const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over']
-/** What the owner calls each app in the list of leads. */
+/** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
+const SEAT_NAME = 'Claude Code'
+/** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
+const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
 /** By lead, the requests that a page was shown. */
 type Asked = Map<string, Map<string, { firstSeenAt: number; isLoaded: boolean }>>
@@ -78,11 +84,15 @@ export type Asker = {
   acts: Acts
   /** Whether the level may go up from this page. */
   canRaise: boolean
+  /** Where what it shows comes from. */
+  sources: Sources
+  /** Takes what is pressed, for a Claude Code lead, whose mod keeps its state. */
+  press?: SeatLead['press']
 }
 
-type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'> }
+type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; seats: Pick<Seats, 'live' | 'of'> }
 
-export function openPanel({ folder, leads, members, pullRequests, usage, web }: Parts): Panel {
+export function openPanel({ folder, leads, members, pullRequests, usage, web, seats }: Parts): Panel {
   const page = assemblePage()
   const files = openFiles(folder)
   const sources = { leads, members, pullRequests, usage }
@@ -160,7 +170,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     const choice = fallbackMode ? leads.all() : undefined
     if (args.lead !== undefined && (choice ? !choice.some(({ lead }) => lead === args.lead) : args.lead !== from.lead)) return { refused: PANEL_REFUSALS.lead }
     const lead = from.lead ?? (args.lead as string | undefined)
-    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaOf(lead), asked: pagesOf(who).asked, acts: 'on', canRaise: true }
+    const asker: Asker | undefined = lead === undefined ? undefined : { lead, who, meta: metaOf(lead), asked: pagesOf(who).asked, acts: 'on', canRaise: true, sources }
     if (tool === 'panel_snapshot') return done({ fallbackMode, ...(choice ? { leads: choice } : web.canOpen() ? { canOpenBrowser: true } : {}), ...(args.includeMic === true ? { mic: readMic() } : {}), ...snapshot(asker, args) })
     if (tool === 'panel_open_browser') {
       // A lead that the page only chose has not asked for it.
@@ -177,25 +187,34 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     const asked = askedInBrowser.get(page) ?? new Map()
     askedInBrowser.set(page, asked)
     // Looked up at each call, so a lead that has gone is refused at once.
-    const who = leads.callerOf(args.lead as string)
-    if (args.lead !== undefined && !who) return { refused: PANEL_REFUSALS.lead }
     const lead = args.lead as string
-    const asker: Asker | undefined = who && { lead, who, meta: metaOf(lead), asked, acts: 'on', canRaise: false }
+    const who = leads.callerOf(lead)
+    const seat = who ? undefined : seats.of(lead)
+    const asker: Asker | undefined = who
+      ? { lead, who, meta: metaOf(lead), asked, acts: 'on', canRaise: false, sources }
+      : // Its calls name no conversation, so its members have the connection alone as their lead.
+        seat && { lead, who: seat.who, meta: undefined, asked, acts: 'on', canRaise: false, sources: { usage, ...seat.sources }, press: seat.press }
+    if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
     if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...snapshot(asker, args) })
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
   }
 
-  const liveLeads = () => leads.live().map(one => ({ ...one, harness: APP_NAMES[leads.callerOf(one.lead)?.host as Host] }))
+  const liveLeads = () =>
+    [
+      ...leads.live().map(one => ({ ...one, harness: APP_NAMES[leads.callerOf(one.lead)?.host as Host] })),
+      ...seats.live().filter(({ lead }) => !leads.callerOf(lead)).map(one => ({ ...one, harness: SEAT_NAME })),
+    ].sort((a, b) => b.updatedAt - a.updatedAt)
 
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, asked } = asker
+    const { lead, who, meta, asked, sources, press } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
       const answer = await members.call(act, who, given, signal, meta, 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
     }
-    const own = members.of(who.connection, lead)
+    const own = sources.members.of(who.connection, lead)
+    if (press && PRESSED.includes(tool)) return pressed(tool, asker, args, press)
     switch (tool) {
       case 'panel_set_autonomy':
         return setLevel(asker, args)
@@ -224,14 +243,14 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
   function snapshot(asker: Asker | undefined, args: Args) {
     const linearSlug = ownSlug() ?? null
     if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
-    const { lead, who, acts } = asker
+    const { lead, who, acts, sources } = asker
     return { activeLead: lead, linearSlug, acts, ...viewOf(sources, who.connection, lead, args as Wanted), requests: shownRequests(asker) }
   }
 
-  function shownRequests({ who, lead, asked }: Asker) {
+  function shownRequests({ who, lead, asked, sources }: Asker) {
     const before = asked.get(lead)
     const now = Date.now()
-    const waiting = requestsOf(members.of(who.connection, lead))
+    const waiting = requestsOf(sources.members.of(who.connection, lead))
     const next = new Map(waiting.map(({ request: { id } }) => [id, before?.get(id) ?? { firstSeenAt: now, isLoaded: false }]))
     asked.set(lead, next)
     return waiting.map(({ member, request: { id, kind, title, input, inputLength, options } }) => ({
@@ -251,24 +270,74 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     return done({ request: found.id, input: found.input, fullLength: found.inputLength, isUntrusted: true })
   }
 
+  const isLower = (level: unknown, now: number) => typeof level === 'number' && level < now
+
   function setLevel({ who, lead, canRaise }: Asker, { level, goal }: Args): PanelAnswer {
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
     // Nothing runs between this look at the level and the change, so it cannot become a raise.
-    if (!canRaise && (goal !== undefined || (level as number) >= leads.autonomy(lead).level)) return { refused: PANEL_REFUSALS.onlyDown }
+    if (!canRaise && (goal !== undefined || !isLower(level, leads.autonomy(lead).level))) return { refused: PANEL_REFUSALS.onlyDown }
     // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
     leads.hold(who, lead)
     return kept(leads.setAutonomy(lead, level, goal), set => ({ level: set.level, previousLevel: set.previousLevel, setAt: set.setAt, ...(set.goal === undefined ? {} : { goal: set.goal }) }))
   }
 
-  function mark(lead: string, { action, ids, digest }: Args): Checked<true> {
-    if (action === 'mark_all_read') return typeof digest === 'string' && ids === undefined ? leads.markAllRead(lead, digest) : { error: PANEL_REFUSALS.action }
+  function mark(lead: string, args: Args): Checked<true> {
+    const asked = markAsked(lead, args, leads.decisions)
+    if ('error' in asked) return asked
+    const { digest, state, entries } = asked.value
+    return digest === undefined ? leads.mark(lead, state, entries) : leads.markAllRead(lead, digest)
+  }
+
+  type Marked = { digest: string; state?: undefined; entries?: undefined } | { digest?: undefined; state: (typeof MARKS)[keyof typeof MARKS]; entries: DecisionEntry[] }
+
+  /** What a press on an entry, or on all that is to review, asks for. */
+  function markAsked(lead: string, { action, ids, digest }: Args, logOf: Leads['decisions']): Checked<Marked> {
+    if (action === 'mark_all_read') return typeof digest === 'string' && ids === undefined ? { value: { digest } } : { error: PANEL_REFUSALS.action }
     const state = Object.hasOwn(MARKS, action as string) ? MARKS[action as keyof typeof MARKS] : undefined
     const most = state === 'unflagged' ? MAX_ENTRIES : 2
     if (!state || digest !== undefined || !Array.isArray(ids) || ids.length < 1 || ids.length > most) return { error: PANEL_REFUSALS.action }
-    const log = leads.decisions(lead)
+    const log = logOf(lead)
     if ('error' in log) return log
     const entries = (log.value?.entries ?? []).filter(({ id, at }) => ids.includes(markKey(lead, id, at)))
-    return entries.length === new Set(ids).size ? leads.mark(lead, state, entries) : { error: LEAD_REFUSALS.entry }
+    return entries.length === new Set(ids).size ? { value: { state, entries } } : { error: LEAD_REFUSALS.entry }
+  }
+
+  // --- what a Claude Code lead's own mod does (spec 0021, S5.4) ---
+
+  function actOf(tool: string, { lead, sources }: Asker, args: Args): Checked<PressAct> {
+    if (tool === 'panel_set_autonomy') {
+      const { level, goal } = args
+      const isDown = goal === undefined && (level === 1 || level === 2) && isLower(level, sources.leads.autonomy(lead).level)
+      return isDown ? { value: { act: 'level', level } } : { error: PANEL_REFUSALS.onlyDown }
+    }
+    if (tool === 'panel_toggle_todo') {
+      const [list, ticks] = [sources.leads.roster(lead), sources.leads.ticks(lead)]
+      if ('error' in list) return list
+      if ('error' in ticks) return ticks
+      const todo = list.value?.todos.find(({ id }) => id === args.id)?.id
+      if (todo === undefined || ticks.value.done.includes(todo)) return { error: LEAD_REFUSALS.todo }
+      return { value: { act: 'tick', todo, isTicked: !ticks.value.ticking.some(({ name }) => name === todo) } }
+    }
+    const asked = markAsked(lead, args, () => {
+      const read = sources.leads.review(lead)
+      return 'error' in read ? read : { value: read.value.logs[0]?.log }
+    })
+    if ('error' in asked) return asked
+    const { digest, state, entries } = asked.value
+    return { value: digest === undefined ? { act: 'mark', state, entries: entries.map(({ id, at }) => ({ id, at })) } : { act: 'mark_all', digest } }
+  }
+
+  async function pressed(tool: string, asker: Asker, args: Args, press: SeatLead['press']): Promise<PanelAnswer> {
+    const asked = actOf(tool, asker, args)
+    if ('error' in asked) return { refused: asked.error }
+    const act = asked.value
+    const before = asker.sources.leads.autonomy(asker.lead)
+    const came = await press(act)
+    if (!came) return { text: 'no answer' }
+    return kept(came, () => {
+      if (act.act === 'level') return { level: act.level, previousLevel: before.level, setAt: Date.now() }
+      return act.act === 'tick' ? { isTicked: act.isTicked, isDone: false } : {}
+    })
   }
 
   // The page reads `data`. The text is there because an answer has to have some.
@@ -293,7 +362,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
       const given = BROWSER_TOOLS.includes(tool as string) ? await checked(tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
-      return 'refused' in given ? { refused: refusalText(given) } : { data: given.data ?? {} }
+      if (!('refused' in given)) return given.data ? { data: given.data } : {}
+      return { refused: given.refused === SEAT_REFUSALS.unheard ? given.refused : refusalText(given) }
     },
   }
 }

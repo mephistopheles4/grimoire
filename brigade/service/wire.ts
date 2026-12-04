@@ -5,7 +5,7 @@
 //   shim     hello    { version, folder, member? }   once, first
 //   service  welcome  { version, key }               the answer to hello
 //   shim     account  { digest }                     its session's account, made with that key (./account.ts)
-//   shim     client   { ui }                         its client can show the Brigade panel, said at each connection
+//   shim     client   { ui, name? }                  whether its client can show the Brigade panel, and its name, said at each connection
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      {}                             to every shim, when it ends for a restart
@@ -18,7 +18,7 @@ import type { Socket } from 'node:net'
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean }
+export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean; name?: string }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }
@@ -38,6 +38,12 @@ const UI = 'com.google.antigravity/ui'
 export function showsPanel(params: unknown): boolean {
   const capabilities = ((params as Message | undefined)?.capabilities ?? {}) as Message
   return Boolean(capabilities[UI] ?? (capabilities.extensions as Message | undefined)?.[UI])
+}
+
+/** The name a client gives itself in its `initialize`. */
+export function clientName(params: unknown): string | undefined {
+  const name = ((params as Message | undefined)?.clientInfo as Message | undefined)?.name
+  return typeof name === 'string' ? name : undefined
 }
 
 export function send(socket: Socket, message: Control | Message): void {

@@ -4,6 +4,9 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './start.ts'
 import type { Inputs, InstallPorts, Platform } from './start.ts'
+import type { DecisionLog, MarksFile } from './decisions.ts'
+import type { GhPr } from './roster.ts'
+import type { Pair, Roster } from './types'
 import {
   SESSION_ID,
 // @ts-expect-error TS5097: Node needs the extension.
@@ -47,6 +50,70 @@ export type EngineAnswer =
   | { refused: string }
   /** `claude` ran, or may have. With a member the install goes on, and a call with `finish` answers its end. */
   | { result: string; member?: string }
+
+// --- the Brigade panel in a browser (docs/spec/0021-brigade-panel-browser.md, S5) ---
+//
+// The mod's `status` calls for it have `engine: { config, browser }`. The seat is the place
+// that the service gives one session on one connection, and `seat` is its key.
+
+/** What the mod asks: to open a page, to give its seat another session id, to keep what its pane shows, to hear of a press, or to end the seat. */
+export type BrowserInput =
+  | { open: { session: string }; seat?: string }
+  | { seat: string; move: { session: string } }
+  | { seat: string; state: LeadState }
+  | { seat: string; listen: { results: PressResult[] } }
+  | { seat: string; leave: true }
+
+/** What a lead's pane shows. A list that the mod cannot read is left out. */
+export type LeadState = {
+  name: string
+  roster?: Roster
+  ticks: { ticking: Pair[]; done: string[] }
+  level: { level: 1 | 2 | 3; setAt: number; goal?: string }
+  /** The entries the pane draws, and null when there is no log. */
+  log?: DecisionLog | null
+  marks: MarksFile
+  /** Where the pane moved a working card, by its title. */
+  moves: Pair[]
+  /** What `gh` answered for the roster's cards: `named` for those that name a repository, `pinned` the one of the others. */
+  pulls: { base: GhPr[]; named: GhPr[]; pinned?: string; isDown: boolean }
+}
+
+/** The whole state in JSON, in UTF-8 bytes. */
+export const MAX_STATE_BYTES = 1024 * 1024
+
+/** What a press in the browser asks of the mod. An entry is named by its id and its time. */
+export type PressAct =
+  | { act: 'level'; level: 1 | 2 }
+  | { act: 'mark'; state: 'read' | 'flagged' | 'unflagged'; entries: { id: string; at: number }[] }
+  | { act: 'mark_all'; digest: string }
+  | { act: 'tick'; todo: string; isTicked: boolean }
+
+export type Press = PressAct & { id: string }
+
+/** What came of a press. Nothing changed but when it is `done`. */
+export type PressResult = { id: string; result: 'done' | 'changed' | 'full' | 'unwritten' | 'refused' }
+
+/** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. */
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[] }
+
+/** What one answer of the service tells the mod: an empty one is an older service's, and undefined a failure. */
+export function browserAnswer(answer: { isError?: boolean; content?: unknown }): BrowserAnswer | { refused: string } | undefined {
+  const given = engineAnswer(answer)
+  if (answer.isError || (given && 'refused' in given)) return given && 'refused' in given ? given : undefined
+  try {
+    const { said, seat, isOver, presses } = JSON.parse((answer.content as { text: string }[])[0].text)
+    return {
+      ...(typeof said === 'string' ? { said } : {}),
+      ...(typeof seat === 'string' ? { seat } : {}),
+      ...(isOver === true ? { isOver } : {}),
+      ...(Array.isArray(presses) ? { presses } : {}),
+    }
+  } catch {
+    // It answers with the members, as to any other `status`.
+    return {}
+  }
+}
 
 /** What the shim answers when it reached no service: no call has run. */
 export const NO_SERVICE = 'The Brigade service did not start.'
