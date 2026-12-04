@@ -91,8 +91,6 @@ import {
   isTypedHere,
   pressId,
   stateOf,
-  STATUS_DENIED,
-  STATUS_NAME,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import type { Inputs as StartInputs } from './start.ts'
@@ -158,9 +156,14 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, harnessName, isLive, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
+  RECORDS_UNREAD, harnessName, hasMessages, isLive, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './dispatch.ts'
+import type { Kept } from './messages.ts'
+import {
+  messagesFile, newest, readKept,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './messages.ts'
 import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
@@ -562,6 +565,15 @@ let polling = false
 let members: Member[] = []
 let membersUnread = false
 const recordMemory: RecordMemory = new Map()
+let recordsAt: string | undefined
+// The member whose messages the pane shows, and its file as last read: undefined while it can't be.
+// Module memory only, so no tool of the session reads them.
+let openedMember: { id: string; kept?: Kept } | undefined
+async function readOpened(id: string, $: EngineInterface) {
+  const kept = recordsAt === undefined ? undefined : await readKept(messagesFile(recordsAt, id), async path => String(await $.fs.read(path)))
+  // The service writes the file in place, so one caught half-written leaves what was read before.
+  return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
+}
 // The quiet-member watch's times and the last poll's matched rows (spec
 // 0006), in module memory only: a reload starts every window again.
 const watch = newWatch()
@@ -615,6 +627,11 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (!open()) return
     members = records.members
     membersUnread = !records.complete
+    recordsAt = folder
+    const wanted = openedMember?.id
+    const reread = wanted === undefined ? undefined : await readOpened(wanted, $)
+    // The owner may have closed it or opened another meanwhile.
+    if (openedMember?.id === wanted) openedMember = reread
     await redraw($)
     // The quiet-member watch (spec 0006): the send and receive hooks match
     // against this poll's rows, and a member idle with no report since the
@@ -3019,14 +3036,18 @@ type Seat = {
 }
 let browserSeat: Seat | undefined
 
-/** One call for the panel in a browser. Undefined when it failed. */
+/**
+ * One call for the panel in a browser. Undefined when it failed on its way or in the service.
+ * `$.mcp.call` throws only for a call that never left: one that did answers with `isError`, after a
+ * crash or a timeout too (measured on 2.1.336).
+ */
 async function askBrowser($: EngineInterface, config: string, browser: BrowserInput): Promise<BrowserAnswer | { refused: string } | undefined> {
   try {
     const server = await $.mcp.connect('brigade')
     if (!server.isConnected) return NOT_CONNECTED
     return browserAnswer(await $.mcp.call(server.server, 'status', { engine: { config, browser } }))
-  } catch {
-    return undefined
+  } catch (err) {
+    return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
   }
 }
 
@@ -3795,11 +3816,6 @@ export const register: Register = on => {
     }
   }).catch(() => ({ ...LOG_CAUGHT }))
 
-  // The service takes `engine` from this module alone, and a model can write an input that no
-  // tool declares. The engine shows this hook the calls of the model and of its subagents, and
-  // not the module's own. It decides from the call by itself, and denies when it fails.
-  on('tool.call', { tool: STATUS_NAME }, ($, e, next) => (Object.hasOwn(e, 'engine') ? { deny: STATUS_DENIED } : next(e))).catch(() => ({ deny: STATUS_DENIED }))
-
   // read_autonomy, answered here and nowhere beneath. A throw becomes a
   // refusal with no engine message, which means level 1.
   on('tool.call', { tool: AUTONOMY_NAME }, async ($, e) => {
@@ -4057,6 +4073,12 @@ export const register: Register = on => {
     }
     if (e.element === 'dsearch-clear') {
       await update($, query, () => '')
+      return { element: e.element }
+    }
+    const written = /^messages-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/.exec(e.element)?.[1]
+    if (written !== undefined) {
+      openedMember = openedMember?.id === written ? undefined : await readOpened(written, $)
+      await redraw($)
       return { element: e.element }
     }
     if (e.element.startsWith('grp-')) {
@@ -4538,8 +4560,37 @@ export const register: Register = on => {
     // reply or hand off (issue 581).
     // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
     const opens = (c: Card) => (appLink(c, found.get(c.title)) ?? memberOf(c, members, now)?.chat) !== undefined
-    // A member with no roster card: what its record says, and Open for a Codex one, since
-    // each other act of the pane's is on a roster card.
+    // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
+    // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
+    const messagesOf = (member: Member | undefined, place: string) => {
+      if (member === undefined || !hasMessages(member)) return null
+      const opened = openedMember?.id === member.id ? openedMember : undefined
+      const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
+      const none = opened?.kept === undefined ? "The messages can't be read now." : isLive(member) ? 'It has written nothing yet.' : 'No messages are kept of it.'
+      return (
+        <Box flexDirection="column">
+          <Box flexDirection="row">
+            <Button key={`messages-${place}-${member.id}`} plain dimColor onPress={noop}>
+              {opened === undefined ? '▸ Messages' : '▾ Messages'}
+            </Button>
+          </Box>
+          {opened !== undefined && shownRows.length === 0 && <Text dimColor>{none}</Text>}
+          {opened !== undefined &&
+            shownRows.map(({ at, lines }) => (
+              <Box flexDirection="column" marginBottom={1}>
+                <Text dimColor>{ageText(at, now) ?? ''}</Text>
+                {lines.map(line => (
+                  <Text wrap="wrap">{line === '' ? ' ' : line}</Text>
+                ))}
+              </Box>
+            ))}
+          {/* The panel in a browser is there on Windows alone (spec 0021). */}
+          {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined && sepOf(recordsAt) === '\\' ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
+        </Box>
+      )
+    }
+    // A member with no roster card: what its record says, Open for a Codex one, and Messages,
+    // since each other act of the pane's is on a roster card.
     const memberCard = ({ member, status }: MemberCard, i: number) => {
       const look = statusOf(status)
       const age = ageText(member.stateAt, now)
@@ -4579,6 +4630,7 @@ export const register: Register = on => {
             <Text dimColor wrap="truncate-end">
               {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
             </Text>
+            {messagesOf(member, 'm')}
           </Box>
         </Box>
       )
@@ -4999,6 +5051,7 @@ export const register: Register = on => {
               </Box>
             )}
           </Box>
+          {messagesOf(memberOf(c, members, now), String(i))}
         </Box>
       )
     }

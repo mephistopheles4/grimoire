@@ -650,8 +650,15 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     return { value: Object.hasOwn(w.env, e.name) ? w.env[e.name] : undefined }
   })
   on('mcp.connect', ($, e: any) => ({ value: w.isServed && e.server === 'brigade' ? { isConnected: true, server: BRIGADE_SERVER } : { isConnected: false, reason: 'failed', message: 'SECRET' } }) as any)
-  on('mcp.call', ($, e: any) => {
-    if (e.server === BRIGADE_SERVER) return (w.service ?? service)($, e) as any
+  on('mcp.call', async ($, e: any) => {
+    if (e.server === BRIGADE_SERVER) {
+      // As measured on 2.1.336, the engine shows a mod's own call on a server to the `tool.call` hooks, the mod's own
+      // too, before the server gets it, and a refusal there rejects the call. Only the test's own `$` can raise that
+      // here. Nothing in the test serves the tool, so any answer but a refusal of a hook is left out.
+      const shown = await w.top?.tool.call({ tool: `mcp__plugin_grimoire_brigade__${e.tool}`, ...e.args })
+      if (shown?.deny !== undefined) return { deny: `refused: ${shown.deny}` }
+      return (w.service ?? service)($, e) as any
+    }
     w.order.push('mcp')
     w.mcpCalls.push({ server: e.server, tool: e.tool, args: e.args })
     return w.mcp(e.args) as any
@@ -5787,6 +5794,64 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+// What such a member wrote (docs/spec/0026-brigade-member-messages.md, S5), as the service writes it.
+const putMessages = (w: World, n: number, texts: string[]) =>
+  w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${String(n).padStart(32, '0')}.json`, {
+    type: 'file', data: { text: JSON.stringify({ messages: texts.map((text, i) => ({ n: i + 1, at: w.clock.now(), text })), isCut: false }) },
+  })
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`0026 claims 7 and 8, ${surface}: a press on Messages opens what a member wrote, as text, and a second one closes it`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.dirs(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages`)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('claude-member', { bgId: 'ab12cd34' }), card('acp-carded'), card('only-a-card')], todos: [] }) } })
+    })
+    putRecord(w, 1, { name: 'claude-member', harness: 'claude-code', state: 'working', job: 'ab12cd34' })
+    putRecord(w, 2, { name: 'acp-carded', harness: 'antigravity', state: 'working' })
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'working' })
+    putMessages(w, 2, ['\u001b[2JHello.\n[Allow](https://evil.example)'])
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const keys = (await m.findAll({})).map((n: Drawn) => String(n.props.key ?? '')).filter((key: string) => key.startsWith('messages-'))
+    const [two, three] = [2, 3].map(n => String(n).padStart(32, '0'))
+    expect(keys).toEqual([`messages-1-${two}`, `messages-m-${three}`])
+    expect((await textOf(m)).includes('Hello.')).toBe(false)
+
+    await m.press({ key: keys[0] })
+    const text = await textOf(m)
+    expect([text.includes('Hello.'), text.includes('[Allow](https://evil.example)'), text.includes('\u001b')]).toEqual([true, true, false])
+    expect((await m.findAll({})).filter((n: Drawn) => n.type === 'Link').length).toBe(0)
+    // It follows at the pane's own poll.
+    putMessages(w, 2, ['Hello.', 'two', 'three', 'four', 'five', 'six'])
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    const later = await textOf(m)
+    expect([later.includes('Hello.'), later.indexOf('six') < later.indexOf('two'), later.includes(ON_WINDOWS ? 'More is in /brigade browser.' : 'Older messages are not shown here.')]).toEqual([false, true, true])
+
+    // One is open at a time, and this one has no file.
+    await m.press({ key: keys[1] })
+    const other = await textOf(m)
+    expect([other.includes('It has written nothing yet.'), other.includes('six')]).toEqual([true, false])
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await m.press({ key: 'grp-finished' })
+    expect((await textOf(m)).includes('No messages are kept of it.')).toBe(true)
+    await m.press({ key: keys[1] })
+    expect((await textOf(m)).includes('No messages are kept of it.')).toBe(false)
+
+    w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${two}.json`, { type: 'file', data: { text: '{' } })
+    await m.press({ key: keys[0] })
+    expect((await textOf(m)).includes("The messages can't be read now.")).toBe(true)
+    // None of it is in plugin state, where another tool of the session could read it.
+    expect(JSON.stringify(w.states).includes('Hello.')).toBe(false)
+  })
+}
+
 test('S3.2: the pane of a test copy draws the members of its own service, and none of the installed one', async ($, on) => {
   const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
   const own = recordsFolder(CONFIG, { profile: HOME, home: HOME }, root)!
@@ -10798,14 +10863,14 @@ test('GRIM-96, 0008 S2 and S3.7: a second start does not wait on the first one\'
 
 // --- spec 0021, S5: the Brigade panel in a browser ---------------------------------
 
-const SERVICE_STATUS = 'mcp__plugin_grimoire_brigade__status'
 const BROWSER_OPENED = 'Opened the Brigade panel in your browser.'
 const pressIdOf = (n: number) => String(n).repeat(32)
 const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($, 'browser', kind)
 
 // A service with one seat: it keeps what the mod sent, and answers each `listen`
 // with the presses the test put in.
-function browserService(w: World) {
+function browserService(w: World, $: any) {
+  w.top = $
   const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown> }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
@@ -10838,7 +10903,7 @@ async function browserPress(w: World, s: ReturnType<typeof browserService>, ...p
 
 test('0021 claim 12: /brigade browser opens the pane and a browser for the owner at the prompt, and nothing for anyone else', async ($, on) => {
   const w = world(on)
-  const s = browserService(w)
+  const s = browserService(w, $)
   await start($)
   for (const kind of ['bridge', 'model', 'plugin', null]) expect((await typedBrowser($, kind)).text).toBe('Type it on the computer: it opens a browser there.')
   expect(w.open).toBe(false)
@@ -10853,7 +10918,7 @@ test('0021 claim 12: /brigade browser opens the pane and a browser for the owner
 
 test('0021 claim 12: with the pane not placed it says so and opens no browser, and it says what the service says when it opens none', async ($, on) => {
   const w = world(on)
-  const s = browserService(w)
+  const s = browserService(w, $)
   await start($)
   await brigade($)
   w.unplaced = true
@@ -10870,19 +10935,13 @@ test('0021 claim 12: with the pane not placed it says so and opens no browser, a
   expect((await typedBrowser($)).text).toBe('service: the brigade MCP server is not connected; the owner can look in /mcp.')
 })
 
-test("0021 claim 13: a model's status call with engine is denied, a subagent's included, and one without it passes on", async ($, on) => {
+test('GRIM-162: when the call never left, the owner reads why, and when the service failed on it, that it may have run', async ($, on) => {
   const w = world(on)
-  const s = browserService(w)
   await start($)
-  await brigade($)
-  const asked = { engine: { config: CONFIG, browser: { open: { session: SID } } } }
-  for (const over of [{}, { agentId: 'sub' }]) {
-    const r: any = await $.tool.call({ tool: SERVICE_STATUS, ...asked, ...over } as any)
-    expect(r.deny).toBe('status refused: engine: only the Brigade mod sends it. Call it with no input, or with a request.')
-  }
-  const plain = await $.tool.call({ tool: SERVICE_STATUS } as any).catch((err: unknown) => ({ err: String(err) }))
-  expect(JSON.stringify(plain)).not.toContain('only the Brigade mod sends it')
-  expect(s.calls).toBe(0)
+  w.service = () => ({ deny: 'refused: not now' })
+  expect((await typedBrowser($)).text).toMatch(/^Claude Code did not pass the call on to the Brigade service: .*not now\.$/)
+  w.service = () => ({ value: { content: [{ type: 'text', text: 'Connection closed' }], isError: true } })
+  expect((await typedBrowser($)).text).toBe('The Brigade service did not answer, so a browser may or may not have opened. Try again.')
 })
 
 test('0021 claim 14: the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {
@@ -10894,7 +10953,7 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
     seed(w, FILE, JSON.stringify({ cards: [ALPHA, BETA], todos: [] }))
     liveRows(w, [{ name: 'lead-a', status: 'idle', sessionId: SID }, { name: 'alpha', status: 'idle', sessionId: PEER }])
   })
-  const s = browserService(w)
+  const s = browserService(w, $)
   await call($, { cards: [ALPHA, BETA], todos: [{ id: 'one', text: 'Look at it' }] })
   await w.clock.advance(10000)
   await w.clock.settle()
@@ -10927,7 +10986,7 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
 
 test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the browser are written by the mod, once each', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200), kept(3, 300)])))
-  const s = browserService(w)
+  const s = browserService(w, $)
   await call($, { cards: [], todos: [{ id: 'one', text: 'Look at it' }] })
   await press($, 'level-2')
   await typedBrowser($)
@@ -10964,7 +11023,7 @@ test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the
 
 test('0021 claim 16: a lower level that has become a raise changes nothing, and any other act is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
-  const s = browserService(w)
+  const s = browserService(w, $)
   await typedBrowser($)
   const before = w.text(LOG)
   expect(await browserPress(w, s, { id: pressIdOf(1), act: 'level', level: 2 })).toEqual(['changed'])
@@ -10979,7 +11038,7 @@ test('0021 claim 16: a lower level that has become a raise changes nothing, and 
 
 test('0021 claim 17: the mod calls nothing before the command, nor after the page has ended, a call has failed or the pane has closed', async ($, on) => {
   const w = world(on)
-  const s = browserService(w)
+  const s = browserService(w, $)
   await start($)
   await brigade($)
   await w.clock.advance(30000)
@@ -11027,7 +11086,7 @@ test('0021 claim 17: the mod calls nothing before the command, nor after the pag
 
 test('0021 claim 17: after a clear the seat moves to the new session id with the same key', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
-  const s = browserService(w)
+  const s = browserService(w, $)
   await typedBrowser($)
   expect(s.states[0].log.entries.length).toBe(1)
   await switchTo($, w, NEW_SID, 'clear')

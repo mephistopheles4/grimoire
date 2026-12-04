@@ -211,6 +211,10 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   await lead.call('send', { member: 'worker', message: 'say Bye.' });
   await until('it has answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('\n\nBye.'));
   assert.equal(prompts()[1], 'A message from the session that leads you, not from the owner:\n\nsay Bye.');
+  const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
+  // Its thought, its tool call and what that put out are none (docs/spec/0026-brigade-member-messages.md, claim 2).
+  await until('all it wrote is kept', () => kept().length === 3);
+  assert.deepEqual(kept(), ['Hello.', 'Ready.', 'Bye.']);
 
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
   assert.deepEqual([isRunning(first.pid), isLocked(), existsSync(worktree)], [false, false, true]);

@@ -238,7 +238,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     })
   }
 
-  // A model can call `status` with any input, so the mod denies its call, and this takes none but a Claude Code lead's.
+  // Any client can call `status` with any input, and this takes none but a Claude Code lead's. Its model's call looks like its mod's.
   function refusalOf(who: Caller, engine: Args, meta: unknown): string | undefined {
     const from = conversationOf(meta)
     if ('refused' in from) return from.refused

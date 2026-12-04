@@ -48,8 +48,8 @@ popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; in the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
-row has one of its own, from the service's record of it, with its state, repository and issue, and no button but a Codex member's **Open**:
-while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
+row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, and for a Codex member **Open**.
+The row is there while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
 and one whose service stopped without ending it says `not answering`.
 **Open** on a Codex member's row opens its chat in the Codex app. While the member lives you can read along there. The
 chat does not follow by itself: press **Retry** in it for what came since. **Branch chat** there starts a second chat
@@ -281,7 +281,8 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
 your lead. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
 open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
-maker, and a permission request can hold a password or a key. So sign out before you let one loose there. If the page says that its link was used already and that
+maker, and a permission request can hold a password or a key. So sign out before you let one loose there. A Claude Code agent that may use
+Brigade's `status` without asking you can open the page again by itself, so do not allow both to the same one. If the page says that its link was used already and that
 was not you, open it again at once, which ends the other page. What it can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 

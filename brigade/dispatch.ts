@@ -173,6 +173,9 @@ export async function readMembers(folder: string, io: Io, memory: RecordMemory):
   return { members, complete }
 }
 
+/** Whether the service has what it wrote: it runs each member's program but a Claude Code one's (docs/spec/0026-brigade-member-messages.md). */
+export const hasMessages = (m: { harness: string }): boolean => m.harness !== CLAUDE_CODE
+
 export const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.get(m.state) === 'idle'
 
 /** A member's state as its card says it. The service follows a Claude Code member without running it, so only another one's silence says the service has gone. */
