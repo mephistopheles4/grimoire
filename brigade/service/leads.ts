@@ -110,17 +110,17 @@ const MAX_BYTES = {
 }
 type File = keyof typeof MAX_BYTES
 
-const isLine = (max: number) => (v: unknown) => typeof v === 'string' && v !== '' && oneLine(v, max) === v
+export const isLine = (max: number) => (v: unknown) => typeof v === 'string' && v !== '' && oneLine(v, max) === v
 const isWorkspace = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_WORKSPACE && 'value' in folderSpelling(v, PLATFORM)
 
-const isTicks = shape({
+export const isTicks = shape({
   kind: v => v === 'ticks',
   v: v => v === 1,
   // As many pairs as the mod's own reading keeps, so that it drops none.
   ticking: v => each(shape({ name: isText, value: isText }))(v) && ticksFrom(v).length === (v as Pair[]).length,
   done: v => each(isText)(v) && (v as string[]).length <= MAX_TICKS,
 })
-const isAutonomy = shape({
+export const isAutonomy = shape({
   kind: v => v === 'autonomy',
   v: v => v === 1,
   level: isLevel,

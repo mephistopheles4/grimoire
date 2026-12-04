@@ -2,6 +2,7 @@
 // start from, and a bare connection to the service's pipe.
 
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
@@ -34,6 +35,33 @@ export function standIn() {
       };
     },
   };
+}
+
+/**
+ * What `startService` takes as its `web` to open links in no browser. `signIn` signs in with the
+ * last link, as the page does, and answers what that page can do.
+ */
+export function browser(platform = 'win32') {
+  process.env.SystemRoot ??= 'C:\\Windows';
+  const links = [];
+  const start = (_program, [address]) => {
+    links.push(new URL(address));
+    const opener = new EventEmitter();
+    setImmediate(() => opener.emit('spawn'));
+    return opener;
+  };
+  const signIn = async () => {
+    const { origin, hash } = links.at(-1);
+    const post = async (path, body, token) => {
+      const answer = await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+      const text = await answer.text();
+      return text && JSON.parse(text);
+    };
+    const { token, lead } = await post('/sign-in', { code: hash.slice(1) });
+    const call = (tool, inputs = {}) => post('/call', { tool, inputs }, token);
+    return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
+  };
+  return { links, signIn, web: { platform, start } };
 }
 
 /** A main checkout of `owner/repo`, with no commit in it. */

@@ -448,7 +448,7 @@ On Windows the owner can open the same panel in an ordinary browser ([spec 0021]
 
 B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity app alone. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
 
-B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` When the lead on the page has gone, the list comes back by itself (L5).
+B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` Both end with `A Claude Code lead joins when you type /brigade browser in its chat.` When the lead on the page has gone, the list comes back by itself (L5).
 
 B3. **The end of the page** is the whole page, as in E1, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. There are two cases:
 
@@ -459,7 +459,7 @@ B3. **The end of the page** is the whole page, as in E1, and the page asks nothi
 
 The page also ends after two connections in a row that failed. One that only takes too long is E2.
 
-B4. **The level only goes down.** The levels above the one in force are off, drawn as in A7, and a press on the one in force does nothing. Below the level's own sentence stands `To raise it, use the Brigade panel in the Antigravity app.`, except at Turbo. For a lead in the Codex app it names that app. A goal is shown and cannot be changed. After a lower level the warning of A6 comes each time, with its line to copy, because the page cannot write to the lead.
+B4. **The level only goes down.** The levels above the one in force are off, drawn as in A7, and a press on the one in force does nothing. Below the level's own sentence stands how to raise it, except at Turbo. For a lead in the Antigravity app: `To raise it, use the Brigade panel in the Antigravity app.` For one in the Codex app it names that app. For one in Claude Code: `To raise it, type this in the lead's chat:` and, each on a row of its own with **Copy**, `/brigade auto` while the level is Manual, and `/brigade turbo ` with `and your goal` after it. A goal is shown and cannot be changed. After a lower level the warning of A6 comes each time, with its line to copy, because the page cannot write to the lead.
 
 B5. **Sign out** is a text button at the right of the lead's bar, and stands below the list and below `No lead is open`. It asks nothing first: the owner can open the page again at once, and nothing is lost.
 

@@ -163,7 +163,7 @@ decides it, flagged "Owner's call:", stopped only by Claude's own guardrails and
 instructions file decides it; a fresh session a context
 figure prompts waits for you at level 2, and is logged and flagged at level 3.
 Only your press or your own `/brigade manual`, `/brigade auto [goal]`
-or `/brigade turbo <goal>` moves the level, and
+or `/brigade turbo <goal>` moves the level, a press [in a browser](#in-a-browser) only down, and
 the level in force is drawn on every view (on Desktop, at the pane's foot), 3 in the warning colour; a lowering or a 2 you type also gives the lead one turn, so it reads the new level at once (a 3 does not: tell the lead yourself); a 3 the
 command set shows its goal under the slider (an Auto goal reaches the lead through `read_autonomy` and is not drawn). On Desktop, while the pane is open, a chip left of the model name under the prompt names the level; a press on it opens a popover of the three levels beside the message box. A pick there is a press on the slider, with one difference: a raise acts while the popover is open, whether or not the pane is in view. The popover needs Claude Code 2.1.331 or later; on an older one the chip opens nothing. Each move
 is logged as your own decision ("Owner"). The level is the last one set, kept in plugin
@@ -254,19 +254,27 @@ chat's session was a member's, the chat can't lead: start another one.
 
 ### In a browser
 
-On Windows you can have the Antigravity app's panel in your ordinary browser, as wide as you like. Press
-**Open in browser** at the end of **Sessions**. The page starts on that conversation, and **Change** lists the others
-that are open now, chats in the Codex app included. There is one page at a time: opening another ends the one before.
+On Windows you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
+Codex app and Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code
+lead type `/brigade browser` at the prompt, on that computer. The Codex app opens none, but its chats are in the list. The
+page starts on the lead that opened it, and **Change** lists the others. There is one page at a time: opening another ends
+the one before.
 
-You can do there what you do in the Antigravity app, for a Codex chat too, with these differences:
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade browser` in
+it, and is there as long as its Brigade pane is open and the page is signed in. The page shows what that pane shows of its
+cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
+is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 
-- **The level only goes down.** To raise it, or to write a goal, use the panel in the lead's own app.
+You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
+
+- **The level only goes down.** To raise it, or to write a goal, use the panel in the lead's own app, or type the
+  command that the page shows in the Claude Code lead's chat.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
-the app. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
+your lead. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
 open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
 maker, and a permission request can hold a password or a key. So sign out before you let one loose there. If the page says that its link was used already and that
 was not you, open it again at once, which ends the other page. What it can reach:

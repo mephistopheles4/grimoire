@@ -6,7 +6,6 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -16,7 +15,7 @@ import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
 import { configDigest } from './ports.ts';
 import { openUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
@@ -655,30 +654,12 @@ test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, a
 
 // --- a page in a browser (spec 0021, S4) ---
 
-/** A service that opens its links in a stand-in for a browser. `signIn` signs in with the last link, as the page does. */
+/** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t, platform = 'win32') {
-  process.env.SystemRoot ??= 'C:\\Windows';
-  const links = [];
-  const start = (_program, [address]) => {
-    links.push(new URL(address));
-    const opener = new EventEmitter();
-    setImmediate(() => opener.emit('spawn'));
-    return opener;
-  };
-  const service = await serve({ web: { platform, start } });
+  const { links, signIn, web } = browser(platform);
+  const service = await serve({ web });
   // The web server's own tests count the open ports of this process.
   t.after(() => service.close());
-  const signIn = async () => {
-    const { origin, hash } = links.at(-1);
-    const post = async (path, body, token) => {
-      const answer = await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
-      const text = await answer.text();
-      return text && JSON.parse(text);
-    };
-    const { token, lead } = await post('/sign-in', { code: hash.slice(1) });
-    const call = (tool, inputs = {}) => post('/call', { tool, inputs }, token);
-    return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
-  };
   return { links, service, signIn };
 }
 /** Opens the page as the owner does, from the app's panel. */

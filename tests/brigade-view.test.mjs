@@ -492,6 +492,12 @@ test('the mod\'s modules never ask for the costly breakdown', () => {
   }
 });
 
+test('0021 claim 17: the close of the pane gives up the seat in the browser panel', () => {
+  const text = readFileSync(join(root, 'brigade/register.tsx'), 'utf8');
+  const hook = text.slice(text.indexOf("on('ui.close', { id: PANE }")).split(/\n {2}\}\)/)[0];
+  assert.match(hook, /^ {4}leaveBrowser\(\$\)\r?$/m);
+});
+
 test('the writer names no breakdown, no cost and no limits of its own (GRIM-126)', () => {
   // Code only: a comment may say what the writer never does.
   const code = readFileSync(join(root, 'brigade/writer.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

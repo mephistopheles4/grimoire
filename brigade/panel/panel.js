@@ -1141,7 +1141,7 @@
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
-          isTooHigh(3) && h('p', { key: 'raise' }, host.words.raise[shownLead().harness]),
+          isTooHigh(3) && howToRaise(level),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && host.canRaise && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
@@ -1174,6 +1174,13 @@
     return h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
       h('button', { key: id, id: `tab-${id}`, type: 'button', role: 'tab', 'aria-selected': String(isShown(id)), 'aria-controls': `view-${id}`, tabindex: isShown(id) ? '0' : '-1', onclick: () => go(id) },
         VIEWS[id][0], counts[id] > 0 && h('span', { class: 'badge' }, String(counts[id])))));
+  }
+
+  /** How the owner raises the level in the lead's own app (B4). */
+  function howToRaise(level) {
+    const way = host.words.raise[snap.leads?.find(one => one.lead === snap.activeLead)?.harness];
+    return way && h('div', { key: 'raise' }, h('p', {}, way.says), way.lines.filter(one => one.level > level).map(({ id, text, then }) =>
+      h('div', { key: id, class: 'row typed' }, h('span', { id: `line-${id}`, class: 'line' }, text), then && h('span', {}, then), copyButton(id), noteAt(`copy ${id}`))));
   }
 
   const shortOf = id => id.slice(0, 8);

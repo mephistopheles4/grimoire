@@ -104,6 +104,18 @@ export const WEB_SAYS = {
   unsupported: 'The browser panel works on Windows only for now.',
 } as const
 
+/** Why the mod of a Claude Code lead, or a press for one, was refused (docs/spec/0021-brigade-panel-browser.md, S5). */
+export const SEAT_REFUSALS = {
+  client: 'only the Brigade mod of a Claude Code session may ask for this',
+  session: 'session: not an id that a Claude Code session can have in the panel',
+  taken: 'This session still has an earlier seat. Try again in 15 seconds.',
+  seat: 'seat: this connection has none with that key',
+  state: 'input: not what the Brigade mod sends',
+  refused: "the lead's session does not take that press",
+  /** The panel says this as it is. */
+  unheard: "The lead's session did not answer, so nothing changed.",
+} as const
+
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
 export const MIC_REFUSALS = {
   command: 'command: mute, unmute or stop',

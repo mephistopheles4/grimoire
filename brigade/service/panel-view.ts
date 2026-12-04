@@ -28,10 +28,11 @@ export const requestsOf = (members: readonly DispatchRecord[]): { member: Dispat
 /** What the owner chose in the panel of what there is to see. */
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
-type Sources = { leads: Leads; members: Pick<Members, 'of'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'graphs' | 'plans'> }
+/** Where one lead's panel comes from. `moves` is for a lead whose own session says them. */
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'graphs' | 'plans'>; moves?: Moves }
 
 /** One lead's whole panel, but for its requests, which the panel's own page has a say in. */
-export function viewOf({ leads, members, pullRequests, usage }: Sources, connection: string, lead: string, wanted: Wanted) {
+export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted) {
   const now = Date.now()
   const own = members.of(connection, lead)
   const graphs = usage.graphs(own)
@@ -40,7 +41,7 @@ export function viewOf({ leads, members, pullRequests, usage }: Sources, connect
   const ticks = leads.ticks(lead)
   const looked = pullRequests.look(connection, lead)
   const cards = roster?.cards ?? []
-  const moves = movesOf(cards, own, now)
+  const moves = said ?? movesOf(cards, own, now)
   const decisions = decisionsOf(leads, lead, wanted)
   const { level, setAt, goal } = leads.autonomy(lead)
   const errors = {
@@ -112,7 +113,7 @@ const shownRows = (groups: ReturnType<typeof prRows>) => {
   return { open: groups.open.map(shown), draft: groups.draft.map(shown), merged: groups.merged.map(shown), closed: groups.closed.map(shown) }
 }
 
-function decisionsOf(leads: Leads, lead: string, { historyPages, search, skipped }: Wanted) {
+function decisionsOf(leads: Sources['leads'], lead: string, { historyPages, search, skipped }: Wanted) {
   const read = leads.review(lead)
   if ('error' in read) return read
   const { logs, states } = read.value
@@ -139,7 +140,7 @@ function decisionsOf(leads: Leads, lead: string, { historyPages, search, skipped
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** What the lead gets when it opens the panel, and the page while it stands in the chat. Counts alone: no text of a member or a file. */
-export function countsOf({ leads, members }: Pick<Sources, 'leads' | 'members'>, connection: string, lead: string): string[] {
+export function countsOf({ leads, members }: { leads: Leads; members: Pick<Members, 'of'> }, connection: string, lead: string): string[] {
   const own = members.of(connection, lead)
   const [list, ticks, review] = [leads.roster(lead), leads.ticks(lead), leads.toReview(lead)]
   const { level } = leads.autonomy(lead)

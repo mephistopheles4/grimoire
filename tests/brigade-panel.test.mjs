@@ -1042,6 +1042,14 @@ test('claim 9: in a browser the higher levels are off, and a lower one shows the
   assert.doesNotMatch(turbo.seen(), /To raise it/);
 });
 
+test('S4.4: for a Claude Code lead the foot has the commands that raise the level, each to copy', async () => {
+  const leads = [{ ...LIVE[0], harness: 'Claude Code' }];
+  const { seen } = await openInBrowser({ leads, autonomy: { level: 1, setAt: 0 } });
+  assert.match(seen(), /To raise it, type this in the lead's chat:\/brigade autoCopy\/brigade turbo and your goalCopy/);
+  const auto = await openInBrowser({ leads, autonomy: { level: 2, setAt: 0 } });
+  assert.match(auto.seen(), /in the lead's chat:\/brigade turbo /);
+});
+
 test('S4.1: in a browser a link is the page\'s own, only to the two places, and tells them nothing of the page', async () => {
   const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
   const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'javascript:alert(1)'];

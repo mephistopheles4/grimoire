@@ -13,7 +13,7 @@ import { accountDigest } from './account.ts'
 import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
-import { hostOf, onLines, parse, send, showsPages } from './wire.ts'
+import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
 import type { Host } from './wire.ts'
 import { REFUSALS } from './words.ts'
 
@@ -78,8 +78,9 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
   let service: net.Socket | undefined
   let connecting = false
   let restartAsked = false
-  /** The harness can show pages, as it said once. Each service this shim reaches has to hear it, and the host. */
+  /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
+  let name: string | undefined
   /** The service it reached last has no rule for Codex, so a helper agent would pass for its chat there. */
   let isOlder = false
 
@@ -95,6 +96,7 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
     if (message?.method === 'initialize') {
       host = hostOf(message.params, host)
       page = showsPages(message.params)
+      name = clientName(message.params)
     }
     queue.push(line)
     void pass()
@@ -169,8 +171,9 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
           // An older service has no key and checks no account.
           if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
+          // Codex gives no name, so it never passes for a Claude Code lead (./seats.ts).
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
-          else if (host) send(socket, { brigade: 'client', ui: true })
+          else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
           isOlder = !(Array.isArray(message.hosts) && message.hosts.includes('codex'))
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })

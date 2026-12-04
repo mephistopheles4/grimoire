@@ -208,6 +208,8 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .levels button[aria-checked='true']:focus-visible { outline-color: currentColor; }
 .says { max-width: 80ch; margin-top: 7px; color: var(--soft); }
 .says .goal { margin-top: 5px; color: var(--text); }
+.typed { margin-top: 5px; }
+.typed .line { color: var(--text); white-space: pre; }
 .goal-box { margin-top: 10px; }
 .goal-box .warn { margin-top: 8px; }
 .goal-box .row { margin-top: 9px; }

@@ -21,12 +21,8 @@
 //   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came. A later one goes to `late`.
 //   canSend()                   whether this page sends here. Without it there is no `send`.
-//   canRaise                    whether the level may go up from here. If not, `words.raise` says
-//                               where, by the lead's app as the list of leads names it.
-//   isLink(url), open(url)      whether an address may be opened, and whether it was. There is no
-//                               `open` where the page's own links open by themselves.
-//   opened, leave()             only where the page was opened for one lead and signed in: a
-//                               promise of that lead's id, and what signs the page out.
+//   canRaise                    whether the level may go up from here.
+//   isLink(url), open(url)      whether an address may be opened, and whether it was.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost(page) {
   'use strict';

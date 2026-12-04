@@ -5,8 +5,9 @@
 //   shim     hello    { version, folder, member? }   once, first
 //   service  welcome  { version, key, hosts }        the answer to hello. `hosts` names the apps it has rules for, beside Antigravity
 //   shim     account  { digest }                     its session's account, made with that key (./account.ts)
-//   shim     client   { ui, host?, page? }           which app its client is, said at each connection: `ui` true for Antigravity's with
-//                                                    the panel, or `host` codex, with whether that one can show a `page`
+//   shim     client   { ui, name?, host?, page? }    which app its client is, said at each connection: `ui` true for Antigravity's with
+//                                                    the panel, or `host` codex, with whether that one can show a `page`. Any other
+//                                                    than Codex gives its `name`
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      {}                             to every shim, when it ends for a restart
@@ -19,7 +20,7 @@ import type { Socket } from 'node:net'
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean; host?: Host; page?: boolean; hosts?: Host[] }
+export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }
@@ -63,6 +64,12 @@ export function hostOf(params: unknown, before?: Host): Host | undefined {
 export function showsPages(params: unknown): boolean {
   const types = (capability(params, PAGES) as Message | undefined)?.mimeTypes
   return Array.isArray(types) && types.includes('text/html;profile=mcp-app')
+}
+
+/** The name a client gives itself in its `initialize`. */
+export function clientName(params: unknown): string | undefined {
+  const name = ((params as Message | undefined)?.clientInfo as Message | undefined)?.name
+  return typeof name === 'string' ? name : undefined
 }
 
 export function send(socket: Socket, message: Control | Message): void {

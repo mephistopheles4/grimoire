@@ -23,6 +23,8 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
+import { openSeats } from './seats.ts'
+import type { Seats } from './seats.ts'
 import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
@@ -71,6 +73,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let pullRequests: PullRequests
   let panel: Panel
   let web: Web
+  let seats: Seats
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -83,7 +86,10 @@ export async function startService({ place, version, settings, harnesses = new M
     const calls = new Map<unknown, AbortController>()
     socket.on('close', () => {
       connections.delete(socket)
-      if (who) members.left(who)
+      if (who) {
+        members.left(who)
+        seats.release(who)
+      }
       // The next service puts every level back, so one that is ending leaves the files to it.
       if (who && !ending) leads.release(who)
       endOrWait()
@@ -100,9 +106,12 @@ export async function startService({ place, version, settings, harnesses = new M
       } else if (message?.brigade === 'client') {
         who.host = message.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined
         who.hasPage = message.page === true
+        who.client = typeof message.name === 'string' ? message.name : undefined
       } else if (message?.brigade === 'restart') {
         restartWanted = true
-        if (answering > 0 || web.answering() > 0 || members.held() > 0) send(socket, { brigade: 'waits' })
+        const isWaiting = isBusy()
+        seats.letGo()
+        if (isWaiting) send(socket, { brigade: 'waits' })
         endOrWait()
       } else if (message?.method === 'notifications/cancelled') {
         calls.get((message.params as Message | undefined)?.requestId)?.abort()
@@ -111,7 +120,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, leads, panel }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, leads, panel, seats }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -122,11 +131,14 @@ export async function startService({ place, version, settings, harnesses = new M
     })
   })
 
+  /** What a restart waits for. A call that waits for a press in the browser is not answered yet either, and holds up nothing. */
+  const isBusy = () => answering > seats.held() || web.answering() > 0 || members.held() > 0
+
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && answering === 0 && web.answering() === 0 && members.held() === 0) return end('restart')
+    if (restartWanted && !isBusy()) return end('restart')
     if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
@@ -158,8 +170,9 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
-  web = openWeb({ folder: place.folder, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, failed: openFiles(place.folder).error, ...webOptions })
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web })
+  web = openWeb({ folder: place.folder, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
+  seats = openSeats({ folder: place.folder, leads, members, web })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, seats })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})
   endOrWait()

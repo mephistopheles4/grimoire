@@ -79,10 +79,22 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './start.ts'
 import {
+  browserAnswer,
   engineAnswer,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './start-run.ts'
-import type { EngineAnswer, EngineInput } from './start-run.ts'
+import type { BrowserAnswer, BrowserInput, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
+import {
+  BROWSER_SAYS,
+  checkPress,
+  isBrowserCommand,
+  isTypedHere,
+  pressId,
+  stateOf,
+  STATUS_DENIED,
+  STATUS_NAME,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './browser-panel.ts'
 import type { Inputs as StartInputs } from './start.ts'
 import type { GhPr, HostOs, LinkParts, Placed, SessionRow, StatAnswer } from './roster.ts'
 import {
@@ -1443,8 +1455,8 @@ async function arm($: EngineInterface) {
     const mine = ++generation
     const live = () => generation === mine
     timers = [
-      $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live))),
-      $.clock.every(LIVE_MS, () => void (live() && pollLive($, live))),
+      $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => tellBrowser($)))),
+      $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => tellBrowser($)))),
       $.clock.every(GH_MS, () => void (live() && askGh($, live, true))),
     ]
     await update($, armed, () => true)
@@ -1480,6 +1492,7 @@ async function rosterTick($: EngineInterface, live: () => boolean) {
     if (!live()) return
     if (!listed) {
       disarm()
+      leaveBrowser($)
       await update($, armed, () => false)
       return
     }
@@ -1948,6 +1961,16 @@ const WAKE_GAP_MS = 60_000
 // the turn the submit would wait on, so a short timer sends it after the reply.
 const WAKE_DELAY_MS = 500
 let lastWake: number | undefined
+async function wakeLead($: EngineInterface) {
+  try {
+    const now = await $.clock.now()
+    if (lastWake !== undefined && now - lastWake < WAKE_GAP_MS) return
+    lastWake = now
+    $.clock.after(WAKE_DELAY_MS, () => void $.prompt.submit({ text: WAKE }).catch(() => undefined))
+  } catch {
+    // No turn this time: the reply stands as it is.
+  }
+}
 // The level wake (issue 513, S14): one lead turn of fixed words, with no level,
 // goal or argument in them, after a mode command lands as a lowering or a 2.
 // Its own stamp and the same gap, so a bare /brigade and a mode command never
@@ -2951,11 +2974,204 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 // service run the programs. The service's own tool takes `engine`, which its
 // input list does not name, from this module alone.
 
+const NOT_CONNECTED = { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
+
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
 async function askService($: EngineInterface, tool: 'start' | 'stop', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
   const server = await $.mcp.connect('brigade').catch(() => undefined)
-  if (server === undefined || !server.isConnected) return { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
+  if (server === undefined || !server.isConnected) return NOT_CONNECTED
   return engineAnswer(await $.mcp.call(server.server, tool, args))
+}
+
+// --- the Brigade panel in a browser (docs/spec/0021-brigade-panel-browser.md, S5) --------
+//
+// The owner types /brigade browser, and the service opens the panel and gives this session a
+// seat in it. From then on the mod tells the service what the pane shows, on the pane's own
+// ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
+// a press goes the way of the same press in the pane, and a level only goes down. The key of
+// the seat is in this module alone. With no seat nothing here calls the service.
+
+type Seat = {
+  key: string
+  /** The session id that the service knows it by. */
+  sid: string
+  /** The state it has, as JSON. */
+  sent: string
+  /** The presses that were applied. */
+  applied: Set<string>
+  /** The states go out one after another. */
+  telling: Promise<unknown>
+}
+let browserSeat: Seat | undefined
+
+/** One call for the panel in a browser. Undefined when it failed. */
+async function askBrowser($: EngineInterface, config: string, browser: BrowserInput): Promise<BrowserAnswer | { refused: string } | undefined> {
+  try {
+    const server = await $.mcp.connect('brigade')
+    if (!server.isConnected) return NOT_CONNECTED
+    return browserAnswer(await $.mcp.call(server.server, 'status', { engine: { config, browser } }))
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether the service answered a call of this seat as it should. If not, the seat is over, and so are its calls. */
+function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askBrowser>>): answer is BrowserAnswer {
+  if (browserSeat !== seat) return false
+  if (answer !== undefined && !('refused' in answer) && answer.isOver !== true) return true
+  browserSeat = undefined
+  return false
+}
+
+/** Gives the seat up, when the pane has closed. */
+function leaveBrowser($: EngineInterface) {
+  const seat = browserSeat
+  browserSeat = undefined
+  if (seat === undefined) return
+  void where($).then(at => ('error' in at ? undefined : askBrowser($, at.config, { seat: seat.key, leave: true }))).catch(() => undefined)
+}
+
+async function paneNow($: EngineInterface, sid: string) {
+  const [list, failed, ticked, done, moves] = await Promise.all([read($, roster), read($, rosterError), read($, ticking), read($, doneTodos), movesOf($)])
+  const { level, at, command } = await levelTurn(() => levelState($, sid))
+  const log = tabView(await $.clock.now()).logs.find(l => l.sid === sid)?.log
+  // The reads are another session's until the first tick after a clear or a resume.
+  const isOwn = tabRead.sid === sid
+  return {
+    sid,
+    name: sessionRows.find(row => row.sessionId === sid)?.name,
+    roster: failed === '' ? list : undefined,
+    ticking: ticksFrom(ticked),
+    done: idsFrom(done),
+    level: { level, at: at ?? command?.at, goal: command?.goal },
+    log: log ?? (isOwn && tabRead.skipped > 0 ? undefined : null),
+    marks: isOwn ? tabRead.marks.map(m => m.file) : [],
+    moves,
+    base: ghAnswers,
+    named: namedAnswers(),
+    pinned: ghRepo,
+    isDown: ghDown || [...ghNamed.values()].some(one => one.down),
+  }
+}
+
+/** Tells the service what the pane shows, when that has changed. After a clear or a resume the seat takes the new session id first. */
+function tellBrowser($: EngineInterface): Promise<unknown> {
+  const seat = browserSeat
+  if (seat === undefined) return Promise.resolve()
+  seat.telling = seat.telling.then(async () => {
+    const at = await where($)
+    if ('error' in at || browserSeat !== seat) return
+    if (at.id !== seat.sid) {
+      if (!isKept(seat, await askBrowser($, at.config, { seat: seat.key, move: { session: at.id } }))) return
+      seat.sid = at.id
+      seat.sent = ''
+    }
+    const state = stateOf(await paneNow($, at.id))
+    const text = JSON.stringify(state)
+    if (text === seat.sent || browserSeat !== seat) return
+    if (isKept(seat, await askBrowser($, at.config, { seat: seat.key, state }))) seat.sent = text
+  }).catch(() => undefined)
+  return seat.telling
+}
+
+// Asks for the next press, one call after another. The service holds each for up to 10 s.
+const LISTEN_GAP_MS = 1000
+async function listenToBrowser($: EngineInterface, seat: Seat, results: PressResult[]) {
+  if (browserSeat !== seat) return
+  try {
+    const began = await $.clock.now()
+    const at = await where($)
+    const answer = 'error' in at ? undefined : await askBrowser($, at.config, { seat: seat.key, listen: { results } })
+    if (!isKept(seat, answer)) return
+    // An older service took the place of the one with the seat, and answered as to any `status`.
+    if (answer.presses === undefined) {
+      browserSeat = undefined
+      return
+    }
+    const next: PressResult[] = []
+    for (const press of answer.presses) {
+      const id = pressId(press)
+      if (id === undefined || seat.applied.has(id)) continue
+      seat.applied.add(id)
+      next.push({ id, result: await applyPress($, checkPress(press)).catch(() => 'unwritten' as const) })
+    }
+    // The page has the state that a press left before it has the press's end.
+    if (next.length > 0) await tellBrowser($)
+    const gap = began + LISTEN_GAP_MS - (await $.clock.now())
+    $.clock.after(Math.max(gap, 0), () => void listenToBrowser($, seat, next))
+  } catch {
+    if (browserSeat === seat) browserSeat = undefined
+  }
+}
+
+// What one press does: the whole list, each by the path of the same press in the pane. No press
+// carries text that reaches the conversation.
+async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result']> {
+  if (press === undefined) return 'refused'
+  if (press.act === 'level') {
+    // As on a pane that is not placed, so what would be a raise by now is dropped.
+    await pressLevel($, press.level, async () => false)
+    const sid = await levelSid($)
+    const now = sid === undefined ? undefined : await levelTurn(() => levelNow($, sid))
+    return now === press.level ? 'done' : 'changed'
+  }
+  if (press.act === 'tick') {
+    const { todos } = await read($, roster)
+    if (!todos.some(({ id }) => id === press.todo) || idsFrom(await read($, doneTodos)).includes(press.todo)) return 'changed'
+    const now = await $.clock.now()
+    await update($, ticking, list => (ticksFrom(list).some(({ name }) => name === press.todo) === press.isTicked ? ticksFrom(list) : toggleTick(list, press.todo, now)))
+    return 'done'
+  }
+  const result = await marksTurn(async () => {
+    const { logs, states } = tabView(await $.clock.now())
+    let rows: Row[]
+    if (press.act === 'mark_all') {
+      const set = markAllSet(reviewCards(logs, tabRead.sid, states, new Set(), []).cards)
+      if (set.n === 0 || set.hash !== press.digest) return 'changed' as const
+      rows = set.rows
+    } else {
+      rows = logs.flatMap(({ sid, writer, log }) => log.entries.filter(({ id, at }) => press.entries.some(one => one.id === id && one.at === at)).map(entry => ({ sid, writer, entry })))
+      if (rows.length !== press.entries.length) return 'changed' as const
+    }
+    markFailed = !(await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all'))
+    if (markFailed) return marksFull ? ('no room' as const) : ('unwritten' as const)
+    for (const row of rows) for (const set of [skipped, pickedRows, openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
+    return 'done' as const
+  })
+  await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
+  return result
+}
+
+/** `/brigade browser`: the answer to the owner. */
+async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
+  if (!isTypedHere(origin)) return BROWSER_SAYS.elsewhere
+  // A pane that is shown stays as it is, its search and its tab included.
+  if (timers.length === 0 || (await paneListed($))?.isPlaced !== true) {
+    lateOffer = false
+    const { opened, offer } = await openPane($, true)
+    if (offer === 'offered') await wakeLead($)
+    if (!opened.isPlaced) return BROWSER_SAYS.notPlaced(opened.reason)
+  }
+  const at = await where($)
+  if ('error' in at) return BROWSER_SAYS.noFolder
+  const before = browserSeat
+  const answer = await askBrowser($, at.config, { open: { session: at.id }, ...(before === undefined ? {} : { seat: before.key }) })
+  if (answer === undefined) return BROWSER_SAYS.noAnswer
+  if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
+  if (answer.said === undefined) return BROWSER_SAYS.updating
+  if (answer.seat === undefined) return answer.said
+  if (before !== undefined && browserSeat === before && before.key === answer.seat) {
+    before.sid = at.id
+    before.sent = ''
+  } else {
+    const seat: Seat = { key: answer.seat, sid: at.id, sent: '', applied: new Set(), telling: Promise.resolve() }
+    browserSeat = seat
+    $.clock.after(0, () => void listenToBrowser($, seat, []))
+  }
+  // The pane can have closed meanwhile, and its close gave up no seat then.
+  if (timers.length === 0) leaveBrowser($)
+  await tellBrowser($)
+  return answer.said
 }
 
 // --- the stop tool (issue 516; ADR 0016) -------------------------------------------
@@ -3380,7 +3596,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'brigade',
       description:
-        'Show the Brigade pane: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode.',
+        'Show the Brigade pane: the sessions this lead session started. /brigade manual, /brigade auto [goal] or /brigade turbo <goal> sets the autonomy mode. /brigade browser opens the Brigade panel in a browser on this computer.',
     })
     // The permission warning's tool, offered in every session: the head chef
     // calls it before its first launch, with or without the pane.
@@ -3423,6 +3639,8 @@ export const register: Register = on => {
   // pane is open; registering a name again replaces it.
   on('classic.SessionStart', async ($, e, next) => {
     writerSession(e.session_id)
+    // The lead with the old id leaves the panel in a browser.
+    if (browserSeat !== undefined) $.clock.after(0, () => void tellBrowser($))
     // Any clear or resume resets a pressed level and ends every command 3, the
     // same id included (issue 504, S1), and a command still being logged never lands.
     if (e.source === 'clear' || e.source === 'resume') {
@@ -3492,6 +3710,7 @@ export const register: Register = on => {
       }
       return { text: reply.text }
     }
+    if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
     lateOffer = false
     const { opened, offer } = await openPane($, true, { open: false }, false)
     let ready = ''
@@ -3506,17 +3725,7 @@ export const register: Register = on => {
     // /brigade also hands the lead a turn of fixed words (issue 478), sent
     // from a timer once this hook has returned; the turn starts once the
     // session is idle.
-    if (offer === 'offered' && e.args.trim() === '' && levelOriginAllowed(e.origin)) {
-      try {
-        const now = await $.clock.now()
-        if (lastWake === undefined || now - lastWake >= WAKE_GAP_MS) {
-          lastWake = now
-          $.clock.after(WAKE_DELAY_MS, () => void $.prompt.submit({ text: WAKE }).catch(() => undefined))
-        }
-      } catch {
-        // No turn this time: the reply stands as it is.
-      }
-    }
+    if (offer === 'offered' && e.args.trim() === '' && levelOriginAllowed(e.origin)) await wakeLead($)
     return {
       text: `${opened.isPlaced ? 'Brigade pane opened.' : `Brigade pane is open but not shown: ${opened.reason}.`}${named}${ready}`,
     }
@@ -3525,6 +3734,7 @@ export const register: Register = on => {
     // being logged, so a 3 never lands after "Not set"; any other args go on
     // as they did before this handler.
   }).catch(($, e, next) => {
+    if (isBrowserCommand(e.args)) return { text: BROWSER_SAYS.failed }
     if (!isLevelCommand(e.args)) return next(e)
     commandsVoided++
     return { text: LEVEL_REPLIES.failed }
@@ -3569,6 +3779,11 @@ export const register: Register = on => {
       return progress.written ? failedAfterLog() : refuseLog('error: the tool failed')
     }
   }).catch(() => ({ ...LOG_CAUGHT }))
+
+  // The service takes `engine` from this module alone, and a model can write an input that no
+  // tool declares. The engine shows this hook the calls of the model and of its subagents, and
+  // not the module's own. It decides from the call by itself, and denies when it fails.
+  on('tool.call', { tool: STATUS_NAME }, ($, e, next) => (Object.hasOwn(e, 'engine') ? { deny: STATUS_DENIED } : next(e))).catch(() => ({ deny: STATUS_DENIED }))
 
   // read_autonomy, answered here and nowhere beneath. A throw becomes a
   // refusal with no engine message, which means level 1.
@@ -3716,6 +3931,7 @@ export const register: Register = on => {
   on('ui.close', { id: PANE }, async ($, e, next) => {
     lateOffer = false
     disarm()
+    leaveBrowser($)
     await update($, armed, () => false)
     return next(e)
   })

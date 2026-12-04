@@ -318,7 +318,9 @@ and for its wiring: the surface gate as the press's first statement, with the ev
 surface at the call site.
 The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
 `tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
-members get a card and what it says. The turn-level cases run in
+members get a card and what it says. What the mod tells the panel in a browser and takes from it is
+`brigade/browser-panel.ts`, which `brigade/set-roster.test.ts` reaches through the mod, with a stand-in for the service's seat;
+the service's half is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
@@ -359,7 +361,7 @@ Its Chrome test has the page in a sandboxed frame, with a stand-in app round it.
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
 `tests/brigade-service.test.mjs` imports all eleven, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
-mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
+mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
 brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
 tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are

@@ -15,7 +15,8 @@ import { SERVER_NAME } from './names.ts'
 import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
-import { hostOf, protocolOf, showsPages } from './wire.ts'
+import type { Seats } from './seats.ts'
+import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
 import type { Message } from './wire.ts'
 import { refusalText } from './words.ts'
 
@@ -76,7 +77,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; leads: Leads; panel: Panel },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; leads: Leads; panel: Panel; seats: Seats },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -91,14 +92,16 @@ export async function answer(
     case 'initialize': {
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
+      service.seats.release(who)
       who.host = hostOf(params, who.host)
       who.hasPage = showsPages(params)
+      who.client = clientName(params)
       who.isGreeted = true
       // The proof starts over with the client. The alarm lasts as long as the connection.
       if (who.marks === 'proven') who.marks = undefined
       const notes = [
         ...(service.restartWaits ? [RESTART_WAITS] : []),
-        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : (params.clientInfo as Message | undefined)?.name)] : []),
+        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : who.client)] : []),
       ]
       return result({
         protocolVersion: protocolOf(params),
@@ -143,6 +146,9 @@ export async function answer(
         const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
         return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
       }
+      // The Brigade mod's calls for the panel in a browser. No model and no member may make one (./seats.ts).
+      const engine = args.engine as Args | null | undefined
+      if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
       const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))
       // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
       if (who.olderCopy && !who.isGreeted && !args.engine) {
