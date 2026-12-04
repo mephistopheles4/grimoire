@@ -1239,6 +1239,12 @@ for (const e of existsSync(join(root, CODEX_DIR)) ? readdirSync(join(root, CODEX
 if (!existsSync(join(root, CODEX_DIR, 'mcp.json')) || readFileSync(join(root, CODEX_DIR, 'mcp.json'), 'utf8').trim() !== CODEX_TEXT) {
   fail(`${CODEX_MCP} is not the one line that registers the Brigade service with Codex, which runs what it names in every chat. To change it, change CODEX_TEXT in rule 6c of scripts/check.mjs.`);
 }
+// Codex also reads agents/openai.yaml in a skill's own folder, which can name an
+// MCP server to install in the person's global settings, with nobody asked where
+// Codex approves by itself (core/src/mcp_skill_dependencies.rs at 8e5955eb).
+for (const f of files.map(f => relRaw(f))) {
+  if (/^(plugins\/[^/]+\/)?skills\/.*\/agents\/openai\.yaml$/i.test(f)) fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it.`);
+}
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));
   if (hit) fail(`${shown(e.name)}${e.isDirectory() ? '/' : ''} at the root is a place the engine loads (${hit}) — it would load what no rule here reads. Remove it, or take it off LOAD_ROOTS in rule 6c of scripts/check.mjs and hold it to the rules the mod's folders are held to (isShipped and rule 5).`);

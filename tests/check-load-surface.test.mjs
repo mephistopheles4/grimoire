@@ -225,14 +225,21 @@ test('claim 19: the Codex manifest holds listed keys only, its folder no third f
   const file = codexManifest(dir);
   const m = readJson(file);
   const keys = ['apps', 'commands', 'extensions'];
-  const { logo, ...shown } = m.interface;
-  writeJson(file, { ...m, ...Object.fromEntries(keys.map(key => [key, {}])), interface: { ...shown, defaultPrompt: 'x' } });
+  writeJson(file, { ...m, ...Object.fromEntries(keys.map(key => [key, {}])), interface: { ...m.interface, defaultPrompt: 'x' } });
   modFile(dir, '.codex-plugin/other.json', '{}\n');
   const r = assertFails(dir, /\.codex-plugin\/other\.json is in a folder that holds plugin\.json and mcp\.json alone/);
   assert.match(r.stderr, /\.codex-plugin\/plugin\.json "interface" does not hold exactly displayName, /);
   for (const key of keys) assert.match(r.stderr, new RegExp(`\\.codex-plugin/plugin\\.json holds "${key}", which is not one of`), key);
   rmSync(file);
   assertFails(dir, /\.codex-plugin\/plugin\.json is missing or is not a JSON object/);
+});
+
+test('a file in a skill that can name a server for Codex to install fails, in any case', () => {
+  const dir = tree();
+  const places = ['skills/contract/agents/openai.yaml', 'skills/eagle-eye/Agents/OpenAI.yaml'];
+  for (const file of places) modFile(dir, file, 'dependencies:\n');
+  const r = assertFails(dir, /is a file Codex reads with the skill/);
+  for (const file of places) assert.match(r.stderr, new RegExp(`- ${esc(file)} is a file Codex reads with the skill`), file);
 });
 
 // An entry accepts every plugin.json key and its own: components it appends,

@@ -107,7 +107,11 @@ Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
 `GH_TOKEN` and no `GIT_` variables. When Codex started the service, this also holds
 for the members that your Claude Code and Antigravity sessions start:
 
-- A fetch or a start that needs one of those fails.
+- A fetch that needs one of those fails, and so does a Claude Code start from a session
+  that has an API key, a gateway or a provider setting.
+- A Claude Code member that a Codex chat starts uses the sign-in in your Claude config
+  folder, also where you chose a key, a gateway or a provider by a variable. Its task and
+  the code it reads go to that account, with no error.
 - `gh` and a push use the sign-in in your home folder, which can be your own account
   where you meant a limited one. A Claude Code member's commits can carry your own
   name and email, in a public repository too, and a git guard that you set through a
@@ -115,8 +119,10 @@ for the members that your Claude Code and Antigravity sessions start:
 - An install can go straight to the public npm registry.
 
 Codex passes on `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` when the app itself has
-them. To start the service from another app, close every session with the plugin,
-wait ten minutes, and open that app first.
+them. A newer copy also replaces a service that another app started, and the new one
+has the newer copy's environment. Codex updates its copy when it starts, so this can
+happen after any release. To start the service from another app, update that app's
+plugin, close every session with the plugin, wait ten minutes, and open that app first.
 
 One service runs for Claude Code, Antigravity and Codex, so update the plugins together; for Antigravity,
 run the install again. When their versions differ, a session of the newer one

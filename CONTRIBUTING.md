@@ -655,7 +655,8 @@ because Codex then reads Claude Code's, when its name or version differs from th
 others', on a key outside its short list, on any other place for skills, servers or
 hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
 `.codex-plugin/`. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
-`.agents/`, where Codex would find another marketplace before ours.
+`.agents/`, where Codex would find another marketplace before ours. A skill's
+`agents/openai.yaml` fails too, because it can name a server for Codex to install.
 Never delete the manifest. To take Codex support back, follow
 [spec 0022, S14](docs/spec/0022-brigade-panel-codex.md#s14-build-versions-and-rollback).
 

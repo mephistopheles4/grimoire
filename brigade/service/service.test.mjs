@@ -200,10 +200,12 @@ test('claim 2: every installed copy starts and shares one service, and each test
   const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
   assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'codex', 'desktop'], ['checkout'], ['worktree']]);
 
-  // As Codex starts it: by its registration, in the plugin's folder, with a short environment.
+  // As Codex starts it, with no service running: by its registration, in the plugin's folder, with a short environment.
+  await until('the shared service has ended', async () => !(await answers(owners[0])), IDLE_MS + 500);
   const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
   assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);
-  const chat = shimOf(args, env, join(copies.codex, cwd));
+  const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
+  const chat = shimOf(args, short, join(copies.codex, cwd));
   assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
   // A call with none of Codex's marks is refused, so the registration made it Codex's.
   assert.equal((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text, `Refused: ${REFUSALS.codexForm}.`);
@@ -366,21 +368,20 @@ test('claim 30: with a live member the older service stays and says a restart wa
 });
 
 const OLD = /This session's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\./;
+const updates = text => ['claude plugin update', 'agy plugin install', 'codex plugin marketplace upgrade'].filter(command => text.includes(command));
 
 test('GRIM-123: a session on an older copy is told once, with its app\'s update command, and one on the same or a newer copy is not', LIMIT, async () => {
   const at = place();
   const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
   const greet = async (version, name) => (await (await connect(at, { folder: work, version })).ask('initialize', { clientInfo: { name } })).instructions;
-  const updates = text => ['claude plugin update', 'agy plugin install', 'codex plugin marketplace upgrade'].filter(command => text.includes(command));
 
   const claude = await greet('0.9.0', 'claude-code');
   assert.match(claude, OLD);
   assert.match(claude, /claude plugin update grimoire@mephistopheles4/);
-  assert.doesNotMatch(claude, /agy/);
+  assert.deepEqual(updates(claude), ['claude plugin update']);
   const antigravity = await greet('0.9.0', 'antigravity-client');
   assert.match(antigravity, OLD);
-  assert.match(antigravity, /agy plugin install/);
-  assert.doesNotMatch(antigravity, /claude plugin/);
+  assert.deepEqual(updates(antigravity), ['agy plugin install']);
   const codex = await greet('0.9.0', 'codex-mcp-client');
   assert.match(codex, OLD);
   assert.deepEqual(updates(codex), ['codex plugin marketplace upgrade']);
@@ -406,6 +407,8 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   const first = await startService({ place: at, version: '0.9.0', settings: DEFAULTS });
   const session = shim(at, { version: '0.9.0' });
   assert.equal((await session.open()).result.instructions, undefined);
+  const codex = shim(at, { version: '0.9.0', host: 'codex' });
+  assert.equal((await codex.open()).result.instructions, undefined);
   await first.close();
   const second = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
   const status = async () => (await session.ask('tools/call', { name: 'status', arguments: {} })).result.content.map(c => c.text);
@@ -415,6 +418,12 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   assert.equal(answer, 'No members.');
   assert.match(warning, OLD);
   assert.deepEqual(await status(), ['No members.']);
+  // A Codex chat, by a call with each mark of its model, is told Codex's command alone.
+  const id = '0199a000-0000-7000-8000-000000000001';
+  const _meta = { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't' } };
+  const { content } = (await codex.ask('tools/call', { name: 'status', arguments: {}, _meta })).result;
+  assert.deepEqual([content[0].text, updates(content[1].text)], ['No members.', ['codex plugin marketplace upgrade']]);
+  await codex.close();
   await session.close();
   await second.close();
 });
