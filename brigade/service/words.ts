@@ -66,6 +66,9 @@ export const LEAD_REFUSALS = {
   levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says: set it again',
 } as const
 
+/** A refusal as a model and a page are told it. The page knows one of them by these words. */
+export const refusalText = ({ refused, more }: { refused: string; more?: string }): string => `Refused: ${refused}${refused.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}`
+
 /** Why a tool for the panel, or one of the panel itself, was refused (S6). */
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
@@ -77,6 +80,8 @@ export const PANEL_REFUSALS = {
   acts: 'the Brigade panel shows here what there is, and nothing can be done in it: the owner tells the lead in its chat',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
+  notInBrowser: 'the Brigade panel in a browser has no such tool',
+  onlyDown: 'in a browser the level only goes down and takes no goal, so it is as it was',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */

@@ -8,6 +8,7 @@ import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { assembleBrowserPage } from '../panel/assemble.ts'
 import { accountDigest } from './account.ts'
 import { openCode } from './code.ts'
 import type { Code } from './code.ts'
@@ -25,7 +26,6 @@ import { answer } from './tools.ts'
 import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
-import { SIGNED_IN_PAGE } from './web-page.ts'
 import { onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
 
@@ -37,7 +37,7 @@ export type Service = {
   close(): Promise<Ended>
   /** Here for the tests. */
   pullRequests: PullRequests
-  /** Here for the tests. Nothing else opens it yet (docs/spec/0021-brigade-panel-browser.md, S11). */
+  /** Here for the tests. */
   web: Web
 }
 
@@ -158,9 +158,9 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }) })
+  web = openWeb({ folder: place.folder, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, failed: openFiles(place.folder).error, ...webOptions })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
-  web = openWeb({ folder: place.folder, page: SIGNED_IN_PAGE, answer: async () => ({}), answered: endOrWait, failed: openFiles(place.folder).error, ...webOptions })
   server.on('error', () => {})
   endOrWait()
   return {

@@ -1,8 +1,9 @@
 // The Brigade panel's page (docs/spec/0020-brigade-panel-antigravity.md, S7), as its script runs:
 // on a small stand-in document, with a stand-in app and a clock that moves when a test says so.
 // The claim numbers are that spec's S11, and the letters and numbers are the rules of
-// brigade/panel/DESIGN.md. The last test runs the page in a real Chrome, because a stand-in
-// cannot show what the page's policy stops.
+// brigade/panel/DESIGN.md. The page for a browser (docs/spec/0021-brigade-panel-browser.md, S4.1)
+// runs on the same document, with a stand-in for its server. The last test runs the page in a
+// real Chrome, because a stand-in cannot show what the page's policy stops.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,12 +13,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
-import { assemblePage } from '../brigade/panel/assemble.ts';
-import { PANEL_REFUSALS, REFUSALS } from '../brigade/service/words.ts';
+import { assembleBrowserPage, assemblePage } from '../brigade/panel/assemble.ts';
+import { PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 
 const KEY = 'a'.repeat(32);
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
-const script = assemblePage().split('<script>')[1].split('</script>')[0];
+const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
+const script = scriptOf(assemblePage());
+const browserScript = scriptOf(assembleBrowserPage().html);
 
 // --- a document with only what the page uses ---
 
@@ -80,8 +83,10 @@ const settle = async () => {
  * The page, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * `app` holds what the page sent: `app.calls`, `app.messages`, `app.links`, `app.told`. A function in
  * `app.tools` answers a tool. What `app.holds` names gets no answer until `app.release()`.
+ * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
+ * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes = {}, { abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, host = 'antigravity', isSilent = false, tools = {} } = {}) {
+async function openPage(changes = {}, { abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code' } = {}) {
   const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map(), last: 0 };
   const listeners = new Map();
   const listen = (name, act) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
@@ -124,7 +129,7 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
     autonomy: { level: 2, setAt: clock.now }, ...changes,
   };
   const app = {
-    calls: [], messages: [], links: [], told: [], replies: [], holds: new Set(isSilent ? ['panel_snapshot'] : []), held: [], takes: () => ({}),
+    calls: [], messages: [], links: [], told: [], replies: [], posts: [], addresses: [], holds: new Set(isSilent ? ['panel_snapshot'] : []), held: [], takes: () => ({}),
     tools: { panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools },
     deliver: (data, source = parent) => { for (const act of listeners.get('message')) act({ source, data }); },
     say: (method, params) => app.deliver({ jsonrpc: '2.0', method, params }),
@@ -147,9 +152,26 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
     });
   };
 
+  // --- what the page for a browser has around it ---
+  const call = ({ tool, inputs }) => {
+    app.calls.push({ tool, ...inputs });
+    const given = app.tools[tool](inputs);
+    return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
+  };
+  Object.assign(window, {
+    location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
+    fetch: async (path, { headers, body, ...options }) => {
+      assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
+      app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
+      if (path === '/call') assert.equal(options.signal.patience, 30_000);
+      const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : call(JSON.parse(body)) };
+      return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
+    },
+  });
+
   createContext(window);
   window.window = window;
-  runInContext(script, window);
+  runInContext(answers ? browserScript : script, window);
   await settle();
 
   const passed = async ms => {
@@ -189,10 +211,14 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
     for (const act of listeners.get('visibilitychange')) act();
     await settle();
   };
+  const leave = async () => {
+    for (const act of listeners.get('pagehide')) act();
+    await settle();
+  };
   const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
   const callsOf = tool => app.calls.filter(call => call.tool === tool);
   const asked = () => callsOf('panel_snapshot').length;
-  return { app, snapshot, page, root, passed, seen, find, press, type, turnTo, isOff, callsOf, asked };
+  return { app, snapshot, page, root, passed, seen, find, press, type, turnTo, leave, isOff, callsOf, asked };
 }
 
 const member = (name, more = {}) => ({ id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more });
@@ -1033,6 +1059,140 @@ test('claim 15: only bridge.js names an app around the page or a method of its p
     assert.doesNotMatch(text.replace(line, ''), NAMED, name);
   }
   assert.match(read('bridge.js'), NAMED);
+});
+
+// --- the page for a browser (spec 0021, S4) ---
+
+const OTHER = `77d0be41${LEAD.slice(8)}`;
+const LIVE = [
+  { lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: Date.parse('2026-12-03T14:00:00Z'), harness: 'Antigravity' },
+  { lead: OTHER, label: '77d0be41', updatedAt: 0, harness: 'Codex' },
+];
+const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.$/;
+
+/** The page for a browser on its first lead. `answers` may answer a request in the server's place. */
+async function openInBrowser(changes = {}, answers = () => undefined, options = {}) {
+  const opened = await openPage({ fallbackMode: true, leads: LIVE, ...changes }, { answers, ...options });
+  const { app, snapshot } = opened;
+  app.tools.panel_snapshot = ({ lead }) => {
+    if (lead === undefined) return { ...snapshot, activeLead: null, pullRequests: null, decisions: null, autonomy: null };
+    return snapshot.leads.some(one => one.lead === lead) ? { ...snapshot, activeLead: lead } : PANEL_REFUSALS.lead;
+  };
+  return opened;
+}
+
+test('Open in browser: the app\'s page has the button where the service can open one, and says what came of it', async () => {
+  for (const changes of [{}, { fallbackMode: true, leads: LIVE }]) assert.equal((await openPage(changes)).find('Open in browser'), undefined);
+  const { app, press, seen, callsOf } = await openPage({ canOpenBrowser: true });
+  app.tools.panel_open_browser = () => ({ isOpen: true, said: WEB_SAYS.opened });
+  await press('Open in browser');
+  assert.deepEqual(callsOf('panel_open_browser'), [{ tool: 'panel_open_browser', key: KEY }]);
+  assert.ok(seen().includes(WEB_SAYS.opened));
+  app.tools.panel_open_browser = () => ({ isOpen: false, said: WEB_SAYS.failed });
+  await press('Open in browser');
+  assert.ok(seen().includes(WEB_SAYS.failed));
+});
+
+test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
+  const { app, root, seen, press } = await openInBrowser();
+  assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
+  assert.match(seen(), /^harbourAntigravity1f3c9a2bChangeSign out/);
+  await press('Change');
+  assert.match(seen(), /^Which lead\?These are open now/);
+  assert.deepEqual(root.querySelectorAll('.pick').map(node => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameCodex77d0be41']);
+  root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
+  await settle();
+  assert.equal(app.calls.at(-1).lead, OTHER);
+});
+
+test('S4.2: a lead that has gone brings the list back, also when it is the one that asked', async () => {
+  const opened = await openInBrowser();
+  opened.snapshot.leads = [LIVE[1]];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /^Which lead\?/);
+  opened.snapshot.leads = [];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /^No lead is open/);
+});
+
+test('claim 9: in a browser the higher levels are off, and a lower one shows the line for the lead', async () => {
+  const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0, goal: 'HAR-1 merged' } });
+  levels(opened, 2);
+  assert.deepEqual([1, 2, 3].map(level => opened.isOff(`level-${level}`)), [false, false, true]);
+  assert.match(opened.seen(), /To raise it, use the Brigade panel in the Antigravity app\./);
+  for (const level of [2, 3]) await opened.press(`level-${level}`);
+  assert.deepEqual(opened.callsOf('panel_set_autonomy'), []);
+  assert.equal(opened.find('goal'), undefined);
+  await opened.press('level-1');
+  assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
+  assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
+
+  const codex = await openInBrowser({ leads: [{ ...LIVE[0], harness: 'Codex' }], autonomy: { level: 1, setAt: 0 } });
+  assert.match(codex.seen(), /A lead in the Codex app stays at 1: its Brigade panel can't raise the level\./);
+
+  const turbo = await openInBrowser({ autonomy: { level: 3, setAt: 0, goal: 'HAR-1 merged' } });
+  assert.match(turbo.seen(), /Goal: HAR-1 merged/);
+  assert.equal(turbo.find('Change goal'), undefined);
+  assert.doesNotMatch(turbo.seen(), /To raise it/);
+});
+
+test('S4.1: in a browser a link is the page\'s own, only to the two places, and tells them nothing of the page', async () => {
+  const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
+  const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'javascript:alert(1)'];
+  const { root, press } = await openInBrowser({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
+  await press('tab-pulls');
+  assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 2).map(url => [url, '_blank', 'noopener noreferrer']));
+});
+
+test('S4.3: in a browser the page itself remembers which plan is open', async () => {
+  const { seen, press, passed, callsOf } = await openInBrowser({ usage: [plan()] });
+  await press('Claudeweek 32%');
+  await passed(2500);
+  assert.match(seen(), /resets in/);
+  assert.deepEqual(callsOf('panel_open_plan'), []);
+});
+
+test('S4.1: the page ends after two failed connections in a row or one 401, and then never asks again', async () => {
+  const cut = () => { throw new TypeError('Failed to fetch'); };
+  const ways = [
+    { name: 'a 401', polls: [() => ({ status: 401, body: 'ended' })], ends: true },
+    { name: 'two cuts', polls: [cut, cut], ends: true },
+    { name: 'a cut between answers', polls: [cut, () => undefined, cut, () => undefined], ends: false },
+    { name: 'two that took too long', polls: [1, 2].map(() => () => { throw new DOMException('', 'TimeoutError'); }), ends: false },
+  ];
+  for (const { name, polls, ends } of ways) {
+    let next;
+    const { app, seen, passed } = await openInBrowser({}, path => (path === '/call' ? next?.() : undefined));
+    for (next of polls) await passed(2500);
+    next = undefined;
+    const sent = app.posts.length;
+    await passed(60_000);
+    assert.equal(ENDED.test(seen()), ends, `${name}: ${seen()}`);
+    assert.equal(app.posts.length === sent, ends, name);
+  }
+});
+
+test('S3.2: a link that does not sign in says why, and sends nothing more', async () => {
+  const USED = /^This link was used already\.If you did not just use it yourself, open the panel again from your lead: that ends the other page\.$/;
+  const refuse = word => () => ({ status: 401, body: word });
+  for (const [answers, hash, says, sent] of [[refuse('used'), '#c', USED, 1], [refuse('ended'), '#c', ENDED, 1], [() => undefined, '', ENDED, 0]]) {
+    const { app, seen, passed } = await openInBrowser({}, answers, { hash });
+    await passed(10_000);
+    assert.match(seen(), says);
+    assert.equal(app.posts.length, sent);
+  }
+});
+
+test('S3.2: Sign out and leaving the page sign it out, with a request that outlives it', async () => {
+  for (const go of [({ press }) => press('Sign out'), ({ leave }) => leave()]) {
+    const opened = await openInBrowser();
+    await go(opened);
+    assert.deepEqual(opened.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
+    const sent = opened.app.posts.length;
+    await opened.passed(10_000);
+    assert.match(opened.seen(), ENDED);
+    assert.equal(opened.app.posts.length, sent);
+  }
 });
 
 // --- the page's policy, in a real browser ---

@@ -8,6 +8,7 @@ The detail behind the [head-chef section of the root README](../README.md): what
 - [The Brigade pane](#the-brigade-pane)
   - [In the Antigravity app](#in-the-antigravity-app)
   - [In the Codex app](#in-the-codex-app)
+  - [In a browser](#in-a-browser)
 - [The skill's own pages](#the-skills-own-pages)
 - [Usage summaries, and the limits of what the pane draws](#usage-summaries-and-the-limits-of-what-the-pane-draws)
 
@@ -240,6 +241,27 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 When the panel says to close it and open it again, open **Brigade** from the app's list once more. When it says that this
 chat's session was a member's, the chat can't lead: start another one.
+
+### In a browser
+
+On Windows you can have the Antigravity app's panel in your ordinary browser, as wide as you like. Press
+**Open in browser** at the end of **Sessions**. The page starts on that conversation, and **Change** lists the others
+that are open now, chats in the Codex app included. There is one page at a time: opening another ends the one before.
+
+You can do there what you do in the Antigravity app, for a Codex chat too, with these differences:
+
+- **The level only goes down.** To raise it, or to write a goal, use the panel in the Antigravity app. A Codex chat's
+  stays at 1.
+- **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
+  to copy. Paste the line in the lead's chat and send it yourself.
+- There is no voice bar.
+
+The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
+the app. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
+open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
+maker, and a permission request can hold a password or a key. So sign out before you let one loose there. If the page says that its link was used already and that
+was not you, open it again at once, which ends the other page. What it can reach:
+[the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
 ## The skill's own pages
 

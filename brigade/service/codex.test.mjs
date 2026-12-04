@@ -25,7 +25,7 @@ const STEERING = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', '
 const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail'];
-const ACTING = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_mic_command'];
+const ACTING = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
 const PAGES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } };
@@ -345,7 +345,7 @@ test("claims 8 and 9: two chats have their own roster, log, level and requests, 
 });
 
 test('claim 13: a tool that acts is refused in the panel itself too, and not only left out of the list', async () => {
-  const panel = openPanel({ folder: at.folder, leads: {}, members: { leadOf: () => ({ lead: A }), of: () => assert.fail('it got as far as the members') }, pullRequests: {}, usage: {} });
+  const panel = openPanel({ folder: at.folder, leads: {}, members: { leadOf: () => ({ lead: A }), of: () => assert.fail('it got as far as the members') }, pullRequests: {}, usage: {}, web: { canOpen: () => true, open: () => assert.fail('it opened a browser') } });
   const who = { connection: 'c', host: 'codex', hasPage: true, isStranger: false };
   const key = /id="page-key">"([^"]*)"</.exec(panel.read(who, PAGE)[0].text)[1];
   for (const tool of ACTING) assert.deepEqual(await panel.call(tool, who, { key }, undefined, ofPage(A)._meta), { refused: PANEL_REFUSALS.acts }, tool);

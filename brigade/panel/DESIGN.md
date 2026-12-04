@@ -53,7 +53,7 @@ components:
 
 # Design of the Brigade panel
 
-This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: B1, B2 and R1 to R3. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
+This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: N1, N2 and R1 to R3. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -80,6 +80,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [The lead picker](#the-lead-picker)
   - [When the buttons do not work](#when-the-buttons-do-not-work)
   - [In the chat](#in-the-chat)
+  - [In a browser](#in-a-browser)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
   - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
 - [Do's and Don'ts](#dos-and-donts)
@@ -422,16 +423,16 @@ L6. Outside fallback mode the panel never names its lead. It stands beside that 
 
 The snapshot's `acts` says whether what the owner presses passes. With `on`, everything in this file holds as it stands.
 
-B1. **The panel only shows** (`none`). It draws no act: no **Allow once**, **Deny**, **Stop** or **Take over**, no quick action, no box at a to-do, no mark on a decision and no button of the mic. The level is one line of text, `2 Auto`, with its explanation and its goal. Sentences that speak of those buttons go with them. There is no notice about buttons, because there are none. What only shows something stays: the tabs, the folds, the search, **Skip**, **Dismiss**, **Show all**, the links and the plans, which then open in this page alone.
+N1. **The panel only shows** (`none`). It draws no act: no **Allow once**, **Deny**, **Stop** or **Take over**, no quick action, no box at a to-do, no mark on a decision and no button of the mic. The level is one line of text, `2 Auto`, with its explanation and its goal. Sentences that speak of those buttons go with them. There is no notice about buttons, because there are none. What only shows something stays: the tabs, the folds, the search, **Skip**, **Dismiss**, **Show all**, the links and the plans, which then open in this page alone.
 
-B2. **The buttons are off.** One notice in the header says why, above the tabs:
+N2. **The buttons are off.** One notice in the header says why, above the tabs:
 
 | `acts` | Notice | Look |
 | --- | --- | --- |
 | `unproven` | `The buttons work once the lead has used Brigade in this chat.` | plain |
 | `changed` | `Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.` | amber, with the warning sign |
 
-Everything stays where it is, and what acts is off. **Stop**, **Deny** and a lower level go on working, because each only takes something back, and so does all that B1 keeps. A notice that comes while the panel is open is spoken.
+Everything stays where it is, and what acts is off. **Stop**, **Deny** and a lower level go on working, because each only takes something back, and so does all that N1 keeps. A notice that comes while the panel is open is spoken.
 
 ### In the chat
 
@@ -440,6 +441,31 @@ R1. An app can draw the page in the chat, where it moves with the text above it.
 R2. When the page moves beside the chat, it asks for everything at once and is the panel. It opens as a new one does, on Sessions.
 
 R3. When it goes back into the chat, it drops all that it held, what was typed and what the live region said too, and is the small form again.
+
+### In a browser
+
+On Windows the owner can open the same panel in an ordinary browser ([spec 0021](../../docs/spec/0021-brigade-panel-browser.md), S4). It looks the same, in the panel's own colours, and W1 to W5 are what a wide window gets. These rules are what it adds. `browser.js` takes the place of `bridge.js`.
+
+B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity app alone. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
+
+B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` When the lead on the page has gone, the list comes back by itself (L5).
+
+B3. **The end of the page** is the whole page, as in E1, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. There are two cases:
+
+| When | It says |
+| --- | --- |
+| The page was signed out, a newer one was opened, 12 hours went by, the service ended, or the page was loaded again | `This page has ended.` and `To go on, open the panel again from your lead.` |
+| The link was used before, by this browser or by someone else | `This link was used already.` and `If you did not just use it yourself, open the panel again from your lead: that ends the other page.` |
+
+The page also ends after two connections in a row that failed. One that only takes too long is E2.
+
+B4. **The level only goes down.** The levels above the one in force are off, drawn as in A7, and a press on the one in force does nothing. Below the level's own sentence stands `To raise it, use the Brigade panel in the Antigravity app.`, except at Turbo. For a lead in the Codex app it is `A lead in the Codex app stays at 1: its Brigade panel can't raise the level.` A goal is shown and cannot be changed. After a lower level the warning of A6 comes each time, with its line to copy, because the page cannot write to the lead.
+
+B5. **Sign out** is a text button at the right of the lead's bar, and stands below the list and below `No lead is open`. It asks nothing first: the owner can open the page again at once, and nothing is lost.
+
+B6. **A link is an ordinary link.** It opens in a tab of its own, to the same two places as in the app, and tells them nothing of this page. There is no address to copy as in E6.
+
+B7. **What is not there:** **Send it**, because there is no chat to send to, so each line is there to copy (Q3); and the mic band, because what the microphone hears can count as the owner's words.
 
 ### Errors, waiting and old data
 
@@ -463,7 +489,7 @@ X2. Focus always shows as a 2 px ring, 2 px outside the control, or inside it wh
 
 X3. When the item with the focus leaves, the focus goes to the heading of its group. Escape closes the question that is open and puts the focus back on the button that opened it.
 
-X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, B2, E1 and E2. Other polls say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
+X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, N2, E1 and E2. Other polls say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 
@@ -536,3 +562,5 @@ These are choices that the spec does not make.
 9. The dial, with no graph of how the context grew, and the plan usage with the pace mark (C13 to C16, U1 to U6).
 10. A colour for each app and for each state of a pull request (K9, K10).
 11. No button at the right of a row (C5, Q1). That the button goes into the opened row was the lead's pick, from the owner's words.
+
+B1 to B7 are not among them yet. The owner looks at the page in a browser before the change that brings it is merged.

@@ -16,8 +16,13 @@
 //                               knows this page, or {} when no answer came.
 //   send(text)                  one message to the lead as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came.
-//   canSend()                   whether there is a chat to send to.
-//   isLink(url), open(url)      whether an address may be opened, and whether it was.
+//   canSend()                   whether there is a chat to send to. Without one there is no `send`.
+//   canRaise                    whether the level may go up from here. If not, `words.raise` says where,
+//                               by the lead's app as the list of leads names it.
+//   isLink(url), open(url)      whether an address may be opened, and whether it was. There is no
+//                               `open` where the page's own links open by themselves.
+//   opened, leave()             only where the page was opened for one lead and signed in: a
+//                               promise of that lead's id, and what signs the page out.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost() {
   'use strict';
@@ -98,7 +103,10 @@ function connectHost() {
     if (method === 'ui/notifications/host-context-changed') {
       const was = isDocked();
       dress(params ?? {});
-      if (isDocked() !== was) moved();
+      if (isDocked() === was) return;
+      // What was asked for and not sent yet was for the place where the page stood.
+      for (const { done } of queue.splice(0)) done({});
+      moved();
       return;
     }
     if (id === undefined) return; // What open_brigade was given and answered: the page asks for its own data.
@@ -196,6 +204,7 @@ function connectHost() {
       return error || result?.isError ? 'refused' : result ? 'taken' : 'silent';
     },
     canSend: () => !isCodex && abilities.message !== undefined,
+    canRaise: true,
     isLink,
     open: async url => {
       if (!isLink(url) || abilities.openLinks === undefined) return false;
