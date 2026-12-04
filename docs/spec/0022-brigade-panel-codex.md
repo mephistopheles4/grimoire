@@ -109,7 +109,7 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 10. **Members.** A connection that is a member's is sorted as today, before any of this, by the id in its environment. A member's chat that the owner opens in the app has no such id, so it is an ordinary chat there, and so is a fork of it. The service keeps the session id that a Codex member's agent gives at its start, as `session` in the member's record, for **Open in Codex**.
     - No tool's answer and no page holds `session`, so a lead can't read it.
     - An older service does not read a record with this key. It takes that member for a stranger and refuses it, and it leaves the file, a waiting request's input included, until a newer one runs.
-11. **The code tools** answer any call of a Codex chat's connection, a helper agent's and one in an unknown form too, for a file that is named by its full path. None has a worktree of its own: the connection starts in the plugin's own folder, which can have a `.git` (R8), and the installed service is no lead's worktree. A rename needs an entry of Codex's own list of trusted folders. [Spec 0025](0025-code-tools-in-every-chat.md), S3 to S7 has the rules.
+11. **The code tools** answer any call of a Codex chat's connection, a helper agent's and one in an unknown form too, for a file that is named by its full path. None has a worktree of its own: the connection starts in the plugin's own folder, which can have a `.git` (R8), and the installed service is no lead's worktree. A rename, a fix and a move need an entry of Codex's own list of trusted folders. [Spec 0025](0025-code-tools-in-every-chat.md), S3 to S7 has the rules.
 
 ## S5. `codex-panel`: step 1, read-only
 

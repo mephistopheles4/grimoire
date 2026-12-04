@@ -80,7 +80,7 @@ codex plugin add grimoire@mephistopheles4
 ```
 
 Every Codex chat, the command line's too, then has the skills and the tools that
-start, message, read and stop members, and those that look up and rename code.
+start, message, read and stop members, and those that look up, rename, repair and move code.
 
 **To lead from Codex,** use the app and ask a chat to load the head-chef skill. The
 Brigade panel stands beside that chat, with its sessions, decisions, pull requests
@@ -296,7 +296,7 @@ next setting. A file that is not valid JSON counts as none. The service reads it
 starts, which is after it has ended, ten minutes after the last session with the plugin closes.
 
 Tried on Windows with the command lines of Claude Code 2.1.337, Codex 0.173 and
-Antigravity 1.5.24. On Linux only the service's part was tried, and no app.
+Antigravity 1.5.24, and with the Antigravity app. On Linux only the service's part was tried, and no app.
 
 ---
 

@@ -130,9 +130,21 @@ export const MIC_REFUSALS = {
   unstopped: 'Incantation did not answer, so the mic may still be open',
 } as const
 
+/** A refusal in fixed words, from anywhere below a call. `more` goes to the caller alone, and into no record or log. */
+export class Refused extends Error {
+  readonly more?: string
+  constructor(why: string, more?: string) {
+    super(why)
+    this.more = more
+  }
+}
+export const refuse = (why: string, more?: string): never => {
+  throw new Refused(why, more)
+}
+
 /** The refusals of the code tools (S6). */
 export const CODE_REFUSALS = {
-  input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name; for code_symbol also kind, one of those it lists; for code_find file and name alone',
+  input: 'input: file; for a symbol also line (a whole number from 1), symbol, and optionally occurrence (a whole number from 1); for a rename also new_name; for code_symbol also kind, one of those it lists; for code_find file and name alone; for code_diagnostics optionally fixes (true or false); for code_fix title, and for the fix of a problem both its line and its column; for code_move new_path',
   off: 'the code tools are off in the settings',
   fullPath: 'file: your session has no worktree of its own, so give the full path',
   notLocal: 'file: not a plain path on this machine, which is a drive letter and a folder on Windows, and starts with one / elsewhere',
@@ -145,6 +157,13 @@ export const CODE_REFUSALS = {
   noMarker: 'the code tools are off for this file: no folder from its own up to the top of its worktree holds a tsconfig.json or a package.json, or for Python a pyproject.toml',
   symbol: 'symbol: not on that line as a whole word, or not that often',
   newName: 'new_name: not an identifier of the language, or only one of it and the symbol starts with #',
+  newPath: 'new_path: the file can move only to a full path, or one from the top of your own worktree, in the same project, with an ending of the same language. No link may lead out of the checkout there, and no folder of it may be one that the code tools leave out, such as node_modules, one whose name starts with a dot, or a checkout of its own',
+  taken: 'new_path: something is there already, so nothing was moved',
+  noMove: 'nothing was moved, because the language server for this language does not say which imports a moved file changes',
+  notOffered: 'nothing was changed, because the language server offers no fix with that title there',
+  noProblem: 'nothing was changed, because no problem starts at that line and column. code_diagnostics with fixes lists them',
+  stale: 'nothing was changed, because a file has changed since the language server was given it: ask again',
+  notGiven: 'nothing was changed, because it would also change a file that the language server was not given: one outside the project, one too large, or a settings file',
   noTypescript: 'no language server for TypeScript is installed, or no TypeScript 6 beside it. install_language_server with typescript installs both',
   noPyright: 'no language server for Python is installed. install_language_server with python installs it',
   installLanguage: 'language: typescript or python, and no other input',

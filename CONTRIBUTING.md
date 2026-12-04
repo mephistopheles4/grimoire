@@ -343,7 +343,8 @@ for the service, over the files and programs of its own world.
 `brigade/service/fake-language-server.mjs`, which it installs in each test's own tools
 folder. `brigade/service/code-scope.test.mjs` does the same for who may name which file and whose list of trusted folders counts, with lists in a
 home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mjs` does it for what
-`code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-typescript.test.mjs` does it for which
+`code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-change.test.mjs` does it for the fixes that
+`code_diagnostics` lists and for what `code_fix` and `code_move` write, with each step of a write failing once. `brigade/service/code-typescript.test.mjs` does it for which
 TypeScript answers, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
 `brigade/service/edits-check.test.mjs` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
@@ -351,12 +352,12 @@ command line, with the real language servers, as S10 of [spec 0027](docs/spec/00
 `brigade/service/local-files.test.mjs` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
-the five tools, `code_symbol` with each kind, through a service started as `code.test.mjs` starts it, on a small TypeScript and
+the seven tools, `code_symbol` with each kind and `code_move` with a change of capital letters alone too, through a service started as `code.test.mjs` starts it, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
 TypeScript must run for a client that calls itself `claude-code`, in a checkout that the `.claude.json` of the test's home folder trusts. It must not
 run for the same client in another checkout or, on macOS and Linux, with `sandbox.enabled` in its settings, nor for `codex-mcp-client`, an
-Antigravity client or any other. Ask for the errors, the uses and a rename with a project's own TypeScript 5, 6 and 7 too. No process but a
+Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. No process but a
 project's own TypeScript 7 may leave this machine's local disks: repeat the cases of `local-files.test.mjs` with the real servers.
 Check too that a second Python project, with a `.venv` of its own and a `pyrightconfig.json` that names another
 environment with a different version of the same package, gets that other one's. `code.test.mjs` also tests `install_language_server`, with the
@@ -429,7 +430,8 @@ check; there is nothing to install, link, or copy first.
 ### The code tools on this repository
 
 The root `tsconfig.json` is there for editors and for the Brigade service's code
-tools (`code_diagnostics`, `code_references`, `code_symbol`, `code_find`, `code_rename`). Nothing builds with
+tools (`code_diagnostics`, `code_references`, `code_symbol`, `code_find`, `code_rename`,
+`code_fix`, `code_move`). Nothing builds with
 it, and neither the check nor CI checks types. It covers `brigade/`, `scripts/`,
 `tests/` and the skills' scripts as one project, so a search from any of them finds
 uses in the others. JavaScript files are searched, and their types are not checked.

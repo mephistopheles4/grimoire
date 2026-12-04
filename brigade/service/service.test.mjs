@@ -31,7 +31,7 @@ const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
 const TOOLS = [
   'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over',
-  'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'install_language_server',
+  'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server',
 ];
 
 // For the tests that wait for a service to end: one that never does fails them.
@@ -115,7 +115,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists fourteen tools', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists sixteen tools', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);

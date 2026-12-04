@@ -21,7 +21,7 @@ const C = '0a1b2c3d-0000-4000-8000-00000000000c';
 const D = '0a1b2c3d-0000-4000-8000-00000000000d';
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const STEERING = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over'];
-const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'install_language_server'];
+const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server'];
 const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
@@ -126,7 +126,7 @@ test('claim 1: what Codex sends with a call means nothing on a connection of ano
   assert.match(recordOf('worker').lead, /^c-[0-9a-f]+$/);
 });
 
-test("S4.1 and claim 2: a Codex client that shows no page gets the fourteen tools and no panel, and stays Codex's", async () => {
+test("S4.1 and claim 2: a Codex client that shows no page gets the sixteen tools and no panel, and stays Codex's", async () => {
   await serve();
   let lead;
   for (const capabilities of [{}, ANTIGRAVITY, { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html'] } } }]) {

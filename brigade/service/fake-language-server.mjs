@@ -24,14 +24,17 @@
 //   LONG, HINT      a warning from that word to the start of the next line, and a hint
 //   //needs <word>  an error on that word while no open file declares it
 //   //says <text>   what the problems of that line say
+//   //fix <json>    the fixes of that line's problems, and //all <json> those of the whole file, in a list (`actionsOf` has their fields)
+//   //edit <path>   an edit at the start of that file when this one moves. The address of a file is taken as it stands
+//   //meanwhile <json>  files with their texts, by full path, that another program writes while the server looks for fixes or for what a move changes. null removes one
 //   SLOW            the problems of that text are answered once a file `go` lies in the tools folder
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
 import child, { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { types } from 'node:util';
 
@@ -105,6 +108,8 @@ export function serve(language, native) {
   let rest = Buffer.alloc(0);
   const asked = new Map();
   let client;
+  let ofWorkspace;
+  const later = new Map();
   let last;
 
   const write = message => {
@@ -117,6 +122,8 @@ export function serve(language, native) {
     const line = open.get(textDocument.uri).split('\n')[position.line];
     return [...line.matchAll(/\w+/g)].find(m => m.index <= position.character && position.character < m.index + m[0].length)?.[0];
   };
+  /** TypeScript 6 and older take two more characters for line ends. */
+  const linesOf = text => text.split(language === 'typescript' && !native ? /[\n\u2028\u2029]/ : '\n');
   const range = (line, start, length) => ({ start: { line, character: start }, end: { line, character: start + length } });
   const uses = word =>
     [...open].flatMap(([uri, text]) =>
@@ -149,7 +156,7 @@ export function serve(language, native) {
 
   const SEVERITY = { BAD: 1, WORSE: 1, LONG: 2, HINT: 4 };
   const problems = (uri, word = /\b(?:BAD|LONG|HINT)\b/g) =>
-    open.get(uri).split('\n').flatMap((line, at) => {
+    linesOf(open.get(uri)).flatMap((line, at) => {
       if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid });
       if (line.includes('CRASH')) {
         writeSync(2, line);
@@ -169,6 +176,7 @@ export function serve(language, native) {
   function initialize({ rootUri, initializationOptions: given, capabilities }) {
     root = fileURLToPath(rootUri);
     client = capabilities.textDocument;
+    ofWorkspace = capabilities.workspace;
     log({ cwd: process.cwd(), root, given, native, args: process.argv.slice(2), keepsLocal: types.isProxy(existsSync), ofSession: [process.env.GRIMOIRE_BRIGADE_MEMBER, process.env.CLAUDE_CODE_SESSION_ID].filter(Boolean) });
     if (language !== 'typescript' || native) return;
     const own = given?.tsserver?.path;
@@ -212,12 +220,43 @@ export function serve(language, native) {
     ...also(query).map(({ uri }) => ({ name: query, kind: 'function', file: fileURLToPath(uri), start: { line: 1, offset: 1 }, end: { line: 1, offset: 1 } })),
   ];
 
+  const meanwhile = () => {
+    for (const line of [...open.values()].flatMap(text => text.split('\n')))
+      for (const [path, text] of Object.entries(JSON.parse(/\/\/meanwhile (\{.+\})\r?$/.exec(line)?.[1] ?? '{}'))) text === null ? rmSync(path) : writeFileSync(path, text);
+  };
+  const FIRST = range(0, 0, 0);
+  /**
+   * The actions that a `//fix` or an `//all` lists. Each has a `title` and one or more of these:
+   *   put     a text in place of the problem
+   *   top     texts that go in at the start of the file, one edit each
+   *   at      a text at the start of other files: { path: text }
+   *   later   the edit comes when the fix is asked for by itself, with "no" never
+   *   makes   it would also make that file
+   *   only    just for the problem on this word
+   * Beside each edit, the server of TypeScript 6 has a command that would do the same.
+   */
+  const actionsOf = (uri, text, kind, problem) =>
+    JSON.parse(text).filter(({ only }) => !only || only === problem?.word).map(({ title, put, top = [], at = {}, later: isLater, makes, command }) => {
+      const own = [...(put === undefined ? [] : [{ range: problem.range, newText: put }]), ...top.map(newText => ({ range: FIRST, newText }))];
+      const all = [[uri, own], ...Object.entries(at).map(([path, newText]) => [addressOf(path), [{ range: FIRST, newText }]])].filter(([, edits]) => edits.length > 0);
+      const documentChanges = all.map(([uri, edits]) => ({ textDocument: { uri, version: 1 }, edits }));
+      const edit = makes ? { documentChanges: [...documentChanges, { kind: 'create', uri: addressOf(makes) }] } : native ? { changes: Object.fromEntries(all) } : { documentChanges };
+      const beside = native ? {} : { command: { title, command: 'fake.run', arguments: [title] } };
+      if (command) return { title, kind, ...beside, ...(command === 'empty' ? { edit: { documentChanges: [] } } : {}) };
+      if (!isLater) return { title, kind, edit, ...beside };
+      later.set(later.size, isLater === 'no' ? undefined : edit);
+      return { title, kind, data: later.size - 1, ...beside };
+    });
+
   const methods = {
     initialize: params => {
       initialize(params);
       const can = language === 'python' ? { workDoneProgress: true } : true;
       const all = { definitionProvider: can, hoverProvider: can, callHierarchyProvider: client.callHierarchy !== undefined, workspaceSymbolProvider: can };
-      return { capabilities: language === 'python' ? all : { ...all, implementationProvider: true } };
+            if (language === 'python') return { capabilities: { ...all, codeActionProvider: { codeActionKinds: ['quickfix'] } } };
+      // Version 7 has what a move changes only for a client that says this.
+      const moves = !native || ofWorkspace?.fileOperations?.willRename ? { fileOperations: { willRename: {} } } : {};
+      return { capabilities: { ...all, implementationProvider: true, codeActionProvider: { resolveProvider: true }, workspace: moves } };
     },
     initialized,
     'textDocument/didOpen': ({ textDocument }) => {
@@ -293,12 +332,57 @@ export function serve(language, native) {
         ? { documentChanges: [...edits.keys()].map(uri => ({ textDocument: { uri, version: null }, edits: of(uri) })) }
         : { changes: Object.fromEntries([...edits.keys()].map(uri => [uri, of(uri)])) };
     },
+    'textDocument/codeAction': ({ textDocument: { uri }, context: { diagnostics, only } }) => {
+      if (language === 'python') return [];
+      meanwhile();
+      const lines = linesOf(open.get(uri));
+      const listed = (line, name) => new RegExp(`//${name} (\\[.+\\])\\r?$`).exec(line)?.[1] ?? '[]';
+      if (only.includes('source')) return lines.flatMap(line => actionsOf(uri, listed(line, 'all'), 'source.fake'));
+      // It knows a problem by its place, code and message.
+      const same = (one, { range, code, message }) => JSON.stringify([range, native ? 7 : 1, one.message]) === JSON.stringify([one.range, code, message]);
+      const known = [...problems(uri), ...problems(uri, /\bWORSE\b/g)];
+      return diagnostics.flatMap(asked => {
+        const problem = known.find(one => same(one, asked));
+        const { line, character } = asked.range.start;
+        return problem ? actionsOf(uri, listed(lines[line], 'fix'), 'quickfix', { ...problem, word: /^\w+/.exec(lines[line].slice(character))?.[0] }) : [];
+      });
+    },
+    'codeAction/resolve': action => {
+      const edit = later.get(action.data);
+      if (!edit) throw new Error('No Project.');
+      return { ...action, edit };
+    },
+    'workspace/willRenameFiles': ({ files: [{ oldUri, newUri }] }) => {
+      if (language === 'python') throw new Error('Unhandled method workspace/willRenameFiles');
+      meanwhile();
+      const [from, to] = [oldUri, newUri].map(uri => fileURLToPath(uri));
+      const changes = {};
+      const add = (uri, range, newText) => (changes[uri] ??= []).push({ range, newText });
+      for (const [uri, text] of open) {
+        const path = fileURLToPath(uri);
+        text.split('\n').forEach((line, at) => {
+          const found = /from '(\.[^']*)'/.exec(line);
+          if (!found) return;
+          const target = `${resolve(dirname(path), found[1])}.ts`;
+          const [by, named] = [path === from ? to : path, target === from ? to : target];
+          if (by === path && named === target) return;
+          const way = relative(dirname(by), named).replaceAll('\\', '/').replace(/\.ts$/, '');
+          add(uri, range(at, found.index + 6, found[1].length), way.startsWith('.') ? way : `./${way}`);
+        });
+      }
+      for (const [, path] of open.get(oldUri).matchAll(/\/\/edit (.+?)\r?$/gm)) add(addressOf(path), FIRST, '!');
+      const settings = join(root, 'tsconfig.json');
+      if (existsSync(settings) && readFileSync(settings, 'utf8').includes(`"${basename(from)}"`)) add(pathToFileURL(settings).href, FIRST, ' ');
+      if (!native) return { changes };
+      return Object.keys(changes).length > 0 ? { documentChanges: Object.entries(changes).map(([uri, edits]) => ({ textDocument: { uri, version: null }, edits })) } : null;
+    },
     'textDocument/diagnostic': async ({ textDocument }) => {
       const items = problems(textDocument.uri).map(one => ({ ...one, code: native ? 7 : 'fake' }));
       await released(textDocument.uri);
       return { kind: 'full', items };
     },
-    'workspace/executeCommand': async ({ command, arguments: [name, { file, searchValue }] }) => {
+    'workspace/executeCommand': async ({ command, arguments: [name, { file, searchValue } = {}] }) => {
+      if (command === 'fake.run') return log({ command: name });
       const success = !native && command === 'typescript.tsserverRequest';
       if (name === 'navto') return { success, body: navto(searchValue) };
       const { href } = pathToFileURL(file);
