@@ -89,7 +89,7 @@ Every command names the page by its file, so an agent that lost its memory of th
 1. **Life.** `open` starts it as a process of its own, so it outlives a turn. It ends at `close`, after 30 minutes with no tab and no `wait`, and after 12 hours with no send and no command. So a closed tab can be opened again, and a link that everyone forgot ends by itself.
 2. **Its folder** is in the owner's own part of the disk, one for each page: under `%LOCALAPPDATA%\page-link\` on Windows and `~/.cache/page-link/` elsewhere, readable by the owner's account only. It has the port, the secret, the number of the last send that was handed over, and the sends. `open` deletes folders that nothing used for 7 days.
 3. **The address** is `http://127.0.0.1:<port>/<secret>/`. The port is worked out from the page's path, so the same page has the same one at each link, also after `close`. When it is taken, the system picks one, and `open` says that what the page kept in the browser is not there this time. The secret is random, 256 bits, and new at each start.
-4. **How the browser gets it.** `open` starts the browser with the address. No command prints it.
+4. **How the browser gets it.** `open` starts the browser with the address, which it makes from the link's own file. No command prints it.
 5. **Loading the page again works,** because the address stays. So what a page keeps in the browser stays too.
 6. **Each request** needs `Host` to be exactly `127.0.0.1:<port>`.
    - From the page: the secret in the path. A `POST` also needs `Origin` to be the page's own and JSON as its type. The stream needs `Sec-Fetch-Site: same-origin`.
@@ -182,6 +182,7 @@ By voice: Incantation puts the spoken words in the chat, and the agent runs the 
 | Who | What stops them | What is left |
 | --- | --- | --- |
 | A website in the owner's browser | The `Host` and `Origin` checks and the secret in the path | It can find out that something listens |
+| A sandbox that may read the owner's files, as Codex's can | Nothing | It can read the folder, so the sends and the secret, and work the page if it can reach `127.0.0.1`. What it prints can go to its provider. It could read the page's file already |
 | An extension that may read every site, or a model that drives the browser | Nothing | It can read the page, type in it and press the button, and what it reads can go to its maker. With the file, Chrome keeps extensions out until the owner allows it ([Declare permissions](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions)). **This is new** |
 | Text in a page that a stranger wrote | Text stays text, as in the file today. The policy stops a request to another site | The wording reaches the agent as data, as from the file today |
 | The agent, steered by text it read | It can do on the page what a person could, but not press the button | It can fill in or change what the owner then sends. The line in the corner names only the last thing it did. Nothing outside the page changes without a yes in chat |

@@ -162,10 +162,11 @@ shows. No command runs script in the page.
 
 **What nothing holds.** An extension that may read every site, and a model that drives
 the browser, can read a linked page, type in it and press its button. With a file, Chrome
-keeps extensions out until the owner allows it. The link's folder has the sends and the secret, not encrypted, until `close`, or
-until an `open` after 7 days. [hiring-interview.md](hiring-interview.md) says what the
-contract skill's page keeps in the browser. The browser
-keeps the page's title and address in its history, and may sync them. The picks on
+keeps extensions out until the owner allows it. A sandbox that reads the owner's files
+and reaches `127.0.0.1` can use the link too: its folder has the sends and the secret,
+not encrypted, until `close`, or until an `open` after 7 days.
+[hiring-interview.md](hiring-interview.md) says what the contract skill's page keeps in
+the browser. The browser keeps the page's title and address in its history, and may sync them. The picks on
 eagle-eye's page and the answers on the contract skill's are not in that address.
 
 ## Row 5, measured

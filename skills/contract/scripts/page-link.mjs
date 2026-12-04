@@ -389,7 +389,7 @@ export async function serve(name) {
   /** What the agent's commands ask. */
   const asks = {
     reload(res) {
-      json(res, { address: 'http://' + address + '/' + secret + '/', tab: tabs.length > 0, connected, usual: server.address().port === usual });
+      json(res, { tab: tabs.length > 0, connected, usual: server.address().port === usual });
       if (tabs.length) tell(tabs.at(-1), { reload: true });
     },
     arrived(res, { after }) {
@@ -507,11 +507,15 @@ export async function serve(name) {
 
 // ---- the commands ----
 
+/** What a page's server wrote of itself, or null when there is no link. */
+function linkOf(folder) {
+  try { return parse(readFileSync(join(folder, 'link.json'), 'utf8')); } catch { return null; }
+}
+
 /** Asks a page's server. Answers null when there is none, and { late: true } when it took too long. */
 function call(folder, body, ms) {
   return new Promise(done => {
-    let link = null;
-    try { link = parse(readFileSync(join(folder, 'link.json'), 'utf8')); } catch { /* no link */ }
+    const link = linkOf(folder);
     if (!link) return done(null);
     const sent = Buffer.from(JSON.stringify(body));
     const headers = { Authorization: 'Bearer ' + link.secret, 'Content-Type': 'application/json', 'Content-Length': sent.length };
@@ -587,7 +591,9 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
       for (const until = Date.now() + 10_000; (!link || link.late) && Date.now() < until; await sleep(50)) link = await call(folder, { do: 'reload' }, 5000);
     }
     if (!link || link.late) return fails('not opened: the server did not start');
-    const problem = link.tab ? undefined : await start(link.address);
+    // From the link's own file: what answers on the port does not choose what is opened.
+    const { port, secret } = linkOf(folder) ?? {};
+    const problem = link.tab ? undefined : await start('http://' + HOST + ':' + port + '/' + secret + '/');
     if (problem) return fails('not opened: ' + problem);
     const arrived = await call(folder, { do: 'arrived', after: link.connected }, 20_000);
     if (!arrived || arrived.late) return fails('not opened: no tab connected in 20 seconds');
