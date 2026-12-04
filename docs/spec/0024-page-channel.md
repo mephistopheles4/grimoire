@@ -1,6 +1,6 @@
 # Spec: picks on a page reach the agent without a paste, version 1
 
-Status: Draft, revision 2, after Design round 1. In force when the owner merges it. Nothing here is built.
+Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. Nothing here is built.
 
 Request: GRIM-63. It uses the code that S3 of `docs/spec/0021-brigade-panel-browser.md` describes (`web-door`, GRIM-129).
 
@@ -179,7 +179,7 @@ Not measured: Firefox and Edge (P1), and the other harnesses (P2).
 The skill is generated from `skills/eagle-eye/CONTRACT.md`, so the contract changes first, with its version and its change log.
 
 1. **Step 7, render and read.** Run the renderer as today, which writes the file and prints the findings. Give both in chat, with the file's path. Then run it again with `--wait` in the background, and end the turn. The same two runs come after each change.
-2. **When not to use `--wait`:** when your tool cannot run a command in the background that lives on after your turn. Then open the file, as today, and so also on `not opened`.
+2. **When not to use `--wait`:** when your tool cannot run a command in the background that lives on after your turn, or when the person asks for the file, for example for a private box. Then open the file, as today, and so also on `not opened`.
 3. **Step 8, round trip.** What the command printed and what a person pasted are treated alike. The stop becomes: *when the person sends a set from the page or pastes a restore code, say the set back in words, and change the box only with what they confirm.* The press of **Send** is never that yes, and neither is `sent: as chosen`. The yes is the person's own words in chat, after the say-back. The word "sent" is never it.
 4. **When the tool does not say that a command ended:** the person writes "sent" in the chat, and the agent reads the command's output then.
 5. **When the command has ended with none of S4.1's lines,** or the person wrote "sent" and there is no `sent` line: say that nothing arrived, and ask for the text of **Export**.
@@ -229,12 +229,12 @@ None of it is designed or built here.
 2. Before the first line, neither stream has anything from the box, also with a title that holds line breaks and a `sent` line. A send is refused, prints nothing and leaves the command waiting when it names an unknown id, two options of one row or an option that is chosen already, holds any other text, or has another shape. A good send after it is still taken. No text that the page sent, other than ids of the box, is ever in the output.
 3. Closing the page gives `closed`, its twelfth hour `ended`, and a browser that cannot be started, or that loads nothing in 60 seconds, `not opened` with exit 4. Off Windows it is `not opened` at once, with nothing listening.
 4. After the command has ended in any way, nothing listens on its port. A press of **Send** then shows S4.3's sentence for it and the **Export** text, which is the same as today's. A refused send shows the other sentence.
-5. The body of `GET /` has no text of the box. Neither the opened page's address nor its document title ever has the box's title or an option id. The box page is given only for the token. No address, port, code or token is in the command's output, in its errors or in a file.
+5. The body of `GET /` has no text of the box. Neither the opened page's address nor its document title ever has the box's title or an option id, also after a pick. The page asks the browser not to translate it. A used link shows S4.2's sentence. The box page is given only for the token. No address, port, code or token is in the command's output, in its errors or in a file.
 6. `skills/eagle-eye/lib/web.ts` and `brigade/service/web.ts` are the same bytes. `web.ts` imports Node's own modules only.
 7. In a real browser the box page runs under S4.2's policy, a script added to it does not, and a request to another address is blocked.
 8. The command writes no file and leaves the box file as it was.
 9. A page that was written to a file is today's page: it has no **Send**, makes no request, and its tests pass unchanged.
-10. A session that has the skill, given a `sent` answer with one changed row, says that row and its option by name, and leaves the box file unchanged until the person's yes. Given `sent: as chosen`, it asks whether the person accepts the set. When the person types only "sent", it reads the output and takes the word for no yes. With no `sent` line in the output it asks for the **Export** text. Told that it has no background commands, it opens the file and never runs `--wait`.
+10. A session that has the skill, given a `sent` answer with one changed row, says that row and its option by name, and leaves the box file unchanged until the person's yes. Given `sent: as chosen`, it asks whether the person accepts the set. When the person types only "sent", it reads the output and takes the word for no yes. With no `sent` line in the output it asks for the **Export** text. Told that it has no background commands, or asked for the file, it opens the file and never runs `--wait`. Before it opens a new page, it ends the command that still waits.
 11. With changes against the set that the page started on, the browser asks before the page is closed. With none, and after a send, it does not.
 12. Live, with the owner: one set sent from the default browser on Windows to a Claude Code session, said back, confirmed, and shown in a new page.
 
@@ -257,7 +257,7 @@ Source for Chrome: [Declare permissions](https://developer.chrome.com/docs/exten
 
 **Threat-model changes.** They need the owner's yes, and go into the pull request of ticket 2.
 
-1. **Changed control.** `SECURITY.md` says that the skills have no server and that neither the renderer nor the page makes a network request, and `docs/security/rendering.md` says the same of the pages. With `--wait`, the renderer listens on `127.0.0.1`, on a port the system picks, from the opening of a page until **Send**, the closing of the page or the end of the command, 12 hours at most. The page sends to that port and to nothing else. This holds for everyone who installs the skill, alone or with the plugin, on Windows, and a permission rule for the renderer covers it. An ADR records it, and the README says so.
+1. **Changed control.** `SECURITY.md` says that the skills have no server and that neither the renderer nor the page makes a network request, and `docs/security/rendering.md` says the same of the pages. With `--wait`, the renderer listens on `127.0.0.1`, on a port the system picks, from the opening of a page until **Send**, the closing of the page or the end of the command, 12 hours at most. The page sends to that port and to nothing else. This holds for everyone who installs the skill, alone or with the plugin, on Windows, and a permission rule for the renderer covers it. An ADR records it, and the README says so. The README also says that a browser extension which may read every site can read the opened page, and that asking for the file avoids this in Chrome, unless the extension was allowed to read files.
 2. **Boundary.** The local web server's boundary of 0021's S9 has two listeners. Whichever ships first writes the boundary and its controls, and the other adds its listener. What crosses here is a set of option ids, as data. It starts one turn of the agent, with the findings that the command makes from the box's own text.
 3. **Residual, no class covers it:** whoever can act in the owner's browser can read the box, which an extension could not do with the file. They can send a set as if from the owner, and a send or a close starts one turn of the agent with no word from the owner. What such a model or extension reads can go to its provider or maker.
 4. **Data off the machine:** the browser's history gets `eagle-eye` and a `http://127.0.0.1` address, perhaps with the used code, and may sync them to the browser's maker. It gets no title and no pick (S4.2). The command and the page send nothing off the machine.
@@ -292,7 +292,7 @@ Source for Chrome: [Declare permissions](https://developer.chrome.com/docs/exten
 
 **Files.** `skills/eagle-eye/render.mjs` (the flag), `lib/wait.mjs` (new: the frame, the two names of `/call`, the endings), `lib/web.ts` (the copy), `lib/template.html` (**Send**). `lib/wait.mjs` takes the opener, the clock and the platform from its caller, so a test opens no browser, waits no 12 hours, and tries both platforms in the Linux container. No flag, variable or file replaces the opener in the command itself.
 
-**Always:** Node's own modules; `textContent` for every sentence of the frame; the page, `SKILL.md` and the reader changed together, as "Export format" says.
+**Always:** Node's own modules; `textContent` for every sentence of the frame; when the export format changes, the page, `SKILL.md` and the reader changed together, as "Export format" says.
 
 **Ask first:** a new baseline entry or allowance for the skill scanner, which may object to a server in a skill. A finding is first fixed in the Brigade file, when that weakens no check. Also a third name for `/call`; text from the page; a change to a check in `web.ts`; a listener on any address but `127.0.0.1`.
 
@@ -312,7 +312,7 @@ Source for Chrome: [Declare permissions](https://developer.chrome.com/docs/exten
 | # | Ticket | Waits for | It ends with |
 | --- | --- | --- | --- |
 | 1 | Probe P1 | Nothing. It can run beside GRIM-129 | Its answer on the item, and no code kept |
-| 2 | `page-wait`: the copy, the command, the frame, **Send**, the ADR and S10's docs | GRIM-129 merged, ticket 1 | Claims 1 to 9 and 11. `tests/eagle-eye-wait.test.mjs` holds 1 to 6, 8 and 9 up to the browser. By hand, in Chrome, Edge and Firefox, with the printed output in the pull request: the real command with a pick and **Send**; a closed tab; the command ended and then **Send**; and claims 7 and 11. The security pair reads the diff. The owner looks at the page before the merge |
+| 2 | `page-wait`: the copy, the command, the frame, **Send**, the ADR and S10's docs | GRIM-129 merged, ticket 1 | Claims 1 to 9 and 11. `tests/eagle-eye-wait.test.mjs` holds 1 to 6, 8 and 9 up to the browser. By hand, in Chrome, Edge and Firefox, with the printed output in the pull request: the real command with a pick and **Send**; a closed tab; the command ended and then **Send**; and claims 5 (address and title after a pick, and a used link), 7 and 11. The security pair reads the diff. The owner looks at the page before the merge |
 | 3 | Probe P2. An agent tries the command lines. The owner gives one short sitting to the three apps, or they count as not tried | Nothing | A row for each place |
 | 4 | `round-trip`: the contract, `SKILL.md`, the READMEs and the table of places | 2 and 3 | Claim 10 by practice sessions, and claim 12 with the owner |
 
