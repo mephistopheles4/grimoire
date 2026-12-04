@@ -379,10 +379,13 @@ test("claim 11: the lead's tools answer in text alone, and read_autonomy's has t
 });
 
 test("a Codex chat is in no other app's list of leads to pick from, and can't be picked there", async () => {
-  await serve();
+  const service = await serve();
   const lead = await app();
   await lead.call('set_roster', ROSTER, ofChat(A));
   await lead.call('log_decision', PICK, ofChat(B));
+  // What the first service knew of its connections is gone.
+  await service.close();
+  await serve();
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: ANTIGRAVITY });
   await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': C }, name: 'set_roster', arguments: ROSTER });
@@ -392,7 +395,7 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   assert.equal((await unnamed({ lead: A })).content[0].text, `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 
-test("S10.2: the level goes back to 1 when the app's connection ends, though the command line has the same chat", async () => {
+test("P7: the level goes back to 1 when the app's connection ends, though the command line has the same chat", async () => {
   await serve();
   const [lead, line] = [await app(), await codex()];
   await lead.call('set_roster', ROSTER, ofChat(A));

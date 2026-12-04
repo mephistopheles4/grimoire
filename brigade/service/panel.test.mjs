@@ -783,6 +783,9 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   const waiting = waitsOn('ofb');
   const page = await inBrowser(web, lead);
   const { leads } = await page.snapshot();
+  const key = /id="page-key">"([^"]*)"</.exec((await codex.ask('resources/read', { uri: 'ui://brigade/panel.html' })).contents[0].text)[1];
+  const { structuredContent: own } = await codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name: 'panel_snapshot', arguments: { key } });
+  assert.deepEqual([own.activeLead, own.acts, own.canOpenBrowser], [B, 'none', undefined], 'in Codex itself it only shows');
   assert.deepEqual(leads.map(({ lead: id, harness: name }) => [id, name]).sort(), [[A, 'Antigravity'], [B, 'Codex']]);
   const shown = await page.snapshot({ lead: B });
   assert.deepEqual([shown.acts, shown.requests.map(({ name }) => name)], ['on', ['ofb']]);
