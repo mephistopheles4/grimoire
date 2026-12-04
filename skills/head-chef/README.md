@@ -106,6 +106,10 @@ or type `/brigade` to open it.
   that goes idle with no report since the lead's last message is asked once,
   unless it reported that it waits on something that runs without it; the lead then checks
   that wait on a timer (since 1.14.0).
+  The pane also tells the lead when a member's pull request has failed checks, a
+  conflict or a new review, or is ready to merge, so the lead keeps no timer for
+  those (since 2.25.0); it goes back to a timer when the pane is closed or can't
+  read the pull requests.
   By default it sends nothing to a session idle for over an hour, because the
   message would make it re-read its whole context at full price; for new work
   on that session's issue it starts a fresh session from the record on the
