@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0023-incantation-page](0023-incantation-page.md) — a draft: voice with a chat in the Antigravity and Codex apps, through a page and a small server of its own, with a mic that only the owner's press opens
 - [0020-brigade-panel-antigravity](0020-brigade-panel-antigravity.md) — the Brigade panel in Antigravity, an MCP App the service serves, and the lead state the service keeps for each conversation
 - [0019-brigade-pull-request-notes](0019-brigade-pull-request-notes.md) — a draft: the Brigade pane notes a member's pull request with failed checks, a conflict or a new review, or ready to merge, so the lead keeps no timer for them
 - [0018-incantation-lowers-other-sound](0018-incantation-lowers-other-sound.md) — a draft: while a line plays, every other program's sound goes down a little and then comes back, on Windows, macOS and Linux
