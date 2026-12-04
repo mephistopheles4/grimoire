@@ -10,6 +10,8 @@ import { NoAnswer, startClient } from './lsp.ts'
 import type { Client } from './lsp.ts'
 import type { Settings } from './names.ts'
 import { npmInstall } from './npm.ts'
+import { environmentOf } from './python-packages.ts'
+import type { Environment } from './python-packages.ts'
 
 export type Language = 'typescript' | 'python'
 
@@ -124,25 +126,39 @@ function launch(tools: string, language: Language, pythonInterpreter: string | u
   return { entry, given: {}, configuration: { python: { pythonPath: pythonInterpreter ?? join(tools, NO_PYTHON) } } }
 }
 
+/** The module that tells pyright of the environment's packages, with what it needs to know. */
+function answerFor({ folder, packages }: Environment, worktree: string): string {
+  const module = new URL('./python-answer.ts', import.meta.url)
+  module.searchParams.set('environment', JSON.stringify({ folder, packages, worktree }))
+  return module.href
+}
+
 /** A server that is ready for one call: it knows the project as it is on disk. */
 export type Ready = {
   ask: Client['ask']
+  /** The name of the project's virtual environment whose packages the server was given. */
+  environment?: string
   /** Whether the project has more source files than the server was given. */
   isPartial: boolean
   /** Whether the caller has been told that the call took too long. Then it must change nothing. */
   isLate: () => boolean
 }
 
+export type Project = { worktree: string; root: string; language: Language }
+
 export type LanguageServers = {
   /** Runs `work` with the project's server, which it starts first when none runs. */
-  use<T>(project: { worktree: string; root: string; language: Language }, file: string, work: (server: Ready) => Promise<T>): Promise<{ value: T } | { not: NotRun }>
+  use<T>(project: Project, file: string, work: (server: Ready) => Promise<T>): Promise<{ value: T } | { not: NotRun }>
   /** Installs a language's server, or brings it to its latest version. Answers each package with its version. */
   install(language: Language): Promise<{ installed: string[] } | { not: NotInstalled }>
   close(): void
 }
 
 type Server = {
+  /** The project, as the start of the server's key. */
+  project: string
   language: Language
+  environment?: string
   client: Client
   ready: Promise<unknown>
   /** The calls run one after another. */
@@ -169,10 +185,12 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     server?.client.stop()
   }
 
-  function start(key: string, language: Language, root: string): Server | NotRun {
+  function start(key: string, project: string, { worktree, root, language }: Project, environment: Environment | undefined): Server | NotRun {
     if (installing === language) return 'installing'
     const how = launch(tools, language, settings.pythonInterpreter)
     if (typeof how === 'string') return how
+    // One that was given other packages answers no later call.
+    for (const [old, server] of servers) if (server.project === project && server.calls === 0) stop(old)
     if (servers.size >= settings.maxLanguageServers) {
       const idle = [...servers].filter(([, { calls }]) => calls === 0).sort(([, a], [, b]) => a.used - b.used)[0]
       if (!idle) return 'busy'
@@ -180,6 +198,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     }
     const client = startClient({
       entry: how.entry,
+      before: environment && answerFor(environment, worktree),
       folder: tools,
       configuration: how.configuration,
       ended: problem => {
@@ -207,7 +226,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         failed(`language server ${language}`, problem)
         throw new NoAnswer('ended', 'The language server did not start.')
       })
-    const server: Server = { language, client, ready, last: ready.catch(() => {}), calls: 0, used: 0, known: new Map() }
+    const server: Server = { project, language, environment: environment?.name, client, ready, last: ready.catch(() => {}), calls: 0, used: 0, known: new Map() }
     servers.set(key, server)
     return server
   }
@@ -250,8 +269,11 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
 
   return {
     async use({ worktree, root, language }, file, work) {
-      const key = [worktree, root, language].join('\0')
-      const server = servers.get(key) ?? start(key, language, root)
+      const environment = language === 'python' && !settings.pythonInterpreter ? environmentOf(root) : undefined
+      const project = [worktree, root, language].join('\0')
+      // pyright asks where the packages are once, so a new one starts when they have changed.
+      const key = [project, environment?.stamp].join('\0')
+      const server = servers.get(key) ?? start(key, project, { worktree, root, language }, environment)
       if (typeof server === 'string') return { not: server }
       server.calls++
       server.used = ++uses
@@ -268,7 +290,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       const run = server.last.then(async () => {
         await server.ready
         const isPartial = await sync(server, root, language, file)
-        return { value: await work({ ask: server.client.ask, isPartial, isLate: () => isLate }) }
+        return { value: await work({ ask: server.client.ask, environment: server.environment, isPartial, isLate: () => isLate }) }
       })
       // A call that is late goes on, so the next one finds the server further.
       server.last = run

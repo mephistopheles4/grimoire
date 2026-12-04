@@ -5,7 +5,7 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { installFakes } from './fake-language-server.mjs';
@@ -67,6 +67,8 @@ async function until(holds) {
 
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
 const PY = { 'pyproject.toml': '', 'a.py': 'foo = 1\nb = foo + BAD\n', 'lib/b.py': 'from a import foo\n' };
+const SITE = WINDOWS ? join('.venv', 'lib', 'site-packages') : '.venv/lib/python3.14/site-packages';
+const VENV = { '.venv/pyvenv.cfg': '', [join(SITE, 'inst.py')]: '' };
 const NOT_A_FILE = /^Refused: file: not a file of your worktree/;
 
 test('claim 26: diagnostics and references answer for a TypeScript and a Python file', async () => {
@@ -196,6 +198,8 @@ test("claim 24: no code and no interpreter of the worktree's runs", async () => 
       'pyrightconfig.json': '{"pythonPath": "./python", "venvPath": ".", "venv": "."}',
     });
     plant(repo, 'python');
+    write(repo, VENV);
+    for (const folder of ['Scripts', 'bin']) plant(join(repo, '.venv', folder), 'python');
     const lead = await connect(at, { folder: repo });
 
     assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
@@ -205,7 +209,7 @@ test("claim 24: no code and no interpreter of the worktree's runs", async () => 
 
     assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
     await until(() => log().some(line => 'interpreter' in line));
-    assert.ok(!existsSync(join(repo, 'ran')), 'a planted program ran');
+    for (const folder of ['.', '.venv/Scripts', '.venv/bin']) assert.ok(!existsSync(join(repo, folder, 'ran')), 'a planted program ran');
     // The interpreter pyright is given leads nowhere, and lies in the tools folder.
     const [{ interpreter }] = log().filter(line => 'interpreter' in line);
     assert.equal(dirname(interpreter), tools);
@@ -247,6 +251,86 @@ test('S6.5: pyright gets the interpreter the settings name, and only a full path
   assert.equal(log().find(line => 'interpreter' in line).interpreter, process.execPath);
   write(at.folder, { 'settings.json': '{"pythonInterpreter": "python"}' });
   assert.equal(readSettings(at.folder).pythonInterpreter, undefined);
+});
+
+/** The packages each Python server was told of, in order. */
+const packages = () => log().filter(line => 'packages' in line).map(line => line.packages);
+const FROM = name => `\nNo Python interpreter is set in the settings. Installed packages were looked for in the project's ${name}, or in the environment its pyright settings name.`;
+const UNKNOWN = '\nNo Python interpreter is set in the settings, so packages outside the project may be unknown.';
+const ends = (answer, line) => assert.ok(answer.endsWith(line), answer);
+
+test("claim 47: pyright is told of the packages in the project's own virtual environment", async () => {
+  await serve();
+  const other = SITE.replace('.venv', 'venv');
+  write(repo, { ...PY, ...VENV, 'other/pyproject.toml': '', 'other/a.py': '', 'other/venv/pyvenv.cfg': '', [join('other', other, 'x.py')]: '' });
+  // Of what a .pth file names, only the folder in the worktree counts: not one a link leads to, out of it or in.
+  const [out, into] = [join(repo, 'out'), join(work, `into-${count}`)];
+  symlinkSync(work, out, 'junction');
+  symlinkSync(join(repo, 'lib'), into, 'junction');
+  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', 'import os', '', join(repo, 'lib'), work, out, into, join(repo, 'gone')].join('\n') });
+  const lead = await connect(at, { folder: repo });
+  ends(await lead.call('code_diagnostics', { file: 'a.py' }), FROM('.venv'));
+  ends(await lead.call('code_diagnostics', { file: 'other/a.py' }), FROM('venv'));
+  await until(() => packages().length === 2);
+  assert.deepEqual(packages(), [
+    { path: [join(repo, SITE), join(repo, 'lib')], prefix: join(repo, '.venv') },
+    { path: [join(repo, 'other', other)], prefix: join(repo, 'other', 'venv') },
+  ]);
+});
+
+test('claim 47: an environment made, or a package installed, after the server started is known to the next call', async () => {
+  await serve();
+  write(repo, PY);
+  const lead = await connect(at, { folder: repo });
+  const call = () => lead.call('code_diagnostics', { file: 'a.py' });
+  ends(await call(), UNKNOWN);
+  write(repo, VENV);
+  ends(await call(), FROM('.venv'));
+  await call();
+  assert.equal(started().length, 2);
+  write(repo, { [join(SITE, 'more.py')]: '' });
+  // The folder's time has changed, however coarse the disk's clock is.
+  utimesSync(join(repo, SITE), new Date(), new Date(Date.now() + 5000));
+  await call();
+  const pids = started().map(({ pid }) => pid);
+  assert.equal(pids.length, 3);
+  // The ones that know less do not stay.
+  await until(() => !runs(pids[0]) && !runs(pids[1]));
+  assert.ok(runs(pids[2]));
+});
+
+test('claim 47: no environment is taken from a link or from a folder with no pyvenv.cfg, nor beside an interpreter the settings name', async () => {
+  const away = join(work, `away-${count}`);
+  write(away, VENV);
+  write(repo, PY);
+  await serve();
+  const lead = await connect(at, { folder: repo });
+  const call = () => lead.call('code_diagnostics', { file: 'a.py' });
+  const link = path => symlinkSync(join(away, path), join(repo, path), 'junction');
+
+  link('.venv');
+  ends(await call(), UNKNOWN);
+  rmSync(join(repo, '.venv'));
+  write(repo, { '.venv/pyvenv.cfg': '' });
+  mkdirSync(dirname(join(repo, SITE)), { recursive: true });
+  link(SITE);
+  ends(await call(), UNKNOWN);
+  rmSync(join(repo, '.venv'), { recursive: true });
+  write(repo, VENV);
+  rmSync(join(repo, '.venv/pyvenv.cfg'));
+  ends(await call(), UNKNOWN);
+  await until(() => packages().length === 1);
+  assert.deepEqual(packages(), [null]);
+
+  write(repo, VENV);
+  at = { folder: `${at.folder}-set`, address: WINDOWS ? `${at.address}-set` : join(`${at.folder}-set`, 's') };
+  tools = join(at.folder, 'tools');
+  installFakes(tools);
+  await serve({ pythonInterpreter: process.execPath });
+  const set = await connect(at, { folder: repo });
+  assert.equal(await set.call('code_diagnostics', { file: 'lib/b.py' }), 'lib/b.py has no problems.');
+  await until(() => packages().length === 1);
+  assert.deepEqual(packages(), [null]);
 });
 
 test('claim 26: a seventh server stops the one idle longest', async () => {
