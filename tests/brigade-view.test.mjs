@@ -492,12 +492,34 @@ test('the mod\'s modules never ask for the costly breakdown', () => {
   }
 });
 
-test('the writer makes no session usage call at all, so no cost or rate limit enters it', () => {
-  for (const file of ['brigade/writer.ts']) {
-    // Code only: a comment may say what the writer never does.
-    const code = readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    assert.doesNotMatch(code, /session\s*\.\s*usage|breakdown|\.cost\b|rateLimits/, file);
+test('the writer names no breakdown, no cost and no limits of its own (GRIM-126)', () => {
+  // Code only: a comment may say what the writer never does.
+  const code = readFileSync(join(root, 'brigade/writer.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /breakdown|\.cost\b|rateLimits/);
+});
+
+test('the plan file takes the two limits of a reading, as numbers, and leaves out every other kind and one with no reset time', () => {
+  const { checkPlan, MAX_PLAN_BYTES, planFrom } = view;
+  const limit = (kind, percentUsed, resetsAt = '2026-12-04T18:00:00.000Z') => ({ kind, percentUsed, resetsAt });
+  const resetsAt = Date.parse('2026-12-04T18:00:00Z');
+  const given = planFrom({ rateLimits: [limit('spend_limit', 40), limit('seven_day', 32), limit('five_hour', 18.46)], cost: { usd: 1 }, account: 'x' }, 1000.4);
+  assert.deepEqual(given, { version: 1, at: 1000, five_hour: { percent: 18.5, resetsAt }, seven_day: { percent: 32, resetsAt } });
+  assert.deepEqual(checkPlan(JSON.stringify(given)), given);
+  assert.deepEqual(planFrom({ rateLimits: [limit('seven_day', 32), { kind: 'five_hour', percentUsed: 9 }] }, 1000), { version: 1, at: 1000, seven_day: { percent: 32, resetsAt } });
+  for (const none of [undefined, {}, { rateLimits: [] }, { rateLimits: [limit('spend_limit', 40)] }, { rateLimits: [limit('five_hour', 9, 'soon')] }]) assert.equal(planFrom(none, 1000), undefined);
+  const longest = { percent: 99.9, resetsAt: 8.64e15 };
+  assert.ok(JSON.stringify({ version: 1, at: 8.64e15, five_hour: longest, seven_day: longest }).length <= MAX_PLAN_BYTES);
+});
+
+test('a plan file that is not in its one shape is none', () => {
+  const { checkPlan } = view;
+  const good = { version: 1, at: 1000, five_hour: { percent: 18, resetsAt: 2000 } };
+  assert.deepEqual(checkPlan(JSON.stringify(good)), good);
+  const limit = more => ({ ...good, five_hour: { ...good.five_hour, ...more } });
+  for (const bad of [null, [], { ...good, version: 2 }, { ...good, at: 'now' }, { ...good, at: -1 }, { ...good, more: 1 }, { ...good, five_hour: null }, limit({ percent: 101 }), limit({ percent: '18' }), limit({ resetsAt: 1.5 }), limit({ more: 1 })]) {
+    assert.equal(checkPlan(JSON.stringify(bad)), undefined, JSON.stringify(bad));
   }
+  for (const raw of ['', '{', JSON.stringify(good).slice(0, -2)]) assert.equal(checkPlan(raw), undefined, raw);
 });
 
 test('the stored snapshot holds only the fields the view draws', () => {

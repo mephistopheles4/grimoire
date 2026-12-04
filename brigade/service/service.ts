@@ -22,6 +22,7 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
+import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
 import { SIGNED_IN_PAGE } from './web-page.ts'
@@ -156,7 +157,7 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }) })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   web = openWeb({ folder: place.folder, page: SIGNED_IN_PAGE, answer: async () => ({}), answered: endOrWait, failed: openFiles(place.folder).error, ...webOptions })
   server.on('error', () => {})

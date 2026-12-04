@@ -117,7 +117,7 @@ async function openPage(changes = {}, { abilities = { message: {}, openLinks: {}
   page.getElementById('page-key').textContent = JSON.stringify(KEY);
 
   const snapshot = {
-    fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], errors: {},
+    fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
     pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
     autonomy: { level: 2, setAt: clock.now }, ...changes,
@@ -254,10 +254,10 @@ test('claim 12: a link opens only on a press, through the app, and only to the t
   await press('tab-pulls');
   assert.deepEqual(app.links, []);
   let kept = 0;
-  for (const number of [1, 2]) await press(`PR ${number}`, { preventDefault: () => kept++ });
+  for (const number of [1, 2]) await press(`open pull request PR ${number}`, { preventDefault: () => kept++ });
   assert.equal(kept, 2, 'the page itself goes nowhere');
   assert.deepEqual(app.links, urls.slice(0, 2));
-  for (const number of [3, 4, 5]) assert.equal(find(`PR ${number}`), undefined);
+  for (const number of [3, 4, 5]) assert.equal(find(`open pull request PR ${number}`), undefined);
 });
 
 test('E6: a link that the app does not open shows its address', async () => {
@@ -455,9 +455,23 @@ test('claim 12: each hidden character is drawn, and plain text that looks the sa
 
 // --- what the panel asks twice ---
 
+/** Opens the row and presses its action there (Q1). */
+const askOn = async ({ press }) => {
+  await press('crane-hours');
+  await press('Ask: crane-hours');
+};
+
+test('Q1: the action is the first button of the opened row, and a closed row has none', async () => {
+  const { press, find, root } = await openPage({ cards: [ask('crane-hours')] });
+  assert.equal(find('Ask: crane-hours'), undefined);
+  await press('crane-hours');
+  const [card] = root.querySelectorAll('.card');
+  assert.deepEqual(card.querySelectorAll('button').map(({ textContent }) => textContent), ['crane-hours', 'Ask', 'Stop', 'Dismiss']);
+});
+
 test('claim 12: a quick action goes out on the second press, word for word', async () => {
   const { app, press, seen, passed } = await openPage({ cards: [ask('crane-hours')] });
-  await press('Ask: crane-hours');
+  await askOn({ press });
   assert.deepEqual(app.messages, []);
   assert.match(seen(), /This goes to the lead as your words:What does crane-hours need from me\?/);
   await press('Send it', { detail: 2 });
@@ -476,7 +490,7 @@ test('claim 12: a quick action goes out on the second press, word for word', asy
 test('claim 12: when the card changes, its question closes and nothing is sent', async () => {
   for (const cards of [[ask('crane-hours', 'q2')], [card('crane-hours')], []]) {
     const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [ask('crane-hours')] });
-    await press('Ask: crane-hours');
+    await askOn({ press });
     snapshot.cards = cards;
     await passed(2500);
     assert.equal(find('Send it'), undefined);
@@ -484,7 +498,7 @@ test('claim 12: when the card changes, its question closes and nothing is sent',
     assert.deepEqual(app.messages, []);
   }
   const silent = await openPage({ cards: [ask('crane-hours')] });
-  await silent.press('Ask: crane-hours');
+  await askOn(silent);
   silent.app.tools.panel_snapshot = () => 'no';
   await silent.passed(5000);
   assert.ok(silent.isOff('Send it'), 'nobody knows whether it changed');
@@ -494,7 +508,7 @@ test('claim 12: where nothing can be sent, the line is there to copy and there i
   const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
   for (const [changes, options] of [[{ fallbackMode: true, leads }, {}], [{}, { abilities: {} }]]) {
     const { app, press, seen, find } = await openPage({ cards: [ask('crane-hours')], ...changes }, options);
-    await press('Ask: crane-hours');
+    await askOn({ press });
     assert.match(seen(), /The panel can't send from here\. Copy this into the lead's chat:What does crane-hours need from me\?/);
     assert.equal(find('Send it'), undefined);
     await press('Copy');
@@ -503,14 +517,14 @@ test('claim 12: where nothing can be sent, the line is there to copy and there i
   }
   const refused = await openPage({ cards: [ask('crane-hours')] });
   refused.app.takes = () => ({ isError: true });
-  await refused.press('Ask: crane-hours');
+  await askOn(refused);
   await refused.press('Send it');
   assert.match(refused.seen(), /The app did not take the message\./);
   assert.equal(refused.find('Send it'), undefined);
 
   const silent = await openPage({ cards: [ask('crane-hours')] });
   silent.app.holds.add('ui/message');
-  await silent.press('Ask: crane-hours');
+  await askOn(silent);
   await silent.press('Send it');
   await silent.passed(30_000);
   assert.match(silent.seen(), /The app did not answer\. Look in the lead's chat before you send this again\./);
@@ -538,12 +552,11 @@ test('C9: one line stands where a card was, and goes after 10 seconds', async ()
     snapshot.cards = [card('tide-tables')];
     return { said: 'ok' };
   };
-  await press('Ask: crane-hours');
+  await askOn({ press });
   snapshot.cards = [card('crane-hours', { word: 'done', group: 'finished' }), card('tide-tables')];
   await passed(2500);
   snapshot.cards = [card('crane-hours'), card('tide-tables')];
   await passed(2500);
-  await press('crane-hours');
   await press('Stop');
   await press('Stop it');
   assert.equal(seen().match(/Stopped crane-hours\./g).length, 1);
@@ -702,6 +715,100 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
   assert.match(seen(), /e does its workidlelost its lead/);
   assert.match(seen(), /Done and stopped2/);
   assert.deepEqual(['a', 'b', 'c', 'd'].map(title => find(title) !== undefined), [true, false, false, true]);
+});
+
+const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
+
+test('C13 to C16: a closed card says when a context is nearly full, the cache of an idle session and the burn of a live one', async () => {
+  const gone = { member: member('gone', { state: 'failed', isLive: false }) };
+  const { seen, root, press } = await openPage({ cards: [
+    card('busy', { word: 'working', member: member('busy', { state: 'working' }), graph: graph() }), card('rests', { graph: graph({ burn: Array(30).fill(0), used: 359000 }) }),
+    card('cold', { graph: graph({ warmUntil: 1, used: 361000 }) }), card('uncached', { graph: graph({ warmUntil: undefined, burn: [...Array(29).fill(0), 165000] }) }), card('other'), card('gone', { ...gone, graph: graph() }),
+  ] });
+  assert.equal(root.querySelectorAll('.dial').length, 5);
+  assert.equal(root.querySelectorAll('.of-codex').length, 8, 'in the colour of the session\'s own app');
+  assert.match(seen(), /busy does its workworkingCodex22k\/min/);
+  assert.match(seen(), /rests does its workidleCodex90% fullwarm for 42m/);
+  assert.match(seen(), /cold does its workidleCodex90% fullcold22k\/min/);
+  assert.match(seen(), /uncached does its workidleCodex5\.5k\/min/);
+  assert.match(seen(), /gone does its workfailedCodex(?!\d)/);
+  assert.equal(root.querySelectorAll('.arc').filter(arc => arc.is('.low')).length, 2);
+  assert.deepEqual(root.querySelectorAll('.arc').slice(0, 2).map(arc => arc.getAttribute('stroke-dasharray')), ['71 200', '90 200']);
+  assert.deepEqual(root.querySelectorAll('.warm').map(disc => disc.getAttribute('stroke-dasharray')), ['100 200', '70 200', '0 200', '70 200'], 'a disc for each session with a cache');
+  assert.deepEqual(root.querySelectorAll('.burnt').map(bar => bar.getAttribute('height')), ['14', '14', '14', '14', '7'], 'one scale for all sessions');
+  await press('rests');
+  assert.match(seen(), /Context359k of 400k90%Cachea reply now is cheap42m leftBurna minute, over 30 minutes0/);
+  await press('cold');
+  assert.match(seen(), /Cachethe next reply reads it all againcold/);
+  await press('busy');
+  assert.match(seen(), /Context284k of 400k71%Cacherenewed at each stepwarmBurna minute, over 30 minutes22k/);
+});
+
+test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
+  const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
+  const states = ['open', 'draft', 'merged', 'closed'];
+  const { root, press } = await openPage({ cards: states.map((_, index) => card(`s${index + 1}`, { pr: index + 1 })), pullRequests: Object.fromEntries(states.map((state, index) => [state, [row(index + 1, state)]])) });
+  const names = look => root.querySelectorAll(look).map(({ textContent }) => textContent);
+  assert.deepEqual(names('.pull'), states.map((state, index) => `${state} pull request #${index + 1}`));
+  for (const state of states) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
+  await press('tab-pulls');
+  for (const state of ['open', 'draft']) assert.equal(root.querySelectorAll(`.pr-${state}`).length, 1, state);
+});
+
+const HOUR = 3_600_000;
+const plan = (more = {}) => {
+  const now = Date.parse('2026-12-03T14:20:00Z');
+  return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 3.75 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
+};
+
+test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
+  // A lead was picked, and the choice is still of no lead.
+  const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: lead, updatedAt: 0 }));
+  const { snapshot, seen, root, page, press, passed, app, callsOf } = await openPage({ usage: [plan()], fallbackMode: true, leads });
+  app.tools.panel_snapshot = ({ lead }) => ({ ...snapshot, activeLead: lead ?? null });
+  await press('Change');
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
+  await settle();
+  assert.match(seen(), /Claudeweek 32%/);
+  assert.doesNotMatch(seen(), /resets in/);
+  assert.equal(root.querySelectorAll('.mark').length, 0);
+  const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map(node => node.getAttribute('class'));
+  app.tools.panel_open_plan = ({ isOpen }) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
+  await press('Claudeweek 32%');
+  assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true, key: KEY }]);
+  assert.match(seen(), /ClaudeWeek32%resets in 4d5 hours18%resets in 3h/);
+  assert.deepEqual(amber(), []);
+  assert.equal(root.querySelector('.plan').getAttribute('aria-expanded'), 'true');
+  assert.ok(page.getElementById(root.querySelector('.plan').getAttribute('aria-controls')));
+  // How far round each mark stands, clockwise from the top: 68 of the week's 168 hours, and a quarter of the 5.
+  const turned = root.querySelectorAll('.mark').map(mark => {
+    const [x, y] = /L(\S+) (\S+)$/.exec(mark.getAttribute('d')).slice(1).map(Number);
+    return (Math.atan2(x - 18, 18 - y) / (2 * Math.PI) + 1) % 1;
+  });
+  assert.deepEqual(turned.map(part => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
+  await press('Claudeweek 32%');
+  assert.equal(callsOf('panel_open_plan').at(-1).isOpen, false);
+  assert.doesNotMatch(seen(), /resets in/);
+  await press('Claudeweek 32%');
+  root.querySelector('.plan-open').onclick({ detail: 1 });
+  await settle();
+  assert.doesNotMatch(seen(), /resets in/, 'a press on the opened part closes it too');
+  snapshot.usage = [plan({ isOpen: true, readAt: Date.parse('2026-12-03T11:20:00Z'), hours: { percent: 89.6, resetsAt: Date.parse('2026-12-03T14:20:40Z') } })];
+  await passed(2500);
+  assert.match(seen(), /Clauderead 3h agoWeek32%resets in 4d5 hours90%resets in 1mClaude5h 90%/);
+  assert.deepEqual(amber(), ['arc low', 'limit small warn', 'arc low', 'icon warn', 'plan-says small warn']);
+  app.holds.add('panel_open_plan');
+  await press('Claude5h 90%');
+  const last = snapshot.usage;
+  snapshot.usage = [];
+  await passed(2500);
+  assert.equal(root.querySelector('.usage'), null);
+  app.tools.panel_open_plan = () => ({ isOpen: false });
+  app.release();
+  await settle();
+  snapshot.usage = last;
+  await passed(2500);
+  assert.equal(root.querySelector('.plan').getAttribute('aria-disabled'), null, 'a plan that went away during a press can be pressed when it is back');
 });
 
 test('X4: requests that come together are all spoken, and so is what a search found', async () => {
