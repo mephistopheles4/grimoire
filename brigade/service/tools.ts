@@ -15,6 +15,7 @@ import { hasPanel, PANEL_RESOURCES, PANEL_TOOLS } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { showsPanel } from './wire.ts'
 import type { Message } from './wire.ts'
+import { refusalText } from './words.ts'
 
 // 2025-03-26 is left out: it lets a client send a batch, which the service does not read.
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2024-11-05']
@@ -140,5 +141,5 @@ export async function answer(
 
 function toResult(given: Answer) {
   if ('text' in given) return said(given.text)
-  return said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}${given.more ? ` ${given.more}` : ''}`, true)
+  return said(refusalText(given), true)
 }

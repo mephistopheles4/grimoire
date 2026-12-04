@@ -17,8 +17,8 @@ export type Opened = 'opened' | 'failed' | 'unsupported'
 export type WebOptions = {
   /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`. */
   page: { html: string; policy: string }
-  /** Answers one call of the page. `body` is what the page sent, unchecked, and undefined when that was no JSON. */
-  answer(body: unknown): Promise<object>
+  /** Answers one call of a page. `body` is what it sent, unchecked, and undefined when that was no JSON. `caller` is the same object for all calls of one page, and another for the next. */
+  answer(body: unknown, caller: object): Promise<object>
   /** The folder the program that opens the browser runs in. */
   folder: string
   /** Hears that a call has been answered. */
@@ -31,6 +31,8 @@ export type WebOptions = {
 }
 
 export type Web = {
+  /** Whether this system has a way to open a browser on a link. */
+  canOpen(): boolean
   /** Ends the page or the link there was, and opens the browser on a new link. Its page starts on `lead`. */
   open(lead: string): Promise<Opened>
   /** How many calls are not answered yet. */
@@ -103,6 +105,7 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
   let answering = 0
 
   function openDoor(server: http.Server, lead: string): Door {
+    const caller = {}
     const own = `${HOST}:${(server.address() as AddressInfo).port}`
     const code = newSecret()
     const codeDigest = digestOf(code)
@@ -153,7 +156,7 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
       }
       if (!isSecret(/^Bearer (.+)$/.exec(authorization ?? '')?.[1], tokenDigest)) return refuse(response, 'ended')
       if (request.url === '/sign-out') return end(reply(response, 204))
-      return answerCall(body, response)
+      return answerCall(body, caller, response)
     }
 
     // Node would answer one with an unknown `Expect` by itself, so it would not count as a request.
@@ -169,10 +172,10 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
     return { address: `http://${own}/#${code}`, end }
   }
 
-  async function answerCall(body: string, response: ServerResponse): Promise<void> {
+  async function answerCall(body: string, caller: object, response: ServerResponse): Promise<void> {
     answering++
     try {
-      await replyJson(response, await answer(parsed(body)))
+      await replyJson(response, await answer(parsed(body), caller))
     } catch (problem) {
       failed?.('page call', problem)
       await reply(response, 500)
@@ -203,8 +206,10 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
     opener.on('error', () => {})
   }
 
+  const canOpen = () => platform === 'win32'
+
   async function open(lead: string): Promise<Opened> {
-    if (platform !== 'win32') return 'unsupported'
+    if (!canOpen()) return 'unsupported'
     let end = () => {}
     try {
       // The old port is still taken here, so the new one is another.
@@ -227,6 +232,7 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
   }
 
   return {
+    canOpen,
     open,
     answering: () => answering,
     close() {

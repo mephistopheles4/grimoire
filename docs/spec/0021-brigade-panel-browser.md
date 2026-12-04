@@ -1,6 +1,6 @@
 # Spec: the Brigade panel in a browser, version 1
 
-Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. S3 is built, and nothing opens its page before ticket 3 of S11.
+Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. S3 and S4 are built, for leads in the Antigravity app. Claude Code leads are ticket 4 of S11. One thing came after this text: the plan usage (GRIM-126) has a tool, `panel_open_plan`, that S4.3 does not name. It is refused from a browser, and the page itself remembers which plan is open.
 
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 

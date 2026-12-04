@@ -1,0 +1,45 @@
+# The Brigade service may listen on 127.0.0.1 for one page that the owner opens
+
+Accepted when the owner merges it, from GRIM-120 and
+[spec 0021](../spec/0021-brigade-panel-browser.md), S9. The owner approved that
+spec with its answers as drafted. It narrows the line "Never: open a localhost
+HTTP port" in [spec 0020](../spec/0020-brigade-panel-antigravity.md), S9, which
+now stands for the panel inside the Antigravity app only.
+
+**What held before.** The service answered on a local pipe and never on a
+network port. `docs/security/threat-model.md` and `SECURITY.md` both said so.
+A website that the owner visits could not send it anything, because a browser
+cannot reach a pipe.
+
+**What changes.** The service may listen on `127.0.0.1`, on a port the system
+picks, from the owner's press until the page is signed out, and 12 hours at
+most. It serves the Brigade panel to one page at a time, in the owner's
+ordinary browser. Only on Windows, because on macOS and Linux another account
+could read the link from the command line of the program that opens it.
+
+**What holds in place of the pipe.** A link that works once, for 60 seconds,
+and that the service itself hands to the browser, so that no model and no
+transcript has it. A token in the page's memory alone, sent in a header, and no
+cookie. Exact checks of `Host` and `Origin`, and no answer that lets another
+site read it. [The Brigade page](../security/brigade.md#the-brigade-panel-in-a-browser)
+has each with what it stops.
+
+**What the page may not do.** It cannot raise an autonomy level, set a goal,
+write into a lead's chat or switch the microphone. Most of what it can do, a
+lead can do with its own tools already. Raising a level is what no model can
+do, and a model that drives the owner's browser could do it there.
+
+**Why a port at all.** A browser reaches nothing else. The other ways were a
+window of Claude Desktop, which shows one lead's pane and no other app's, and a
+hosted page, which would send what the panel shows off the machine.
+
+## Consequences
+
+Whoever can act in the owner's browser can read and press in the page, for
+every live lead, while it is signed in: an extension with access to every site,
+and a model that drives the browser. No accepted class of the threat model
+covers that. It is an open issue there, for the owner to rule on at the merge.
+
+Anything else that wants a page of its own on this machine needs the owner's
+word for its own port, and can take `brigade/service/web.ts`, which knows
+nothing of the panel.
