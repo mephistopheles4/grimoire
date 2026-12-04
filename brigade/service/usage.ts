@@ -1,7 +1,7 @@
 // The usage the Brigade panel draws (GRIM-126 and GRIM-127): each Claude Code member's
 // context, cache and burn, and the account's plan limits. The mod writes both to files in the
 // plugin's data folder, as numbers (../writer.ts). The service only reads them, and no tool
-// gives them to a lead. Which plans the owner opened in the panel is kept here too.
+// of the service gives them to a lead. Which plans the owner opened in the panel is kept here too.
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

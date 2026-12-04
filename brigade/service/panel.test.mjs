@@ -558,7 +558,7 @@ function withConfig(act) {
 
 test('GRIM-127: a member of this config folder has the newest numbers of its own job, up to where its session compacts', () => withConfig(config => {
   const now = Date.now();
-  ofMod(config, 'grimoire-market', sessionFile('0000000a'), summary(now - 9 * MINUTE, { lastTokens: 1 }));
+  for (const install of ['grimoire-early', 'grimoire-market']) ofMod(config, install, sessionFile('0000000a'), summary(now - 9 * MINUTE, { lastTokens: 1 }));
   ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now - 2 * MINUTE));
   ofMod(config, 'other-plugin', sessionFile('0000000a'), summary(now, { lastTokens: 2 }));
   ofMod(config, 'grimoire-inline', sessionFile('0000000b'), summary(now, { cache: 0, window: 200000 }));
