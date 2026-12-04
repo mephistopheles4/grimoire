@@ -5,7 +5,7 @@
 
 import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_ENTRIES, markKey, reviewCards, searchWords } from '../decisions.ts'
 import type { Row } from '../decisions.ts'
-import { harnessName, memberCards, memberOf, memberWord } from '../dispatch.ts'
+import { chatLink, harnessName, hasMessages, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
@@ -31,11 +31,12 @@ export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unkno
 /** Where one lead's panel comes from. `moves` is for a lead whose own session says them. */
 export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'graphs' | 'plans'>; moves?: Moves }
 
-/** One lead's whole panel, but for its requests, which the panel's own page has a say in. */
-export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted) {
+/** One lead's whole panel, but for its requests, which the panel's own page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
+export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean) {
   const now = Date.now()
   const own = members.of(connection, lead)
   const graphs = usage.graphs(own)
+  const shown = (found: { id: string } | undefined) => shownMember(found, now, graphs, canOpenChats)
   const list = leads.roster(lead)
   const roster = 'value' in list ? list.value : undefined
   const ticks = leads.ticks(lead)
@@ -52,11 +53,11 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
     cards: [
       ...cards.map(card => {
         const quick = quickAction(card, looked.answers, moves)
-        return { ...shownCard(card, moves), ...shownMember(memberOf(card, own, now), now, graphs), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        return { ...shownCard(card, moves), ...shown(memberOf(card, own, now)), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
       ...memberCards(cards, own, now).map(({ member, status }) => {
         const look = statusOf(status)
-        return { title: member.name, work: member.issue, status, word: look?.word, group: look?.group, since: member.stateAt, ...shownMember(member, now, graphs) }
+        return { title: member.name, work: member.issue, status, word: look?.word, group: look?.group, since: member.stateAt, ...shown(member) }
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),
@@ -83,11 +84,11 @@ function shownCard(card: Card, moves: Moves) {
   return { title: oneLine(title, 80), work: oneLine(work, 300), settings: oneLine(settings, 300), status, word: look?.word, group: look?.group, since, pr, prState, repo, waitsOnLead }
 }
 
-function shownMember(found: { id: string } | undefined, now: number, graphs: ReadonlyMap<string, Graph>) {
+function shownMember(found: { id: string } | undefined, now: number, graphs: ReadonlyMap<string, Graph>, canOpenChats: boolean) {
   if (!found) return {}
   const member = found as DispatchRecord
   const { id, name, harness, repository, issue, leadGone } = member
-  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone }, graph: graphs.get(id) }
+  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone, hasMessages: hasMessages(member), ...(canOpenChats && chatLink(member) ? { canOpen: true } : {}) }, graph: graphs.get(id) }
 }
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {

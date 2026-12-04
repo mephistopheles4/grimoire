@@ -10,7 +10,6 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, join, sep } from 'node:path';
 import { fetchSentence, NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
-import { accountDigest } from './account.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
 import { nodePorts } from './ports.ts';
@@ -443,39 +442,4 @@ test('S5.4: a service under another config folder, whose listing has none of thi
   process.env.CLAUDE_CONFIG_DIR = own;
   await serve({}, [], 5);
   await until(() => records()[0].state === 'stopped');
-});
-
-const DESKTOP = { ANTHROPIC_BASE_URL: 'https://api.anthropic.com/', CLAUDE_CODE_USE_POWERSHELL_TOOL: '1', CLAUDE_CODE_USER_EMAIL: 'a', CLAUDE_CODE_ACCOUNT_UUID: 'b', CLAUDE_CODE_ORGANIZATION_UUID: 'c', CLAUDE_CODE_OAUTH_TOKEN: 'd', AWS_PROFILE: 'e' };
-
-test('a start is refused from a session with another key, gateway or provider than the service has, and passes between Claude Desktop and a terminal', LIMIT, async t => {
-  // The service has an account of its own here, which a session without it must not match.
-  const own = { ANTHROPIC_PROFILE: 'mine' };
-  process.env.ANTHROPIC_PROFILE = own.ANTHROPIC_PROFILE;
-  t.after(() => delete process.env.ANTHROPIC_PROFILE);
-  await serve();
-  const switches = ['BEDROCK', 'MANTLE', 'ANTHROPIC_AWS', 'VERTEX', 'ANTHROPIC_GOOGLE_CLOUD', 'FOUNDRY'].map(name => [`CLAUDE_CODE_USE_${name}`, 'true']);
-  const values = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_PROFILE'].map(name => [name, SECRET]);
-  const others = [...switches, ...values].map(([name, value]) => [name, { ...DESKTOP, ...own, [name]: value }]);
-  for (const [name, env] of [...others, ['another profile', {}], ['no account given', null]]) {
-    const who = await connect(at, { folder }, env);
-    assert.equal(await who.call('start', fields()), `Refused: ${REFUSALS.account}.`, name);
-    assert.deepEqual(await modStart(who), { refused: REFUSALS.account }, name);
-  }
-  assert.deepEqual(programs(), []);
-  assert.deepEqual(records(), []);
-  // Neither a digest nor the key is in a log.
-  assert.doesNotMatch(readFileSync(join(at.folder, 'start.log'), 'utf8'), /[0-9a-f]{64}/);
-  for (const [name, env] of Object.entries({ desktop: { ...DESKTOP, ...own }, terminal: { ...own, CLAUDE_CODE_USE_BEDROCK: '0', ANTHROPIC_API_KEY: '' } })) {
-    assert.match((await modStart(await connect(at, { folder }, env), { name })).result, /^Started /);
-  }
-});
-
-test('a provider\'s own account counts while its switch is on, and a digest holds for one key', () => {
-  const same = (a, b, key = 'k') => accountDigest('k', a) === accountDigest(key, b);
-  const on = { CLAUDE_CODE_USE_BEDROCK: '1' };
-  assert.ok(same({ AWS_PROFILE: 'a' }, { AWS_PROFILE: 'b' }));
-  assert.ok(!same({ ...on, AWS_PROFILE: 'a' }, { ...on, AWS_PROFILE: 'b' }));
-  assert.ok(!same({}, {}, 'other'));
-  // An Antigravity session has none of Claude's variables, and is as a Claude session with no key, gateway or provider.
-  assert.ok(same({ PLUGIN_ROOT: 'a', GOOGLE_CLOUD_PROJECT: 'b' }, DESKTOP));
 });

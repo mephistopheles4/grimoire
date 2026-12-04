@@ -897,8 +897,8 @@ export const MAC_OPEN = '/usr/bin/open'
 export const XDG_OPEN = '/usr/bin/xdg-open'
 
 /** The command the link route runs on a host: its program and the link, as
- *  one argument with no shell. The link is always one of `appLink`'s two
- *  shapes, so it never starts with `-`. */
+ *  one argument with no shell. The link is always one that the pane
+ *  built, with a scheme first, so it never starts with `-`. */
 export function openerArgv(os: HostOs, link: string): string[] {
   return [os === 'windows' ? EXPLORER : os === 'macos' ? MAC_OPEN : XDG_OPEN, link]
 }

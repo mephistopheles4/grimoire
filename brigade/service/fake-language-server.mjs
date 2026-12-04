@@ -10,7 +10,7 @@
 //
 // Text in a file steers it:
 //
-//   //also <path>   a reference, and an edit, at the start of that file too
+//   //also <path>   a reference, and an edit, at the start of that file too. The address of a file is taken as it stands
 //   //from <path>  the word's definition is in that file's first line, after `export const`
 //   BAD, WORSE      an error on that word, for TypeScript the second one of syntax
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
@@ -21,8 +21,10 @@ import { appendFileSync, existsSync, mkdirSync, writeFileSync, writeSync } from 
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { types } from 'node:util';
 
 const LOG = 'servers.log';
+const addressOf = path => (path.startsWith('file:') ? path : pathToFileURL(path).href);
 
 /** Installs the fake servers as npm would lay them out. */
 export function installFakes(tools) {
@@ -63,7 +65,7 @@ export function serve(language) {
     [...open].flatMap(([uri, text]) =>
       text.split('\n').flatMap((line, at) => [
         ...[...line.matchAll(new RegExp(`\\b${word}\\b`, 'g'))].map(m => ({ uri, range: range(at, m.index, word.length) })),
-        ...[...line.matchAll(/\/\/also (.+?)\r?$/g)].map(m => ({ uri: pathToFileURL(m[1]).href, range: range(0, 0, word.length) })),
+        ...[...line.matchAll(/\/\/also (.+?)\r?$/g)].map(m => ({ uri: addressOf(m[1]), range: range(0, 0, word.length) })),
       ]),
     );
   const problems = (uri, word = /\bBAD\b/g) =>
@@ -78,7 +80,7 @@ export function serve(language) {
 
   function initialize({ rootUri, initializationOptions: given }) {
     root = fileURLToPath(rootUri);
-    log({ cwd: process.cwd(), root, given, ofSession: [process.env.GRIMOIRE_BRIGADE_MEMBER, process.env.CLAUDE_CODE_SESSION_ID].filter(Boolean) });
+    log({ cwd: process.cwd(), root, given, keepsLocal: types.isProxy(existsSync), ofSession: [process.env.GRIMOIRE_BRIGADE_MEMBER, process.env.CLAUDE_CODE_SESSION_ID].filter(Boolean) });
     if (language !== 'typescript') return;
     const own = given?.tsserver?.path;
     createRequire(import.meta.url)(own && existsSync(own) ? own : join(root, 'node_modules/typescript/lib/tsserver.js'));
@@ -117,7 +119,7 @@ export function serve(language) {
       const word = wordAt(params);
       const line = open.get(params.textDocument.uri).split('\n')[params.position.line];
       const from = /\/\/from (.+?)\r?$/.exec(line)?.[1];
-      if (from) return [{ uri: pathToFileURL(from).href, range: range(0, 13, word.length) }];
+      if (from) return [{ uri: addressOf(from), range: range(0, 13, word.length) }];
       return uses(word).filter(({ uri, range }) => open.get(uri)?.split('\n')[range.start.line].startsWith(`export const ${word}`));
     },
     'textDocument/rename': params => {

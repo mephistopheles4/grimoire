@@ -442,6 +442,39 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   assert.deepEqual(callsOf('panel_stop_member').map(call => call.member), [member('another').id]);
 });
 
+test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its line of buttons, with what it can do there above it', async () => {
+  const buttonsOf = ({ root }) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }) => textContent);
+  const live = /In Codex you can read along\. Branch chat there starts a second chat that works in the same folder\./;
+  const ended = /In Codex you can write in this chat again\. It then works in the same folder, and Brigade does not see it\./;
+  const one = { word: 'done', group: 'finished' };
+  for (const [more, member_, buttons, says] of [
+    [{}, { canOpen: true }, ['crane-hours', 'Open in Codex', 'Stop', 'Dismiss'], live],
+    [{}, { canOpen: true, leadGone: true }, ['crane-hours', 'Open in Codex', 'Take over', 'Dismiss'], live],
+    [one, { canOpen: true, isLive: false, state: 'done' }, ['crane-hours', 'Open in Codex', 'Dismiss'], ended],
+    [{}, {}, ['crane-hours', 'Stop', 'Dismiss'], undefined],
+  ]) {
+    const opened = await openPage({ cards: [card('crane-hours', { ...more, member: member('crane-hours', member_) })] });
+    if (more === one) await opened.press('Done and stopped1');
+    await opened.press('crane-hours');
+    assert.deepEqual(buttonsOf(opened), buttons);
+    const before = opened.root.querySelectorAll('.card')[0].textContent.split('Open in Codex')[0];
+    for (const words of [live, ended]) assert.equal(words.test(before), words === says);
+  }
+});
+
+test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stands in the row', async () => {
+  const { app, press, seen, passed, callsOf } = await openPage({ cards: [card('crane-hours', { member: member('crane-hours', { canOpen: true }) })] });
+  app.tools.panel_open_member = () => ({});
+  await press('crane-hours');
+  await press('Open in Codex');
+  assert.deepEqual(callsOf('panel_open_member').map(call => call.member), [member('crane-hours').id]);
+  assert.match(seen(), /Opening crane-hours in Codex\./);
+  await passed(HALF + 10_000);
+  app.tools.panel_open_member = () => PANEL_REFUSALS.unopened;
+  await press('Open in Codex');
+  assert.match(seen(), /the Codex app could not be opened on this machine/);
+});
+
 test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
   const { app, snapshot, press, seen, passed } = await openPage({ cards: [ask('crane-hours'), card('tide-tables')] });
   app.tools.panel_stop_member = () => {
@@ -640,6 +673,93 @@ test('C13 to C16: a closed card says when a context is nearly full, the cache of
   assert.match(seen(), /Context284k of 400k71%Cacherenewed at each stepwarmBurna minute, over 30 minutes22k/);
 });
 
+// --- what a member wrote (docs/spec/0026-brigade-member-messages.md, S4) ---
+
+/** The service's side of one member's messages: `kept` is the file, and `asked` what the page named. */
+function writer(messages, isCut = false) {
+  const kept = { messages, isCut, refusal: undefined };
+  const asked = [];
+  const answer = ({ key, ...inputs }) => {
+    asked.push(inputs);
+    return kept.refusal ?? { messages: kept.messages.filter(({ n }) => n >= (inputs.from ?? 1)), isCut: kept.isCut, isUntrusted: true };
+  };
+  return { kept, asked, tools: { panel_member_messages: answer } };
+}
+const AT = Date.parse('2026-12-03T14:00:00Z');
+const wrote = (...texts) => texts.map((text, index) => ({ n: index + 1, at: AT, text }));
+const writes = (name, more = {}) => card(name, { member: member(name, { hasMessages: true, ...more }) });
+
+test('0026 claim 6: an opened row shows the newest three messages first, adds older ones at a press, and shows one that grew', async () => {
+  const { kept, asked, tools } = writer(wrote(...Array.from({ length: 15 }, (_, i) => `m${i + 1}.`)), true);
+  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables'), card('claude')] }, { tools });
+  const shown = () => root.querySelectorAll('.written').map(node => node.textContent);
+  await passed(5000);
+  assert.deepEqual(asked, [], 'a closed row asks for nothing');
+  await press('tide-tables');
+  const id = member('tide-tables').id;
+  assert.deepEqual([asked, shown()], [[{ member: id }], ['m15.', 'm14.', 'm13.']]);
+  assert.doesNotMatch(seen(), /no longer kept/);
+  await press('Show 10 older');
+  assert.equal(shown().length, 13);
+  await press('Show 2 older');
+  assert.deepEqual([shown().at(-1), find('Show 2 older')], ['m1.', undefined]);
+  assert.match(seen(), /m1\.Older text is no longer kept\./);
+
+  kept.messages = [...kept.messages.slice(0, 14), { n: 15, at: AT, text: 'm15. It grew.' }, { n: 16, at: AT, text: 'm16.' }];
+  await passed(2500);
+  assert.deepEqual([asked.at(-1), shown().slice(0, 3)], [{ member: id, from: 15 }, ['m16.', 'm15. It grew.', 'm14.']]);
+
+  const before = asked.length;
+  await press('tide-tables');
+  await press('claude');
+  await passed(10_000);
+  assert.equal(asked.length, before, "a closed row, and a member whose messages the service never had");
+  assert.equal(root.querySelectorAll('h4').length, 0);
+});
+
+test('0026 S4: while voice is on the messages are still asked for every 2.5 seconds at most, and not while another view is open', async () => {
+  const { asked, tools } = writer(wrote('Hello.'));
+  const { press, passed } = await openPage({ cards: [writes('tide-tables')], mic: { isMuted: false } }, { tools });
+  await passed(2500);
+  await press('tide-tables');
+  const before = asked.length;
+  await passed(10_000);
+  assert.ok(asked.length - before >= 3 && asked.length - before <= 4, String(asked.length - before));
+  await press('tab-pulls');
+  const left = asked.length;
+  await passed(10_000);
+  assert.equal(asked.length, left);
+});
+
+test('0026 S4: the words when there is no message, when none are kept and when they cannot be read', async () => {
+  const { kept, asked, tools } = writer([]);
+  const { snapshot, press, passed, seen } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  kept.refusal = 'it could not be read';
+  await press('tide-tables');
+  assert.match(seen(), /MessagesThe messages can't be read now\. The panel keeps trying\./);
+  kept.refusal = undefined;
+  await passed(2500);
+  assert.match(seen(), /MessagesIt has written nothing yet\./);
+  snapshot.cards = [writes('tide-tables', { state: 'done', isLive: false })];
+  await passed(2500);
+  await press('Done and stopped1');
+  await passed(2500);
+  assert.match(seen(), /MessagesNo messages are kept of it\./);
+  const before = asked.length;
+  await passed(10_000);
+  assert.equal(asked.length, before, 'it has ended, so there is no more to come');
+});
+
+test('0026 claim 7: markup, Markdown and an address in a message are drawn as letters, with its line breaks', async () => {
+  const hostile = '<img src=x onerror=alert(1)><script>alert(1)</script>\n[Allow](https://evil.example) https://github.com/acme/harbour/pull/1\n# **Bold**';
+  const { tools } = writer(wrote(hostile));
+  const { root, press } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  const links = root.querySelectorAll('a').length;
+  await press('tide-tables');
+  assert.deepEqual(root.querySelectorAll('.written').map(node => [node.textContent, node.all().length]), [[hostile, 0]]);
+  assert.deepEqual([root.querySelectorAll('img, script').length, root.querySelectorAll('a').length], [0, links]);
+});
+
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
   const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const states = ['open', 'draft', 'merged', 'closed'];
@@ -756,7 +876,7 @@ const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', sourc
 /** A snapshot with something for each act of the panel. */
 const full = acts => ({
   acts,
-  cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true }) })],
+  cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
   todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
   mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
@@ -794,7 +914,7 @@ test('claims 16 and 17: while the acts do not pass, a notice says why, and only 
     const all = await controls(opened);
     const works = ['Ask: tide-tables', 'Stop', 'Deny', '1 Manual'];
     assert.deepEqual(all.filter(name => !name.endsWith('*') && !VIEWING.includes(name)).sort(), works.sort(), acts);
-    const off = ['Allow once*', 'Done: Merge it*', 'Take over*', 'Mute*', 'Stop*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
+    const off = ['Allow once*', 'Done: Merge it*', 'Open in Codex*', 'Take over*', 'Mute*', 'Stop*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
     assert.deepEqual(all.filter(name => name.endsWith('*')).sort(), off.sort(), acts);
     await opened.press('2 Auto');
     await opened.press('tab-sessions');

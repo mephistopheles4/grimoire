@@ -113,12 +113,14 @@ export const APP_TOOLS: Tool[] = [
     includeMic: { type: 'boolean' },
   }),
   appOnly('panel_request_detail', 'The whole input of one waiting permission request.', { request: text }),
+  appOnly('panel_member_messages', 'What one member wrote, the oldest first, from the message with the number `from` on.', { member: text }, { from: { type: 'integer', minimum: 1 } }),
   appOnly('panel_set_autonomy', 'Sets the autonomy level.', { level: { type: 'integer', enum: [1, 2, 3] } }, { goal: field(GOAL_MAX) }),
   appOnly('panel_mark_decision', 'Marks decisions as read or flagged.', { action: { type: 'string', enum: ['read', 'flag', 'unflag', 'mark_all_read'] } }, { ids: { type: 'array', maxItems: MAX_ENTRIES, items: text }, digest: text }),
   appOnly('panel_toggle_todo', 'Ticks a to-do, or undoes its tick.', { id: text }),
   appOnly('panel_answer_request', 'Allows or denies one permission request, once.', { request: text, decision: { type: 'string', enum: ['allow', 'deny'] } }),
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the service restarted.', { member: text }),
+  appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),
   appOnly('panel_open_plan', 'Keeps whether the plan usage of one harness is open.', { harness: { type: 'string', enum: PLAN_HARNESSES }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   appOnly('panel_mic_command', "Mutes or unmutes Incantation's mic, or ends voice.", { command: { type: 'string', enum: ['mute', 'unmute', 'stop'] } }, {}, false),
@@ -151,4 +153,4 @@ export const TOOLS_FOR: { [host in Host]: Tool[] } = {
 }
 
 /** The panel's tools that only show something. Each other one of `APP_TOOLS` acts for the owner. */
-export const SHOWING = ['panel_snapshot', 'panel_request_detail']
+export const SHOWING = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages']

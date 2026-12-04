@@ -73,14 +73,16 @@ const isOfPanel = (tool: string | undefined) => tool?.startsWith('panel_') === t
 /**
  * The lead that a call of one of the Brigade service's tools acts for. The panel's tools take its page alone, and
  * `open_brigade` takes the model's call too. It also answers one that names no chat, with a fixed line.
- * A helper agent is refused, so that it never passes for its chat. `isOfMember` says whether a
+ * A helper agent is refused, so that it never passes for its chat. The code tools steer no member, so they take any call. `isOfMember` says whether a
  * session is a member's: such a chat can come back with no member's id, when the owner opens it
  * in the app, and neither it nor a fork of it may lead then.
  */
 export function leadOfTool(tool: string | undefined, meta: unknown, isOfMember: (session: string) => boolean): { lead?: string } | { refused: string } {
   const given = object(meta)
-  if ([...idsOf(given), fold(turnOf(given).forked_from_thread_id)].some(id => id !== undefined && isOfMember(id))) return { refused: REFUSALS.codexMember }
   const from = formOf(given)
+  const isMembers = [...idsOf(given), fold(turnOf(given).forked_from_thread_id)].some(id => id !== undefined && isOfMember(id))
+  if (tool?.startsWith('code_')) return from.form === 'chat' && !isMembers ? { lead: from.lead } : {}
+  if (isMembers) return { refused: REFUSALS.codexMember }
   if (isOfPanel(tool) ? from.form === 'page' : from.form === 'chat' || (tool === 'open_brigade' && from.form === 'page')) return { lead: from.lead }
   if (tool === 'open_brigade') return {}
   return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }

@@ -9,7 +9,6 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_SERVICE } from '../start-run.ts'
-import { accountDigest } from './account.ts'
 import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
@@ -26,21 +25,16 @@ export type ShimOptions = {
   version?: string
 }
 
-/** No member's id, so the service lets a caller that brings it do nothing. */
-const TWO_IDS = 'two ids'
-
 /**
  * What the entry file gives the shim: Codex as its host from `--host=codex`, which a
- * registration there has, and the member id from `--member=<id>` or from the environment.
+ * registration there has, and the member id from `--member=<id>` or else from the environment.
  * Antigravity starts an installed plugin's shim in a member's session too, with no flag and in
  * the plugin's data folder, so there only the environment says whose it is.
  */
 export function ownOptions(args: string[], env: NodeJS.ProcessEnv): ShimOptions {
   const flag = '--member='
-  const given = args.find(arg => arg.startsWith(flag))?.slice(flag.length)
-  const inherited = env[MEMBER_VARIABLE]
   return {
-    member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited),
+    member: args.find(arg => arg.startsWith(flag))?.slice(flag.length) ?? env[MEMBER_VARIABLE],
     ...(args.includes('--host=codex') ? { host: 'codex' } : {}),
   }
 }
@@ -168,8 +162,6 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       onLines(socket, line => {
         const message = parse(line)
         if (message?.brigade === 'welcome') {
-          // An older service has no key and checks no account.
-          if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
           // Codex gives no name, so it never passes for a Claude Code lead (./seats.ts).
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })

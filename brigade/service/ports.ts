@@ -22,7 +22,10 @@ export const programPath = (name: string, folder: string) => resolveProgram(name
 /** The Claude Code config folder `claude` uses here. */
 export const ownConfig = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 
-/** That folder, as a record names it. */
+/** The folder Codex keeps its settings in. */
+export const codexHome = (home = homedir()) => process.env.CODEX_HOME || join(home, '.codex')
+
+/** The Claude Code config folder, as a record names it. */
 export function configDigest(): string {
   let own = ownConfig()
   try {

@@ -3,8 +3,7 @@
 // message the shim passes on as it came.
 //
 //   shim     hello    { version, folder, member? }   once, first
-//   service  welcome  { version, key, hosts }        the answer to hello. `hosts` names the apps it has rules for, beside Antigravity
-//   shim     account  { digest }                     its session's account, made with that key (./account.ts)
+//   service  welcome  { version, hosts }             the answer to hello. `hosts` names the apps it has rules for, beside Antigravity
 //   shim     client   { ui, name?, host?, page? }    which app its client is, said at each connection: `ui` true for Antigravity's with
 //                                                    the panel, or `host` codex, with whether that one can show a `page`. Any other
 //                                                    than Codex gives its `name`
@@ -13,14 +12,14 @@
 //   service  bye      {}                             to every shim, when it ends for a restart
 //
 // A service meets shims of later versions and a shim meets services of earlier
-// ones, so these seven keep their meaning across versions.
+// ones, so these six keep their meaning across versions.
 
 import type { Socket } from 'node:net'
 
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'account' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; key?: string; digest?: string; folder?: string; member?: string; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
+export type Control = { brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }

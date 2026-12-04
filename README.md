@@ -124,12 +124,10 @@ Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
 `GH_TOKEN` and no `GIT_` variables. When Codex started the service, this also holds
 for the members that your Claude Code and Antigravity sessions start:
 
-- A fetch that needs one of those fails, and so does a Claude Code start from a session
-  that has an API key, a gateway or a provider setting.
-- A Claude Code member that a Codex chat starts, or that another member starts as its
-  helper, uses the sign-in in your Claude config folder, also where you chose a key, a
-  gateway or a provider by a variable. Its task and the code it reads go to that account,
-  with no error.
+- A fetch that needs one of those fails.
+- A Claude Code member uses the sign-in in your Claude config folder, also where you
+  chose a key, a gateway or a provider by a variable. Its task and the code it reads go
+  to that account, with no error.
 - `gh` and a push use the sign-in in your home folder, which can be your own account
   where you meant a limited one. A Claude Code member's commits can carry your own
   name and email, in a public repository too, and a git guard that you set through a
@@ -173,8 +171,9 @@ npm install --ignore-scripts @agentclientprotocol/codex-acp@2.13.0
    ```
 
 3. Trust the repository's main checkout in Codex. A member starts only in a
-   folder that `.codex/config.toml` in your home folder names as trusted;
-   `CODEX_HOME` is not followed.
+   folder that Codex's `config.toml` names as trusted. That file is in
+   `.codex` in your home folder, or in `CODEX_HOME` when the session that started
+   the service has that variable.
 4. Let the service start again: it reads its settings only then, and it ends ten
    minutes after the last session with the plugin closes.
 
@@ -488,7 +487,7 @@ files you ask for:
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
   A checkout you install with `agy plugin install` or `codex plugin add` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there, for Codex OpenAI or the provider your Codex settings name ([SECURITY.md](SECURITY.md)).
-  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
+  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one.
   Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it. Git then uses the settings in your home folder, so a member may commit and push as you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
@@ -515,7 +514,6 @@ What each of Brigade's hooks does with what it sees:
 | `skill.prompt` | Opens the pane when the head-chef skill loads from grimoire or your own skills folder, or finds it open, and adds one line to that skill's text saying whether `set_roster` is ready, or why not. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see below). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
-| `tool.call` for the Brigade service's `status` | Refuses a call with the input that only this plugin sends, so a model can't open the panel in your browser. Any other call passes on unchanged. |
 | `turn.start` | Only after a head-chef load whose pane was open but not shown, not yet listed, or opened without its reads: looks at the pane once a turn, and once it is shown and listed, starts the pane's reads, offers `set_roster` if it was not offered yet, and adds one note saying it is ready. At a level 3, and once after it ends, it also adds one level-3 note (fixed text that, after a command 3, ends with a copy of the owner's goal). With the pane open, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. Since 0.228.0, at the end of a turn that called the model, it also asks Claude Code how much of your 5-hour and weekly limits is used, and writes those numbers to `brigade/plan.json` for the Brigade panel. It reads no text of the conversation and passes every step on unchanged. |
 | `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |
