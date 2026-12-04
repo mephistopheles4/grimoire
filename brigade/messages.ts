@@ -27,8 +27,13 @@ export function keepPiece(kept: Kept, text: string, isNew: boolean, at: number):
   let over = messages.reduce((sum, message) => sum + message.text.length, 0) - MAX_KEPT
   if (over <= 0) return
   kept.isCut = true
-  while (messages[0].text.length <= over) over -= (messages.shift() as Message).text.length
-  messages[0].text = messages[0].text.slice(over)
+  let first = messages[0]
+  while (first && first.text.length <= over) {
+    over -= first.text.length
+    messages.shift()
+    first = messages[0]
+  }
+  if (first) first.text = first.text.slice(over)
 }
 
 const MAX_SHOWN = 5
