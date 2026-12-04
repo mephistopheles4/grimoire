@@ -6,19 +6,22 @@
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
 import { ownCopyIsOld } from './copies.ts'
-import { isCodexLead } from './hosts.ts'
+import { isCodexLead, marksOf } from './hosts.ts'
+import { hasPanel } from './leads.ts'
 import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
-import { hasPanel, PANEL_RESOURCES, PANEL_TOOLS } from './panel.ts'
+import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
-import { hostOf, protocolOf } from './wire.ts'
+import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
+import { hostOf, protocolOf, showsPages } from './wire.ts'
 import type { Message } from './wire.ts'
+import { refusalText } from './words.ts'
 
 const RESTART_WAITS = 'A newer version of the Brigade service is installed. Its restart waits until no member is live.'
 
-type Tool = { name: string; description: string; inputSchema: object }
+type Tool = { name: string; description: string; inputSchema: object; annotations?: object }
 
 const tool = (name: string, description: string, required: { [input: string]: string } = {}, optional: { [input: string]: string } = {}): Tool => ({
   name,
@@ -64,6 +67,10 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
+// Codex asks the owner before a call of a tool that says nothing of itself. These change nothing, or what is the lead's alone.
+const CODEX_HINTS = new Map<string, object>([['status', READS_ONLY], ['wait', READS_ONLY], ['read', OWN_STATE]])
+const steeringOf = (who: Caller): Tool[] => (isCodexLead(who) ? STEERING.map(one => (CODEX_HINTS.has(one.name) ? { ...one, annotations: CODEX_HINTS.get(one.name) } : one)) : STEERING)
+
 const said = (text: string, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) })
 
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
@@ -85,10 +92,13 @@ export async function answer(
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
       who.host = hostOf(params, who.host)
+      who.hasPage = showsPages(params)
       who.isGreeted = true
+      // The proof starts over with the client. The alarm lasts as long as the connection.
+      if (who.marks === 'proven') who.marks = undefined
       const notes = [
         ...(service.restartWaits ? [RESTART_WAITS] : []),
-        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, (params.clientInfo as Message | undefined)?.name)] : []),
+        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : (params.clientInfo as Message | undefined)?.name)] : []),
       ]
       return result({
         protocolVersion: protocolOf(params),
@@ -101,10 +111,10 @@ export async function answer(
       return result({})
     case 'tools/list': {
       const isLead = !who.member && !who.isStranger
-      return result({ tools: [...[...STEERING, ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)), ...(hasPanel(who) ? PANEL_TOOLS : [])] })
+      return result({ tools: [...[...steeringOf(who), ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)), ...panelTools(who)] })
     }
     case 'resources/list':
-      if (hasPanel(who)) return result({ resources: PANEL_RESOURCES })
+      if (hasPanel(who)) return result({ resources: panelResources(who) })
       break
     case 'resources/read': {
       if (!hasPanel(who)) break
@@ -113,14 +123,22 @@ export async function answer(
     }
     case 'tools/call': {
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
-      const isPanel = hasPanel(who) && PANEL_TOOLS.some(({ name }) => name === params.name)
+      const isPanel = panelTools(who).some(({ name }) => name === params.name)
       if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args
-      const from = service.members.leadOf(who, params._meta)
-      // It acts for nobody, so it installs nothing either.
-      if (isCodexLead(who) && 'refused' in from) return result(toResult(from))
-      if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
       const name = params.name as string
+      const from = service.members.leadOf(who, params._meta, name)
+      if (isCodexLead(who)) {
+        const marks = marksOf(name, params._meta)
+        if (marks === 'changed' && who.marks !== 'changed') {
+          who.marks = 'changed'
+          service.leads.distrust(who)
+        }
+        // It acts for nobody, so it installs nothing either.
+        if ('refused' in from) return result(toResult(from))
+        who.marks ??= marks
+      }
+      if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
       if (isPanel) {
         const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
         return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
@@ -129,7 +147,7 @@ export async function answer(
       // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
       if (who.olderCopy && !who.isGreeted && !args.engine) {
         who.isGreeted = true
-        given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy) })
+        given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : undefined) })
       }
       return result(given)
     }
@@ -139,5 +157,5 @@ export async function answer(
 
 function toResult(given: Answer) {
   if ('text' in given) return said(given.text)
-  return said(`Refused: ${given.refused}${given.refused.endsWith('.') ? '' : '.'}${given.more ? ` ${given.more}` : ''}`, true)
+  return said(refusalText(given), true)
 }

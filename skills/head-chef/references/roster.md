@@ -128,8 +128,8 @@ the file itself.
   plugins can read the pane's file. A waiting entry's to-do is
   written as the to-do bullet above says, and holds no more of the question.
 - `workspace`, beside the two lists, is the absolute path of your main checkout.
-  Pass it on every call in the Antigravity app, where `set_roster` is the `brigade`
-  server's: the panel looks up the pull request of a card with no `repo` in that
+  Pass it on every call in the Antigravity and the Codex app, where `set_roster` is
+  the Brigade server's: the panel looks up the pull request of a card with no `repo` in that
   checkout's repository. Leave it out in Claude Code, where the call is refused
   with it.
 

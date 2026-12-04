@@ -10,3 +10,4 @@ import '../brigade/service/leads.test.mjs';
 import '../brigade/service/mic.test.mjs';
 import '../brigade/service/pulls.test.mjs';
 import '../brigade/service/panel.test.mjs';
+import '../brigade/service/web.test.mjs';

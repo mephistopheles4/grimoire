@@ -134,11 +134,14 @@ test('claim 16: in Codex the voice page sends and the Brigade page never does', 
 
   const card = { title: 'tide-tables', work: 'x', word: 'idle', group: 'working', since: 0, quickAction: { action: 'ask', label: 'Ask', line: 'What do you need?', quickDigest: 'q1' } };
   const snapshot = {
-    fallbackMode: false, activeLead: CHAT, linearSlug: null, cards: [card], todos: [], requests: [], usage: [], errors: {}, pullRequests: { open: [], draft: [], merged: [], closed: [] },
+    fallbackMode: false, activeLead: CHAT, acts: 'on', linearSlug: null, cards: [card], todos: [], requests: [], usage: [], errors: {}, pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllCount: 0 }, autonomy: { level: 2, setAt: 0 },
   };
   const tools = { panel_snapshot: () => snapshot, panel_set_autonomy: ({ level }) => ({ level, setAt: 0, previousLevel: 2 }) };
-  const brigade = await openDocument({ script: scriptOf(assemblePage()), roots: ['panel', 'live'], data: { 'page-key': KEY, 'page-host': 'codex' }, tools, context: DOCKED });
+  // With what the service writes into the page's own template, so a template that did not name the app would fail here.
+  const page = assemblePage().replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
+  const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
+  const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
   await brigade.press('tide-tables');
   await brigade.press('Ask');
   assert.equal(brigade.find('Send it'), undefined);

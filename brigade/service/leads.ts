@@ -4,7 +4,7 @@
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
 // Nothing here is pruned.
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   addMarks, appendEntry, changedTodos, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES, LEVEL_REPLIES,
@@ -23,6 +23,9 @@ import { PLATFORM } from './ports.ts'
 import { LEAD_REFUSALS } from './words.ts'
 
 export { conversationOf, isOfModel, metaOf } from './hosts.ts'
+
+/** Whether a caller gets the panel: a lead in an app that says it can show it. */
+export const hasPanel = ({ host, hasPage, member, isStranger }: Caller): boolean => (host === 'antigravity' || (host === 'codex' && hasPage === true)) && !member && !isStranger
 
 export type Checked<T> = { value: T } | { error: string }
 
@@ -45,9 +48,18 @@ export type Meta = {
   updatedAt: number
 }
 
+/** One lead in a list, with a name to choose it by. A lead gives itself that name, so its id is in it too. */
+export type Listed = { lead: string; label: string; updatedAt: number }
+
 export type Leads = {
-  /** The leads there are files of, the last changed first, each with a name to choose it by. A lead gives itself that name, so its id is in it too. */
-  all(): { lead: string; label: string; updatedAt: number }[]
+  /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
+  all(): Listed[]
+  /** Notes that a lead is a Codex chat, before its first file is written. False when that did not land. */
+  noteCodex(lead: string): boolean
+  /** The live leads: those that an open connection with a panel has called for. In the same order. */
+  live(): Listed[]
+  /** The connection that makes a lead live. With several it is the one that called for it last. */
+  callerOf(lead: string): Caller | undefined
   roster(lead: string): Kept<Roster>
   /** Keeps `{ cards, todos, workspace? }`, as `set_roster` takes it, and answers how many of each. */
   setRoster(lead: string, input: Args): Promise<Checked<{ cards: number; todos: number }>>
@@ -71,8 +83,12 @@ export type Leads = {
   /** The owner's own change of the level. */
   setAutonomy(lead: string, level: unknown, goal?: string): Checked<Autonomy & { previousLevel: Level }>
   meta(lead: string): Meta | undefined
-  /** The lead called on this connection. One with a panel holds the lead's level. */
+  /** The lead called on this connection. One with a panel makes the lead live and holds its level. */
   seen(caller: Caller, lead: string): void
+  /** The lead's level lasts as long as this connection. */
+  hold(caller: Caller, lead: string): void
+  /** The app marks this connection's calls in a new way, so a press there may be the model's: each level that it holds goes back to 1, though another connection holds it too. */
+  distrust(caller: Caller): void
   /** The connection ended or starts over: the levels that it alone held go back to 1. */
   release(caller: Caller): void
 }
@@ -86,6 +102,7 @@ const MAX_LISTED = 50
 const MAX_BYTES = {
   roster: MAX_ROSTER_BYTES,
   ticks: 64 * 1024,
+  codex: 1024,
   decisions: MAX_LOG_BYTES,
   marks: MAX_MARKS_BYTES,
   autonomy: 8 * 1024,
@@ -139,6 +156,8 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   const home = join(folder, 'leads')
   /** The leads each connection with a panel holds. */
   const holding = new Map<string, Set<string>>()
+  /** The connections with a panel that called for each lead, the last caller last. */
+  const callers = new Map<string, Caller[]>()
   /** The leads whose level could not be written, or not be read to put it back. Each is at 1 until a write lands, whatever its file still holds. */
   const unwritten = new Set<string>()
 
@@ -256,8 +275,12 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })
   }
 
-  function all() {
-    const named = readdirSync(home).filter(name => SESSION_ID.test(name)).map(lead => ({ lead, known: meta(lead) }))
+  const noteCodex = (lead: string) => existsSync(pathOf(lead, 'codex')) || save(lead, 'codex', { kind: 'codex', v: 1 })
+
+  const all = () => listed(readdirSync(home).filter(name => SESSION_ID.test(name) && !existsSync(pathOf(name, 'codex'))))
+
+  function listed(leads: string[]): Listed[] {
+    const named = leads.map(lead => ({ lead, known: meta(lead) }))
     const newest = named.sort((a, b) => (b.known?.updatedAt ?? 0) - (a.known?.updatedAt ?? 0)).slice(0, MAX_LISTED)
     return newest.map(({ lead, known }) => {
       const list = roster(lead)
@@ -388,13 +411,31 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
   }
 
-  function seen({ connection, host, member, isStranger }: Caller, lead: string): void {
-    if (host !== 'antigravity' || member || isStranger) return
+  function hold({ connection }: Caller, lead: string): void {
     const leads = holding.get(connection) ?? new Set()
     holding.set(connection, leads.add(lead))
   }
 
-  function release({ connection }: Caller): void {
+  function distrust({ connection }: Caller): void {
+    files.error('codex form', undefined)
+    for (const lead of holding.get(connection) ?? []) reset(lead)
+  }
+
+  const callersBut = (caller: Caller, lead: string) => (callers.get(lead) ?? []).filter(one => one !== caller)
+
+  function seen(caller: Caller, lead: string): void {
+    if (!hasPanel(caller)) return
+    hold(caller, lead)
+    callers.set(lead, [...callersBut(caller, lead), caller])
+  }
+
+  function release(caller: Caller): void {
+    for (const lead of [...callers.keys()]) {
+      const others = callersBut(caller, lead)
+      if (others.length > 0) callers.set(lead, others)
+      else callers.delete(lead)
+    }
+    const { connection } = caller
     const leads = holding.get(connection) ?? []
     holding.delete(connection)
     const others = [...holding.values()]
@@ -405,5 +446,5 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   mkdirSync(home, { recursive: true })
   for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
 
-  return { all, roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, release }
+  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, distrust, release }
 }

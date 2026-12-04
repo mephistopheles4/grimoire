@@ -5,8 +5,10 @@
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO, STATUSES, TODO_LINK_ANY } from '../roster.ts'
 import { PLAN_HARNESSES } from './usage.ts'
+import type { Host } from './wire.ts'
+import { APP_WORDS } from './words.ts'
 
-export type Tool = { name: string; description: string; inputSchema: { properties: { [input: string]: object }; additionalProperties: boolean }; _meta?: object }
+export type Tool = { name: string; description: string; inputSchema: { properties: { [input: string]: object }; additionalProperties: boolean }; title?: string; annotations?: object; _meta?: object }
 
 export const PANEL_URI = 'ui://brigade/panel.html'
 
@@ -28,7 +30,7 @@ const schema = (properties: { [input: string]: object }, required: string[] = []
 export const LEAD_TOOLS: Tool[] = [
   {
     name: 'open_brigade',
-    description: 'Opens the Brigade panel in the side pane, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there.',
+    description: APP_WORDS.antigravity.opens,
     inputSchema: schema({}),
     _meta: { ui: { resourceUri: PANEL_URI }, 'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'Brigade' }] } },
   },
@@ -118,5 +120,35 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the service restarted.', { member: text }),
   appOnly('panel_open_plan', 'Keeps whether the plan usage of one harness is open.', { harness: { type: 'string', enum: PLAN_HARNESSES }, isOpen: { type: 'boolean' } }, {}, false),
+  appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   appOnly('panel_mic_command', "Mutes or unmutes Incantation's mic, or ends voice.", { command: { type: 'string', enum: ['mute', 'unmute', 'stop'] } }, {}, false),
 ]
+
+/** What a tool may say of itself to Codex, which then runs it without asking the owner. */
+export const READS_ONLY = { readOnlyHint: true }
+export const OWN_STATE = { destructiveHint: false, openWorldHint: false }
+
+/** What Codex is told of a tool in place of what is above. */
+const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
+  open_brigade: () => ({
+    title: 'Brigade',
+    description: APP_WORDS.codex.opens,
+    annotations: READS_ONLY,
+    // The owner opens it from the app's own list too, for the chat they are in.
+    _meta: { ui: { resourceUri: PANEL_URI }, 'openai/ui': { entrypoints: [{ type: 'thread' }] } },
+  }),
+  set_roster: () => ({ annotations: OWN_STATE }),
+  log_decision: () => ({ annotations: OWN_STATE }),
+  read_autonomy: () => ({ annotations: READS_ONLY }),
+  panel_snapshot: ({ inputSchema }) => ({ inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, countsOnly: { type: 'boolean' } } } }),
+}
+
+/** All the tools that go with the panel, as each app is told of them. */
+export const TOOLS_FOR: { [host in Host]: Tool[] } = {
+  antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
+  // The way into a browser is none of those that spec 0022 (S6.1) gives Codex.
+  codex: [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name !== 'panel_open_browser').map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
+}
+
+/** The panel's tools that only show something. Each other one of `APP_TOOLS` acts for the owner. */
+export const SHOWING = ['panel_snapshot', 'panel_request_detail']

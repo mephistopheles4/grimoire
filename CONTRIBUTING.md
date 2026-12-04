@@ -345,17 +345,19 @@ real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
 `brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` for what no tool reaches yet: the members a conversation left behind, an answer by the owner, and the prune.
-`brigade/service/codex.test.mjs` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It starts no Codex.
+`brigade/service/codex.test.mjs` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It also calls the Brigade panel's tools as the Codex app does for its model and for the panel's page. It starts no Codex.
 `brigade/service/mic.test.mjs` calls `readMic`, `writeMicCommand` and `stopMic` on a throwaway home folder, with a made-up listener on `127.0.0.1`.
 `brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
-`brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page, and compares two of the words a lead gets with `brigade/register.tsx`'s own.
+`brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page (`codex.test.mjs` has what differs in Codex), and compares two of the words a lead gets with `brigade/register.tsx`'s own. Its last part signs in as a page in a browser does, over the service's own web server.
 `brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the lines of spec 0023's S4.2. Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`, where the Brigade service's mute and stop reach it too, and starts it once by the line in `mcp_config.json`. No test opens a microphone.
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
-sends. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
+sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
 `tests/incantation-page.test.mjs` does the same for the voice page, and once on the voice server itself with its made-up listener.
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it. Both files use the document, the app and the clock in `tests/page-stand-in.mjs`.
-`tests/brigade-service.test.mjs` imports all ten, so the one command runs them, and CI
+`brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
+tests run the page in headless Chrome, and are skipped or fail where the one above does.
+`tests/brigade-service.test.mjs` imports all eleven, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
@@ -646,7 +648,7 @@ read.
 
 **Antigravity installs the same root.** It reads `.antigravity-plugin/plugin.json`
 and `mcp_config.json`, and shares `skills/` and `brigade/` with the Claude Code
-plugin. The check fails when the two manifests differ in name or version, on a
+plugin. The check fails when the manifests differ in name or version, on a
 key outside the manifest's own short list, on any other file in
 `.antigravity-plugin/`, and when `mcp_config.json` is not the one line rule 6c
 holds. That line registers two servers: the Brigade service's shim, and the voice server
@@ -655,11 +657,16 @@ in `brigade/voice/`, which Claude Code does not get. `LOAD_ROOTS` also refuses t
 `agy plugin validate .` reads the root as Antigravity does; it warns of
 `AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
 
-**Codex is not supported yet.** `.codex-plugin/plugin.json` is a placeholder, there
-so that Codex does not read Claude Code's manifest. The check fails when it is
-missing, when its name or version differs from the others', when it holds any
-other key or value than the ones that start nothing and load no skill, and on
-any other file in `.codex-plugin/`.
+**Codex installs the same root too.** It reads `.codex-plugin/plugin.json`, which names
+`skills/` and `.codex-plugin/mcp.json`. The check fails when the manifest is missing,
+because Codex then reads Claude Code's, when its name or version differs from the
+others', on a key outside its short list, on any other place for skills, servers or
+hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
+`.codex-plugin/`. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
+`.agents/`, where Codex would find another marketplace before ours. A skill's
+`agents/openai.yaml` fails too, because it can name a server for Codex to install.
+Never delete the manifest. To take Codex support back, follow
+[spec 0022, S14](docs/spec/0022-brigade-panel-codex.md#s14-build-versions-and-rollback).
 
 **Changing the export format touches three places.** The page writes it,
 `SKILL.md` specifies it, and the agent reads it back. All three in one commit,

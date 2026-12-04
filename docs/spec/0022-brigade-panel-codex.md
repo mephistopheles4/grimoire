@@ -1,6 +1,6 @@
 # Spec: the Brigade panel in Codex, so that a Codex chat can lead
 
-Status: Draft, revision 4, after Design rounds 1 and 2. No reviewer has read revision 3's last sentences, nor revision 4, in which the Codex page sends no line into the chat. In force when the owner merges it. `codex-identity` (S4) is built, without the page's form in S4.4. The other parts are not.
+Status: Draft, revision 4, after Design rounds 1 and 2. No reviewer has read revision 3's last sentences, nor revision 4, in which the Codex page sends no line into the chat. In force when the owner merges it. All four parts are built: `codex-identity` (S4), `codex-panel` (S5, S7), `codex-plugin` (S8, with S9) and `codex-buttons` (S6). What S5 and S9 say of the time before S6 is built has passed.
 Request: GRIM-125. It follows [spec 0020](0020-brigade-panel-antigravity.md), the same panel in Antigravity.
 Tier: Thorough, with the security pair on this spec and on each diff, because S6 rests on telling the owner's press from the model's call.
 
@@ -115,7 +115,7 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 ## S5. `codex-panel`: step 1, read-only
 
 1. **Who gets it.** A lead's connection whose host is `codex` and whose `page` is true. The command line gets the steering and the code tools alone, with S4's rules.
-2. **What it is offered:** `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, `resources/list` and `resources/read` as in spec 0020, and of the panel's tools `panel_snapshot` and `panel_request_detail`. The seven that act are neither listed nor accepted before S6 is built. So the level is 1 for that time. The snapshot says `acts: 'none'`: the page draws no act, no **Stop**, no **Deny** and no notice about buttons.
+2. **What it is offered:** `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, `resources/list` and `resources/read` as in spec 0020, and of the panel's tools `panel_snapshot` and `panel_request_detail`. The eight that act, `panel_open_plan` among them, are neither listed nor accepted before S6 is built, and a plan then opens in the page alone. So the level is 1 for that time. The snapshot says `acts: 'none'`: the page draws no act, no **Stop**, no **Deny** and no notice about buttons.
 3. **It shows waiting requests,** whose input can hold a secret. So P5 and P6, which look at where the app puts that, come before this part merges, and each can stop it.
 4. **Answers are text.** The lead's four tools send a Codex client no `structuredContent` (R4). With it the model would get a bare level and goal, without the words that say the goal is data and what a level allows.
 5. **The entry.** `open_brigade` carries, for a Codex client only, the title `Brigade`, `_meta.ui.resourceUri`, and `_meta["openai/ui"].entrypoints: [{ "type": "thread" }]`. The type `global` is not used: such a page is not one chat's. The owner opens Brigade from the app's own list, with no word to the model. The tool takes `{}`, and the page asks for its own data, so an opening whose call names no chat still works.
@@ -129,7 +129,8 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 
 ## S6. `codex-buttons`: step 3, and what happens when a mark goes missing
 
-1. **What is added:** the seven other `panel_*` tools, with their rules from spec 0020, and **Ask**, **Merge** and **Clean up**, each with its line to copy.
+1. **What is added:** the eight `panel_*` tools of spec 0020 that act, with their rules from there, and **Ask**, **Merge** and **Clean up**, each with its line to copy.
+   - **`panel_open_browser` is not among them.** It is spec 0021's. Codex is not offered it, and its page has no **Open in browser**.
    - **The Codex page sends nothing into the chat.** It shows the line of **Ask**, **Merge**, **Clean up** or a lowered level with a copy button, as the page does today when an app can't send. The owner pastes it and sends it, so it is their own message, and nothing has to make the model believe a page (M7).
    - **No prefix that the owner vouches for.** That would make the words of whatever page knows the prefix the owner's, a false Brigade's included (S10.2).
    - **A lowered level holds without its line.** The service has it at once, and the lead reads its level before each decision. The line only tells the lead sooner.
@@ -140,7 +141,7 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
    - the service has seen, on that connection since `initialize`, that the app marks the model's calls (the next point).
 3. **Proof first.** On each connection the buttons are off until one call of the chat's model has come in the full form of S4.4. The lead's first use of any of its tools is that call. Until then the panel says `The buttons work once the lead has used Brigade in this chat.` A new connection, after a restart of the app or of the service, starts over.
 4. **The alarm.** The buttons go off, and stay off until the connection ends, as soon as one of these comes:
-   - a call of a tool that only the model uses (those of S4.6 but `open_brigade`) that is neither the chat's model's nor a helper's. A call from a member's chat (S4.10) is judged by its form too, and raises nothing when that is whole;
+   - a call of a tool that only the model uses (those of S4.6 but `open_brigade`, and the code tools) that is neither the chat's model's nor a helper's. A call from a member's chat (S4.10) is judged by its form too, and raises nothing when that is whole;
    - a call of a panel tool that is not in the page's form, whatever it holds instead.
 
    The service then:
@@ -280,7 +281,7 @@ Each is tested through the service's pipe or the page's stand-in, as spec 0020's
 10. The code tools refuse a Codex lead when the plugin's folder has a `.git` and a `tsconfig.json`.
 11. The answers of the four lead tools to a Codex client hold no `structuredContent`, and `read_autonomy`'s text holds the level, the goal and the words around it.
 12. `open_brigade` is listed for Codex with the thread entry and the title, takes `{}`, gives counts only to a call that names its chat, and gives any other one fixed line. The hints on a Codex lead's tools are those of S5.7, and no tool that steers has one but `status`, `wait` and `read`.
-13. In step 1 no tool that acts is listed or accepted, `acts` is `none`, and the docked page shows no act, no **Stop**, no **Deny** and no notice about buttons.
+13. Until `codex-buttons`, in step 1, no tool that acts is listed or accepted, `acts` is `none`, and the docked page shows no act, no **Stop**, no **Deny** and no notice about buttons.
 14. The page in the chat draws no act, asks once and does not poll, and the answer it gets holds no request, card, decision or goal. When `displayMode` becomes `fullscreen` it asks for everything and polls. When it goes back, it stops and draws the small form. It sends `ui/notifications/initialized` though the service never answers.
 15. Only `bridge.js` holds the name of an app or a method of the host's protocol. A test reads `panel.js` and `panel.css` for both.
 16. Before a model's call in full form, `acts` is `unproven` and an act is refused, but for **Stop**, **Deny** and a lower level. After one it passes, with a valid key. The Codex page never sends `ui/message`, though the app says it can: each quick action and a lowered level show their line to copy.

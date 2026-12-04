@@ -1,38 +1,82 @@
-// A page's way out, and the only file that knows the page is an MCP App, in Antigravity or Codex
+// A page's way out, and the only file that knows the page is an MCP App, and in which app
 // (docs/spec/0020-brigade-panel-antigravity.md, S7.2, and 0022-brigade-panel-codex.md, S7). The
-// Brigade panel and the voice page in ../voice both use it. A page that runs elsewhere brings
-// another file with this one function.
+// Brigade panel and the voice page in ../voice use it. The panel in a browser has browser.js instead.
 //
-// connectHost({ name, sendsIn }) takes the page's name for the app, and the apps in which the
-// page sends into the chat at all. It answers:
+// connectHost({ name, isVouched, startsOver }) takes the page's name for the app, whether the owner
+// vouches for its lines in a chat that believes no page (Codex), and whether a move of the page
+// drops what it asked for and was not sent yet. It answers:
 //   app                         'antigravity' or 'codex'.
-//   call(tool, inputs, isPoll)  one call to the page's server. Never rejects. Answers { data },
-//                               { refused: words }, or {} when no answer came.
-//   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
-//                               or 'silent' when no answer came. One that comes after that goes to `late`.
-//   canSend()                   whether this page sends here, and there is a chat to send to.
-//   isDocked()                  whether the page stands beside the chat, and not inside it.
-//   onDocked(then)              calls `then` at each change of that.
+//   words                       the Brigade panel's sentences on what is around it, each a title and
+//                               its paragraphs: `end` when the page has ended, `pick` above the
+//                               list of leads, `none` when there is no lead. `chat` is one sentence,
+//                               for the page in the chat, and so is each of `acts`, by the snapshot's
+//                               `acts`, for when presses do not pass. The service can refuse the
+//                               page's own calls for that reason: `refused` is then `acts.changed`.
+//   isDocked()                  whether the page stands beside the chat, and not in it.
+//   onDocked(then)              calls `then` once that is known, and at each change of it.
 //   onOpened(then)              calls `then` when the tool that opens the page was answered.
-//   isLink(url), open(url)      whether an address may be opened, and whether it was.
+//   call(tool, inputs, isPoll)  one call to the page's server. Never rejects. Answers { data },
+//                               { refused: words }, { hasEnded: true } when the Brigade service no
+//                               longer knows this page, or {} when no answer came.
+//   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
+//                               or 'silent' when no answer came. A later one goes to `late`.
+//   canSend()                   whether this page sends here. Without it there is no `send`.
+//   canRaise                    whether the level may go up from here. If not, `words.raise` says
+//                               where, by the lead's app as the list of leads names it.
+//   isLink(url), open(url)      whether an address may be opened, and whether it was. There is no
+//                               `open` where the page's own links open by themselves.
+//   opened, leave()             only where the page was opened for one lead and signed in: a
+//                               promise of that lead's id, and what signs the page out.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
 function connectHost(page) {
   'use strict';
   const MAX_CALLS = 4;
   const PATIENCE = 30_000;
   const LINKS = ['https://github.com/', 'https://linear.app/'];
+  // A refusal has no code, so these two are known by their words (brigade/service/words.ts).
+  const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
+  const FORM_UNKNOWN = 'Refused: Codex sent this call in a form that this version of grimoire does not know, so nothing was done. Tell the owner that grimoire has to be updated.';
+  const endOf = how => ({
+    title: 'Close this panel and open it again',
+    says: [
+      `The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. ${how}`,
+      "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on.",
+    ],
+  });
+  // By the name that the service gives the app (`Host` in brigade/service/wire.ts).
+  const WORDS = {
+    antigravity: {
+      end: endOf("Open Brigade again from the side pane's + menu, under Plugins."),
+      pick: { title: 'Which lead?', says: ['The app did not say which conversation this panel belongs to.'] },
+      none: { title: 'No lead yet', says: ['In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.'] },
+    },
+    // Its calls always name their chat, so there is no list of leads to pick from.
+    codex: {
+      end: endOf("Open Brigade again from the app's own list, or ask the lead to open it."),
+      none: { title: 'No lead yet', says: ['In a Codex chat, ask for the head-chef skill. Its work then shows here.'] },
+      chat: 'Press Expand to open Brigade beside this chat.',
+      acts: {
+        unproven: 'The buttons work once the lead has used Brigade in this chat.',
+        changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.',
+      },
+    },
+  };
 
-  const key = JSON.parse(document.getElementById('page-key').textContent);
-  // The server writes the app into a page that asks for it. The others are Antigravity's.
-  const app = JSON.parse(document.getElementById('page-host')?.textContent ?? '"antigravity"');
+  const ownData = id => JSON.parse(document.getElementById(id).textContent);
+  const key = ownData('page-key');
+  // A page that does not say its app ends here: it could else count as one that may send.
+  const app = ownData('page-host');
+  // It draws the page in the chat or beside it.
+  const isCodex = app === 'codex';
   const waiting = new Map();
   const queue = [];
   let last = 0;
   let running = 0;
   let abilities = {};
   let context = {};
-  let tellDocked = () => {};
+  let moved = () => {};
   let tellOpened = () => {};
+  const isDocked = () => !isCodex || context.displayMode === 'fullscreen';
 
   const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
 
@@ -65,7 +109,14 @@ function connectHost(page) {
       if (typeof end === 'function') end(data.error ? { error: true } : { result: data.result ?? {} });
       return;
     }
-    if (method === 'ui/notifications/host-context-changed') return dress(params ?? {});
+    if (method === 'ui/notifications/host-context-changed') {
+      const was = isDocked();
+      dress(params ?? {});
+      if (isDocked() === was) return;
+      if (page.startsOver) for (const { done } of queue.splice(0)) done({});
+      moved();
+      return;
+    }
     if (method === 'ui/notifications/tool-result') return tellOpened();
     if (id === undefined) return; // What the opening tool was given and answered is not read: the page asks for its own data.
     if (method === 'ping' || method === 'ui/resource-teardown') return post({ id, result: {} });
@@ -87,10 +138,7 @@ function connectHost(page) {
   };
   const ALONE = { '--sans': '--font-sans', '--mono': '--font-mono', '--r': '--border-radius-md' };
 
-  const isDocked = () => app !== 'codex' || context.displayMode === 'fullscreen';
-
   function dress(changes) {
-    const wasDocked = isDocked();
     context = { ...context, ...changes };
     const root = document.documentElement;
     if (['light', 'dark'].includes(context.theme)) root.style.setProperty('color-scheme', context.theme);
@@ -106,7 +154,6 @@ function connectHost(page) {
     use('--good', '--color-text-success', isWhole && given('--color-text-success'));
     for (const [own, theirs] of Object.entries(ALONE)) use(own, theirs, given(theirs));
     document.body.classList.toggle('touch', context.deviceCapabilities?.touch === true);
-    if (isDocked() !== wasDocked) tellDocked();
   }
 
   // --- the calls ---
@@ -120,7 +167,10 @@ function connectHost(page) {
     request('tools/call', { name, arguments: { ...inputs, key } }).then(({ result }) => {
       running--;
       if (!result) done({});
-      else if (result.isError) done({ refused: String(result.content?.[0]?.text ?? 'Refused.') });
+      else if (result.isError) {
+        const refused = String(result.content?.[0]?.text ?? 'Refused.');
+        done(refused === KEY_GONE ? { hasEnded: true } : { refused: refused === FORM_UNKNOWN ? WORDS.codex.acts.changed : refused });
+      }
       else done(result.structuredContent ? { data: result.structuredContent } : {});
       next();
     });
@@ -129,7 +179,7 @@ function connectHost(page) {
   const ready = request('ui/initialize', {
     protocolVersion: '2026-01-26',
     appInfo: { name: page.name, version: '1' },
-    appCapabilities: { availableDisplayModes: app === 'codex' ? ['inline', 'fullscreen'] : ['inline'] },
+    appCapabilities: { availableDisplayModes: isCodex ? ['inline', 'fullscreen'] : ['inline'] },
   }).then(({ result }) => {
     abilities = result?.hostCapabilities ?? {};
     dress(result?.hostContext ?? {});
@@ -148,6 +198,13 @@ function connectHost(page) {
 
   return {
     app,
+    words: WORDS[app],
+    isDocked,
+    onDocked: then => ready.then(() => {
+      moved = then;
+      then();
+    }),
+    onOpened: then => (tellOpened = then),
     call: async (name, inputs, isPoll = false) => {
       await ready;
       return new Promise(done => {
@@ -159,10 +216,8 @@ function connectHost(page) {
       await ready;
       return howTaken(await request('ui/message', { role: 'user', content: [{ type: 'text', text }] }, late && (answer => late(howTaken(answer)))));
     },
-    canSend: () => page.sendsIn.includes(app) && abilities.message !== undefined,
-    isDocked,
-    onDocked: then => (tellDocked = then),
-    onOpened: then => (tellOpened = then),
+    canSend: () => (app === 'antigravity' || page.isVouched === true) && abilities.message !== undefined,
+    canRaise: true,
     isLink,
     open: async url => {
       if (!isLink(url) || abilities.openLinks === undefined) return false;

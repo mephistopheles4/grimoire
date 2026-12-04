@@ -16,7 +16,7 @@
   const FORM = 'Refused: this app sent the call in a form that this version of grimoire does not know. Tell the owner that grimoire has to be updated.';
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
 
-  const host = connectHost({ name: 'incantation', sendsIn: ['antigravity', 'codex'] });
+  const host = connectHost({ name: 'incantation', isVouched: true });
   const { h, fill, showHidden } = drawing();
   const root = document.getElementById('page');
   const live = document.getElementById('live');
@@ -526,5 +526,4 @@
   });
   window.addEventListener('resize', render);
   render();
-  poll();
 })();

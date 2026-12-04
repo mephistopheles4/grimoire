@@ -66,6 +66,9 @@ export const LEAD_REFUSALS = {
   levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says: set it again',
 } as const
 
+/** A refusal as a model and a page are told it. The page knows one of them by these words. */
+export const refusalText = ({ refused, more }: { refused: string; more?: string }): string => `Refused: ${refused}${refused.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}`
+
 /** Why a tool for the panel, or one of the panel itself, was refused (S6). */
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
@@ -74,8 +77,31 @@ export const PANEL_REFUSALS = {
   key: 'this page of the Brigade panel is no longer known: close the panel and open it again',
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
   unread: 'its input is longer than the panel shows at first: load the whole input before you allow it',
+  unproven: 'the buttons work once the lead has used Brigade in this chat',
+  changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
+  notInBrowser: 'the Brigade panel in a browser has no such tool',
+  onlyDown: 'in a browser the level only goes down and takes no goal, so it is as it was',
+} as const
+
+/** What names the place of the Brigade panel, by the app it stands in. */
+export const APP_WORDS = {
+  antigravity: {
+    opens: 'Opens the Brigade panel in the side pane, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there.',
+    byHand: "Open Brigade from the side pane's + menu if it did not open automatically.",
+  },
+  codex: {
+    opens: 'Opens the Brigade panel beside this chat, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there. Each call leaves a page in the chat, so call it once.',
+    byHand: "If Brigade does not stand beside this chat, the owner can press Expand on it in the chat, or open it from the app's own list.",
+  },
+} as const
+
+/** What the owner is told of a browser that was to open on the Brigade panel (docs/spec/0021-brigade-panel-browser.md, S3.2 and S3.5). */
+export const WEB_SAYS = {
+  opened: 'Opened the Brigade panel in your browser.',
+  failed: 'The browser could not be opened on this machine.',
+  unsupported: 'The browser panel works on Windows only for now.',
 } as const
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
