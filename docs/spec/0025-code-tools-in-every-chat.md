@@ -1,6 +1,6 @@
 # Spec: the code tools in every chat
 
-Status: Draft, revision 4: revision 3 without the guards that stop no attacker of the threat model's In side, or one who has another road. In force when the owner merges it. Built: ticket 1 of S10. Not built: tickets 2 to 4, so S5, S7, and what S6 adds to the tools describe code that is not there yet.
+Status: Draft, revision 4: revision 3 without the guards that stop no attacker of the threat model's In side, or one who has another road. In force when the owner merges it. Built: tickets 1 and 2 of S10. Not built: tickets 3 and 4, so S7 and what S6 adds to the tools describe code that is not there yet. Ticket 2 added M11 to M13 and S5.9, and the part of S5.4 on installed packages.
 It changes [spec 0017](0017-brigade-service.md), S3.5, S6 and S8, and [spec 0022](0022-brigade-panel-codex.md), S4.11. What it does not name stays as it is there.
 Route: Thorough, with the security pair on this spec. It starts a project's own code, and it takes a path from any chat.
 
@@ -62,10 +62,13 @@ On 2026-12-04, Windows 11, Node 24.22.0, in throwaway projects of a few files. E
 | M8 | Read in Codex's code at 0.173.0: a call's turn metadata holds `sandbox_mode`, one of `read-only`, `workspace-write`, `danger-full-access` and `external-sandbox`. Codex says there that the label must not be used to allow anything |
 | M9 | Read in Claude Code 2.1.336: it keeps the trust box's answer in `~/.claude.json`, as `projects["<path with />"].hasTrustDialogAccepted`, for the top of the checkout. It looks no higher than that, and a worktree counts as its main checkout. |
 | M10 | Read in TypeScript's code on `main`: from 7.1 a project's `contentMappers` run a command the project names, and only when `initializationOptions` has `runExternalCode: true` |
+| M11 | `typescript-language-server` 6.1.0 gives the same errors, uses, definitions and renames with a project on TypeScript 5.0.4, on 5.9.3 and on 6.0.3 |
+| M12 | TypeScript 7.0.2 gives the same edits as 6.0.3 for 17 renames: from an import, at a shorthand, a destructured name, an export with and without another name, a default export, an overridden and an implemented method, a private name, a quoted key, a namespace, a file with a byte-order mark and Windows line ends, a JavaScript file, a keyword as the new name. Its uses and definitions are the same too |
+| M13 | TypeScript 7.0.2 watches no file by itself. A package that is installed, or a file outside the project that changes, stays as it was until the client tells of it with `workspace/didChangeWatchedFiles`. Version 6 sees both |
 
 **What the client said it can do** for M1 to M3, which the service's `initialize` has to say too: `workspace.configuration`, `workspace.workspaceFolders`, `workspace.workspaceEdit.documentChanges`, `workspace.fileOperations.willRename`, `textDocument.diagnostic`, `hover` with `plaintext`, `definition` without links, `implementation`, `callHierarchy`, and `codeAction` with `codeActionLiteralSupport` (`quickfix`, `source`), `dataSupport` and `resolveSupport` for `edit`.
 
-Not measured: a project's TypeScript 5 with the language server's current version, rename's special cases (spec 0017, S6.3) on version 7, and any of it on Linux. S10 says when each is.
+M1, M4, M6, M11, M12 and M13 were the same in a Linux container with Node 24.22.1, but for one thing: there a project can be deleted while its TypeScript 7 runs. Not measured: the rest on Linux, and any of it on macOS.
 
 ## S3. `code-scope`: which file a caller may name
 
@@ -122,11 +125,12 @@ Not measured: a project's TypeScript 5 with the language server's current versio
    | 7 and newer, the project's own alone | The program itself, with `--lsp --stdio` and no shell | M4's two settings, and `runExternalCode: true` in `initializationOptions`, so that its content mappers work as in an editor |
 
    The working folder is the tools folder, as today. The environment is the service's own, with S3.4's `NODE_OPTIONS`.
-4. **A server belongs to one TypeScript.** The key of spec 0017, S6.4 also holds the path of the TypeScript, its version and the change time of its `package.json`. A new server replaces only one of the same path with another version or time. Servers of different paths live side by side, within the limit of six. So an upgrade starts a new server, a Codex chat never gets one that runs the project's code, and two chats that take turns do not stop each other's.
+4. **A server belongs to one TypeScript.** The key of spec 0017, S6.4 also holds the path of the TypeScript, its version and the change time of its `package.json`. A new server replaces only one of the same path with another version or time. Servers of different paths live side by side, within the limit of six. The key of a version 7 also holds the change times of each `node_modules` from the project's root up to the checkout's top, of the scopes in it and of the files there whose names start with a dot, where installers keep their lists. So an install starts a new one (M13). An upgrade starts a new server too, a Codex chat never gets one that runs the project's code, and two chats that take turns do not stop each other's.
 5. **A project's own version 7 ends after 2 minutes with no call,** not 15, so that the owner can delete a worktree (M6).
 6. **One that does not start,** or that ends before its first answer, is not tried again until its `package.json` changes. The service's copy answers, and S5.8's line says why.
 7. **Errors.** Version 7 is asked with `textDocument/diagnostic`, as pyright is. Version 6 and older stay with the two commands of today.
-8. **The answer says who answered** when the project has another version than the one that did: `Answered by the service's TypeScript 6.0.3. The project has 7.0.2.`
+8. **The answer says who answered** when the project has another version than the one that did: `Answered by the service's TypeScript 6.0.3. The project has 7.0.2.` One that S5.6 is about adds why: `The project has 7.0.2, which did not start.`
+9. **What version 7 is told.** Before each call the service looks through the whole checkout, with the folders that spec 0017's S6.4 skips left out, and tells a version 7 which source and `.json` files outside the project are new, changed or gone since the last call (M13). It reads their names, sizes and times alone.
 
 ## S6. `code-look`: the tools that read
 

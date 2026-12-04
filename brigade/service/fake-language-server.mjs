@@ -6,7 +6,10 @@
 // as the real ones were measured to (GRIM-94). It picks whose code to run: TypeScript
 // from the path it was given, else from the project; Python from the path it was given,
 // else `python`. And asked to rename a word on a line that imports it, TypeScript's
-// renames it in that file alone.
+// renames it in that file alone. TypeScript runs the plugins that a project's settings
+// name when they lie beside it, as `tsserver` does.
+//
+// It also stands in for a project's own TypeScript 7, whose program is the server.
 //
 // Text in a file steers it:
 //
@@ -17,9 +20,9 @@
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
 import child, { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { types } from 'node:util';
 
@@ -41,8 +44,51 @@ export function installFakes(tools) {
   file('pyright/langserver.index.js', run('python'));
 }
 
-/** Runs the fake server on this process's standard input and output. */
-export function serve(language) {
+const WINDOWS = process.platform === 'win32';
+/** Where TypeScript 7 has its program, from the folder that holds the packages. */
+export const PROGRAM = join('@typescript', `typescript-${process.platform}-${process.arch}`, 'lib', WINDOWS ? 'tsc.exe' : 'tsc');
+
+// Windows runs only an `.exe` with no shell, so this one starts what the text beside it names.
+const STARTER = `using System.Diagnostics; using System.IO;
+class Starter { static int Main(string[] given) {
+  string[] lines = File.ReadAllLines(Process.GetCurrentProcess().MainModule.FileName + ".txt");
+  File.AppendAllText(lines[0], "");
+  var info = new ProcessStartInfo(lines[1], "\\"" + lines[2] + "\\" " + string.Join(" ", given)) { UseShellExecute = false };
+  using (var program = Process.Start(info)) { program.WaitForExit(); return program.ExitCode; }
+} }`;
+
+/**
+ * Puts a TypeScript of some version into a project's `node_modules`. The file `ran` is there once any
+ * of its code has run. A `broken` one ends as it starts. `scratch` is a folder that the tests of one file share.
+ */
+export function plantTypescript(modules, version, { ran, scratch, broken = false }) {
+  const file = (path, text) => {
+    mkdirSync(dirname(join(modules, path)), { recursive: true });
+    writeFileSync(join(modules, path), text);
+  };
+  file('typescript/package.json', JSON.stringify({ name: 'typescript', version }));
+  if (parseInt(version) < 7) return file('typescript/lib/tsserver.js', `require('node:fs').writeFileSync(${JSON.stringify(ran)}, '');${broken ? 'process.exit(3);' : ''}\n`);
+  const own = dirname(dirname(PROGRAM));
+  // As npm upgrades it: Windows lets the folder of a program that runs be moved, and not be changed.
+  if (existsSync(join(modules, own))) renameSync(join(modules, own), join(mkdtempSync(join(scratch, 'old-')), 'package'));
+  file(join(own, 'package.json'), JSON.stringify({ version }));
+  const script = join(modules, dirname(PROGRAM), 'fake.mjs');
+  file(join(dirname(PROGRAM), 'fake.mjs'), broken ? 'process.exit(3);\n' : `import(${JSON.stringify(import.meta.url)}).then(fake => fake.serve('typescript', ${JSON.stringify(version)}));\n`);
+  if (!WINDOWS) {
+    file(PROGRAM, `#!/bin/sh\n: > '${ran}'\nexec '${process.execPath}' '${script}' "$@"\n`);
+    return chmodSync(join(modules, PROGRAM), 0o755);
+  }
+  const starter = join(scratch, 'starter.exe');
+  if (!existsSync(starter)) {
+    writeFileSync(join(scratch, 'starter.cs'), STARTER);
+    execFileSync(join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', `-out:${starter}`, join(scratch, 'starter.cs')]);
+  }
+  copyFileSync(starter, join(modules, PROGRAM));
+  file(`${PROGRAM}.txt`, [ran, process.execPath, script].join('\n'));
+}
+
+/** Runs the fake server on this process's standard input and output. `native` is the version of a TypeScript that is itself the server. */
+export function serve(language, native) {
   const log = line => appendFileSync(LOG, `${JSON.stringify({ language, pid: process.pid, ...line })}\n`);
   const open = new Map();
   let root;
@@ -80,13 +126,25 @@ export function serve(language) {
 
   function initialize({ rootUri, initializationOptions: given }) {
     root = fileURLToPath(rootUri);
-    log({ cwd: process.cwd(), root, given, keepsLocal: types.isProxy(existsSync), ofSession: [process.env.GRIMOIRE_BRIGADE_MEMBER, process.env.CLAUDE_CODE_SESSION_ID].filter(Boolean) });
-    if (language !== 'typescript') return;
+    log({ cwd: process.cwd(), root, given, native, args: process.argv.slice(2), keepsLocal: types.isProxy(existsSync), ofSession: [process.env.GRIMOIRE_BRIGADE_MEMBER, process.env.CLAUDE_CODE_SESSION_ID].filter(Boolean) });
+    if (language !== 'typescript' || native) return;
     const own = given?.tsserver?.path;
-    createRequire(import.meta.url)(own && existsSync(own) ? own : join(root, 'node_modules/typescript/lib/tsserver.js'));
+    const tsserver = own && existsSync(own) ? own : join(root, 'node_modules/typescript/lib/tsserver.js');
+    const load = createRequire(import.meta.url);
+    load(tsserver);
+    const settings = join(root, 'tsconfig.json');
+    for (const { name } of (existsSync(settings) && JSON.parse(readFileSync(settings, 'utf8')).compilerOptions?.plugins) || []) {
+      const plugin = join(dirname(tsserver), '..', '..', name, 'index.js');
+      if (existsSync(plugin)) load(plugin);
+    }
   }
 
   async function initialized() {
+    if (native) {
+      // It starts npm for the types of a JavaScript project's packages, whatever `initialize` said, unless one of these says no (spec 0025, M4).
+      const [both, typescript] = await ask('workspace/configuration', { items: [{ section: 'js/ts' }, { section: 'typescript' }] });
+      log({ startsNpm: both?.tsserver?.automaticTypeAcquisition?.enabled !== false && typescript?.disableAutomaticTypeAcquisition !== true });
+    }
     if (language !== 'python') return;
     const [settings] = await ask('workspace/configuration', { items: [{ section: 'python' }] });
     let packages = null;
@@ -114,6 +172,7 @@ export function serve(language) {
     },
     'textDocument/didChange': ({ textDocument, contentChanges }) => void open.set(textDocument.uri, contentChanges[0].text),
     'textDocument/didClose': ({ textDocument }) => void open.delete(textDocument.uri),
+    'workspace/didChangeWatchedFiles': ({ changes }) => log({ changes: changes.map(({ uri, type }) => [fileURLToPath(uri), type]) }),
     'textDocument/references': params => (log({ position: params.position }), uses(wordAt(params))),
     'textDocument/definition': params => {
       const word = wordAt(params);
@@ -136,10 +195,10 @@ export function serve(language) {
     },
     'textDocument/diagnostic': ({ textDocument }) => ({
       kind: 'full',
-      items: problems(textDocument.uri).map(at => ({ range: at, severity: 1, code: 'fake', message: 'This is\nBAD.' })),
+      items: problems(textDocument.uri).map(at => ({ range: at, severity: 1, code: native ? 7 : 'fake', message: 'This is\nBAD.' })),
     }),
     'workspace/executeCommand': ({ command, arguments: [name, { file }] }) => ({
-      success: command === 'typescript.tsserverRequest',
+      success: !native && command === 'typescript.tsserverRequest',
       body: problems(pathToFileURL(file).href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).map(({ start, end }) => ({
         start: { line: start.line + 1, offset: start.character + 1 },
         end: { line: end.line + 1, offset: end.character + 1 },

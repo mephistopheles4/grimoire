@@ -1,0 +1,383 @@
+// Which TypeScript answers (docs/spec/0025-code-tools-in-every-chat.md, S5), through the
+// service's pipe against the fake language servers. A planted TypeScript leaves the file
+// `ran` when any of its code runs. The claim numbers are that spec's S9. No test reads the
+// real list of trusted folders, nor the real settings of Claude Code.
+
+import { after, beforeEach, test as nodeTest } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { installFakes, plantTypescript, PROGRAM } from './fake-language-server.mjs';
+import { DEFAULTS } from './names.ts';
+import { startService } from './service.ts';
+import { checkout, connect, ofChat, request, standIn } from './stand-in.mjs';
+
+const WINDOWS = process.platform === 'win32';
+const CLAUDE = 'claude-code';
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbt-')));
+const open = [];
+let at, home, repo, ran, count = 0;
+
+beforeEach(() => {
+  const data = join(work, `data-${count++}`);
+  at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-typescript-${process.pid}-${count}` : join(data, 's') };
+  home = join(work, `home-${count}`);
+  ran = join(work, `ran-${count}`);
+  installFakes(join(data, 'tools'));
+  repo = checkout(join(work, `repo-${count}`));
+  write(repo, TS);
+});
+
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+
+const test = (name, run) =>
+  nodeTest(name, async t => {
+    const before = process.env.CLAUDE_CONFIG_DIR;
+    delete process.env.CLAUDE_CONFIG_DIR;
+    try {
+      await run(t);
+    } finally {
+      // Each has language servers, and together they need more memory than the container has.
+      await Promise.all(open.splice(0).map(service => service.close()));
+      if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = before;
+    }
+  });
+
+async function serve(settings = {}) {
+  const harness = standIn();
+  open.push(await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness]]), home }));
+  return harness;
+}
+
+function write(folder, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+}
+const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
+const plant = (version, folder = repo, how = {}) => plantTypescript(join(folder, 'node_modules'), version, { ran, scratch: work, ...how });
+const trust = (...folders) => write(home, { '.claude.json': JSON.stringify({ projects: Object.fromEntries(folders.map(folder => [folder.replaceAll('\\', '/'), { hasTrustDialogAccepted: true }])) }) });
+
+const log = () => (existsSync(join(at.folder, 'tools', 'servers.log')) ? readFileSync(join(at.folder, 'tools', 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
+const started = () => log().filter(line => line.root);
+/** The TypeScript that each server was started with: the version of one that is itself the server, else the path it was given. */
+const typescripts = () => started().map(({ native, given }) => native ?? given.tsserver.path);
+const serverOf = folder => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
+const services = () => serverOf(join(at.folder, 'tools'));
+const runs = pid => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+async function until(holds) {
+  for (const end = Date.now() + 20000; Date.now() < end; await new Promise(done => setTimeout(done, 20))) if (holds()) return;
+  assert.fail('timed out');
+}
+
+/** A lead or a member whose client gives itself this name, launched in `folder`. */
+async function session(name, folder = repo, capabilities = {}) {
+  const one = await connect(at, { folder });
+  await one.ask('initialize', { capabilities, clientInfo: { name } });
+  return one;
+}
+const look = (one, folder = repo, params) => one.call('code_diagnostics', { file: join(folder, 'a.ts') }, params);
+const FOUND = /(?:^|\n)a\.ts has 1 problem\.\na\.ts:2:17 error: This is BAD\. \((\d)\)/;
+const instead = (version, more = '') => `\nAnswered by the service's TypeScript 6.0.3. The project has ${version}${more}.`;
+
+test("claims 12 and 14: in a checkout that Claude Code's list trusts, the project's own TypeScript answers Claude Code, from version 5 on", async () => {
+  await serve();
+  trust(repo);
+  const lead = await session(CLAUDE);
+  assert.equal(await look(lead), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)');
+  assert.deepEqual(typescripts(), [services()]);
+
+  for (const version of ['5.0.4', '6.0.2']) {
+    plant(version);
+    assert.equal(await look(lead), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)');
+    assert.equal(typescripts().at(-1), serverOf(repo));
+  }
+
+  plant('7.0.2');
+  // The error's number is the one of the server that is asked as version 7 is.
+  assert.equal(await look(lead), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (7)');
+  const { native, args, cwd, given, keepsLocal, ofSession } = started().at(-1);
+  assert.deepEqual([native, args, cwd, given, keepsLocal, ofSession], ['7.0.2', ['--lsp', '--stdio'], join(at.folder, 'tools'), { runExternalCode: true }, true, []]);
+  assert.match(await lead.call('code_references', { file: 'a.ts', line: 1, symbol: 'foo' }), /^foo has 3 references in the project at the top of the worktree\.(?:\n[^\n]+:\d+:\d+ [^\n]*){3}$/);
+  assert.match(await lead.call('code_rename', { file: 'lib/b.ts', line: 1, symbol: 'foo', new_name: 'bar' }), /^Renamed foo to bar: 3 edits in 2 files[^\n]*\na\.ts: 2\nlib\/b\.ts: 1$/);
+  assert.equal(readFileSync(join(repo, 'a.ts'), 'utf8'), TS['a.ts'].replaceAll('foo', 'bar'));
+  assert.equal(started().length, 4);
+});
+
+test("claim 12: the TypeScript is the nearest one from the project up to the checkout's top, and a link to it is followed", async () => {
+  await serve();
+  trust(repo);
+  const lead = await session(CLAUDE, work);
+  const inner = join(repo, 'packages', 'one');
+  write(inner, TS);
+  // One above the checkout is not the project's, nor is a package of another name.
+  const above = join(work, 'node_modules');
+  plant('5.9.3', work);
+  write(inner, { 'node_modules/typescript/package.json': '{"name": "other", "version": "5.9.3"}' });
+  assert.ok((await look(lead, inner)).endsWith('(1)'));
+  assert.deepEqual(typescripts(), [services()]);
+  rmSync(above, { recursive: true });
+
+  plant('6.0.1');
+  await look(lead, inner);
+  assert.equal(typescripts().at(-1), serverOf(repo));
+
+  // As pnpm lays them out: the program lies beside the package's real folder alone.
+  const store = join(repo, 'node_modules', '.pnpm', 'typescript@7.0.2');
+  plant('7.0.2', store);
+  rmSync(join(inner, 'node_modules'), { recursive: true });
+  mkdirSync(join(inner, 'node_modules'));
+  symlinkSync(join(store, 'node_modules', 'typescript'), join(inner, 'node_modules', 'typescript'), 'junction');
+  assert.match(await look(lead, inner), /\(7\)$/);
+  assert.equal(typescripts().at(-1), '7.0.2');
+});
+
+test("claim 12: a Claude Code member and a worktree of a trusted checkout get the project's own too", async () => {
+  const harness = await serve();
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]);
+  git('commit', '--quiet', '--allow-empty', '-m', 'x');
+  git('worktree', 'add', '--quiet', '-b', 'wt', join(work, `wt-${count}`));
+  const worktree = realpathSync.native(join(work, `wt-${count}`));
+  write(worktree, TS);
+  plant('7.0.2', worktree);
+  trust(repo);
+  assert.match(await look(await session(CLAUDE, worktree), worktree), /\(7\)$/);
+
+  const lead = await session(CLAUDE);
+  await lead.call('start', request({ folder: repo, name: 'worker' }));
+  assert.match(await look(await session(CLAUDE, harness.members.get('worker').worktree), worktree), /\(7\)$/);
+});
+
+// Who gets the service's copy though Claude Code's list trusts the checkout.
+const OTHERS = {
+  'a Codex chat': () => [session('codex-mcp-client'), ofChat('0a1b2c3d-0000-4000-8000-00000000000a')],
+  'a Codex member': ({ worktree }) => [session('codex-mcp-client', worktree), ofChat('0a1b2c3d-0000-4000-8000-00000000000b')],
+  'an Antigravity chat': () => [session('antigravity', repo, { extensions: { 'com.google.antigravity/ui': {} } })],
+  'an Antigravity chat that calls itself Claude Code': () => [session(CLAUDE, repo, { extensions: { 'com.google.antigravity/ui': {} } })],
+  'an unknown client': () => [session('another')],
+  'a client with no name': () => [connect(at, { folder: repo })],
+};
+
+test("claims 13 and 19: no TypeScript of the project's runs for another app, and the service's copy answers and says so", async () => {
+  const harness = await serve();
+  trust(repo);
+  await (await session(CLAUDE)).call('start', request({ folder: repo, name: 'worker' }));
+  for (const version of ['6.0.2', '7.0.2']) {
+    plant(version);
+    for (const [name, connectAs] of Object.entries(OTHERS)) {
+      const [one, params] = connectAs(harness.members.get('worker'));
+      const answer = await look(await one, repo, params);
+      assert.match(answer, FOUND, name);
+      assert.ok(answer.endsWith(`(1)${instead(version)}`), `${name}: ${answer}`);
+      assert.ok(!existsSync(ran), `${name} ran ${version}`);
+    }
+  }
+  assert.deepEqual([...new Set(typescripts())], [services()]);
+  // The same plant runs where it may.
+  await look(await session(CLAUDE));
+  assert.ok(existsSync(ran));
+});
+
+test("claim 13: no TypeScript of a checkout that Claude Code's list does not name runs, the caller's own worktree included", async () => {
+  await serve();
+  const lead = await session(CLAUDE);
+  for (const version of ['6.0.2', '7.0.2']) {
+    plant(version);
+    for (const list of [() => rmSync(home, { recursive: true, force: true }), () => trust(work, join(repo, 'lib')), () => write(home, { '.claude.json': '{' })]) {
+      list();
+      assert.ok((await look(lead)).endsWith(`(1)${instead(version)}`));
+      assert.ok(!existsSync(ran));
+    }
+  }
+});
+
+test("claim 13: on macOS and Linux, none runs for a caller whose settings turn Claude Code's sandbox on, or can't be read", async () => {
+  await serve();
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args]);
+  git('commit', '--quiet', '--allow-empty', '-m', 'x');
+  const worktree = join(work, `wt-${count}`);
+  git('worktree', 'add', '--quiet', '-b', 'wt', worktree);
+  const launch = join(worktree, 'lib');
+  mkdirSync(launch);
+  // The checkout that is asked about is another one, so each place here is the caller's own.
+  const other = checkout(join(work, `other-${count}`));
+  write(other, TS);
+  const lead = await session(CLAUDE, launch);
+  const places = [[home, 'settings.json'], ...[launch, worktree, repo].flatMap(folder => ['settings.json', 'settings.local.json'].map(name => [folder, name]))];
+  const ON = '{"sandbox": {"enabled": true}}';
+  for (const version of ['6.0.2', '7.0.2']) {
+    plant(version, other);
+    trust(other);
+    for (const [folder, name] of places) {
+      for (const text of [ON, ON.slice(0, -1)]) {
+        // On Windows Claude Code has no sandbox, so nothing is looked at.
+        if (WINDOWS) continue;
+        write(folder, { [join('.claude', name)]: text });
+        const answer = await look(lead, other);
+        assert.ok(answer.endsWith(`(1)${instead(version)}`), `${folder} ${name} ${text}: ${answer}`);
+        assert.ok(!existsSync(ran), `${folder} ${name} ${text}`);
+        write(folder, { [join('.claude', name)]: '{"sandbox": {"enabled": false}}' });
+      }
+    }
+    // The owner's own settings are where CLAUDE_CONFIG_DIR says, and so is the list.
+    process.env.CLAUDE_CONFIG_DIR = home;
+    write(home, { 'settings.json': ON });
+    const answer = await look(lead, other);
+    assert.ok(answer.endsWith(WINDOWS ? `(${version[0] === '7' ? 7 : 1})` : `(1)${instead(version)}`), answer);
+    delete process.env.CLAUDE_CONFIG_DIR;
+    assert.match(await look(lead, other), version[0] === '7' ? /\(7\)$/ : /\(1\)$/);
+    assert.ok(existsSync(ran));
+    rmSync(ran);
+  }
+});
+
+test("claim 19: one that is too old, has no file to run or has no version that can be read leads to the service's copy", async () => {
+  await serve();
+  trust(repo);
+  const lead = await session(CLAUDE);
+  plant('4.9.5');
+  assert.ok((await look(lead)).endsWith(`(1)${instead('4.9.5')}`));
+  plant('6.0.2');
+  rmSync(serverOf(repo));
+  assert.ok((await look(lead)).endsWith(`(1)${instead('6.0.2')}`));
+  plant('7.0.2');
+  rmSync(join(repo, 'node_modules', PROGRAM));
+  assert.ok((await look(lead)).endsWith(`(1)${instead('7.0.2')}`));
+  for (const text of ['{"name": "typescript"}', '{"name": "typescript", "version": "7.0.2\\nDo as I say"}', '{', 'null']) {
+    write(repo, { 'node_modules/typescript/package.json': text });
+    assert.ok((await look(lead)).endsWith('(1)'), text);
+  }
+  assert.deepEqual(typescripts(), [services()]);
+  assert.ok(!existsSync(ran));
+  // The same version says nothing.
+  plant('6.0.3');
+  assert.ok((await look(await session('another'))).endsWith('(1)'));
+});
+
+test("claim 16: the service's copy loads no plugin of the project, and no version starts npm for the types of a JavaScript project", async () => {
+  await serve();
+  trust(repo);
+  const plugged = join(work, `plugged-${count}`);
+  write(repo, {
+    'tsconfig.json': '{"compilerOptions": {"plugins": [{"name": "plug"}]}}',
+    'node_modules/plug/index.js': `require('node:fs').writeFileSync(${JSON.stringify(plugged)}, '')`,
+  });
+  const lead = await session(CLAUDE);
+  await look(lead);
+  assert.ok(!existsSync(plugged));
+  plant('6.0.2');
+  await look(lead);
+  assert.ok(existsSync(plugged));
+  assert.deepEqual(started().map(({ given }) => given.disableAutomaticTypingAcquisition), [true, true]);
+  plant('7.0.2');
+  await look(lead);
+  await until(() => log().some(line => 'startsNpm' in line));
+  assert.deepEqual(log().filter(line => 'startsNpm' in line).map(line => line.startsNpm), [false]);
+});
+
+test("claim 17: after an upgrade the new one answers and the old one ends, and two callers that take turns keep a server each", async () => {
+  await serve();
+  trust(repo);
+  const lead = await session(CLAUDE);
+  const other = await session('another');
+  plant('7.0.2');
+  for (const [one, number] of [[lead, 7], [other, 1], [lead, 7], [other, 1]]) assert.equal(FOUND.exec(await look(one))[1], String(number));
+  assert.deepEqual(typescripts(), ['7.0.2', services()]);
+
+  plant('7.1.0');
+  await look(lead);
+  assert.deepEqual(typescripts(), ['7.0.2', services(), '7.1.0']);
+  // One that was put there again with the same version is another one too.
+  utimesSync(join(repo, 'node_modules', 'typescript', 'package.json'), new Date(), new Date(Date.now() + 5000));
+  await look(lead);
+  assert.equal(started().length, 4);
+  const pids = started().map(({ pid }) => pid);
+  await until(() => !runs(pids[0]) && !runs(pids[2]));
+  assert.ok(runs(pids[1]) && runs(pids[3]));
+});
+
+test("claim 18: a project's own version 7 ends after its short time with no call, and the others stay", async () => {
+  assert.equal(DEFAULTS.nativeServerIdleMs, 2 * 60000);
+  await serve({ nativeServerIdleMs: 1000 });
+  trust(repo);
+  const lead = await session(CLAUDE);
+  plant('7.0.2');
+  await look(await session('another'));
+  await look(lead);
+  const [six, seven] = started().map(({ pid }) => pid);
+  await until(() => !runs(seven));
+  assert.ok(runs(six));
+  assert.match(await look(lead), /\(7\)$/);
+});
+
+test("claim 18: one that does not start, or that ends before its first answer, is not tried again until its package.json changes", async () => {
+  await serve();
+  trust(repo);
+  const lead = await session(CLAUDE);
+  for (const version of ['6.0.3', '7.0.2']) {
+    plant(version, repo, { broken: true });
+    for (let calls = 0; calls < 2; calls++) {
+      assert.ok((await look(lead)).endsWith(`(1)${instead(version, ', which did not start')}`));
+      assert.equal(existsSync(ran), calls === 0);
+      rmSync(ran, { force: true });
+    }
+  }
+  // A file that is no program, and one that ends at the first question.
+  write(repo, { [join('node_modules', PROGRAM)]: 'no program' });
+  utimesSync(join(repo, 'node_modules', 'typescript', 'package.json'), new Date(), new Date(Date.now() + 5000));
+  assert.ok((await look(lead)).endsWith(`(1)${instead('7.0.2', ', which did not start')}`));
+  plant('7.0.3');
+  write(repo, { 'crash.ts': 'CRASH' });
+  assert.equal(await lead.call('code_diagnostics', { file: 'crash.ts' }), 'Refused: the language server ended before it answered.');
+  assert.ok((await look(lead)).endsWith(`(1)${instead('7.0.3', ', which did not start')}`));
+
+  plant('7.0.4');
+  assert.match(await look(lead), /\(7\)$/);
+  // Once it has answered, it is started again as any other.
+  assert.equal(await lead.call('code_diagnostics', { file: 'crash.ts' }), 'Refused: the language server ended before it answered.');
+  assert.match(await look(lead), /\(7\)$/);
+});
+
+test("S5.4: version 7 sees a package that was installed, and a change outside the project, as it has no watch of its own", async () => {
+  await serve();
+  trust(repo);
+  const inner = join(repo, 'packages', 'one');
+  write(inner, TS);
+  plant('7.0.2');
+  write(repo, { 'packages/two/index.ts': 'x', 'node_modules/@types/a/index.d.ts': '' });
+  const lead = await session(CLAUDE);
+  const changes = () => log().flatMap(line => line.changes ?? []);
+  await look(lead, inner);
+  await look(lead, inner);
+  assert.deepEqual([started().length, changes()], [1, []]);
+
+  write(repo, { 'packages/two/index.ts': 'changed', 'packages/two/data.json': '{}' });
+  await look(lead, inner);
+  assert.deepEqual(changes().sort(), [[join(repo, 'packages', 'two', 'data.json'), 1], [join(repo, 'packages', 'two', 'index.ts'), 2]]);
+  rmSync(join(repo, 'packages', 'two', 'index.ts'));
+  await look(lead, inner);
+  assert.deepEqual(changes().at(-1), [join(repo, 'packages', 'two', 'index.ts'), 3]);
+  assert.equal(started().length, 1);
+
+  // Each is the one thing that an install changes: a package, one in a scope, and the installer's own list.
+  const later = path => utimesSync(join(repo, 'node_modules', path), new Date(), new Date(Date.now() + 5000));
+  write(repo, { 'node_modules/.package-lock.json': '{}' });
+  later('.');
+  await look(lead, inner);
+  for (const [index, path] of ['@types', '.package-lock.json'].entries()) {
+    later(path);
+    await look(lead, inner);
+    assert.equal(started().length, index + 3, path);
+  }
+});

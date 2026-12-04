@@ -114,7 +114,7 @@ export function isTrusted(checkout: string, app: App, home: string): boolean {
 }
 
 /** The main checkout that a worktree's `.git` file says it is of, and the worktree's entry there. Neither is looked at. */
-function mainOf(checkout: string): { folder: string; entry: string } | undefined {
+export function mainOf(checkout: string): { folder: string; entry: string } | undefined {
   try {
     const file = join(checkout, '.git')
     // Whoever made the folder made this too. A pipe would hold the whole service.

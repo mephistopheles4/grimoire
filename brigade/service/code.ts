@@ -15,9 +15,12 @@ import { isLocal, localPath } from './local-files.ts'
 import { NoAnswer } from './lsp.ts'
 import type { Location, Position, Range } from './lsp.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
+import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { PLATFORM } from './ports.ts'
 import { isTrusted } from './trust.ts'
+import { mayRun, typescriptOf } from './typescript.ts'
+import type { Typescript } from './typescript.ts'
 import { CODE_REFUSALS, REFUSALS } from './words.ts'
 
 const FILE = { file: { type: 'string', description: 'The file: a full path, or one from the top of your own worktree when your session has one.' } }
@@ -69,8 +72,8 @@ type Edit = { range: Range; newText: string }
 type Write = { path: string; file: number; before: Buffer; after: Buffer; count: number }
 type Problem = { line: number; column: number; severity: string; code: unknown; text: string }
 
-/** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. */
-type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; args: Args }
+/** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. */
+type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; args: Args }
 
 const MAX_LINES = 200
 const MAX_LINE = 200
@@ -136,13 +139,17 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
       if (!isOwn && !reach.app) return refuse(CODE_REFUSALS.noList, top)
       if (!isOwn && !isTrusted(worktree, reach.app!, home)) return refuse(CODE_REFUSALS.untrusted, top)
     }
-    return { worktree, isOwn, file, root, language, args }
+    const typescript = language === 'typescript' ? typescriptOf(root, worktree) : undefined
+    const asker = { isClaudeCode: who.client === CLAUDE_CODE && !who.host, folder: who.folder, own: reach.own }
+    const own = typescript?.program && mayRun(worktree, asker, home) ? typescript : undefined
+    return { worktree, isOwn, file, root, language, typescript, own, args }
   }
 
   const named = ({ worktree }: Asked, path: string) => relative(worktree, path).split(sep).join('/')
 
   /** What an answer can't know, in a line each. */
-  const limits = ({ language }: Asked, { isPartial, environment }: Ready) => [
+  const limits = ({ language, typescript: has }: Asked, { isPartial, environment, typescript, isInstead }: Ready) => [
+    ...(has && typescript && (isInstead || has.version !== typescript.version) ? [`Answered by the service's TypeScript ${typescript.version}. The project has ${has.version}${isInstead ? ', which did not start' : ''}.`] : []),
     ...(isPartial ? ['The project has more source files, or larger ones, than its language server was given, so some may be missing here.'] : []),
     ...(language === 'python' && !settings.pythonInterpreter ? [noInterpreter(environment)] : []),
   ]
@@ -159,7 +166,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
   const unsearched = (asked: Asked) => (asked.root === asked.worktree ? [] : ['Files of the worktree outside that project were not searched.'])
 
   async function diagnostics(asked: Asked, server: Ready): Promise<string> {
-    const problems = await (asked.language === 'python' ? pythonProblems : typescriptProblems)(asked.file, server)
+    const problems = await (asked.language === 'python' || server.typescript?.isNative ? problemsOf : typescriptProblems)(asked.file, server)
     const name = named(asked, asked.file)
     const lines = problems
       .sort((a, b) => a.line - b.line || a.column - b.column)
@@ -314,8 +321,8 @@ async function definitionOf(asked: Asked, server: Ready): Promise<{ at: ReturnTy
   return isElsewhere ? refuse(CODE_REFUSALS.definition) : { at: here, isMissed }
 }
 
-// The protocol has no request for the diagnostics of one file that TypeScript's
-// server answers, so it is asked to pass on two of TypeScript's own.
+// The protocol has no request for the diagnostics of one file that the server of
+// TypeScript 6 and older answers, so it is asked to pass on two of TypeScript's own.
 async function typescriptProblems(file: string, server: Ready): Promise<Problem[]> {
   const problems: Problem[] = []
   for (const command of ['syntacticDiagnosticsSync', 'semanticDiagnosticsSync']) {
@@ -331,7 +338,8 @@ async function typescriptProblems(file: string, server: Ready): Promise<Problem[
 
 const SEVERITIES = ['error', 'warning', 'information']
 
-async function pythonProblems(file: string, server: Ready): Promise<Problem[]> {
+/** As the protocol has it, for pyright and for TypeScript from version 7 on. */
+async function problemsOf(file: string, server: Ready): Promise<Problem[]> {
   const answer = (await server.ask('textDocument/diagnostic', { textDocument: { uri: pathToFileURL(file).href } })) as {
     items?: { range: Range; severity?: number; code?: string | number; message: string }[]
   } | null
