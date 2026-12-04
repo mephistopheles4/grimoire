@@ -4,23 +4,21 @@
 // the start names.
 
 import { lstatSync, realpathSync, statSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
 import { REPO } from '../roster.ts'
 import { folderSpelling, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath } from '../start.ts'
 import { folderRefusal, originRefusal } from '../start-run.ts'
+import { byLetter, isNamedInside } from './local-files.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 
-/** Whether a path is `outer` or lies inside it, as they are spelled. Nothing on disk is looked at. */
-export function isNamedInside(path: string, outer: string): boolean {
-  const way = relative(outer, path)
-  return way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way)
-}
+/** A path's real path. What lies on a network drive keeps that drive's letter, as the language servers take local paths alone. */
+export const realPath = (path: string) => byLetter(path, realpathSync.native(path), realpathSync.native)
 
 /** Whether `folder` is `outer` or lies inside it, by their real paths. A path that leads nowhere lies in nothing. */
 export function isInside(folder: string, outer: string): boolean {
   try {
-    return isNamedInside(realpathSync.native(folder), realpathSync.native(outer))
+    return isNamedInside(realPath(folder), realPath(outer))
   } catch {
     return false
   }
@@ -32,7 +30,7 @@ export const hasGit = (folder: string) => lstatSync(join(folder, '.git'), { thro
 /** The git worktree that holds a folder: the nearest one, at its real path or above, with a `.git` in it. */
 export function holdingWorktree(folder: string): string | undefined {
   try {
-    for (let at = realpathSync.native(folder); ; at = dirname(at)) {
+    for (let at = realPath(folder); ; at = dirname(at)) {
       if (hasGit(at)) return at
       if (at === dirname(at)) return undefined
     }
@@ -44,9 +42,9 @@ export function holdingWorktree(folder: string): string | undefined {
 /** The real path of a worktree's own file, or undefined: for one outside it, or in another worktree inside it. */
 export function ownFile(path: string, worktree: string): string | undefined {
   try {
-    const real = realpathSync.native(path)
+    const real = realPath(path)
     if (!statSync(real).isFile() || !isInside(real, worktree)) return undefined
-    for (let at = dirname(real); relative(worktree, at) !== ''; at = dirname(at)) if (hasGit(at)) return undefined
+    for (let at = dirname(real); relative(worktree, at) !== ''; at = dirname(at)) if (hasGit(at) || at === dirname(at)) return undefined
     return real
   } catch {
     return undefined

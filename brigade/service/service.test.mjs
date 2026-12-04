@@ -19,7 +19,6 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { recordsFolder } from '../dispatch.ts';
 import { NOT_MAIN } from '../start.ts';
-import { accountDigest } from './account.ts';
 import { isNewer } from './copies.ts';
 import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
@@ -224,15 +223,13 @@ test('S3.2: a test copy has one place by whichever link it is reached, and the p
   assert.deepEqual([records(root), records()], [join(own.folder, 'records'), join(installed.folder, 'records')]);
 });
 
-test('S3.3 and S3.5: the entry file takes the member id from its flag or its environment', () => {
+test('S3.3 and S3.5: the entry file takes the member id from its flag, and with none from its environment', () => {
   const member = (args, given) => ownOptions(args, { GRIMOIRE_BRIGADE_MEMBER: given }).member;
   assert.deepEqual([member([]), member(['--member=a1=b'])], [undefined, 'a1=b']);
-  assert.deepEqual([member([], 'a1'), member(['--member=a1'], 'a1')], ['a1', 'a1']);
-  // An id that is no member's: the service lets such a caller do nothing.
-  assert.equal(member(['--member=a1'], 'b2'), 'two ids');
+  assert.deepEqual([member([], 'a1'), member(['--member=a1'], 'b2')], ['a1', 'a1']);
 });
 
-test('S3.3: the shim sends its launch folder and member id once, its account only as a digest, then each message as it came, and answers for a service that is cut off', async () => {
+test('S3.3: the shim sends its launch folder and member id once, then each message as it came, and answers for a service that is cut off', async () => {
   const at = place();
   const seen = [];
   const server = net.createServer(socket => {
@@ -241,21 +238,18 @@ test('S3.3: the shim sends its launch folder and member id once, its account onl
       seen.push(line);
       const { id, brigade, method } = JSON.parse(line);
       if (method === 'cut') return socket.destroy();
-      if (brigade === 'account') return;
-      socket.write(`${JSON.stringify(brigade ? { brigade: 'welcome', version: VERSION, key: 'k' } : { jsonrpc: '2.0', id, result: {} })}\n`);
+      socket.write(`${JSON.stringify(brigade ? { brigade: 'welcome', version: VERSION } : { jsonrpc: '2.0', id, result: {} })}\n`);
     });
   });
   await new Promise(done => server.listen(at.address, done));
-  const env = { ...process.env, ANTHROPIC_API_KEY: 'planted' };
-  const member = shim(at, { member: 'abc123' }, env);
+  const member = shim(at, { member: 'abc123' });
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
   assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, member: 'abc123' });
-  assert.deepEqual(JSON.parse(seen[1]), { brigade: 'account', digest: accountDigest('k', env) });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
-  await until('the last message arrives', () => seen.length === 5);
-  assert.deepEqual(seen.slice(2), [
+  await until('the last message arrives', () => seen.length === 4);
+  assert.deepEqual(seen.slice(1), [
     '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"odd":"é"}}',
     '{"jsonrpc":"2.0","id":2,"method":"ping","params":{}}',
     spaced,

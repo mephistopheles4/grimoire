@@ -124,12 +124,10 @@ Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
 `GH_TOKEN` and no `GIT_` variables. When Codex started the service, this also holds
 for the members that your Claude Code and Antigravity sessions start:
 
-- A fetch that needs one of those fails, and so does a Claude Code start from a session
-  that has an API key, a gateway or a provider setting.
-- A Claude Code member that a Codex chat starts, or that another member starts as its
-  helper, uses the sign-in in your Claude config folder, also where you chose a key, a
-  gateway or a provider by a variable. Its task and the code it reads go to that account,
-  with no error.
+- A fetch that needs one of those fails.
+- A Claude Code member uses the sign-in in your Claude config folder, also where you
+  chose a key, a gateway or a provider by a variable. Its task and the code it reads go
+  to that account, with no error.
 - `gh` and a push use the sign-in in your home folder, which can be your own account
   where you meant a limited one. A Claude Code member's commits can carry your own
   name and email, in a public repository too, and a git guard that you set through a
@@ -173,8 +171,9 @@ npm install --ignore-scripts @agentclientprotocol/codex-acp@2.13.0
    ```
 
 3. Trust the repository's main checkout in Codex. A member starts only in a
-   folder that `.codex/config.toml` in your home folder names as trusted;
-   `CODEX_HOME` is not followed.
+   folder that Codex's `config.toml` names as trusted. That file is in
+   `.codex` in your home folder, or in `CODEX_HOME` when the session that started
+   the service has that variable.
 4. Let the service start again: it reads its settings only then, and it ends ten
    minutes after the last session with the plugin closes.
 
@@ -488,7 +487,7 @@ files you ask for:
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
   A checkout you install with `agy plugin install` or `codex plugin add` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there, for Codex OpenAI or the provider your Codex settings name ([SECURITY.md](SECURITY.md)).
-  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
+  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one.
   Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it. Git then uses the settings in your home folder, so a member may commit and push as you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which

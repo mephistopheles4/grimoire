@@ -1,23 +1,26 @@
 // The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2, S6.3
-// and S6.6): which file a caller may ask about, where its symbol is, and what each tool
+// and S6.6, and docs/spec/0025-code-tools-in-every-chat.md): which file a caller may ask about, where its symbol is, and what each tool
 // answers. A rename is applied here, after each edit's file is checked.
 
-import { closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, realpathSync, writeSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, statSync, writeSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { samePath } from '../start.ts'
-import { isInside, ownFile } from './checkout.ts'
+import { holdingWorktree, isInside, ownFile, realPath } from './checkout.ts'
 import { openFiles } from './files.ts'
 import { isLanguage, languageOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
 import type { Language, NotRun, Ready } from './language-servers.ts'
+import { isLocal, localPath } from './local-files.ts'
 import { NoAnswer } from './lsp.ts'
 import type { Location, Position, Range } from './lsp.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Settings } from './names.ts'
 import { PLATFORM } from './ports.ts'
+import { isTrusted } from './trust.ts'
 import { CODE_REFUSALS, REFUSALS } from './words.ts'
 
-const FILE = { file: { type: 'string', description: "The file: an absolute path, or one from your worktree's top." } }
+const FILE = { file: { type: 'string', description: 'The file: a full path, or one from the top of your own worktree when your session has one.' } }
 const SYMBOL = {
   ...FILE,
   line: { type: 'integer', minimum: 1, description: 'The line the symbol is on, from 1.' },
@@ -25,29 +28,32 @@ const SYMBOL = {
   occurrence: { type: 'integer', minimum: 1, description: 'Which of the symbol on that line, from 1. The first when left out.' },
 }
 
-const tool = (name: string, description: string, properties: object, optional: string[] = []) => ({
+const tool = (name: string, description: string, properties: object, optional: string[] = [], annotations?: object) => ({
   name,
   description,
   inputSchema: { type: 'object', properties, required: Object.keys(properties).filter(key => !optional.includes(key)), additionalProperties: false },
+  ...(annotations ? { annotations } : {}),
 })
 
 const FOR = 'For TypeScript, JavaScript and Python, in a project with a tsconfig.json, a package.json or a pyproject.toml.'
 const SEARCHED = "The project is the nearest folder above the file that holds one of those. node_modules, virtual environments and folders whose name starts with a dot are not searched."
 
 const INSTALL = 'install_language_server'
+/** What a client can go by when it asks its user before a call. */
+const READS_ONLY = { readOnlyHint: true }
 
 export const CODE_TOOLS = [
-  tool('code_diagnostics', `Lists the errors and warnings of one file of your worktree, from its language server. ${FOR}`, FILE),
-  tool('code_references', `Lists every reference to a symbol in its project in your worktree, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence']),
+  tool('code_diagnostics', `Use it before and after you edit a file, to see its errors and warnings as an IDE shows them, from its language server. ${FOR}`, FILE, [], READS_ONLY),
+  tool('code_references', `Use it before you change a symbol, to find every reference to it in its project, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence'], READS_ONLY),
   tool(
     'code_rename',
-    `Renames a symbol everywhere in its project in your worktree, and writes the files. It changes nothing when one edit would be outside your worktree or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
+    `Use it to rename a symbol everywhere in its project: it writes the files. Outside your own worktree it works only in a git checkout that the owner trusts in your app. It changes nothing when one edit would be outside the file's checkout or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
     { ...SYMBOL, new_name: { type: 'string', description: 'The new name: one identifier.' } },
     ['occurrence'],
   ),
   tool(
     INSTALL,
-    "Installs the language server the code tools need for a language, or updates it to the latest version. It downloads packages from npm into the service's own folder, and the code tools then run them; no version is pinned and no install script runs. If your rules say the owner must allow a download, ask the owner first. It can take minutes, and goes on when your call times out. The language's running servers stop.",
+    "Use it when a code tool says that a language server is missing, or to update one to the latest version. It downloads packages from npm into the service's own folder, and the code tools then run them; no version is pinned and no install script runs. If your rules say the owner must allow a download, ask the owner first. It can take minutes, and goes on when your call times out. The language's running servers stop.",
     { language: { type: 'string', enum: ['typescript', 'python'], description: 'typescript is for JavaScript too.' } },
   ),
 ]
@@ -63,8 +69,8 @@ type Edit = { range: Range; newText: string }
 type Write = { path: string; file: number; before: Buffer; after: Buffer; count: number }
 type Problem = { line: number; column: number; severity: string; code: unknown; text: string }
 
-/** One call that passed its checks. `worktree` and `file` are real paths. */
-type Asked = { worktree: string; file: string; root: string; language: Language; args: Args }
+/** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. */
+type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; args: Args }
 
 const MAX_LINES = 200
 const MAX_LINE = 200
@@ -73,35 +79,64 @@ const MAX_MESSAGE = 500
 const IDENTIFIER = { typescript: /^#?[$_\p{ID_Start}][$\p{ID_Continue}]*$/u, python: /^[_\p{ID_Start}]\p{ID_Continue}*$/u }
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1
 
-/** A refusal in fixed words, from anywhere below a call. */
-class Refused extends Error {}
-const refuse = (why: string): never => {
-  throw new Refused(why)
+/** A refusal in fixed words, from anywhere below a call. `more` goes to the caller alone, and into no record or log. */
+class Refused extends Error {
+  readonly more?: string
+  constructor(why: string, more?: string) {
+    super(why)
+    this.more = more
+  }
+}
+const refuse = (why: string, more?: string): never => {
+  throw new Refused(why, more)
 }
 
-export function openCode({ folder, settings, worktree: worktreeOf }: { folder: string; settings: Settings; worktree: Members['worktree'] }): Code {
+/** The file that a caller names, and its checkout. Nothing on disk is looked at before the path is known to be local. */
+function fileOf(given: string, own: string | undefined): { file: string; worktree: string; isOwn: boolean } {
+  if (own === undefined && !isAbsolute(given)) return refuse(CODE_REFUSALS.fullPath)
+  const path = localPath(given, own) ?? refuse(CODE_REFUSALS.notLocal)
+  if (own !== undefined) {
+    const worktree = realPath(own)
+    const file = ownFile(path, worktree)
+    if (file !== undefined) return { file, worktree, isOwn: true }
+  }
+  let file: string
+  try {
+    file = realPath(path)
+  } catch {
+    return refuse(CODE_REFUSALS.file)
+  }
+  if (!isLocal(file)) return refuse(CODE_REFUSALS.elsewhere)
+  if (!statSync(file).isFile()) return refuse(CODE_REFUSALS.file)
+  return { file, worktree: holdingWorktree(dirname(file)) ?? refuse(CODE_REFUSALS.noCheckout), isOwn: false }
+}
+
+/** `home` is for a test: the folder that holds the apps' lists of trusted folders. */
+export function openCode({ folder, settings, reachOf, home = homedir() }: { folder: string; settings: Settings; reachOf: Members['reachOf']; home?: string }): Code {
   const files = openFiles(folder)
   const servers = openLanguageServers({ tools: join(folder, 'tools'), settings, failed: files.error })
 
   function check(tool: string, who: Caller, args: Args): Asked {
     if (!settings.languageServers) return refuse(CODE_REFUSALS.off)
-    const at = worktreeOf(who)
-    if ('refused' in at) return refuse(at.refused)
+    const reach = reachOf(who)
+    if ('refused' in reach) return refuse(reach.refused)
     const { properties, required } = CODE_TOOLS.find(({ name }) => name === tool)!.inputSchema
     const isKnown = Object.keys(args).every(key => key in properties) && required.every(key => key in args)
     const isSymbol = tool === 'code_diagnostics' || (isCount(args.line) && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
     if (!isKnown || typeof args.file !== 'string' || !isSymbol) return refuse(CODE_REFUSALS.input)
 
-    const worktree = realpathSync.native(at.folder)
-    const file = ownFile(resolve(worktree, args.file), worktree) ?? refuse(CODE_REFUSALS.file)
+    const { file, worktree, isOwn } = fileOf(args.file, reach.own)
     const language = languageOf(file) ?? refuse(CODE_REFUSALS.language)
     const root = projectRoot(file, worktree, language) ?? refuse(CODE_REFUSALS.noMarker)
     if (tool === 'code_rename') {
       const { symbol, new_name: name } = args as { symbol: string; new_name: unknown }
       // Only a private name starts with #, and it stays one.
       if (typeof name !== 'string' || !IDENTIFIER[language].test(name) || name.startsWith('#') !== symbol.startsWith('#')) return refuse(CODE_REFUSALS.newName)
+      const top = `The checkout's top is ${worktree}.`
+      if (!isOwn && !reach.app) return refuse(CODE_REFUSALS.noList, top)
+      if (!isOwn && !isTrusted(worktree, reach.app!, home)) return refuse(CODE_REFUSALS.untrusted, top)
     }
-    return { worktree, file, root, language, args }
+    return { worktree, isOwn, file, root, language, args }
   }
 
   const named = ({ worktree }: Asked, path: string) => relative(worktree, path).split(sep).join('/')
@@ -199,9 +234,8 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
 
   async function install(who: Caller, args: Args): Promise<Answer> {
     if (!settings.languageServers) return { refused: CODE_REFUSALS.off }
-    const at = worktreeOf(who)
-    // An install is for no worktree, so a caller in none may ask.
-    if ('refused' in at && at.refused !== CODE_REFUSALS.noWorktree) return at
+    const reach = reachOf(who)
+    if ('refused' in reach) return reach
     const { language } = args
     if (!isLanguage(language) || Object.keys(args).length !== 1) return { refused: CODE_REFUSALS.installLanguage }
     const given = await servers.install(language)
@@ -219,9 +253,10 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
         if (tool === INSTALL) return await install(who, args)
         const asked = check(tool, who, args)
         const given = await servers.use(asked, asked.file, server => TOOLS[tool](asked, server))
-        return 'not' in given ? { refused: notRun(given.not, asked.language) } : { text: given.value }
+        if ('not' in given) return { refused: notRun(given.not, asked.language) }
+        return { text: asked.isOwn ? given.value : `Paths are from the top of the worktree ${asked.worktree}.\n${given.value}` }
       } catch (problem) {
-        if (problem instanceof Refused) return { refused: problem.message }
+        if (problem instanceof Refused) return { refused: problem.message, more: problem.more }
         files.error(`tool ${tool}`, problem, who.member?.record.id)
         return { refused: problem instanceof NoAnswer ? CODE_REFUSALS[problem.why] : REFUSALS.service }
       }
@@ -232,9 +267,11 @@ export function openCode({ folder, settings, worktree: worktreeOf }: { folder: s
 
 const linesOf = (text: string) => text.split(/\r\n|\r|\n/)
 
+/** The local path that a language server's answer names. */
 function pathOf(uri: string): string | undefined {
   try {
-    return fileURLToPath(uri)
+    const path = fileURLToPath(uri)
+    return isLocal(path) ? path : undefined
   } catch {
     return undefined
   }

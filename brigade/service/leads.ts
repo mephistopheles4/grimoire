@@ -17,7 +17,7 @@ import { folderSpelling } from '../start.ts'
 import type { Pair, Roster } from '../types'
 import { sweepTicks, ticksFrom, toggleTick } from '../view.ts'
 import { originRepository } from './checkout.ts'
-import { count, each, isFileOrNothing, openFiles, shape } from './files.ts'
+import { count, each, openFiles, shape } from './files.ts'
 import type { Args, Caller } from './members.ts'
 import { PLATFORM } from './ports.ts'
 import { LEAD_REFUSALS } from './words.ts'
@@ -195,7 +195,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     const path = pathOf(lead, file)
     try {
       const body = JSON.stringify(value)
-      if (Buffer.byteLength(body) > MAX_BYTES[file] || !isFileOrNothing(path)) throw new Error('The file failed its check.')
+      if (Buffer.byteLength(body) > MAX_BYTES[file]) throw new Error('The file is too large.')
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, body)
       return true
