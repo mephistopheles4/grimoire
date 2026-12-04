@@ -1,11 +1,16 @@
 // The page's way out, and the only file that knows the page is an MCP App, and in which app
-// (docs/spec/0020-brigade-panel-antigravity.md, S7.2). panel.js and panel.css know nothing of
-// the app, so a page that runs elsewhere brings another file with this one function.
+// (docs/spec/0020-brigade-panel-antigravity.md, S7.2, and 0022-brigade-panel-codex.md, S7).
+// panel.js and panel.css know nothing of the app, so a page that runs elsewhere brings another
+// file with this one function.
 //
 // connectHost() answers:
 //   words                       the sentences that name what is around the page, each a title and
 //                               its paragraphs: `end` when the page has ended, `pick` above the
-//                               list of leads, `none` when there is no lead.
+//                               list of leads, `none` when there is no lead. Two are one sentence each:
+//                               `chat` while the page stands in the chat, and `acts`, by the snapshot's
+//                               `acts`, when what the owner presses does not pass.
+//   isDocked()                  whether the page stands beside the chat, and not in it.
+//   onDocked(then)              calls `then` once that is known, and at each change of it.
 //   call(tool, inputs, isPoll)  one call to the Brigade service. Never rejects. Answers { data },
 //                               { refused: words }, { hasEnded: true } when the service no longer
 //                               knows this page, or {} when no answer came.
@@ -34,16 +39,37 @@ function connectHost() {
       pick: { title: 'Which lead?', says: ['The app did not say which conversation this panel belongs to.'] },
       none: { title: 'No lead yet', says: ['In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.'] },
     },
+    // Its calls always name their chat, so there is no list of leads to pick from.
+    codex: {
+      end: {
+        title: 'Close this panel and open it again',
+        says: [
+          "The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the app's own list, or ask the lead to open it.",
+          "Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on.",
+        ],
+      },
+      none: { title: 'No lead yet', says: ['In a Codex chat, ask for the head-chef skill. Its work then shows here.'] },
+      chat: 'Press Expand to open Brigade beside this chat.',
+      acts: {
+        unproven: 'The buttons work once the lead has used Brigade in this chat.',
+        changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.',
+      },
+    },
   };
 
   const ownData = id => JSON.parse(document.getElementById(id).textContent);
   const key = ownData('page-key');
+  const app = ownData('page-host');
+  // It draws the page in the chat or beside it. What a page sends there its model does not take as the owner's.
+  const isCodex = app === 'codex';
   const waiting = new Map();
   const queue = [];
   let last = 0;
   let running = 0;
   let abilities = {};
   let context = {};
+  let moved = () => {};
+  const isDocked = () => !isCodex || context.displayMode === 'fullscreen';
 
   const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
 
@@ -69,7 +95,12 @@ function connectHost() {
       if (typeof end === 'function') end(data.error ? { error: true } : { result: data.result ?? {} });
       return;
     }
-    if (method === 'ui/notifications/host-context-changed') return dress(params ?? {});
+    if (method === 'ui/notifications/host-context-changed') {
+      const was = isDocked();
+      dress(params ?? {});
+      if (isDocked() !== was) moved();
+      return;
+    }
     if (id === undefined) return; // What open_brigade was given and answered: the page asks for its own data.
     if (method === 'ping' || method === 'ui/resource-teardown') return post({ id, result: {} });
     post({ id, error: { code: -32601, message: 'Method not found' } });
@@ -131,7 +162,7 @@ function connectHost() {
   const ready = request('ui/initialize', {
     protocolVersion: '2026-01-26',
     appInfo: { name: 'brigade-panel', version: '1' },
-    appCapabilities: { availableDisplayModes: ['inline'] },
+    appCapabilities: { availableDisplayModes: isCodex ? ['inline', 'fullscreen'] : ['inline'] },
   }).then(({ result }) => {
     abilities = result?.hostCapabilities ?? {};
     dress(result?.hostContext ?? {});
@@ -147,7 +178,12 @@ function connectHost() {
   const isLink = url => typeof url === 'string' && LINKS.some(start => url.startsWith(start));
 
   return {
-    words: WORDS[ownData('page-host')],
+    words: WORDS[app],
+    isDocked,
+    onDocked: then => ready.then(() => {
+      moved = then;
+      then();
+    }),
     call: async (name, inputs, isPoll = false) => {
       await ready;
       return new Promise(done => {
@@ -159,7 +195,7 @@ function connectHost() {
       const { result, error } = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] });
       return error || result?.isError ? 'refused' : result ? 'taken' : 'silent';
     },
-    canSend: () => abilities.message !== undefined,
+    canSend: () => !isCodex && abilities.message !== undefined,
     isLink,
     open: async url => {
       if (!isLink(url) || abilities.openLinks === undefined) return false;

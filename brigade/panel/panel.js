@@ -83,7 +83,7 @@
   const fresh = () => ({
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
-    question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
+    plans: new Map(), question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [],
   });
 
@@ -93,6 +93,9 @@
   let lead; // the owner's choice, in fallback mode alone
   let mustPick = false;
   let hasEnded = false;
+  let isDocked; // whether the page stands beside the chat, once it was told
+  let counts; // all that it holds while it stands in the chat
+  let refusal; // why the newest question to the service was refused
   let mic;
   let micGaps = 0;
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
@@ -170,6 +173,7 @@
   let askedAt = Date.now();
 
   async function refresh(isPoll = false) {
+    if (!isDocked) return;
     const mine = ++turn;
     const of = ui;
     const { data, refused, hasEnded: isOver } = await host.call('panel_snapshot', {
@@ -181,6 +185,7 @@
     }, isPoll);
     if (of !== ui || hasEnded) return;
     if (isOver) return end();
+    refusal = refused;
     if (refused === LEAD_GONE && lead !== undefined) return change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
@@ -195,12 +200,42 @@
   // At most one poll is under way, and none while nobody can see the page.
   async function poll() {
     clearTimeout(pollTimer);
-    if (isPolling || document.hidden || hasEnded) return;
+    if (isPolling || document.hidden || hasEnded || !isDocked) return;
     isPolling = true;
+    const mine = moves;
     await refresh(true);
+    if (mine !== moves) return;
     isPolling = false;
     clearTimeout(pollTimer);
     if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
+  }
+
+  let moves = 0;
+  /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
+  function dock() {
+    moves++;
+    isDocked = host.isDocked();
+    isPolling = false;
+    for (const timer of [pollTimer, searchTimer]) clearTimeout(timer);
+    ui = fresh();
+    snap = mic = counts = refusal = undefined;
+    misses = 0;
+    askedAt = Date.now();
+    texts.clear();
+    still.clear();
+    unsaid.length = 0;
+    live.textContent = '';
+    render();
+    if (isDocked) poll();
+    else count();
+  }
+
+  async function count() {
+    const mine = moves;
+    const { data } = await host.call('panel_snapshot', { countsOnly: true });
+    if (mine !== moves) return;
+    counts = data?.counts;
+    render();
   }
 
   function take(data, mine) {
@@ -214,6 +249,8 @@
     else if (data.mic === null && ++micGaps >= 2) mic = undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
+    const why = host.words.acts?.[data.acts];
+    if (before && before.acts !== data.acts && why) speak(why);
     snap = { ...data, cards: recognise(data.cards.filter(({ word }) => word !== undefined)) };
     snapAt = Date.now();
 
@@ -277,7 +314,7 @@
    * Answers `answeredAt`, the newest question to the service when the answer came.
    */
   async function press(place, word, tool, inputs, taken) {
-    if (isOff(place)) return {};
+    if (isWaiting(place)) return {};
     const of = ui;
     const old = ui.notes.get(place);
     if (old) old.until = old.at + SHOWN_FOR;
@@ -298,7 +335,11 @@
 
   const isStale = () => misses >= 2;
   const isBusy = place => ui.busy.has(place);
-  const isOff = place => isStale() || isBusy(place);
+  const isWaiting = place => isStale() || isBusy(place);
+  /** Whether a control is off. Stop, Deny, a lower level and what only shows something go by `isWaiting` alone (B2). */
+  const isOff = place => isWaiting(place) || snap.acts !== 'on';
+  /** Whether there are acts to draw at all (B1). */
+  const hasActs = () => snap.acts !== 'none';
   const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.`;
 
   // --- the questions that the panel asks before it acts (Q1, C9, D8) ---
@@ -367,7 +408,7 @@
   const levelLine = level => `Autonomy level is now ${level} (${LEVELS[level - 1]}). Call read_autonomy before continuing.`;
 
   async function setLevel(level, goal) {
-    if (isOff('level')) return;
+    if (isWaiting('level')) return;
     const of = snap.activeLead;
     const was = snap.autonomy;
     ui.notes.delete('raised');
@@ -626,7 +667,7 @@
     const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole);
     const [title, kind, body] = [plainly(id, 'title', one.title), plainly(id, 'kind', one.kind), plainly(id, 'input', input, !isWhole)];
     const hidden = title.count + kind.count + body.count;
-    const off = !isStill(id) || isOff(place);
+    const isSet = isStill(id);
     const doing = ui.busy.get(place)?.word;
 
     const answer = (decision, word) => () => {
@@ -640,20 +681,20 @@
       ui.loaded.set(id, data.input);
       wanted = `request-${id}`;
     });
-    const deny = () => button(doing === 'Denying' ? doing : 'Deny', answer('deny', 'Denying'), { key: 'deny', off, firm: true, 'aria-describedby': `who-${id}` });
+    const deny = () => button(doing === 'Denying' ? doing : 'Deny', answer('deny', 'Denying'), { key: 'deny', off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
 
     return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
       h('div', { class: 'row' },
         h('h4', { id: `who-${id}`, class: 'grow any' }, `${name} asks for permission`),
-        loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
+        hasActs() && loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
       h('p', { class: 'any' }, title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
       h('div', { key: 'buttons', class: 'row', 'data-request': id },
-        !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: off || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
-        !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isOff(place) }),
-        deny()),
-      isLost ? small('The service did not keep its end, so nobody can read all of it. You can only deny it.') : !isWhole && small('You can allow it once all of it is shown.'),
+        hasActs() && !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isOff(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+        !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
+        hasActs() && deny()),
+      isLost ? small('The service did not keep its end, so nobody can read all of it.', hasActs() && ' You can only deny it.') : !isWhole && hasActs() && small('You can allow it once all of it is shown.'),
       noteAt(place));
   }
 
@@ -670,7 +711,7 @@
       if (!off && !(event.detail > 1)) press(place, undefined, 'panel_toggle_todo', { id }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
     };
     return h('li', { key: id, class: isTicked ? 'todo ticked' : 'todo' },
-      h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
+      hasActs() && h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
       h('div', { class: 'grow' },
         h('p', { class: 'text any' }, text),
         isTicked ? facts(`Goes in ${counted(left, 'second')}. Clear the box to keep it.`) : facts(session, label && link(place, url, 'any', label)),
@@ -787,17 +828,17 @@
         isOpen && h('div', { key: 'open' },
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
-          member?.isLive && member.leadGone && small('This session lost its lead when the service restarted. What it waits for shows once you take it over.'),
+          member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once ${hasActs() ? 'you take' : 'the lead takes'} it over.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
-            quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
-            member?.isLive && (member.leadGone
+            hasActs() && quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            hasActs() && member?.isLive && (member.leadGone
               ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
-              : button('Stop', askStop, { id: `stop-${uid}`, off: isOff(place), look: 'button stop' })),
+              : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
             CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
-            button(doing ?? 'Stop it', stop, { key: 'stop', off: isOff(place), firm: true, look: 'button stop' }),
+            button(doing ?? 'Stop it', stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
         noteAt(place)));
@@ -932,7 +973,7 @@
       note('all', 'Marked as read. They stay in History.');
     });
     const askAll = () => ask({ kind: 'all', opener: 'mark-all', digest: markAllDigest });
-    return group('review', 'To review', counts.toReview, { isYours: true, beside: markAllCount > 0 && !isAsking && button('Mark all as read', askAll, { id: 'mark-all', off: isOff('all'), look: 'text-button' }) },
+    return group('review', 'To review', counts.toReview, { isYours: true, beside: hasActs() && markAllCount > 0 && !isAsking && button('Mark all as read', askAll, { id: 'mark-all', off: isOff('all'), look: 'text-button' }) },
       isAsking && h('div', { key: 'all', id: 'question-all', class: 'question', tabindex: '-1' },
         h('p', {}, `Mark all ${markAllCount} as read without opening them? They stay in History.${isSearching ? ' This includes those the search hides.' : ''}`),
         h('div', { class: 'row' },
@@ -943,9 +984,9 @@
         ? [h('div', { key: 'head', id: 'head' }, decision(entry, answer, `${place} of ${counts.toReview}`)),
           noteAt('review'),
           h('div', { key: 'acts', class: 'acts row' },
-            button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), firm: true, look: 'button main' }),
-            button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review'), firm: true }),
-            button('Skip', skip, { off: isOff('review'), firm: true }))]
+            hasActs() && button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), firm: true, look: 'button main' }),
+            hasActs() && button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review'), firm: true }),
+            button('Skip', skip, { off: isWaiting('review'), firm: true }))]
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
 
@@ -995,7 +1036,7 @@
       speak('Unflagged.');
       close?.();
     });
-    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', unflag);
+    const choosing = chooser('flagged', snap.acts === 'on' ? flagged.map(({ key }) => key) : [], 'Unflag', unflag);
     const clear = () => {
       search('');
       show('search');
@@ -1013,10 +1054,10 @@
       review(snap.decisions),
       group('flagged', 'Flagged to revisit', flagged.length, { folds: true, beside: choosing.beside },
         choosing.bar, noteAt('flagged'),
-        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : none),
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, hasActs() && unflag))) : none),
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
-        hasMoreHistory && button('Show 50 more', showMore, { off: isOff('history') })),
+        hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
     ];
   }
 
@@ -1033,8 +1074,8 @@
           const height = isMuted ? 1 : 1 + Number(digit) * 2.4;
           return h('rect', { x: index * 4 + 0.5, y: 11 - height / 2, width: 2.4, height, fill: 'currentColor' });
         })),
-        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
-        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
+        hasActs() && button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
+        hasActs() && button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
       noteAt('mic'));
   }
 
@@ -1060,15 +1101,22 @@
   function planUsage() {
     const plans = snap.usage.map(plan => ({
       ...plan,
+      isOpen: ui.plans.get(plan.harness) ?? plan.isOpen,
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
         const percent = Math.round(plan[limit.id].percent);
         return { ...limit, ...plan[limit.id], percent, isLow: percent >= NEARLY };
       }),
     }));
-    const turnOver = ({ harness, isOpen }) => () => press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
-      const plan = snap.usage.find(one => one.harness === harness);
-      if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
-    });
+    const turnOver = ({ harness, isOpen }) => () => {
+      if (snap.acts !== 'on') { // Only this page knows it then.
+        ui.plans.set(harness, !isOpen);
+        return render();
+      }
+      press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
+        const plan = snap.usage.find(one => one.harness === harness);
+        if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
+      });
+    };
     const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
       icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, `resets in ${lasting(Math.max(MINUTE, resetsAt - now))}`));
     const opened = plan => h('div', { key: plan.harness, id: `plan-${plan.harness}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
@@ -1078,7 +1126,7 @@
         plan.limits.map(row)));
     const closed = plan => {
       const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.harness, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.harness}`, 'aria-disabled': isOff('usage') ? 'true' : undefined, onclick: turnOver(plan) },
+      return h('button', { key: plan.harness, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.harness}`, 'aria-disabled': isWaiting('usage') ? 'true' : undefined, onclick: turnOver(plan) },
         rings(plan.limits),
         h('span', {},
           h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
@@ -1119,8 +1167,9 @@
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
     const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane'; // A8
     const off = isOff('level');
+    const isShut = one => (one < level ? isWaiting('level') : off);
     const pressLevel = one => () => {
-      if (off) return;
+      if (isShut(one)) return;
       if (one === 3) return openGoal();
       setLevel(one);
     };
@@ -1130,15 +1179,15 @@
     };
     return h('section', { key: 'autonomy', class: level === 3 ? 'autonomy turbo' : 'autonomy', 'aria-label': 'Autonomy' },
       h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
-      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
+      !hasActs() ? h('p', { key: 'level', class: 'strong' }, `${level} ${LEVELS[level - 1]}`) : h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
         const isSet = level === index + 1;
-        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
+        return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': isShut(index + 1) ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
       })),
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
-            level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
+            level === 3 && hasActs() && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
           h('label', { for: 'goal', class: 'strong' }, 'Goal for Turbo'),
           h('textarea', { id: 'goal', maxlength: '300', rows: '3', value: ui.goal, oninput: typeGoal }),
@@ -1206,10 +1255,19 @@
       noteAt('copy level')));
   }
 
+  function notActing() {
+    const why = host.words.acts?.[snap.acts];
+    return why && h('div', { key: 'acts', class: snap.acts === 'changed' ? 'notice warn' : 'notice' }, snap.acts === 'changed' && icon('warning'), h('p', {}, why));
+  }
+
+  /** All that there is of the page in the chat (R1). */
+  const inChat = () => h('main', { key: 'chat', class: 'in-chat' }, counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))), h('p', { class: 'soft' }, host.words.chat));
+
   function page() {
+    if (isDocked === false) return [inChat()];
     if (hasEnded) return whole(passage(host.words.end));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft' }, 'The Brigade service does not answer. The panel keeps trying.'));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none));
@@ -1217,6 +1275,7 @@
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
+        notActing(),
         untold.has(snap.activeLead) && notTold(),
         !wide.matches && tabs()),
       h('main', { key: 'views', class: 'views' }, ORDER.map(id => {
@@ -1247,5 +1306,5 @@
   });
   window.addEventListener('resize', render);
   render();
-  poll();
+  host.onDocked(dock);
 })();

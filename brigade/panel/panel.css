@@ -91,6 +91,11 @@ footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--li
 .pick:hover { background: var(--raised); }
 .pick .age { min-width: 24px; text-align: right; }
 
+/* The page while it stands in the chat. There it is as high as what is in it. */
+#panel:has(.in-chat) { min-height: 0; }
+.in-chat { padding: 10px var(--side); }
+.in-chat p { margin-top: 4px; }
+
 /* Groups and rows */
 .view > section { padding-top: 18px; }
 .group { display: flex; align-items: center; gap: 6px; min-height: 28px; margin-bottom: 6px; }
