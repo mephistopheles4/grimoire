@@ -78,11 +78,11 @@ const runnerOf = own => async (argv, init) => {
 /** With `everyMs` the service follows its members' states. */
 async function serve(settings = {}, more = [], everyMs = 2 ** 30) {
   const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs)], ...more]);
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses });
+  const service = await startService({ place: at, version: '0.10.0', settings: { ...DEFAULTS, helloMs: 0, ...settings }, harnesses });
   open.push(service);
   return service;
 }
-const asLead = () => connect(at, { folder });
+const asLead = () => connect(at, { folder, version: '0.10.0' });
 const engine = fields => ({ session: SESSION, titles: [], sessionNames: ['Head Chef'], tried: [], isComplete: true, ...fields });
 const fields = more => request({ harness: 'claude-code', folder, ...more });
 /** A call as the mod makes it. */
@@ -141,6 +141,43 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
   assert.deepEqual(await mod(lead, 'stop', { engine: { job: '99999999' } }), stopped);
   for (const { init: { env } } of ran) for (const name of NOT_PASSED) assert.ok(name in env && env[name] === undefined, name);
   assert.deepEqual(ran.map(({ argv, init }) => [...argv.slice(1), init.timeoutMs]), [['stop', 'ab12cd34', 15000], ['stop', 'ab12cd34', 15000], ['stop', '99999999', 15000]]);
+});
+
+test('GRIM-123: a lead that starts a member on an older copy is told in the start\'s answer, which waits for the member to connect, and in its status', LIMIT, async () => {
+  await serve({ helloMs: 30000 });
+  const lead = await asLead();
+  const old = /This member's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\..*claude plugin update grimoire@mephistopheles4/;
+  const joins = (name, version) => connect(at, { folder: worktree(name), version });
+  // Both ways to start: the member connects only after the answer could have gone out.
+  const viaMod = async name => {
+    const { member } = await modStart(lead, { name });
+    const end = mod(lead, 'start', { engine: { finish: member } });
+    return { end: end.then(({ result }) => result) };
+  };
+  const plain = async name => {
+    const end = lead.call('start', fields({ name }));
+    await until(() => existsSync(worktree(name)));
+    return { end };
+  };
+  for (const [way, begin] of [['mod', viaMod], ['plain', plain]]) {
+    const older = await begin(`${way}-old`);
+    await until(() => records().some(r => r.name === `${way}-old` && r.job));
+    await new Promise(done => setTimeout(done, 300));
+    await joins(`${way}-old`, '0.9.0');
+    assert.match(await older.end, old, way);
+    const same = await begin(`${way}-same`);
+    await until(() => records().some(r => r.name === `${way}-same` && r.job));
+    await joins(`${way}-same`, '0.10.0');
+    assert.doesNotMatch(await same.end, /older than/, way);
+  }
+  const status = (await lead.call('status')).split('\n').slice(1).map(line => JSON.parse(line));
+  assert.match(status.find(m => m.name === 'plain-old').olderCopy, old);
+  assert.equal(status.find(m => m.name === 'plain-same').olderCopy, undefined);
+});
+
+test('GRIM-123: a start whose member never connects still answers', LIMIT, async () => {
+  await serve({ helloMs: 50 });
+  assert.match(await (await asLead()).call('start', fields()), /^Started worker: /);
 });
 
 test('claim 17: each check of the mod\'s start refuses by its own rule before claude runs, and keeps nothing', LIMIT, async () => {

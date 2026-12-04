@@ -20,9 +20,10 @@ import { createInterface } from 'node:readline';
 import { recordsFolder } from '../dispatch.ts';
 import { NOT_MAIN } from '../start.ts';
 import { accountDigest } from './account.ts';
+import { isNewer } from './copies.ts';
 import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
-import { isNewer, ownOptions } from './shim.ts';
+import { ownOptions } from './shim.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 
 const HERE = import.meta.dirname;
@@ -289,7 +290,7 @@ test('claim 29: the service exits when idle, and a connection or a live member k
 test('claim 29 and S3.11: each limit has its default unless the settings file gives another that can be used', () => {
   const { folder } = place();
   const settings = join(folder, 'settings.json');
-  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 900000, maxLanguageServers: 6, installMs: 300000 };
+  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, languageServerIdleMs: 900000, maxLanguageServers: 6, helloMs: 10000, installMs: 300000 };
   assert.deepEqual(readSettings(folder), { ...defaults, idleExitMs: IDLE_MS });
   writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5}');
   assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5 });
@@ -351,6 +352,62 @@ test('claim 30: with a live member the older service stays and says a restart wa
   await until('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
+});
+
+const OLD = /This session's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\./;
+
+test('GRIM-123: a session on an older copy is told once, with its app\'s update command, and one on the same or a newer copy is not', LIMIT, async () => {
+  const at = place();
+  const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
+  const greet = async (version, name) => (await (await connect(at, { folder: work, version })).ask('initialize', { clientInfo: { name } })).instructions;
+
+  const claude = await greet('0.9.0', 'claude-code');
+  assert.match(claude, OLD);
+  assert.match(claude, /claude plugin update grimoire@mephistopheles4/);
+  assert.doesNotMatch(claude, /agy/);
+  const antigravity = await greet('0.9.0', 'antigravity-client');
+  assert.match(antigravity, OLD);
+  assert.match(antigravity, /agy plugin install/);
+  assert.doesNotMatch(antigravity, /claude plugin/);
+  // A name nobody knows gets both commands and is not repeated.
+  const other = await greet('0.9.0', 'PLANTED');
+  assert.match(other, /claude plugin update.*agy plugin install/);
+  assert.doesNotMatch(other, /PLANTED/);
+  for (const version of ['0.10.0', '0.11.0']) assert.equal(await greet(version, 'claude-code'), undefined, version);
+
+  // Told when it initialized, so not again in an answer.
+  const told = await connect(at, { folder: work, version: '0.9.0' });
+  await told.ask('initialize');
+  assert.equal((await told.ask('tools/call', { name: 'status' })).content.length, 1);
+  await service.close();
+});
+
+test('GRIM-123: a session that initialized with a service since replaced is told once, beside its first answer', LIMIT, async () => {
+  const at = place();
+  const first = await startService({ place: at, version: '0.9.0', settings: DEFAULTS });
+  const session = shim(at, { version: '0.9.0' });
+  assert.equal((await session.open()).result.instructions, undefined);
+  await first.close();
+  const second = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
+  const status = async () => (await session.ask('tools/call', { name: 'status', arguments: {} })).result.content.map(c => c.text);
+  const [answer, warning] = await status();
+  assert.equal(answer, 'No members.');
+  assert.match(warning, OLD);
+  assert.deepEqual(await status(), ['No members.']);
+  await session.close();
+  await second.close();
+});
+
+test('GRIM-123: a version that is none reaches no text', LIMIT, async () => {
+  const at = place();
+  const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
+  for (const version of ['0.9.0 PLANTED', 'PLANTED\n0.9.0', '0.9.0\n', '0.9', '', `0.9.${'0'.repeat(20)}`, ['0.9.0'], { PLANTED: 1 }, 9, null]) {
+    const session = await connect(at, { folder: work, version });
+    // Before it initializes, so that the answer too could hold the warning.
+    assert.equal((await session.ask('tools/call', { name: 'status' })).content.length, 1, JSON.stringify(version));
+    assert.equal((await session.ask('initialize')).instructions, undefined, JSON.stringify(version));
+  }
+  await service.close();
 });
 
 test('claim 30: versions compare by number, and one that is not a version is never newer', () => {
