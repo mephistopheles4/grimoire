@@ -128,6 +128,8 @@ span.warn{display:block}
 .sched-part h3{font-family:var(--vl-font-heading);font-size:var(--vl-t-lead);font-weight:700;line-height:1.3;margin:0 0 var(--vl-s1);padding-bottom:var(--vl-s1);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-55)}
 .sched>summary{display:grid;grid-template-columns:7em minmax(0,1fr) auto auto 1em;gap:0 var(--vl-s2);padding-left:0}
 .sched>summary::after{justify-self:center;margin:0}
+/* A fold clips what is in it: leave room for the focus ring of a field at its edge. */
+.sched::details-content{overflow-clip-margin:4px}
 .sched-letter,.count{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);font-weight:400;color:var(--vl-ink-70);white-space:nowrap;font-variant-numeric:tabular-nums}
 .sum-main{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .sum-main b{font-size:var(--vl-t-body);font-weight:600}
