@@ -26,8 +26,9 @@ import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
+import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { CODE_REFUSALS, FAILED, REFUSALS, StartFailed } from './words.ts'
+import { FAILED, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
 
@@ -167,6 +168,14 @@ type Member = {
   watchers: Set<() => void>
 }
 
+/** What a caller may ask the code tools about (./code.ts). */
+export type Reach = {
+  /** A member's worktree, and for a lead the checkout it was launched in. A rename there asks for no trust, and a member changes nothing else. */
+  own?: string
+  /** The app whose list of trusted folders counts. */
+  app?: App
+}
+
 /** A tool's answer: text, or a refusal in fixed words. `more` goes to the caller after them, and into no record or log. */
 export type Answer = { text: string } | { refused: string; more?: string }
 
@@ -197,8 +206,7 @@ export type Members = {
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
   close(): Promise<void>
-  /** The worktree whose code the caller may work on. */
-  worktree(caller: Caller): { folder: string } | { refused: string }
+  reachOf(caller: Caller): Reach | { refused: string }
 }
 
 export type MembersOptions = {
@@ -317,14 +325,14 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
 
   const hasEnded = ({ member }: Caller) => member !== undefined && (isOver(member) || member.stopping !== undefined)
 
-  // A member's own, and for a lead the one that holds its launch folder.
-  function worktree(who: Caller): { folder: string } | { refused: string } {
+  function reachOf(who: Caller): Reach | { refused: string } {
     if (who.isStranger) return { refused: REFUSALS.stranger }
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
-    // Codex launches a lead's connection in the plugin's own folder, which can hold a .git.
-    if (isCodexLead(who)) return { refused: CODE_REFUSALS.noWorktree }
-    const folder = who.member?.record.worktree ?? (who.folder === undefined ? undefined : holdingWorktree(who.folder))
-    return folder === undefined ? { refused: CODE_REFUSALS.noWorktree } : { folder }
+    if (who.member) return { own: who.member.record.worktree }
+    // These launch a lead's connection in a folder of the plugin's, which can lie in a checkout.
+    if (who.host) return { app: who.host }
+    const own = who.folder === undefined ? undefined : holdingWorktree(who.folder)
+    return { own, app: who.client === CLAUDE_CODE ? CLAUDE_CODE : undefined }
   }
 
   const leads = (who: Acting, { record }: Member) => record.lead === who.leadKey
@@ -915,7 +923,7 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
     caller,
     leadOf,
     left,
-    worktree,
+    reachOf,
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
     messages: id => members.get(id)?.kept ?? files.messages(id),
     leftBy,

@@ -53,13 +53,15 @@ export type ServiceOptions = {
   harnesses?: ReadonlyMap<string, Adapter>
   /** Here for the tests. */
   web?: Partial<WebOptions & OpenerOptions>
+  /** The folder that holds the apps' lists of trusted folders. Here for the tests. */
+  home?: string
 }
 
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {} }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Two accounts compare by digests made with it. It lives as long as this service, and is written nowhere. */
   const key = randomBytes(32).toString('hex')
@@ -176,7 +178,7 @@ export async function startService({ place, version, settings, harnesses = new M
   web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
-  code = openCode({ folder: place.folder, settings, worktree: members.worktree })
+  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   server.on('error', () => {})
   endOrWait()
   return {
