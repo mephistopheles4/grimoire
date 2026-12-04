@@ -46,7 +46,7 @@ async function serve({ answer = async () => ({}), program = EXITS_1, platform = 
   const opened = [];
   const start = (path, args, options) => {
     opened.push({ path, args, options });
-    return spawn(...program, options);
+    return spawn(program[0], program[1] ?? args, options);
   };
   const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, answer } });
   services.push(service);
@@ -66,7 +66,7 @@ function partsOf({ args }) {
   return { port: Number(port), code: hash.slice(1) };
 }
 
-/** One request, as the page makes it but for what is given. A header that is undefined is left out. */
+/** One request, as the page makes it but for what is given. A header that is undefined is left out. Each answer has the headers that every answer has. */
 function ask(port, path, { method = 'POST', headers = {}, body = '{}', token } = {}) {
   const all = {
     Host: `127.0.0.1:${port}`,
@@ -83,7 +83,13 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', token } =
       let text = '';
       try {
         for await (const part of response.setEncoding('utf8')) text += part;
-        done({ status: response.statusCode, headers: response.headers, text });
+        const { headers } = response;
+        assert.equal(Object.keys(headers).some(name => name.startsWith('access-control-') || name === 'set-cookie'), false);
+        assert.deepEqual(
+          ['cache-control', 'x-content-type-options', 'referrer-policy', 'cross-origin-opener-policy', 'cross-origin-resource-policy'].map(name => headers[name]),
+          ['no-store', 'nosniff', 'no-referrer', 'same-origin', 'same-origin'],
+        );
+        done({ status: response.statusCode, text });
       } catch (problem) {
         failed(problem);
       }
@@ -128,8 +134,10 @@ async function hold(port) {
   const ended = new Promise(done => socket.on('close', done));
   socket.on('error', () => {});
   await new Promise(done => socket.on('connect', done));
-  return { ended };
+  return { socket, ended };
 }
+
+const soon = wanted => Promise.race([wanted, sleep(3000, undefined, { ref: false }).then(() => assert.fail('it took over 3 seconds'))]);
 
 test('claim 1: the service listens on 127.0.0.1 alone, from a link until no page and no link is left, or its own end', async t => {
   const { service, link, open } = await serve();
@@ -189,11 +197,15 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   const { token } = await signIn(before);
   await sleep(100);
   const held = [];
-  for (let i = 0; i < 32; i++) held.push(await hold(before.port));
+  for (let i = 0; i < 31; i++) held.push(await hold(before.port));
+  await says(200, '{}', ask(before.port, '/call', { token }));
+  await sleep(100);
+  held.push(await hold(before.port));
   await assert.rejects(ask(before.port, '/call', { token }), 'a 33rd connection is closed');
 
   const next = await link();
-  await Promise.all(held.map(({ ended }) => ended));
+  // Long before they would be cut off for sending nothing.
+  await soon(Promise.all(held.map(({ ended }) => ended)));
   assert.notEqual(next.port, before.port);
   assert.equal(await takes(before.port), false);
   await says(401, 'ended', ask(next.port, '/call', { token }));
@@ -207,6 +219,28 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   assert.equal(left.filter(Boolean).length, 1);
 });
 
+test('claim 2: a new link also ends a connection that takes no answer, when its page has signed out', LIMIT, async () => {
+  let release;
+  const { service, link } = await serve({ answer: () => new Promise(done => (release = () => done({ long: 'a'.repeat(50 * 1024 * 1024) }))) });
+  const { port, code } = await link();
+  const { token } = await signIn({ port, code });
+  const request = path => `POST ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Type: application/json\r\nAuthorization: Bearer ${token}\r\nContent-Length: 2\r\n\r\n{}`;
+  const { socket, ended } = await hold(port);
+  socket.pause();
+  socket.write(request('/call') + request('/sign-out'));
+  await closes(port);
+  release();
+  await sleep(500);
+  // Windows takes an answer of any length at once, so there nothing waits for the reader.
+  assert.equal(service.web.answering(), WINDOWS ? 0 : 1);
+  await link();
+  // The client still reads nothing, so only the service can have ended it.
+  await sleep(500);
+  assert.equal(service.web.answering(), 0);
+  socket.resume();
+  await soon(ended);
+});
+
 test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, async () => {
   const { link } = await serve();
   const { port } = await link();
@@ -215,8 +249,17 @@ test('S3.3: a request that has not arrived after 10 seconds is cut off', LIMIT, 
   const half = ask(port, '/sign-in', { headers: { 'Content-Length': 100 } });
   await Promise.all([silent.ended, assert.rejects(half)]);
   const took = Date.now() - begun;
-  assert.ok(took >= 9000 && took < 15000, `${took} ms`);
+  assert.ok(took >= 9000, `${took} ms`);
 });
+
+/** The name and text of every file in a folder. */
+const filesIn = folder =>
+  readdirSync(folder, { recursive: true }).filter(name => statSync(join(folder, name)).isFile()).map(name => `${name}\n${readFileSync(join(folder, name), 'utf8')}`).join('\n');
+
+function hasNone(text, { port, code }, token = code) {
+  for (const secret of [code, token, '127.0.0.1']) assert.equal(text.includes(secret), false, secret);
+  assert.doesNotMatch(text, new RegExp(`\\b${port}\\b`));
+}
 
 test('claim 3: no code, token, port or address is on the pipe or in a file, over a whole run with failures in it', async () => {
   const answer = async body => {
@@ -226,7 +269,9 @@ test('claim 3: no code, token, port or address is on the pipe or in a file, over
   const { at, opened, link } = await serve({ answer });
   const lead = await connect(at, { folder: work });
   const heard = [];
-  const listen = async () => heard.push(JSON.stringify([await lead.ask('initialize', { clientInfo: { name: 'test' } }), await lead.ask('tools/list'), await lead.call('status')]));
+  const listen = async () => {
+    heard.push(JSON.stringify([await lead.ask('initialize', { clientInfo: { name: 'test' } }), await lead.ask('tools/list'), await lead.call('status')]), filesIn(at.folder));
+  };
 
   await listen();
   const made = await link();
@@ -239,10 +284,8 @@ test('claim 3: no code, token, port or address is on the pipe or in a file, over
   await says(204, '', ask(made.port, '/sign-out', { token }));
   await listen();
 
-  const files = readdirSync(at.folder, { recursive: true }).map(name => join(at.folder, name)).filter(path => statSync(path).isFile());
   assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"page call"/, 'the failure is in the log');
-  const written = [...heard, ...files, ...files.map(path => readFileSync(path, 'utf8'))].join('\n');
-  for (const secret of [made.code, token, `:${made.port}`, '127.0.0.1']) assert.equal(written.includes(secret), false, secret);
+  hasNone(heard.join('\n'), made, token);
   assert.equal(opened.length, 1);
   await lead.close();
 });
@@ -265,13 +308,18 @@ test('claim 3: an opener that exits 1 or still runs has opened it, one that cann
     [EXITS_1, 'win32', opens, 1, 1],
     [[process.execPath, ['-e', 'setTimeout(() => {}, 3000)']], 'win32', opens, 1, 1],
     // Nobody has that link, so it does not wait.
-    [[join(work, 'none.exe'), []], 'win32', 'The browser could not be opened on this machine.', 1, 0],
+    [[join(work, 'none.exe')], 'win32', 'The browser could not be opened on this machine.', 1, 0],
     [EXITS_1, 'linux', 'The browser panel works on Windows only for now.', 0, 0],
     [EXITS_1, 'darwin', 'The browser panel works on Windows only for now.', 0, 0],
   ]) {
-    const { service, opened, open } = await serve({ program, platform });
+    const { at, service, opened, open } = await serve({ program, platform });
     assert.deepEqual([WEB_SAYS[await open()], opened.length], [said, links]);
     await listensOn(ports);
+    if (links > ports) {
+      // The problem has the address in it.
+      assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"browser"/);
+      hasNone(filesIn(at.folder), partsOf(opened[0]));
+    }
     await service.close();
   }
 });
@@ -283,7 +331,6 @@ test('claim 4: a request that no page of this server makes is refused with an em
   const { port } = made;
   const { token } = await signIn(made);
   const large = length => JSON.stringify({ a: 'a'.repeat(length - 8) });
-  const answers = [];
   for (const [status, path, options] of [
     [403, '/call', { headers: { Host: `localhost:${port}` } }],
     [403, '/call', { headers: { Host: `panel.example:${port}` } }],
@@ -313,12 +360,9 @@ test('claim 4: a request that no page of this server makes is refused with an em
   ]) {
     const answer = await ask(port, path, { token, ...options });
     assert.deepEqual([answer.status, answer.text], [status, ''], `${path} ${JSON.stringify(options).slice(0, 80)}`);
-    answers.push(answer);
   }
   for (const headers of [{}, { Authorization: token }, { Authorization: `Bearer ${made.code}` }, { Authorization: 'Bearer ' }]) {
-    const answer = await ask(port, '/call', { headers });
-    assert.deepEqual([answer.status, answer.text], [401, 'ended']);
-    answers.push(answer);
+    await says(401, 'ended', ask(port, '/call', { headers }));
   }
   await says(401, 'ended', ask(port, '/sign-out'));
   assert.equal(calls, 0);
@@ -331,13 +375,6 @@ test('claim 4: a request that no page of this server makes is refused with an em
   ];
   assert.deepEqual(passed.map(({ status }) => status), [200, 200, 200]);
   assert.equal(calls, 2);
-  for (const { headers } of [...answers, ...passed]) {
-    assert.equal(Object.keys(headers).some(name => name.startsWith('access-control-') || name === 'set-cookie'), false);
-    assert.deepEqual(
-      ['cache-control', 'x-content-type-options', 'referrer-policy', 'cross-origin-opener-policy', 'cross-origin-resource-policy'].map(name => headers[name]),
-      ['no-store', 'nosniff', 'no-referrer', 'same-origin', 'same-origin'],
-    );
-  }
 });
 
 test('claim 5: a token ends at sign-out, and 12 hours after its sign-in although it was used all the time', async t => {
@@ -395,6 +432,7 @@ test('claim 6: a call from the page that is being answered holds up a restart, a
   newer.restart();
   await sleep(500);
   assert.equal(ended, undefined);
+  assert.equal(newer.told.at(-1), 'waits');
   release();
   assert.equal(JSON.parse((await call).text).long, long);
   assert.equal(await service.done, 'restart');

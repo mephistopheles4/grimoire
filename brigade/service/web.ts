@@ -97,7 +97,8 @@ function parsed(body: string): unknown {
 export function openWeb({ page, answer, folder, answered, failed, platform = process.platform, start = spawn }: WebOptions): Web {
   /** One link and the page it signs in, on a port of their own. */
   type Door = { address: string; end(): void }
-  let door: Door | undefined
+  /** Ends the last one. Its address is not kept, for the code is in it. */
+  let endDoor = () => {}
   let isClosed = false
   let answering = 0
 
@@ -116,12 +117,11 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
       timer = setTimeout(end, ms)
     }
 
-    /** Takes nothing more at once. The connections end at once too, or after a last answer. */
+    /** Takes nothing more at once. The connections end at once too, or after a last answer, which another end does not wait for. */
     function end(last?: Promise<void>): void {
-      if (isOver) return
+      if (!isOver) server.close()
       isOver = true
       clearTimeout(timer)
-      server.close()
       if (last) void last.then(() => server.closeAllConnections())
       else server.closeAllConnections()
     }
@@ -157,7 +157,7 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
 
     server.on('request', (request, response) => void receive(request, response).catch(() => response.destroy()))
     endIn(LINK_MS)
-    return { address: `http://${own}/#${code}`, end }
+    return { address: `http://${own}/#${code}`, end: () => end() }
   }
 
   async function answerCall(body: string, response: ServerResponse): Promise<void> {
@@ -196,22 +196,22 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
 
   async function open(lead: string): Promise<Opened> {
     if (platform !== 'win32') return 'unsupported'
-    if (isClosed) return 'failed'
-    let mine: Door | undefined
+    let end = () => {}
     try {
       // The old port is still taken here, so the new one is another.
       const server = await listen()
-      door?.end()
+      endDoor()
       // It may have closed meanwhile.
       if (isClosed) {
         server.close()
         return 'failed'
       }
-      mine = door = openDoor(server, lead)
-      await startBrowser(mine.address)
+      const door = openDoor(server, lead)
+      end = endDoor = door.end
+      await startBrowser(door.address)
       return 'opened'
     } catch (problem) {
-      mine?.end()
+      end()
       failed?.('browser', problem)
       return 'failed'
     }
@@ -222,7 +222,7 @@ export function openWeb({ page, answer, folder, answered, failed, platform = pro
     answering: () => answering,
     close() {
       isClosed = true
-      door?.end()
+      endDoor()
     },
   }
 }
