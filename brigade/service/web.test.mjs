@@ -449,7 +449,13 @@ async function browser(t) {
   t.after(() => (child.kill(), gone));
   const portFile = join(profile, 'DevToolsActivePort');
   let lines = [];
-  for (const end = Date.now() + 30000; lines.length < 2 && Date.now() < end; await sleep(100)) lines = existsSync(portFile) ? readFileSync(portFile, 'utf8').split('\n') : [];
+  for (const end = Date.now() + 30000; !lines[1] && Date.now() < end; await sleep(100)) {
+    try {
+      lines = readFileSync(portFile, 'utf8').split('\n');
+    } catch {
+      // It is not there yet, or Chrome is still writing it.
+    }
+  }
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
   let last = 0;
