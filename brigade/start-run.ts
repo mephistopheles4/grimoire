@@ -92,7 +92,7 @@ export type PressAct =
 export type Press = PressAct & { id: string }
 
 /** What came of a press. Nothing changed but when it is `done`. */
-export type PressResult = { id: string; result: 'done' | 'changed' | 'full' | 'unwritten' | 'refused' }
+export type PressResult = { id: string; result: 'done' | 'changed' | 'no room' | 'unwritten' | 'refused' }
 
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. */
 export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[] }

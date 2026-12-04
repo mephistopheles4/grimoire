@@ -3122,7 +3122,7 @@ async function applyPress($: EngineInterface, press: Press | undefined): Promise
       if (rows.length !== press.entries.length) return 'changed' as const
     }
     markFailed = !(await writeMarksNow($, rows, press.act === 'mark_all' ? 'read' : press.state, press.act === 'mark_all'))
-    if (markFailed) return marksFull ? ('full' as const) : ('unwritten' as const)
+    if (markFailed) return marksFull ? ('no room' as const) : ('unwritten' as const)
     for (const row of rows) for (const set of [skipped, pickedRows, openedFlagged]) set.delete(markKey(row.sid, row.entry.id, row.entry.at))
     return 'done' as const
   })

@@ -100,7 +100,7 @@ const isState = shape({
   moves: v => each(shape({ name: isText(80), value: w => w === 'waiting' || w === 'idle' }))(v) && (v as object[]).length <= MAX_CARDS,
   pulls: shape({ base: isRows, named: isRows, 'pinned?': v => typeof v === 'string' && REPO.test(v), isDown: v => typeof v === 'boolean' }),
 })
-const isResult = shape({ id: isText(32), result: v => ['done', 'changed', 'full', 'unwritten', 'refused'].includes(v as string) })
+const isResult = shape({ id: isText(32), result: v => ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(v as string) })
 
 /** One list as its file is checked, or the words of a file that failed. */
 function part<T>(value: unknown, max: number, check: (body: string) => Checked<T>, words: string): Checked<T> {
@@ -137,7 +137,7 @@ function reviewOf(lead: string, log: LeadState['log'] | undefined, marks: LeadSt
 function wordsFor({ act }: PressAct, result: Came): string {
   if (result === 'unheard') return SEAT_REFUSALS.unheard
   if (result === 'unwritten') return LEAD_REFUSALS.unwritten
-  if (result === 'full') return LEAD_REFUSALS.marksFull
+  if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
   return { level: PANEL_REFUSALS.onlyDown, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
 }

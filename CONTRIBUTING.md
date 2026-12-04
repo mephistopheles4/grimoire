@@ -318,7 +318,9 @@ and for its wiring: the surface gate as the press's first statement, with the ev
 surface at the call site.
 The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
 `tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
-members get a card and what it says. The turn-level cases run in
+members get a card and what it says. What the mod tells the panel in a browser and takes from it is
+`brigade/browser-panel.ts`, which `brigade/set-roster.test.ts` reaches through the mod, with a stand-in for the service's seat;
+the service's half is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade
 service has a seam of its own: `brigade/service/service.test.mjs`, beside the
 code, drives a shim process's standard input and output and the service's pipe.
@@ -355,7 +357,7 @@ That one is skipped where there is no Chrome, as in the container, and fails in 
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
 `tests/brigade-service.test.mjs` imports all ten, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
-mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
+mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own

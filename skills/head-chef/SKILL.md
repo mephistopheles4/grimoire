@@ -23,8 +23,8 @@ the owner only through you.
   again box.
 - **Level:** how much the lead decides alone: 1 Manual, 2 Auto or 3 Turbo,
   set only by the owner: a press on the Brigade pane's slider or in its
-  footer popover, or a `/brigade manual`, `/brigade auto` or `/brigade turbo`
-  command.
+  footer popover, a `/brigade manual`, `/brigade auto` or `/brigade turbo`
+  command, or a press in the Brigade panel in a browser, which only lowers it.
 - **Goal:** the work a level-2 or level-3 lead runs toward, in the owner's
   words in the lead's chat or in a `/brigade auto` or `/brigade turbo` command.
 - **The owner's words:** what the owner types in the lead's chat, or a clear
@@ -295,8 +295,9 @@ conflict or a new review, or is ready to merge, once while each stands.
 
 The owner sets your level: 1 Manual, 2 Auto or 3 Turbo. Only the owner sets
 it, with the slider in the Brigade pane or its footer popover, or by typing
-`/brigade manual`, `/brigade auto [goal]` or `/brigade turbo <goal>`. A reload, a clear and a
-resume reset it to 1. Never run a `/brigade` mode command
+`/brigade manual`, `/brigade auto [goal]` or `/brigade turbo <goal>`. In the Brigade panel in a
+browser the owner can only lower it. A reload, a clear and a
+resume reset it to 1. Never run a `/brigade` command
 yourself, and never write a goal for the owner to type.
 
 `read_autonomy` is the only source of the level. Read it before each decision

@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.27.0
+Version: 2.28.0
 Kind: skill
 Level: Thorough
 
@@ -243,7 +243,7 @@ need, without overwhelming me or showing me too much.
 | lead | the Desktop session the head chef runs in |
 | name-back | the list the head chef shows before an act that cannot be undone, naming exactly what it will touch |
 | permission warning (**Decided**) | the band above the prompt that says what the head chef's sessions put at risk, with an I understand button and a Don't show again box |
-| level (*Proposed*) | how much the lead decides alone: 1 Manual, 2 Auto or 3 Turbo, set only by the owner: a press on the Brigade pane's slider or in its footer popover, or a `/brigade manual`, `/brigade auto` or `/brigade turbo` command |
+| level (*Proposed*) | how much the lead decides alone: 1 Manual, 2 Auto or 3 Turbo, set only by the owner: a press on the Brigade pane's slider or in its footer popover, a `/brigade manual`, `/brigade auto` or `/brigade turbo` command, or a press in the Brigade panel in a browser, which only lowers it |
 | goal | the work a level-2 or level-3 lead runs toward, in the owner's words in the lead's chat or in a `/brigade auto` or `/brigade turbo` command |
 | waiting entry | a decision the lead logs for the owner, with no pick, shown in the Decisions tab as "Waits for you" |
 | quiet note | the one turn the Brigade mod hands the lead naming members that went idle or stopped with no report since its last message |
@@ -332,8 +332,8 @@ GRIM-71), and "Pull request note", *Proposed* (2.25.0, GRIM-33).
   again box.
 - **Level:** how much the lead decides alone: 1 Manual, 2 Auto or 3 Turbo,
   set only by the owner: a press on the Brigade pane's slider or in its
-  footer popover, or a `/brigade manual`, `/brigade auto` or `/brigade turbo`
-  command.
+  footer popover, a `/brigade manual`, `/brigade auto` or `/brigade turbo`
+  command, or a press in the Brigade panel in a browser, which only lowers it.
 - **Goal:** the work a level-2 or level-3 lead runs toward, in the owner's
   words in the lead's chat or in a `/brigade auto` or `/brigade turbo` command.
 - **The owner's words:** what the owner types in the lead's chat, or a clear
@@ -625,8 +625,9 @@ Home: `SKILL.md`, the section "Autonomy levels". Carries out: "Autonomy levels",
 
 The owner sets your level: 1 Manual, 2 Auto or 3 Turbo. Only the owner sets
 it, with the slider in the Brigade pane or its footer popover, or by typing
-`/brigade manual`, `/brigade auto [goal]` or `/brigade turbo <goal>`. A reload, a clear and a
-resume reset it to 1. Never run a `/brigade` mode command
+`/brigade manual`, `/brigade auto [goal]` or `/brigade turbo <goal>`. In the Brigade panel in a
+browser the owner can only lower it. A reload, a clear and a
+resume reset it to 1. Never run a `/brigade` command
 yourself, and never write a goal for the owner to type.
 
 `read_autonomy` is the only source of the level. Read it before each decision

@@ -12,7 +12,8 @@
 //   send(text)                  one message to the lead as the owner's words: 'taken', 'refused',
 //                               or 'silent' when no answer came.
 //   canSend()                   whether there is a chat to send to. Without one there is no `send`.
-//   canRaise                    whether the level may go up from here. If not, `words.raise` says where.
+//   canRaise                    whether the level may go up from here. If not, `words.raise` says how,
+//                               by the name of the lead's app, with the lines to copy.
 //   isLink(url), open(url)      whether an address may be opened, and whether it was. There is no
 //                               `open` where the page's own links open by themselves.
 //   opened, leave()             only where the page was opened for one lead and signed in: a

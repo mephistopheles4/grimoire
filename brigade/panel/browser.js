@@ -10,11 +10,15 @@ function connectHost() {
   const PATIENCE = 30_000;
   const LINKS = ['https://github.com/', 'https://linear.app/'];
   const USED = { title: 'This link was used already.', says: ['If you did not just use it yourself, open the panel again from your lead: that ends the other page.'] };
+  const JOINS = 'A Claude Code lead joins when you type /brigade browser in its chat.';
   const words = {
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
-    pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.'] },
-    none: { title: 'No lead is open', says: ['A conversation in the Antigravity app shows here once its agent has used Brigade or its Brigade panel is open.'] },
-    raise: 'To raise it, use the Brigade panel in the Antigravity app.',
+    pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.', JOINS] },
+    none: { title: 'No lead is open', says: ['A conversation in the Antigravity app shows here once its agent has used Brigade or its Brigade panel is open.', JOINS] },
+    raise: {
+      'Claude Code': { says: "To raise it, type this in the lead's chat:", lines: [{ id: 'auto', level: 2, text: '/brigade auto' }, { id: 'turbo', level: 3, text: '/brigade turbo ', then: 'and your goal' }] },
+      Antigravity: { says: 'To raise it, use the Brigade panel in the Antigravity app.', lines: [] },
+    },
   };
 
   const queue = [];
