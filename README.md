@@ -172,7 +172,8 @@ npm install --ignore-scripts @agentclientprotocol/codex-acp@2.13.0
 
 3. Trust the repository's main checkout in Codex. A member starts only in a
    folder that Codex's `config.toml` names as trusted. That file is in
-   `CODEX_HOME` when you set it, or else in `.codex` in your home folder.
+   `.codex` in your home folder, or in `CODEX_HOME` when the session that started
+   the service has that variable.
 4. Let the service start again: it reads its settings only then, and it ends ten
    minutes after the last session with the plugin closes.
 

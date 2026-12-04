@@ -153,7 +153,7 @@ Checks 1 to 3 hold browsers. A program can send any header it likes, so against 
 
 | By | What |
 | --- | --- |
-| The service | No code, token, seat key, port or address, and no Claude Code lead's state. Its log gets fixed words on a failure, as today. An answered permission request is recorded as the owner's, as today |
+| The service | No code, token, seat key, port or address, and no Claude Code lead's state. Its log gets the error's text on a failure, which never has the link in it. An answered permission request is recorded as the owner's, as today |
 | The mod | What a press in the pane writes today: a mark, or an Owner entry for a lower level |
 | Claude Code | Not known. The state of S5.4 and the seat key pass through it. P1 looks for both in what it writes |
 | The browser | Its history keeps the address, perhaps with the used code, and may sync it to the browser's maker. The code is worth nothing after its one use or its 60 seconds. The page stores nothing, and no answer may be stored |
