@@ -4,7 +4,7 @@
 // the page's message alone.
 
 import { randomBytes } from 'node:crypto'
-import { HOST_MARK, KEY_MARK } from '../panel/assemble.ts'
+import { HOST_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
 import { readMic as readOwnMic } from '../service/mic.ts'
 import { VERSION } from '../service/names.ts'
@@ -12,7 +12,7 @@ import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
-import { voicePage } from './page.ts'
+import { KEY_MARK, voicePage } from './page.ts'
 import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_TOOLS, PAGE_URI, REFUSED, sentenceOf } from './tools.ts'
 import type { Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
@@ -36,8 +36,6 @@ export type Server = {
   close(): void
 }
 
-/** How many pages of the connection work at once. */
-const MAX_KEYS = 10
 const MIME = 'text/html;profile=mcp-app'
 /** What the app reads of the page before it draws it. Codex gives it a place beside the chat. */
 const looks = (app: Host) => ({
@@ -65,13 +63,10 @@ function fits({ inputSchema: { properties, required } }: Tool, args: Args): bool
 export function openServer({ isCodex, isMember, listen = runListener, guard = runGuard, readMic = readOwnMic }: ServerOptions): Server {
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
-  let keys: string[] = []
   /** Read once, so every page of a connection is the same one. */
   let page: string | undefined
-  /** What the guard said when the model of a chat opened the page there. */
-  const opened = new Map<string, string>()
-  /** The app once sent a call in an unknown form, so nothing it marks is believed on this connection. */
-  let hasChanged = false
+  /** What the guard said last: 'ok', or what is missing. */
+  let setup = 'ok'
   let voice: Voice | undefined
   /** The calls under way that can be given up, by request id. */
   const calls = new Map<unknown, AbortController>()
@@ -86,17 +81,9 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
   }
 
   function read(app: Host): object {
-    const key = randomBytes(16).toString('hex')
-    keys = [...keys, key].slice(-MAX_KEYS)
     page ??= voicePage()
-    const text = page.replace(KEY_MARK, key).replace(HOST_MARK, app)
+    const text = page.replace(KEY_MARK, randomBytes(16).toString('hex')).replace(HOST_MARK, app)
     return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: looks(app) }] }
-  }
-
-  function change(): Given {
-    hasChanged = true
-    voice?.close(ENDS.marks)
-    return refused(REFUSED.form)
   }
 
   // --- the model's tools ---
@@ -107,9 +94,8 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     // The app calls it too, when the owner opens the page by hand.
     if (from.by !== 'model') return { text: OPENED.byHand }
     if (voice?.isOn() && voice.chat === from.chat) return { text: OPENED.already }
-    const said = await guard()
-    opened.set(from.chat, said)
-    if (said !== 'ok') return { text: `${said} The README with the setup's commands, which the owner runs in a terminal, is in ${SKILL}.` }
+    setup = await guard()
+    if (setup !== 'ok') return { text: `${setup} The README with the setup's commands, which the owner runs in a terminal, is in ${SKILL}.` }
     // A listener that is not this server's is another app's.
     return { text: voice?.isActive() || readMic() ? ELSEWHERE : OPENED[app] }
   }
@@ -117,7 +103,7 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
   async function callOfModel(app: Host, name: string, args: Args, meta: unknown, signal: AbortSignal): Promise<Given> {
     if (name === 'open_voice') return openVoice(app, meta)
     const from = senderOf(app, meta)
-    if (from.by !== 'model') return refused(REFUSED.helper)
+    if (from.by !== 'model') return refused(from.by === 'helper' ? REFUSED.helper : REFUSED.form)
     const own = voice?.chat === from.chat ? voice : undefined
     if (name === 'say') {
       const say = args as Say
@@ -141,11 +127,10 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
 
   async function callOfPage(app: Host, name: string, args: Args, meta: unknown, signal: AbortSignal): Promise<Given> {
     const from = senderOf(app, meta)
-    if (from.by !== 'page') return change()
+    if (from.by !== 'page') return refused(REFUSED.page)
     const { chat } = from
     const key = args.key as string
     const isStarter = voice?.key === key && voice.chat === chat
-    if (!keys.includes(key) && !isStarter) return refused(REFUSED.key)
     if (name === 'voice_start') return start(chat, key)
     if (voice?.isActive() && voice.chat !== chat) return elsewhere
     if (name === 'voice_view') return done(view(app, chat))
@@ -161,9 +146,9 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     return done({})
   }
 
-  function start(chat: string, key: string): Given {
-    if (hasChanged) return refused(REFUSED.changed)
-    if (opened.get(chat) !== 'ok') return refused(opened.get(chat) ?? REFUSED.unopened)
+  async function start(chat: string, key: string): Promise<Given> {
+    setup = await guard()
+    if (setup !== 'ok') return refused(setup)
     if (voice?.isActive()) return elsewhere
     voice = startVoice({ chat, key, label, listener: openListener(listen()), readMic })
     return done({ state: 'starting' })
@@ -174,10 +159,7 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     const sentence = app === 'codex' ? { sentence: sentenceOf(code) } : {}
     const own = voice?.chat === chat ? voice.view() : undefined
     if (voice?.isOn() && own) return { ...own, ...sentence }
-    if (hasChanged) return { state: 'changed' }
-    const said = opened.get(chat)
-    if (said === undefined) return { state: 'unopened' }
-    if (said !== 'ok') return { state: 'guard', guard: said }
+    if (setup !== 'ok') return { state: 'guard', guard: setup }
     // After a start that another voice stood in the way of, each look asks whether it still does.
     if (own && own.why !== 'busy') return { ...own, ...sentence }
     return readMic() ? { state: 'elsewhere' } : { state: 'ready', ...sentence }
@@ -192,9 +174,6 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     const cancel = new AbortController()
     calls.set(id, cancel)
     try {
-      // Whose call it is comes first, so that a wrong form is seen whatever else it holds.
-      const from = senderOf(app, meta)
-      if (isOfPage ? from.by !== 'page' : name !== 'open_voice' && from.by !== 'model' && from.by !== 'helper') return change()
       if (!fits(tool, args)) return refused(REFUSED.input)
       return await (isOfPage ? callOfPage(app, tool.name, args, meta, cancel.signal) : callOfModel(app, tool.name, args, meta, cancel.signal))
     } catch {

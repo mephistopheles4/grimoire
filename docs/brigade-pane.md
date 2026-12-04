@@ -45,10 +45,10 @@ dot, the title, the latest report's first line, the live busy or idle
 state (a row shows the session's own title) and how long the session has been in its status. Model and
 effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. Pressing it opens a small
 popover with the same words, and a `⋯` on each row holds Open, Split and
-Dismiss, each only where it applies; in the terminal Open and Dismiss are always shown. A pull request
+Dismiss, each only where it applies; a done or stopped row has its Dismiss on the row itself, and no `⋯` when nothing else applies. In the terminal Open and Dismiss are always shown. A pull request
 pill opens the pull request in your browser.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
-row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, and for a Codex member **Open**.
+row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, for a Codex member **Open**, and once it has ended **Dismiss**.
 The row is there while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
 and one whose service stopped without ending it says `not answering`.
 **Open** on a Codex member's row opens its chat in the Codex app. While the member lives you can read along there. The
@@ -68,8 +68,17 @@ draft (a toast says so). If the box cannot be filled, a toast shows the line to 
 The terminal, the phone and VS Code draw no button; ask the lead in chat there.
 Tick several rows and a bar at the foot dismisses them together. An idle row has no
 checkbox and can be dismissed while it stays idle; it comes back when its status
-changes or it stops being idle. Reopening the pane brings
-dismissed rows back. The pane's section bars, hover and selection bar are drawn
+changes or it stops being idle. Reopening the pane brings back a row you dismissed
+while it was working or idle.
+
+To clear **Done · stopped**, press **Dismiss** on a row, tick several, or press
+**Dismiss all** in the group's heading. These rows stay away after `/reload-plugins`,
+when you reopen the pane, and when the lead takes the card off its roster. A row comes
+back when the pane sees its session work again, and **Show N dismissed** under the
+groups brings them all back. Dismiss only hides a row: it stops nothing and deletes
+nothing. A new lead session starts with nothing dismissed.
+
+The pane's section bars, hover and selection bar are drawn
 for Desktop's dark theme, so in a light theme they look darker than the rest of
 the app.
 
@@ -229,9 +238,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
 The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not. There the lead
 looks at pull requests on a timer, and nothing watches for a session that goes quiet, so look at the panel for those.
 
-When the panel says that this page has ended, close it and open it again. That happens after a restart of the Brigade
-service, and after the page was read ten more times. Your decisions are kept. After a restart the level is 1, and
-sessions other than Claude Code's have ended. How it looks and why:
+After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is 1, and sessions
+other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).
 
@@ -244,18 +252,8 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
   moment. Press **Expand** to open it beside the chat.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
-- **`The buttons work once the lead has used Brigade in this chat.`** Codex has not shown yet how it marks the lead's own
-  calls, which is how Brigade tells them from your presses. Ask the lead to read its autonomy level, and the buttons go on.
-  After a restart of the app or of the Brigade service this starts over.
-- **`Codex has changed how it marks calls, so the buttons are off and the level is 1.`** Brigade can no longer tell your
-  press from the lead's call. Update grimoire, then restart the app. Until then, tell the lead in its chat.
-- While the buttons are off, **Stop**, **Deny** and a lower level still work, as long as Brigade knows the form of the
-  panel's calls. Such a Deny is recorded as the lead's.
 - There is no **Open in browser**.
 - The two limits of the Antigravity panel hold: the lead gets no note of a quiet session or of a pull request.
-
-When the panel says to close it and open it again, open **Brigade** from the app's list once more. When it says that this
-chat's session was a member's, the chat can't lead: start another one.
 
 ### In a browser
 
@@ -272,18 +270,13 @@ is about it. A Claude Code session's own permission prompt is not there: answer 
 
 You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
 
-- **The level only goes down.** To raise it, or to write a goal, use the panel in the lead's own app, or type the
-  command that the page shows in the Claude Code lead's chat.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
-The page ends when you press **Sign out**, close or reload its tab, or after 12 hours. Nothing is lost: open it again from
-your lead. While it is open, anything that can act in that browser can read and press in it too, for every lead that is
-open: an extension that may see every site, or an agent that drives the browser. An agent sends what it reads to its
-maker, and a permission request can hold a password or a key. So sign out before you let one loose there. A Claude Code agent that may use
-Brigade's `status` without asking you can open the page again by itself, so do not allow both to the same one. If the page says that its link was used already and that
-was not you, open it again at once, which ends the other page. What it can reach:
+The page goes on when you load it again. It ends when you press **Sign out**, open another page, or the service ends. Nothing
+is lost: open it again from your lead. Closing the tab doesn't sign you out, so press **Sign out** when you are done, and
+before you let an agent drive that browser: it can read and press there what you can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
 ## The skill's own pages

@@ -125,7 +125,7 @@ test('claim 19: a member with no roster card has a card while it lives and for a
   })) save({ name, ...over });
   const { members } = await load();
   const drawn = memberCards([{ title: 'carded' }], members, NOW).map(({ member, status }) => [member.name, status]);
-  assert.deepEqual(drawn, [['starting', 'working'], ['waiting', 'idle'], ['done', 'done'], ['failed', 'stopped'], ['long', 'working']]);
+  assert.deepEqual(drawn, [['starting', 'working'], ['waiting', 'idle'], ['long', 'working'], ['done', 'done'], ['failed', 'stopped']]);
 });
 
 test("a roster card takes its member's state when no session file can give one, and a member whose service went silent says so", async () => {

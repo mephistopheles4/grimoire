@@ -4,23 +4,22 @@
 // calls with an `engine` input. All of it is in memory alone, for as long as the seat lasts.
 
 import { randomBytes } from 'node:crypto'
-import { checkLog, checkMarks, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withLeadFlags } from '../decisions.ts'
+import { checkLog, checkMarks, GOAL_MAX, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, withLeadFlags } from '../decisions.ts'
 import { memberOf } from '../dispatch.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, SESSION_ID } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../start-run.ts'
 import { movesFrom } from '../view.ts'
-import { count, each, openFiles, shape } from './files.ts'
+import { count, openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
 import type { Autonomy, Checked, Leads, Listed, Ticks } from './leads.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
-import { CLAUDE_CODE } from './names.ts'
 import type { Sources } from './panel-view.ts'
 import { isOwnConfig } from './ports.ts'
 import type { Web } from './web.ts'
-import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { LEAD_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 
 /** One lead as the panel draws it. A press that asks something of the mod goes through `press`. */
 export type SeatLead = {
@@ -52,13 +51,13 @@ const LISTEN_MS = 10 * 1000
 /** How long a press waits for the mod to fetch it, and then for what came of it. */
 const FETCH_MS = 5 * 1000
 const RESULT_MS = 15 * 1000
-const MAX_CARDS = 50
 
 type Waiting = { press: Press; isFetched: boolean; timer: NodeJS.Timeout; settle(result?: Came): void }
 
 /** What came of a press: what the mod says, or that it never heard of it. */
 type Came = PressResult['result'] | 'unheard'
 
+/** The place of one session in the panel. A model shares its connection with its mod, and the key tells the mod's calls from the model's. */
 type Seat = {
   key: string
   who: Caller
@@ -79,29 +78,14 @@ type Shown = Pick<LeadState, 'name' | 'pulls' | 'moves'> & {
   level: Autonomy
 }
 
-const isText = (max: number) => (v: unknown) => typeof v === 'string' && v.length <= max
-const isRow = shape({
-  number: count,
-  title: isText(200),
-  state: v => ['open', 'draft', 'merged', 'closed'].includes(v as string),
-  additions: count,
-  deletions: count,
-  updatedAt: count,
-  repo: v => typeof v === 'string' && REPO.test(v),
-})
-const isRows = (v: unknown) => each(isRow)(v) && (v as GhPr[]).length <= MAX_CARDS
-const isState = shape({
-  name: v => v === '' || isLine(80)(v),
-  'roster?': () => true,
-  ticks: () => true,
-  level: () => true,
-  'log?': () => true,
-  marks: () => true,
-  // As long as a title gets in the roster, which counts an emoji as one.
-  moves: v => each(shape({ name: isText(160), value: w => w === 'waiting' || w === 'idle' }))(v) && (v as object[]).length <= MAX_CARDS,
-  pulls: shape({ base: isRows, named: isRows, 'pinned?': v => typeof v === 'string' && REPO.test(v), isDown: v => typeof v === 'boolean' }),
-})
-const isResult = shape({ id: isText(32), result: v => ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(v as string) })
+// The mod can be of another version than the service. So each takes the fields it knows and leaves the rest.
+const object = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as Args
+/** The items of a list that the panel can draw. */
+const only = <T>(v: unknown, fits: (one: Args) => boolean) => (Array.isArray(v) ? v.filter(one => fits(object(one))) : []) as T[]
+const isRow = ({ number, title, state, additions, deletions, updatedAt, repo }: Args) =>
+  [number, additions, deletions, updatedAt].every(count) && typeof title === 'string' && ['open', 'draft', 'merged', 'closed'].includes(state as string) && typeof repo === 'string' && REPO.test(repo)
+const isMove = ({ name, value }: Args) => typeof name === 'string' && (value === 'waiting' || value === 'idle')
+const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
 
 /** One list as its file is checked, or the words of a file that failed. */
 function part<T>(value: unknown, max: number, check: (body: string) => Checked<T>, words: string): Checked<T> {
@@ -110,17 +94,22 @@ function part<T>(value: unknown, max: number, check: (body: string) => Checked<T
   return checked && 'value' in checked ? checked : { error: words }
 }
 
-/** What the panel draws of a state, or undefined for one that no mod sends. */
+/** What the panel draws of a state, or undefined for one that is too long or names no level. */
 function shownOf(lead: string, given: unknown): Shown | undefined {
-  if (!isState(given) || Buffer.byteLength(JSON.stringify(given)) > MAX_STATE_BYTES) return undefined
-  const { name, roster, ticks, level, log, marks, moves, pulls } = given as LeadState
-  const autonomy = { kind: 'autonomy', v: 1, source: 'owner', ...level }
+  if (Buffer.byteLength(JSON.stringify(given)) > MAX_STATE_BYTES) return undefined
+  const { name, roster, ticks, level, log, marks, moves, pulls } = object(given)
+  const { level: number, setAt, goal } = object(level)
+  const autonomy = { kind: 'autonomy', v: 1, source: 'owner', level: number, setAt, ...(isLine(GOAL_MAX)(goal) ? { goal } : {}) }
   if (!isAutonomy(autonomy)) return undefined
-  const kept = { kind: 'ticks', v: 1, ...ticks }
+  const { ticking, done } = object(ticks)
+  const kept = { kind: 'ticks', v: 1, ticking, done }
+  const { base, named, pinned, isDown } = object(pulls)
   const read = log === null ? { value: undefined } : part(log, MAX_LOG_BYTES, checkLog, LEAD_REFUSALS.decisions)
   const marked = part(marks, MAX_MARKS_BYTES, checkMarks, LEAD_REFUSALS.marks)
   return {
-    name, moves, pulls,
+    name: typeof name === 'string' ? name : '',
+    moves: only(moves, isMove),
+    pulls: { base: only(base, isRow), named: only(named, isRow), ...(typeof pinned === 'string' && REPO.test(pinned) ? { pinned } : {}), isDown: isDown === true },
     at: Date.now(),
     roster: part(roster, MAX_ROSTER_BYTES, body => checkRoster(body, true), LEAD_REFUSALS.roster),
     ticks: isTicks(kept) ? { value: kept as Ticks } : { error: LEAD_REFUSALS.ticks },
@@ -140,11 +129,11 @@ function wordsFor({ act }: PressAct, result: Came): string {
   if (result === 'unwritten') return LEAD_REFUSALS.unwritten
   if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
-  return { level: PANEL_REFUSALS.onlyDown, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
+  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
 }
 
 export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
-  /** By its lead, so one session id has one seat over all connections. */
+  /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
 
@@ -165,15 +154,17 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     if (seats.get(seat.lead) === seat) seat.timer = setTimeout(() => drop(seat), SEAT_MS)
   }
 
-  /** Why a session cannot have a seat under this id now. Without a seat of its own it gives no `own`. */
-  function claimRefusal(lead: unknown, own?: Seat): string | undefined {
-    if (typeof lead !== 'string' || !SESSION_ID.test(lead) || leads.callerOf(lead)) return SEAT_REFUSALS.session
+  const canSit = (lead: unknown): lead is string => typeof lead === 'string' && SESSION_ID.test(lead) && !leads.callerOf(lead)
+
+  /** Ends another seat under this id: one session id has one seat, and the last to ask has it. */
+  function clear(lead: string): void {
     const other = seats.get(lead)
-    return other && other !== own ? SEAT_REFUSALS.taken : undefined
+    if (other) drop(other)
   }
 
   function move(seat: Seat, lead: string): void {
     if (seat.lead === lead) return
+    clear(lead)
     seats.delete(seat.lead)
     seat.lead = lead
     seat.shown = undefined
@@ -182,15 +173,15 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     giveUp(seat)
   }
 
-  async function open(who: Caller, lead: string, own: Seat | undefined): Promise<BrowserAnswer | { refused: string }> {
-    const why = claimRefusal(lead, own)
-    if (why) return { refused: why }
+  async function open(who: Caller, lead: unknown, own: Seat | undefined): Promise<BrowserAnswer | { refused: string }> {
+    if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
     if (!web.canOpen()) return { said: WEB_SAYS.unsupported }
     const seat = own ?? { key: randomBytes(16).toString('hex'), who, lead, presses: new Map() }
     if (own) {
       move(own, lead)
       keep(own)
     } else {
+      clear(lead)
       seats.set(lead, seat)
     }
     const opened = await web.open(lead)
@@ -238,11 +229,11 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     })
   }
 
-  // Any client can call `status` with any input, and this takes none but a Claude Code lead's. Its model's call looks like its mod's.
+  // Any client can call `status` with any input. This takes none of an app's chat, which has no mod, nor a member's, which is no lead.
   function refusalOf(who: Caller, engine: Args, meta: unknown): string | undefined {
     const from = conversationOf(meta)
     if ('refused' in from) return from.refused
-    if (who.client !== CLAUDE_CODE || who.host || who.isStranger || who.member || from.lead !== undefined) return SEAT_REFUSALS.client
+    if (who.host || who.isStranger || who.member || from.lead !== undefined) return SEAT_REFUSALS.client
     return isOwnConfig(engine.config) ? undefined : REFUSALS.config
   }
 
@@ -251,7 +242,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     if (why) return { refused: why }
     const given = (engine.browser ?? {}) as Args
     const own = [...seats.values()].find(seat => seat.key === given.seat && seat.who === who)
-    if (given.open) return open(who, (given.open as Args).session as string, own)
+    if (given.open) return open(who, (given.open as Args).session, own)
     if (!own) return { refused: SEAT_REFUSALS.seat }
     if (given.leave) {
       drop(own)
@@ -262,18 +253,15 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       return { isOver: true }
     }
     if (given.move) {
-      const lead = (given.move as Args).session as string
-      const refused = claimRefusal(lead, own)
-      if (refused) return { refused }
+      const lead = (given.move as Args).session
+      if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
       move(own, lead)
     } else if (given.state) {
       const shown = shownOf(own.lead, given.state)
       if (!shown) return { refused: SEAT_REFUSALS.state }
       own.shown = shown
     } else {
-      const results = (given.listen as Args | undefined)?.results
-      if (!each(isResult)(results)) return { refused: SEAT_REFUSALS.state }
-      settle(own, results as PressResult[])
+      settle(own, only<PressResult>(object(given.listen).results, isResult))
       const heard = await listen(own, signal)
       if (!heard.isOver) keep(own)
       return heard

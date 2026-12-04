@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkPlan, checkSummary, compactionLine, compactWindowFrom, HOUR_SUMMARY_MS, INSTALL_NAME, MAX_PLAN_BYTES, MAX_SETTINGS_BYTES, MAX_SUMMARY_BYTES, shiftBurn } from '../view.ts'
 import type { PlanLimit, Summary } from '../view.ts'
-import { isFileOrNothing, openFiles } from './files.ts'
+import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { configDigest, ownConfig } from './ports.ts'
 
@@ -125,7 +125,6 @@ export function openUsage({ folder }: { folder: string }): Usage {
     turn(harness, isOpen) {
       const others = opened().filter(one => one !== harness)
       try {
-        if (!isFileOrNothing(choices)) return false
         writeFileSync(choices, JSON.stringify({ open: isOpen ? [...others, harness] : others }))
         return true
       } catch (problem) {

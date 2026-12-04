@@ -69,9 +69,11 @@ export function keepLocal(fs: { [name: string]: unknown }, nowhere: string): voi
     })
   }
   for (const [name, { get, set }] of Object.entries(Object.getOwnPropertyDescriptors(fs))) {
+    // `Utf8Stream` can't be set, and opens its file with the `open` that is. A read of an old
+    // name such as `F_OK` would put a warning into the server's error output.
+    if (get && !set) continue
     const call = fs[name]
-    // `Utf8Stream` can't be set, and opens its file with the `open` that is.
-    if (typeof call !== 'function' || (get && !set)) continue
+    if (typeof call !== 'function') continue
     const { native } = call as { native?: unknown }
     if (native) (call as { native?: unknown }).native = wrap(name, native)
     fs[name] = wrap(name, call)
