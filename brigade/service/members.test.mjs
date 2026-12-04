@@ -524,6 +524,29 @@ test('claim 16: a record holds its fields and no note, and old records and log l
   assert.deepEqual([next.worker.leadGone, next.later.state, Object.keys(next).length], [true, 'failed', 2]);
 });
 
+test('claim 16: an error line holds its time and its place in the code, and goes only after 30 days', async t => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const { id } = recordOf('worker');
+  // A folder in the record's place makes the service's own code throw.
+  const path = join(at.folder, 'records', `${id}.json`);
+  rmSync(path);
+  mkdirSync(path);
+  const begun = Date.now();
+  const times = [begun, begun + 29 * DAY].map(time => new Date(time).toISOString());
+  t.mock.timers.enable({ apis: ['Date'], now: begun });
+  harness.members.get('worker').events.state('idle');
+  t.mock.timers.setTime(begun + 29 * DAY);
+  harness.members.get('worker').events.state('working');
+  const lines = log('service.log');
+  assert.deepEqual(lines.map(line => [line.what, line.member, line.at]), times.map(time => ['record', id, time]));
+  for (const line of lines) assert.match(line.place, /^files\.ts:\d+$/);
+  t.mock.timers.setTime(begun + 31 * DAY);
+  await lead.call('status');
+  assert.deepEqual(log('service.log').filter(line => times.includes(line.at)), [lines[1]]);
+});
+
 test('claim 28: error text of a harness is in nothing the service answers or keeps', async () => {
   await serve();
   const lead = await asLead();

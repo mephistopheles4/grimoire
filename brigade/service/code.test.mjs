@@ -285,11 +285,32 @@ test('claim 29: a language server stops after its idle limit, counted from its l
   assert.equal(started().length, 2);
 });
 
-test('a server that ends by itself is refused in fixed words, and the next call starts another', async () => {
+/** The programs that the servers started and that hang. None outlives the test. */
+function hung(t) {
+  const pids = log().flatMap(line => line.hung ?? []);
+  t.after(() => pids.filter(runs).forEach(pid => process.kill(pid, 'SIGKILL')));
+  return pids;
+}
+
+test('a program that a language server started ends with it, even one that hangs', async t => {
   await serve();
-  write(repo, { ...TS, 'crash.ts': 'CRASH secret' });
+  write(repo, { 'tsconfig.json': '{}', 'a.ts': 'HANG' });
+  const lead = await connect(at, { folder: repo });
+  await lead.call('code_diagnostics', { file: 'a.ts' });
+  const pids = hung(t);
+  assert.ok(pids.length > 0 && pids.every(runs));
+  await open.at(-1).close();
+  await until(() => !pids.some(runs));
+});
+
+test('a server that ends by itself is refused in fixed words, and the next call starts another', async t => {
+  await serve();
+  write(repo, { ...TS, 'crash.ts': 'HANG\nCRASH secret' });
   const lead = await connect(at, { folder: repo });
   assert.equal(await lead.call('code_diagnostics', { file: 'crash.ts' }), 'Refused: the language server ended before it answered.');
+  const pids = hung(t);
+  assert.ok(pids.length > 0);
+  await until(() => !pids.some(runs));
   const kept = readFileSync(join(at.folder, 'service.log'), 'utf8');
   assert.match(kept, /"what":"language server typescript","error":"Error","code":3/);
   assert.ok(!kept.includes('secret'));
