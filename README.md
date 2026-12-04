@@ -77,7 +77,8 @@ One service runs for Claude Code and Antigravity, so update both plugins togethe
 run the install again. When their versions differ, a session of the newer one
 restarts the service in its version once no member needs the old one, and works
 with the old one until then. Sessions of the older plugin go on working with the
-restarted service.
+restarted service, which tells each of them once that its copy is older and how to
+update it. The session that started a member on an older copy is told too.
 
 **Don't open a Claude Code session in the plugin's install folder.** The
 install copies the whole repository, with a hook meant for people working on
