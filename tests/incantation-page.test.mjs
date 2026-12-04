@@ -11,8 +11,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
-import { assemblePage, HOST_MARK, KEY_MARK, readPart } from '../brigade/panel/assemble.ts';
-import { voicePage } from '../brigade/voice/page.ts';
+import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
+import { KEY_MARK, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
 import { REFUSED } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
@@ -134,12 +134,12 @@ test('claim 16: in Codex the voice page sends and the Brigade page never does', 
 
   const card = { title: 'tide-tables', work: 'x', word: 'idle', group: 'working', since: 0, quickAction: { action: 'ask', label: 'Ask', line: 'What do you need?', quickDigest: 'q1' } };
   const snapshot = {
-    fallbackMode: false, activeLead: CHAT, acts: 'on', linearSlug: null, cards: [card], todos: [], requests: [], usage: [], errors: {}, pullRequests: { open: [], draft: [], merged: [], closed: [] },
+    fallbackMode: false, activeLead: CHAT, linearSlug: null, cards: [card], todos: [], requests: [], usage: [], errors: {}, pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllCount: 0 }, autonomy: { level: 2, setAt: 0 },
   };
   const tools = { panel_snapshot: () => snapshot, panel_set_autonomy: ({ level }) => ({ level, setAt: 0, previousLevel: 2 }) };
   // With what the service writes into the page's own template, so a template that did not name the app would fail here.
-  const page = assemblePage().replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
+  const page = assemblePage().replace(HOST_MARK, 'codex');
   const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
   const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
   await brigade.press('tide-tables');
@@ -175,7 +175,7 @@ for (const name of APPS) {
         await page.passed(250);
       }
     };
-    assert.match(page.seen(), /^Type .incantation in this chat first\.$/);
+    assert.match(page.seen(), /^Voice is ready/);
     await own.model(CHAT).open();
     page.app.say('ui/notifications/tool-result', {});
     await pass(750);
@@ -225,11 +225,9 @@ const GUARD = 'guard: ffmpeg is not where setup found it. Run /incantation insta
 const over = why => ({ state: 'over', why });
 /** Each state of S6.3 and of the design, in each app, and all that the page then says. */
 const STATES = [
-  [{ state: 'unopened' }, typed => `Type ${typed} in this chat first.`],
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
-  [{ state: 'changed' }, () => `Voice is off${REFUSED.changed}`],
   [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Stop'],
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMuteMute voiceStopLast heardrename the fileWhat the chat saidHi. I am listening.`]),
   [on({ mic: mic('muted', 'muted') }), () => 'MutedThe mic is muted. The voice is mutedUnmuteUnmute voiceStopLast heardrename the fileWhat the chat saidHi. I am listening.'],
@@ -256,7 +254,6 @@ test('claim 10: voice that is over says why, in plain words', async () => {
     stt: 'Your words could not be written out, several times in a row. Start again.', warm: 'The voice did not warm up in time. Start again.',
     engine: 'The setup has a problem. Type /incantation to check it.', settings: 'The setup has a problem. Type /incantation to check it.',
     state: 'The setup has a problem. Type /incantation to check it.', error: 'Voice ended with an error. Type /incantation to check the setup.',
-    marks: 'Voice ended with an error. Type /incantation to check the setup.',
   };
   for (const [why, words] of Object.entries(reasons)) assert.equal((await openPage(over(why))).seen(), `Voice is off${words}Start listening`);
 });
@@ -272,7 +269,7 @@ test('claim 16: in Codex it shows them too, with the sentence to send', async ()
   ready.page.execCommand = () => false;
   await ready.press('Copy');
   assert.match(ready.seen(), /Press Ctrl\+C to copy\./);
-  for (const [view, words] of STATES.filter(([{ state }]) => ['unopened', 'guard'].includes(state))) assert.equal((await openPage(view, { app: 'codex' })).seen(), words('$incantation'));
+  for (const [view, words] of STATES.filter(([{ state }]) => state === 'guard')) assert.equal((await openPage(view, { app: 'codex' })).seen(), words('$incantation'));
   const isOn = await openPage(on({ sentence: SENTENCE }), { app: 'codex' });
   assert.match(isOn.seen(), /I am listening\.Show the sentence for this chat$/);
   await isOn.press('Show the sentence for this chat');
@@ -352,11 +349,6 @@ test('a server that does not answer the first look is asked again with Check aga
   server.view = { state: 'ready' };
   await press('Check again');
   assert.match(seen(), /^Voice is ready/);
-});
-
-test('a page that the server no longer knows, or whose calls it does not recognise, says so', async () => {
-  assert.match((await openPage({ refused: REFUSED.key })).seen(), /^Close this page and open it againThe voice server no longer knows this page\. Type \/incantation in the chat to open a new one\.$/);
-  assert.equal((await openPage({ refused: REFUSED.form })).seen(), `Voice is off${REFUSED.changed}`);
 });
 
 // --- the presses ---
@@ -529,13 +521,13 @@ test('claim 10: a start that ends before the first look drops the old words and 
 });
 
 test('S6.4: an opening that is answered while a look is under way gets a look of its own', async () => {
-  const { app, server, seen, turnTo } = await openPage({ state: 'unopened' });
+  const { app, server, seen, turnTo } = await openPage({ state: 'elsewhere' });
   const answers = [];
   app.tools.voice_view = () => new Promise(done => answers.push(done));
   await turnTo(true);
   await turnTo(false);
   app.say('ui/notifications/tool-result', {});
-  answers.shift()({ state: 'unopened' });
+  answers.shift()({ state: 'elsewhere' });
   await settle();
   assert.equal(answers.length, 1);
   answers.shift()({ state: 'ready' });
@@ -659,7 +651,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
     const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
       ...STATES.map(([view]) => ({ view })),
-      { view: { state: 'unopened' } },
+      { view: { state: 'elsewhere' } },
       { view: ready, wait: 100 },
       { press: 'Start listening', wait: 900 },
       { view: on({ heard: hostile }), press: 'Start listening' },
@@ -684,6 +676,6 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     assert.deepEqual(part(atEnd), [false, 'Show less']);
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
-  const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'unopened' } }]);
+  const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'elsewhere' } }]);
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
 });

@@ -1,13 +1,12 @@
 // Whose call it is, by the marks an app puts on it: those of Antigravity
 // (docs/spec/0020-brigade-panel-antigravity.md, S3) and of Codex
 // (docs/spec/0022-brigade-panel-codex.md, S4). The Brigade service and the voice server in
-// ../voice both go by this file. Codex promises nothing about its marks, so a call that has
-// not all of them in the one known form acts for nobody.
+// ../voice both go by this file.
 
 import { SESSION_ID } from '../roster.ts'
 import type { Args, Caller } from './members.ts'
 import type { Host, Message } from './wire.ts'
-import { REFUSALS } from './words.ts'
+import { PANEL_REFUSALS, REFUSALS } from './words.ts'
 
 const CONVERSATION = 'antigravity.google/conversation_id'
 const ROOT = 'antigravity.google/root_conversation_id'
@@ -29,16 +28,10 @@ export function conversationOf(meta: unknown): { lead?: string } | { refused: st
 /** What a call for a lead that its request does not name carries in place of that request's `_meta`. */
 export const metaOf = (lead: string) => ({ [CONVERSATION]: lead })
 
-/** Whether a call is the model's. One of the panel names its conversation and no root. */
-export const isOfModel = (meta: unknown): boolean => ((meta ?? {}) as Args)[ROOT] !== undefined
-
 const TURN = 'x-codex-turn-metadata'
 
-/**
- * All that a Codex page's call may carry. A key joins this list only once a probe has seen it on a page's calls
- * and on no model's. `sessionId`, `callId` and the turn metadata never do.
- */
-const PAGE_KEYS = ['thread_id', 'threadId', 'progressToken']
+/** Whether a call is the model's, or a helper agent's. One of a page names its conversation and has none of these. */
+export const isOfModel = (meta: unknown): boolean => [ROOT, TURN, 'sessionId', 'callId'].some(mark => ((meta ?? {}) as Args)[mark] !== undefined)
 
 /** Whether a connection's calls are sorted by these rules: one of Codex that is no member's. */
 export const isCodexLead = (who: Caller): boolean => who.host === 'codex' && !who.member && !who.isStranger
@@ -51,16 +44,15 @@ const idsOf = (given: Message) => [given.threadId, given.sessionId, turnOf(given
 
 /**
  * Who makes a call in Codex, by its request's `_meta` alone: the model of a chat, a helper agent of one, or
- * a page in one. Any other form is nobody's. Only the page's has a `thread_id` beside the
- * turn metadata, and it has nothing that is not known.
+ * a page in one. A model's call that does not say which of the first two it is, is nobody's.
  */
 function formOf(given: Message): { form: 'chat' | 'helper' | 'page'; lead: string } | { form?: undefined } {
   const turn = turnOf(given)
   const ids = idsOf(given)
   const [lead] = ids
   if (lead === undefined || !SESSION_ID.test(lead)) return {}
-  if (fold(given.thread_id) === lead && Object.keys(given).every(key => PAGE_KEYS.includes(key))) return { form: 'page', lead }
-  if ('thread_id' in given || !ids.every(id => id !== undefined && SESSION_ID.test(id)) || typeof turn.thread_source !== 'string') return {}
+  if (!isOfModel(given)) return { form: 'page', lead }
+  if (!ids.every(id => id !== undefined && SESSION_ID.test(id)) || typeof turn.thread_source !== 'string') return {}
   if (ids.some(id => id !== lead) || turn.thread_source !== 'user') return { form: 'helper', lead }
   return 'parent_thread_id' in turn || 'subagent_kind' in turn ? {} : { form: 'chat', lead }
 }
@@ -73,37 +65,20 @@ const isOfPanel = (tool: string | undefined) => tool?.startsWith('panel_') === t
 /**
  * The lead that a call of one of the Brigade service's tools acts for. The panel's tools take its page alone, and
  * `open_brigade` takes the model's call too. It also answers one that names no chat, with a fixed line.
- * A helper agent is refused, so that it never passes for its chat. `isOfMember` says whether a
- * session is a member's: such a chat can come back with no member's id, when the owner opens it
- * in the app, and neither it nor a fork of it may lead then.
+ * A helper agent is refused, so that it never passes for its chat.
  */
-export function leadOfTool(tool: string | undefined, meta: unknown, isOfMember: (session: string) => boolean): { lead?: string } | { refused: string } {
-  const given = object(meta)
-  if ([...idsOf(given), fold(turnOf(given).forked_from_thread_id)].some(id => id !== undefined && isOfMember(id))) return { refused: REFUSALS.codexMember }
-  const from = formOf(given)
+export function leadOfTool(tool: string | undefined, meta: unknown): { lead?: string } | { refused: string } {
+  if (isOfPanel(tool) && isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
+  const from = formOf(object(meta))
   if (isOfPanel(tool) ? from.form === 'page' : from.form === 'chat' || (tool === 'open_brigade' && from.form === 'page')) return { lead: from.lead }
   if (tool === 'open_brigade') return {}
   return { refused: from.form === 'helper' ? REFUSALS.subagent : REFUSALS.codexForm }
 }
 
-/**
- * What a connection's calls have shown of how the app marks them (S6). The owner's acts pass only once the model's
- * marks were seen (`proven`), and no more once a call came in a form that its tool never has (`changed`).
- */
-export type Marks = 'proven' | 'changed'
-
-/** What one call of a tool shows, whoever it is refused for. Nothing, for a helper's call and for a form that the tool bears. */
-export function marksOf(tool: string, meta: unknown): Marks | undefined {
-  const { form } = formOf(object(meta))
-  if (isOfPanel(tool)) return form === 'page' ? undefined : 'changed'
-  if (form === 'chat') return 'proven'
-  return form === 'helper' || tool === 'open_brigade' ? undefined : 'changed'
-}
-
-/** Who makes a call: the model of a chat, or a page in it. A helper agent acts for nobody, and neither does a call in no known form. */
+/** Who makes a call: the model of a chat, or a page in it. A helper agent acts for nobody, and neither does a call that does not say whose it is. */
 export type Sender = { by: 'model' | 'page'; chat: string } | { by: 'helper' | 'nobody' }
 
-/** Sorts a call by its `_meta` alone, for the voice server. It knows no members: the chat of one that came back without its mark is an ordinary chat here. */
+/** Sorts a call by its `_meta` alone, for the voice server. */
 export function senderOf(host: Host, meta: unknown): Sender {
   const given = object(meta)
   if (host === 'codex') {

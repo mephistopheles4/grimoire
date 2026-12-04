@@ -229,9 +229,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
 The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not. There the lead
 looks at pull requests on a timer, and nothing watches for a session that goes quiet, so look at the panel for those.
 
-When the panel says that this page has ended, close it and open it again. That happens after a restart of the Brigade
-service, and after the page was read ten more times. Your decisions are kept. After a restart the level is 1, and
-sessions other than Claude Code's have ended. How it looks and why:
+After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is 1, and sessions
+other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).
 
@@ -244,18 +243,8 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
   moment. Press **Expand** to open it beside the chat.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
-- **`The buttons work once the lead has used Brigade in this chat.`** Codex has not shown yet how it marks the lead's own
-  calls, which is how Brigade tells them from your presses. Ask the lead to read its autonomy level, and the buttons go on.
-  After a restart of the app or of the Brigade service this starts over.
-- **`Codex has changed how it marks calls, so the buttons are off and the level is 1.`** Brigade can no longer tell your
-  press from the lead's call. Update grimoire, then restart the app. Until then, tell the lead in its chat.
-- While the buttons are off, **Stop**, **Deny** and a lower level still work, as long as Brigade knows the form of the
-  panel's calls. Such a Deny is recorded as the lead's.
 - There is no **Open in browser**.
 - The two limits of the Antigravity panel hold: the lead gets no note of a quiet session or of a pull request.
-
-When the panel says to close it and open it again, open **Brigade** from the app's list once more. When it says that this
-chat's session was a member's, the chat can't lead: start another one.
 
 ### In a browser
 

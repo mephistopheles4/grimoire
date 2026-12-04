@@ -100,16 +100,14 @@ export const OPENED = {
   antigravity: 'ready. The Incantation page is open beside this chat. Tell the owner in one line to press Start listening there. Then make no further call and end your turn.',
   codex: 'ready. The Incantation page is open. Tell the owner in one line to press Expand when it is inside the chat, to send the sentence that it shows, and then to press Start listening. Then make no further call and end your turn.',
   already: 'Voice is already on in this chat.',
-  byHand: 'The page is open. Voice starts once the owner has asked for it in this chat with the incantation skill.',
+  byHand: 'The page is open. Voice starts when the owner presses Start listening there.',
 }
 
 export const REFUSED = {
   tool: 'The voice server has no such tool.',
   input: 'Refused: the input is not what this tool takes.',
   helper: 'Refused: a helper agent may not call this, only the chat it belongs to.',
-  form: 'Refused: this app sent the call in a form that this version of grimoire does not know. Tell the owner that grimoire has to be updated.',
-  changed: 'This app has changed how it marks calls, so voice is off. Update grimoire.',
-  key: 'Refused: this page is no longer known. Close it and open it again.',
-  unopened: 'Type /incantation in this chat first.',
+  form: 'Refused: the app did not say which chat this call comes from, or whether it is a helper agent of it. Tell the owner that grimoire may have to be updated.',
+  page: 'Refused: only the Incantation page may call this.',
   failed: 'Refused: the voice server failed.',
 }

@@ -41,7 +41,6 @@ const LOUD = '012343456787654345677654', LOW = '000100110100001011000100';
 
 // What each state draws.
 const STATES = {
-  before: { part: 'before' },
   guard: { part: 'guard', guard: 'guard: ffmpeg is not where setup found it. Run /incantation install.' },
   ready: { part: 'ready' },
   elsewhere: { part: 'elsewhere' },
@@ -65,8 +64,6 @@ const STATES = {
   over: { part: 'over', why: 'You ended it by voice.', heard: 'That\u2019s all.', said: SAID },
   slept: { part: 'over', why: 'The computer slept, so the mic was closed.', heard: HEARD, said: SAID },
   lostmic: { part: 'over', why: 'The mic gave no sound. Close other programs that use it, or allow it in the settings of the system.' },
-  marks: { part: 'marks' },
-  unknown: { part: 'unknown' },
 };
 
 // --- the page ---
@@ -194,7 +191,6 @@ function ripen() {
 const page = (title, ...inner) => h('section', { class: 'start' }, h('h2', { tabindex: -1 }, title), inner);
 const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
 const PARTS = {
-  before: () => page(`Type ${typed} in this chat first.`),
   guard: () => page('Voice can\u2019t start yet', h('p', { class: 'guard any' }, now.guard),
     h('p', {}, `Do the install in a terminal, not in this chat. Incantation\u2019s README has the commands. Then type ${typed} here again.`)),
   ready: () => page('Voice is ready', isCodex
@@ -208,8 +204,6 @@ const PARTS = {
   on: () => [h('header', {}, band(), notices(), now.word !== 'starting' && heard()), now.said && said(),
     now.newer > 0 && h('button', { class: 'button newer', press: () => { set({ newer: 0 }); scrollTo(0, document.body.scrollHeight); } }, `${now.newer} newer ${now.newer === 1 ? 'line' : 'lines'}`), fold()],
   over: () => [page('Voice is off', h('p', {}, now.why), start()), fold(), notices(), now.heard && heard(), now.said && said()],
-  marks: () => page('Voice is off', h('p', {}, 'This app has changed how it marks calls, so voice is off. Update grimoire.')),
-  unknown: () => page('Close this page and open it again', h('p', {}, `The voice server no longer knows this page. Type ${typed} in the chat to open a new one.`)),
 };
 
 // Inside the chat, in Codex: the state, and no button.
@@ -235,7 +229,7 @@ const GROUPS = [
   ['Try it', 'These work, with made-up words and no mic. Press Start listening, the mutes and Stop, with the mouse or with Tab, Enter and Space.',
     pair('ready', 'Antigravity'), pair('ready', 'Codex', '&app=codex')],
   ['Before voice is on', '',
-    pair('before', 'Before the chat asked for voice', '', 90), pair('guard', 'The setup check failed', '', 210), pair('ready', 'Ready', '', 200),
+    pair('guard', 'The setup check failed', '', 210), pair('ready', 'Ready', '', 200),
     pair('ready', 'Ready, in its first half second', '&off=yes', 200), pair('ready', 'Ready in Codex', '&app=codex', 400),
     pair('elsewhere', 'Voice is on elsewhere', '', 200), pair('starting', 'Starting', '', 430)],
   ['On: the six state words', '',
@@ -246,8 +240,7 @@ const GROUPS = [
   ['On: much text', '',
     pair('long', 'A long line, and 20 lines said', '&end=yes'), pair('long', 'The long line opened', '&open=yes&end=yes'), pair('back', 'Reading back while new lines come')],
   ['Over', '',
-    pair('over', 'Ended by voice', '', 460), pair('slept', 'The computer slept', '', 460), pair('lostmic', 'The mic gave no sound', '', 150),
-    pair('marks', 'The app changed its marks', '', 120), pair('unknown', 'The page is no longer known', '', 120)],
+    pair('over', 'Ended by voice', '', 460), pair('slept', 'The computer slept', '', 460), pair('lostmic', 'The mic gave no sound', '', 150)],
   ['Codex: the sentence while voice is on', 'It stays at hand, because the chat can ask for it later.',
     pair('listening', 'Folded', '&app=codex', 530), pair('listening', 'Opened', '&app=codex&fold=open', 700)],
   ['Codex: the small form inside the chat', '',
