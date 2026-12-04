@@ -11,12 +11,10 @@
   const MAX_SAID = 20;
   /** What has to stay free under the part that never scrolls away, for the lines said. */
   const FREE = 90;
-  // A refusal has no code, so these two are known by their words (brigade/voice/tools.ts).
-  const KEY_GONE = 'Refused: this page is no longer known. Close it and open it again.';
-  const FORM = 'Refused: this app sent the call in a form that this version of grimoire does not know. Tell the owner that grimoire has to be updated.';
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
 
-  const host = connectHost({ name: 'incantation', isVouched: true });
+  const key = JSON.parse(document.getElementById('page-key').textContent);
+  const host = connectHost({ name: 'incantation', inputs: { key }, isVouched: true });
   const { h, fill, showHidden } = drawing();
   const root = document.getElementById('page');
   const live = document.getElementById('live');
@@ -71,8 +69,8 @@
     let askedAt = Date.now();
     let open = host.call('voice_next', {});
     for (;;) {
-      const { data, refused } = await open;
-      if (refused === KEY_GONE || refused === FORM || (data && !ACTIVE.includes(data.state))) break;
+      const { data } = await open;
+      if (data && !ACTIVE.includes(data.state)) break;
       // With an answer it needs no timer, as an app may slow the timers of a hidden page.
       if (!data && Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
       askedAt = Date.now();
@@ -97,13 +95,12 @@
 
   async function look() {
     const mine = ++turn;
-    const { data, refused } = await host.call('voice_view', {}, true);
+    const { data } = await host.call('voice_view', {}, true);
     if (mine < drawnTurn) return; // A newer answer is drawn already.
-    const given = data ?? (refused === KEY_GONE ? { state: 'unknown' } : refused === FORM ? { state: 'changed' } : undefined);
-    if (given) {
+    if (data) {
       drawnTurn = mine;
       misses = 0;
-      take(given);
+      take(data);
     } else if (++misses === 2 && isActive()) speak(SILENT);
     render();
   }
@@ -459,7 +456,6 @@
   const againButton = () => [button('Check again', checkAgain, { off: busy.has('check') }), noteAt('check')];
 
   const PARTS = {
-    unopened: () => whole(`Type ${typed} in this chat first.`),
     guard: () => whole('Voice can’t start yet',
       h('p', { class: 'guard any' }, view.guard),
       h('p', {}, /\binstall\b/.test(view.guard) ? 'Do the install in a terminal, not in this chat. Incantation’s README has the commands.' : 'See Incantation’s README, step 1.', ` Then type ${typed} here again.`)),
@@ -471,8 +467,6 @@
     elsewhere: () => whole('Voice is on in another chat or app. Stop it there first.',
       h('p', { class: 'soft' }, 'Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
       againButton()),
-    changed: () => whole('Voice is off', h('p', {}, 'This app has changed how it marks calls, so voice is off. Update grimoire.')),
-    unknown: () => whole('Close this page and open it again', h('p', {}, `The voice server no longer knows this page. Type ${typed} in the chat to open a new one.`)),
     over: () => [whole('Voice is off', h('p', {}, whyOver(view.why)), startButton()), fold(), lost(), words.heard && heard(), said()],
   };
   const whileOn = () => [

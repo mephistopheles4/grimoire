@@ -37,7 +37,6 @@ export const ENDS = {
   button: { word: 'button', why: 'the owner pressed Stop', isSilent: true },
   page: { word: 'page', why: 'its page was closed' },
   sleep: { word: 'sleep', why: 'the computer slept' },
-  marks: { word: 'marks', why: 'the app has changed how it marks calls' },
 } satisfies { [name: string]: End }
 
 const SETUP = 'the setup is not complete'

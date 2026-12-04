@@ -80,11 +80,11 @@ Not measured: a project's TypeScript 5 with the language server's current versio
    | A member | Any checkout | Its own worktree, as today |
    | A lead in Claude Code | Any checkout | Its own worktree, as today, and a checkout that Claude Code's list trusts (S4) |
    | A lead in another client with a launch folder | Any checkout | Its own worktree, as today |
-   | Any call of a Codex connection: a chat, a helper agent, a member's chat opened by hand, a form that nobody knows | Any checkout | One that Codex's list trusts |
+   | Any call of a Codex connection: a chat, a helper agent, a form that nobody knows | Any checkout | One that Codex's list trusts |
    | A chat in Antigravity | Any checkout | One that Antigravity's lists trust |
    | A connection with an unknown member's id, a member that has ended | Nothing, as today | Nothing |
 
-   A helper agent of a Codex chat is refused every tool today. The code tools are what a helper needs to work on code, and the rule that keeps it from passing for its chat is about steering members. The same goes for a member's chat and an unknown form. They stay refused `install_language_server`, as every steering tool.
+   A helper agent of a Codex chat is refused every tool today. The code tools are what a helper needs to work on code, and the rule that keeps it from passing for its chat is about steering members. The same goes for an unknown form. They stay refused `install_language_server`, as every steering tool.
 6. **Answers** give paths from the checkout's top. When that is not the caller's own worktree, the first line names the top.
 
 ## S4. `trust`: how the service learns that the owner trusts a folder
@@ -196,7 +196,7 @@ Scope and trust (ticket 1):
 6. With the module of S3.4, the Node processes of a language server open local paths alone, and those as before. The test runs a process that loads the module and then makes each kind of file call.
 7. A member reads a file of any checkout, and changes one of its own worktree alone. Its calls of today answer as before.
 8. A lead in Claude Code goes on reading and changing in its own worktree when no list names it.
-9. A helper agent of a Codex chat, a Codex member's chat opened by hand and a Codex call in an unknown form get an answer from the code tools, and are refused `install_language_server` and every steering tool.
+9. A helper agent of a Codex chat and a Codex call in an unknown form get an answer from the code tools, and are refused `install_language_server` and every steering tool.
 10. No text of a file read from an app is in an answer, a log or a record, and a broken one names no folder.
 11. The tools that only read say so to every client, and the ones that write say it to none.
 

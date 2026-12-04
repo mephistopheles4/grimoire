@@ -5,5 +5,8 @@ import { assemblePage, readPart, sharedScript, sharedStyle } from '../panel/asse
 
 const read = (name: string) => readPart(import.meta.dirname, name)
 
-/** The whole page, with `KEY_MARK` and `HOST_MARK` in place of a key and the app's name. */
+/** Where each reading of the page gets an id of its own, so that the server knows which page started voice. */
+export const KEY_MARK = '{{key}}'
+
+/** The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. */
 export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sharedScript() + read('page.js'), read('page.html'))

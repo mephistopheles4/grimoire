@@ -14,7 +14,6 @@ import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
 import type { Host } from './wire.ts'
-import { REFUSALS } from './words.ts'
 
 export type ShimOptions = {
   /** The member this shim serves, when a start gave it one. */
@@ -75,8 +74,6 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
   /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
   let name: string | undefined
-  /** The service it reached last has no rule for Codex, so a helper agent would pass for its chat there. */
-  let isOlder = false
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -111,17 +108,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       }
     }
     if (!service) return
-    for (const line of queue) if (!refuses(line)) service.write(`${line}\n`)
+    for (const line of queue) service.write(`${line}\n`)
     queue = []
-  }
-
-  // Answers a tool call of a Codex lead itself, when the service could not tell whose it is.
-  function refuses(line: string): boolean {
-    if (host !== 'codex' || member || !isOlder) return false
-    const message = parse(line)
-    if (message?.method !== 'tools/call') return false
-    if (open.delete(message.id)) say(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: `Refused: ${REFUSALS.olderService}.` }], isError: true } }))
-    return true
   }
 
   // Connects, and starts a service when none answers.
@@ -165,7 +153,6 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
           else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
-          isOlder = !(Array.isArray(message.hosts) && message.hosts.includes('codex'))
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)

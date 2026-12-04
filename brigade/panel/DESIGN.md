@@ -53,7 +53,7 @@ components:
 
 # Design of the Brigade panel
 
-This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: N1 and R1 to R3. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
+This is the visual design of the panel. The owner approved it on 2026-12-03, and the dials, the plan usage and their colours on 2026-12-04. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for, and what [spec 0022](../../docs/spec/0022-brigade-panel-codex.md) S5 to S7 add for Codex, which the owner has not approved yet: R1 to R3. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the owner approved](#what-the-owner-approved).
 
 Each rule has a letter and a number, so a review or a test can name it.
 
@@ -78,7 +78,6 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [The mic line](#the-mic-line)
   - [The plan usage](#the-plan-usage)
   - [The lead picker](#the-lead-picker)
-  - [When the buttons do not work](#when-the-buttons-do-not-work)
   - [In the chat](#in-the-chat)
   - [In a browser](#in-a-browser)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
@@ -246,7 +245,7 @@ C8. Pressing a title, or the dial beside it, **opens** the row: the whole work t
 
 C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
 
-C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.` The button needs the proof that the other acts need (N1).
+C9a. **Open in Codex** opens the member's chat in the app of its harness, on one press, and says `Opening berth-planner in Codex.` for 10 seconds. The app's name is the member's `harness`. A line above the buttons says what the owner can do there. For a live member: `In Codex you can read along. Branch chat there starts a second chat that works in the same folder.` For an ended one: `In Codex you can write in this chat again. It then works in the same folder, and Brigade does not see it.`
 
 C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
 
@@ -383,7 +382,7 @@ A6. **Lowering the level** tells the lead with the spec's fixed notice. If the a
 
 A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
-A8. The level falls to 1 by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is 1 and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, with no such entry among the loaded rows, or while `acts` is `changed` (N1), it does not.
+A8. The level falls to 1 by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is 1 and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, with no such entry among the loaded rows, it does not.
 
 ### The mic line
 
@@ -423,21 +422,6 @@ L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the age
 
 L6. Outside fallback mode the panel never names its lead. It stands beside that conversation.
 
-### When the buttons do not work
-
-The snapshot's `acts` says whether what the owner presses passes. With `on`, everything in this file holds as it stands.
-
-N1. **The buttons are off.** One notice in the header says why, above the tabs:
-
-| `acts` | Notice | Look |
-| --- | --- | --- |
-| `unproven` | `The buttons work once the lead has used Brigade in this chat.` | plain |
-| `changed` | `Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.` | amber, with the warning sign |
-
-Everything stays where it is, and what acts is off. **Stop**, **Deny** and a lower level go on working, because each only takes something back. So do a quick action, which only shows its line, and what only shows something: the tabs, the folds, the search, **Skip**, **Dismiss**, **Show all**, the links and the plans, which then open in this page alone. A notice that comes while the panel is open is spoken.
-
-N2. **The service does not know the form of the page's own calls.** Then nothing on the page can be trusted to be true, the level first. The panel drops it all and shows the sentence of `changed` alone, and that is spoken. It keeps asking, and comes back when a call is answered.
-
 ### In the chat
 
 R1. An app can draw the page in the chat, where it moves with the text above it. There the page is the small form: the counts in one line, as `open_brigade` gives them to the lead, and under it `Press Expand to open Brigade beside this chat.` It has no button, asks once, and is only as high as its text. Without an answer it is that sentence alone.
@@ -454,7 +438,7 @@ B1. **Open in browser** is a text button at the end of Sessions, in the Antigrav
 
 B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` Both end with `A Claude Code lead joins when you type /brigade browser in its chat.` When the lead on the page has gone, the list comes back by itself (L5).
 
-B3. **The end of the page** is the whole page, as in E1, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. It comes when the page was signed out, a newer one was opened, the link was used before, or the service ended: `This page has ended.` and `To go on, open the panel again from your lead.` A page that is loaded again goes on.
+B3. **The end of the page** is the whole page, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. It comes when the page was signed out, a newer one was opened, the link was used before, or the service ended: `This page has ended.` and `To go on, open the panel again from your lead.` A page that is loaded again goes on.
 
 The page also ends after twelve connections in a row that failed, about half a minute. One that only takes too long is E2.
 
@@ -468,11 +452,11 @@ B7. **What is not there:** **Send it**, because there is no chat to send to, so 
 
 ### Errors, waiting and old data
 
-E1. **The page is no longer known.** After a service restart every call is refused with `this page of the Brigade panel is no longer known: close the panel and open it again`. The whole panel becomes `Close this panel and open it again` and `The Brigade service no longer knows this page. Either it restarted, or the page was read ten more times, which a model can do too. Open Brigade again from the side pane's + menu, under Plugins.` and, below, `Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended. Without one, the level and the sessions are as they were, and the lead goes on.` The same refusal comes to a page that was read ten more times, by the app or by a model. So the text names both causes, and does not let the owner think that Turbo is off when it is on. In Codex the way back reads `Open Brigade again from the app's own list, or ask the lead to open it.` The panel stops asking. The panel knows this case by the refusal's exact words, because a refusal has no code.
+E1. **The service restarted.** The page goes on with the new one by itself. The level is 1 then (A8), and sessions other than Claude Code's have ended.
 
 E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two polls in a row failed, and goes after one that worked. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
 
-E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.` When the service refused, its own words stand there, as in a chat that is a member's and leads nothing.
+E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.` When the service refused, its own words stand there, as for a call that names no chat.
 
 E4. **A damaged file.** The view that needs it shows a red box with the service's words. The other views work. With both `errors.sessions` and `errors.pullRequests` the roster is damaged: the box in Sessions starts `To-dos and cards can't be shown: ` and ends `Sessions that the service runs are still listed.`, and `Waiting on you` shows requests only. With `errors.sessions` alone only the ticks are damaged: cards and to-dos are drawn, the boxes of the to-dos are off, and the red box starts `Ticks can't be read, so done to-dos may show again: `. With `errors.decisions` it starts `Decisions can't be shown: `. With `errors.pullRequests` it starts `Pull requests can't be shown: `.
 
@@ -488,7 +472,7 @@ X2. Focus always shows as a 2 px ring, 2 px outside the control, or inside it wh
 
 X3. When the item with the focus leaves, the focus goes to the heading of its group. Escape closes the question that is open and puts the focus back on the button that opened it.
 
-X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, N1, N2, E1 and E2. Other polls say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
+X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, what a search found (`3 decisions found.` or `Nothing matches.`), and the warnings of A6, B3 and E2. Other polls say nothing. What comes together is spoken together. The buttons of a request are described by its heading, so a screen reader names the session that asks.
 
 X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
 
@@ -530,7 +514,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Which repository GitHub did not answer for | One sentence for all of them (G3). |
 | A later answer to a waiting question that is not loaded | It says `The lead asked you` (D6). |
 | That a session ended more than a day ago, when the lead did not update its card | It shows the card's own word. |
-| A code on a refusal | It compares the exact words of two refusals (E1, L5). |
+| A code on a refusal | It compares the exact words of one refusal (L5). |
 | Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
 | The figures of a Codex or an Antigravity session, and of their plans | A plain status icon, and no rings (C13, U1). |

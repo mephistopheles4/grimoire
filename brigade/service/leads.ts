@@ -4,7 +4,7 @@
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
 // Nothing here is pruned.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   addMarks, appendEntry, changedTodos, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES, LEVEL_REPLIES,
@@ -39,6 +39,8 @@ export type Autonomy = { kind: 'autonomy'; v: 1; level: Level; setAt: number; go
 
 export type Meta = {
   id: string
+  /** Its app, when that is Codex. */
+  host?: 'codex'
   title?: string
   /** The folder the lead says it works in. */
   workspace?: string
@@ -54,8 +56,8 @@ export type Listed = { lead: string; label: string; updatedAt: number }
 export type Leads = {
   /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
   all(): Listed[]
-  /** Notes that a lead is a Codex chat, before its first file is written. False when that did not land. */
-  noteCodex(lead: string): boolean
+  /** Notes that a lead is a Codex chat. */
+  noteCodex(lead: string): void
   /** The live leads: those that an open connection with a panel has called for. In the same order. */
   live(): Listed[]
   /** The connection that makes a lead live. With several it is the one that called for it last. */
@@ -87,8 +89,6 @@ export type Leads = {
   seen(caller: Caller, lead: string): void
   /** The lead's level lasts as long as this connection. */
   hold(caller: Caller, lead: string): void
-  /** The app marks this connection's calls in a new way, so a press there may be the model's: each level that it holds goes back to 1, though another connection holds it too. */
-  distrust(caller: Caller): void
   /** The connection ended or starts over: the levels that it alone held go back to 1. */
   release(caller: Caller): void
 }
@@ -108,7 +108,6 @@ const MAX_LISTED = 50
 const MAX_BYTES = {
   roster: MAX_ROSTER_BYTES,
   ticks: 64 * 1024,
-  codex: 1024,
   decisions: MAX_LOG_BYTES,
   marks: MAX_MARKS_BYTES,
   autonomy: 8 * 1024,
@@ -136,6 +135,7 @@ export const isAutonomy = shape({
 })
 const isMeta = shape({
   id: isText,
+  'host?': v => v === 'codex',
   'title?': isLine(MAX_TITLE),
   'workspace?': isWorkspace,
   'pinnedRepo?': v => typeof v === 'string' && REPO.test(v),
@@ -281,9 +281,11 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })
   }
 
-  const noteCodex = (lead: string) => existsSync(pathOf(lead, 'codex')) || save(lead, 'codex', { kind: 'codex', v: 1 })
+  function noteCodex(lead: string): void {
+    if (meta(lead)?.host !== 'codex') saveMeta(lead, { host: 'codex' })
+  }
 
-  const all = () => listed(readdirSync(home).filter(name => SESSION_ID.test(name) && !existsSync(pathOf(name, 'codex'))))
+  const all = () => listed(readdirSync(home).filter(name => SESSION_ID.test(name) && meta(name)?.host !== 'codex'))
 
   function listed(leads: string[]): Listed[] {
     const named = leads.map(lead => ({ lead, known: meta(lead) }))
@@ -423,11 +425,6 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     holding.set(connection, leads.add(lead))
   }
 
-  function distrust({ connection }: Caller): void {
-    files.error('codex form', undefined)
-    for (const lead of holding.get(connection) ?? []) reset(lead)
-  }
-
   const callersBut = (caller: Caller, lead: string) => (callers.get(lead) ?? []).filter(one => one !== caller)
 
   function seen(caller: Caller, lead: string): void {
@@ -453,5 +450,5 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   mkdirSync(home, { recursive: true })
   for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
 
-  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, distrust, release }
+  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
 }

@@ -88,11 +88,10 @@ work for a Codex lead.
 **To lead from Codex,** use the app and ask a chat to load the head-chef skill. The
 Brigade panel stands beside that chat, with its sessions, decisions, pull requests
 and plans. The lead opens it, or you open **Brigade** from the app's own list. There
-you answer permission requests, stop sessions and set the autonomy level, once the
-lead has used Brigade in that chat. Ask, Merge and Clean up give you a line to paste
-([more](docs/brigade-pane.md#in-the-codex-app)). To talk with a chat there by voice, type
-`$incantation` in it and send the one sentence that its page shows
-([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
+you answer permission requests, stop sessions and set the autonomy level. Ask,
+Merge and Clean up give you a line to paste ([more](docs/brigade-pane.md#in-the-codex-app)).
+To talk with a chat there by voice, type `$incantation` in it and send the one sentence
+that its page shows ([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
 no voice.
 Most of head-chef's text describes a Claude Desktop lead.
 

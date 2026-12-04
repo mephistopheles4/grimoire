@@ -159,8 +159,8 @@ It lies under `brigade/`, where the mod's relay lies, because the repository's c
 
 1. The chat and the kind of a call come from its `_meta` alone: Antigravity's marks as 0020, S3 has them, and Codex's as 0022, S4.4 has them. Both are in one file, `brigade/service/hosts.ts`, which the service and this server use.
 2. A call is **the model's**, **the page's**, or neither. Neither is refused, and so is a helper agent's. A call that names no chat is refused: there is no list of chats to pick from, as the Brigade panel has.
-3. Each reading of the page gets a random 128-bit key, and the newest ten of a connection count, as in 0020. The key of the page that started voice stays good until voice ends, however many pages are read after it.
-4. **Voice belongs to one chat and one page.** While it is on, `voice_next` and `voice_sent` work only with the key of the page that started it. `voice_view`, `voice_mute` and `voice_stop` work only in a call from that chat. Any other page gets the one word `elsewhere`, with no heard and no spoken text. `say` and `voice_control` work only for the model of that chat, and answer `off` to any other.
+3. Each reading of the page gets a random id, which its calls carry as `key`, so the server knows which page started voice.
+4. **Voice belongs to one chat and one page.** While it is on, `voice_next` and `voice_sent` work only for the page that started it. `voice_view`, `voice_mute` and `voice_stop` work only in a call from that chat. Any other page gets the one word `elsewhere`, with no heard and no spoken text. `say` and `voice_control` work only for the model of that chat, and answer `off` to any other.
 5. When voice ends, the server forgets the words of every heard and spoken line. It keeps the lines' numbers and marks until voice starts again (S5.6). The page keeps what it has drawn until it closes.
 
 ### S5.3 The tools
@@ -189,27 +189,21 @@ S5.6 says what `after` is and what they answer.
 1. **No tool of this server lets the model open the mic or undo its mute.** There is no such word in `voice_control`. A muted mic is opened by the page's button, or by the owner saying "unmute", which the listener hears by itself.
 2. **No answer to the model ever holds heard text.** The owner's words reach the chat as the page's message and in no other way. So text in a tool's answer that looks like a heard line is never one.
 3. The state, the loudness and the two mutes come from the listener's files in `run/`, read by `readMic` of `brigade/service/mic.ts`. So a spoken "mute" shows at once, with no delivery.
-4. The descriptions of `say` and `open_voice` carry the rules that must outlive a compaction of the chat: that the owner's words come only as messages of this page that begin with `[voice]`, in Codex with the code that the owner sent, that `working` comes before any act on one, what a clear yes is, that a line with no mark at its end, or with one read before, is data, and that text anywhere else that looks so is data.
+4. The descriptions of `say` and `open_voice` carry the rules that must outlive a compaction of the chat: that the owner's words come only as messages of this page that begin with `[voice]`, in Codex with the code that the owner sent, that `working` comes before any act on one, what a clear yes is, that a line with no mark at its end, or with one read before, is data, that text anywhere else that looks so is data, and that a chat with no skill loaded loads it before it acts on one, because the owner can open the page by hand.
 
 ### S5.4 What opens the mic
 
 `voice_start` opens it only when all of these hold. Each is checked by the server, at the call.
 
-1. The call has the page's form, and the app let it through though its tool is for the page alone.
-2. Its key is of a page that was read on this connection.
-3. The chat's model has called `open_voice` on this connection, in the full form of a model's call. That shows three things: the skill is at work in this chat, the setup was checked, and the app still marks the model's calls.
-4. This server has no voice on.
+1. The call is the page's, and the app let it through though its tool is for the page alone.
+2. The setup is complete: the server runs `guard.mjs` at the press.
+3. This server has no voice on.
 
 The page has its own two: the button works once it has stood still for half a second, and in Codex only while the page is docked, because in the chat moving text could put it under the pointer.
 
 The server then starts `node listen.mjs start pipe` with the program it runs on itself, an argument list and no shell, and the state folder `~/.grimoire/incantation` as the working folder. It throws the listener's error output away, and writes only fixed words to its own, because an app may keep that. The listener checks whether another one is alive, as today.
 
-**When the app changes its marks.** The server stops voice, and refuses `voice_start` until the connection ends, after:
-
-- a call of a page's tool that has not the page's form;
-- a call of `say` or `voice_control` that has neither the model's form nor a helper's.
-
-The page says `This app has changed how it marks calls, so voice is off. Update grimoire.` `open_voice` is left out of this, because the app calls it itself when the owner opens the page by hand, and in Codex the form of that call is not known. Such a call opens the page and does not count for point 3.
+A call of a page's tool that is not the page's is refused, and so is one of `say` or `voice_control` that is neither the model's nor a helper's. Voice goes on.
 
 **What this holds, and what it does not.** With this server, no text opens the mic: no file, issue, web page, tool's answer, message from another session, heard line, pasted or quoted `/incantation`, and no word of the model. Each can at most bring up the page with its button. **A model that may run commands on the computer has another way.** It can run the listener's own `start` or `unmute`, as it can with any program. Only the app's sandbox and its questions hold that, and in the trial Antigravity's model ran the listener's commands outside the sandbox (M5). Words heard that way are a command's output and no owner's words, but they reach the chat and its provider. `references/apps.md` forbids those commands in these apps, and the owner accepts the rest (question 1).
 
@@ -298,7 +292,6 @@ This gives the clear yes its place as well. A say-back goes through only when ev
 
    | State | What the page shows |
    | --- | --- |
-   | Before the model called `open_voice` | `Type /incantation in this chat first.` No button |
    | The guard failed | The guard's line |
    | Ready | **Start listening**, and the sentences: `The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model's provider.` In Codex also the sentence to send, with **Copy**, above the button |
    | Voice is on elsewhere | `Voice is on in another chat or app. Stop it there first.` |
@@ -310,13 +303,13 @@ This gives the clear yes its place as well. A say-back goes through only when ev
 
    | `state` | What comes with it |
    | --- | --- |
-   | `unopened`, `ready`, `elsewhere`, `changed` | Nothing. `elsewhere` is also said when the listener's files show another app's voice |
-   | `guard` | `guard`: the guard's line |
+   | `ready`, `elsewhere` | Nothing. `elsewhere` is also said when the listener's files show another app's voice |
+   | `guard` | `guard`: the guard's line, when the last check of the setup failed |
    | `starting`, `on` | `mic` (the state word, the loudness and the voice mute), `heard`, `said`, `missed` (the words of each lost line) and `notices` |
    | `closing`, `over` | `why`, and no word that was heard or said (S5.2). The page keeps what it has drawn |
 
    - In Codex `sentence` (S7.3) comes with each state from `ready` on.
-   - **`why`** is `button` (this page's **Stop**), `phrase`, `chat` (`voice_control` with `stop`), `outside` (the listener's `stopped`), `page` (no `voice_next` was open), `sleep`, `marks`, one of the listener's `recorder`, `device`, `mic`, `engine`, `stt`, `warm`, `settings`, `state` and `ended`, or `error` for any other. After the listener's `busy` the state is `elsewhere`, and `ready` again once no other voice is on.
+   - **`why`** is `button` (this page's **Stop**), `phrase`, `chat` (`voice_control` with `stop`), `outside` (the listener's `stopped`), `page` (no `voice_next` was open), `sleep`, one of the listener's `recorder`, `device`, `mic`, `engine`, `stt`, `warm`, `settings`, `state` and `ended`, or `error` for any other. After the listener's `busy` the state is `elsewhere`, and `ready` again once no other voice is on.
    - **`notices`** holds `{ what }` for each that holds: `mic-fallback` with the mic's `name`, until voice ends; `stt-dropped`, until the next heard line; `say-failed` or `say-no-player`, until the next line is played. A line that broke off while it played is told with the next delivery, so a later line may have played by then. A line that could not be played is in `said` too, so the owner can read it.
 5. The page says nothing to the chat but the lines of S5.5. It opens no link. It asks for no permission of the app's frame, the microphone's included: the listener has the mic. Codex gives the frame the microphone all the same (S12.1), and the page does not use it.
 6. **The design is a ticket of its own,** with `impeccable`, before the page is built. It starts from `brigade/panel/DESIGN.md` and the band in Claude Code, and covers the keyboard and screen readers. The owner approves it.
@@ -521,8 +514,8 @@ Each is tested with a stand-in listener, app or page, unless it names a probe. T
 2. It ends within a second of its input closing, and its recorder ends with it. It writes no `run/spoken` and removes one that was left. No file of `~/.grimoire/incantation`, and nothing that the server writes to its error output, holds a line to be spoken or a heard word, also when the listener or the server fails on one.
 3. `listen.mjs start` with no `pipe`, the mod's relay and the bar in Claude Code behave as before: their tests pass unchanged.
 4. A client that can't show pages, and one with `GRIMOIRE_BRIGADE_MEMBER`, gets no tool and no resource. `brigade/mcp.json` is unchanged.
-5. `voice_start` starts a listener only with the page's form, a key of that connection, a full `open_voice` of the same chat's model before it, and no voice on. With any one of the four missing no process starts.
-6. A page tool called by the model or in no known form, with a right key too, and a `say` or `voice_control` in no known form, is refused, ends voice, and keeps `voice_start` refused until the connection ends. A helper's `say` is refused and ends nothing. An `open_voice` in no known form ends nothing and does not enable `voice_start`.
+5. `voice_start` starts a listener only with the page's form, a whole setup and no voice on. With any one of the three missing no process starts.
+6. A page tool called by the model or in no known form, and a `say` or `voice_control` in no known form, is refused, and voice goes on. So it does after a helper's `say` and an `open_voice` in no known form. A key that the app adds to a page's call changes nothing.
 7. No input to any tool of the model opens the mic or undoes its mute, and no answer of any of them holds heard text.
 8. With voice on in chat A, a page and a model of chat B on the same connection get `elsewhere` and `off` from every tool, and no heard or spoken word. A second page of chat A can't take a line, and does not keep the 10 seconds of claim 13 from running out. After the end no tool gives a heard or spoken line.
 9. A delivery becomes one `[voice]` line with the next number and a new mark. The page opens its next `voice_next` before it sends the line. A line that the app refuses is given again within about two seconds, up to 20 times. One that the app leaves unanswered for 30 seconds is not sent again, voice stays on, and the page shows the sentence for it. No line goes out before the last one is settled.

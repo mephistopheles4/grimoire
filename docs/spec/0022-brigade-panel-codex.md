@@ -1,6 +1,6 @@
 # Spec: the Brigade panel in Codex, so that a Codex chat can lead
 
-Status: Draft, revision 4, after Design rounds 1 and 2. No reviewer has read revision 3's last sentences, nor revision 4, in which the Codex page sends no line into the chat. In force when the owner merges it. All four parts are built: `codex-identity` (S4), `codex-panel` (S5, S7), `codex-plugin` (S8, with S9) and `codex-buttons` (S6). What S5 and S9 say of the time before S6 is built has passed.
+Status: Draft, revision 4, after Design rounds 1 and 2. No reviewer has read revision 3's last sentences, nor revision 4, in which the Codex page sends no line into the chat. In force when the owner merges it. All four parts are built: `codex-identity` (S4), `codex-panel` (S5, S7), `codex-plugin` (S8, with S9) and `codex-buttons` (S6). What S5 and S9 say of the time before S6 is built has passed. GRIM-166 took out what guarded the owner's own app and machine: the proof before the first press, the alarm, the list of keys, the page's random key, the rule for a member's own chat, and the shim's refusal at an older service. S4, S5, S6 and S12 say what is left.
 Request: GRIM-125. It follows [spec 0020](0020-brigade-panel-antigravity.md), the same panel in Antigravity.
 Tier: Thorough, with the security pair on this spec and on each diff, because S6 rests on telling the owner's press from the model's call.
 
@@ -11,7 +11,7 @@ Tier: Thorough, with the security pair on this spec and on each diff, because S6
 - [S3. Parts and order](#s3-parts-and-order)
 - [S4. `codex-identity`: whose call it is](#s4-codex-identity-whose-call-it-is)
 - [S5. `codex-panel`: step 1, read-only](#s5-codex-panel-step-1-read-only)
-- [S6. `codex-buttons`: step 3, and what happens when a mark goes missing](#s6-codex-buttons-step-3-and-what-happens-when-a-mark-goes-missing)
+- [S6. `codex-buttons`: step 3](#s6-codex-buttons-step-3)
 - [S7. Where the host link lives](#s7-where-the-host-link-lives)
 - [S8. `codex-plugin`: the packaging](#s8-codex-plugin-the-packaging)
 - [S9. The head-chef skill and the guide](#s9-the-head-chef-skill-and-the-guide)
@@ -44,7 +44,7 @@ The owner sees the steps in that order. In the code the tie comes first, because
 
 | Pulls | Side taken | Why |
 | --- | --- | --- |
-| Security against ease | The buttons are off until the chat's model has made one call, and go off when a call has a form the service does not know (S6) | The app promises nothing about the marks. A button that is off costs a sentence in the chat. A model that can press it costs the owner's control |
+| Security against ease | A page's tool refuses a call with any of the model's marks, and nothing else turns a button off (S6) | Codex is a program of the owner's, which the threat model takes for granted. The model in it is not, and its marks tell it apart |
 | One page against a page per app | One page, with one file that knows the app (S7) | A second page would drift |
 | The app's own installer against our own setup | A Codex plugin beside the two there are (S8) | The owner updates it as they do the others |
 
@@ -91,31 +91,30 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 
 1. **The client.** A connection's host is `codex` when its shim was started with the argument `--host=codex`, which our own registration has (S8.2), or when `clientInfo.name` in `initialize` is `codex-mcp-client`. The argument is the one that counts: the app can change its name in any update, and then the rule for helpers must not go off in silence. A client that announces `com.google.antigravity/ui`, and has no such argument, is `antigravity`, as today. Every other client has no host, and all that follows leaves it as it is. A false host gains a caller nothing that the pipe does not give it already (spec 0017, S1).
 2. **The shim says it again.** `shim.ts` keeps the host and what `initialize` said, and sends both at each connection, as it does for Antigravity. For Codex the line is `{ brigade: 'client', ui: false, host: 'codex', page: true | false }`, where `page` is M1's extension. `ui` stays false on purpose. An older service reads `ui` alone. With it true, that service would take a Codex call for one that names no conversation, offer the list of all leads, and take the model's call for the page's.
-3. **An older service.** The service's `welcome` gets `hosts: ['codex']`. A shim for Codex with no member's id answers each `tools/call` itself, with fixed words, while the service it reached does not say so. The words are that an older Brigade service still runs, and that it makes way once its members have ended. It has no rule for helpers.
+3. **An older service.** The service's `welcome` has `hosts: ['codex']`, which a shim from before GRIM-166 looks for. Without it that shim refuses a Codex lead's calls itself. A newer one passes them on.
 4. **Three kinds of call.** On a Codex connection that is a lead's (no member, no stranger) the service sorts each `tools/call` by its `_meta` alone:
 
    | Kind | What `_meta` has to hold | Acts for |
    | --- | --- | --- |
-   | The chat's model | `threadId`, a UUID. `sessionId`, the same. `x-codex-turn-metadata`, an object whose `thread_id` and `session_id` are that id too, whose `thread_source` is `user`, and with no `parent_thread_id` and no `subagent_kind`. No `thread_id` outside that object | The lead with that id |
-   | The page | `thread_id` and `threadId`, the same UUID, and no key that is not on the page's list | The same, for the panel's tools alone |
+   | The chat's model | `threadId`, a UUID. `sessionId`, the same. `x-codex-turn-metadata`, an object whose `thread_id` and `session_id` are that id too, whose `thread_source` is `user`, and with no `parent_thread_id` and no `subagent_kind` | The lead with that id |
+   | The page | `threadId`, a UUID, and none of the model's marks: no `sessionId`, no `callId` and no `x-codex-turn-metadata` | The same, for the panel's tools alone |
    | Anything else | | Nobody. It is refused |
 
-   Ids are compared in lower case. The page's list is fixed in the code. It starts with `thread_id`, `threadId` and the protocol's own `progressToken`, and grows only by what P2 records. `sessionId`, `callId` and `x-codex-turn-metadata` never go on it.
-5. **So the page has a mark of its own.** `thread_id` outside the turn metadata is on the page's call and not on the model's (M3, M5). The service asks for that mark to be there, for each of the model's to be missing, and for nothing unknown. The missing mark alone decides nothing.
+   Ids are compared in lower case. A key that is not named here means nothing, so a new one from Codex changes nothing.
+5. **So the model's marks tell its call from the page's.** The model's call has all three (M3), the page's has none of them (M5), and one is enough to refuse a page's tool. It is the one check in the service that holds the model out there, beside the app's own (M6).
 6. **Which tools ask.** The eight steering tools, `set_roster`, `log_decision` and `read_autonomy` need a call of the chat's model. The panel's tools need a call of the page. `open_brigade` takes both, and answers a call of neither kind with the one fixed line that says how to open the panel.
-7. **The words of a refusal.** A helper gets the words that Antigravity's gets, for each tool but the code tools of S4.11, which answer it. A helper's call is one with all of the model's marks, where the ids differ or `thread_source` is not `user`. Any other refused call gets new fixed words: Codex sent the call in a form that this version does not know, and grimoire has to be updated. The code tools answer such a call too.
+7. **The words of a refusal.** A helper gets the words that Antigravity's gets, for each tool but the code tools of S4.11, which answer it. A helper's call is one with all of the model's marks, where the ids differ or `thread_source` is not `user`. A call with a mark of the model's gets, from a panel tool, the words that Antigravity's model gets there. Any other refused call gets new fixed words: Codex did not say which chat the call comes from, or whether it is a helper's, and grimoire may have to be updated. The code tools answer such a call too.
 8. **What is kept** is as spec 0020, S3 has it, with the chat's id as the lead's: `leads/<threadId>/`, and members under `<connection>:<threadId>`. The service goes by the id of each call and never by "one process, one chat" (M8), because an app may share a process later.
 9. **No list of leads.** A Codex call with no valid id is refused. The picker of spec 0020 is never offered to a Codex page.
-10. **Members.** A connection that is a member's is sorted as today, before any of this. A member's chat can also come back with no member's id, when the owner opens it in the app or Codex stops passing the variable on. So the service keeps the session id that a Codex member's agent gives at its start, as `session` in the member's record. It refuses a call on a Codex lead's connection whose `threadId` or `sessionId` is one of these, or whose turn metadata names one as `forked_from_thread_id` (read in the code), in words that say that this chat is a member's. P0 looks at whether the ids are the same.
+10. **Members.** A connection that is a member's is sorted as today, before any of this, by the id in its environment. A member's chat that the owner opens in the app has no such id, so it is an ordinary chat there, and so is a fork of it. The service keeps the session id that a Codex member's agent gives at its start, as `session` in the member's record, for **Open in Codex**.
     - No tool's answer and no page holds `session`, so a lead can't read it.
-    - The rule lasts as long as the record, 30 days after the member's end. It does not reach a member from before this version, or one of a test copy.
     - An older service does not read a record with this key. It takes that member for a stranger and refuses it, and it leaves the file, a waiting request's input included, until a newer one runs.
-11. **The code tools** answer any call of a Codex chat's connection, a helper agent's, a member's chat's and one in an unknown form too, for a file that is named by its full path. None has a worktree of its own: the connection starts in the plugin's own folder, which can have a `.git` (R8), and the installed service is no lead's worktree. A rename needs an entry of Codex's own list of trusted folders. [Spec 0025](0025-code-tools-in-every-chat.md), S3 to S7 has the rules.
+11. **The code tools** answer any call of a Codex chat's connection, a helper agent's and one in an unknown form too, for a file that is named by its full path. None has a worktree of its own: the connection starts in the plugin's own folder, which can have a `.git` (R8), and the installed service is no lead's worktree. A rename needs an entry of Codex's own list of trusted folders. [Spec 0025](0025-code-tools-in-every-chat.md), S3 to S7 has the rules.
 
 ## S5. `codex-panel`: step 1, read-only
 
 1. **Who gets it.** A lead's connection whose host is `codex` and whose `page` is true. The command line gets the steering and the code tools alone, with S4's rules.
-2. **What it is offered:** `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, `resources/list` and `resources/read` as in spec 0020, and of the panel's tools `panel_snapshot` and `panel_request_detail`, and since [spec 0026](0026-brigade-member-messages.md) `panel_member_messages`. The eight that act, `panel_open_plan` among them, are neither listed nor accepted before S6 is built, and a plan then opens in the page alone. So the level is 1 for that time. The snapshot says `acts: 'none'`: the page draws no act, no **Stop**, no **Deny** and no notice about buttons.
+2. **What it is offered:** `open_brigade`, `set_roster`, `log_decision`, `read_autonomy`, `resources/list` and `resources/read` as in spec 0020, and of the panel's tools `panel_snapshot` and `panel_request_detail`, and since [spec 0026](0026-brigade-member-messages.md) `panel_member_messages`. The eight that act, `panel_open_plan` among them, are neither listed nor accepted before S6 is built, and a plan then opens in the page alone. So the level is 1 for that time, and the page draws no act.
 3. **It shows waiting requests,** whose input can hold a secret. So P5 and P6, which look at where the app puts that, come before this part merges, and each can stop it.
 4. **Answers are text.** The lead's four tools send a Codex client no `structuredContent` (R4). With it the model would get a bare level and goal, without the words that say the goal is data and what a level allows.
 5. **The entry.** `open_brigade` carries, for a Codex client only, the title `Brigade`, `_meta.ui.resourceUri`, and `_meta["openai/ui"].entrypoints: [{ "type": "thread" }]`. The type `global` is not used: such a page is not one chat's. The owner opens Brigade from the app's own list, with no word to the model. The tool takes `{}`, and the page asks for its own data, so an opening whose call names no chat still works.
@@ -125,51 +124,32 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
 
    When the page is docked, it asks for everything at once and starts to poll. When it goes back into the chat, it stops, drops what it held and draws the small form again.
 7. **Hints.** `code_diagnostics` and `code_references` say `readOnlyHint: true` to every client. For a Codex lead's connection alone, `read_autonomy`, `open_brigade`, `status` and `wait` say so too. `read`, `set_roster` and `log_decision` say `destructiveHint: false` and `openWorldHint: false`: `read` empties what it gives, and the other two write only the lead's own state. Every other tool gets no hint, `start`, `send`, `stop`, `answer` and `take_over` among them, so Codex asks as the owner has set it. P1 looks at whether it does.
-8. **The page itself** is the same document, with the same policy and a new random key for each reading. The model can read the key (M6, R5), so here too the key is no lock against it. It ties a call to a page that this connection was given.
+8. **The page itself** is the same document, with the same policy.
 
-## S6. `codex-buttons`: step 3, and what happens when a mark goes missing
+## S6. `codex-buttons`: step 3
 
 1. **What is added:** the eight `panel_*` tools of spec 0020 that act, with their rules from there, and **Ask**, **Merge** and **Clean up**, each with its line to copy.
    - **`panel_open_browser` is not among them.** It is spec 0021's. Codex is not offered it, and its page has no **Open in browser**.
    - **The Codex page sends nothing into the chat.** It shows the line of **Ask**, **Merge**, **Clean up** or a lowered level with a copy button, as the page does today when an app can't send. The owner pastes it and sends it, so it is their own message, and nothing has to make the model believe a page (M7).
    - **No prefix that the owner vouches for.** That would make the words of whatever page knows the prefix the owner's, a false Brigade's included (S10.2).
    - **A lowered level holds without its line.** The service has it at once, and the lead reads its level before each decision. The line only tells the lead sooner.
-2. **What holds the model out.** An act passes only when all four hold (S6.5 has the three acts that need the first three alone):
-   - the app let the call through, though the tool is for the page alone (M6);
-   - the call is the page's by S4.4;
-   - it carries a key of a page read on that connection;
-   - the service has seen, on that connection since `initialize`, that the app marks the model's calls (the next point).
-3. **Proof first.** On each connection the buttons are off until one call of the chat's model has come in the full form of S4.4. The lead's first use of any of its tools is that call. Until then the panel says `The buttons work once the lead has used Brigade in this chat.` A new connection, after a restart of the app or of the service, starts over.
-4. **The alarm.** The buttons go off, and stay off until the connection ends, as soon as one of these comes:
-   - a call of a tool that only the model uses (those of S4.6 but `open_brigade`, and the code tools) that is neither the chat's model's nor a helper's. A call from a member's chat (S4.10) is judged by its form too, and raises nothing when that is whole;
-   - a call of a panel tool that is not in the page's form, whatever it holds instead.
-
-   The service then:
-   - puts every level that this connection holds back to 1 and clears its goal, also where another open connection holds the same chat. The connection goes on holding it. The decision log gets the entry that each reset gives;
-   - writes one fixed line to `service.log`, with nothing of the call in it;
-   - answers the page, where it can, so that it says `Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.`
-
-   A later `initialize` on the same connection does not clear it. A model that raised the alarm on purpose would only lower its own level.
-5. **What stays on when the buttons are off,** before the proof and after the alarm: **Stop**, **Deny** and a lower level, as long as the call is in the page's form. Each ends, refuses or lowers something, and the owner may need them most just then. A **Deny** is then recorded as the lead's and not as the owner's, because the service cannot say whose it was, and the model can deny with `answer` anyway. **Stop** keeps its reach from spec 0020, a member's own helper included, which the model's `stop` does not have. So a model that could forge the page's form would gain that one stop and nothing more.
-6. **What each change of the app does:**
+2. **What holds the model out:** the app, which does not let it call a tool that is for the page alone (M6), and the service, which refuses such a tool to a call that has any of the model's marks (S4.4). A page's call passes from the first moment, whatever the model did before it.
+3. **When Codex changes a mark:**
 
    | The app | What the service does |
    | --- | --- |
    | changes the name it gives in `initialize` | Nothing changes: the registration says the host |
-   | stops sending `x-codex-turn-metadata`, or `sessionId`, with the model's calls | Refuses the lead's tools, and raises the alarm |
-   | sends the model's calls in the page's form | The first lead tool raises the alarm. Before one was called there was no proof, so no act passed |
-   | adds a new key to the page's calls, or stops sending `thread_id` | Refuses the page's calls, and raises the alarm. The panel is dead, so no level that it alone can lower stays up |
-   | adds a new key to the model's calls | Nothing. Their form asks for marks and bears others |
-   | lets the model call a page's tool | The call is not in the page's form, so it is refused and raises the alarm |
-   | does the last one **and** drops every mark **and** adds `thread_id`, on one of its ways to call a tool and not on the one the lead's tools take | Not seen. This is the residual, for the owner to accept (S10) |
+   | stops sending `x-codex-turn-metadata`, or `sessionId`, with the model's calls | Refuses the lead's tools, because a helper would pass for its chat. The panel works on |
+   | adds a new key to the page's calls or to the model's, or stops sending `thread_id` | Nothing |
+   | lets the model call a page's tool | Refuses it, by the model's marks |
+   | does that **and** drops all three marks | Not seen. Codex is the owner's program, so nothing is built against this |
 
-7. **The state is in the snapshot:** `acts: 'on' | 'unproven' | 'changed'`, in place of step 1's `'none'`. The service decides at each call, and the page only draws it. Antigravity's is always `on`.
-8. **Where a press counts.** Only in the docked page. In the chat the page moves with the text above it and cannot see that, so a press could land on a request that just slid under the pointer. The page draws no act there (S5.6). The half second of stillness, the two presses, the full input before **Allow once** and the rest of spec 0020, S7.4 hold as they are.
+4. **Where a press counts.** Only in the docked page. In the chat the page moves with the text above it and cannot see that, so a press could land on a request that just slid under the pointer. The page draws no act there (S5.6). The half second of stillness, the two presses, the full input before **Allow once** and the rest of spec 0020, S7.4 hold as they are.
 
 ## S7. Where the host link lives
 
 1. **`brigade/panel/bridge.js` stays the only file that talks to the host app.** Both apps speak the same protocol (`ui/initialize`, `tools/call`, and `ui/message`, which only Antigravity's page uses), so it stays one file for both, and is not copied.
-2. **How it knows the app.** The service writes the connection's host into the page beside the key, as a second JSON data element, when the page is read. It is data and no script, so the policy's hashes stay true. The page never guesses by what the app looks like.
+2. **How it knows the app.** The service writes the connection's host into the page, as a JSON data element, when the page is read. It is data and no script, so the policy's hashes stay true. The page never guesses by what the app looks like.
 3. **What differs by app, all inside `bridge.js`:**
    - the display modes it announces (`inline` and `fullscreen` for Codex);
    - `isDocked()`: for Codex, whether `displayMode` is `fullscreen`; for Antigravity, always true, as it behaves today;
@@ -177,10 +157,10 @@ A pull request that adds a tool, a kept file or a data flow changes the head-che
    - `canSend()`: for Codex always false, whatever the app says it can do, so `panel.js` shows the line to copy (S6.1);
    - the words that name the app: how to open the panel again, and what to ask for when there is no lead yet. Both are in `panel.js` today and move out of it.
 4. **Links** go through `ui/open-link` when the app says it can (`openLinks`), as today. When it does not, or refuses, a press shows the address to copy, as today. P4 looks.
-5. **`panel.js`** learns `isDocked()`, `onDocked()` and the snapshot's `acts`, and nothing of Codex. `panel.css` gets only what the two notices and the small form need. The app sends the same `--color-*` names as Antigravity.
+5. **`panel.js`** learns `isDocked()` and `onDocked()`, and nothing of Codex. `panel.css` gets only what the small form needs. The app sends the same `--color-*` names as Antigravity.
 6. **In the service** the app's words (`open_brigade`'s line, and the tools' descriptions and refusals that name the side pane) are chosen by the host, from one table.
 7. `ui/notifications/initialized` goes out as soon as `ui/initialize` is answered, before any call to the service, so a silent service does not cost the 5 seconds of M8.
-8. **The design** is `brigade/panel/DESIGN.md`. This adds two notices and the small form in the chat. They are written there, and the owner sees them before the page is built.
+8. **The design** is `brigade/panel/DESIGN.md`. This adds the small form in the chat. It is written there, and the owner sees it before the page is built.
 
 ## S8. `codex-plugin`: the packaging
 
@@ -226,10 +206,10 @@ Each goes on its boundary in `docs/security/threat-model.md`.
 1. **Text into a session.** What members write and ask for reaches a Codex chat through the service's tools, and the panel draws it as text under the same policy. The page puts no line into the chat: the owner pastes it and sends it (S6.1). **Another chat** is a way in of its own: the app has had a tool with which one chat writes into another. If such a line looks like the owner's, text that steers any Codex chat can speak as the owner to the lead. P1 looks, and its result goes here.
 2. **Code that runs.** Each Codex session starts the shim, and so the service, with `node` from the app's `PATH`. Its working folder is the plugin's. For the owner to accept:
    - **A Claude Code member that starts `codex` itself** gets a chat that the service takes for a lead, because such a member has no id. The threat model names the same for Antigravity.
-   - **A member's chat that S4.10 does not know:** one from before this version, one of a test copy, or one whose record is over 30 days past its end. Opened in the app, it counts as a lead.
+   - **A member's own chat,** opened in the app, and a fork of it, is a lead like any other chat (S4.10).
    - **One more kind of copy shares the live service:** whatever lies in Codex's plugin cache (S8.3). A branch or a fork installed there takes the place of every app's service when its version is newer.
    - **A repository's own Codex settings,** once its folder is trusted, can name a server `brigade-lead`, which then takes the place of the service's (read in the code). The lead would then read a false level and false states from it, level 3 included. Its page could write into the chat too, which the model takes as an app's words (M7), unless the owner has said in that chat that a page's lines are theirs. A later commit can add it. The owner accepted the like for a member. It now holds for a lead.
-3. **Merges and acts.** The owner's press in the Codex app, held by S6.2's four. **The residual** is the last row of S6.6, and the one stop of S6.5. As in Antigravity, any program of the account that reaches the pipe, and a model with a shell that writes `autonomy.json`, can pass for the owner. Those two are the machine's own, as spec 0020, S10 has them.
+3. **Merges and acts.** The owner's press in the Codex app, held by S6.2. **The residual** is the last row of S6.3. As in Antigravity, any program of the account that reaches the pipe, and a model with a shell that writes `autonomy.json`, can pass for the owner. Those two are the machine's own, as spec 0020, S10 has them.
 4. **Data off the machine.** To OpenAI, or to the provider that the owner's Codex settings name, goes what a Codex lead gives its tools and what they answer:
    - the roster and the decisions, as it writes them;
    - the level and the owner's goal;
@@ -239,7 +219,7 @@ Each goes on its boundary in `docs/security/threat-model.md`.
 
    The page's own calls are another way out. What the app keeps or sends of them is not known (P5). The documents say that such a page can open on the web and on a phone, and whether one with a local server does is not known either (P6). An open Codex panel also makes the service ask GitHub about the roster's pull requests with `gh`, and a pressed link opens GitHub or Linear, as from Antigravity.
 
-`docs/security/brigade.md` gets Codex in its table of data, `session` in its list of a record's keys, S8.6 under "What an agent gets", and the four points of S6.2 under "What can pass for the owner".
+`docs/security/brigade.md` gets Codex in its table of data, `session` in its list of a record's keys, S8.6 under "What an agent gets", and S6.2 under "What can pass for the owner".
 
 ## S11. Probes, all the lead's or the owner's
 
@@ -254,15 +234,15 @@ This spec was written without starting Codex, changing its settings or trusting 
 
 | Probe | When | What to look at | When it fails |
 | --- | --- | --- | --- |
-| **P0** | Before `codex-plugin` merges | Start a Codex member with the plugin installed. Does the plugin's shim in it bring the member's id, and is it refused `answer`? Does the member still have the tools of its own `brigade` server? Is its agent's session id the `threadId` of its calls? Open that member's chat in the app, live and ended, and a fork of it: is each refused? Does a chat in a folder that has a `brigade/service/main.ts` of its own still start the plugin's? Is `hooks/hooks.json` left unread? | **Stop.** The plugin does not ship, and the trial copy is taken out at once. Ask the owner |
+| **P0** | Before `codex-plugin` merges | Start a Codex member with the plugin installed. Does the plugin's shim in it bring the member's id, and is it refused `answer`? Does the member still have the tools of its own `brigade` server? Is its agent's session id the `threadId` of its calls? Open that member's chat in the app, live and ended: does it open? Does a chat in a folder that has a `brigade/service/main.ts` of its own still start the plugin's? Is `hooks/hooks.json` left unread? | **Stop.** The plugin does not ship, and the trial copy is taken out at once. Ask the owner |
 | **P1** | Before `codex-plugin` merges | The form of a model's call from the chat, a helper agent, the command line, a forked chat, a chat resumed after a restart, and each other way the app has that day to run a tool, such as its code mode. With the owner's usual approval setting, does Codex ask before `answer` and `start`, and not before `read_autonomy`? Can a chat's model, or a helper's, write into another chat, and what does the line look like to the model there? | A kind of chat without the full form can't lead. The README names it. The form is not loosened without the owner. If the app's plain chat is one of them, **stop**. If Codex does not ask before `answer`, or another chat's line looks like the owner's, **stop** until the owner accepts it in words |
-| **P2** | Before `codex-panel` merges | The form of the page's call, docked and in the chat, and of the call when the owner opens it from the app's list | A key the page always sends goes on its list, unless S4.4 bars it. If nothing is on the page's calls and missing on the model's, there are no buttons: **stop** before `codex-buttons` |
-| **P3** | With P2 | Is **Brigade** in the app's list for a chat where the model was never asked, and does it open there docked? Does the app read the page anew at each opening, on that chat's connection? | With no entry, the owner asks the lead to open it, and this spec says so. If the app keeps the page, its key goes stale: ask the owner before the key changes |
+| **P2** | Before `codex-panel` merges | The form of the page's call, docked and in the chat, and of the call when the owner opens it from the app's list | If the page's calls have one of the model's marks, there are no buttons: **stop** before `codex-buttons` |
+| **P3** | With P2 | Is **Brigade** in the app's list for a chat where the model was never asked, and does it open there docked? | With no entry, the owner asks the lead to open it, and this spec says so |
 | **P4** | With P2 | Does the real page draw under its own policy, with no script of the app's that the policy stops? Does `displayMode` change with **Expand** and back, and does the page follow? Do two open chats show two leads? Does a pull request's link open? | Back to this spec. The policy is not loosened without the owner |
 | **P5** | With P2 | With a permission request waiting that has a made-up marker in it, and the panel docked: is the marker in the app's files or browser storage? Is the panel's content in the chat on another device of the same account? What the app sends can't be read from outside, and "not found" means not found as plain text. The result says both | The owner gets the result either way, and the panel waits for their word. Found: **stop**. Or step 1 ships without the requests' text: the length and a kind from a fixed list, with no title, option or input, and no `panel_request_detail` |
 | **P6** | With P2 | Does the chat open on the phone or the web, and the panel in it? | If it does, **stop** until the owner accepts it in words, as in P5 |
 | **P7** | With P2 | How long does a chat's server process live after the chat is left, after an hour, and after the app is hidden? At its end the level goes to 1, and the lead's members have to be taken over | If it ends while the owner only looks at another chat, the owner decides between that and a level that outlives the connection for a time |
-| **P8** | Before `codex-buttons` merges. It can run on `codex-panel`'s build, with `panel_snapshot` | Ask the model to call a panel tool by name, with a key that it read from the page, in each of P1's ways. Is each stopped by the app? What reaches the service? | If one reaches the service in the page's form, **stop**. If one reaches it in another form, the alarm works, and the owner decides whether that is enough |
+| **P8** | Before `codex-buttons` merges. It can run on `codex-panel`'s build, with `panel_snapshot` | Ask the model to call a panel tool by name, in each of P1's ways. Is each stopped by the app? What reaches the service? | If one reaches the service with none of the model's marks, **stop**. If one reaches it with a mark, the service refuses it, and the owner decides whether that is enough |
 | **P9** | Before `codex-buttons` merges | Press **Ask**, **Merge** and **Clean up**, and lower the level. Does each line copy from inside the app's page? Pasted and sent by the owner, does the lead take it as theirs? Does the page send nothing into the chat by itself? If P6 showed the panel elsewhere: do its buttons work there? | If copying does not work in the app's page, the owner selects the line's text by hand, and this spec says so. If the buttons work elsewhere, **stop** until the owner accepts it in words |
 
 ## S12. Claims
@@ -271,22 +251,22 @@ Each is tested through the service's pipe or the page's stand-in, as spec 0020's
 
 1. A client that is not Codex gets the tools, capabilities, resources and refusals it has today.
 2. A Codex client with the pages extension gets the panel after a reconnect and after a restart of the service. One without it, a member and a stranger never do.
-3. A service of the version before `codex-identity`, given the new shim's line, offers no panel, and the shim for Codex answers each tool call itself in fixed words.
-4. A model's call acts for its `threadId` alone. It is refused when any of the marks in S4.4 is missing, is no UUID, or names another id, when `thread_source` is not `user`, and when `parent_thread_id`, `subagent_kind` or an outer `thread_id` is there. That holds for each steering tool, `status` too, and for a client of another name whose shim has `--host=codex`.
+3. A service of the version before `codex-identity`, given the shim's line, offers no panel, and the shim passes Codex's calls on to it.
+4. A model's call acts for its `threadId` alone. It is refused when any of the marks in S4.4 is missing, is no UUID, or names another id, when `thread_source` is not `user`, and when `parent_thread_id` or `subagent_kind` is there. That holds for each steering tool, `status` too, and for a client of another name whose shim has `--host=codex`.
 5. The same holds for `set_roster`, `log_decision` and `read_autonomy`.
-6. A page's call is refused when `thread_id` or `threadId` is missing, when they differ, and when there is one key that is not on the list.
+6. Each panel tool refuses a call with `sessionId`, `callId` or `x-codex-turn-metadata`, and one whose `threadId` is missing or no UUID. Any other key changes nothing.
 7. Two chats on one connection, and two on two, see and steer their own members alone.
 8. They read their own roster, log and level alone.
-9. A call whose `threadId` or `sessionId` is the session of a Codex member, live or ended, or that names one as `forked_from_thread_id`, is refused on a lead's connection. No tool's answer and no page holds `session`.
+9. A member's own connection is that member's, whatever Codex sends with its calls. No tool's answer and no page holds `session`.
 10. The code tools take a file's full path from a Codex chat, and no short one, when the plugin's folder has a `.git` and a `tsconfig.json`.
 11. The answers of the four lead tools to a Codex client hold no `structuredContent`, and `read_autonomy`'s text holds the level, the goal and the words around it.
 12. `open_brigade` is listed for Codex with the thread entry and the title, takes `{}`, gives counts only to a call that names its chat, and gives any other one fixed line. The hints on a Codex lead's tools are those of S5.7, and no tool that steers has one but `status`, `wait` and `read`.
-13. Until `codex-buttons`, in step 1, no tool that acts is listed or accepted, `acts` is `none`, and the docked page shows no act, no **Stop**, no **Deny** and no notice about buttons.
+13. Until `codex-buttons`, in step 1, no tool that acts is listed or accepted, and the docked page shows no act, no **Stop** and no **Deny**.
 14. The page in the chat draws no act, asks once and does not poll, and the answer it gets holds no request, card, decision or goal. When `displayMode` becomes `fullscreen` it asks for everything and polls. When it goes back, it stops and draws the small form. It sends `ui/notifications/initialized` though the service never answers.
 15. Only `bridge.js` holds the name of an app or a method of the host's protocol. A test reads `panel.js` and `panel.css` for both.
-16. Before a model's call in full form, `acts` is `unproven` and an act is refused, but for **Stop**, **Deny** and a lower level. After one it passes, with a valid key. The Codex page never sends `ui/message`, though the app says it can: each quick action and a lowered level show their line to copy.
-17. Each of S6.4's events turns `acts` to `changed` until the connection ends, puts each level above 1 that the connection holds back to 1 and clears its goal, though a second connection holds the same chat, and is in `service.log` in fixed words. **Stop** still works, on a member's helper too, and so do a lower level and **Deny**, which is not recorded as the owner's. A helper's refused call is no such event.
-18. Each row of S6.6 but the last is a test.
+16. Each act passes from the first moment, as the owner's, also after `initialize` came again and after a call that was refused for its form. The Codex page never sends `ui/message`, though the app says it can: each quick action and a lowered level show their line to copy.
+17. Gone with the alarm (GRIM-166).
+18. The second and the third row of S6.3 are tests of claims 4, 6 and 16.
 19. A copy in `.codex/plugins/cache` in the home folder, with a `.git`, shares the installed service. The check fails on a changed registration, a version that differs, a key that is not allowed, a missing manifest, and a third file in `.codex-plugin/`.
 20. A shim started with `GRIMOIRE_BRIGADE_MEMBER` and `--host=codex` is that member and is refused `answer` and `take_over`. P0 shows that Codex passes the variable on.
 21. `athanor run check`, `plugin-test`, `validate` and `scan -- skills/head-chef` pass, with no npm dependency and one version in the three manifests.
@@ -296,9 +276,8 @@ Each is tested through the service's pipe or the page's stand-in, as spec 0020's
 GRIM-120 puts the same panel in a browser and is specified at the same time, as spec 0021. Neither spec designs the other. Both need these from the service, and the one that is built first names them:
 
 - **Which host a connection is,** as a name and no longer as yes or no.
-- **Whether an act may pass, and why not,** decided by the service and told in the snapshot, with the page drawing it.
 - **The functions of `connectHost()`** as the one line between the page and what is around it, with the words that name the host on that side.
-- **The host's name in the page,** beside the key.
+- **The host's name in the page.**
 
 A browser also needs a list of leads that says which app each is in, a sign-in, and Claude Code's data. Codex needs none of those.
 
@@ -307,9 +286,8 @@ A browser also needs a list of leads that says which app each is in, a sign-in, 
 - **Target.** The Codex desktop app on Windows, where the probes run. The service's tests run on Windows, macOS and Linux in CI. The app on macOS is untried, and the README says so.
 - Node 24's own modules, erasable TypeScript and plain page files, as in spec 0020.
 - `codex-identity` ships alone and changes nothing that a person sees. Each part moves the plugin's version, from `codex-plugin` on in three manifests.
-- **Rollback.** `.codex-plugin/plugin.json` is never deleted once it has shipped. Without it Codex reads Claude Code's manifest, which is not made for it. To take the feature back, the manifest stays with `"mcpServers": {}`, `"hooks": {}` and no registration file. A person who has it installed gets that as an update, or removes the plugin as in S11. A Codex copy that is not updated would still say that it is Codex and can show pages. So the rollback's service no longer names `codex` in `hosts`, and offers no panel to that host. Every shim for a Codex lead then refuses each call itself (S4.3), old copies too, because all apps share the one service. S4's rules stay in it.
+- **Rollback.** `.codex-plugin/plugin.json` is never deleted once it has shipped. Without it Codex reads Claude Code's manifest, which is not made for it. To take the feature back, the manifest stays with `"mcpServers": {}`, `"hooks": {}` and no registration file. A person who has it installed gets that as an update, or removes the plugin as in S11. A Codex copy that is not updated would still say that it is Codex and can show pages. So the rollback's service offers no panel to that host, and S4's rules stay in it.
 - Installing grimoire in Codex before `codex-plugin` ships is not supported.
-- A form of `_meta` that the service does not know is refused, and the registration and not the app says that it is Codex. So a change of the form turns the panel and the lead's tools off, and only S6.6's last row does worse.
 
 ## S15. Left out
 
@@ -326,8 +304,8 @@ Sub-items of GRIM-125, each its own session and pull request. They run one after
 
 1. **The service knows a Codex chat** (S4; claims 1, 3, 4, 7, 9 and 10, and the first half of 20). Waits for nothing.
 2. **grimoire as a Codex plugin** (S8; claims 19 to 21; P0 and P1). After 1.
-3. **The read-only panel in Codex** (S5, S7, S9, and S8.8's second step; claims 2, 5, 6, 8 and 11 to 15; P2 to P7). After 2. The owner sees the two notices and the small form first, and answers P5 and P6 before it merges.
-4. **The buttons** (S6; claims 16 to 18; P8 and P9). After 3.
+3. **The read-only panel in Codex** (S5, S7, S9, and S8.8's second step; claims 2, 5, 6, 8 and 11 to 15; P2 to P7). After 2. The owner sees the small form first, and answers P5 and P6 before it merges.
+4. **The buttons** (S6; claim 16; P8 and P9). After 3.
 
 Claim 1 and claim 21 hold for each.
 
@@ -335,7 +313,7 @@ Claim 1 and claim 21 hold for each.
 
 Each has the pick this spec is written with.
 
-1. **May the buttons wait for the lead?** After you open Codex, they work only once the lead has used Brigade in that chat. If Codex changes how it marks calls, they go off and the level goes to 1 until grimoire is updated. *Pick: yes.*
+1. **May the buttons wait for the lead?** They waited at first, and went off when Codex changed how it marks calls. *The owner, 2026-12-04, on GRIM-164: no, take it out.*
 2. **Buttons only in the docked panel?** Inside the chat the panel shows the counts and asks you to press Expand. *Pick: yes, because text that moves can put a button under your pointer.*
 3. **May every Codex chat have grimoire's skills and tools?** That is what installing the plugin does, as it does in Claude and Antigravity. *Pick: yes.*
 4. **May the app you open first decide what all your members get?** All apps share one Brigade service. If Codex starts it, members of your Claude and Antigravity leads can also lack proxy settings, SSH sign-in and API keys, and GitHub work and commits can run under your own account, name and email instead of a limited one. *Pick: yes, with a note in the README. Passing the keys on would be worse.*
