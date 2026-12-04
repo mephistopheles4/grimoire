@@ -27,11 +27,15 @@ const CLAUDE =
   'For Claude Code in a terminal and its background sessions: run `claude plugin marketplace update mephistopheles4`, then `claude plugin update grimoire@mephistopheles4`. The Claude Desktop app has a copy of its own, which it updates when it restarts.'
 const ANTIGRAVITY = 'For Antigravity: run `agy plugin install https://github.com/mephistopheles4/grimoire`.'
 
-/** The app, by a member's harness or by the name a client gives when it initializes. Any other name gets the words for both. */
+const CODEX =
+  'For Codex: close the Codex app, run `codex plugin marketplace upgrade mephistopheles4`, then open the app again.'
+
+/** The app, by a member's harness, by its connection's host or by the name a client gives when it initializes. Any other name gets the words for all. */
 function howTo(app: unknown): string {
   if (app === CLAUDE_CODE) return CLAUDE
   if (app === 'antigravity' || app === 'antigravity-client') return ANTIGRAVITY
-  return `${CLAUDE} ${ANTIGRAVITY}`
+  if (app === 'codex') return CODEX
+  return `${CLAUDE} ${ANTIGRAVITY} ${CODEX}`
 }
 
 const told = (whose: string, { version, service }: OlderCopy, app: unknown) =>

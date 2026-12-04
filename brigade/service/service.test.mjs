@@ -25,6 +25,7 @@ import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.
 import { startService } from './service.ts';
 import { ownOptions } from './shim.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
@@ -73,8 +74,8 @@ function shim(at, options = {}, env = process.env) {
   return shimOf(['--input-type=module', '-e', code], env);
 }
 
-function shimOf(args, env) {
-  const child = spawn(process.execPath, args, { cwd: work, env, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
+function shimOf(args, env, cwd = work) {
+  const child = spawn(process.execPath, args, { cwd, env, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
   shims.add(child);
   const waiting = new Map();
   let id = 0;
@@ -161,7 +162,7 @@ function leaveStaleSocket(address) {
 // A copy of the plugin's code, as an app or a person keeps one. `git` is what its root has under that name.
 function copyOf(root, git) {
   const own = join(import.meta.dirname, '..', '..');
-  for (const part of ['brigade', '.claude-plugin']) cpSync(join(own, part), join(root, part), { recursive: true });
+  for (const part of ['brigade', '.claude-plugin', '.codex-plugin']) cpSync(join(own, part), join(root, part), { recursive: true });
   if (git === 'folder') mkdirSync(join(root, '.git'));
   if (git === 'file') writeFileSync(join(root, '.git'), 'gitdir: elsewhere');
   return root;
@@ -172,6 +173,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
     desktop: copyOf(join(home, 'AppData', 'Roaming', 'Claude', 'rpm', 'a', 'b', 'plugin_1')),
     cli: copyOf(join(home, '.claude', 'plugins', 'cache', 'm', 'grimoire', '1')),
     antigravity: copyOf(join(home, '.gemini', 'config', 'plugins', 'grimoire'), 'folder'),
+    codex: copyOf(join(home, '.codex', 'plugins', 'cache', 'm', 'grimoire', '1'), 'folder'),
     checkout: copyOf(join(home, 'src', 'grimoire'), 'folder'),
     worktree: copyOf(join(home, 'src', 'grimoire', '.claude', 'worktrees', 'w'), 'file'),
   };
@@ -196,7 +198,18 @@ test('claim 2: every installed copy starts and shares one service, and each test
     await lead.close();
   }));
   const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
-  assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'desktop'], ['checkout'], ['worktree']]);
+  assert.deepEqual(owners.map(callers), [['antigravity', 'cli', 'codex', 'desktop'], ['checkout'], ['worktree']]);
+
+  // As Codex starts it, with no service running: by its registration, in the plugin's folder, with a short environment.
+  await until('the shared service has ended', async () => !(await answers(owners[0])), IDLE_MS + 500);
+  const { command, args, cwd, env_vars: passed } = JSON.parse(readFileSync(join(copies.codex, '.codex-plugin', 'mcp.json'), 'utf8')).mcpServers['brigade-lead'];
+  assert.deepEqual([command, passed.includes('GRIMOIRE_BRIGADE_MEMBER')], ['node', true]);
+  const short = Object.fromEntries(['PATH', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', ...passed].map(name => [name, env[name] ?? (name === 'GRIMOIRE_BRIGADE_MEMBER' ? undefined : process.env[name])]));
+  const chat = shimOf(args, short, join(copies.codex, cwd));
+  assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
+  // A call with none of Codex's marks is refused, so the registration made it Codex's.
+  assert.equal((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text, `Refused: ${REFUSALS.codexForm}.`);
+  await chat.close();
 });
 
 test('S3.2: a test copy has one place by whichever link it is reached, and the pane reads that place', () => {
@@ -355,6 +368,7 @@ test('claim 30: with a live member the older service stays and says a restart wa
 });
 
 const OLD = /This session's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\./;
+const updates = text => ['claude plugin update', 'agy plugin install', 'codex plugin marketplace upgrade'].filter(command => text.includes(command));
 
 test('GRIM-123: a session on an older copy is told once, with its app\'s update command, and one on the same or a newer copy is not', LIMIT, async () => {
   const at = place();
@@ -364,14 +378,20 @@ test('GRIM-123: a session on an older copy is told once, with its app\'s update 
   const claude = await greet('0.9.0', 'claude-code');
   assert.match(claude, OLD);
   assert.match(claude, /claude plugin update grimoire@mephistopheles4/);
-  assert.doesNotMatch(claude, /agy/);
+  assert.deepEqual(updates(claude), ['claude plugin update']);
   const antigravity = await greet('0.9.0', 'antigravity-client');
   assert.match(antigravity, OLD);
-  assert.match(antigravity, /agy plugin install/);
-  assert.doesNotMatch(antigravity, /claude plugin/);
-  // A name nobody knows gets both commands and is not repeated.
+  assert.deepEqual(updates(antigravity), ['agy plugin install']);
+  const codex = await greet('0.9.0', 'codex-mcp-client');
+  assert.match(codex, OLD);
+  assert.deepEqual(updates(codex), ['codex plugin marketplace upgrade']);
+  // Its registration says that it is Codex, whatever name the app gives itself.
+  const renamed = shim(at, { version: '0.9.0', host: 'codex' });
+  assert.deepEqual(updates((await renamed.open()).result.instructions), ['codex plugin marketplace upgrade']);
+  await renamed.close();
+  // A name nobody knows gets every command and is not repeated.
   const other = await greet('0.9.0', 'PLANTED');
-  assert.match(other, /claude plugin update.*agy plugin install/);
+  assert.equal(updates(other).length, 3);
   assert.doesNotMatch(other, /PLANTED/);
   for (const version of ['0.10.0', '0.11.0']) assert.equal(await greet(version, 'claude-code'), undefined, version);
 
@@ -387,6 +407,8 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   const first = await startService({ place: at, version: '0.9.0', settings: DEFAULTS });
   const session = shim(at, { version: '0.9.0' });
   assert.equal((await session.open()).result.instructions, undefined);
+  const codex = shim(at, { version: '0.9.0', host: 'codex' });
+  assert.equal((await codex.open()).result.instructions, undefined);
   await first.close();
   const second = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
   const status = async () => (await session.ask('tools/call', { name: 'status', arguments: {} })).result.content.map(c => c.text);
@@ -396,6 +418,14 @@ test('GRIM-123: a session that initialized with a service since replaced is told
   assert.equal(answer, 'No members.');
   assert.match(warning, OLD);
   assert.deepEqual(await status(), ['No members.']);
+  // A Codex chat, by a call with each mark of its model, is told Codex's command alone.
+  // Its shim's first message can still go to the service that has ended, and gets an error then.
+  await until("Codex's shim has reached the second service", async () => !(await codex.ask('ping')).error);
+  const id = '0199a000-0000-7000-8000-000000000001';
+  const _meta = { threadId: id, sessionId: id, callId: 'call-1', 'x-codex-turn-metadata': { thread_id: id, session_id: id, thread_source: 'user', turn_id: 't' } };
+  const { content } = (await codex.ask('tools/call', { name: 'status', arguments: {}, _meta })).result;
+  assert.deepEqual([content[0].text, updates(content[1].text)], ['No members.', ['codex plugin marketplace upgrade']]);
+  await codex.close();
   await session.close();
   await second.close();
 });

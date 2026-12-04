@@ -721,6 +721,8 @@ for (const [what, planned] of [
     const lead = await connect(at, { folder });
     assert.equal(await run(lead, { harness: 'codex' }), `Refused: its harness did not take the mode its members start in. ${AGAIN}`);
     assert.deepEqual([recordOf().state, recordOf().reason, prompts(), isRunning(seen()[0].pid), isLocked(), existsSync(tempOf('worker'))], ['failed', 'mode', [], false, false, false]);
+    // Spec 0022, claim 9: its chat is known as a member's before anything was said in it.
+    assert.equal(recordOf().session, 'session-1');
   });
 }
 
@@ -737,6 +739,7 @@ test('claim 45: the same adapter under another name starts with no trust check a
   await becomes('idle');
   const [{ codex, variables }] = seen();
   assert.deepEqual([got('session/set_mode'), codex, variables.includes('OPENAI_API_KEY'), existsSync(join(at.folder, 'tmp'))], [[], SECRET, true, false]);
+  assert.equal(recordOf().session, undefined);
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {

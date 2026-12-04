@@ -1,0 +1,50 @@
+/* The voice page: what it adds to ../panel/panel.css. */
+body {
+  --mic-listening: light-dark(#3d71b0, #6f9bd1); --mic-hearing: light-dark(#37803a, #7ec27e); --mic-thinking: light-dark(#8f6b10, #d9b25b);
+  --mic-working: light-dark(#ab5c17, #e09a5b); --mic-speaking: light-dark(#8155c2, #b490e0); --mic-muted: light-dark(#6c7280, #8a8f9c);
+}
+#page { max-width: 640px; margin: 0 auto; }
+/* In a low pane only the band stays in sight, and the rest of the header scrolls (I8). */
+header.loose { display: contents; }
+.loose > .band { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); background: var(--ground); }
+.band { padding: 10px var(--side) 12px; }
+.band > .row:first-child { align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.state { font-size: 17px; font-weight: 600; line-height: 24px; }
+.sound { display: grid; grid-template-columns: 1fr 44px 1fr; align-items: center; max-width: 420px; height: 44px; margin: 6px auto 10px; }
+.sound svg { display: block; width: 100%; height: 44px; fill: currentColor; }
+.sound.listening { color: var(--mic-listening); } .sound.hearing { color: var(--mic-hearing); } .sound.thinking { color: var(--mic-thinking); }
+.sound.working { color: var(--mic-working); } .sound.speaking { color: var(--mic-speaking); } .sound.muted, .sound.none { color: var(--mic-muted); }
+.ring { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.mutes { gap: 8px; } .band p + .mutes { margin-top: 8px; }
+.mutes .mic-button { min-width: 78px; } .mutes .voice-button { min-width: 112px; }
+.mutes .stop { margin-left: auto; }
+.heard { padding: 10px var(--side) 12px; border-top: 1px solid var(--line); }
+.heard h3, .said h3 { margin-bottom: 4px; font-size: 14px; line-height: 20px; }
+.words { unicode-bidi: isolate; white-space: pre-wrap; overflow-wrap: anywhere; }
+.heard .words.short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.heard .words.long { max-height: 38vh; overflow-y: auto; }
+.heard .text-button { margin: 4px 0 0 -6px; }
+.said { padding: 14px var(--side) 20px; }
+.said li { padding: 7px 0; border-top: 1px solid var(--line); color: var(--soft); }
+.said li:first-child { border-top: 0; padding-top: 2px; }
+.said li:last-child { color: var(--text); }
+.newer { position: sticky; bottom: 10px; display: block; margin: 0 auto 10px; background: var(--ground); }
+.notice > .grow > .words { margin-top: 4px; color: var(--text); }
+.start { padding: 18px var(--side) 20px; }
+.start h2 { margin-bottom: 6px; font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+.start p { max-width: 60ch; }
+.start p + p { margin-top: 8px; }
+.start .button { margin-top: 12px; }
+.steps { margin: 12px 0 0; padding: 0; list-style: none; }
+.steps > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); }
+.steps > li + li { margin-top: 20px; }
+.vouch { margin-top: 8px; padding: 9px 10px; border-radius: 4px; background: var(--raised); line-height: 1.55; overflow-wrap: anywhere; }
+.steps .vouch + .button { margin-top: 8px; }
+.fold { padding: 0 var(--side) 14px; }
+.fold .text-button { margin-left: -6px; }
+.fold .button { margin-top: 8px; }
+.guard { margin: 8px 0 10px; padding: 9px 10px; border-radius: 4px; background: var(--warn-bg); }
+.small-form { display: flex; gap: 9px; padding: 12px; }
+@media (prefers-reduced-motion: reduce) { .sound { display: none; } .band > .row:first-child { margin-bottom: 10px; } }
+@media (max-height: 419px) { .sound { display: none; } .band > .row:first-child { margin-bottom: 8px; } .heard .words.short { -webkit-line-clamp: 2; } }
+@media (min-width: 640px) { body { --side: 24px; } }

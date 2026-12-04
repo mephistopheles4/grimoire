@@ -1,0 +1,75 @@
+// What the plugin's pages draw with: a small keyed renderer that touches only what changed, and
+// the rule for characters that nobody can see. Everything that reaches a page is drawn as text,
+// through `h` and `fill` alone.
+function drawing() {
+  'use strict';
+
+  const h = (tag, props, ...kids) => ({ tag, props: props ?? {}, kids: kids.flat(9).filter(kid => kid !== undefined && kid !== null && kid !== false && kid !== '') });
+  const drawn = new WeakMap();
+
+  function dress(node, was, now) {
+    for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      const value = now[name];
+      if (name === 'key') continue;
+      if (name.startsWith('on')) node[name] = value ?? null;
+      else if (name === 'value' || name === 'checked') {
+        if (node[name] !== value) node[name] = value;
+      } else if (value === was[name]) continue;
+      else if (value === undefined || value === false) node.removeAttribute(name);
+      else node.setAttribute(name, value === true ? '' : String(value));
+    }
+  }
+
+  function make(kid) {
+    if (typeof kid === 'string') return document.createTextNode(kid);
+    const node = ['svg', 'path', 'rect', 'circle'].includes(kid.tag) ? document.createElementNS('http://www.w3.org/2000/svg', kid.tag) : document.createElement(kid.tag);
+    dress(node, {}, kid.props);
+    fill(node, kid.kids);
+    return node;
+  }
+
+  function renew(node, was, now) {
+    if (was === now) return node;
+    if (typeof now === 'string') node.data = now;
+    else {
+      dress(node, was.props, now.props);
+      fill(node, now.kids);
+    }
+    return node;
+  }
+
+  function fill(parent, kids) {
+    const old = new Map((drawn.get(parent) ?? []).map(one => [one.name, one]));
+    const counts = new Map();
+    const now = kids.map(kid => {
+      const tag = kid.tag ?? '#';
+      const key = kid.props?.key;
+      if (key === undefined) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      const name = key === undefined ? `${tag}${counts.get(tag)}` : `${tag} ${key}`;
+      const known = old.get(name);
+      old.delete(name);
+      return { name, kid, node: known ? renew(known.node, known.kid, kid) : make(kid) };
+    });
+    for (const { node } of old.values()) node.remove();
+    let at = parent.firstChild;
+    for (const { node } of now) {
+      if (node === at) at = at.nextSibling;
+      else parent.insertBefore(node, at);
+    }
+    drawn.set(parent, now);
+  }
+
+  const HIDDEN = /(?!\r\n|[\n\t ])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+  /** Somebody's words as what to draw, with each hidden character as a red box (DESIGN.md, P8), and how many of those there are. */
+  function showHidden(text) {
+    const kids = [];
+    let at = 0;
+    for (const { 0: char, index } of text.matchAll(HIDDEN)) {
+      kids.push(text.slice(at, index), h('span', { class: 'hidden-char' }, `\\u{${char.codePointAt(0).toString(16).toUpperCase()}}`));
+      at = index + char.length;
+    }
+    return { count: kids.length / 2, kids: [...kids, text.slice(at)] };
+  }
+
+  return { h, fill, showHidden };
+}

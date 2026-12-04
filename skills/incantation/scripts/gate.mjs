@@ -244,6 +244,7 @@ export class Gate {
           pcm: Buffer.concat(turn.frames.slice(0, keep)),
           afterReply: turn.afterReply,
           overlap: turn.overlap,
+          nearLine: turn.overlap || this.playId !== turn.playId, // or a line began while it was heard
           firstAfterReply: first,
           barged: turn.barged,
           silenceMs: this.silenceMs,

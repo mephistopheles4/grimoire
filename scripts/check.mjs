@@ -110,8 +110,8 @@ const pluginNames = existsSync(join(root, PLUGINS_DIR))
 // folder: its manifest and its MCP registration. Rule 6c holds both.
 const ANTIGRAVITY_DIR = '.antigravity-plugin';
 const ANTIGRAVITY_MCP = 'mcp_config.json';
-// What Codex reads of the same folder: a manifest that starts nothing. Rule 6c
-// holds it.
+// What Codex reads of the same folder: its manifest and its MCP registration,
+// both in this one. Rule 6c holds them.
 const CODEX_DIR = '.codex-plugin';
 // Every other place the engine loads from is refused by rule 6c, so none of
 // them is read here.
@@ -1122,7 +1122,10 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 // The places are the plugin manifest reference's "Standard layout" as fetched
 // on 2026-10-18, beyond skills/ and hooks/hooks.json, which the rules above
 // read, and then what Antigravity's plugin docs and validator name as of
-// 2026-12-03, since it loads the same root. Unlike the keys, the places are a list of what is refused, so a
+// 2026-12-03, since it loads the same root. Of Codex's, read in openai/codex at
+// 8e5955eb, .app.json names apps that a plugin brings, and
+// .agents/plugins/marketplace.json would take the place of the marketplace that
+// the rules here read. Unlike the keys, the places are a list of what is refused, so a
 // default place the engine adds later passes until it is named here: read the
 // reference again when the engine adds one. The root is read
 // from the disk, not the walk, as the case rule above reads it: a local
@@ -1136,7 +1139,7 @@ for (const e of readdirSync(join(root, '.claude-plugin'))) {
 // 5's pathspec, as MOD_DIRS is. To use a key, add it to its set with a reason:
 // a key that loads or runs nothing needs only the reason, and a key that does
 // needs a rule that reads where it points, as 6b reads "hooks".
-const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md', 'plugin.json', '.gemini-plugin', 'hooks.json', 'rules', 'sidecars'];
+const LOAD_ROOTS = ['commands', 'agents', 'output-styles', 'workflows', 'themes', 'monitors', 'bin', '.mcp.json', '.lsp.json', 'settings.json', 'SKILL.md', 'plugin.json', '.gemini-plugin', 'hooks.json', 'rules', 'sidecars', '.app.json', '.agents'];
 const PLUGIN_KEYS = new Set(['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'types', 'hooks', 'mcpServers']);
 const MARKET_KEYS = new Set(['$schema', 'name', 'owner', 'description', 'plugins']);
 // version stays on the entry's list so rule 4's message to drop it still fires.
@@ -1168,12 +1171,14 @@ if (plugin.mcpServers !== undefined) {
 // newer one by that version, whichever plugin it came from. The registration is
 // compared as text, as Claude Code's is. Its working folder is the plugin's data
 // folder: in the plugin's own, an open session would stop an update on Windows.
-// Its time limit is longer than the longest start, which Antigravity's own is not.
+// The service's time limit is longer than the longest start, which Antigravity's own is not.
+// The second server is Incantation's (docs/spec/0023-incantation-page.md, S9), which Claude
+// Code does not get. Its longest call, a spoken line, ends itself after 280 seconds.
 // The manifest's displayName and logo are what Antigravity shows for the plugin;
 // they load and run nothing.
 const ANTIGRAVITY_MANIFEST = `${ANTIGRAVITY_DIR}/plugin.json`;
 const ANTIGRAVITY_KEYS = new Set(['$schema', 'name', 'displayName', 'version', 'description', 'logo', 'author', 'homepage', 'repository', 'license', 'keywords']);
-const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 } } }';
+const ANTIGRAVITY_TEXT = '{ "mcpServers": { "brigade": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/service/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 600 }, "incantation": { "command": "node", "args": ["${PLUGIN_ROOT}/brigade/voice/main.ts"], "cwd": "${PLUGIN_DATA}", "timeoutSeconds": 300 } } }';
 let antigravity = null;
 try {
   antigravity = JSON.parse(readFileSync(join(root, ANTIGRAVITY_DIR, 'plugin.json'), 'utf8'));
@@ -1191,19 +1196,29 @@ for (const e of existsSync(join(root, ANTIGRAVITY_DIR)) ? readdirSync(join(root,
   if (e !== 'plugin.json') fail(`${shown(`${ANTIGRAVITY_DIR}/${e}`)} is in a folder that holds plugin.json alone — no rule here reads it. Remove it.`);
 }
 if (!existsSync(join(root, ANTIGRAVITY_MCP)) || readFileSync(join(root, ANTIGRAVITY_MCP), 'utf8').trim() !== ANTIGRAVITY_TEXT) {
-  fail(`${ANTIGRAVITY_MCP} is not the one line that registers the Brigade service with Antigravity, which runs what it names in every session. To change it, change ANTIGRAVITY_TEXT in rule 6c of scripts/check.mjs.`);
+  fail(`${ANTIGRAVITY_MCP} is not the one line that registers the Brigade service and the voice server with Antigravity, which runs what it names in every session. To change it, change ANTIGRAVITY_TEXT in rule 6c of scripts/check.mjs.`);
 }
 for (const e of readdirSync(root)) {
   if (caseTwin(e, ANTIGRAVITY_MCP)) fail(`${shown(e)} at the root is ${ANTIGRAVITY_MCP} in another case — an install that folds case loads it, and the check reads only ${ANTIGRAVITY_MCP}. Rename it.`);
 }
-// Codex is not supported yet, and its manifest is a placeholder. Without one,
-// Codex reads .claude-plugin/plugin.json, which is not made for it. Each of the
-// three values is there because Codex reads a default place when the key is
-// missing: .mcp.json, hooks/hooks.json and skills/. An empty "skills" counts as
-// missing, so it names the manifest's own folder, which holds no skill.
+// Codex installs the same root too (docs/spec/0022-brigade-panel-codex.md, S8).
+// Without its manifest it reads .claude-plugin/plugin.json, which is not made for
+// it. The empty "hooks" is there because Codex else reads hooks/hooks.json, which
+// is Claude Code's. The registration is compared as text, as the two others are.
+// GRIMOIRE_BRIGADE_MEMBER in it is a security part: Codex gives a server a short
+// environment, and without that variable a member's shim would pass for a lead's,
+// and a member would be offered voice.
+// --host=codex turns the rules for Codex on, whatever name the app gives itself.
+// The interface is what Codex shows for the plugin, and loads and runs nothing. Its
+// keys are those that https://developers.openai.com/plugins/deploy/submission
+// required of a Codex plugin on 2026-12-03, without the four addresses that only a
+// review for OpenAI's own directory asks for.
 const CODEX_MANIFEST = `${CODEX_DIR}/plugin.json`;
-const CODEX_VALUES = { skills: `./${CODEX_DIR}/`, mcpServers: {}, hooks: {} };
-const CODEX_KEYS = new Set(['name', 'version', ...Object.keys(CODEX_VALUES)]);
+const CODEX_MCP = `${CODEX_DIR}/mcp.json`;
+const CODEX_VALUES = { skills: './skills/', mcpServers: `./${CODEX_MCP}`, hooks: {} };
+const CODEX_KEYS = new Set(['name', 'version', 'description', 'author', 'interface', ...Object.keys(CODEX_VALUES)]);
+const CODEX_INTERFACE = ['displayName', 'shortDescription', 'longDescription', 'developerName', 'category', 'capabilities', 'composerIcon', 'logo'];
+const CODEX_TEXT = '{ "mcpServers": { "brigade-lead": { "command": "node", "args": ["./brigade/service/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER", "GRIMOIRE_LINEAR_SLUG", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"], "startup_timeout_sec": 30, "tool_timeout_sec": 600 }, "incantation": { "command": "node", "args": ["./brigade/voice/main.ts", "--host=codex"], "cwd": ".", "env_vars": ["GRIMOIRE_BRIGADE_MEMBER"], "tool_timeout_sec": 300 } } }';
 let codex = null;
 try {
   codex = JSON.parse(readFileSync(join(root, CODEX_DIR, 'plugin.json'), 'utf8'));
@@ -1217,11 +1232,21 @@ if (codex === null || typeof codex !== 'object' || Array.isArray(codex)) {
   if (codex.name !== plugin.name) fail(`${CODEX_MANIFEST} calls the plugin "${shown(String(codex.name))}", .claude-plugin/plugin.json calls it "${shown(String(plugin.name))}"`);
   if (codex.version !== plugin.version) fail(`${CODEX_MANIFEST} is at version ${shown(String(codex.version))} and .claude-plugin/plugin.json at ${shown(String(plugin.version))} — set one version in all three manifests`);
   for (const [key, value] of Object.entries(CODEX_VALUES)) {
-    if (!isDeepStrictEqual(codex[key], value)) fail(`${CODEX_MANIFEST} "${key}" is not ${JSON.stringify(value)} — Codex is not supported yet, so its manifest starts nothing and loads no skill`);
+    if (!isDeepStrictEqual(codex[key], value)) fail(`${CODEX_MANIFEST} "${key}" is not ${JSON.stringify(value)} — Codex would load or run what no rule here reads`);
   }
+  if (!isDeepStrictEqual(Object.keys(codex.interface ?? {}).sort(), [...CODEX_INTERFACE].sort())) fail(`${CODEX_MANIFEST} "interface" does not hold exactly ${CODEX_INTERFACE.join(', ')} — the fields Codex requires, which load and run nothing. To change them, change CODEX_INTERFACE in rule 6c of scripts/check.mjs.`);
 }
 for (const e of existsSync(join(root, CODEX_DIR)) ? readdirSync(join(root, CODEX_DIR)) : []) {
-  if (e !== 'plugin.json') fail(`${shown(`${CODEX_DIR}/${e}`)} is in a folder that holds plugin.json alone — no rule here reads it. Remove it.`);
+  if (e !== 'plugin.json' && e !== 'mcp.json') fail(`${shown(`${CODEX_DIR}/${e}`)} is in a folder that holds plugin.json and mcp.json alone — no rule here reads it. Remove it.`);
+}
+if (!existsSync(join(root, CODEX_DIR, 'mcp.json')) || readFileSync(join(root, CODEX_DIR, 'mcp.json'), 'utf8').trim() !== CODEX_TEXT) {
+  fail(`${CODEX_MCP} is not the one line that registers the Brigade service and the voice server with Codex, which runs what it names in every chat. To change it, change CODEX_TEXT in rule 6c of scripts/check.mjs.`);
+}
+// Codex also reads agents/openai.yaml in a skill's own folder, which can name an
+// MCP server to install in the person's global settings, with nobody asked where
+// Codex approves by itself (core/src/mcp_skill_dependencies.rs at 8e5955eb).
+for (const f of files.map(f => relRaw(f))) {
+  if (/^(plugins\/[^/]+\/)?skills\/(.*\/)?agents\/openai\.yaml$/i.test(f)) fail(`${shown(f)} is a file Codex reads with the skill, and it can name a server to install — no rule here reads it. Remove it.`);
 }
 for (const e of readdirSync(root, { withFileTypes: true })) {
   const hit = LOAD_ROOTS.find(d => e.name === d || caseTwin(e.name, d));
@@ -1231,11 +1256,11 @@ for (const e of readdirSync(root, { withFileTypes: true })) {
 // the engine loads the same default places at its root, and its manifest keys
 // are held to the same list. A second plugin has no mod and no MCP server, so `hooks`,
 // `types` and `mcpServers` are off its key list, and its hooks/ folder is a place the engine loads, not
-// the mod's folder it is at the repository root. What Antigravity reads is refused in it too. Its manifest must carry a
+// the mod's folder it is at the repository root. What Antigravity and Codex read is refused in it too. Its manifest must carry a
 // version, because rule 5 reads it, and the skills/ and .claude-plugin/ names
 // are read by exact spelling, as the root's are.
 const PLUGIN_ONLY_KEYS = new Set([...PLUGIN_KEYS].filter(k => !['types', 'hooks', 'mcpServers'].includes(k)));
-const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks', ANTIGRAVITY_DIR, ANTIGRAVITY_MCP];
+const PLUGIN_LOAD_ROOTS = [...LOAD_ROOTS, 'hooks', ANTIGRAVITY_DIR, ANTIGRAVITY_MCP, CODEX_DIR];
 for (const name of pluginNames) {
   const dir = `${PLUGINS_DIR}/${name}`;
   const m = pluginManifests.get(name);

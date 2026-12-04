@@ -7,14 +7,14 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createContext, runInContext } from 'node:vm';
 import { assembleBrowserPage, assemblePage } from '../brigade/panel/assemble.ts';
-import { PANEL_REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
+import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
+import { openDocument, settle } from './page-stand-in.mjs';
 
 const KEY = 'a'.repeat(32);
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
@@ -22,202 +22,41 @@ const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
 const script = scriptOf(assemblePage());
 const browserScript = scriptOf(assembleBrowserPage().html);
 
-// --- a document with only what the page uses ---
-
-class Style extends Map {
-  setProperty(name, value) { this.set(name, value); }
-  getPropertyValue(name) { return this.get(name) ?? ''; }
-  removeProperty(name) { this.delete(name); }
-}
-
-class Element {
-  constructor(tag, page) {
-    Object.assign(this, { tag, page, kids: [], attributes: new Map(), style: new Style(), parent: undefined, value: '', checked: false });
-    this.classList = { toggle: (name, isOn) => this.setAttribute('class', isOn ? name : '') };
-  }
-  get tagName() { return this.tag.toUpperCase(); }
-  get firstChild() { return this.kids[0] ?? null; }
-  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
-  get isConnected() { return this === this.page.body || (this.parent?.isConnected ?? false); }
-  get textContent() { return this.kids.map(kid => kid.data ?? kid.textContent).join(''); }
-  set textContent(text) { this.kids = text === '' ? [] : [{ data: text, parent: this }]; }
-  set innerHTML(_) { throw new Error('The page made markup from a string.'); }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name) { this.attributes.delete(name); }
-  insertBefore(node, at) {
-    node.remove();
-    this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, node);
-    node.parent = this;
-  }
-  remove() {
-    this.parent?.kids.splice(this.parent.kids.indexOf(this), 1);
-    this.parent = undefined;
-    if (!this.page.activeElement.isConnected) this.page.activeElement = this.page.body;
-  }
-  all() { return this.kids.flatMap(kid => (kid.all ? [kid, ...kid.all()] : [])); }
-  is(selector) {
-    if (selector.startsWith('.')) return (this.getAttribute('class') ?? '').split(' ').includes(selector.slice(1));
-    return selector.startsWith('[') ? this.attributes.has(selector.slice(1, -1)) : this.tag === selector;
-  }
-  querySelectorAll(selectors) { return this.all().filter(node => selectors.split(', ').some(selector => node.is(selector))); }
-  querySelector(selectors) { return this.querySelectorAll(selectors)[0] ?? null; }
-  closest(selector) { return this.is(selector) ? this : (this.parent?.closest(selector) ?? null); }
-  focus() { this.page.activeElement = this; }
-  scrollIntoView() {}
-  // Each element stands 10 lower than the one before it, so a new one above moves it.
-  getBoundingClientRect() { return { left: 0, top: this.page.body.all().indexOf(this) * 10 - this.page.window.scrollY, width: 0, height: 0 }; }
-}
-
-class Text {
-  constructor(data) { this.data = data; }
-  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
-  remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = undefined; }
-}
-
-const settle = async () => {
-  for (let i = 0; i < 5; i++) await new Promise(setImmediate);
-};
-
 /**
- * The page, drawn and connected. `snapshot` is what the service answers, and a test changes it.
- * `app` holds what the page sent: `app.calls`, `app.messages`, `app.links`. A function in
- * `app.tools` answers a tool. What `app.holds` names gets no answer until `app.release()`.
+ * The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it.
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes = {}, { abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, answers, hash = '#the-code' } = {}) {
-  const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map(), last: 0 };
-  const listeners = new Map();
-  const listen = (name, act) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
-  const parent = {};
-  const page = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
-  const window = {
-    parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
-    matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
-    ResizeObserver: class { observe() {} },
-    setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
-    clearTimeout: id => clock.timers.delete(id),
-    Date: class extends Date {
-      constructor(...given) { super(...(given.length ? given : [clock.now])); }
-      static now() { return clock.now; }
-    },
-  };
-  page.window = window;
-  page.createElement = tag => {
-    assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
-    return new Element(tag, page);
-  };
-  page.createElementNS = (_, tag) => new Element(tag, page);
-  page.createTextNode = data => new Text(data);
-  page.documentElement = new Element('html', page);
-  page.body = new Element('body', page);
-  page.activeElement = page.body;
-  page.getElementById = id => page.body.all().find(node => node.getAttribute('id') === id) ?? null;
-  for (const id of ['panel', 'live', 'page-key', 'page-host']) {
-    const node = new Element('div', page);
-    node.setAttribute('id', id);
-    page.body.insertBefore(node);
-  }
-  page.getElementById('page-key').textContent = JSON.stringify(KEY);
-  page.getElementById('page-host').textContent = JSON.stringify('antigravity');
-
+async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', ...options } = {}) {
   const snapshot = {
-    fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
+    fallbackMode: false, activeLead: LEAD, acts: 'on', linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
     pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
-    autonomy: { level: 2, setAt: clock.now }, ...changes,
+    autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
   };
-  const app = {
-    calls: [], messages: [], links: [], replies: [], posts: [], addresses: [], holds: new Set(), held: [], takes: () => ({}),
-    tools: { panel_snapshot: () => snapshot },
-    deliver: (data, source = parent) => { for (const act of listeners.get('message')) act({ source, data }); },
-    say: (method, params) => app.deliver({ jsonrpc: '2.0', method, params }),
-    release: () => { for (const answer of app.held.splice(0)) answer(); },
-  };
-  parent.postMessage = message => {
-    const { id, method, params } = structuredClone(message);
-    const answer = result => () => app.deliver({ jsonrpc: '2.0', id, result: structuredClone(result) });
-    const give = (name, act) => (app.holds.has(name) ? app.held.push(act) : setImmediate(act));
-    if (method === undefined) app.replies.push(message);
-    if (method === 'ui/initialize') give(method, answer({ hostCapabilities: abilities, hostContext: context }));
-    if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
-    if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, answer(app.takes())); }
-    if (method !== 'tools/call') return;
-    app.calls.push({ tool: params.name, ...params.arguments });
-    give(params.name, () => {
-      const given = app.tools[params.name](params.arguments);
-      answer(typeof given === 'string' ? { isError: true, content: [{ type: 'text', text: `Refused: ${given}.` }] } : { content: [], structuredContent: given })();
+  const around = (window, app) => {
+    const call = ({ tool, inputs }) => {
+      app.calls.push({ tool, ...inputs });
+      const given = app.tools[tool](inputs);
+      return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
+    };
+    Object.assign(app, { posts: [], addresses: [] });
+    Object.assign(window, {
+      location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
+      fetch: async (path, { headers, body, ...options }) => {
+        assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
+        app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
+        if (path === '/call') assert.equal(options.signal.patience, 30_000);
+        const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : call(JSON.parse(body)) };
+        return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
+      },
     });
   };
-
-  // --- what the page for a browser has around it ---
-  const call = ({ tool, inputs }) => {
-    app.calls.push({ tool, ...inputs });
-    const given = app.tools[tool](inputs);
-    return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
-  };
-  Object.assign(window, {
-    location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
-    fetch: async (path, { headers, body, ...options }) => {
-      assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
-      app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
-      if (path === '/call') assert.equal(options.signal.patience, 30_000);
-      const { status = 200, body: given } = answers(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : call(JSON.parse(body)) };
-      return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
-    },
+  const opened = await openDocument({
+    script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-key': KEY, 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
+    tools: { panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools }, ...options,
   });
-
-  createContext(window);
-  window.window = window;
-  runInContext(answers ? browserScript : script, window);
-  await settle();
-
-  const passed = async ms => {
-    const end = clock.now + ms;
-    for (;;) {
-      const [id, timer] = [...clock.timers].sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
-      if (!timer || timer.at > end) break;
-      clock.timers.delete(id);
-      clock.now = Math.max(clock.now, timer.at);
-      timer.act();
-      await settle();
-    }
-    clock.now = end;
-    await settle();
-  };
-  const root = page.getElementById('panel');
-  const seen = () => root.textContent;
-  const buttons = () => root.querySelectorAll('button, a, input, textarea').filter(node => !node.closest('[hidden]'));
-  const find = label => buttons().find(node => node.textContent === label || node.getAttribute('aria-label') === label || node.getAttribute('id') === label);
-  const event = (more = {}) => ({ detail: 1, preventDefault() {}, ...more });
-  const press = async (label, more) => {
-    const node = find(label);
-    assert.ok(node, `no "${label}" in: ${seen()}`);
-    node.focus();
-    node.onclick(event(more));
-    await settle();
-  };
-  const type = async (id, text) => {
-    const node = page.getElementById(id);
-    node.focus();
-    node.value = text;
-    node.oninput({ target: node });
-    await settle();
-  };
-  const turnTo = async isHidden => {
-    page.hidden = isHidden;
-    for (const act of listeners.get('visibilitychange')) act();
-    await settle();
-  };
-  const leave = async () => {
-    for (const act of listeners.get('pagehide')) act();
-    await settle();
-  };
-  const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
-  const callsOf = tool => app.calls.filter(call => call.tool === tool);
-  const asked = () => callsOf('panel_snapshot').length;
-  return { app, snapshot, page, root, passed, seen, find, press, type, turnTo, leave, isOff, callsOf, asked };
+  return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
 }
 
 const member = (name, more = {}) => ({ id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more });
@@ -351,23 +190,53 @@ test('claim 12: a hidden page asks nothing, and asks at once when it is seen aga
   assert.equal(unseen.asked(), 0);
 });
 
-test('claim 11: the mic\'s band shows while there is a frame, with a poll each half second, and one gap keeps it', async () => {
-  const opened = await openPage({ mic: { stamp: 1, word: 'hearing', digits: '012345670123456701234567', voice: 'on' } });
-  const { snapshot, seen, passed, asked, press, callsOf, app } = opened;
-  assert.match(seen(), /Hearing/);
+test('claim 11: the mic\'s line shows while voice is on, with a poll each half second, and one gap keeps it', async () => {
+  const { snapshot, root, seen, passed, asked, press, callsOf, app } = await openPage({ mic: { isMuted: false } });
+  const line = () => root.querySelector('.mic')?.textContent;
+  assert.equal(line(), 'The mic is openMuteStop');
   app.tools.panel_mic_command = () => ({ written: 'mute' });
-  for (const label of ['Mute mic', 'Mute voice']) await press(label, { detail: 2 });
+  for (const label of ['Mute', 'Stop']) await press(label, { detail: 2 });
   assert.equal(callsOf('panel_mic_command').length, 0, 'the second click of a double click does not undo the first');
-  await press('Mute mic');
+  await press('Mute');
   assert.deepEqual(callsOf('panel_mic_command'), [{ tool: 'panel_mic_command', command: 'mute', key: KEY }]);
+  snapshot.mic = { isMuted: true };
   const before = asked();
   await passed(2500);
   assert.equal(asked() - before, 5);
+  assert.equal(line(), 'The mic is mutedUnmuteStop');
+  await press('Unmute');
+  assert.equal(callsOf('panel_mic_command').at(-1).command, 'unmute');
   snapshot.mic = null;
   await passed(500);
-  assert.match(seen(), /Hearing/);
+  assert.equal(line(), 'The mic is mutedUnmuteStop');
   await passed(500);
-  assert.doesNotMatch(seen(), /Hearing/);
+  assert.equal(line(), undefined);
+  assert.doesNotMatch(seen(), /\bmic\b|voice/i);
+});
+
+test('M3 and M4: Stop takes the line away until voice is on again, and a refused one leaves it with the reason', async () => {
+  const { snapshot, root, page, press, passed, callsOf, app } = await openPage({ mic: { isMuted: false } });
+  app.tools.panel_mic_command = () => MIC_REFUSALS.unstopped;
+  await press('Stop');
+  assert.equal(root.querySelector('.mic').textContent, `The mic is openMuteStopRefused: ${MIC_REFUSALS.unstopped}.`);
+  app.tools.panel_mic_command = () => {
+    return { stopped: true };
+  };
+  app.holds.add('panel_snapshot');
+  await passed(500); // This poll's answer still says that the mic is open, and comes last.
+  const late = app.held.splice(0);
+  app.tools.panel_snapshot = () => ({ ...snapshot, mic: { isMuted: false } });
+  await press('Stop');
+  for (const answer of late) answer();
+  await passed(0);
+  assert.deepEqual(callsOf('panel_mic_command').at(-1), { tool: 'panel_mic_command', command: 'stop', key: KEY });
+  assert.equal(root.querySelector('.mic')?.textContent, undefined);
+  await passed(100);
+  assert.match(page.getElementById('live').textContent, /The mic is closed\./);
+  app.holds.clear();
+  app.release();
+  await passed(2500);
+  assert.equal(root.querySelector('.mic')?.textContent, 'The mic is openMuteStop', 'voice is on again');
 });
 
 test('claim 12: a refresh keeps the typing, the focus and what is open', async () => {
@@ -880,12 +749,230 @@ test('D7: Read, next marks a question with its answer once, and is off until the
   assert.equal(callsOf('panel_mark_decision').length, 1, 'the second click of a double click lands on the next one');
 });
 
+// --- in Codex (docs/spec/0022-brigade-panel-codex.md, S5 to S7; the claim numbers are that spec's S12) ---
+
+const DOCKED = { host: 'codex', context: { displayMode: 'fullscreen' } };
+const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', source: 'lead', waiting: false, work: 'HAR-33', question: 'Which tide table?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: '', revisit: '', answers: '' };
+/** A snapshot with something for each act of the panel. */
+const full = acts => ({
+  acts,
+  cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true }) })],
+  todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
+  mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
+  decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
+  autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
+});
+/** Every control of a full panel that can be pressed, with all of its rows open. One that is off stands there with a star. */
+async function controls(opened) {
+  const { press, passed, root, find } = opened;
+  await passed(HALF);
+  const names = () => root.querySelectorAll('button, input, textarea').filter(node => !node.closest('[hidden]')).map(node => `${node.getAttribute('aria-label') ?? node.textContent}${node.getAttribute('aria-disabled') === 'true' ? '*' : ''}`);
+  for (const title of ['tide-tables', 'berth-planner']) await press(title);
+  const all = names();
+  await press('tab-decisions');
+  const flagged = root.querySelectorAll('button').find(node => node.textContent === 'Flagged to revisit1');
+  flagged.onclick({ detail: 1 });
+  await settle();
+  await press('flagged-k1');
+  all.push(...names());
+  assert.ok(find('tab-pulls'));
+  return [...new Set(all)];
+}
+const VIEWING = [
+  'Sessions2', 'Decisions1', 'Pull requests', 'tide-tables', 'berth-planner', 'Dismiss', 'Show all 2,500', 'Claudeweek 32%', 'Search decisions', 'Skip',
+  'Flagged to revisit1', 'History1', 'a (unread)',
+];
+
+test('claims 16 and 17: while the acts do not pass, a notice says why, and only Stop, Deny and a lower level work', async () => {
+  const says = {
+    unproven: 'The buttons work once the lead has used Brigade in this chat.',
+    changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.',
+  };
+  for (const [acts, words] of Object.entries(says)) {
+    const opened = await openPage(full(acts), DOCKED);
+    assert.deepEqual(opened.root.querySelectorAll('.notice').map(node => node.textContent), [words]);
+    const all = await controls(opened);
+    const works = ['Ask: tide-tables', 'Stop', 'Deny', '1 Manual'];
+    assert.deepEqual(all.filter(name => !name.endsWith('*') && !VIEWING.includes(name)).sort(), works.sort(), acts);
+    const off = ['Allow once*', 'Done: Merge it*', 'Take over*', 'Mute*', 'Stop*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
+    assert.deepEqual(all.filter(name => name.endsWith('*')).sort(), off.sort(), acts);
+    await opened.press('2 Auto');
+    await opened.press('tab-sessions');
+    await opened.press('Done: Merge it');
+    await opened.press('Claudeweek 32%');
+    assert.match(opened.seen(), /resets in 4d/, 'a plan opens in this page alone');
+    assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))], ['panel_snapshot'], 'what is off does nothing');
+
+    const answer = { said: 'Done.', level: 1, previousLevel: 2, setAt: 1, request: 'r1', input: 'x'.repeat(2500), fullLength: 2500 };
+    const ACTS = ['panel_request_detail', 'panel_answer_request', 'panel_set_autonomy', 'panel_stop_member'];
+    for (const tool of ACTS) opened.app.tools[tool] = () => answer;
+    for (const label of ['Show all 2,500', 'Deny', '1 Manual', 'Stop', 'Stop it']) {
+      await opened.press(label);
+      await opened.passed(HALF);
+    }
+    assert.deepEqual(opened.app.calls.map(({ tool }) => tool).filter(tool => tool !== 'panel_snapshot'), ACTS);
+  }
+  const opened = await openPage(full('on'), DOCKED);
+  assert.equal(opened.root.querySelectorAll('.notice').length, 0);
+  opened.snapshot.acts = 'changed';
+  await opened.passed(2500);
+  assert.equal(opened.page.getElementById('live').textContent, says.changed);
+});
+
+test('S6.4: when the service refuses the page\'s own calls as of an unknown form, the page drops its data and says what happened', async () => {
+  const says = 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.';
+  const opened = await openPage(full('on'), DOCKED);
+  const { panel_snapshot: snapshot } = opened.app.tools;
+  await opened.press('tide-tables');
+  await opened.press('Stop');
+  opened.app.tools.panel_snapshot = () => REFUSALS.codexForm;
+  await opened.passed(600);
+  assert.equal(opened.seen(), says);
+  assert.equal(opened.page.getElementById('live').textContent, says);
+  // It keeps asking, so what still works comes back when its calls have their form again.
+  opened.app.tools.panel_snapshot = snapshot;
+  opened.snapshot.acts = 'changed';
+  await opened.passed(2500);
+  assert.equal(opened.isOff('Allow once'), true);
+  assert.equal(opened.find('Stop it'), undefined, 'what was open is gone too');
+});
+
+test('A8: a level that a change in Codex put back is not said to come from a restart', async () => {
+  const reset = { autonomy: { level: 1, setAt: 0 }, decisions: { ...full('on').decisions, history: [{ ...LOGGED, source: 'pane' }] } };
+  assert.match((await openPage({ ...reset, acts: 'on' }, DOCKED)).seen(), /Set back to Manual when the app or the service restarted/);
+  assert.doesNotMatch((await openPage({ ...reset, acts: 'changed' }, DOCKED)).seen(), /restarted/);
+});
+
+test('claim 16: in Codex each quick action and a lowered level show their line to copy, whatever the app says it can do, and the page tells the chat nothing', async () => {
+  const LINES = { Ask: 'What does tide-tables need from me?', Merge: 'Merge PR 7.', 'Clean up': 'Clean up tide-tables.' };
+  for (const [label, line] of Object.entries(LINES)) {
+    const { press, seen, find, app } = await openPage({ ...full('on'), cards: [card('tide-tables', { quickAction: { action: label, label, line, quickDigest: 'q1' } })] }, DOCKED);
+    await press('tide-tables');
+    await press(`${label}: tide-tables`);
+    assert.ok(seen().includes(`The panel can't send from here. Copy this into the lead's chat:${line}`), seen());
+    assert.equal(find('Send it'), undefined);
+    await press('Copy');
+    assert.ok(find('Copied'));
+    assert.deepEqual(app.messages, []);
+  }
+  const opened = await openPage(full('on'), DOCKED);
+  opened.app.tools.panel_set_autonomy = ({ level }) => ({ level: (opened.snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
+  await opened.press('1 Manual');
+  assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1 \(Manual\)\./);
+  assert.deepEqual(opened.app.messages, []);
+});
+
+test('claim 14: in the chat the page asks once, for the counts alone, and has no button', async () => {
+  const opened = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' } });
+  const { app, seen, root, passed, callsOf, turnTo } = opened;
+  assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.');
+  assert.equal(root.querySelectorAll('button, a, input, textarea').length, 0);
+  await passed(60_000);
+  await turnTo(true);
+  await turnTo(false);
+  assert.deepEqual(callsOf('panel_snapshot'), [{ tool: 'panel_snapshot', countsOnly: true, key: KEY }]);
+  assert.deepEqual(app.told, ['ui/notifications/initialized']);
+});
+
+test('claim 14: docked, the page asks for everything and polls, and back in the chat it drops it all and stops', async () => {
+  const opened = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' } });
+  const { app, page, seen, passed, callsOf, asked, type, press, snapshot } = opened;
+  const turn = async displayMode => {
+    app.say('ui/notifications/host-context-changed', { displayMode });
+    await settle();
+  };
+  const whole = () => callsOf('panel_snapshot').filter(call => !call.countsOnly).length;
+  await turn('fullscreen');
+  assert.equal(whole(), 1);
+  assert.match(seen(), /tide-tables asks for permission/);
+  await passed(1000);
+  assert.equal(whole(), 3, 'it polls');
+
+  // Something was spoken, and a question and a search are under way when it goes back.
+  snapshot.requests.push(request('npm test', { id: 'r2', name: 'berth-planner' }));
+  await passed(600);
+  assert.match(page.getElementById('live').textContent, /berth-planner asks for permission/);
+  await press('tab-decisions');
+  await type('search', 'tide');
+  app.holds.add('panel_snapshot');
+  await passed(500);
+  app.holds.clear();
+  const before = asked();
+  await turn('inline');
+  app.release();
+  await settle();
+  await passed(60_000);
+  assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.');
+  assert.equal(page.getElementById('live').textContent, '');
+  assert.deepEqual(callsOf('panel_snapshot').slice(before), [{ tool: 'panel_snapshot', countsOnly: true, key: KEY }]);
+  // A change of something else is no change of where it stands.
+  app.say('ui/notifications/host-context-changed', { theme: 'dark' });
+  await settle();
+  assert.equal(asked(), before + 1);
+
+  // The old poll is no reason to wait with the new one.
+  app.holds.add('panel_snapshot');
+  await turn('fullscreen');
+  await turn('inline');
+  await turn('fullscreen');
+  assert.equal(seen(), '', 'nothing of before is drawn while it waits');
+  app.release();
+  await settle();
+  assert.match(seen(), /Waiting on you/);
+  assert.equal(page.getElementById('search'), null, 'and it starts on Sessions');
+});
+
+test('claim 14: what was asked for and not sent yet goes when the page moves, so nothing but the counts is asked from the chat', async () => {
+  const { app } = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' }, isSilent: true });
+  for (const displayMode of ['fullscreen', 'inline', 'fullscreen', 'inline', 'fullscreen', 'inline']) {
+    app.say('ui/notifications/host-context-changed', { displayMode });
+    await settle();
+  }
+  assert.equal(app.calls.length, 4, 'the rest waits for one of these to be answered');
+  app.release();
+  await settle();
+  assert.deepEqual(app.calls.slice(4).map(({ countsOnly }) => countsOnly), [true]);
+});
+
+test('claim 14: the page says that it is there though the service never answers, and draws the small form without the counts', async () => {
+  const opened = await openPage({}, { host: 'codex', isSilent: true });
+  assert.deepEqual(opened.app.told, ['ui/notifications/initialized']);
+  assert.equal(opened.seen(), 'Press Expand to open Brigade beside this chat.');
+});
+
+test('E1: in Codex a page that has ended says how to open it again there', async () => {
+  const opened = await openPage({}, DOCKED);
+  opened.app.tools.panel_snapshot = () => PANEL_REFUSALS.key;
+  await opened.passed(2500);
+  assert.match(opened.seen(), /^Close this panel and open it again.*Open Brigade again from the app's own list/);
+  assert.doesNotMatch(opened.seen(), /side pane/);
+});
+
+test('E3: when the first question is refused, the page says why', async () => {
+  const again = await openPage({}, { ...DOCKED, tools: { panel_snapshot: () => REFUSALS.codexMember } });
+  await again.passed(2500);
+  assert.equal(again.seen(), `Refused: ${REFUSALS.codexMember}.`);
+});
+
+test('claim 15: only bridge.js names an app around the page or a method of its protocol', () => {
+  const read = name => readFileSync(new URL(`../brigade/panel/${name}`, import.meta.url), 'utf8');
+  const NAMED = /antigravity|codex|chatgpt|openai|postMessage|\bui\/|tools\/call|notifications\/|displayMode|fullscreen/i;
+  // A session's own app has a colour, wherever the panel stands.
+  const ofSessions = { 'panel.js': /^ {2}const APPS = .*$/m, 'panel.css': /^ {2}--claude: .*$|^\.of-claude .*$/gm };
+  for (const [name, line] of Object.entries(ofSessions)) {
+    const text = read(name);
+    assert.match(text, line);
+    assert.doesNotMatch(text.replace(line, ''), NAMED, name);
+  }
+  assert.match(read('bridge.js'), NAMED);
+});
+
 // --- the page for a browser (spec 0021, S4) ---
 
 const OTHER = `77d0be41${LEAD.slice(8)}`;
 const LIVE = [
   { lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: Date.parse('2026-12-03T14:00:00Z'), harness: 'Antigravity' },
-  { lead: OTHER, label: '77d0be41', updatedAt: 0, harness: 'Antigravity' },
+  { lead: OTHER, label: '77d0be41', updatedAt: 0, harness: 'Codex' },
 ];
 const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.$/;
 
@@ -918,7 +1005,7 @@ test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that ask
   assert.match(seen(), /^harbourAntigravity1f3c9a2bChangeSign out/);
   await press('Change');
   assert.match(seen(), /^Which lead\?These are open now/);
-  assert.deepEqual(root.querySelectorAll('.pick').map(node => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameAntigravity77d0be41']);
+  assert.deepEqual(root.querySelectorAll('.pick').map(node => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameCodex77d0be41']);
   root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.at(-1).lead, OTHER);
@@ -945,6 +1032,9 @@ test('claim 9: in a browser the higher levels are off, and a lower one shows the
   await opened.press('level-1');
   assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
+
+  const codex = await openInBrowser({ leads: [{ ...LIVE[0], harness: 'Codex' }], autonomy: { level: 1, setAt: 0 } });
+  assert.match(codex.seen(), /To raise it, use the Brigade panel in the Codex app\./);
 
   const turbo = await openInBrowser({ autonomy: { level: 3, setAt: 0, goal: 'HAR-1 merged' } });
   assert.match(turbo.seen(), /Goal: HAR-1 merged/);

@@ -752,7 +752,9 @@ export async function startListener(options = {}) {
       }
       sttFails = 0;
       if (userMuted) {
-        if (isUnmuteWord(text)) setMuted(false);
+        // A holder speaks for a model that may not undo the mute. So near one of its lines the
+        // word is not taken, whatever the line said: it can be that line, heard back.
+        if (isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
         return;
       }
       if (isMuteWord(text)) {

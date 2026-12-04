@@ -1,6 +1,6 @@
 // The one entry file of the Brigade service (docs/spec/0017-brigade-service.md).
 //
-//   node main.ts [--member=<id>]            the shim, as a harness starts it
+//   node main.ts [--member=<id>] [--host=codex]  the shim, as a harness starts it
 //   node main.ts launch <folder> <address>  starts the service and exits
 //   node main.ts service <folder> <address> the service
 

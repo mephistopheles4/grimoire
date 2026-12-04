@@ -6,16 +6,18 @@
 
 **A familiar at your shoulder. Think out loud together.**
 
-A voice pair-programming partner for Claude Code. `/incantation` turns a session
+A voice pair-programming partner for Claude Code,
+[the Antigravity app](#in-the-antigravity-app) and
+[the Codex app](#in-the-codex-app). `/incantation` turns a session
 into one you talk with: it greets you, speaks short plain turns (one fact at a
 time), listens at all times, says any request that changes anything back before it
 acts, and speaks unasked only when something needs you. Talk over it at any
 time and it stops.
 
 Hearing and speaking run locally on your CPU inside the listener's own
-processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port), and only
-transcribed text reaches Claude. Incantation is a skill of the `grimoire`
-plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
+processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port to the
+network), and no audio leaves your machine. What is heard reaches your model's
+provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. If you
 installed the earlier `incantation@mephistopheles4` plugin, uninstall it. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
@@ -119,6 +121,117 @@ show as your messages and are not repeated.
 > Incantation runs, the mic stays open continuously. Audio stays on your machine,
 > but everything transcribed reaches your model provider as chat (and `claude.ai`
 > / signed-in devices if Remote Control is on). A muted mic sends nothing.
+
+## In the Antigravity app
+
+There a page named **Incantation** opens beside the chat, and it brings your words
+into that chat. It needs grimoire installed as a plugin in Antigravity and Node 24 or
+later on your PATH. The speech runtime is the same one for every app: one that you
+installed from Claude Code is enough, else see [Install in a terminal](#install-in-a-terminal).
+
+1. Type `/incantation` in the chat. Asked in plain words, the model does not start it.
+2. Press **Start listening** on the page. The mic opens now and not before. The voice
+   can take a minute to warm up.
+3. Talk. The app asks before it runs a tool such as `say`: allow it for the conversation
+   or always, or each line waits for you. The page shows the state, the last line it
+   heard and the newest 20 lines said, with **Mute**, **Mute voice** and **Stop**.
+4. Say "that's all", press **Stop**, close the page's tab, or type a message. The first
+   three close the mic by themselves. After a typed message the model closes it.
+
+**Use a headset.** With loud speakers the mic can hear the chat's own lines.
+
+**The mic stays open out of sight.** Closing the side pane, looking at another chat and
+locking the screen end nothing. Closing the tab ends voice within half a minute, and
+after a sleep the mic closes as the computer wakes. After 30 minutes with nothing heard
+voice ends by itself, but talk in the room counts as heard. While the page is out of
+sight, these still show that the mic is open: the short word after each remark, the
+system's own mic sign, the band in an open Claude Code session, and the line `The mic is open` in an open
+Brigade panel, where **Stop** ends voice too.
+
+What else is different there:
+
+- **Anything the mic hears interrupts the work,** a remark in the room too. The model
+  then goes on by itself. A call that is already running may finish first. Mute the mic
+  in a noisy room.
+- **Unmute the mic yourself:** press **Unmute**, or say "unmute" alone while no line
+  plays. The model has no tool for that.
+- **Nothing says "I need your OK on screen".** A question of the app's waits silently.
+  When nothing comes back from the chat for a while, the progress lines tell you to look
+  at the screen.
+- **Voice belongs to one chat.** A second start, in any app, is refused until you stop
+  the first.
+- **`/incantation observe` is not there.** The command line of Antigravity shows no page,
+  so it has no voice.
+- **What the mic hears goes to the provider of the chat's model,** Google or another one
+  that you picked there, as text. So does each line the chat says. The app keeps both with
+  the chat, and can show it on your other devices. People in the room and on a call are in
+  it. The folder of this skill can go there when the setup is missing, and so can the
+  names of your microphones.
+- **A page of any other server in the chat can send messages that the model takes as
+  yours,** with or without voice. Each heard line has a random mark that the model has to
+  check before it changes or says something, which is there to stop a made-up one. Other messages have no
+  such check. So be careful which servers and which projects' settings you trust.
+
+The code is the same on Windows, macOS and Linux. Nobody has tried voice in this app on
+macOS or Linux.
+
+## In the Codex app
+
+It works as in the Antigravity app, with the same page, the same speech runtime and the same
+ways to end it. Only the Brigade panel's **Mute** and **Stop** wait there until that chat has
+used Brigade. Those on the Incantation page always work. It needs grimoire installed as a plugin in Codex. The `codex` command line
+shows no page, so it has no voice. What is different:
+
+1. **Start.** Type `$incantation` in the chat. When the page stands inside the chat, press
+   **Expand** on it.
+2. **Send one sentence, once in each chat.** The page shows it, with **Copy**. Codex does not
+   take what a page writes as yours, so until you have sent it yourself the chat reads your
+   spoken words and does not act on them. It holds a random code. A new chat, or a restart of
+   the app, needs a new one.
+3. **Press Start listening.** The mic opens now and not before.
+
+- **A spoken "wait" does not stop the work at once.** Your words reach the chat when its turn
+  ends. It looks for them before each change it makes, and then stops before the next one. To
+  stop a long step, press the app's own stop button. "Stop" closes the mic at once, as
+  anywhere. The work you had asked for goes on and is reported in writing.
+- **A remark in the room stops the work before its next change,** and the chat then goes on.
+  Mute the mic in a noisy room.
+- **Whoever has the code can write as you in that chat.** A made-up heard line has no mark that
+  the voice server gave out, and the chat has to check that mark before it changes something or
+  sends something off your machine, such as a web search. For an answer in words or a look into
+  files it has not. So don't give the code to anyone. **Copy** puts it into your clipboard, which
+  your system may sync, and which another page in the app may be able to read or replace.
+  Before you send the sentence, check that its code is the one on the page. Copying something
+  else afterwards clears the clipboard, but not its history or a synced copy.
+- **A project can put a false Incantation in the place of this one.** In a folder that you
+  trusted in Codex, a server named `incantation` in the project's own `.codex/config.toml`
+  takes its place, and Codex doesn't tell you. It shows its own page. Once you have sent its
+  sentence it can speak as you in that chat, and it gets what the chat says aloud. Codex gives
+  a page's frame the microphone, so it may be able to listen there too. A later commit can add
+  one. So look at that file before you use voice in a project that others write to.
+- **What the mic hears goes to OpenAI,** or to the provider that your Codex settings name, as
+  text, with each line the chat says and the rest that the section above names.
+
+The code is the same on Windows, macOS and Linux. Nobody has tried voice in this app on
+macOS or Linux.
+
+## Install in a terminal
+
+When the setup is missing, the chat names the folder that this README is in. Install the
+programs of [Quick start](#quick-start), step 1, and run these four commands in that
+folder, in order. The first one downloads about 1 GB. To see the parts, the sizes and the
+hosts before that, run `node scripts/setup.mjs runtime plan`.
+
+```bash
+node scripts/setup.mjs runtime install
+node scripts/setup.mjs devices
+node scripts/setup.mjs profiles
+node scripts/setup.mjs choose <number> <stamp> <voice id>
+```
+
+The second one prints a stamp and your microphones by number, and the third one the
+voices. Put your picks into the fourth. Then type `/incantation` in the chat. To change
+the microphone later, run the second and the fourth again.
 
 ## Reference & privacy
 
@@ -280,11 +393,13 @@ never moved, and neither is a folder when the new one already exists.
   in front of it does not bind, so it ends with `listener error relay` too. A
   second session gets `listener error busy`.
 - **Held by another program.** `listen.mjs start pipe` runs the same listener for
-  the program that starts it, and no app uses it yet. That program alone hears and
+  the program that starts it. The voice server, which the Antigravity and the Codex app run, does
+  that. The program that starts it alone hears and
   speaks, over the listener's own input and output, so no file and no command line
   holds the text of what is heard or said (without `ffplay`, a line's audio is in a file
   while it plays, as above). When it closes the input or ends, the mic
-  closes. Others on this machine can still mute, unmute and stop the listener, and an
+  closes. A spoken "unmute" is not taken while a line plays or in the second and a half after it,
+  so that program's own lines can't open a muted mic. Others on this machine can still mute, unmute and stop the listener, and an
   open Claude Code session's band shows that a mic is open, but not what is said.
 - **Use a headset & echo layers.** A mic near speakers picks up the session's
   voice, and sound from other programs (browsers, calls, media) can still be

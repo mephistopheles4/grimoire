@@ -50,6 +50,8 @@ export type DispatchRecord = {
   job?: string
   /** Which Claude Code config folder the job is in, as a digest of its path: each has sessions of its own. */
   config?: string
+  /** The id a Codex member's agent gave its session. A chat with that id is the member's own, and no lead. */
+  session?: string
   request?: Request
   answered: { id: string; answer: 'allow' | 'deny'; at: number; who: string }[]
 }
@@ -76,6 +78,9 @@ export const shape = (rules: { [key: string]: Rule }): Rule => {
     keys.every(({ key, optional, rule }) => (Object.hasOwn(value, key) ? rule((value as { [key: string]: unknown })[key]) : optional))
 }
 
+/** The agent picks it, so one that is too long to be an id is not kept. */
+export const isSession: Rule = v => typeof v === 'string' && v !== '' && v.length <= 200
+
 const isRecord = shape({
   id: v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v),
   name: text,
@@ -95,6 +100,7 @@ const isRecord = shape({
   'child?': shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: text }),
   'job?': v => typeof v === 'string' && JOB.test(v),
   'config?': v => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
+  'session?': isSession,
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text) }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny', at: count, who: text })),
 })

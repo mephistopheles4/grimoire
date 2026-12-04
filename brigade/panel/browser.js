@@ -13,8 +13,11 @@ function connectHost() {
   const words = {
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
     pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.'] },
-    none: { title: 'No lead is open', says: ['A conversation in the Antigravity app shows here once its agent has used Brigade or its Brigade panel is open.'] },
-    raise: 'To raise it, use the Brigade panel in the Antigravity app.',
+    none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.'] },
+    raise: {
+      Antigravity: 'To raise it, use the Brigade panel in the Antigravity app.',
+      Codex: 'To raise it, use the Brigade panel in the Codex app.',
+    },
   };
 
   const queue = [];
@@ -81,6 +84,8 @@ function connectHost() {
 
   return {
     words,
+    isDocked: () => true,
+    onDocked: async then => then(),
     call: async (tool, inputs, isPoll = false) => {
       // Which plan is open is kept for the app alone, so this page remembers its own choice.
       if (tool === 'panel_open_plan') {
