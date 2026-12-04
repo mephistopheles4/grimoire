@@ -234,5 +234,6 @@ old question to its part and keeps each answer's words and mark.
 | [`scripts/interview.js`](scripts/interview.js) | The one module the page and the script share: the checks, the marks, the block, restore and Reset. |
 | [`scripts/kinds.json`](scripts/kinds.json) | The kinds of clause, with their parts, fields and stakes. The only copy of that table. |
 | [`assets/template.html`](assets/template.html) | The page the script fills in. |
-| `assets/` (the rest) | The page's fonts, their licence, and the Aviation design system's stylesheet, copied in so the page loads nothing. |
+| [`assets/VELLUM.md`](assets/VELLUM.md) | Which commit of the Vellum design system the page carries, and how to move to another. |
+| `assets/` (the rest) | Vellum's stylesheet, its behaviours and its fonts with their licence, copied in so the page loads nothing. |
 | [`examples/release-notes.interview.json`](examples/release-notes.interview.json) | A made-up skill's draft, published as the example page. |
