@@ -163,8 +163,10 @@ test('Antigravity\'s MCP registration passes as it is, and any other text, case 
   const other = tree();
   renameSync(join(other, 'mcp_config.json'), join(other, 'MCP_config.json'));
   renameSync(join(other, '.antigravity-plugin'), join(other, '.Antigravity-plugin'));
+  renameSync(join(other, '.codex-plugin'), join(other, '.Codex-plugin'));
   const r = assertFails(other, /MCP_config\.json at the root is mcp_config\.json in another case/);
   assert.match(r.stderr, /\.Antigravity-plugin\/ at the root is \.antigravity-plugin\/ in another case/);
+  assert.match(r.stderr, /\.Codex-plugin\/ at the root is \.codex-plugin\/ in another case/);
 
   const second = tree();
   const base = fixturePlugin(second);
