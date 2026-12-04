@@ -128,6 +128,7 @@ such a package without asking when no one is at a terminal.
 - To run one test file in the container, put the command after `--`:
   `athanor run -- node --test tests/<file>.test.mjs`. It is not the check: a
   pass there says nothing about the contract.
+- PowerShell drops a bare `--`, so quote it there: `athanor run '--' node --test tests/<file>.test.mjs`.
 - Stage new files, or pass `--untracked`, as in `athanor run check --untracked`.
   athanor runs the tracked files as they are in the working tree and leaves
   untracked ones out. `--untracked` adds untracked files that `.gitignore` does

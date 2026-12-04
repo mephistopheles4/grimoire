@@ -225,6 +225,7 @@ The mod stays the only writer, and the only one to enforce the level. It tells t
 3. The mod calls `status` with `engine: { config, browser: { open: { session } } }`. The service makes a seat, then a link, and opens the browser. Its answer is a random 128-bit seat key, which the mod keeps in module memory.
 4. A session that has a seat sends its key with the next `/brigade browser`, and gets a new page on the same seat.
 5. With no service the command says what the mod's other calls say today. When Claude Code refuses the call before it leaves, the command says that, with Claude Code's words. An answer with no seat key comes from an older service that still runs: `The Brigade service is being updated. Try again when no member is running.`
+6. In a chat whose connection is older than the service, the command also says that, and what to do (GRIM-173).
 
 **Whose call it is.** The service refuses `engine.browser` from a connection that can show the panel, from Codex, from a call that names a conversation, and from a member's connection: none of them has a mod, and a member is not a lead. A model can write the same call, and Claude Code's permission for `status` is the control there. It can so open a page on the owner's screen, or show the page a false lead, also in the place of one that is there. It has not the key of its own mod's seat (S5.3), so a press on that false lead never reaches its mod, and raises nothing.
 
@@ -233,7 +234,7 @@ The mod stays the only writer, and the only one to enforce the level. It tells t
 1. A seat belongs to one connection and one session id. A session id has one seat over all connections, and is never the id of a live Antigravity lead. The last to ask for a session id has its seat, and an earlier one goes at once. Every later call needs the key, because a model's calls come on the same connection as its mod's.
 2. The seat and all that the service has of that lead are dropped when the mod gives it up, which it does when the pane closes; when its connection ends; when the service answers `over`; and 15 seconds after its last call, so also after a module reload, which loses the key.
 3. On a clear or a resume that gives the session another id, the mod asks for a seat for the new id with the same key, and the lead with the old id leaves the list.
-4. When no page is signed in and no link waits, the service answers `over`, to a held `listen` at once, and the mod stops its calls. It stops too when a call fails. Nothing runs in a session where the owner never typed the command.
+4. When no page is signed in and no link waits, the service answers `over`, to a held `listen` at once, and the mod stops its calls. It stops too when a call fails. Nothing of the seat runs in a session where the owner never typed the command.
 
 ### S5.4 The two calls
 
@@ -376,7 +377,7 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 14. The panel shows the same roster cards, to-dos, ticks, level, decisions, marks and pull requests of a Claude Code lead as its pane, within 15 seconds of a change. Its member cards are the lead's own by S5.4: with two leads, each with a member that has no roster card, each lead's list has its own member and not the other's. The service writes none of it to disk and runs no `gh` for it.
 15. From a page on a Claude Code lead, a request of a member that the lead started is answered, and a member taken over there is shown in full by the lead's own `status`.
 16. A mark, a tick and a level with its goal from the browser are written by the mod, through the paths of the pane, once each. A press that the mod did not fetch within 5 seconds is never applied later. The mod refuses any other act in a `listen` answer, and leaves a field that it does not know.
-17. A session id has one seat, which the last connection to ask for it has. A `state`, a `listen`, a `move` and a `leave` without its key are refused, also from the same connection, and with its key from another. A seat and its state are gone when its connection ends, and 15 seconds after its last call. After the page is signed out the mod makes no more calls, and in a session where the command was never typed it makes none.
+17. A session id has one seat, which the last connection to ask for it has. A `state`, a `listen`, a `move` and a `leave` without its key are refused, also from the same connection, and with its key from another. A seat and its state are gone when its connection ends, and 15 seconds after its last call. After the page is signed out the mod makes no more calls, and in a session where the command was never typed it makes none for the seat.
 18. Live, with the owner: one page in the default browser on Windows leads a Claude Code session and then an Antigravity conversation: a permission request answered, a decision flagged, a to-do ticked, a level lowered, a line copied.
 
 ## S13. Out of scope

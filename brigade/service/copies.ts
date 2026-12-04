@@ -23,8 +23,9 @@ export type OlderCopy = { version: string; service: string }
 /** What a shim's hello says of its copy, when that is older than the service's. Any other text is dropped here. */
 export const olderCopy = (version: unknown, service: string): OlderCopy | undefined => (isNewer(service, version) ? { version: version as string, service } : undefined)
 
+const CLAUDE_UPDATE = 'run `claude plugin marketplace update mephistopheles4`, then `claude plugin update grimoire@mephistopheles4`'
 const CLAUDE =
-  'For Claude Code in a terminal and its background sessions: run `claude plugin marketplace update mephistopheles4`, then `claude plugin update grimoire@mephistopheles4`. The Claude Desktop app has a copy of its own, which it updates when it restarts.'
+  `For Claude Code in a terminal and its background sessions: ${CLAUDE_UPDATE}. The Claude Desktop app has a copy of its own, which it updates when it restarts.`
 const ANTIGRAVITY = 'For Antigravity: run `agy plugin install https://github.com/mephistopheles4/grimoire`.'
 
 const CODEX =
@@ -46,3 +47,7 @@ export const ownCopyIsOld = (copy: OlderCopy, app?: unknown): string => told("Th
 
 /** What the lead is told of a member on an older copy. */
 export const memberCopyIsOld = (copy: OlderCopy, harness: string): string => told("This member's", copy, harness)
+
+/** What the owner reads of a Claude Code chat on an older copy. A reload of its plugins replaces the mod, and not the connection. */
+export const chatCopyIsOld = ({ version, service }: OlderCopy): string =>
+  `This chat's Brigade is version ${version}, older than the Brigade service's ${service}. Restart Claude Desktop. In a terminal, ${CLAUDE_UPDATE}, and start a new session.`
