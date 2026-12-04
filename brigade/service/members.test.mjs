@@ -739,6 +739,26 @@ test('0021 claim 15: from the page a member\'s request is answered, and one take
   assert.deepEqual([now.left.request.input, now['not-mine'].id], [SECRET, undefined]);
 });
 
+test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex member's chat opens, and its mod hears nothing of it", { timeout: 20000 }, async t => {
+  const web = await serveWeb(t);
+  harnesses.set('codex', harness);
+  t.after(() => harnesses.delete('codex'));
+  const { lead } = await seated(web);
+  const other = await asLead();
+  for (const [who, name] of [[lead, 'own'], [other, 'not-mine']]) {
+    await run(who, name, { harness: 'codex' });
+    harness.members.get(name).events.session(TWO);
+  }
+  const page = await web.signIn();
+  const { cards } = await page.snapshot({ lead: ONE });
+  assert.deepEqual(cards.map(({ member }) => [member.name, member.canOpen]), [['own', true]]);
+  const before = web.links.length;
+  const openMember = name => page.call('panel_open_member', { lead: ONE, member: recordOf(name).id });
+  assert.deepEqual(await openMember('not-mine'), { refused: `Refused: ${REFUSALS.member}.` });
+  assert.deepEqual(await openMember('own'), { data: {} });
+  assert.deepEqual(web.links.slice(before).map(String), [`codex://threads/${TWO}`]);
+});
+
 test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);

@@ -1587,7 +1587,8 @@ const linking = new Set<string>()
 // one press at a time.
 async function openInApp($: EngineInterface, c: Card) {
   const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined || linking.has(app)) return
+  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
+  if (linking.has(app)) return
   const session = toolSession(c)
   if (session !== undefined) {
     if (opening.has(session)) return
@@ -1605,8 +1606,20 @@ async function openInApp($: EngineInterface, c: Card) {
 // tool, for a card that has a link.
 async function openLink($: EngineInterface, c: Card) {
   const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined) return
+  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
   await viaLink($, c, app)
+}
+
+// A Codex member's chat in the Codex app (GRIM-159), by the same opener. The link
+// comes from the service's record and is built from a checked id (`chatLink`).
+async function openMember($: EngineInterface, m: Member | undefined) {
+  if (m?.chat === undefined) return
+  const name = oneLine(m.name, 40)
+  await hostOpen($, m.chat, {
+    none: 'Open has no opener on this system.',
+    failed: program => `Could not open ${name} with ${program}.`,
+    done: () => `Opening ${name} in Codex. Branch chat there works in the same folder.`,
+  })
 }
 
 // The Desktop menu's Split: the tool route alone, for a card with a Desktop
@@ -1643,8 +1656,8 @@ type OpenerWords = { none: string; failed: (program: string) => string; done?: (
 // The host's opener (explorer.exe, /usr/bin/open or /usr/bin/xdg-open, as the
 // host is proven below) given one address as one argument, with no shell, for at
 // most 15 s, one press per address at a time. The address is a link the caller
-// built from constants and a checked id: the card app link, or (the-pact#580) a
-// Linear item's page.
+// built from constants and a checked id: the card app link, a Codex member's chat,
+// or (the-pact#580) a Linear item's page.
 async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
   if (linking.has(app)) return
   linking.add(app)
@@ -4137,6 +4150,12 @@ export const register: Register = on => {
       return { element: e.element }
     }
 
+    // A member with no roster card, by its record's id.
+    if (verb === 'chat') {
+      await openMember($, members.find(m => slug(m.id) === slugged))
+      return { element: e.element }
+    }
+
     const c = current.cards[i]
     if (c === undefined || slug(c.title) !== slugged) return { element: e.element }
     if (verb === 'pill') {
@@ -4265,7 +4284,7 @@ export const register: Register = on => {
     // The cards in their groups, each with its place in the roster, which every
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
-    // Then the members with no roster card. Their places are past the roster's, and they have no button.
+    // Then the members with no roster card. Their places are past the roster's, so a press finds one by its id.
     const all: (Card | MemberCard)[] = [...cards, ...memberCards(cards, members, now)]
     const { working, finished } = groupCards(all, hidden, moves, waitHidden)
     // The open popover, read again through its fixed shape. It draws only for
@@ -4515,9 +4534,11 @@ export const register: Register = on => {
     // A done or stopped card draws no views, ◆ line, bar, meter or sparkline: a
     // finished session's cache and context mean nothing. No card draws a nudge to
     // reply or hand off (issue 581).
-    // A member with no roster card: what its record says, and no button, since each of
-    // the pane's acts on a roster card.
-    const memberCard = ({ member, status }: MemberCard) => {
+    // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
+    const opens = (c: Card) => (appLink(c, found.get(c.title)) ?? memberOf(c, members, now)?.chat) !== undefined
+    // A member with no roster card: what its record says, and Open for a Codex one, since
+    // each other act of the pane's is on a roster card.
+    const memberCard = ({ member, status }: MemberCard, i: number) => {
       const look = statusOf(status)
       const age = ageText(member.stateAt, now)
       const word = memberWord(member, now)
@@ -4545,6 +4566,13 @@ export const register: Register = on => {
                   </Text>
                 </Box>
               )}
+              {member.chat !== undefined && (
+                <Box flexShrink={0}>
+                  <Button key={keyFor('chat', i, member.id)} plain dimColor onPress={noop}>
+                    Open
+                  </Button>
+                </Box>
+              )}
             </Box>
             <Text dimColor wrap="truncate-end">
               {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
@@ -4554,7 +4582,7 @@ export const register: Register = on => {
       )
     }
     const card = ({ c, i }: { c: Card | MemberCard; i: number }) => {
-      if ('member' in c) return memberCard(c)
+      if ('member' in c) return memberCard(c, i)
       const look = statusOf(c.status)
       if (look === undefined) return null
       const state = liveState(running.get(c.title))
@@ -4594,7 +4622,7 @@ export const register: Register = on => {
       const report = last(c.title)
       // An idle card has no checkbox: its dot is full size and its title bold.
       const needs = markLook === IDLE_LOOK
-      const canOpen = appLink(c, found.get(c.title)) !== undefined
+      const canOpen = opens(c)
       const isPicked = picks.has(c.title)
       const scope = `row-${i}-${slug(c.title)}`
       const shownSettings = settingsOrModel(c.settings, modelOf.get(c.title))
@@ -5029,7 +5057,7 @@ export const register: Register = on => {
                 </Text>
               ))}
           </Box>
-          {t.session !== undefined && cards.some(c => c.title === t.session && appLink(c, found.get(c.title)) !== undefined) && (
+          {t.session !== undefined && cards.some(c => c.title === t.session && opens(c)) && (
             <Box flexShrink={0}>
               <Button key={keyFor('go', i, t.id)} onPress={noop}>
                 Open
