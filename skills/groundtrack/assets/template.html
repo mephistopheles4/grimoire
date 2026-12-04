@@ -207,7 +207,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
   background-image: linear-gradient(var(--vl-wash-normal), var(--vl-wash-normal)); }
 .tr--thrown { box-shadow: inset 0 0 0 var(--vl-rule-thin) var(--vl-path); border-bottom: var(--vl-rule-bold) solid var(--vl-ink);
   background-image: linear-gradient(var(--vl-wash-caution), var(--vl-wash-caution)); }
-.tr-gl { font-weight: 600; margin-right: var(--vl-s1); color: var(--vl-path); cursor: help; }
+.tr-gl, .nd-gl { font-weight: 600; margin-right: var(--vl-s1); color: var(--vl-path); cursor: help; }
 .tr-gl--caught { color: var(--vl-path-caught); }
 .tr-pl { font-size: var(--vl-t-micro); color: var(--vl-path); margin-left: var(--vl-s2); }
 .tr-pl--caught { color: var(--vl-path-caught); }
@@ -819,7 +819,7 @@ function start() {
        word, for as long as the error is in flight. It goes before the walk
        state, which still says "running" at the throw itself. */
     const mark = erroring
-      ? '<span class="tr-gl chip-help" data-vl-help="' + HELP.err.thrown + '">' + PATH_MARK.thrown.glyph + '</span>'
+      ? '<span class="nd-gl chip-help" data-vl-help="' + HELP.err.thrown + '">' + PATH_MARK.thrown.glyph + '</span>'
       : '';
     const chip = erroring
       ? '<span style="margin-left:auto">' + mark + '<span class="vl-state caut chip-help" data-vl-help="' + HELP.err.thrown + '">' +
