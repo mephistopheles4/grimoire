@@ -60,16 +60,14 @@ async function serve(options) {
 const ofModel = (id, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
 const ofPanel = id => (id === undefined ? {} : { _meta: { [CONVERSATION]: id } });
 
-/** An app that can show the panel. `press` calls a tool of the panel in a conversation, with the key of a page it has read. */
+/** An app that can show the panel. `press` calls a tool of the panel as its page in a conversation does. */
 async function app(hello = { folder }) {
   const client = await connect(at, hello);
   const greeted = await client.ask('initialize', UI);
   const read = async () => (await client.ask('resources/read', { uri: PAGE })).contents[0];
-  const keyIn = page => /id="page-key">"([^"]*)"</.exec(page.text)[1];
-  const key = keyIn(await read());
   const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
-  const press = (name, args = {}, id = A) => tool(name, { key, ...args }, ofPanel(id));
-  return { ...client, greeted, read, keyIn, key, tool, press, snapshot: async (args, id) => (await press('panel_snapshot', args, id)).structuredContent };
+  const press = (name, args = {}, id = A) => tool(name, args, ofPanel(id));
+  return { ...client, greeted, read, tool, press, snapshot: async (args, id) => (await press('panel_snapshot', args, id)).structuredContent };
 }
 const refusal = given => (given.isError ? given.content[0].text : `not refused: ${JSON.stringify(given)}`);
 const isRefused = (given, why) => assert.equal(refusal(given), `Refused: ${why}.`);
@@ -123,9 +121,9 @@ test('claim 1: an app is told of the panel and its tools, and server/discover is
 
 // --- the page ---
 
-test('claim 2: the page is one document whose policy names its own script and style, with a new key at each reading', async () => {
+test('claim 2: the page is one document whose policy names its own script and style', async () => {
   process.env.BRIGADE_PANEL_HTML = join(work, 'other.html');
-  writeFileSync(process.env.BRIGADE_PANEL_HTML, '<p id="page-key">"{{key}}"</p>');
+  writeFileSync(process.env.BRIGADE_PANEL_HTML, '<p>another page</p>');
   await serve();
   const lead = await app();
   const [resource] = (await lead.ask('resources/list')).resources;
@@ -142,9 +140,6 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https://github.com/', 'https://linear.app/']);
   assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.ok(page.text.length < 120 * 1024);
-  const keys = [lead.key, lead.keyIn(page), lead.keyIn(await lead.read())];
-  for (const key of keys) assert.match(key, /^[0-9a-f]{32}$/);
-  assert.equal(new Set(keys).size, 3);
   delete process.env.BRIGADE_PANEL_HTML;
 });
 
@@ -230,33 +225,20 @@ test('S3.4: the words both leads get for a decision and a level are the mod\'s o
 
 // --- who may press ---
 
-test('claim 4: a tool of the panel is hidden from the model, and refused to it and to a page with no key', async () => {
+test('claim 4: a tool of the panel is hidden from the model, and refused to it', async () => {
   await serve();
   const lead = await app();
   const listed = (await lead.ask('tools/list')).tools.filter(({ name }) => name.startsWith('panel_'));
   assert.deepEqual(listed.map(({ name }) => name), OF_PAGE);
-  for (const tool of listed) assert.deepEqual([tool._meta, tool.inputSchema.required[0]], [{ ui: { visibility: ['app'] } }, 'key'], tool.name);
+  for (const tool of listed) assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, tool.name);
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
-  const other = await app();
   const args = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_mic_command: { command: 'mute' } };
   for (const name of OF_PAGE) {
-    for (const params of [ofModel(A), ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, { key: lead.key, ...args[name] }, params), PANEL_REFUSALS.ownerOnly);
-    for (const key of [undefined, '', null, [lead.key], lead.key.toUpperCase(), other.key]) isRefused(await lead.tool(name, { key, ...args[name] }, ofPanel(A)), PANEL_REFUSALS.key);
+    for (const params of [ofModel(A), ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), PANEL_REFUSALS.ownerOnly);
     isRefused(await lead.press(name, { ...args[name], more: 1 }), PANEL_REFUSALS.input);
   }
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
-});
-
-test('claim 4: the last ten pages of a connection work, and an older one no more', async () => {
-  await serve();
-  const lead = await app();
-  const second = lead.keyIn(await lead.read());
-  for (let i = 0; i < 8; i++) await lead.read();
-  assert.equal((await lead.snapshot()).activeLead, A);
-  await lead.read();
-  isRefused(await lead.press('panel_snapshot'), PANEL_REFUSALS.key);
-  assert.equal((await lead.snapshot({ key: second })).activeLead, A);
 });
 
 // --- whose panel it is ---
@@ -284,7 +266,7 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   const chosen = await lead.snapshot({ lead: C }, null);
   assert.deepEqual([chosen.fallbackMode, chosen.activeLead, chosen.cards.length], [true, C, 1]);
   const own = await lead.snapshot({ lead: A });
-  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead, own.acts], [false, undefined, A, 'on']);
+  assert.deepEqual([own.fallbackMode, own.leads, own.activeLead], [false, undefined, A]);
   isRefused(await lead.press('panel_snapshot', { lead: C }), PANEL_REFUSALS.lead);
   for (const given of [B.replace(/b$/, 'e'), '..', 7]) isRefused(await lead.press('panel_set_autonomy', { level: 2, lead: given }, null), PANEL_REFUSALS.lead);
   isRefused(await lead.press('panel_set_autonomy', { level: 2 }, null), PANEL_REFUSALS.lead);
@@ -579,7 +561,7 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     t.after(() => channel.close());
     const token = 'c'.repeat(64);
     writeFileSync(join(listener, 'listen.json'), JSON.stringify({ port: channel.address().port, token }));
-    isRefused(await lead.tool('panel_mic_command', { key: lead.key, command: 'stop' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+    isRefused(await lead.tool('panel_mic_command', { command: 'stop' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
     assert.deepEqual(got, []);
     assert.deepEqual((await lead.press('panel_mic_command', { command: 'stop' })).structuredContent, { stopped: true });
     assert.deepEqual(got, [`stop ${token}\n`]);
@@ -860,7 +842,7 @@ test("GRIM-159 claims 2 and 3: a press starts the opener once, with the chat's l
   const without = await runCodex(lead, 'without', null);
   for (const member of [ofOther, 'own', 'f'.repeat(32)]) isRefused(await lead.press('panel_open_member', { member }), REFUSALS.member);
   isRefused(await lead.press('panel_open_member', { member: without }), PANEL_REFUSALS.noChat);
-  isRefused(await lead.tool('panel_open_member', { key: lead.key, member: own }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+  isRefused(await lead.tool('panel_open_member', { member: own }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
   assert.deepEqual(opened, []);
   assert.equal((await lead.press('panel_open_member', { member: own })).isError ?? false, false);
   assert.deepEqual(opened, [{ program: `${process.env.SystemRoot}\\explorer.exe`, args: [CHAT_LINK], shell: false }]);
@@ -910,10 +892,9 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   const waiting = waitsOn('ofb');
   const page = await inBrowser(web, lead);
   const { leads } = await page.snapshot();
-  const key = /id="page-key">"([^"]*)"</.exec((await codex.ask('resources/read', { uri: 'ui://brigade/panel.html' })).contents[0].text)[1];
-  const press = (name, args) => codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name, arguments: { key, ...args } });
+  const press = (name, args) => codex.ask('tools/call', { _meta: { thread_id: B, threadId: B }, name, arguments: args });
   const { structuredContent: own } = await press('panel_snapshot');
-  assert.deepEqual([own.activeLead, own.acts, own.canOpenBrowser], [B, 'on', undefined], 'the app itself has no way into the browser');
+  assert.deepEqual([own.activeLead, own.canOpenBrowser], [B, undefined], 'the app itself has no way into the browser');
   // GRIM-159, claim 2: but one to a member's chat.
   const member = await runCodex(codex, 'with-chat', CHAT, ofChat(B));
   assert.deepEqual((await press('panel_open_member', { member })).structuredContent, {});
@@ -921,14 +902,14 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   await codex.call('stop', { member: 'with-chat' }, ofChat(B));
   assert.deepEqual(leads.map(({ lead: id, harness: name }) => [id, name]).sort(), [[A, 'Antigravity'], [B, 'Codex']]);
   const shown = await page.snapshot({ lead: B });
-  assert.deepEqual([shown.acts, shown.requests.map(({ name }) => name)], ['on', ['ofb']]);
+  assert.deepEqual(shown.requests.map(({ name }) => name), ['ofb']);
   await page.call('panel_answer_request', { lead: B, request: waiting.request, decision: 'allow' });
   assert.deepEqual([waiting.given, recordOf('ofb').answered[0].who], [[true], 'owner']);
-  says(await page.call('panel_set_autonomy', { lead: B, level: 2 }), PANEL_REFUSALS.onlyDown);
+  assert.equal((await page.call('panel_set_autonomy', { lead: B, level: 2 })).data.level, 2);
   assert.deepEqual((await page.call('panel_stop_member', { lead: B, member: recordOf('ofb').id })).data, { said: 'ofb is stopped.' });
 });
 
-test('claim 9: from a browser a level only goes down, and a page that opens or closes changes none', async t => {
+test('claim 9: a browser sets the level and the goal as the panel in the app does, and a page that opens or closes changes none', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   const set = (level, goal) => lead.press('panel_set_autonomy', { level, ...(goal ? { goal } : {}) });
@@ -937,14 +918,9 @@ test('claim 9: from a browser a level only goes down, and a page that opens or c
   const page = await inBrowser(web, lead);
   const press = inputs => page.call('panel_set_autonomy', { lead: A, ...inputs });
   assert.deepEqual((await page.snapshot({ lead: A })).autonomy.level, 3);
-  says(await press({ level: 3 }), PANEL_REFUSALS.onlyDown);
-  says(await press({ level: 2, goal: 'GRIM-2' }), PANEL_REFUSALS.onlyDown);
-  assert.deepEqual(held(), [3, 'GRIM-1']);
-  // The level fell after the page drew it, so what was lower then is a raise now.
-  await set(1);
-  for (const level of [1, 2, 3]) says(await press({ level }), PANEL_REFUSALS.onlyDown);
-  assert.deepEqual(held(), [1, undefined]);
-  await set(3, 'GRIM-1');
+  says(await press({ level: 4 }), LEAD_REFUSALS.level);
+  assert.deepEqual([(await press({ level: 1 })).data.previousLevel, held()], [3, [1, undefined]]);
+  assert.deepEqual([(await press({ level: 3, goal: 'GRIM-2' })).data.goal, held()], ['GRIM-2', [3, 'GRIM-2']]);
   assert.deepEqual([(await press({ level: 2 })).data.previousLevel, held()], [3, [2, undefined]]);
   await page.leave();
   assert.deepEqual(held(), [2, undefined]);

@@ -146,7 +146,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
       working: (after = '', more = {}) => text(call('voice_control', { act: 'working', after, ...more }, marks.model(chat))),
       act: act => text(call('voice_control', { act }, marks.model(chat))),
     }),
-    /** A page in a chat, with a key of its own. Each answers what the page gets. */
+    /** A page in a chat, with an id of its own. Each answers what the page gets. */
     async page(chat) {
       const { contents } = await ask('resources/read', { uri: 'ui://incantation/page.html' });
       const key = JSON.parse(/id="page-key">(.*?)</.exec(contents[0].text)[1]);

@@ -37,7 +37,7 @@ test('a SKILL.md with a hooks key fails, naming the file and the key', () => {
   // The whole list, so a key added to it is a change a test sees.
   assertFails(
     dir,
-    /skills\/hooked\/SKILL\.md:4 has the frontmatter key "hooks", which is not one of name, description, compatibility, license, allowed-tools, metadata, disable-model-invocation\./,
+    /skills\/hooked\/SKILL\.md:4 has the frontmatter key "hooks", which is not one of name, description, compatibility, license, allowed-tools, metadata, disable-model-invocation, argument-hint\./,
   );
 });
 
@@ -102,7 +102,7 @@ test('a long quoted key is cut in the failure line', () => {
 });
 
 test('a SKILL.md with only allow-listed keys passes', () => {
-  // All six, with a list at the left margin under allowed-tools and a nested
+  // All eight, with a list at the left margin under allowed-tools and a nested
   // map under metadata: neither is a key of its own.
   const dir = tree();
   skill(
@@ -112,6 +112,8 @@ test('a SKILL.md with only allow-listed keys passes', () => {
       ...named('allowed'),
       'compatibility: Claude Code',
       'license: MIT',
+      'disable-model-invocation: true',
+      'argument-hint: "[topic]"',
       'allowed-tools:',
       '- Read',
       '- Grep',

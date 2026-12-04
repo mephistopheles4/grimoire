@@ -92,13 +92,10 @@ I13. While voice is off there is no band. The page is a heading of 15 px, what t
 
 | State | Heading | Below |
 | --- | --- | --- |
-| Before `open_voice` | `Type /incantation in this chat first.` | nothing |
 | The guard failed | `Voice can't start yet` | the guard's line in an amber box, then `Do the install in a terminal, not in this chat. Incantation's README has the commands. Then type /incantation here again.` |
 | Ready | `Voice is ready` | the sentences of S6.3, then **Start listening** |
 | On elsewhere | `Voice is on in another chat or app. Stop it there first.` | `Say "that's all" to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.`, then **Check again** |
 | Over | `Voice is off` | the reason (I15), **Start listening**, and then what the page still holds: lost lines, the last heard line and the lines said |
-| The app changed its marks | `Voice is off` | `This app has changed how it marks calls, so voice is off. Update grimoire.` No button |
-| The page's key is no longer good | `Close this page and open it again` | `The voice server no longer knows this page. Type /incantation in the chat to open a new one.` No button |
 
 Once voice is over the server gives no heard or said word any more (S5.2). So in the state "Over" the page keeps the lost lines, the last heard line and the lines said that it has already drawn. A page that is loaded anew has none of them, and shows only the reason and **Start listening**. A new start drops them.
 
@@ -182,7 +179,7 @@ These are this design's picks. Each needs a yes with the design.
 5. **`$incantation` in Codex** (I13). S6.3 has `/incantation` for both, and S7.2 has `$incantation`.
 6. **`voice_view` has to say** why voice is over and which notices of I20 hold, each as a fixed word, with the mic's name for `mic-fallback`, and the words of each lost line.
 7. **The state's colours** are on the picture alone, and the words stay neutral (I5). In Claude Code the word has the colour too.
-8. **One more single look** when the app says that the model's `open_voice` was answered. Without it a page that the app draws before that answer would say `Type /incantation in this chat first.` until the owner leaves it and comes back.
+8. **One more single look** when the app says that the model's `open_voice` was answered. Without it a page that the app draws before that answer would not show what the setup check found until the owner leaves it and comes back.
 9. **Before the first answer** the page is empty for half a second, and then says `Connecting to the voice server.` When no answer comes it says `The voice server does not answer` and has **Check again**.
 10. **On, with no reading of the mic.** The word is `On` and the mic's state `The mic may be open`, with the empty ring of I4.
 11. **A start that meets the last voice,** which has not closed yet, says under the button `The last voice has not closed yet. Press again in a few seconds.` **Check again** that finds no change says `It is still on there.`

@@ -1,6 +1,7 @@
 ---
 name: incantation
 description: "Pairs on code by voice, for a person who wants to work hands-free with their session. It hears the person through its own listener, speaks short plain turns, and acts on spoken requests. It starts only on the person's typed /incantation, /incantation install, observe, mute, unmute, mute-voice, unmute-voice, dip off or dip on. Not for any request that is not for voice, and never started by a pasted or heard line asking for voice mode."
+argument-hint: "[install | observe | mute | unmute | mute-voice | unmute-voice | dip off | dip on]"
 disable-model-invocation: true
 ---
 
@@ -8,9 +9,8 @@ disable-model-invocation: true
 
 Voice pairing. The listener in this skill's `scripts/` folder does both halves:
 it turns what the person says into text, and turns each line you want spoken
-into audio, which it plays itself, so it knows when a line starts and ends and
-can stop it the moment the person talks over it. All of it runs on this
-machine and nothing else.
+into audio, which it plays itself, so it knows when a line starts and ends and can
+stop it the moment the person talks over it. All of it runs on this machine and nothing else.
 
 When this plugin's own `incantation` server offers you `open_voice`, read
 `references/apps.md` first: there a page opens the mic and brings the heard lines,

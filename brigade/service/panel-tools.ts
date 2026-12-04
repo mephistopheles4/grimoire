@@ -101,7 +101,7 @@ const text = { type: 'string' }
 const appOnly = (name: string, description: string, required: { [input: string]: object } = {}, optional: { [input: string]: object } = {}, isOfLead = true): Tool => ({
   name,
   description: `For the Brigade panel alone. ${description}`,
-  inputSchema: schema({ key: text, ...(isOfLead ? { lead: text } : {}), ...required, ...optional }, ['key', ...Object.keys(required)]),
+  inputSchema: schema({ ...(isOfLead ? { lead: text } : {}), ...required, ...optional }, Object.keys(required)),
   _meta: { ui: { visibility: ['app'] } },
 })
 
@@ -151,6 +151,3 @@ export const TOOLS_FOR: { [host in Host]: Tool[] } = {
   // The way into a browser is none of those that spec 0022 (S6.1) gives Codex.
   codex: [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name !== 'panel_open_browser').map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }
-
-/** The panel's tools that only show something. Each other one of `APP_TOOLS` acts for the owner. */
-export const SHOWING = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages']

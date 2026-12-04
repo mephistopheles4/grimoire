@@ -2,15 +2,12 @@
 // S4): the service asks `gh` about those on the rosters of the leads whose panels are
 // looked at, and tells each lead of its own alone. What `gh` answered is kept in memory.
 
-import { lstatSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { memberOf } from '../dispatch.ts'
 import type { QuickAnswers } from '../quick.ts'
 import { answerFor, GH_ARGV, parsePrList } from '../roster.ts'
 import type { GhPr } from '../roster.ts'
 import type { Card } from '../types'
 import { cardRepo, prNumber } from '../view.ts'
-import { holdingWorktree } from './checkout.ts'
 import { envFor } from './claude.ts'
 import { openFiles } from './files.ts'
 import type { Leads } from './leads.ts'
@@ -49,7 +46,7 @@ const RUN_MS = 15000
 type Known = { askedAt: number; rows?: ReadonlyMap<number, GhPr>; isDown: boolean }
 
 /** What one conversation's panel last looked at: by repository, in lower case, its pull requests and what their cards say of them. */
-type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>>; workspace?: string }
+type Look = { at: number; wanted: ReadonlyMap<string, ReadonlyMap<number, Card['prState']>> }
 
 const hasEnded = (state: Card['prState']) => state === 'merged' || state === 'closed'
 
@@ -67,7 +64,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
 
   function look(connection: string, lead: string): Looked {
     const list = leads.roster(lead)
-    const { pinnedRepo, workspace } = leads.meta(lead) ?? {}
+    const { pinnedRepo } = leads.meta(lead) ?? {}
     const base = pinnedRepo?.toLowerCase()
     const own = base === undefined ? members.of(connection, lead) : []
     const cards = ('value' in list && list.value ? list.value.cards : []).map(card => {
@@ -86,7 +83,7 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
       if (card.repo === undefined) answers.base.set(number, row)
       else answers.named.set(repo, (answers.named.get(repo) ?? new Map()).set(number, row))
     }
-    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted, workspace })
+    looks.set(`${connection}:${lead}`, { at: Date.now(), wanted })
     void poll()
     // Merge compares the pinned name with a row's, so it is spelled as `gh` spells it once there is a row.
     const [row] = known.get(base ?? '')?.rows?.values() ?? []
@@ -134,12 +131,15 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     known.delete(repo)
     known.set(repo, now)
     startedAt = [...startedAt, now.askedAt].slice(-MAX_RUNS)
-    const gh = ghPath()
     // The last two would put colours in what it prints.
     const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
+    const askGh = async () => {
+      const gh = programPath('gh', folder)
+      return 'value' in gh ? runs([gh.value, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
+    }
     // Some programs cannot even be started, and then it throws.
     let problem: unknown
-    const ran = gh === undefined ? undefined : await runs([gh, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }).catch(thrown => void (problem = thrown))
+    const ran = await askGh().catch(thrown => void (problem = thrown))
     if (closing.signal.aborted) return
     const listed = ran?.exitCode === 0 ? parsePrList(ran.stdout) : undefined
     const rows = listed && 'value' in listed ? answerFor(repo, listed.value) : undefined
@@ -151,24 +151,6 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     } else {
       known.set(repo, { ...now, isDown: true })
       if (!now.isDown) files.error('pull-requests', ran?.exitCode ? Object.assign(new Error('gh'), { code: ran.exitCode }) : problem)
-    }
-  }
-
-  // Never one in a linked worktree or in the checkout of a lead, where a session writes, nor
-  // a link into one. Any other checkout may hold it, for Homebrew's own folder is one.
-  function ghPath(): string | undefined {
-    try {
-      const gh = programPath('gh', folder)
-      if ('why' in gh) return undefined
-      const isRefused = [gh.value, realpathSync.native(gh.value)].some(path => {
-        const worktree = holdingWorktree(dirname(path))
-        if (worktree === undefined) return false
-        const isLeads = [...looks.values()].some(({ workspace }) => workspace !== undefined && holdingWorktree(workspace) === worktree)
-        return isLeads || lstatSync(join(worktree, '.git')).isFile()
-      })
-      return isRefused ? undefined : gh.value
-    } catch {
-      return undefined
     }
   }
 

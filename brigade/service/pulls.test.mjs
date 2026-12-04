@@ -4,7 +4,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -240,7 +240,7 @@ test('claim 10: a fork\'s pull request and another repository\'s are never shown
   assert.deepEqual(look().map(({ answers, isDown }) => [answers.named.size, isDown]), [[0, false], [0, true]]);
 });
 
-test('claim 10: a run that fails keeps what was known, says so, and is logged once in fixed words', async t => {
+test('claim 10: a run that fails keeps what was known, says so, and is logged once', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   plant(B, [card('m1', { pr: '1', repo: 'owner/fine' })]);
   const github = { 'owner/repo': [pull('owner/repo', 1)], 'owner/fine': [pull('owner/fine', 1)] };
@@ -249,20 +249,19 @@ test('claim 10: a run that fails keeps what was known, says so, and is logged on
   assert.deepEqual(look().map(({ isDown }) => isDown), [false, false]);
   await settled();
   const refused = { exitCode: 4, stdout: 'secret', isStdoutTruncated: false };
-  for (const broken of [Object.assign(new Error('secret'), { code: 'ETXTBSY' }), refused, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
+  for (const broken of [Object.assign(new Error('why'), { code: 'ETXTBSY' }), refused, undefined, { exitCode: 0, stdout: 'secret', isStdoutTruncated: false }]) {
     github['owner/repo'] = broken;
     await pass(t, 60, look);
     const [now, other] = look();
     assert.deepEqual([now.isDown, other.isDown, now.answers.named.get('owner/repo').get(1).title], [true, false, 'PR 1']);
   }
-  assert.deepEqual(warnings().map(({ what, code }) => [what, code]), [['pull-requests', 'ETXTBSY']]);
+  assert.deepEqual(warnings().map(({ what, message, code }) => [what, message, code]), [['pull-requests', 'why', 'ETXTBSY']]);
   github['owner/repo'] = [pull('owner/repo', 1)];
   await pass(t, 60, look);
   assert.equal(look()[0].isDown, false);
   github['owner/repo'] = refused;
   await pass(t, 60, look);
   assert.deepEqual(warnings().map(({ code }) => code), ['ETXTBSY', 4]);
-  assert.ok(!JSON.stringify(warnings()).includes('secret'));
 });
 
 test('claim 10: a conversation\'s members are its own and those it left behind', async () => {
@@ -282,31 +281,6 @@ test('claim 10: a conversation\'s members are its own and those it left behind',
 });
 
 // --- how gh runs ---
-
-test('claim 10: a gh in a linked worktree or in the checkout of a lead is not run', async t => {
-  const [lead, linked, other] = ['lead', 'linked', 'other'].map(name => join(work, name));
-  for (const folder of [lead, linked, other]) plantGh(join(folder, 'bin'));
-  for (const folder of [lead, other]) mkdirSync(join(folder, '.git'));
-  writeFileSync(join(linked, '.git'), 'gitdir: elsewhere');
-  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })], { workspace: lead });
-  const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1)] });
-  const paths = [join(lead, 'bin'), join(linked, 'bin'), join(work, 'nothing')];
-  // Windows lets few accounts make a link to a file.
-  if (process.platform !== 'win32') {
-    mkdirSync(join(work, 'links'));
-    symlinkSync(join(lead, 'bin', PROGRAM), join(work, 'links', PROGRAM));
-    paths.push(join(work, 'links'));
-  }
-  for (const path of paths) {
-    process.env.PATH = path;
-    await pass(t, 60, () => pulls.look(APP, A));
-    assert.deepEqual([pulls.look(APP, A).isDown, asked.length], [true, 0], path);
-  }
-  process.env.PATH = join(other, 'bin');
-  await pass(t, 60, () => pulls.look(APP, A));
-  assert.deepEqual(asked.map(({ argv }) => argv), [[join(other, 'bin', PROGRAM), ...GH_ARGV.slice(1)]]);
-  assert.equal(asked[0].options.timeoutMs, 15000);
-});
 
 /** A service whose `gh` runs this script, which lies in the service's folder and is found only from there. */
 async function serving(t, script) {

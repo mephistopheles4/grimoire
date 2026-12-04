@@ -1,6 +1,6 @@
 # Contract: contract
 
-Version: 0.18.0
+Version: 0.19.0
 Kind: skill
 Level: Thorough
 
@@ -332,6 +332,10 @@ presses Reset; Reset leaves the light or dark choice.
 interview script and the page link, behind the frontmatter line
 `compatibility: Needs Node.js 24 or later to run its interview script and its
 page link. No install and no other dependencies.` It is exempt from the own-words rule, and low-stakes.
+
+**The hint after its name** (*Proposed*): `[the skill or agent you want]`, which
+Claude Code shows after a typed `/contract`, from the frontmatter line
+`argument-hint`.
 
 **Before the go to build** (**Confirmed**). Either way in, it shows the whole
 contract in one message, after any push-back, each answer with its mark. The

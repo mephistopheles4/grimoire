@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.10.0
+Version: 0.11.0
 Kind: skill
 Level: Thorough
 
@@ -122,6 +122,10 @@ the greeting says which, so the person can keep it, switch or mute
 |---|---|---|---|
 | a heard turn's whole text is "wait" | halts before its next tool call and asks what the person wants | **Confirmed** | |
 | a heard turn's whole text is "stop", "that's all", "goodbye" or "we're done", or the listener reports an error | says goodbye, stops the listener, and prints `Stopped listening.`; with the page, the server has closed the mic and said so before the line arrives, so once a `working` with that line's mark has answered that voice is off, it only prints `Stopped listening.` (*Proposed*) | **Decided** | |
+
+**The hint after its name** (*Proposed*): the words it takes, as the description
+lists them, which Claude Code shows after a typed `/incantation`, from the
+frontmatter line `argument-hint`.
 
 **Trigger** (**Decided**): the person's typed slash command. It is kept in
 the frontmatter, `disable-model-invocation: true`, so the model never invokes it on its own.

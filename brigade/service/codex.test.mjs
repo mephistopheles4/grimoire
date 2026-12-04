@@ -63,14 +63,13 @@ const hinted = async who => (await who.ask('tools/list')).tools.filter(tool => t
 /** What it sends with a call of its page in that chat. */
 const ofPage = (id, beside = {}) => ({ _meta: { thread_id: id, threadId: id, ...beside } });
 
-/** The Codex app, which can show the panel. `press` calls a tool of the panel in a chat, with the key of a page it has read. */
+/** The Codex app, which can show the panel. `press` calls a tool of the panel as its page in a chat does. */
 async function app(hello = { folder }) {
   const client = await connect(at, hello);
   const greeted = await client.ask('initialize', { ...GREETING, capabilities: PAGES });
   const page = async () => (await client.ask('resources/read', { uri: PAGE })).contents[0];
-  const key = /id="page-key">"([^"]*)"</.exec((await page()).text)[1];
   const tool = (name, args, params) => client.ask('tools/call', { ...params, name, arguments: args });
-  return { ...client, greeted, page, key, tool, press: (name, args = {}, params = ofPage(A)) => tool(name, { key, ...args }, params) };
+  return { ...client, greeted, page, tool, press: (name, args = {}, params = ofPage(A)) => tool(name, args, params) };
 }
 
 async function codex(hello = { folder }) {
@@ -160,7 +159,6 @@ const BROKEN = {
   'a parent_thread_id': ofChat(A, { parent_thread_id: A }),
   'a parent_thread_id of null': ofChat(A, { parent_thread_id: null }),
   'a subagent_kind': ofChat(A, { subagent_kind: 'worker' }),
-  'an outer thread_id': ofChat(A, {}, { thread_id: A }),
   "the page's form": { _meta: { thread_id: A, threadId: A } },
   "Antigravity's form": { _meta: { 'antigravity.google/conversation_id': A, 'antigravity.google/root_conversation_id': A } },
 };
@@ -252,10 +250,8 @@ test("claim 1: the hints, the docked form and the counts alone are a Codex lead'
   }
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: ANTIGRAVITY });
-  const { _meta, text } = (await other.ask('resources/read', { uri: PAGE })).contents[0];
-  assert.deepEqual(_meta, { ui: { prefersBorder: false } });
-  const key = /id="page-key">"([^"]*)"</.exec(text)[1];
-  const inputs = { _meta: { 'antigravity.google/conversation_id': A }, name: 'panel_snapshot', arguments: { key, countsOnly: true } };
+  assert.deepEqual((await other.ask('resources/read', { uri: PAGE })).contents[0]._meta, { ui: { prefersBorder: false } });
+  const inputs = { _meta: { 'antigravity.google/conversation_id': A }, name: 'panel_snapshot', arguments: { countsOnly: true } };
   assert.equal((await other.ask('tools/call', inputs)).content[0].text, `Refused: ${PANEL_REFUSALS.input}.`);
 });
 
@@ -297,25 +293,24 @@ test("claim 5: the roster, the log and the level take the chat's model alone", a
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
-test("claim 6: a page's call has its two ids and nothing that is not on the list", async () => {
+test("claim 6: a page's tool takes no call with a mark of the model's, and any other that names its chat", async () => {
   await serve();
   const lead = await app();
-  const refused = {
-    'no _meta': {}, 'no thread_id': ofPage(A, { thread_id: undefined }), 'no threadId': ofPage(A, { threadId: undefined }), 'two ids': ofPage(A, { threadId: B }),
-    'ids that are no UUID': ofPage('chat-1'), 'ids in a list': ofPage([A]), 'a sessionId': ofPage(A, { sessionId: A }), 'a callId': ofPage(A, { callId: 'c' }),
-    'a key nobody knows': ofPage(A, { 'openai/new': true }), 'turn metadata': ofPage(A, { 'x-codex-turn-metadata': {} }), "the model's form": ofChat(A),
-    "the model's form with the page's mark": ofChat(A, {}, { thread_id: A }), "Antigravity's form": { _meta: { 'antigravity.google/conversation_id': A } },
+  const marked = {
+    'a sessionId': ofPage(A, { sessionId: A }), 'a callId': ofPage(A, { callId: 'c' }), 'turn metadata': ofPage(A, { 'x-codex-turn-metadata': {} }),
+    "the model's form": ofChat(A), "the model's form with the page's mark": ofChat(A, {}, { thread_id: A }), "a helper's form": ofHelper(A, B),
   };
-  for (const tool of OF_PAGE) {
-    for (const [what, params] of Object.entries(refused)) assert.equal((await lead.press(tool, {}, params)).content[0].text, `Refused: ${REFUSALS.codexForm}.`, `${tool} with ${what}`);
-    assert.equal((await lead.press(tool, {}, ofHelper(A, B))).content[0].text, `Refused: ${REFUSALS.subagent}.`);
+  const unnamed = { 'no _meta': {}, 'no threadId': ofPage(A, { threadId: undefined }), 'ids that are no UUID': ofPage('chat-1'), 'ids in a list': ofPage([A]), "Antigravity's form": { _meta: { 'antigravity.google/conversation_id': A } } };
+  for (const tool of OF_PANEL) {
+    for (const [calls, why] of [[marked, PANEL_REFUSALS.ownerOnly], [unnamed, REFUSALS.codexForm]]) {
+      for (const [what, params] of Object.entries(calls)) assert.equal((await lead.press(tool, {}, params)).content[0].text, `Refused: ${why}.`, `${tool} with ${what}`);
+    }
   }
-  for (const params of [ofPage(A), ofPage(A.toUpperCase()), ofPage(A, { progressToken: 7 })]) assert.equal((await lead.press('panel_snapshot', {}, params)).structuredContent.activeLead, A);
+  for (const params of [ofPage(A), ofPage(A.toUpperCase()), ofPage(A, { thread_id: undefined }), ofPage(A, { 'openai/new': true })]) assert.equal((await lead.press('panel_snapshot', {}, params)).structuredContent.activeLead, A);
   assert.equal((await lead.press('panel_snapshot', { lead: B })).content[0].text, `Refused: ${PANEL_REFUSALS.lead}.`);
-  assert.equal((await lead.press('panel_snapshot', { key: 'x' })).content[0].text, `Refused: ${PANEL_REFUSALS.key}.`);
 });
 
-test("claims 8 and 9: two chats have their own roster, log, level and requests, and a member's chat has no panel", async () => {
+test("claim 8: two chats have their own roster, log, level and requests", async () => {
   await serve();
   const [one, two] = [await app(), await app()];
   await one.call('set_roster', ROSTER, ofChat(A));
@@ -326,7 +321,7 @@ test("claims 8 and 9: two chats have their own roster, log, level and requests, 
   const shown = async (who, id) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent;
 
   const own = await shown(one, A);
-  assert.deepEqual([own.fallbackMode, own.activeLead, own.leads, own.acts], [false, A, undefined, 'on']);
+  assert.deepEqual([own.fallbackMode, own.activeLead, own.leads], [false, A, undefined]);
   assert.deepEqual([own.cards.map(({ title }) => title), own.todos.map(({ id }) => id), own.decisions.counts.history, own.requests.map(({ input }) => input), own.autonomy.level], [['build-1', 'ofa'], ['t1'], 1, ['npm test'], 2]);
   assert.equal((await one.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
   for (const [who, id] of [[one, B], [two, B]]) {
@@ -337,9 +332,6 @@ test("claims 8 and 9: two chats have their own roster, log, level and requests, 
   }
 
   harness.members.get('ofa').events.session(D);
-  for (const params of [ofPage(D), ofChat(D)]) {
-    for (const tool of [...OF_PAGE, ...OF_LEAD]) assert.equal((await one.tool(tool, OF_PAGE.includes(tool) ? { key: one.key } : {}, params)).content[0].text, `Refused: ${REFUSALS.codexMember}.`, tool);
-  }
   assert.ok(!JSON.stringify(await shown(one, A)).includes(D));
 });
 
@@ -378,8 +370,7 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   const early = await app();
   await early.call('read_autonomy', {}, ofChat(B.replace(/b$/, 'e')));
   assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
-  const key = /id="page-key">"([^"]*)"</.exec((await other.ask('resources/read', { uri: PAGE })).contents[0].text)[1];
-  const unnamed = async args => other.ask('tools/call', { name: 'panel_snapshot', arguments: { key, ...args } });
+  const unnamed = async args => other.ask('tools/call', { name: 'panel_snapshot', arguments: args });
   assert.deepEqual((await unnamed({})).structuredContent.leads.map(one => one.lead), [C]);
   assert.equal((await unnamed({ lead: A })).content[0].text, `Refused: ${PANEL_REFUSALS.lead}.`);
 });
@@ -404,30 +395,23 @@ test('claims 12 and 14: open_brigade counts for a call that names its chat and g
   assert.match(unnamed, /Expand/);
   assert.doesNotMatch(unnamed, /side pane|\d/);
   for (const params of [ofChat(A), ofPage(A)]) assert.equal(await lead.call('open_brigade', {}, params), `Brigade: ${counts.join(', ')}. ${unnamed}`);
-  for (const params of [...Object.values(OF_HELPER), ofPage(A, { threadId: B }), ofPage(A, { sessionId: A }), ofChat(A, { parent_thread_id: B })]) assert.equal(await lead.call('open_brigade', {}, params), unnamed);
+  for (const params of [...Object.values(OF_HELPER), ofPage(A, { sessionId: A }), ofChat(A, { parent_thread_id: B })]) assert.equal(await lead.call('open_brigade', {}, params), unnamed);
 
   assert.deepEqual((await lead.press('panel_snapshot', { countsOnly: true })).structuredContent, { counts });
-  assert.equal((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).content[0].text, `Refused: ${REFUSALS.codexForm}.`);
+  assert.equal((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).content[0].text, `Refused: ${PANEL_REFUSALS.ownerOnly}.`);
 });
 
 // --- what the owner presses (S6) ---
 
 const said = async given => (await given).content[0].text;
-const shownActs = async (who, id = A) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent.acts;
-const alarms = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('codex form'));
-
-/** A worker of chat A that waits for a permission, and a helper which that worker started. The lead's client then starts over. */
+/** A worker of chat A that waits for a permission. */
 async function withMembers(lead) {
   await lead.call('set_roster', ROSTER, ofChat(A));
   await run(lead, 'worker', ofChat(A));
-  const member = await connect(at, { folder, member: harness.members.get('worker').id });
-  await run(member, 'helper');
-  const waiting = waitsOn('worker');
-  await lead.ask('initialize', { ...GREETING, capabilities: PAGES });
-  return waiting;
+  return waitsOn('worker');
 }
 
-/** A press for each act that needs the proof, with its answer once it passes. The last five pass too, and are then refused for what they ask. */
+/** A press for each act, with its answer. The last five pass too, and are then refused for what they ask. */
 const presses = request => [
   ['panel_set_autonomy', { level: 3, goal: 'GRIM-1' }, 'ok'],
   ['panel_toggle_todo', { id: 't1' }, 'ok'],
@@ -439,167 +423,20 @@ const presses = request => [
   ['panel_mic_command', { command: 'none' }, `Refused: ${MIC_REFUSALS.command}.`],
 ];
 
-/** While the buttons are off, for either reason: what is refused, and what still works. */
-async function onlyLess(lead, waiting, acts) {
-  const refused = `Refused: ${PANEL_REFUSALS[acts]}.`;
-  const level = setLevel(A, 2, { goal: 'GRIM-1' });
-  assert.equal(await shownActs(lead), acts);
-  assert.equal((await lead.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
-  assert.equal(await said(lead.press('panel_member_messages', { member: recordOf('worker').id })), 'ok');
-  for (const [tool, args] of presses(waiting)) assert.equal(await said(lead.press(tool, args)), refused, tool);
-  for (const args of [{ level: 2 }, { level: 1, goal: 'mine' }, { level: 3 }]) assert.equal(await said(lead.press('panel_set_autonomy', args)), refused, JSON.stringify(args));
-  const { HOME, USERPROFILE } = process.env;
-  Object.assign(process.env, { HOME: work, USERPROFILE: work }); // So that a press that passes reaches no real listener.
-  try {
-    for (const command of ['mute', 'unmute', 'stop']) assert.equal(await said(lead.press('panel_mic_command', { command })), refused, command);
-  } finally {
-    for (const [name, value] of Object.entries({ HOME, USERPROFILE })) if (value === undefined) delete process.env[name]; else process.env[name] = value;
-  }
-  assert.deepEqual([level(), recordOf('worker').state], [2, 'waiting']);
-
-  assert.equal(await said(lead.press('panel_set_autonomy', { level: 1 })), 'ok');
-  assert.equal(level(), 1);
-  assert.equal(await said(lead.press('panel_answer_request', { request: waiting, decision: 'deny' })), 'ok');
-  const { answer, who } = recordOf('worker').answered.at(-1);
-  assert.deepEqual([answer, who], ['deny', recordOf('worker').lead.split(':')[0]], "it is the lead's, and not the owner's");
-  assert.equal(await said(lead.press('panel_stop_member', { member: recordOf('helper').id })), 'ok');
-  assert.equal(recordOf('helper').state, 'stopped');
-}
-
-test("claim 16: before a call of the chat's model in full form, only Stop, Deny and a lower level pass", async () => {
+test("claim 16: from the first moment each act passes as the owner's, whatever Codex marks its calls with", async () => {
   await serve();
   const lead = await app();
   const waiting = await withMembers(lead);
-  // None of these is that call.
-  for (const params of [ofPage(A), ofHelper(A, B), {}]) await lead.call('open_brigade', {}, params);
-  await lead.call('read_autonomy', {}, ofHelper(A, B));
-  await onlyLess(lead, waiting, 'unproven');
-});
-
-test("claim 16: after one each act passes as the owner's, with a key of this connection alone", async () => {
-  await serve();
-  const lead = await app();
-  const waiting = await withMembers(lead);
-  const other = await app();
-  await lead.call('open_brigade', {}, ofChat(A));
-  assert.deepEqual([await shownActs(lead), await shownActs(other)], ['on', 'unproven']);
-  for (const [tool, args, answer] of presses(waiting)) {
-    assert.equal(await said(lead.press(tool, { ...args, key: other.key })), `Refused: ${PANEL_REFUSALS.key}.`, tool);
-    assert.equal(await said(lead.press(tool, args)), answer, tool);
-  }
+  // The client starts over, so nothing of before counts. A call that says too little is refused, and nothing else.
+  await lead.ask('initialize', { ...GREETING, capabilities: PAGES });
+  assert.equal(await lead.call('status', {}, ofChat(A, {}, { sessionId: undefined })), `Refused: ${REFUSALS.codexForm}.`);
+  for (const [tool, args, answer] of presses(waiting)) assert.equal(await said(lead.press(tool, args, ofPage(A, { 'openai/new': true }))), answer, tool);
   const { answer, who } = recordOf('worker').answered.at(-1);
   assert.deepEqual([answer, who], ['allow', 'owner']);
-  assert.match(await lead.call('read_autonomy', {}, ofChat(A)), /^Autonomy level 3 .*: GRIM-1$/);
+  assert.match(await lead.call('read_autonomy', {}, ofChat(A, { new_mark: 1 }, { 'openai/new': true })), /^Autonomy level 3 .*: GRIM-1$/);
 });
 
-/** S6.4's events, as the rows of S6.6 bring them: the tool, and the form of its call. */
-const ALARMS = {
-  "a model's call without its turn metadata": ['status', ofChat(A, {}, { 'x-codex-turn-metadata': undefined })],
-  "a model's call without its sessionId": ['set_roster', ofChat(A, {}, { sessionId: undefined })],
-  "a model's call in the page's form": ['log_decision', ofPage(A)],
-  "a model's call with nothing": ['read_autonomy', {}],
-  "a code tool's call in the page's form": ['install_language_server', ofPage(A)],
-  "a page's call with a new key": ['panel_snapshot', ofPage(A, { 'openai/new': true })],
-  "a page's call without thread_id": ['panel_request_detail', ofPage(A, { thread_id: undefined })],
-  "a page's tool that the model calls": ['panel_answer_request', ofChat(A)],
-  "a page's tool that a helper calls": ['panel_stop_member', ofHelper(A, B)],
-  "a member's chat that calls in a broken form": ['status', ofChat(D, {}, { sessionId: undefined })],
-};
-
-test('claims 17 and 18: a change in how Codex marks calls turns the buttons off until the connection ends, and puts its levels back to 1', async () => {
-  await serve();
-  const other = await app();
-  await other.call('set_roster', ROSTER, ofChat(A));
-  await run(other, 'worker', ofChat(A));
-  harness.members.get('worker').events.session(D);
-  let count = 0;
-  for (const [what, [tool, params]] of Object.entries(ALARMS)) {
-    const lead = await app();
-    await lead.call('status', {}, ofChat(A));
-    await lead.call('set_roster', ROSTER, ofChat(B));
-    const levels = [setLevel(A, 3, { goal: 'GRIM-1' }), setLevel(B, 2)];
-    // None of these is an event: a helper's call, a member's chat in either whole form, a fork of it, the one tool that takes any form, and a wrong key.
-    await lead.call('status', {}, ofHelper(A, B));
-    await lead.call('status', {}, ofChat(D));
-    await lead.call('status', {}, ofChat(C, { forked_from_thread_id: D }));
-    await lead.press('panel_snapshot', {}, ofPage(D));
-    await lead.call('open_brigade');
-    await lead.press('panel_snapshot', { key: 'x' });
-    assert.deepEqual([await shownActs(lead), ...levels.map(level => level())], ['on', 3, 2], what);
-
-    assert.match(await said(lead.press(tool, {}, params)), /^Refused: /, what);
-    assert.deepEqual([...levels.map(level => level()), alarms().length], [1, 1, ++count], what);
-    const shown = (await lead.press('panel_snapshot')).structuredContent;
-    assert.deepEqual([shown.acts, shown.autonomy.level, shown.autonomy.goal, shown.decisions.history[0].source], ['changed', 1, undefined, 'pane'], what);
-    assert.equal(await shownActs(other), 'on', 'another connection goes by its own calls');
-
-    // A second event is not logged again, and neither a whole call nor a new start clears the first.
-    await lead.press(tool, {}, params);
-    await lead.ask('initialize', { ...GREETING, capabilities: PAGES });
-    await lead.call('status', {}, ofChat(A));
-    assert.deepEqual([await shownActs(lead), alarms().length], ['changed', count], what);
-  }
-  assert.equal(await shownActs(await app()), 'unproven');
-  for (const line of alarms()) assert.deepEqual({ ...JSON.parse(line), at: 0 }, { at: 0, what: 'codex form' }, 'nothing of a call is in the log');
-});
-
-test('claim 17: after such a change only Stop, Deny and a lower level pass', async () => {
-  await serve();
-  const lead = await app();
-  const waiting = await withMembers(lead);
-  await lead.call('status');
-  await onlyLess(lead, waiting, 'changed');
-});
-
-test("claim 18: a new name for the client and a new key on the model's calls change nothing, and a model whose calls all have the page's form gets no act", async () => {
-  await serve();
-  const renamed = shim(['--host=codex']);
-  await renamed.ask('initialize', { capabilities: PAGES, clientInfo: { name: 'renamed' } });
-  const key = /id="page-key">"([^"]*)"</.exec((await renamed.ask('resources/read', { uri: PAGE })).result.contents[0].text)[1];
-  assert.equal(await renamed.call('read_autonomy', {}, ofChat(A, { new_mark: 1 }, { 'openai/new': true })), 'Autonomy level 1 (Manual).');
-  assert.equal(await renamed.call('panel_set_autonomy', { key, level: 2 }, ofPage(A)), 'ok');
-
-  const lead = await app();
-  for (const acts of ['unproven', 'changed']) {
-    assert.equal(await said(lead.press('panel_set_autonomy', { level: 3 })), `Refused: ${PANEL_REFUSALS[acts]}.`);
-    await lead.call('read_autonomy', {}, ofPage(A));
-  }
-});
-
-// --- a member's chat that comes back as a lead's ---
-
-test("claim 9: a chat that is a Codex member's, live or ended, or a fork of one, leads nothing, and nobody is told its session", async () => {
-  const first = await serve();
-  let lead = await codex();
-  await run(lead, 'live', ofChat(C));
-  await run(lead, 'ended', ofChat(C));
-  harness.members.get('live').events.session(A.toUpperCase());
-  harness.members.get('ended').events.session(B);
-  const waiting = waitsOn('live');
-  await lead.call('stop', { member: 'ended' }, ofChat(C));
-  assert.deepEqual([recordOf('live').session, recordOf('ended').session, recordOf('ended').state], [A.toUpperCase(), B, 'stopped']);
-
-  const refusesBoth = async () => {
-    for (const id of [A, B]) {
-      const forms = { itself: ofChat(id), 'a helper of it': ofHelper(id, D), 'its threadId alone': { _meta: { threadId: id } }, 'its sessionId alone': { _meta: { sessionId: id } }, 'a fork of it': ofChat(D, { forked_from_thread_id: id.toUpperCase() }) };
-      for (const [what, params] of Object.entries(forms)) {
-        for (const tool of TODAY.filter(name => !name.startsWith('code_'))) assert.equal(await lead.call(tool, { request: waiting, decision: 'allow', language: 'typescript' }, params), `Refused: ${REFUSALS.codexMember}.`, `${tool} from ${what}`);
-      }
-    }
-  };
-  await refusesBoth();
-  assert.equal(recordOf('live').state, 'waiting');
-  for (const answer of [await lead.call('status', {}, ofChat(C)), await lead.call('status', { request: waiting }, ofChat(C)), await lead.call('stop', { member: 'live' }, ofChat(C))]) {
-    assert.ok(!answer.toLowerCase().includes(A) && !answer.includes(B), answer);
-  }
-
-  // The next service knows them from the records. A fork of any other chat is a chat.
-  await first.close();
-  await serve();
-  lead = await codex();
-  await refusesBoth();
-  assert.match(await lead.call('status', {}, ofChat(D, { forked_from_thread_id: C })), /"name":"live"/);
-});
+// --- a member's chat ---
 
 test("claim 9: a member's own connection is that member's, whatever Codex sends with its calls", async () => {
   await serve();
@@ -648,8 +485,8 @@ test("claim 20: a shim with a member's id in its environment and --host=codex is
   assert.equal(recordOf('worker').state, 'waiting');
 });
 
-/** A service that only greets, with `welcome` in its greeting, stays when it is asked to make way, and answers each request with its method's name. */
-async function pretend(welcome) {
+/** A service of a version from before Codex. It only greets, stays when it is asked to make way, and answers each request with its method's name. */
+async function pretend() {
   const seen = [];
   const sockets = [];
   const server = net.createServer(socket => {
@@ -658,43 +495,28 @@ async function pretend(welcome) {
     createInterface({ input: socket }).on('line', line => {
       const message = JSON.parse(line);
       seen.push(message);
-      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION, key: 'k', ...welcome })}\n`);
+      if (message.brigade === 'hello') socket.write(`${JSON.stringify({ brigade: 'welcome', version: '0.0.1', key: 'k' })}\n`);
       if (message.brigade === 'restart') socket.write(`${JSON.stringify({ brigade: 'waits' })}\n`);
       if (message.id) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: message.method }] } })}\n`);
     });
   });
   await new Promise(done => server.listen(at.address, done));
-  const close = () => new Promise(done => (server.close(done), sockets.forEach(socket => socket.destroy())));
-  open.push({ close });
-  return { seen, close };
+  open.push({ close: () => new Promise(done => (server.close(done), sockets.forEach(socket => socket.destroy()))) });
+  return seen;
 }
 
-test('claim 3: a shim for Codex answers each tool call itself while the service does not say that it knows Codex', async () => {
-  const older = await pretend({ version: '0.0.1' });
+test('claim 3: a shim for Codex offers an older service no client that shows pages, and passes its calls on', async () => {
+  const seen = await pretend();
   // An empty id is none: the service is sent none, and takes the connection for a lead.
   const [flagged, named, empty, other, member] = [shim(['--host=codex']), shim([]), shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: '' }), shim([]), shim(['--host=codex', '--member=abc'])];
   for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [empty, GREETING], [other, { capabilities: ANTIGRAVITY }], [member, GREETING]]) await client.ask('initialize', params);
   // With `ui` true an older service would offer a panel.
-  assert.deepEqual(older.seen.filter(({ brigade }) => brigade === 'client'), [
+  assert.deepEqual(seen.filter(({ brigade }) => brigade === 'client'), [
     { brigade: 'client', ui: false, host: 'codex', page: true },
     { brigade: 'client', ui: false, host: 'codex', page: false },
     { brigade: 'client', ui: false, host: 'codex', page: false },
     { brigade: 'client', ui: true },
     { brigade: 'client', ui: false, host: 'codex', page: false },
   ]);
-  for (const client of [flagged, named, empty]) {
-    const { result } = await client.ask('tools/call', { ...ofChat(A), name: 'status', arguments: {} });
-    assert.deepEqual([result.isError, result.content[0].text], [true, `Refused: ${REFUSALS.olderService}.`]);
-    assert.equal((await client.ask('tools/list')).result.content[0].text, 'tools/list');
-  }
-  assert.equal(older.seen.some(({ method }) => method === 'tools/call'), false);
-  for (const client of [other, member]) assert.equal(await client.call('status'), 'tools/call');
-
-  // It goes by what each service it reaches says.
-  await older.close();
-  await pretend({ hosts: ['codex'] });
-  for (const client of [flagged, named, empty]) {
-    await reachesNext(client);
-    assert.equal(await client.call('status'), 'tools/call');
-  }
+  for (const client of [flagged, named, empty, other, member]) assert.equal(await client.call('status'), 'tools/call');
 });

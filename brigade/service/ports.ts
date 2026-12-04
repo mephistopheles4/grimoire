@@ -25,7 +25,7 @@ export const ownConfig = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), 
 /** The folder Codex keeps its settings in. */
 export const codexHome = (home = homedir()) => process.env.CODEX_HOME || join(home, '.codex')
 
-/** That folder, as a record names it. */
+/** The Claude Code config folder, as a record names it. */
 export function configDigest(): string {
   let own = ownConfig()
   try {

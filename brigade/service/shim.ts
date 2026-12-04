@@ -9,13 +9,11 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_SERVICE } from '../start-run.ts'
-import { accountDigest } from './account.ts'
 import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
 import type { Host } from './wire.ts'
-import { REFUSALS } from './words.ts'
 
 export type ShimOptions = {
   /** The member this shim serves, when a start gave it one. */
@@ -26,21 +24,16 @@ export type ShimOptions = {
   version?: string
 }
 
-/** No member's id, so the service lets a caller that brings it do nothing. */
-const TWO_IDS = 'two ids'
-
 /**
  * What the entry file gives the shim: Codex as its host from `--host=codex`, which a
- * registration there has, and the member id from `--member=<id>` or from the environment.
+ * registration there has, and the member id from `--member=<id>` or else from the environment.
  * Antigravity starts an installed plugin's shim in a member's session too, with no flag and in
  * the plugin's data folder, so there only the environment says whose it is.
  */
 export function ownOptions(args: string[], env: NodeJS.ProcessEnv): ShimOptions {
   const flag = '--member='
-  const given = args.find(arg => arg.startsWith(flag))?.slice(flag.length)
-  const inherited = env[MEMBER_VARIABLE]
   return {
-    member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited),
+    member: args.find(arg => arg.startsWith(flag))?.slice(flag.length) ?? env[MEMBER_VARIABLE],
     ...(args.includes('--host=codex') ? { host: 'codex' } : {}),
   }
 }
@@ -81,8 +74,6 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
   /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
   let name: string | undefined
-  /** The service it reached last has no rule for Codex, so a helper agent would pass for its chat there. */
-  let isOlder = false
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -117,17 +108,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       }
     }
     if (!service) return
-    for (const line of queue) if (!refuses(line)) service.write(`${line}\n`)
+    for (const line of queue) service.write(`${line}\n`)
     queue = []
-  }
-
-  // Answers a tool call of a Codex lead itself, when the service could not tell whose it is.
-  function refuses(line: string): boolean {
-    if (host !== 'codex' || member || !isOlder) return false
-    const message = parse(line)
-    if (message?.method !== 'tools/call') return false
-    if (open.delete(message.id)) say(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: `Refused: ${REFUSALS.olderService}.` }], isError: true } }))
-    return true
   }
 
   // Connects, and starts a service when none answers.
@@ -168,13 +150,9 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       onLines(socket, line => {
         const message = parse(line)
         if (message?.brigade === 'welcome') {
-          // An older service has no key and checks no account.
-          if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
-          // Codex gives no name, so it never passes for a Claude Code lead (./seats.ts).
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
           else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
-          isOlder = !(Array.isArray(message.hosts) && message.hosts.includes('codex'))
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)
