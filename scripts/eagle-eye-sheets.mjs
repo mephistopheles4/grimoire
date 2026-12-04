@@ -31,7 +31,7 @@ import { INK, PAPER, CAUTION, NORMAL, ink, n, T, R, L, wrap, clip, MONO, sheet, 
 const here = dirname(fileURLToPath(import.meta.url));
 const skill = resolve(here, '..', 'skills', 'eagle-eye');
 const E = createRequire(import.meta.url)(resolve(skill, 'lib', 'eagle-eye.js'));
-const ASSETS = resolve(skill, 'assets');
+const ASSETS = resolve(here, '..', 'docs', 'brand', 'plex');
 
 /* A finding's text is HTML the module built for the page: tags, and box text
  * through its esc, which writes & and < as entities and nothing else. Tags go,

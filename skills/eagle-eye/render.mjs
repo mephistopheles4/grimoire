@@ -256,20 +256,19 @@ if (flag('--check') || flag('--sel') !== undefined) {
 const template = readFileSync(resolve(here, 'lib/template.html'), 'utf8');
 const module = readFileSync(resolve(here, 'lib/eagle-eye.js'), 'utf8').replace(/\nif \(typeof module[^\n]*\n?$/, '\n');
 
-// The Aviation design system, vendored whole. One file, no imports: tokens,
-// both themes, the dark layer, the av-* vocabulary and the av-tool-* report
-// chrome. It is inlined rather than linked for the same reason the faces below
-// are — a rendered page is one file and must stand on its own. See
-// assets/FONTS.md, and do not edit the bundle in place.
-const aviation = readFileSync(resolve(here, 'assets/aviation.bundle.css'), 'utf8');
+// The Vellum design system, vendored whole: one stylesheet and one script. Both
+// are inlined rather than linked, for the same reason the faces below are: a
+// rendered page is one file and must stand on its own. See assets/FONTS.md, and
+// do not edit either copy in place.
+const vellum = readFileSync(resolve(here, 'assets/vellum.bundle.css'), 'utf8');
+const behaviours = readFileSync(resolve(here, 'assets/vellum.behaviours.js'), 'utf8');
 
-// The faces, IBM's own subsets, inlined as data URIs so the page makes no
-// network request at all. The table and the rule are in lib/faces.js, which
-// scripts/build-pages.mjs reads as well — see the comment there for why the
-// unicode-range is not optional and why there is only one copy of it.
+// The faces, inlined as data URIs so the page makes no network request at all.
+// The table and the rule are in lib/faces.js, which scripts/build-pages.mjs
+// reads as well.
 const { FACES, faceRule } = require(resolve(here, 'lib/faces.js'));
-const faces = FACES.map(([weight, file, range]) =>
-  faceRule(weight, range, readFileSync(resolve(here, 'assets', file)).toString('base64')),
+const faces = FACES.map(([family, weight, file]) =>
+  faceRule(family, weight, readFileSync(resolve(here, 'assets', file)).toString('base64')),
 ).join('\n');
 
 // JSON inside <script>: write every "<" as its JSON escape, so no box text can
@@ -293,13 +292,14 @@ const data = JSON.stringify(box).replace(/</g, '\\u003c');
 // every slot where the template has it, and never searches what a fill put in.
 const fills = {
   '/*TITLE*/': () => box.title.replace(/[<>&]/g, ''),
-  '/*AVIATION*/': () => aviation,
+  '/*VELLUM*/': () => vellum,
+  '/*BEHAVIOURS*/': () => behaviours,
   '/*FONTS*/': () => faces,
   '<!--TOUR-->': () => EagleEye.tourButtonMarkup(box),
   '/*DATA*/': () => data,
   '/*MODULE*/': () => module,
 };
-const html = template.replace(/\/\*(?:TITLE|AVIATION|FONTS|DATA|MODULE)\*\/|<!--TOUR-->/g, slot => fills[slot]());
+const html = template.replace(/\/\*(?:TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\/|<!--TOUR-->/g, slot => fills[slot]());
 // The default page is named .local.html, not .html. A default render writes
 // beside the box file, and a box file that lives in a repository left an
 // untracked page there every time — four in the maintainer's working tree when

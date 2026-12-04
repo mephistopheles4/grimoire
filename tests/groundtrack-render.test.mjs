@@ -2391,15 +2391,11 @@ test("the shipped faces are IBM's own, unmodified", () => {
   // assets are IBM's published subsets, and this test is what notices if
   // somebody swaps in a hand-made one. See assets/FONTS.md.
   //
-  // BOTH skills, not just this one. eagle-eye vendored its own copy rather
-  // than reaching across the tree, for the reason FONTS.md gives: a skill
-  // lands in a different directory under every install route. A second copy
-  // is a second thing that can drift, so it is hashed against the same list.
-  // The first thing that went wrong with it was line endings, caught by the
-  // OFL check below one commit after the copy was made.
+  // The README pictures are drawn from a second copy, in docs/brand/plex, so it
+  // is hashed against the same list.
   const dirs = [
     join(groundtrack, '..', '..', 'assets'),
-    join(groundtrack, '..', '..', '..', 'eagle-eye', 'assets'),
+    join(groundtrack, '..', '..', '..', '..', 'docs', 'brand', 'plex'),
   ];
 
   for (const assets of dirs) {
@@ -2426,16 +2422,6 @@ test("the shipped faces are IBM's own, unmodified", () => {
     // which of the two went wrong.
     assert.ok(ofl.includes('\r\n'), `${assets}: the licence lost its original line endings`);
   }
-
-  // The bundle is the same class of file as the faces — vendored, do-not-edit,
-  // and now in two places — so it gets the same guard, minus the fixed hash.
-  // A hash would have to be bumped by hand on every design system release,
-  // which is a step somebody skips; equality between the copies is the failure
-  // that actually happens, and it happened once already inside this branch. The
-  // header line is checked too, because an empty file is also "identical".
-  const bundles = dirs.map(d => readFileSync(join(d, 'aviation.bundle.css')));
-  assert.ok(bundles[0].equals(bundles[1]), 'the two vendored bundles have drifted apart');
-  assert.match(bundles[0].toString('utf8').slice(0, 200), /AVIATION — BUNDLE/);
 });
 
 test('file text that spells a placeholder lands as text, not as a template insert', () => {
