@@ -16,7 +16,7 @@ function connectHost() {
     none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.'] },
     raise: {
       Antigravity: 'To raise it, use the Brigade panel in the Antigravity app.',
-      Codex: "A lead in the Codex app stays at 1: its Brigade panel can't raise the level.",
+      Codex: 'To raise it, use the Brigade panel in the Codex app.',
     },
   };
 

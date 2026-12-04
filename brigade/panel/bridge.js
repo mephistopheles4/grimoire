@@ -8,7 +8,8 @@
 //                               its paragraphs: `end` when the page has ended, `pick` above the
 //                               list of leads, `none` when there is no lead. Two are one sentence each:
 //                               `chat` while the page stands in the chat, and `acts`, by the snapshot's
-//                               `acts`, when what the owner presses does not pass.
+//                               `acts`, when what the owner presses does not pass. The service can also
+//                               refuse the page's own calls for that reason: `refused` is then `acts.changed`.
 //   isDocked()                  whether the page stands beside the chat, and not in it.
 //   onDocked(then)              calls `then` once that is known, and at each change of it.
 //   call(tool, inputs, isPoll)  one call to the Brigade service. Never rejects. Answers { data },
@@ -29,8 +30,9 @@ function connectHost() {
   const MAX_CALLS = 4;
   const PATIENCE = 30_000;
   const LINKS = ['https://github.com/', 'https://linear.app/'];
-  // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
+  // A refusal has no code, so these two are known by their words (brigade/service/words.ts).
   const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
+  const FORM_UNKNOWN = 'Refused: Codex sent this call in a form that this version of grimoire does not know, so nothing was done. Tell the owner that grimoire has to be updated.';
   // By the name that the service gives the app (`Host` in brigade/service/wire.ts).
   const WORDS = {
     antigravity: {
@@ -160,7 +162,7 @@ function connectHost() {
       if (!result) done({});
       else if (result.isError) {
         const refused = String(result.content?.[0]?.text ?? 'Refused.');
-        done(refused === KEY_GONE ? { hasEnded: true } : { refused });
+        done(refused === KEY_GONE ? { hasEnded: true } : { refused: refused === FORM_UNKNOWN ? WORDS.codex.acts.changed : refused });
       }
       else done(result.structuredContent ? { data: result.structuredContent } : {});
       next();

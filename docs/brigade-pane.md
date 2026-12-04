@@ -235,8 +235,16 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 - **In the chat.** The app can draw Brigade in the chat itself. It then shows only how much waits, as it was at that
   moment. Press **Expand** to open it beside the chat.
-- **It only shows.** There you see the sessions with what they wait for, the to-dos, the decisions, the pull requests and
-  the plans. To answer a request, stop a session or mark a decision, tell the lead in its chat. The level is 1.
+- **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
+  to copy. Paste the line in the lead's chat and send it yourself. A lower level holds at once, also without its line.
+- **`The buttons work once the lead has used Brigade in this chat.`** Codex has not shown yet how it marks the lead's own
+  calls, which is how Brigade tells them from your presses. Ask the lead to read its autonomy level, and the buttons go on.
+  After a restart of the app or of the Brigade service this starts over.
+- **`Codex has changed how it marks calls, so the buttons are off and the level is 1.`** Brigade can no longer tell your
+  press from the lead's call. Update grimoire, then restart the app. Until then, tell the lead in its chat.
+- While the buttons are off, **Stop**, **Deny** and a lower level still work, as long as Brigade knows the form of the
+  panel's calls. Such a Deny is recorded as the lead's.
+- There is no **Open in browser**.
 - The two limits of the Antigravity panel hold: the lead gets no note of a quiet session or of a pull request.
 
 When the panel says to close it and open it again, open **Brigade** from the app's list once more. When it says that this
@@ -250,8 +258,7 @@ that are open now, chats in the Codex app included. There is one page at a time:
 
 You can do there what you do in the Antigravity app, for a Codex chat too, with these differences:
 
-- **The level only goes down.** To raise it, or to write a goal, use the panel in the Antigravity app. A Codex chat's
-  stays at 1.
+- **The level only goes down.** To raise it, or to write a goal, use the panel in the lead's own app.
 - **Nothing is sent to the chat.** Ask, Merge and Clean up, and the line that tells the lead of a lower level, are there
   to copy. Paste the line in the lead's chat and send it yourself.
 - There is no voice bar.

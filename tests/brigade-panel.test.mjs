@@ -915,28 +915,7 @@ const VIEWING = [
   'Flagged to revisit1', 'History1', 'a (unread)',
 ];
 
-test('claim 13: with no act to take, the docked page has what shows something, and no more', async () => {
-  const opened = await openPage(full('none'), DOCKED);
-  assert.deepEqual((await controls(opened)).sort(), [...VIEWING].sort());
-  assert.equal(opened.root.querySelectorAll('.notice').length, 0);
-  assert.match(opened.seen(), /Autonomy2 Auto.*Goal: HAR-33 in acme\/harbour/);
-  await opened.press('tab-sessions');
-  assert.match(opened.seen(), /tide-tables asks for permission.*Merge it/);
-  assert.doesNotMatch(opened.seen(), /You can (only deny|allow) it|once you take it over/);
-
-  // What only shows something still works, and the plan opens without the service.
-  opened.app.tools.panel_request_detail = () => ({ input: 'y'.repeat(2500) });
-  await opened.press('Show all 2,500');
-  assert.match(opened.seen(), /y{2500}/);
-  for (const label of ['Deny', 'Allow once']) assert.equal(opened.find(label), undefined);
-  await opened.press('Claudeweek 32%');
-  assert.match(opened.seen(), /resets in 4d/);
-  await opened.passed(2500);
-  assert.match(opened.seen(), /resets in 4d/);
-  assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))], ['panel_snapshot', 'panel_request_detail']);
-});
-
-test('S6: while the acts do not pass, a notice says why, and only Stop, Deny and a lower level work', async () => {
+test('claims 16 and 17: while the acts do not pass, a notice says why, and only Stop, Deny and a lower level work', async () => {
   const says = {
     unproven: 'The buttons work once the lead has used Brigade in this chat.',
     changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.',
@@ -952,6 +931,8 @@ test('S6: while the acts do not pass, a notice says why, and only Stop, Deny and
     await opened.press('2 Auto');
     await opened.press('tab-sessions');
     await opened.press('Done: Merge it');
+    await opened.press('Claudeweek 32%');
+    assert.match(opened.seen(), /resets in 4d/, 'a plan opens in this page alone');
     assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))], ['panel_snapshot'], 'what is off does nothing');
   }
   const opened = await openPage(full('on'), DOCKED);
@@ -961,12 +942,40 @@ test('S6: while the acts do not pass, a notice says why, and only Stop, Deny and
   assert.equal(opened.page.getElementById('live').textContent, says.changed);
 });
 
-test('S7.3: in Codex a line is there to copy, whatever the app says it can do, and the page tells the chat nothing', async () => {
+test('S6.4: when the service refuses the page\'s own calls as of an unknown form, the page drops its data and says what happened', async () => {
+  const says = 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.';
   const opened = await openPage(full('on'), DOCKED);
-  await opened.press('tide-tables');
-  await opened.press('Ask: tide-tables');
-  assert.match(opened.seen(), /The panel can't send from here\. Copy this into the lead's chat:What does tide-tables need from me\?/);
-  assert.equal(opened.find('Send it'), undefined);
+  const { panel_snapshot: snapshot } = opened.app.tools;
+  opened.app.tools.panel_snapshot = () => REFUSALS.codexForm;
+  await opened.passed(600);
+  assert.equal(opened.seen(), says);
+  assert.equal(opened.page.getElementById('live').textContent, says);
+  // It keeps asking, so what still works comes back when its calls have their form again.
+  opened.app.tools.panel_snapshot = snapshot;
+  opened.snapshot.acts = 'changed';
+  await opened.passed(2500);
+  assert.equal(opened.isOff('Allow once'), true);
+});
+
+test('A8: a level that a change in Codex put back is not said to come from a restart', async () => {
+  const reset = { autonomy: { level: 1, setAt: 0 }, decisions: { ...full('on').decisions, history: [{ ...LOGGED, source: 'pane' }] } };
+  assert.match((await openPage({ ...reset, acts: 'on' }, DOCKED)).seen(), /Set back to Manual when the app or the service restarted/);
+  assert.doesNotMatch((await openPage({ ...reset, acts: 'changed' }, DOCKED)).seen(), /restarted/);
+});
+
+test('claim 16: in Codex each quick action and a lowered level show their line to copy, whatever the app says it can do, and the page tells the chat nothing', async () => {
+  const LINES = { Ask: 'What does tide-tables need from me?', Merge: 'Merge PR 7.', 'Clean up': 'Clean up tide-tables.' };
+  for (const [label, line] of Object.entries(LINES)) {
+    const { press, seen, find, app } = await openPage({ ...full('on'), cards: [card('tide-tables', { quickAction: { action: label, label, line, quickDigest: 'q1' } })] }, DOCKED);
+    await press('tide-tables');
+    await press(`${label}: tide-tables`);
+    assert.ok(seen().includes(`The panel can't send from here. Copy this into the lead's chat:${line}`), seen());
+    assert.equal(find('Send it'), undefined);
+    await press('Copy');
+    assert.ok(find('Copied'));
+    assert.deepEqual(app.messages, []);
+  }
+  const opened = await openPage(full('on'), DOCKED);
   opened.app.tools.panel_set_autonomy = ({ level }) => ({ level: (opened.snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
   await opened.press('1 Manual');
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1 \(Manual\)\./);
@@ -974,7 +983,7 @@ test('S7.3: in Codex a line is there to copy, whatever the app says it can do, a
 });
 
 test('claim 14: in the chat the page asks once, for the counts alone, and has no button', async () => {
-  const opened = await openPage(full('none'), { host: 'codex', context: { displayMode: 'inline' } });
+  const opened = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, seen, root, passed, callsOf, turnTo } = opened;
   assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.');
   assert.equal(root.querySelectorAll('button, a, input, textarea').length, 0);
@@ -986,7 +995,7 @@ test('claim 14: in the chat the page asks once, for the counts alone, and has no
 });
 
 test('claim 14: docked, the page asks for everything and polls, and back in the chat it drops it all and stops', async () => {
-  const opened = await openPage(full('none'), { host: 'codex', context: { displayMode: 'inline' } });
+  const opened = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, page, seen, passed, callsOf, asked, type, press, snapshot } = opened;
   const turn = async displayMode => {
     app.say('ui/notifications/host-context-changed', { displayMode });
@@ -1034,7 +1043,7 @@ test('claim 14: docked, the page asks for everything and polls, and back in the 
 });
 
 test('claim 14: what was asked for and not sent yet goes when the page moves, so nothing but the counts is asked from the chat', async () => {
-  const { app } = await openPage(full('none'), { host: 'codex', context: { displayMode: 'inline' }, isSilent: true });
+  const { app } = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' }, isSilent: true });
   for (const displayMode of ['fullscreen', 'inline', 'fullscreen', 'inline', 'fullscreen', 'inline']) {
     app.say('ui/notifications/host-context-changed', { displayMode });
     await settle();
@@ -1145,7 +1154,7 @@ test('claim 9: in a browser the higher levels are off, and a lower one shows the
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
 
   const codex = await openInBrowser({ leads: [{ ...LIVE[0], harness: 'Codex' }], autonomy: { level: 1, setAt: 0 } });
-  assert.match(codex.seen(), /A lead in the Codex app stays at 1: its Brigade panel can't raise the level\./);
+  assert.match(codex.seen(), /To raise it, use the Brigade panel in the Codex app\./);
 
   const turbo = await openInBrowser({ autonomy: { level: 3, setAt: 0, goal: 'HAR-1 merged' } });
   assert.match(turbo.seen(), /Goal: HAR-1 merged/);

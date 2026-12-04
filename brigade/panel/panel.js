@@ -187,6 +187,13 @@
     if (isOver) return end();
     refusal = refused;
     if (refused === LEAD_GONE && lead !== undefined) return change();
+    if (refused !== undefined && refused === host.words.acts?.changed) { // What it shows is no longer true, the level first (N2).
+      if (snap) speak(refused);
+      ui = fresh();
+      snap = undefined;
+      misses = 2;
+      return render();
+    }
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
       return render();
@@ -336,10 +343,8 @@
   const isStale = () => misses >= 2;
   const isBusy = place => ui.busy.has(place);
   const isWaiting = place => isStale() || isBusy(place);
-  /** Whether a control is off. Stop, Deny, a lower level and what only shows something go by `isWaiting` alone (N2). */
+  /** Whether a control is off. Stop, Deny, a lower level and what only shows something go by `isWaiting` alone (N1). */
   const isOff = place => isWaiting(place) || snap.acts !== 'on';
-  /** Whether there are acts to draw at all (N1). */
-  const hasActs = () => snap.acts !== 'none';
   const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.`;
 
   // --- the questions that the panel asks before it acts (Q1, C9, D8) ---
@@ -687,15 +692,15 @@
     return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
       h('div', { class: 'row' },
         h('h4', { id: `who-${id}`, class: 'grow any' }, `${name} asks for permission`),
-        hasActs() && loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
+        loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
       h('p', { class: 'any' }, title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
-      (hasActs() || (!isLost && !isWhole)) && h('div', { key: 'buttons', class: 'row', 'data-request': id },
-        hasActs() && !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isOff(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+      h('div', { key: 'buttons', class: 'row', 'data-request': id },
+        !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isOff(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
         !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
-        hasActs() && deny()),
-      isLost ? small('The service did not keep its end, so nobody can read all of it.', hasActs() && ' You can only deny it.') : !isWhole && hasActs() && small('You can allow it once all of it is shown.'),
+        deny()),
+      isLost ? small('The service did not keep its end, so nobody can read all of it. You can only deny it.') : !isWhole && small('You can allow it once all of it is shown.'),
       noteAt(place));
   }
 
@@ -712,7 +717,7 @@
       if (!off && !(event.detail > 1)) press(place, undefined, 'panel_toggle_todo', { id }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
     };
     return h('li', { key: id, class: isTicked ? 'todo ticked' : 'todo' },
-      hasActs() && h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
+      h('input', { type: 'checkbox', class: 'box yours', checked: isTicked, 'aria-label': `Done: ${text}`, 'aria-disabled': off ? 'true' : undefined, onclick: toggle }),
       h('div', { class: 'grow' },
         h('p', { class: 'text any' }, text),
         isTicked ? facts(`Goes in ${counted(left, 'second')}. Clear the box to keep it.`) : facts(session, label && link(place, url, 'any', label)),
@@ -829,10 +834,10 @@
         isOpen && h('div', { key: 'open' },
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
-          member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once ${hasActs() ? 'you take' : 'the lead takes'} it over.`),
+          member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once you take it over.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
-            hasActs() && quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
-            hasActs() && member?.isLive && (member.leadGone
+            quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            member?.isLive && (member.leadGone
               ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
             CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
@@ -978,7 +983,7 @@
       note('all', 'Marked as read. They stay in History.');
     });
     const askAll = () => ask({ kind: 'all', opener: 'mark-all', digest: markAllDigest });
-    return group('review', 'To review', counts.toReview, { isYours: true, beside: hasActs() && markAllCount > 0 && !isAsking && button('Mark all as read', askAll, { id: 'mark-all', off: isOff('all'), look: 'text-button' }) },
+    return group('review', 'To review', counts.toReview, { isYours: true, beside: markAllCount > 0 && !isAsking && button('Mark all as read', askAll, { id: 'mark-all', off: isOff('all'), look: 'text-button' }) },
       isAsking && h('div', { key: 'all', id: 'question-all', class: 'question', tabindex: '-1' },
         h('p', {}, `Mark all ${markAllCount} as read without opening them? They stay in History.${isSearching ? ' This includes those the search hides.' : ''}`),
         h('div', { class: 'row' },
@@ -989,8 +994,8 @@
         ? [h('div', { key: 'head', id: 'head' }, decision(entry, answer, `${place} of ${counts.toReview}`)),
           noteAt('review'),
           h('div', { key: 'acts', class: 'acts row' },
-            hasActs() && button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), firm: true, look: 'button main' }),
-            hasActs() && button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review'), firm: true }),
+            button(doing === 'read' ? 'Marking' : 'Read, next', mark('read', 'read'), { key: 'read', off: isOff('review'), firm: true, look: 'button main' }),
+            button(doing === 'flag' ? 'Flagging' : 'Flag', mark('flag', 'flag'), { key: 'flag', off: isOff('review'), firm: true }),
             button('Skip', skip, { off: isWaiting('review'), firm: true }))]
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
@@ -1059,7 +1064,7 @@
       review(snap.decisions),
       group('flagged', 'Flagged to revisit', flagged.length, { folds: true, beside: choosing.beside },
         choosing.bar, noteAt('flagged'),
-        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, hasActs() && unflag))) : none),
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : none),
       group('history', 'History', counts.history, { folds: true },
         history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
         hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
@@ -1079,8 +1084,8 @@
           const height = isMuted ? 1 : 1 + Number(digit) * 2.4;
           return h('rect', { x: index * 4 + 0.5, y: 11 - height / 2, width: 2.4, height, fill: 'currentColor' });
         })),
-        hasActs() && button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
-        hasActs() && button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
+        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
+        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
       noteAt('mic'));
   }
 
@@ -1170,7 +1175,7 @@
   function autonomy() {
     const { level, setAt, goal } = snap.autonomy;
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
-    const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane'; // A8
+    const wasReset = level === 1 && ui.search.trim() === '' && newest?.source === 'pane' && snap.acts !== 'changed'; // A8
     const off = isOff('level');
     const isTooHigh = one => !host.canRaise && one > level; // B4
     const isShut = one => isTooHigh(one) || (one < level ? isWaiting('level') : off);
@@ -1185,7 +1190,7 @@
     };
     return h('section', { key: 'autonomy', class: level === 3 ? 'autonomy turbo' : 'autonomy', 'aria-label': 'Autonomy' },
       h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
-      !hasActs() ? h('p', { key: 'level', class: 'strong' }, `${level} ${LEVELS[level - 1]}`) : h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
+      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
         const isSet = level === index + 1;
         return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': isShut(index + 1) ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
       })),
@@ -1194,7 +1199,7 @@
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
           isTooHigh(3) && h('p', { key: 'raise' }, host.words.raise[shownLead().harness]),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
-            level === 3 && hasActs() && host.canRaise && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
+            level === 3 && host.canRaise && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
           h('label', { for: 'goal', class: 'strong' }, 'Goal for Turbo'),
           h('textarea', { id: 'goal', maxlength: '300', rows: '3', value: ui.goal, oninput: typeGoal }),
