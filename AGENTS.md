@@ -24,6 +24,10 @@ from CI's, follow [Run it locally](docs/security/scanners.md#run-it-locally) bef
 you push, and say so in your report. CI's `scan` stays the evidence. See [Run the check in a
 container](CONTRIBUTING.md#run-the-check-in-a-container).
 
+## Code tools
+
+Before you change a symbol in TypeScript or JavaScript, find every use of it with the Brigade service's `code_references`, and run `code_diagnostics` on the file before and after an edit; when the tools are missing or refuse, search the text instead and say so in your report. Read [The code tools on this repository](CONTRIBUTING.md#the-code-tools-on-this-repository) for the errors it always reports.
+
 ## Layout
 
 The four `scripts/` directories and `docs/decisions/` are described in [`docs/layout.md`](docs/layout.md).
