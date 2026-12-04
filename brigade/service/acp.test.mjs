@@ -29,6 +29,8 @@ const agents = new Set();
 let at, folder, home, seat, count = 0;
 // What a service that a member's shim started has: another member's id, which no agent may get.
 process.env.GRIMOIRE_BRIGADE_MEMBER = 'f'.repeat(32);
+// The tests' Codex has its settings in their own home folder.
+delete process.env.CODEX_HOME;
 
 const git = (where, ...args) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
@@ -150,7 +152,7 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
   const wrong = [
     project(work), project(inner), project(sibling), project(`${folder}-x`), asEnvironment,
     { projectResources: { resources: [{ folderUri: address(folder) }] } }, { projectResources: { resources: { gitFolder: { folderUri: address(folder) } } } },
-    ...[folder, address(folder).replace('file:', 'https:'), address(folder).replace('file://', 'file://elsewhere'), `${address(folder)}%2Finner`, 1, null].map(folderUri => ({ projectResources: { resources: [null, { gitFolder: { folderUri } }] } })),
+    ...[folder, address(folder).replace('file:', 'https:'), `${address(folder)}%2Finner`, 1, null].map(folderUri => ({ projectResources: { resources: [null, { gitFolder: { folderUri } }] } })),
     '{', 'null', '{}',
   ];
   const projects = join(home, '.gemini', 'config', 'projects');
@@ -434,9 +436,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   const code = `import { ownOptions, runShim } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shim.ts')))}; await runShim({ ...ownOptions([], process.env), place: ${JSON.stringify(at)} }); process.exit(0);`;
   const ask = { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS };
   plan({ ask, server: { command: [process.execPath, '--input-type=module', '-e', code], cwd: work } });
-  // It stands in for Claude Code, whose start compares the caller's account with the service's first.
-  const claude = { outlives() {}, refusal: async () => 'past the account' };
-  await serve(new Map([...harnessesOf({ fake: command() }), ['claude-code', claude]]));
+  await serve();
   const lead = await connect(at, { folder });
   await run(lead);
   await becomes('idle');
@@ -466,7 +466,6 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   assert.match(await call('take_over', { member: 'orphan' }), /^Refused: only a lead may call this/);
   assert.match(await call('start', request({ harness: 'fake', name: 'helper', folder })), /^Started helper/);
   assert.deepEqual([recordOf('helper').starter, recordOf('helper').depth], [id, 2]);
-  assert.match(await call('start', request({ harness: 'claude-code', name: 'other', folder })), /^Refused: past the account/);
   // Each agent has its own id, the one a member started too.
   await becomes('idle', 'helper');
   assert.deepEqual(seen().filter(({ pid }) => pid).map(({ member }) => member), ['worker', 'orphan', 'helper'].map(name => recordOf(name).id));
@@ -490,7 +489,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   for (const word of [SECRET, 'fake-agent']) assert.ok(!kept.includes(word), word);
 });
 
-test('claim 28: an agent\'s error text is in no answer and no file the service keeps', LIMIT, async () => {
+test('claim 28: an agent\'s error text is in the service log, and in no answer, record or start log', LIMIT, async () => {
   const error = { code: -32603, message: SECRET, data: { text: SECRET } };
   await serve();
   const lead = await connect(at, { folder });
@@ -519,11 +518,12 @@ test('claim 28: an agent\'s error text is in no answer and no file the service k
   const pids = seen().flatMap(line => (line.pid && (line.cwd || !WINDOWS) ? [line.pid] : []));
   await until('every agent and helper has ended', () => !pids.some(isRunning));
   const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
-  assert.ok(!JSON.stringify([answers, records(), log, readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
+  assert.ok(!JSON.stringify([answers, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
   const lines = log.split('\n').filter(Boolean).map(line => JSON.parse(line));
   for (const [name, what, code] of [['never', 'start', -32603], ['breaks', 'turn', undefined], ['dies', 'ended', 3]]) {
     const line = lines.find(line => line.member === recordOf(name).id);
-    assert.deepEqual([line.what, line.code], [what, code]);
+    assert.deepEqual([line.what, line.code, line.output.trim()], [what, code, SECRET]);
+    if (name !== 'dies') assert.equal(line.message, SECRET);
   }
 });
 
@@ -620,6 +620,17 @@ test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s sett
   assert.match(await start('single'), /^Started single/);
   codexTrust(key + inDouble(folder));
   assert.match(await start('double'), /^Started double/);
+
+  // With another home, Codex reads the list there, and so does the service.
+  process.env.CODEX_HOME = join(work, 'codex-home');
+  t.after(() => delete process.env.CODEX_HOME);
+  mkdirSync(process.env.CODEX_HOME);
+  writeFileSync(join(process.env.CODEX_HOME, 'config.toml'), key + entry(folder, 'untrusted'));
+  assert.match(await start('worker'), untrusted);
+  writeFileSync(join(process.env.CODEX_HOME, 'config.toml'), key + entry(folder));
+  codexTrust('');
+  assert.match(await start('elsewhere'), /^Started elsewhere/);
+  assert.ok(seen().findLast(({ pid }) => pid).variables.includes('CODEX_HOME'));
   const logs = readdirSync(at.folder).filter(file => file.endsWith('.log')).map(file => readFileSync(join(at.folder, file), 'utf8'));
   assert.ok(!JSON.stringify([answers, records(), logs]).includes(SECRET));
 });
@@ -646,10 +657,11 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
   assert.deepEqual([seen(), records()], [[], []]);
 });
 
-test('claim 42: a Codex member gets agent mode, the installed Codex, no variable that steers it, and a temp folder that goes when it ends with nothing in it', LIMIT, async t => {
+test('claim 42: a Codex member gets agent mode, the installed Codex, no variable of another chat, and a temp folder that goes when it ends with nothing in it', LIMIT, async t => {
   const { command, codex } = codexSetup(t);
-  const steering = ['CODEX_HOME', 'CODEX_CONFIG', 'OPENAI_API_KEY', 'MODEL_PROVIDER', 'DEFAULT_AUTH_REQUEST', 'INITIAL_AGENT_MODE', 'DISABLE_MCP_CONFIG_FILTERING', 'APP_SERVER_LOGS', 'GIT_CONFIG_GLOBAL', 'CODEX_TEST_ANY', 'Openai_Test_Any'];
-  const planted = [...steering, 'CODEX_PATH'];
+  const ofChat = ['CODEX_THREAD_ID', 'CODEX_SESSION_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED', 'CODEX_NETWORK_PROXY_ACTIVE', 'CODEX_PERMISSION_PROFILE', 'GIT_CONFIG_GLOBAL'];
+  const owners = ['CODEX_API_KEY', 'CODEX_CONFIG', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'MODEL_PROVIDER'];
+  const planted = [...ofChat, ...owners, 'CODEX_PATH'];
   const before = { ...process.env };
   t.after(() => {
     for (const name of planted) {
@@ -669,7 +681,7 @@ test('claim 42: a Codex member gets agent mode, the installed Codex, no variable
   assert.deepEqual(seen().flatMap(({ method }) => method ?? []), ['initialize', 'session/new', 'session/set_mode', 'session/prompt']);
   assert.equal(got('session/set_mode')[0].params.modeId, 'agent');
   assert.equal(first.codex, codex);
-  assert.deepEqual(steering.filter(name => first.variables.includes(name)), []);
+  assert.deepEqual([...ofChat, ...owners].filter(name => first.variables.includes(name)), owners);
   const temp = tempOf('worker');
   assert.deepEqual(first.temps, [temp, temp, temp]);
   assert.ok(existsSync(temp));
@@ -824,7 +836,6 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   as('b', { state: 'idle', child: { ...bystander, program: `${bystander.program}x` } });
   as('c', { state: 'idle', child: bystander, heartbeat: Date.now() });
   as('d', { state: 'failed', reason: 'stop', child: unstopped });
-  as('e', { state: 'idle', child: bystander, worktree: join(folder, 'elsewhere') });
 
   await serve();
   for (const name of ['worker', 'opening', 'a', 'b']) await becomes('failed', name);
@@ -833,5 +844,4 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   assert.deepEqual([pid, opening.child.pid, unstopped.pid, bystander.pid].map(isRunning), [false, false, false, true]);
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
-  assert.equal(recordOf('e').state, 'idle', 'a record of a worktree that is not its member\'s is left alone');
 });

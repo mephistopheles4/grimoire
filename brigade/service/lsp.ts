@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process'
 import { envFor } from './claude.ts'
 import { onLocalFiles } from './local-files.ts'
-import { endGroup } from './processes.ts'
+import { endGroup, errorsOf } from './processes.ts'
 
 export type Position = { line: number; character: number }
 export type Range = { start: Position; end: Position }
@@ -46,7 +46,8 @@ const HUNG_MS = 5 * 60000
 
 export function startClient({ entry, before, folder, configuration, ended }: ClientOptions): Client {
   // It leads a process group of its own, so that the programs it starts can be ended with it.
-  const child = spawn(process.execPath, [...(before ? ['--import', before] : []), entry, '--stdio'], { cwd: folder, env: { ...process.env, ...envFor(), ...onLocalFiles(process.env) }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: process.platform !== 'win32' })
+  const child = spawn(process.execPath, [...(before ? ['--import', before] : []), entry, '--stdio'], { cwd: folder, env: { ...process.env, ...envFor(), ...onLocalFiles(process.env) }, stdio: 'pipe', windowsHide: true, detached: process.platform !== 'win32' })
+  const withErrors = errorsOf(child)
   const waiting = new Map<number, { done: (result: unknown) => void; failed: (problem: NoAnswer) => void; timer: NodeJS.Timeout }>()
   let id = 0
   let hasEnded = false
@@ -69,7 +70,7 @@ export function startClient({ entry, before, folder, configuration, ended }: Cli
       failed(new NoAnswer('ended', 'The language server has ended.'))
     }
     waiting.clear()
-    if (problem) ended(problem)
+    if (problem) ended(withErrors(problem))
   }
 
   // Of what a server asks its client, only its settings get an answer. An edit it

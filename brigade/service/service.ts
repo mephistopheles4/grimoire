@@ -3,13 +3,11 @@
 // member and no connection for a while, and restarts for a newer shim as soon as
 // it holds no member.
 
-import { randomBytes } from 'node:crypto'
 import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { assembleBrowserPage } from '../panel/assemble.ts'
-import { accountDigest } from './account.ts'
 import { openCode } from './code.ts'
 import type { Code } from './code.ts'
 import { openFiles } from './files.ts'
@@ -63,8 +61,6 @@ const GOODBYE_MS = 1000
 /** Starts the service, or answers null when another one holds the pipe. */
 export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
-  /** Two accounts compare by digests made with it. It lives as long as this service, and is written nowhere. */
-  const key = randomBytes(32).toString('hex')
   let restartWanted = false
   let ending = false
   let idle: NodeJS.Timeout | undefined
@@ -104,9 +100,7 @@ export async function startService({ place, version, settings, harnesses = new M
       if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
         who = members.caller(message)
-        send(socket, { brigade: 'welcome', version, key, hosts: ['codex'] })
-      } else if (message?.brigade === 'account') {
-        who.account = message.digest
+        send(socket, { brigade: 'welcome', version, hosts: ['codex'] })
       } else if (message?.brigade === 'client') {
         who.host = message.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined
         who.hasPage = message.page === true
@@ -171,7 +165,7 @@ export async function startService({ place, version, settings, harnesses = new M
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
-  members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   const opener = makeOpener({ folder: place.folder, platform, start })

@@ -277,14 +277,13 @@ test('claim 3: no code, token, port or address is on the pipe or in a file, over
   const made = await link();
   await listen();
   const { token } = await signIn(made);
-  const address = `http://127.0.0.1:${made.port}/#${made.code}`;
   await says(200, '{"a":1}', ask(made.port, '/call', { token, body: '{"a":1}' }));
-  await says(500, '', ask(made.port, '/call', { token, body: JSON.stringify({ fails: `${address} ${token}` }) }));
+  await says(500, '', ask(made.port, '/call', { token, body: '{"fails":"why"}' }));
   await listen();
   await says(204, '', ask(made.port, '/sign-out', { token }));
   await listen();
 
-  assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"page call"/, 'the failure is in the log');
+  assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"page call","error":"Error","message":"why"/, 'the failure is in the log');
   hasNone(heard.join('\n'), made, token);
   assert.equal(opened.length, 1);
   await lead.close();

@@ -24,7 +24,7 @@ export type WebOptions = {
   answered?(): void
   /** Hears that no page is signed in and no link waits any more. */
   ended?(): void
-  /** Hears of a problem, and what failed in fixed words. The problem's own text can hold the link. */
+  /** Hears of a problem, and what failed in fixed words. Its `spawnargs` can hold the link, and its message never does. */
   failed?(what: string, problem: unknown): void
 }
 
