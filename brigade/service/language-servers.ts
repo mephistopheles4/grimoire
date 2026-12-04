@@ -13,7 +13,7 @@ import type { Settings } from './names.ts'
 import { npmInstall } from './npm.ts'
 import { environmentOf } from './python-packages.ts'
 import type { Environment } from './python-packages.ts'
-import { installsOf, typescriptAt } from './typescript.ts'
+import { installsOf, modulesOf, typescriptAt } from './typescript.ts'
 import type { Typescript } from './typescript.ts'
 
 export type Language = 'typescript' | 'python'
@@ -192,6 +192,9 @@ type Server = {
 
 const idOf = ({ folder, version, stamp }: Typescript) => [folder, version, stamp].join('\0')
 
+/** A project's own TypeScript as it is installed now. One that was tried in the middle of an install is another one after it. */
+const installOf = ({ root, worktree }: Project, own: Typescript) => [idOf(own), installsOf(modulesOf(root, worktree))].join('\0')
+
 export function openLanguageServers({ tools, settings, failed }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void }): LanguageServers {
   const servers = new Map<string, Server>()
   let uses = 0
@@ -213,7 +216,8 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     server?.client.stop()
   }
 
-  function start(key: string, project: string, { worktree, root, language, own }: Project, environment: Environment | undefined, typescript: Typescript | undefined): Server | NotRun {
+  function start(key: string, project: string, asked: Project, environment: Environment | undefined, typescript: Typescript | undefined): Server | NotRun {
+    const { worktree, root, language, own } = asked
     if (installing === language) return 'installing'
     const how = launch(tools, language, settings.pythonInterpreter, typescript)
     if (typeof how === 'string') return how
@@ -224,11 +228,12 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       if (!idle) return 'busy'
       stop(idle[0])
     }
+    const install = own && installOf(asked, own)
     const gone = (problem: unknown) => {
       // One that did not start is of no use to the next call.
       if (servers.get(key) === server) {
         stop(key)
-        if (own && !server.hasAnswered) broken.add(idOf(own))
+        if (install && !server.hasAnswered) broken.add(install)
       }
       failed(`language server ${language}`, problem)
     }
@@ -245,7 +250,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       })
     } catch (problem) {
       // On Windows a file that is no program.
-      if (own) broken.add(idOf(own))
+      if (install) broken.add(install)
       failed(`language server ${language}`, problem)
       throw new NoAnswer('ended', 'The language server did not start.')
     }
@@ -274,7 +279,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
 
   // Every source file of the project is open in the server. So a call knows each
   // change made before it, and a file no setting of the project names is searched too.
-  async function sync(server: Server, { worktree, root, language }: Project, file: string): Promise<boolean> {
+  async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<boolean> {
     const { client, known } = server
     const { files, isPartial } = await projectFiles(root, language, file)
     const isFirst = known.size === 0
@@ -307,13 +312,8 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     }
     if (server.typescript?.isNative) {
       const before = server.others
-      server.others = new Map()
-      for await (const { path, name } of filesBelow(worktree)) {
-        const at = WATCHED.test(name) && !files.has(path) ? statSync(path, { throwIfNoEntry: false }) : undefined
-        if (!at) continue
-        server.others.set(path, stampOf(at))
-        if (before?.get(path) !== stampOf(at)) changes.push({ uri: pathToFileURL(path).href, type: before?.has(path) ? 2 : 1 })
-      }
+      server.others = new Map([...around].filter(([path]) => !files.has(path)))
+      for (const [path, stamp] of server.others) if (before?.get(path) !== stamp) changes.push({ uri: pathToFileURL(path).href, type: before?.has(path) ? 2 : 1 })
       for (const path of before?.keys() ?? []) if (!server.others.has(path) && !existsSync(path)) changes.push({ uri: pathToFileURL(path).href, type: 3 })
     }
     if (!isFirst && changes.length > 0) client.tell('workspace/didChangeWatchedFiles', { changes })
@@ -326,8 +326,9 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     const environment = language === 'python' && !settings.pythonInterpreter ? environmentOf(root) : undefined
     const typescript = language === 'typescript' ? (own ?? servicesTypescript()) : undefined
     const project = [worktree, root, language, typescript?.folder].join('\0')
+    const around = typescript?.isNative ? await lookAround(worktree) : { files: new Map<string, string>(), modules: [] }
     // pyright asks where the packages are once, and version 7 is not told of them, so a new one starts when they have changed.
-    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf(root, worktree)].join('\0')
+    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules])].join('\0')
     const server = servers.get(key) ?? start(key, project, asked, environment, typescript)
     if (typeof server === 'string') return { not: server }
     server.calls++
@@ -335,7 +336,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     clearTimeout(server.idle)
     const run = server.last.then(async () => {
       await server.ready
-      const isPartial = await sync(server, asked, file)
+      const isPartial = await sync(server, asked, file, around.files)
       const askServer: Client['ask'] = async (...question) => {
         const answer = await server.client.ask(...question)
         server.hasAnswered = true
@@ -355,11 +356,12 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   /** As `ask`, with the service's own TypeScript where the project's own is broken (S5.6). */
   async function askEither<T>(asked: Project, file: string, work: (server: Ready) => Promise<T>, isLate: () => boolean): Promise<{ value: T } | { not: NotRun }> {
     const { own } = asked
-    if (own && !broken.has(idOf(own))) {
+    const install = own && installOf(asked, own)
+    if (install && !broken.has(install)) {
       try {
         return await ask(asked, file, work, false, isLate)
       } catch (problem) {
-        if (!broken.has(idOf(own))) throw problem
+        if (!broken.has(install)) throw problem
       }
     }
     return ask({ ...asked, own: undefined }, file, work, own !== undefined, isLate)
@@ -432,13 +434,28 @@ async function projectFiles(root: string, language: Language, file: string): Pro
   return { files, isPartial }
 }
 
-async function* filesBelow(root: string): AsyncGenerator<{ path: string; name: string }> {
+/** What version 7 is told of: the checkout's source and `.json` files, each with its stamp, in folders like `.next` too, where tools write types, and each `node_modules`. */
+async function lookAround(worktree: string): Promise<{ files: Map<string, string>; modules: string[] }> {
+  const files = new Map<string, string>()
+  const modules: string[] = []
+  for await (const { path, name } of filesBelow(worktree, modules)) {
+    const at = WATCHED.test(name) ? statSync(path, { throwIfNoEntry: false }) : undefined
+    if (at) files.set(path, stampOf(at))
+  }
+  return { files, modules }
+}
+
+/** With `modules` it also looks in folders whose name starts with a dot, and puts there each `node_modules` it leaves out. */
+async function* filesBelow(root: string, modules?: string[]): AsyncGenerator<{ path: string; name: string }> {
   const folders = [root]
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
     if (folder !== root && entries.some(({ name }) => name === '.git' || name === 'pyvenv.cfg')) continue
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== '__pycache__') folders.push(join(folder, entry.name))
+      if (entry.isDirectory()) {
+        if (entry.name === 'node_modules') modules?.push(join(folder, entry.name))
+        else if (entry.name !== '.git' && entry.name !== '__pycache__' && (modules || !entry.name.startsWith('.'))) folders.push(join(folder, entry.name))
+      }
       if (entry.isFile()) yield { path: join(folder, entry.name), name: entry.name }
     }
   }

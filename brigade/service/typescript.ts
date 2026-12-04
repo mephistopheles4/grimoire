@@ -14,7 +14,7 @@ export type Typescript = {
   /** The real path of its package. */
   folder: string
   version: string
-  /** Changes with its `package.json`. */
+  /** Changes with its `package.json` and with the program. */
   stamp: string
   /** The file that runs, when it is there and the service can use it. */
   program?: string
@@ -22,7 +22,10 @@ export type Typescript = {
   isNative: boolean
 }
 
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
+const fileAt = (path: string) => {
+  const at = statSync(path, { throwIfNoEntry: false })
+  return at?.isFile() ? at : undefined
+}
 
 /** Whether an older one works with the language server was not tried (S12). */
 const OLDEST = 5
@@ -40,8 +43,9 @@ export function typescriptAt(folder: string): Typescript | undefined {
     const major = typeof version === 'string' && /^(\d{1,4})\.\d{1,9}\.\d{1,9}(?:-[\w.-]{1,50})?$/.exec(version)?.[1]
     if (name !== 'typescript' || !major) return undefined
     const isNative = Number(major) >= 7
-    const program = isNative ? nativeProgram(real) : join(real, 'lib', 'tsserver.js')
-    return { folder: real, version, stamp: String(at.mtimeMs), isNative, program: Number(major) >= OLDEST && program && isFile(program) ? program : undefined }
+    const path = isNative ? nativeProgram(real) : join(real, 'lib', 'tsserver.js')
+    const program = path ? fileAt(path) : undefined
+    return { folder: real, version, stamp: [at.mtimeMs, program?.mtimeMs, program?.size].join(':'), isNative, program: Number(major) >= OLDEST && program ? path : undefined }
   } catch {
     return undefined
   }
@@ -51,7 +55,7 @@ export function typescriptAt(folder: string): Typescript | undefined {
 function nativeProgram(typescript: string): string | undefined {
   for (let at = dirname(typescript); ; at = dirname(at)) {
     const folder = join(basename(at) === 'node_modules' ? at : join(at, 'node_modules'), '@typescript', `typescript-${process.platform}-${process.arch}`)
-    if (isFile(join(folder, 'package.json'))) {
+    if (fileAt(join(folder, 'package.json'))) {
       const program = join(realPath(folder), 'lib', WINDOWS ? 'tsc.exe' : 'tsc')
       return isLocal(program) ? program : undefined
     }
@@ -60,7 +64,7 @@ function nativeProgram(typescript: string): string | undefined {
 }
 
 /** Each `node_modules` that a project's files may use, from its root up to the checkout's top, by its real path. */
-function modulesOf(root: string, worktree: string): string[] {
+export function modulesOf(root: string, worktree: string): string[] {
   const found: string[] = []
   for (let at = root; ; at = dirname(at)) {
     try {
@@ -83,11 +87,11 @@ export function typescriptOf(root: string, worktree: string): Typescript | undef
 }
 
 /**
- * Changes when a package is installed, updated or removed. An installer changes the folder itself, one of its
+ * Changes when a package is installed, updated or removed in one of these `node_modules`. An installer changes the folder itself, one of its
  * scopes, or a file there whose name starts with a dot, where it keeps its own list.
  */
-export function installsOf(root: string, worktree: string): string {
-  return modulesOf(root, worktree)
+export function installsOf(folders: string[]): string {
+  return folders
     .flatMap(modules => {
       try {
         const entries = readdirSync(modules, { withFileTypes: true }).filter(entry => (entry.isDirectory() ? entry.name.startsWith('@') : entry.isFile() && entry.name.startsWith('.')))

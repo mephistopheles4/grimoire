@@ -49,7 +49,7 @@ const test = (name, run) =>
 
 async function serve(settings = {}) {
   const harness = standIn();
-  open.push(await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness]]), home }));
+  open.push(await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness], [CLAUDE, harness]]), home }));
   return harness;
 }
 
@@ -155,7 +155,7 @@ test("claim 12: a Claude Code member and a worktree of a trusted checkout get th
   assert.match(await look(await session(CLAUDE, worktree), worktree), /\(7\)$/);
 
   const lead = await session(CLAUDE);
-  await lead.call('start', request({ folder: repo, name: 'worker' }));
+  await lead.call('start', request({ folder: repo, name: 'worker', harness: CLAUDE }));
   assert.match(await look(await session(CLAUDE, harness.members.get('worker').worktree), worktree), /\(7\)$/);
 });
 
@@ -165,6 +165,7 @@ const OTHERS = {
   'a Codex member': ({ worktree }) => [session('codex-mcp-client', worktree), ofChat('0a1b2c3d-0000-4000-8000-00000000000b')],
   'an Antigravity chat': () => [session('antigravity', repo, { extensions: { 'com.google.antigravity/ui': {} } })],
   'an Antigravity chat that calls itself Claude Code': () => [session(CLAUDE, repo, { extensions: { 'com.google.antigravity/ui': {} } })],
+  'an agent that the owner named, with Claude Code inside': ({ worktree }) => [session(CLAUDE, worktree)],
   'an unknown client': () => [session('another')],
   'a client with no name': () => [connect(at, { folder: repo })],
 };
@@ -279,7 +280,8 @@ test("claim 16: the service's copy loads no plugin of the project, and no versio
   plant('6.0.2');
   await look(lead);
   assert.ok(existsSync(plugged));
-  assert.deepEqual(started().map(({ given }) => given.disableAutomaticTypingAcquisition), [true, true]);
+  // Nothing more, such as a place to look for plugins.
+  assert.deepEqual(started().map(({ given }) => given), [services(), serverOf(repo)].map(path => ({ tsserver: { path, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true })));
   plant('7.0.2');
   await look(lead);
   await until(() => log().some(line => 'startsNpm' in line));
@@ -321,7 +323,7 @@ test("claim 18: a project's own version 7 ends after its short time with no call
   assert.match(await look(lead), /\(7\)$/);
 });
 
-test("claim 18: one that does not start, or that ends before its first answer, is not tried again until its package.json changes", async () => {
+test("claim 18: one that does not start, or that ends before its first answer, is not tried again until it or the project's packages change", async () => {
   await serve();
   trust(repo);
   const lead = await session(CLAUDE);
@@ -333,10 +335,27 @@ test("claim 18: one that does not start, or that ends before its first answer, i
       rmSync(ran, { force: true });
     }
   }
-  // A file that is no program, and one that ends at the first question.
-  write(repo, { [join('node_modules', PROGRAM)]: 'no program' });
-  utimesSync(join(repo, 'node_modules', 'typescript', 'package.json'), new Date(), new Date(Date.now() + 5000));
+  // A program that is half written, and then whole.
+  plant('7.0.2');
+  const program = join(repo, 'node_modules', PROGRAM);
+  const whole = readFileSync(program);
+  writeFileSync(program, 'no program');
   assert.ok((await look(lead)).endsWith(`(1)${instead('7.0.2', ', which did not start')}`));
+  writeFileSync(program, whole);
+  assert.match(await look(lead), /\(7\)$/);
+  // One with another file still missing.
+  for (const path of ['typescript/package.json', '.package-lock.json']) {
+    plant('6.0.2');
+    const half = join('node_modules', 'typescript', 'lib', 'typescript.js');
+    rmSync(join(repo, half), { force: true });
+    write(repo, { [join('node_modules', 'typescript', 'lib', 'tsserver.js')]: `require('./typescript.js') // ${path}`, 'node_modules/.package-lock.json': '{}' });
+    assert.ok((await look(lead)).endsWith(`(1)${instead('6.0.2', ', which did not start')}`));
+    write(repo, { [half]: '' });
+    utimesSync(join(repo, 'node_modules', path), new Date(), new Date(Date.now() + 5000));
+    assert.ok((await look(lead)).endsWith('(1)'), path);
+  }
+
+  // One that ends at the first question.
   plant('7.0.3');
   write(repo, { 'crash.ts': 'CRASH' });
   assert.equal(await lead.call('code_diagnostics', { file: 'crash.ts' }), 'Refused: the language server ended before it answered.');
@@ -355,29 +374,25 @@ test("S5.4: version 7 sees a package that was installed, and a change outside th
   const inner = join(repo, 'packages', 'one');
   write(inner, TS);
   plant('7.0.2');
-  write(repo, { 'packages/two/index.ts': 'x', 'node_modules/@types/a/index.d.ts': '' });
+  write(repo, { 'packages/two/index.ts': 'x', '.gen/types.ts': 'x', 'node_modules/@types/a/index.d.ts': '', 'node_modules/.package-lock.json': '{}', 'packages/two/node_modules/a/index.d.ts': '' });
   const lead = await session(CLAUDE);
   const changes = () => log().flatMap(line => line.changes ?? []);
   await look(lead, inner);
   await look(lead, inner);
   assert.deepEqual([started().length, changes()], [1, []]);
 
-  write(repo, { 'packages/two/index.ts': 'changed', 'packages/two/data.json': '{}' });
+  write(repo, { 'packages/two/index.ts': 'changed', 'packages/two/data.json': '{}', '.gen/types.ts': 'changed' });
   await look(lead, inner);
-  assert.deepEqual(changes().sort(), [[join(repo, 'packages', 'two', 'data.json'), 1], [join(repo, 'packages', 'two', 'index.ts'), 2]]);
+  assert.deepEqual(changes().sort(), [[join(repo, '.gen', 'types.ts'), 2], [join(repo, 'packages', 'two', 'data.json'), 1], [join(repo, 'packages', 'two', 'index.ts'), 2]]);
   rmSync(join(repo, 'packages', 'two', 'index.ts'));
   await look(lead, inner);
   assert.deepEqual(changes().at(-1), [join(repo, 'packages', 'two', 'index.ts'), 3]);
   assert.equal(started().length, 1);
 
-  // Each is the one thing that an install changes: a package, one in a scope, and the installer's own list.
-  const later = path => utimesSync(join(repo, 'node_modules', path), new Date(), new Date(Date.now() + 5000));
-  write(repo, { 'node_modules/.package-lock.json': '{}' });
-  later('.');
-  await look(lead, inner);
-  for (const [index, path] of ['@types', '.package-lock.json'].entries()) {
-    later(path);
+  // Each is the one thing that an install changes: a package, one in a scope, the installer's own list, and a package of another project's.
+  for (const [index, path] of ['node_modules', 'node_modules/@types', 'node_modules/.package-lock.json', 'packages/two/node_modules'].entries()) {
+    utimesSync(join(repo, path), new Date(), new Date(Date.now() + 5000));
     await look(lead, inner);
-    assert.equal(started().length, index + 3, path);
+    assert.equal(started().length, index + 2, path);
   }
 });

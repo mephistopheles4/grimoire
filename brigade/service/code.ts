@@ -140,7 +140,9 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
       if (!isOwn && !isTrusted(worktree, reach.app!, home)) return refuse(CODE_REFUSALS.untrusted, top)
     }
     const typescript = language === 'typescript' ? typescriptOf(root, worktree) : undefined
-    const asker = { isClaudeCode: who.client === CLAUDE_CODE && !who.host, folder: who.folder, own: reach.own }
+    // An agent that the owner named can have Claude Code inside.
+    const isClaudeCode = who.client === CLAUDE_CODE && !who.host && (!who.member || who.member.record.harness === CLAUDE_CODE)
+    const asker = { isClaudeCode, folder: who.folder, own: reach.own }
     const own = typescript?.program && mayRun(worktree, asker, home) ? typescript : undefined
     return { worktree, isOwn, file, root, language, typescript, own, args }
   }
