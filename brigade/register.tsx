@@ -2669,7 +2669,7 @@ const beforeGoal = (text: string, tail: string) => {
   const i = text.indexOf(REPLY_GOAL)
   return i < 0 ? `${text}${tail}` : `${text.slice(0, i)}${tail}${text.slice(i)}`
 }
-async function commandLevel($: EngineInterface, l: Level, goal: string | undefined): Promise<LevelAnswer> {
+async function commandLevel($: EngineInterface, l: Level, goal: string | undefined, entryOf = commandEntry): Promise<LevelAnswer> {
   await landWaitingReset($)
   if (resetWaits !== undefined) return { line: LEVEL_REPLIES.failed, landed: false }
   const sid = await levelSid($)
@@ -2704,14 +2704,14 @@ async function commandLevel($: EngineInterface, l: Level, goal: string | undefin
         : `Autonomy set to ${l} (${LEVEL_NAMES[l]}).`
   if (step.kind === 'none') return { line: `Autonomy is already ${l} (${LEVEL_NAMES[l]}).`, landed: false }
   if (step.kind === 'lower') {
-    await appendFixed($, sid, commandEntry(l), l)
+    await appendFixed($, sid, entryOf(l), l)
     await redraw($)
     return { line: set, landed: true }
   }
   // What waits to be logged goes first, as for a raise from the slider.
   await flushPane($, sid)
   const stuck = paneWaits.get(sid)?.writing === false
-  const entry = stuck ? undefined : await appendFixed($, sid, commandEntry(l), step.from)
+  const entry = stuck ? undefined : await appendFixed($, sid, entryOf(l), step.from)
   let landed = false
   await levelTurn(async () => {
     if (raising.get(sid)?.turn === step.turn) raising.delete(sid)
@@ -3020,8 +3020,8 @@ async function askService($: EngineInterface, tool: 'start' | 'stop', args: Part
 // The owner types /brigade browser, and the service opens the panel and gives this session a
 // seat in it. From then on the mod tells the service what the pane shows, on the pane's own
 // ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
-// a press goes the way of the same press in the pane, and a level only goes down. The key of
-// the seat is in this module alone. With no seat nothing here calls the service.
+// a press goes the way of the same press in the pane. The key of the seat is in this module alone.
+// With no seat nothing here calls the service.
 
 type Seat = {
   key: string
@@ -3140,16 +3140,22 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
   }
 }
 
-// What one press does: the whole list, each by the path of the same press in the pane. No press
-// carries text that reaches the conversation.
+// What one press does: the whole list, each by the path of the same press in the pane. A goal goes
+// the way of the mode command's, with the press's own entry in the log.
 async function applyPress($: EngineInterface, press: Press | undefined): Promise<PressResult['result']> {
   if (press === undefined) return 'refused'
   if (press.act === 'level') {
-    // As on a pane that is not placed, so what would be a raise by now is dropped.
-    await pressLevel($, press.level, async () => false)
+    const { level, goal } = press
+    if (goal === undefined) {
+      // The press was made in the browser, so the pane need not be shown here.
+      await pressLevel($, level, async () => true)
+      if (raiseFailed) return 'unwritten'
+    } else if ((await commandLevel($, level, goal, ownerEntry)).line === LEVEL_REPLIES.notLogged) {
+      return 'unwritten'
+    }
     const sid = await levelSid($)
-    const now = sid === undefined ? undefined : await levelTurn(() => levelNow($, sid))
-    return now === press.level ? 'done' : 'changed'
+    const now = sid === undefined ? undefined : await levelTurn(() => levelState($, sid))
+    return now?.level === level && now.command?.goal === goal ? 'done' : 'changed'
   }
   if (press.act === 'tick') {
     const { todos } = await read($, roster)

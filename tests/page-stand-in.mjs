@@ -170,11 +170,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     for (const act of listeners.get('visibilitychange')) act();
     await settle();
   };
-  const leave = async () => {
-    for (const act of listeners.get('pagehide')) act();
-    await settle();
-  };
   const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
   const callsOf = tool => app.calls.filter(call => call.tool === tool);
-  return { app, page, root, passed, seen, find, press, type, turnTo, leave, isOff, callsOf };
+  return { app, page, root, passed, seen, find, press, type, turnTo, isOff, callsOf };
 }

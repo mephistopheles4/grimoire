@@ -84,7 +84,7 @@ export const MAX_STATE_BYTES = 1024 * 1024
 
 /** What a press in the browser asks of the mod. An entry is named by its id and its time. */
 export type PressAct =
-  | { act: 'level'; level: 1 | 2 }
+  | { act: 'level'; level: 1 | 2 | 3; goal?: string }
   | { act: 'mark'; state: 'read' | 'flagged' | 'unflagged'; entries: { id: string; at: number }[] }
   | { act: 'mark_all'; digest: string }
   | { act: 'tick'; todo: string; isTicked: boolean }

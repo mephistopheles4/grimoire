@@ -22,7 +22,6 @@ const WINDOWS = process.platform === 'win32';
 const UNCONNECTED = { code: /^ECONN/ };
 const LIMIT = { timeout: 60000 };
 const MINUTE = 60000;
-const HOUR = 60 * MINUTE;
 const LEAD = '0b8f2c1e-0000-4000-8000-000000000001';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
@@ -174,23 +173,17 @@ test('claim 1: the service listens on 127.0.0.1 alone, from a link until no page
   await listensOn(0);
 });
 
-test('claim 2: a code signs in one page, once, within 60 seconds', async t => {
+test('claim 2: a code signs in one page, once', async () => {
   const { link } = await serve();
   const first = await link();
-  for (const body of ['{"code":"wrong"}', '{}', '{"code":["a"]}', 'null', 'no JSON']) await says(401, 'ended', ask(first.port, '/sign-in', { body }));
+  for (const body of ['{"code":"wrong"}', '{}', '{"code":["a"]}', 'null', 'no JSON']) await says(401, '', ask(first.port, '/sign-in', { body }));
   const { token, lead } = await signIn(first);
   assert.equal(lead, LEAD);
   assert.match(first.code, /^[\w-]{43}$/);
   assert.match(token, /^[\w-]{43}$/);
   assert.notEqual(token, first.code);
-  await says(401, 'used', ask(first.port, '/sign-in', { body: JSON.stringify({ code: first.code }) }));
+  await says(401, '', ask(first.port, '/sign-in', { body: JSON.stringify({ code: first.code }) }));
   await says(200, '{}', ask(first.port, '/call', { token }));
-
-  // The clock alone moves, as when the computer slept: its timers are then late.
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const old = await link();
-  t.mock.timers.tick(MINUTE);
-  await says(401, 'ended', ask(old.port, '/sign-in', { body: JSON.stringify({ code: old.code }) }));
 });
 
 test('claim 2: a new link ends the page before it, its connections and its port, also when all of them are held open', LIMIT, async () => {
@@ -210,8 +203,8 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   await soon(Promise.all(held.map(({ ended }) => ended)));
   assert.notEqual(next.port, before.port);
   assert.equal(await takes(before.port), false);
-  await says(401, 'ended', ask(next.port, '/call', { token }));
-  await says(401, 'ended', ask(next.port, '/sign-in', { body: JSON.stringify({ code: before.code }) }));
+  await says(401, '', ask(next.port, '/call', { token }));
+  await says(401, '', ask(next.port, '/sign-in', { body: JSON.stringify({ code: before.code }) }));
   await signIn(next);
 
   // Of two links made at once, one is left.
@@ -289,7 +282,7 @@ test('claim 3: no code, token, port or address is on the pipe or in a file, over
   await lead.close();
 });
 
-test('claim 3: the opener is explorer.exe by its full path, with the address as its one argument, no shell and seven variables', async () => {
+test('claim 3: the opener is explorer.exe by its full path, with the address as its one argument and no shell', async () => {
   const { at, opened, link } = await serve();
   const { port, code } = await link();
   const [{ path, args, options }] = opened;
@@ -298,7 +291,6 @@ test('claim 3: the opener is explorer.exe by its full path, with the address as 
   assert.equal(options.shell ?? false, false);
   assert.equal(options.cwd, at.folder);
   assert.equal(options.timeout, 15000);
-  assert.deepEqual(Object.keys(options.env).sort(), ['APPDATA', 'LOCALAPPDATA', 'SystemDrive', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE']);
 });
 
 test('claim 3: an opener that exits 1 or still runs has opened it, one that cannot be started has not, and off Windows no link is made', async () => {
@@ -361,9 +353,9 @@ test('claim 4: a request that no page of this server makes is refused with an em
     assert.deepEqual([answer.status, answer.text], [status, ''], `${path} ${JSON.stringify(options).slice(0, 80)}`);
   }
   for (const headers of [{}, { Authorization: token }, { Authorization: `Bearer ${made.code}` }, { Authorization: 'Bearer ' }]) {
-    await says(401, 'ended', ask(port, '/call', { headers }));
+    await says(401, '', ask(port, '/call', { headers }));
   }
-  await says(401, 'ended', ask(port, '/sign-out'));
+  await says(401, '', ask(port, '/sign-out'));
   assert.equal(calls, 0);
 
   const passed = [
@@ -376,28 +368,20 @@ test('claim 4: a request that no page of this server makes is refused with an em
   assert.equal(calls, 2);
 });
 
-test('claim 5: a token ends at sign-out, and 12 hours after its sign-in although it was used all the time', async t => {
+test('claim 5: a token ends at sign-out, and not by its age', async t => {
   const { link } = await serve();
   const out = await link();
   const first = await signIn(out);
   await says(204, '', ask(out.port, '/sign-out', { token: first.token }));
   await assert.rejects(ask(out.port, '/call', { token: first.token }), UNCONNECTED);
 
-  for (const apis of [['setTimeout', 'Date'], ['Date']]) {
-    t.mock.timers.enable({ apis, now: Date.now() });
-    const made = await link();
-    const { token } = await signIn(made);
-    for (let hour = 1; hour < 12; hour++) {
-      t.mock.timers.tick(HOUR);
-      await says(200, '{}', ask(made.port, '/call', { token }));
-    }
-    t.mock.timers.tick(HOUR);
-    if (apis.includes('setTimeout')) await assert.rejects(ask(made.port, '/call', { token }), UNCONNECTED);
-    // With late timers the first call is refused, and that ends the port.
-    else await says(401, 'ended', ask(made.port, '/call', { token }));
-    t.mock.timers.reset();
-    await closes(made.port);
-  }
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const made = await link();
+  const { token } = await signIn(made);
+  t.mock.timers.tick(24 * 60 * MINUTE);
+  await says(200, '{}', ask(made.port, '/call', { token }));
+  // The service's own timer is a real one, and its close has to clear it.
+  t.mock.timers.reset();
 });
 
 test('claim 6: a signed-in page neither keeps the service alive nor holds up a restart', LIMIT, async () => {
@@ -494,6 +478,7 @@ async function browser(t) {
 const IN_CHROME = { ...LIMIT, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 /** What the panel shows when the lead that asked has no open connection. */
 const SIGNED_IN = 'No lead is open';
+const ENDED = 'This page has ended. To go on, open the panel again from your lead.';
 
 test('claim 7: in Chrome the page runs no script that is added to it, and a page of another origin can neither frame nor read it', IN_CHROME, async t => {
   const { link, opened } = await serve({ answer: null });
@@ -523,7 +508,7 @@ test('claim 7: in Chrome the page runs no script that is added to it, and a page
   assert.equal(await tab.run("fetch('/').then(answer => answer.status)"), 200, 'the control: it was there to read');
 });
 
-test('claim 5: in Chrome the page signs in, keeps nothing, and is signed out when its tab is loaded again or closed', IN_CHROME, async t => {
+test('claim 5: in Chrome the page signs in, goes on when its tab is loaded again, and ends when it signs out', IN_CHROME, async t => {
   const { link, opened } = await serve({ answer: null });
   const openTab = await browser(t);
 
@@ -532,25 +517,18 @@ test('claim 5: in Chrome the page signs in, keeps nothing, and is signed out whe
   const tab = await openTab(address);
   await tab.shows(SIGNED_IN);
   assert.equal(await tab.run('location.href'), `http://127.0.0.1:${first.port}/`);
-  assert.deepEqual(await tab.run('(async () => [localStorage.length, sessionStorage.length, document.cookie, (await indexedDB.databases()).length, (await caches.keys()).length])()'), [0, 0, '', 0, 0]);
-
   const second = await openTab(address);
-  await second.shows('This link was used already. If you did not just use it yourself, open the panel again from your lead: that ends the other page.');
-  // A page that never signed in ends nobody else's.
+  await second.shows(ENDED);
   await second.close();
-  await sleep(500);
-  assert.equal(await takes(first.port), true);
 
+  await tab.run('document.getElementById("panel").replaceChildren()');
   await tab.reload();
+  await tab.shows(SIGNED_IN);
+  await tab.run("[...document.querySelectorAll('button')].find(button => button.textContent === 'Sign out').click()");
   await closes(first.port);
-
-  const again = await link();
-  const closed = await openTab(opened.at(-1).args[0]);
-  await closed.shows(SIGNED_IN);
-  await closed.close();
-  await closes(again.port);
+  await tab.shows(ENDED);
 
   const { port } = await link();
   const bare = await openTab(`http://127.0.0.1:${port}/`);
-  await bare.shows('This page has ended. To go on, open the panel again from your lead.');
+  await bare.shows(ENDED);
 });

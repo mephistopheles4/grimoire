@@ -924,11 +924,11 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   assert.deepEqual([shown.acts, shown.requests.map(({ name }) => name)], ['on', ['ofb']]);
   await page.call('panel_answer_request', { lead: B, request: waiting.request, decision: 'allow' });
   assert.deepEqual([waiting.given, recordOf('ofb').answered[0].who], [[true], 'owner']);
-  says(await page.call('panel_set_autonomy', { lead: B, level: 2 }), PANEL_REFUSALS.onlyDown);
+  assert.equal((await page.call('panel_set_autonomy', { lead: B, level: 2 })).data.level, 2);
   assert.deepEqual((await page.call('panel_stop_member', { lead: B, member: recordOf('ofb').id })).data, { said: 'ofb is stopped.' });
 });
 
-test('claim 9: from a browser a level only goes down, and a page that opens or closes changes none', async t => {
+test('claim 9: a browser sets the level and the goal as the panel in the app does, and a page that opens or closes changes none', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   const set = (level, goal) => lead.press('panel_set_autonomy', { level, ...(goal ? { goal } : {}) });
@@ -937,14 +937,9 @@ test('claim 9: from a browser a level only goes down, and a page that opens or c
   const page = await inBrowser(web, lead);
   const press = inputs => page.call('panel_set_autonomy', { lead: A, ...inputs });
   assert.deepEqual((await page.snapshot({ lead: A })).autonomy.level, 3);
-  says(await press({ level: 3 }), PANEL_REFUSALS.onlyDown);
-  says(await press({ level: 2, goal: 'GRIM-2' }), PANEL_REFUSALS.onlyDown);
-  assert.deepEqual(held(), [3, 'GRIM-1']);
-  // The level fell after the page drew it, so what was lower then is a raise now.
-  await set(1);
-  for (const level of [1, 2, 3]) says(await press({ level }), PANEL_REFUSALS.onlyDown);
-  assert.deepEqual(held(), [1, undefined]);
-  await set(3, 'GRIM-1');
+  says(await press({ level: 4 }), LEAD_REFUSALS.level);
+  assert.deepEqual([(await press({ level: 1 })).data.previousLevel, held()], [3, [1, undefined]]);
+  assert.deepEqual([(await press({ level: 3, goal: 'GRIM-2' })).data.goal, held()], ['GRIM-2', [3, 'GRIM-2']]);
   assert.deepEqual([(await press({ level: 2 })).data.previousLevel, held()], [3, [2, undefined]]);
   await page.leave();
   assert.deepEqual(held(), [2, undefined]);

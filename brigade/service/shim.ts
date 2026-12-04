@@ -163,7 +163,6 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
         const message = parse(line)
         if (message?.brigade === 'welcome') {
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
-          // Codex gives no name, so it never passes for a Claude Code lead (./seats.ts).
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
           else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
           isOlder = !(Array.isArray(message.hosts) && message.hosts.includes('codex'))

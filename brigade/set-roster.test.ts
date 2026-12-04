@@ -11021,14 +11021,32 @@ test('0021 claim 16: a mark, Mark all as read, a tick and a lower level from the
   expect(parsed(w, LOG).entries.filter((e: any) => e.source === 'owner').length).toBe(2)
 })
 
-test('0021 claim 16: a lower level that has become a raise changes nothing, and any other act is refused', async ($, on) => {
+test('0021 claim 16: a level and a goal from the browser are set and logged as a press, also with the pane not shown, and what else the press holds is left', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  w.unplaced = true
+  const level = (n: number, more: Record<string, unknown>) => browserPress(w, s, { id: pressIdOf(n), act: 'level', ...more })
+  const now = () => [s.states.at(-1).level.level, s.states.at(-1).level.goal]
+  expect(await level(1, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  expect(await level(2, { level: 3, goal: 'GRIM-1', more: 1 })).toEqual(['done'])
+  expect(now()).toEqual([3, 'GRIM-1'])
+  expect((await readLevel($)).text).toContain('GRIM-1')
+  expect(await level(3, { level: 2 })).toEqual(['done'])
+  expect(now()).toEqual([2, undefined])
+  const entries = parsed(w, LOG).entries.filter((e: any) => e.source === 'owner')
+  expect(entries.map((e: any) => e.pick[0])).toEqual(['2', '3', '2'])
+  expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
+})
+
+test('0021 claim 16: an act that the mod does not know is refused', async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
   await typedBrowser($)
   const before = w.text(LOG)
-  expect(await browserPress(w, s, { id: pressIdOf(1), act: 'level', level: 2 })).toEqual(['changed'])
   const others = [
-    { act: 'level', level: 3 }, { act: 'level', level: 1, goal: 'SECRET' }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
+    { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' },
     { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
   ]
   expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))

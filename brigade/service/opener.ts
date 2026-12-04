@@ -24,12 +24,6 @@ export type Opener = {
 
 const OPENER_MS = 15 * 1000
 
-/** All that the program gets of this process's environment, which can hold keys. On Windows Node adds a few more of its own, `PATH` among them. */
-const VARIABLES: { [platform: string]: string[] } = {
-  win32: ['SystemRoot', 'SystemDrive', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'],
-  darwin: ['HOME', 'USER', 'LOGNAME', 'TMPDIR'],
-}
-
 function programOn(platform: string): string {
   if (platform === 'darwin') return '/usr/bin/open'
   const root = process.env.SystemRoot
@@ -40,10 +34,9 @@ function programOn(platform: string): string {
 export function makeOpener({ folder, platform = process.platform, start = spawn }: OpenerOptions): Opener {
   return {
     platform,
-    canOpen: () => Object.hasOwn(VARIABLES, platform),
+    canOpen: () => platform === 'win32' || platform === 'darwin',
     async open(link) {
-      const env = Object.fromEntries(VARIABLES[platform].map(name => [name, process.env[name]]))
-      const opener = start(programOn(platform), [link], { cwd: folder, env, stdio: 'ignore', timeout: OPENER_MS })
+      const opener = start(programOn(platform), [link], { cwd: folder, stdio: 'ignore', timeout: OPENER_MS })
       // Windows' own exits 1 also when it worked, so a start is all there is to know.
       await once(opener, 'spawn')
       opener.on('error', () => {})

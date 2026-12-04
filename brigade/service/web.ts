@@ -2,7 +2,7 @@
 // (docs/spec/0021-brigade-panel-browser.md, S3). It knows nothing of what the page is for: its
 // caller brings the page and the answers. It writes no file and no log.
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -10,7 +10,7 @@ import type { AddressInfo, Socket } from 'node:net'
 import { finished } from 'node:stream/promises'
 import type { Opener } from './opener.ts'
 
-/** Whether the browser was started. `unsupported` is every system but Windows, where another account could read the link from the opener's command line. */
+/** Whether the browser was started. `unsupported` is every system but Windows: it has been built and tried on no other yet. */
 export type Opened = 'opened' | 'failed' | 'unsupported'
 
 export type WebOptions = {
@@ -43,7 +43,6 @@ export type Web = {
 
 const HOST = '127.0.0.1'
 const LINK_MS = 60 * 1000
-const PAGE_MS = 12 * 60 * 60 * 1000
 const ARRIVE_MS = 10 * 1000
 const MAX_CONNECTIONS = 32
 const MAX_BODY = 64 * 1024
@@ -61,8 +60,6 @@ const HEADERS = {
 }
 
 const newSecret = () => randomBytes(32).toString('base64url')
-const digestOf = (secret: string) => createHash('sha256').update(secret).digest()
-const isSecret = (given: unknown, digest: Buffer | undefined) => typeof given === 'string' && digest !== undefined && timingSafeEqual(digestOf(given), digest)
 
 /** Sends one answer, and settles when it is sent or its connection has gone. */
 async function reply(response: ServerResponse, status: number, body = '', headers: { [name: string]: string } = {}): Promise<void> {
@@ -70,7 +67,6 @@ async function reply(response: ServerResponse, status: number, body = '', header
   await finished(response).catch(() => {})
 }
 
-const refuse = (response: ServerResponse, word: 'used' | 'ended') => reply(response, 401, word, { 'Content-Type': 'text/plain' })
 const replyJson = (response: ServerResponse, value: object) => reply(response, 200, JSON.stringify(value), { 'Content-Type': 'application/json' })
 
 /** The whole body, or undefined when it is too long. One that is too long is read to its end too, or the browser may not get the answer. */
@@ -104,17 +100,10 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
     const caller = {}
     const own = `${HOST}:${(server.address() as AddressInfo).port}`
     const code = newSecret()
-    const codeDigest = digestOf(code)
-    let tokenDigest: Buffer | undefined
+    let token: string | undefined
     let isOver = false
-    let endsAt: number
-    let timer: NodeJS.Timeout
-
-    function endIn(ms: number): void {
-      clearTimeout(timer)
-      endsAt = Date.now() + ms
-      timer = setTimeout(end, ms)
-    }
+    // A link that nobody used ends. A page lasts until it signs out, another takes its place or the service ends.
+    const timer = setTimeout(end, LINK_MS)
 
     /** Takes nothing more at once. The connections end at once too, or after a last answer. */
     function end(last?: Promise<void>): void {
@@ -142,18 +131,15 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       const body = await bodyOf(request)
       if (body === undefined) return reply(response, 413)
 
-      if (isOver) return refuse(response, 'ended')
-      // The timer is late when the computer slept.
-      if (Date.now() >= endsAt) return end(refuse(response, 'ended'))
+      if (isOver) return reply(response, 401)
       if (request.url === '/sign-in') {
-        if (!isSecret((parsed(body) as { code?: unknown } | null | undefined)?.code, codeDigest)) return refuse(response, 'ended')
-        if (tokenDigest) return refuse(response, 'used')
-        const token = newSecret()
-        tokenDigest = digestOf(token)
-        endIn(PAGE_MS)
+        // The link works once.
+        if (token !== undefined || (parsed(body) as { code?: unknown } | null | undefined)?.code !== code) return reply(response, 401)
+        token = newSecret()
+        clearTimeout(timer)
         return replyJson(response, { token, lead })
       }
-      if (!isSecret(/^Bearer (.+)$/.exec(authorization ?? '')?.[1], tokenDigest)) return refuse(response, 'ended')
+      if (token === undefined || authorization !== `Bearer ${token}`) return reply(response, 401)
       if (request.url === '/sign-out') return end(reply(response, 204))
       return answerCall(body, caller, response)
     }
@@ -167,7 +153,6 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       asked.add(request.socket)
       void receive(request, response).catch(() => response.destroy())
     })
-    endIn(LINK_MS)
     return { address: `http://${own}/#${code}`, end }
   }
 
