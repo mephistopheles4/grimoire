@@ -23,7 +23,7 @@ const SHIM = new URL('./shim.ts', import.meta.url).href;
 const STEERING = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over'];
 const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_rename', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
 const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_plan', 'panel_mic_command'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
@@ -451,6 +451,7 @@ async function onlyLess(lead, waiting, acts) {
   const level = setLevel(A, 2, { goal: 'GRIM-1' });
   assert.equal(await shownActs(lead), acts);
   assert.equal((await lead.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
+  assert.equal(await said(lead.press('panel_member_messages', { member: recordOf('worker').id })), 'ok');
   for (const [tool, args] of presses(waiting)) assert.equal(await said(lead.press(tool, args)), refused, tool);
   for (const args of [{ level: 2 }, { level: 1, goal: 'mine' }, { level: 3 }]) assert.equal(await said(lead.press('panel_set_autonomy', args)), refused, JSON.stringify(args));
   const { HOME, USERPROFILE } = process.env;

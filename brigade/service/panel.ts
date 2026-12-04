@@ -59,7 +59,7 @@ const MAX_KEYS = 10
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -250,6 +250,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, se
         return steer(tool === 'panel_stop_member' ? 'stop' : 'take_over', { member: args.member })
       case 'panel_request_detail':
         return detail(asker, own, args.request)
+      case 'panel_member_messages':
+        return written(own, args)
       default: {
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }
@@ -295,6 +297,13 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, se
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead.set(found.id, { firstSeenAt: Date.now(), ...ofLead.get(found.id), isLoaded: true }))
     return done({ request: found.id, input: found.input, fullLength: found.inputLength, isUntrusted: true })
+  }
+
+  function written(own: readonly DispatchRecord[], { member, from = 1 }: Args): PanelAnswer {
+    if (!Number.isSafeInteger(from)) return { refused: PANEL_REFUSALS.input }
+    if (!own.some(({ id }) => id === member)) return { refused: REFUSALS.member }
+    const { messages, isCut } = members.messages(member as string)
+    return done({ messages: messages.filter(({ n }) => n >= (from as number)), isCut, isUntrusted: true })
   }
 
   const isLower = (level: unknown, now: number) => typeof level === 'number' && level < now
