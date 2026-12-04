@@ -457,6 +457,13 @@ test('claim 21: a rename that cannot reach the symbol in another project changes
   write(repo, { 'a/m.ts': 'go\n', 'b/m.ts': `go //also ${join(repo, 'a', 'm.ts')}\n` });
   assert.match(await lead.call('code_rename', { file: 'b/m.ts', line: 1, symbol: 'go', new_name: 'run' }), /^Refused: nothing was changed: a rename from here would not reach the symbol itself/);
   assert.deepEqual([read('a/m.ts'), read('b/m.ts').slice(0, 3)], ['go\n', 'go ']);
+  // In Python, pyright does not reach a base class outside the project, so a rename says what it can't know.
+  write(repo, { 'py/pyproject.toml': '', 'py/m.py': 'def meth(self):\n  return self.meth()\n' });
+  const pyAnswer = await lead.call('code_rename', { file: 'py/m.py', line: 1, symbol: 'meth', new_name: 'ours' });
+  assert.match(pyAnswer, /^Renamed meth to ours: 2 edits in 1 file, in the project py\./);
+  assert.match(pyAnswer, /\nIn Python, a method that overrides one outside the project is renamed here alone, leaving its base class unchanged\./);
+  const tsAnswer = await lead.call('code_rename', { file: 'a/i.ts', line: 1, symbol: 'bar', new_name: 'baz' });
+  assert.doesNotMatch(tsAnswer, /In Python, a method that overrides/);
 });
 
 test('claim 21: a rename changes nothing when one edit is outside the worktree, or its file is a link', async () => {
