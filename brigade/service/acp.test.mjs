@@ -704,7 +704,12 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   assert.deepEqual([isRunning(agent), isRunning(survivor)], [false, true]);
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
-  const own = ['inner', 'aside'].map(name => join(temp, name)).find(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory());
+  // On Windows the first lookup can miss the real folder while its final rename settles.
+  let own;
+  await until('the real folder is visible', () => {
+    own = ['inner', 'aside'].map(name => join(temp, name)).find(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory());
+    return own;
+  });
   assert.deepEqual([readdirSync(own).length, existsSync(join(temp, 'loose'))], [names.length, true], 'nothing in the temp folder is gone');
 });
 
