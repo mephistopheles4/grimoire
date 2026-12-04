@@ -99,7 +99,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 11. **Limits,** each a setting: depth 2; 8 live members; 20 held messages; the service exits after 10 minutes with no member and no connection.
 12. **Lifetime.** A member outlives its lead. When the service stops, it ends its ACP members; background Claude Code members belong to Claude Code and go on. *Probe first:* the service, started by a shim inside a harness session, still answers after that session closes.
 13. **After a crash.** On start, the service marks `failed` each ACP record it does not hold whose heartbeat is older than 2 minutes, and unlocks its worktree. It ends the recorded child only when a running process has the recorded id, start time and program path. Otherwise it ends nothing.
-14. **Version check.** On connect the shim compares versions. An older service restarts as soon as it holds no member; until then it serves and says a restart waits. An older shim is served as it is.
+14. **Version check.** On connect the shim compares versions. An older service restarts as soon as it holds no member; until then it serves and says a restart waits. An older shim is served as it is. **Its session is told** (GRIM-123): one line in fixed words, with the two versions and the update command of its app, in the answer to `initialize`. A session that initialized with a service since replaced gets the line once, beside the answer to its first call of a steering or code tool. The service keeps in memory whom it told, so a session that stays open while the service is replaced is told once by each. The lead is told of a member on an older copy in the answer to its start, which waits up to ten seconds for a Claude Code member to connect, and in `status` and `wait`. The versions are those of the copies that connect, and no network is asked, so when every copy is equally old nothing is said. A version that is not three numbers with dots, in at most 20 characters, counts as none and reaches no text.
 
 ## S4. `acp-adapter`
 
@@ -217,7 +217,7 @@ The repository's root is a plugin for Antigravity as it is for Claude Code: a ma
 27. An agent named in the settings file starts over ACP by its name; its command appears in no record, log or answer.
 28. A fake agent that fails with secret-shaped error text leaves that text in no answer, record or start-log line.
 29. With no member and no connection, the service exits after its idle limit; a language server stops after its own. A service that stops ends its ACP members.
-30. A newer shim with no live member gets a restarted service of its version; with one, the service stays and says a restart waits. An older shim is served.
+30. A newer shim with no live member gets a restarted service of its version; with one, the service stays and says a restart waits. An older shim is served, and its session is told once that its copy is older; the lead is told of a member on an older copy. A session on the same or a newer copy is told nothing, and a malformed version reaches no text.
 31. After a crash, a stale ACP record is `failed` and its worktree is unlocked on the next start. The recorded child is ended when id, start time and program path match; a process that reuses the id is left alone.
 32. An Antigravity session with the plugin lists the service's tools and starts a member.
 33. The check passes (`athanor run check`) with no dependency added, and refuses two manifests whose versions differ.
