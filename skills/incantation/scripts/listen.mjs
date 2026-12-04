@@ -1,6 +1,7 @@
 // The always-on listener (docs/spec/0001, S6, and its amendments). Node built-ins only.
 //
 //   node listen.mjs start   holds the mic open until its session ends or it is stopped
+//   node listen.mjs start pipe   the same, held by the program that ran it: that program alone hears and speaks, over the listener's own input and output (holder.mjs)
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
 //   node listen.mjs stop    stops the running listener, through its own channel
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
@@ -31,9 +32,10 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
-import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
+import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
 import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
+import { openHolder } from './holder.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
@@ -198,7 +200,8 @@ export async function stopRecorder(child, exited, { platform = process.platform,
 
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
-// the knobs. The command line passes only `home`. Resolves { done, stop } once
+// the knobs. The command line passes only `home`, and `pipe` (its input and
+// output) when a holder started it. Resolves { done, stop } once
 // it is listening; rejects with { reason } when it cannot start. `done`
 // resolves with the reason it ended.
 export async function startListener(options = {}) {
@@ -208,6 +211,10 @@ export async function startListener(options = {}) {
   const clock = options.clock ?? (() => performance.now());
   let finished = false;
   let finish = async () => {};
+  // The program that holds this listener, if one does (docs/spec/0023, S4). When it
+  // goes while the listener is still starting, the start ends there, with no mic opened.
+  const holder = options.pipe ? openHolder({ ...options.pipe, error: new Stop('stopped') }) : null;
+  const whileHeld = promise => (holder ? Promise.race([promise, holder.gone]) : promise);
 
   try {
     if (typeof home !== 'string' || !home) stop('settings');
@@ -237,7 +244,7 @@ export async function startListener(options = {}) {
     // digest of its id, then of its name), or another when it is gone, named in
     // the first delivery so the session says so (S5.5). With no key the digests
     // match nothing, and settings from before (no id or name) match by stamp and index.
-    const listing = await listDevices({ recorder: recorder.path, platform, run: recorder.list });
+    const listing = await whileHeld(listDevices({ recorder: recorder.path, platform, run: recorder.list }));
     if (listing.row < 0) stop('device');
     const key = readKey(home);
     const { device, how } = pickDevice(listing.devices, settings.device, text => (key ? deviceDigest(key, text) : ''));
@@ -246,15 +253,15 @@ export async function startListener(options = {}) {
 
     // One listener at a time.
     const live = readChannel(home);
-    if (live && (await ask(live, 'ping', 1000)) === 'alive\n') stop('busy');
+    if (live && (await whileHeld(ask(live, 'ping', 1000))) === 'alive\n') stop('busy');
 
     let engine;
     try {
-      engine = options.engine ?? (await loadEngine(settings.engine, { ...settings, home, platform, arch: options.arch ?? process.arch }));
-    } catch {
-      return stop('engine');
+      engine = options.engine ?? (await whileHeld(loadEngine(settings.engine, { ...settings, home, platform, arch: options.arch ?? process.arch })));
+    } catch (e) {
+      return stop(e instanceof Stop ? e.reason : 'engine');
     }
-    if (!(await engine.health())) stop('engine');
+    if (!(await whileHeld(engine.health()))) stop('engine');
     const tailMs = Math.min(Math.max(engine.tailMs ?? knobs.tailMs, 0), 1500);
     const gateKnobs = { ...knobs, tailMs };
 
@@ -431,6 +438,8 @@ export async function startListener(options = {}) {
     const showLine = text => {
       pollTyped(); // a message typed since the last beat comes before this line
       const line = { text, group: shownGroup };
+      // A holder has the lines itself. In the file, every open Claude Code session would draw what another app's chat said.
+      if (holder) return line;
       shownLines = [...shownLines, line].slice(-SHOWN_MAX);
       saveShown();
       return line;
@@ -514,6 +523,7 @@ export async function startListener(options = {}) {
       await raised;
       const mine = readChannel(home);
       if (mine && mine.token === token.toString('hex')) rmSync(listenFile(home), { force: true });
+      await holder?.end(reason);
       resolveDone(reason);
     };
 
@@ -644,6 +654,31 @@ export async function startListener(options = {}) {
     // no idle wait and no progress beat. The mic mute is not the voice mute (S5.1).
     const hearingTurn = () => !userMuted && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding);
 
+    // Does the listener have words that it has not delivered, in any stage from the mic to the queue?
+    const hasWords = () => {
+      queue.age(Date.now());
+      return hearingTurn() || queue.items.length > 0;
+    };
+
+    // The session is acting now. The word shows until the next line is spoken or
+    // turn heard, or workingMs after the last call. A repeat call extends the word;
+    // the progress beat counts from when work began, not from the repeat (S5.3).
+    const setWorking = () => {
+      const now = clock();
+      if (!isWorking()) progressFrom = now;
+      thinkingUntil = 0;
+      workingUntil = now + knobs.workingMs;
+      writeStatus();
+    };
+
+    // The four mute words, from the channel or the holder, and what each answers.
+    const MUTES = {
+      mute: () => (setMuted(true), 'mic-muted\n'),
+      unmute: () => (setMuted(false), 'mic-unmuted\n'),
+      'mute-voice': () => (setVoiceMuted(true), 'voice-muted\n'),
+      'unmute-voice': () => (setVoiceMuted(false), 'voice-unmuted\n'),
+    };
+
     // The spinner word (S5.2): one of the ten, the moment a turn ends. None on
     // a muted voice, and it never counts in `plays`. `early` (the end of speech) plays it over a line.
     const playSpinner = (early = false) => {
@@ -733,7 +768,9 @@ export async function startListener(options = {}) {
         return serve();
       }
       if (turn.cut) lostChains.delete(turn.chain);
-      if (isStopWord(text)) spinner?.stop();
+      // With a holder the four closing phrases pass at once, as the stop words do everywhere.
+      const passes = isStopWord(text) || (holder !== null && isClosing(text));
+      if (passes) spinner?.stop();
       shownGroup++;
       // A real turn heard moves the reply on (W8): a line still playing stops,
       // every say that has not started is dropped (its caller gets say-held),
@@ -754,7 +791,7 @@ export async function startListener(options = {}) {
       const item = {
         text,
         afterReply: turn.afterReply,
-        exempt: turn.firstAfterReply || isStopWord(text),
+        exempt: turn.firstAfterReply || passes,
         at: Date.now(),
         cut: !!turn.cut && !endedChains.has(turn.chain),
         continued: !!turn.continued,
@@ -788,7 +825,7 @@ export async function startListener(options = {}) {
     // A line that a kept turn overtook is `say-held`: the session has not seen that turn when it wrote
     // the line, so it decides again with the turn in hand. Any other end of a line is `say-failed`,
     // a line that waits past holdSayMs included: that one is failed, not held.
-    const speakOne = async (text, epoch, reply, turnAt) => {
+    const speakOne = async (text, epoch, reply, turnAt, started) => {
       const gone = () => finished || epoch !== speechEpoch;
       const dropped = () => reply(!finished && turnAt !== turnEpoch ? 'say-held' : 'say-failed');
       if (gone()) return dropped();
@@ -825,14 +862,15 @@ export async function startListener(options = {}) {
         dip.up();
       }
       try {
-        await playLine(text, wav, lift, reply);
+        await playLine(text, wav, lift, reply, started);
       } finally {
         if (dipped) dip.up();
       }
     };
 
-    // The line itself, until it ended, failed or was cut.
-    const playLine = async (text, wav, lift, reply) => {
+    // The line itself, until it ended, failed or was cut. `started` is called when it
+    // begins, and the function it returns is called with how the line went.
+    const playLine = async (text, wav, lift, reply, started) => {
       const handle = player.play(wav, liftWav(wav, lift));
       if (!handle) return reply('say-failed');
       current = handle;
@@ -845,22 +883,24 @@ export async function startListener(options = {}) {
       lastPlayEvent = Date.now();
       gate.playback(1, clock());
       writeStatus();
-      reply('speaking');
+      const over = started();
       const outcome = await handle.done;
       if (outcome === 'failed' && shownLines.includes(line)) {
         shownLines = shownLines.filter(l => l !== line);
         saveShown();
       }
-      if (current !== handle) return; // cut off, or the listener stopped: already settled
+      if (current !== handle) return over('cut'); // cut off, or the listener stopped: already settled
       current = null;
       playing = 0;
       lastPlayEvent = Date.now();
       gate.playback(0, clock());
       if (outcome === 'failed') notices.set('say-failed', true);
       writeStatus();
+      over(outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut');
     };
 
-    const sayText = (socket, raw) => {
+    // `untilOver`: the asker is answered when the line is over, and not when it starts.
+    const sayText = (socket, raw, untilOver = false) => {
       const answer = line => {
         if (!socket.destroyed) socket.end(`${line}\n`);
       };
@@ -881,22 +921,30 @@ export async function startListener(options = {}) {
         gate.playback(0, clock());
         showLine(text);
         writeStatus();
-        return answer('speaking');
+        return answer(untilOver ? 'muted' : 'speaking');
       }
       if (!player.available) return answer('say-no-player');
       if (inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');
       inSay++;
       const epoch = speechEpoch;
       const turnAt = turnEpoch;
+      const started = () => {
+        if (!untilOver) {
+          answer('speaking');
+          return () => {};
+        }
+        socket.last = 'cut\n'; // its answer when the listener ends during the line
+        return answer;
+      };
       speechTail = speechTail
-        .then(() => speakOne(text, epoch, answer, turnAt))
+        .then(() => speakOne(text, epoch, answer, turnAt, started))
         .catch(() => answer('say-failed'))
         .finally(() => inSay--);
     };
 
     // The text of one say: the bytes the header counted, within the handshake time.
     const takeSay = (socket, have, count) => {
-      if (count > knobs.maxSayChars * 4) return void socket.end('say-refused\n');
+      if (count > knobs.maxSayChars * 4) return void socket.end(holder ? 'say-failed\n' : 'say-refused\n');
       const parts = [have];
       let size = have.length;
       const timer = setTimeout(() => socket.destroy(), knobs.handshakeMs);
@@ -908,6 +956,7 @@ export async function startListener(options = {}) {
       const enough = () => {
         clearTimeout(timer);
         socket.off('data', more);
+        if (holder) return void socket.end('say-failed\n'); // only the holder speaks
         sayText(socket, Buffer.concat(parts).subarray(0, count).toString('utf8'));
       };
       socket.once('close', () => clearTimeout(timer));
@@ -926,9 +975,69 @@ export async function startListener(options = {}) {
       idlePoll = null;
     };
 
+    // Asks for the moment nothing plays and nobody speaks, from the channel or the holder.
+    const takeIdle = socket => {
+      if (idlers.size >= 4) return void socket.end('idle-timeout\n');
+      idlers.add(socket);
+      const gaveUp = setTimeout(() => {
+        if (idlers.delete(socket)) socket.end('idle-timeout\n');
+      }, knobs.idleWaitMs);
+      socket.once('close', () => {
+        clearTimeout(gaveUp);
+        idlers.delete(socket);
+      });
+      idlePoll ??= setInterval(checkIdle, 50);
+      checkIdle();
+    };
+
+    // The one that waits for the next delivery, from the channel or the holder.
+    const takeWait = socket => {
+      // A second wait while one is live is not the listener failing: it says a wait is already running (T13).
+      if (waiter) return void socket.end('listener error waiting\n');
+      waiter = socket;
+      clearTimeout(noWaiterTimer);
+      everWaited = true;
+      clearTimeout(relayTimer);
+      socket.on('close', () => {
+        if (waiter === socket) {
+          waiter = null;
+          if (!finished) armNoWaiter();
+        }
+      });
+      serve();
+    };
+
+    // One ask of the holder (docs/spec/0023, S4.2).
+    const takeAsk = asked => {
+      if (asked.verb === 'stop') {
+        asked.last = 'stopped\n'; // answered as the listener ends
+        return void finish('stopped');
+      }
+      if (finished) return;
+      if (asked.verb === 'wait') return takeWait(asked);
+      if (asked.verb === 'idle') return takeIdle(asked);
+      if (asked.verb === 'say') {
+        asked.last = 'say-failed\n';
+        return void sayText(asked, asked.text, asked.untilOver);
+      }
+      if (asked.verb === 'working') {
+        if (hasWords()) return void asked.end('held\n');
+        setWorking();
+        return void asked.end('working\n');
+      }
+      if (Object.hasOwn(MUTES, asked.verb)) return void asked.end(MUTES[asked.verb]());
+      try {
+        writeDip(home, asked.verb === 'dip-on');
+        asked.end(`${asked.verb}\n`);
+      } catch {
+        asked.end('listener error settings\n');
+      }
+    };
+
     // A connection says `wait`, `stop`, `ping` and the other one-word commands, or
     // `say` with its byte count and text, with the token, within 2 s, or it is
-    // closed. Until then it holds no slot.
+    // closed. Until then it holds no slot. With a holder nobody hears or speaks here:
+    // `wait`, `say`, `idle` and `working` do nothing, and the rest goes on working.
     server = createServer(socket => {
       socket.on('error', () => {});
       const idle = setTimeout(() => socket.destroy(), knobs.handshakeMs);
@@ -951,52 +1060,15 @@ export async function startListener(options = {}) {
         if (!m || !sameToken(m[2], token)) return socket.destroy();
         if (m[1] === 'ping') return void socket.end('alive\n');
         if (m[1] === 'status') return void socket.end(`${stateWord()}\n`);
-        if (m[1] === 'mute' || m[1] === 'unmute') {
-          setMuted(m[1] === 'mute');
-          return void socket.end(m[1] === 'mute' ? 'mic-muted\n' : 'mic-unmuted\n');
-        }
+        if (Object.hasOwn(MUTES, m[1])) return void socket.end(MUTES[m[1]]());
+        if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
+        if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '' }[m[1]]);
         if (m[1] === 'working') {
-          // The session is acting now. The word shows until the next line is spoken or
-          // turn heard, or workingMs after the last call. A repeat call extends the word;
-          // the progress beat counts from when work began, not from the repeat (S5.3).
-          const now = clock();
-          if (!isWorking()) progressFrom = now;
-          thinkingUntil = 0;
-          workingUntil = now + knobs.workingMs;
-          writeStatus();
+          setWorking();
           return void socket.end('working\n');
         }
-        if (m[1] === 'mute-voice' || m[1] === 'unmute-voice') {
-          setVoiceMuted(m[1] === 'mute-voice');
-          return void socket.end(voiceMuted ? 'voice-muted\n' : 'voice-unmuted\n');
-        }
-        if (m[1] === 'idle') {
-          if (idlers.size >= 4) return void socket.end('idle-timeout\n');
-          idlers.add(socket);
-          const gaveUp = setTimeout(() => {
-            if (idlers.delete(socket)) socket.end('idle-timeout\n');
-          }, knobs.idleWaitMs);
-          socket.once('close', () => {
-            clearTimeout(gaveUp);
-            idlers.delete(socket);
-          });
-          idlePoll ??= setInterval(checkIdle, 50);
-          return void checkIdle();
-        }
-        if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
-        // A second wait while one is live is not the listener failing: it says a wait is already running (T13).
-        if (waiter) return void socket.end('listener error waiting\n');
-        waiter = socket;
-        clearTimeout(noWaiterTimer);
-        everWaited = true;
-        clearTimeout(relayTimer);
-        socket.on('close', () => {
-          if (waiter === socket) {
-            waiter = null;
-            if (!finished) armNoWaiter();
-          }
-        });
-        serve();
+        if (m[1] === 'idle') return takeIdle(socket);
+        takeWait(socket);
       };
       socket.on('data', onData);
       socket.once('close', () => clearTimeout(idle));
@@ -1005,6 +1077,7 @@ export async function startListener(options = {}) {
       server.once('error', rej);
       server.listen(0, '127.0.0.1', res);
     });
+    if (holder?.closed) stop('stopped');
     // What a listener that was killed left behind goes before this one can be reached.
     saveShown();
     rmSync(typedPath(home), { force: true });
@@ -1100,11 +1173,17 @@ export async function startListener(options = {}) {
       pollTyped();
     }, knobs.commandPollMs);
     commandTimer.unref?.();
+    if (holder) {
+      holder.gone.catch(() => finish('stopped'));
+      holder.listen(takeAsk);
+    }
 
     return { done, stop: reason => finish(reason ?? 'ended'), port: server.address().port };
   } catch (e) {
-    await finish('settings');
-    throw e instanceof Stop ? { reason: e.reason } : { reason: 'settings' };
+    const reason = e instanceof Stop ? e.reason : 'settings';
+    await finish(reason);
+    await holder?.end(reason); // when it never got as far as a `finish` of its own
+    throw { reason };
   }
 }
 
@@ -1112,16 +1191,20 @@ async function main(argv, home = homedir()) {
   const say = text => process.stdout.write(`${text}\n`);
   const command = argv[2];
   if (command === 'start') {
+    // With `pipe`, standard output holds the holder's lines and nothing else.
+    const pipe = argv[3] === 'pipe' ? { input: process.stdin, output: process.stdout } : null;
     let listener;
     try {
-      listener = await startListener({ home });
+      listener = await startListener({ home, pipe });
     } catch (e) {
+      if (pipe) return e?.reason === 'stopped' ? 0 : 1;
       return say(`listener error ${REASONS.includes(e?.reason) ? e.reason : 'settings'}`), 1;
     }
     const end = () => listener.stop('ended');
     process.on('SIGTERM', end);
     process.on('SIGINT', end);
     const reason = await listener.done;
+    if (pipe) return reason === 'stopped' ? 0 : 1;
     if (reason === 'stopped') return say('listener stopped'), 0;
     return say(`listener error ${REASONS.includes(reason) ? reason : 'ended'}`), 1;
   }
@@ -1189,7 +1272,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | idle | status | say <8 hex>');
+  say('usage: listen.mjs start [pipe] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | idle | status | say <8 hex>');
   return 2;
 }
 
