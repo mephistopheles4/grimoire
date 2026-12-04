@@ -215,7 +215,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
 - **Pull requests** groups those on the lead's cards by state.
 - **Autonomy** stands at the bottom of each view. At Turbo you can write a goal. A restart of the app or of the Brigade
   service puts it back to 1.
-- The voice bar is there while Incantation runs.
+- While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
+  **Unmute** and **Stop**. **Stop** ends voice. While voice is off the line is not there.
 
 The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not. There the lead
 looks at pull requests on a timer, and nothing watches for a session that goes quiet, so look at the panel for those.

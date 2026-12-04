@@ -6,6 +6,7 @@ import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assemblePage } from '../panel/assemble.ts';
@@ -514,7 +515,7 @@ test('S3.1: a damaged file is told of in its own tab, and the rest is still ther
   assert.match((await lead.tool('open_brigade', {}, ofModel(A))).content[0].text, /^Brigade: 0 live members, to-dos that cannot be read, 0 waiting requests, decisions that cannot be read, /);
 });
 
-test('claim 11: the mic comes only when asked for, and its command is written for Incantation', async () => {
+test('claim 11: the mic comes only when asked for, its mute is written for Incantation, and its stop goes to the listener', async t => {
   const home = join(work, 'home');
   const listener = join(home, '.grimoire', 'incantation', 'run');
   const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
@@ -528,6 +529,23 @@ test('claim 11: the mic comes only when asked for, and its command is written fo
     mkdirSync(listener, { recursive: true });
     assert.deepEqual((await lead.press('panel_mic_command', { command: 'mute' })).structuredContent, { written: 'mute' });
     assert.equal(readFileSync(join(listener, 'command'), 'utf8'), 'mute');
+    writeFileSync(join(listener, 'levels'), `${Date.now()} speaking ${'4'.repeat(24)}\n`);
+    assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: false });
+
+    assert.match(refusal(await lead.press('panel_mic_command', { command: 'stop' })), /may still be open/);
+    const got = [];
+    const channel = createServer(socket => socket.on('data', data => {
+      got.push(String(data));
+      socket.end('stopped\n');
+    }));
+    await new Promise(done => channel.listen(0, '127.0.0.1', done));
+    t.after(() => channel.close());
+    const token = 'c'.repeat(64);
+    writeFileSync(join(listener, 'listen.json'), JSON.stringify({ port: channel.address().port, token }));
+    isRefused(await lead.tool('panel_mic_command', { key: lead.key, command: 'stop' }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+    assert.deepEqual(got, []);
+    assert.deepEqual((await lead.press('panel_mic_command', { command: 'stop' })).structuredContent, { stopped: true });
+    assert.deepEqual(got, [`stop ${token}\n`]);
   } finally {
     for (const [name, value] of Object.entries(before)) {
       if (value === undefined) delete process.env[name];

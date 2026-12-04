@@ -144,8 +144,8 @@ locking the screen end nothing. Closing the tab ends voice within half a minute,
 after a sleep the mic closes as the computer wakes. After 30 minutes with nothing heard
 voice ends by itself, but talk in the room counts as heard. While the page is out of
 sight, these still show that the mic is open: the short word after each remark, the
-system's own mic sign, the band in an open Claude Code session, and the voice bar of an
-open Brigade panel.
+system's own mic sign, the band in an open Claude Code session, and the line `The mic is open` in an open
+Brigade panel, where **Stop** ends voice too.
 
 What else is different there:
 

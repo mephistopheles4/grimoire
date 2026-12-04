@@ -80,9 +80,10 @@ export const PANEL_REFUSALS = {
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
 export const MIC_REFUSALS = {
-  command: 'command: mute, unmute, mute-voice or unmute-voice',
+  command: 'command: mute, unmute or stop',
   noFolder: 'Incantation has not run on this machine, so there is no mic to command',
   unwritten: 'the command could not be written',
+  unstopped: 'Incantation did not answer, so the mic may still be open',
 } as const
 
 /** The refusals of the code tools (S6). */

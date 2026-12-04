@@ -11,7 +11,7 @@ import type { DispatchRecord } from './files.ts'
 import { conversationOf, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
-import { readMic, writeMicCommand } from './mic.ts'
+import { readMic, stopMic, writeMicCommand } from './mic.ts'
 import { APP_TOOLS, FILE_RULE, LEAD_TOOLS, PANEL_URI } from './panel-tools.ts'
 import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-view.ts'
 import type { Wanted } from './panel-view.ts'
@@ -112,7 +112,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage }: { fol
     if (isOfModel(meta)) return { refused: PANEL_REFUSALS.ownerOnly }
     if (!pagesOf(who).keys.includes(args.key as string)) return { refused: PANEL_REFUSALS.key }
     if (tool === 'panel_mic_command') {
-      const given = writeMicCommand(args.command)
+      const given = args.command === 'stop' ? await stopMic() : writeMicCommand(args.command)
       return 'refused' in given ? given : done(given)
     }
     if (tool === 'panel_open_plan') {

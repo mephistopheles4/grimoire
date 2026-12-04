@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { assemblePage } from '../brigade/panel/assemble.ts';
-import { PANEL_REFUSALS } from '../brigade/service/words.ts';
+import { MIC_REFUSALS, PANEL_REFUSALS } from '../brigade/service/words.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
 const KEY = 'a'.repeat(32);
@@ -162,23 +162,44 @@ test('claim 12: a hidden page asks nothing, and asks at once when it is seen aga
   assert.equal(unseen.asked(), 0);
 });
 
-test('claim 11: the mic\'s band shows while there is a frame, with a poll each half second, and one gap keeps it', async () => {
-  const opened = await openPage({ mic: { stamp: 1, word: 'hearing', digits: '012345670123456701234567', voice: 'on' } });
-  const { snapshot, seen, passed, asked, press, callsOf, app } = opened;
-  assert.match(seen(), /Hearing/);
+test('claim 11: the mic\'s line shows while voice is on, with a poll each half second, and one gap keeps it', async () => {
+  const { snapshot, root, seen, passed, asked, press, callsOf, app } = await openPage({ mic: { isMuted: false } });
+  const line = () => root.querySelector('.mic')?.textContent;
+  assert.equal(line(), 'The mic is openMuteStop');
   app.tools.panel_mic_command = () => ({ written: 'mute' });
-  for (const label of ['Mute mic', 'Mute voice']) await press(label, { detail: 2 });
+  for (const label of ['Mute', 'Stop']) await press(label, { detail: 2 });
   assert.equal(callsOf('panel_mic_command').length, 0, 'the second click of a double click does not undo the first');
-  await press('Mute mic');
+  await press('Mute');
   assert.deepEqual(callsOf('panel_mic_command'), [{ tool: 'panel_mic_command', command: 'mute', key: KEY }]);
+  snapshot.mic = { isMuted: true };
   const before = asked();
   await passed(2500);
   assert.equal(asked() - before, 5);
+  assert.equal(line(), 'The mic is mutedUnmuteStop');
+  await press('Unmute');
+  assert.equal(callsOf('panel_mic_command').at(-1).command, 'unmute');
   snapshot.mic = null;
   await passed(500);
-  assert.match(seen(), /Hearing/);
+  assert.equal(line(), 'The mic is mutedUnmuteStop');
   await passed(500);
-  assert.doesNotMatch(seen(), /Hearing/);
+  assert.equal(line(), undefined);
+  assert.doesNotMatch(seen(), /\bmic\b|voice/i);
+});
+
+test('M4: Stop takes the line away once the listener has ended, and a refused one leaves it with the reason', async () => {
+  const { snapshot, root, page, press, passed, callsOf, app } = await openPage({ mic: { isMuted: false } });
+  app.tools.panel_mic_command = () => MIC_REFUSALS.unstopped;
+  await press('Stop');
+  assert.equal(root.querySelector('.mic').textContent, `The mic is openMuteStopRefused: ${MIC_REFUSALS.unstopped}.`);
+  app.tools.panel_mic_command = () => {
+    snapshot.mic = null;
+    return { stopped: true };
+  };
+  await press('Stop');
+  assert.deepEqual(callsOf('panel_mic_command').at(-1), { tool: 'panel_mic_command', command: 'stop', key: KEY });
+  assert.equal(root.querySelector('.mic'), null);
+  await passed(100);
+  assert.match(page.getElementById('live').textContent, /The mic is closed\./);
 });
 
 test('claim 12: a refresh keeps the typing, the focus and what is open', async () => {

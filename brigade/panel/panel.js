@@ -958,21 +958,20 @@
     ];
   }
 
-  // --- the foot: Incantation's band (M1 to M4), the plan usage (U1 to U6) and the level (A1 to A8) ---
+  // --- the foot: Incantation's line (M1 to M4), the plan usage (U1 to U6) and the level (A1 to A8) ---
 
-  function micBand() {
-    const { word, digits, voice } = mic;
-    const isMuted = word === 'muted';
-    const order = command => () => press('mic', undefined, 'panel_mic_command', { command });
+  function micLine() {
+    const { isMuted } = mic;
+    const order = (command, taken) => () => press('mic', undefined, 'panel_mic_command', { command }, taken);
+    const closed = () => {
+      mic = undefined;
+      speak('The mic is closed.');
+    };
     return h('section', { key: 'mic', class: 'mic', 'aria-label': 'Incantation' },
       h('div', { class: 'row' },
-        h('span', { class: 'word' }, word[0].toUpperCase() + word.slice(1)),
-        h('svg', { class: 'wave', viewBox: '0 0 96 22', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [...digits].map((digit, index) => {
-          const height = isMuted ? 1 : 1 + Number(digit) * 2.4;
-          return h('rect', { x: index * 4 + 0.5, y: 11 - height / 2, width: 2.4, height, fill: 'currentColor' });
-        })),
-        button(isMuted ? 'Unmute mic' : 'Mute mic', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
-        button(voice === 'muted' ? 'Unmute voice' : 'Mute voice', order(voice === 'muted' ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off: isOff('mic'), firm: true })),
+        h('span', { class: 'word' }, isMuted ? 'The mic is muted' : 'The mic is open'),
+        button(isMuted ? 'Unmute' : 'Mute', order(isMuted ? 'unmute' : 'mute'), { key: 'mic', off: isOff('mic'), firm: true }),
+        button('Stop', order('stop', closed), { off: isOff('mic'), firm: true })),
       noteAt('mic'));
   }
 
@@ -1169,7 +1168,7 @@
         return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
           isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
       })),
-      h('footer', { key: 'footer' }, mic && micBand(), snap.usage.length > 0 && planUsage(), autonomy()),
+      h('footer', { key: 'footer' }, mic && micLine(), snap.usage.length > 0 && planUsage(), autonomy()),
     ];
   }
 

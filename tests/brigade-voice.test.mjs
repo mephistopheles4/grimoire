@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { readMic, stopMic, writeMicCommand } from '../brigade/service/mic.ts';
 import { bodies, connection, relay } from '../brigade/voice/stand-in.mjs';
 import { heldRig, texts, until } from './incantation-listen-fixture.mjs';
 
@@ -47,6 +48,37 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
     assert.equal(await done, 'stopped');
     await until(() => relayed.ended, 'the end at the page', 5000);
     assert.match(bodies(relayed)[2], /^Heard(?: \(after reply\))?: "stop" · plays 1 · voice ended: the owner said so$/);
+  } finally {
+    app.close();
+    rig.cleanup();
+  }
+});
+
+test('0023 S8: the Brigade panel mutes and stops the skill\'s own listener, and the chat gets its last line, with nothing said aloud', async () => {
+  mock.timers.reset();
+  const rig = heldRig();
+  const program = Object.assign(new EventEmitter(), { stdin: rig.pipe.input, stdout: rig.pipe.output, kill() {} });
+  const app = await connection({ listen: () => program });
+  const started = rig.start();
+  try {
+    await app.model(A).open();
+    const page = await app.page(A);
+    await page.start();
+    const relayed = relay(page);
+    const { done } = await started;
+    await until(() => relayed.lines.length === 1, 'the ready line', 5000);
+    for (const [word, isMuted] of [['mute', true], ['unmute', false]]) {
+      assert.deepEqual(writeMicCommand(word, rig.home), { written: word });
+      await until(() => readMic(rig.home)?.isMuted === isMuted, word, 5000);
+    }
+    assert.deepEqual(await stopMic(rig.home), { stopped: true });
+    assert.equal(rig.recorder.exited, true, 'the mic is closed when the answer comes');
+    assert.equal(readMic(rig.home), null);
+    assert.equal(await done, 'stopped');
+    await until(() => relayed.ended, 'the end at the page', 5000);
+    assert.match(bodies(relayed).at(-1), /voice ended: the owner pressed Stop$/);
+    assert.deepEqual(rig.engine.synthesized, []);
+    assert.match((await stopMic(rig.home)).refused, /did not answer/);
   } finally {
     app.close();
     rig.cleanup();

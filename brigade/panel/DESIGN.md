@@ -75,7 +75,7 @@ Each rule has a letter and a number, so a review or a test can name it.
   - [Decisions](#decisions)
   - [Pull requests](#pull-requests)
   - [The Autonomy control](#the-autonomy-control)
-  - [The mic band](#the-mic-band)
+  - [The mic line](#the-mic-line)
   - [The plan usage](#the-plan-usage)
   - [The lead picker](#the-lead-picker)
   - [Errors, waiting and old data](#errors-waiting-and-old-data)
@@ -159,13 +159,13 @@ F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel o
 
 A decision that the lead flagged is in no number, because it holds nothing up: the lead acts on its pick. It stands under `Flagged to revisit`, whose heading shows the count.
 
-F4. The foot holds the [mic band](#the-mic-band) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
+F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. Groups are 18 px apart. A thin line separates rows, and a row has no box. Only a permission request is a card.
 
 F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
 
-F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the mic's wave and the burn bars are left out, and the rings are smaller.
+F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the burn bars are left out, and the rings are smaller.
 
 F8. When something opens inside a row (a question, details, a confirmation), the panel scrolls just enough that its buttons stand above the foot.
 
@@ -378,19 +378,19 @@ A7. Raising the level or changing the goal sends nothing. The lead sees it when 
 
 A8. The level falls to 1 by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is 1 and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, or with no such entry among the loaded rows, it does not.
 
-### The mic band
+### The mic line
 
-M1. It shows only while `mic` holds a frame: the state word (`Listening`, `Hearing`, `Thinking`, `Working`, `Speaking`, `Muted`), a wave of 24 bars from `digits`, **Mute mic** or **Unmute mic**, and **Mute voice** or **Unmute voice**.
+M1. It shows only while `mic` holds a state, which is while Incantation's listener runs, whoever started it: `The mic is open` with **Mute** and **Stop**, or `The mic is muted` with **Unmute** and **Stop**. It shows no loudness and no button for the voice. The [page of voice itself](../voice/DESIGN.md) has those.
 
-M2. One poll with `mic: null` keeps the last frame. After two in a row the band goes away. A refresh after a press does not ask for the mic, so its answer has no `mic` at all, and that changes nothing.
+M2. One poll with `mic: null` keeps the last state. After two in a row the line goes away. A refresh after a press does not ask for the mic, so its answer has no `mic` at all, and that changes nothing.
 
-M3. The bars change height at once, with no movement between frames. With reduced motion the wave is left out and the word stays.
+M3. **Stop** ends voice, with no question first: it closes the mic, and the owner can start voice again. The line goes away when the service says that the listener has ended, and the live region says `The mic is closed.`
 
-M4. A button changes its words only when a new frame says so. If the service refuses the command, its words stand under the band for 10 seconds.
+M4. **Mute** and **Unmute** change only when a new state says so. If the service refuses a press, its words stand under the line for 10 seconds. After a **Stop** that got no answer they say that the mic may still be open, and the line stays.
 
 ### The plan usage
 
-U1. It shows what is used of each app's plan, between the mic band and the Autonomy control. An app stands there only when there are figures for it, and without any the part is not there. Today that is Claude alone.
+U1. It shows what is used of each app's plan, between the mic line and the Autonomy control. An app stands there only when there are figures for it, and without any the part is not there. Today that is Claude alone.
 
 U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring.
 

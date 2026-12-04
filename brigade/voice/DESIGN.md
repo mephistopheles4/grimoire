@@ -51,7 +51,7 @@ I1. The band is at the top and stays in sight while the page scrolls. It holds t
 
 I2. **The state word** is in the panel's `view` style, 17 px: `Listening`, `Hearing`, `Thinking`, `Working`, `Speaking` or `Muted`. It is in `text`, never in the state's colour.
 
-I3. **The state of the mic** stands at the right of the word, in 12 px: `The mic is open` or `The mic is muted`, the words that the Brigade panel's line will have (S8 and ticket 8 of the spec). It is always there, because `Thinking`, `Working` and `Speaking` don't say that the mic is open. With the voice muted it goes on: `The mic is open. The voice is muted`.
+I3. **The state of the mic** stands at the right of the word, in 12 px: `The mic is open` or `The mic is muted`, the words of the Brigade panel's line (S8 of the spec). It is always there, because `Thinking`, `Working` and `Speaking` don't say that the mic is open. With the voice muted it goes on: `The mic is open. The voice is muted`.
 
 I4. **The picture** is the one from the band in Claude Code, drawn flat: a disc in the middle, and the loudness running out of it to both sides. The listener gives 24 loudness digits, from 0 to 8. Each side has one bar for each digit, with the newest at the disc. The disc grows with the mean of the newest three.
 

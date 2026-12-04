@@ -64,8 +64,8 @@ agy plugin install https://github.com/mephistopheles4/grimoire
 A session then has the skills and the tools of the Brigade service, the same
 background process the Claude Code plugin uses, and can start members on
 Antigravity and Claude Code. The Antigravity app also has the Brigade panel, with
-the sessions, the decisions, the pull requests, the autonomy level and the voice
-bar: open it from the side pane's + menu, under Plugins
+the sessions, the decisions, the pull requests, the autonomy level and, while
+voice is on, a line that says so: open it from the side pane's + menu, under Plugins
 ([more](docs/brigade-pane.md#in-the-antigravity-app)). To talk with a chat there by
 voice, type `/incantation` in it
 ([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
