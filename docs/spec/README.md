@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0024-page-channel](0024-page-channel.md) — a draft: the page link, one shared file by which a button on a page sends to the agent and the agent reads and changes the open page, eagle-eye first, then the contract skill
 - [0023-incantation-page](0023-incantation-page.md) — a draft: voice with a chat in the Antigravity and Codex apps, through a page and a small server of its own, with a mic that only the owner's press opens
 - [0022-brigade-panel-codex](0022-brigade-panel-codex.md) — a draft: a chat in the Codex app leads a brigade with the Brigade panel beside it, first to read, then with the owner's buttons, which go off when the app changes how it marks calls
 - [0021-brigade-panel-browser](0021-brigade-panel-browser.md) — a draft: the Brigade panel in an ordinary browser on this machine, for any lead, a Claude Code lead included, signed in by a one-time link
