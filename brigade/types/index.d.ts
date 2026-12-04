@@ -106,6 +106,9 @@ declare module 'claude-code' {
       links: Pair[]
       reports: Report[]
       dismissed: string[]
+      /** The finished rows the owner dismissed, by card title and member id.
+       *  A pane open keeps it, unlike `dismissed`. Checked again before use. */
+      putAway: string[]
       doneTodos: string[]
       /** Ticked to-dos still inside their grace period: the to-do's id and
        *  the tick's time in epoch ms, as text. A second press removes one;

@@ -51,56 +51,36 @@ test('claim 4: only an app that can show pages gets tools and a page, and a memb
 });
 
 for (const name of APPS) {
-  test(`claim 5: voice_start in ${name} needs the page's form, a key of the connection, the model's open_voice and no voice on`, async () => {
+  test(`claim 5: voice_start in ${name} needs the page's form, a whole setup and no voice on`, async () => {
     const app = await connection({ app: name });
     const page = await app.page(A);
-    assert.match(await page.start(), /Type \/incantation/);
-    // By hand, by a helper and by another chat's model it is no open_voice of this chat's model.
-    await app.call('open_voice', {}, app.marks.page(A));
-    await app.call('open_voice', {}, app.marks.helper(A, C));
-    await app.model(B).open();
-    assert.match(await page.start(), /Type \/incantation/);
+    for (const marks of [app.marks.model(A), app.marks.helper(A, C), {}, undefined]) assert.match(await app.text(app.call('voice_start', { key: page.key }, marks)), /^Refused: only the Incantation page/);
     app.state.guard = 'guard: ffmpeg is not where setup found it.';
-    assert.match(await app.model(A).open(), /^guard: ffmpeg/);
-    assert.match(await page.start(), /^guard: ffmpeg/);
-    app.state.guard = 'ok';
-    assert.match(await app.model(A).open(), /^ready\./);
-    assert.match(await app.text(app.call('voice_start', { key: 'f'.repeat(32) }, app.marks.page(A))), /page is no longer known/);
+    assert.equal(await page.start(), app.state.guard);
+    assert.deepEqual(await page.view(), { state: 'guard', guard: app.state.guard });
     assert.equal(app.listeners.length, 0);
-    assert.deepEqual(await page.start(), { state: 'starting' });
-    assert.deepEqual(await page.start(), { state: 'elsewhere' });
+    app.state.guard = 'ok';
+    assert.deepEqual(await Promise.all([page.start(), page.start()]), [{ state: 'starting' }, { state: 'elsewhere' }], 'the model never called open_voice here');
     assert.equal(app.listeners.length, 1);
-
-    const changed = await connection({ app: name });
-    await changed.model(A).open();
-    const { key } = await changed.page(A);
-    await changed.call('voice_start', { key }, changed.marks.model(A));
-    assert.equal(changed.listeners.length, 0);
   });
 
-  test(`claim 6: a call in a wrong form ends voice in ${name}, and no start follows on that connection`, async () => {
+  test(`claim 6: a call in a wrong form is refused in ${name}, and voice goes on`, async () => {
     const wrong = [
       [marks => marks.model(A), 'voice_next'],
       [marks => marks.helper(A, C), 'voice_mute', { act: 'unmute' }],
       [() => ({}), 'voice_view'],
       [() => undefined, 'say', { line: 'Hello.', after: '' }],
       [marks => marks.page(A), 'voice_control', { act: 'mute' }],
-      // Its input is wrong too, and that hides nothing.
-      [marks => marks.model(A), 'voice_start', { more: 1 }],
-      [() => ({}), 'say', { more: 1 }],
     ];
     if (name === 'antigravity') for (const root of [null, 7, '']) wrong.push([marks => ({ ...marks.page(A), 'antigravity.google/root_conversation_id': root }), 'voice_next']);
+    const { app, page, listener } = await voiceOn({ app: name });
     for (const [meta, tool, args] of wrong) {
-      const { app, page, listener } = await voiceOn({ app: name });
       const given = await app.call(tool, { ...(tool.startsWith('voice_') && tool !== 'voice_control' ? { key: page.key } : {}), ...args }, meta(app.marks));
       assert.equal(given.isError, true, tool);
-      await pass(1000);
-      assert.equal(listener.isOver, true, tool);
-      assert.equal((await page.view()).state, 'changed');
-      await app.model(A).open();
-      assert.match(await page.start(), /changed how it marks calls/);
-      assert.equal(app.listeners.length, 1);
     }
+    await pass(1000);
+    assert.equal((await page.view()).state, 'on');
+    assert.deepEqual(listener.asked, []);
   });
 
   test(`claim 6: a helper's say in ${name} is refused and ends nothing, and so does an open_voice in no known form`, async () => {
@@ -113,15 +93,13 @@ for (const name of APPS) {
   });
 }
 
-test('a Codex page\'s call with any key that is not on its list is no page\'s', async () => {
-  for (const more of [{ callId: 'c' }, { sessionId: A }, { new: 1 }, { thread_id: B }, { thread_id: undefined }]) {
-    const app = await connection({ app: 'codex' });
-    await app.model(A).open();
-    const { key } = await app.page(A);
-    const given = await app.call('voice_start', { key }, { ...metaOf.codex.page(A), ...more });
-    assert.equal(given.isError, true, JSON.stringify(more));
-    assert.equal(app.listeners.length, 0);
-  }
+test('a Codex page starts voice whatever new mark Codex puts on its call, and no call with a mark of the model\'s does', async () => {
+  const app = await connection({ app: 'codex' });
+  const { key } = await app.page(A);
+  const start = more => app.call('voice_start', { key }, { ...metaOf.codex.page(A), ...more });
+  for (const more of [{ callId: 'c' }, { sessionId: A }, { 'x-codex-turn-metadata': {} }]) assert.equal((await start(more)).isError, true, JSON.stringify(more));
+  assert.equal(app.listeners.length, 0);
+  assert.deepEqual((await start({ new: 1, thread_id: undefined })).structuredContent, { state: 'starting' });
 });
 
 test('claim 7: nothing the model sends opens the mic or undoes its mute', async () => {
@@ -180,14 +158,6 @@ test('claim 8: another chat, and another page of the same one, get neither a wor
   assert.equal(listener.isOver, true);
   const after = await Promise.all([page.view(), page.next(), second.view(), other.view(), model.open(), model.say('Hello.', last().id)]);
   assert.doesNotMatch(JSON.stringify(after), /walrus|otter/);
-});
-
-test('the key of the page that started voice stays good while other pages are read', async () => {
-  const { app, page } = await voiceOn();
-  const early = await app.page(A);
-  for (let i = 0; i < 10; i++) await app.page(A);
-  assert.equal((await page.view()).state, 'on');
-  assert.match(await early.view(), /no longer known/);
 });
 
 // --- the relay ---
@@ -279,7 +249,7 @@ test('claim 10: the page can look while voice is off, and gets what stands betwe
   let mic = null;
   const app = await connection({ readMic: () => mic });
   const page = await app.page(A);
-  assert.deepEqual(await page.view(), { state: 'unopened' });
+  assert.deepEqual(await page.view(), { state: 'ready' });
   app.state.guard = 'guard: ffmpeg is not where setup found it.';
   await app.model(A).open();
   assert.deepEqual(await page.view(), { state: 'guard', guard: app.state.guard });

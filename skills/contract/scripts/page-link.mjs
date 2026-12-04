@@ -21,7 +21,7 @@
 // shell parser stops at a quote that it finds no end of, and would then read this file only in part.
 
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { homedir } from 'node:os';
@@ -306,7 +306,7 @@ function pageSide(show) {
     } catch (error) {
       result = { problem: 'The page could not do it: ' + error };
     }
-    // The link may have ended meanwhile, and another program may have the port.
+    // The link may have ended meanwhile.
     if (!on) return;
     const taken = await post('did', { id, ...result });
     if (taken.status === 413) await post('did', { id, did: result.did, problem: 'The page shows more than 1 MiB, so it was not read.' });
@@ -322,8 +322,12 @@ function pageSide(show) {
       on = false;
       say('The link to your agent has ended. Press the button to copy what you have before you close or reload this page.');
     };
-    // Once it broke it stays closed. Another program may have the port by then, and it would get what is sent.
-    stream.onerror = end;
+    // The browser connects again by itself, until a server answers that this link is not its own.
+    stream.onerror = () => {
+      if (stream.readyState === EventSource.CLOSED) return end();
+      waits = null;
+      say('The connection to your agent broke. The page tries again by itself.');
+    };
     stream.onmessage = ({ data }) => {
       const message = JSON.parse(data);
       if (message.end) end();
@@ -346,8 +350,7 @@ function pageSide(show) {
 /** Serves one page until its link ends. "open" starts it as a process of its own. */
 export async function serve(name) {
   const { page, folder, port: usual } = placeOf(name);
-  const pageSecret = randomBytes(32).toString('hex'), agentSecret = randomBytes(32).toString('hex');
-  const same = (given, secret) => timingSafeEqual(digestOf(String(given)), digestOf(secret));
+  const secret = randomBytes(32).toString('hex');
   const tabs = [], actions = new Map(), arrivals = new Set();
   let address = '', connected = 0, lastAction = 0, waiter = null;
   let usedAt = Date.now(), attachedAt = Date.now();
@@ -379,7 +382,7 @@ export async function serve(name) {
     server.close();
     clearInterval(watch);
     if (remove) rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    else for (const file of ['link.json', 'open.html']) rmSync(join(folder, file), { force: true });
+    else rmSync(join(folder, 'link.json'), { force: true });
     setTimeout(() => server.closeAllConnections(), 500);
   }
 
@@ -433,15 +436,15 @@ export async function serve(name) {
     if (host !== address) return reply(res, 403);
     if (req.url === '/agent') {
       // A browser puts an Origin on every POST, so this route is never a page's.
-      if (req.method !== 'POST' || origin !== undefined || !same(authorization, 'Bearer ' + agentSecret)) return reply(res, 403);
+      if (req.method !== 'POST' || origin !== undefined || authorization !== 'Bearer ' + secret) return reply(res, 403);
       const body = await bodyOf(req);
       if (!body) return reply(res, 413);
       usedAt = Date.now();
       try { utimesSync(folder, new Date(), new Date()); } catch { /* only its age */ }
       return Object.hasOwn(asks, body.do) ? asks[body.do](res, body) : reply(res, 400);
     }
-    const [, secret, what, ...rest] = req.url.split('/');
-    if (!same(secret, pageSecret)) return reply(res, 403);
+    const [, given, what, ...rest] = req.url.split('/');
+    if (given !== secret) return reply(res, 403);
     const asked = req.method + ' ' + [what, ...rest].join('/');
     if (asked === 'GET ') {
       let html;
@@ -499,20 +502,23 @@ export async function serve(name) {
   }
   const { port } = server.address();
   address = HOST + ':' + port;
-  put(folder, 'open.html', '<!doctype html><meta charset="utf-8"><title>Opening the page</title><meta http-equiv="refresh" content="0;url=http://' + address + '/' + pageSecret + '/">\n');
-  put(folder, 'link.json', JSON.stringify({ page, port, pid: process.pid, agent: agentSecret }));
+  put(folder, 'link.json', JSON.stringify({ page, port, pid: process.pid, secret }));
 }
 
 // ---- the commands ----
 
+/** What a page's server wrote of itself, or null when there is no link. */
+function linkOf(folder) {
+  try { return parse(readFileSync(join(folder, 'link.json'), 'utf8')); } catch { return null; }
+}
+
 /** Asks a page's server. Answers null when there is none, and { late: true } when it took too long. */
 function call(folder, body, ms) {
   return new Promise(done => {
-    let link = null;
-    try { link = parse(readFileSync(join(folder, 'link.json'), 'utf8')); } catch { /* no link */ }
+    const link = linkOf(folder);
     if (!link) return done(null);
     const sent = Buffer.from(JSON.stringify(body));
-    const headers = { Authorization: 'Bearer ' + link.agent, 'Content-Type': 'application/json', 'Content-Length': sent.length };
+    const headers = { Authorization: 'Bearer ' + link.secret, 'Content-Type': 'application/json', 'Content-Length': sent.length };
     let timer;
     const finish = value => { clearTimeout(timer); done(value); };
     const req = request({ host: HOST, port: link.port, path: '/agent', method: 'POST', headers, agent: false }, async res => {
@@ -530,12 +536,12 @@ function call(folder, body, ms) {
   });
 }
 
-/** Starts the default browser with a file. Answers what went wrong, if anything. */
-function startBrowser(file) {
+/** Starts the default browser with an address. Answers what went wrong, if anything. */
+function startBrowser(address) {
   // By their whole paths, so a file of that name in the working folder is not run.
   const program = { win32: join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), darwin: '/usr/bin/open' }[process.platform] ?? '/usr/bin/xdg-open';
   return new Promise(done => {
-    const child = spawn(program, [file], { detached: true, stdio: 'ignore' });
+    const child = spawn(program, [address], { detached: true, stdio: 'ignore' });
     child.once('error', () => done('no browser could be started here'));
     child.once('spawn', () => { child.unref(); done(); });
   });
@@ -585,7 +591,9 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
       for (const until = Date.now() + 10_000; (!link || link.late) && Date.now() < until; await sleep(50)) link = await call(folder, { do: 'reload' }, 5000);
     }
     if (!link || link.late) return fails('not opened: the server did not start');
-    const problem = link.tab ? undefined : await start(join(folder, 'open.html'));
+    // From the link's own file: what answers on the port does not choose what is opened.
+    const { port, secret } = linkOf(folder) ?? {};
+    const problem = link.tab ? undefined : await start('http://' + HOST + ':' + port + '/' + secret + '/');
     if (problem) return fails('not opened: ' + problem);
     const arrived = await call(folder, { do: 'arrived', after: link.connected }, 20_000);
     if (!arrived || arrived.late) return fails('not opened: no tab connected in 20 seconds');

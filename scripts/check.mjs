@@ -369,7 +369,9 @@ for (const skill of files.filter(f => f.endsWith('SKILL.md'))) {
 // request what Claude Code does with it. `disable-model-invocation` (issue
 // 208): Claude Code then starts the skill only from the person's typed slash
 // command, never on the model's own call, so it narrows, never widens, reach.
-const SKILL_KEYS = new Set(['name', 'description', 'compatibility', 'license', 'allowed-tools', 'metadata', 'disable-model-invocation']);
+// `argument-hint` (GRIM-172): Claude Code draws its text dim after the typed
+// command's name, and does nothing else with it.
+const SKILL_KEYS = new Set(['name', 'description', 'compatibility', 'license', 'allowed-tools', 'metadata', 'disable-model-invocation', 'argument-hint']);
 //
 // The frontmatter is read by hand, as the baseline reader in rule 7 is: a key
 // at the left margin, bare or quoted, then a colon. Indented lines, list items

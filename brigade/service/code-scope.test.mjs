@@ -363,8 +363,8 @@ test('claims 7 and 8: a member and a Claude Code lead change their own worktree 
   assert.ok(!isRenamed(other));
 });
 
-test("claim 9: any call of a Codex chat or of a member's chat gets the code tools, and a helper agent is refused the install and every steering tool", async () => {
-  const harness = await serve();
+test("claim 9: any call of a Codex chat gets the code tools, and a helper agent is refused the install and every steering tool", async () => {
+  await serve();
   const lead = await app(APPS.codex);
   const helper = ofHelper(A, B);
   assert.match(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }, helper), /\na\.ts has 1 problem/);
@@ -374,13 +374,9 @@ test("claim 9: any call of a Codex chat or of a member's chat gets the code tool
   assert.equal(await rename(lead, repo, helper), DONE(repo));
   for (const tool of ['install_language_server', 'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over']) assert.equal(await lead.call(tool, { language: 'cobol' }, helper), `Refused: ${REFUSALS.subagent}.`, tool);
   assert.equal(await lead.call('install_language_server', { language: 'cobol' }, ofChat(A)), `Refused: ${CODE_REFUSALS.installLanguage}.`);
-  // A member's chat that the owner opened by hand, a fork of it, and a form that nobody knows.
-  await lead.call('start', request({ folder: repo, name: 'worker' }), ofChat(A));
-  harness.members.get('worker').events.session(B);
-  for (const params of [ofChat(B), ofChat(A, { forked_from_thread_id: B }), {}]) {
-    assert.match(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }, params), /\na\.ts has 1 problem/);
-    assert.match(await lead.call('status', {}, params), /^Refused: /);
-  }
+  // A form that nobody knows.
+  assert.match(await lead.call('code_diagnostics', { file: join(repo, 'a.ts') }), /\na\.ts has 1 problem/);
+  assert.match(await lead.call('status'), /^Refused: /);
 });
 
 test('claim 11: the tools that only read say so, and no description speaks of a worktree that the caller may not have', async () => {

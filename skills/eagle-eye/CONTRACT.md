@@ -1,6 +1,6 @@
 # Contract: eagle-eye
 
-Version: 0.6.0
+Version: 0.7.0
 
 - **Type:** skill
 - **Level:** Thorough
@@ -67,6 +67,7 @@ Version: 0.6.0
 **What makes it fire.** **Decided**
 
 - By name (`/eagle-eye`, or asking for an eagle-eye view or a morphological box): build the box without asking whether to. **Decided**
+- The hint after its name: `[topic]`, which Claude Code shows after a typed `/eagle-eye`, from the frontmatter line `argument-hint`. *Proposed*
 - On its own, from the description: ask first (stop above).
 - The person is clearly in a hurry: it does not fire.
 - The trigger lives in the description. No hook. When it does not fire, nothing happens, and the discussion goes on one decision at a time.

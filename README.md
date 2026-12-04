@@ -88,11 +88,10 @@ work for a Codex lead.
 **To lead from Codex,** use the app and ask a chat to load the head-chef skill. The
 Brigade panel stands beside that chat, with its sessions, decisions, pull requests
 and plans. The lead opens it, or you open **Brigade** from the app's own list. There
-you answer permission requests, stop sessions and set the autonomy level, once the
-lead has used Brigade in that chat. Ask, Merge and Clean up give you a line to paste
-([more](docs/brigade-pane.md#in-the-codex-app)). To talk with a chat there by voice, type
-`$incantation` in it and send the one sentence that its page shows
-([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
+you answer permission requests, stop sessions and set the autonomy level. Ask,
+Merge and Clean up give you a line to paste ([more](docs/brigade-pane.md#in-the-codex-app)).
+To talk with a chat there by voice, type `$incantation` in it and send the one sentence
+that its page shows ([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
 no voice.
 Most of head-chef's text describes a Claude Desktop lead.
 
@@ -124,12 +123,10 @@ Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
 `GH_TOKEN` and no `GIT_` variables. When Codex started the service, this also holds
 for the members that your Claude Code and Antigravity sessions start:
 
-- A fetch that needs one of those fails, and so does a Claude Code start from a session
-  that has an API key, a gateway or a provider setting.
-- A Claude Code member that a Codex chat starts, or that another member starts as its
-  helper, uses the sign-in in your Claude config folder, also where you chose a key, a
-  gateway or a provider by a variable. Its task and the code it reads go to that account,
-  with no error.
+- A fetch that needs one of those fails.
+- A Claude Code member uses the sign-in in your Claude config folder, also where you
+  chose a key, a gateway or a provider by a variable. Its task and the code it reads go
+  to that account, with no error.
 - `gh` and a push use the sign-in in your home folder, which can be your own account
   where you meant a limited one. A Claude Code member's commits can carry your own
   name and email, in a public repository too, and a git guard that you set through a
@@ -173,8 +170,9 @@ npm install --ignore-scripts @agentclientprotocol/codex-acp@2.13.0
    ```
 
 3. Trust the repository's main checkout in Codex. A member starts only in a
-   folder that `.codex/config.toml` in your home folder names as trusted;
-   `CODEX_HOME` is not followed.
+   folder that Codex's `config.toml` names as trusted. That file is in
+   `.codex` in your home folder, or in `CODEX_HOME` when the session that started
+   the service has that variable.
 4. Let the service start again: it reads its settings only then, and it ends ten
    minutes after the last session with the plugin closes.
 
@@ -484,11 +482,11 @@ files you ask for:
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
   A lead in the Antigravity or the Codex app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
-  On Windows, while you have the Brigade panel open in a browser, the service listens on `127.0.0.1` for that one page, 12 hours at most.
+  On Windows, while you have the Brigade panel open in a browser, the service listens on `127.0.0.1` for that one page.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
   A checkout you install with `agy plugin install` or `codex plugin add` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
   What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there, for Codex OpenAI or the provider your Codex settings name ([SECURITY.md](SECURITY.md)).
-  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
+  The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one.
   Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it. Git then uses the settings in your home folder, so a member may commit and push as you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.
 - **Eight calls skip the permission prompt:** the `set_roster` tool, which
@@ -511,7 +509,8 @@ What each of Brigade's hooks does with what it sees:
 | --- | --- |
 | `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`, and `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context` while the pane is open, again after a reload, a clear or a resume. Since 0.148.0 its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is present. A session start or reload that finds an autonomy level above 1 sets it back to 1 and logs it, pane open or not; a start after a compaction keeps it; a clear or a resume forgets any other session's level. It changes nothing in the event and passes it on. |
 | `session.compact` | After a compaction of the lead's own conversation that went ahead, keeps the autonomy level and shows the level-3 line of the band again if it was dismissed (from 0.88.0 until issue 504 it set a level above 1 back to 1 and logged it). It reads only who is compacting, the compaction's trigger (a `precompute`, which the engine runs ahead of time and installs nothing, resets nothing) and whether it was skipped, never the conversation, the instructions or the summary, and returns the compaction unchanged. |
-| `command.run` for `/brigade` | Opens the pane. It answers only `/brigade`. Since 0.171.0, `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone, and `/brigade level` is refused with a line that names them (before 0.171.0, since 0.99.0, they were `/brigade level 1`, `level 2` and `level 3 <goal>`). Since 0.252.0, `/brigade browser`, typed at the prompt, opens the pane and has the Brigade service open its panel in your browser, on Windows. While that page is signed in, the plugin tells the service what the pane shows and takes a lower level, marks and ticks from it. Since 0.118.0, `/brigade done` and `/brigade cleaner` are gone and open the pane like any other arguments. Since 0.148.0, `/brigade folders` is gone, as are the list it kept and its `startFolders` key, and it opens the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
+| `command.run` for `/brigade` | Opens the pane. It answers only `/brigade`. Since 0.171.0, `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone, and `/brigade level` is refused with a line that names them (before 0.171.0, since 0.99.0, they were `/brigade level 1`, `level 2` and `level 3 <goal>`). Since 0.252.0, `/brigade browser`, typed at the prompt, opens the pane and has the Brigade service open its panel in your browser, on Windows. While that page is signed in, the plugin tells the service what the pane shows and takes a level with its goal, marks and ticks from it. Since 0.118.0, `/brigade done` and `/brigade cleaner` are gone and open the pane like any other arguments. Since 0.148.0, `/brigade folders` is gone, as are the list it kept and its `startFolders` key, and it opens the pane like any other arguments. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
+| `prompt.autocomplete`, while you type a word of letters | Offers `manual`, `auto`, `turbo` and `browser` under the prompt box while you type the first word after `/brigade`. Taking one only writes the word: you still send the command. The hook is given your unsent text, reads whether it starts with `/brigade`, and keeps and sends nothing. |
 | `skill.prompt` | Opens the pane when the head-chef skill loads from grimoire or your own skills folder, or finds it open, and adds one line to that skill's text saying whether `set_roster` is ready, or why not. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see below). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
 | `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |

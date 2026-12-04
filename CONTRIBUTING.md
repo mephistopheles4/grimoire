@@ -320,7 +320,9 @@ surface at the call site.
 The dispatch records' module, `brigade/dispatch.ts`, is the ninth:
 `tests/brigade-dispatch.test.mjs` reads records that the service's own `brigade/service/files.ts` wrote, and checks which
 members get a card and what it says. What the pane shows of a member's messages is `brigade/messages.ts`, the tenth:
-`tests/brigade-messages.test.mjs` reads files that the same `files.ts` wrote. What the mod tells the panel in a browser and takes from it is
+`tests/brigade-messages.test.mjs` reads files that the same `files.ts` wrote. What the prompt box shows after `/brigade` is `brigade/command-hint.ts`, the eleventh:
+`tests/brigade-command-hint.test.mjs` holds its hint and its rows to the words that the command reads.
+What the mod tells the panel in a browser and takes from it is
 `brigade/browser-panel.ts`, which `brigade/set-roster.test.ts` reaches through the mod, with a stand-in for the service's seat;
 the service's half is at the end of `brigade/service/members.test.mjs`. The turn-level cases run in
 `brigade/set-roster.test.ts`. The Brigade

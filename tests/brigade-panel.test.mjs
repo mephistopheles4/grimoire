@@ -16,7 +16,6 @@ import { assembleBrowserPage, assemblePage } from '../brigade/panel/assemble.ts'
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
 
-const KEY = 'a'.repeat(32);
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = page => page.split('<script>')[1].split('</script>')[0];
 const script = scriptOf(assemblePage());
@@ -27,9 +26,9 @@ const browserScript = scriptOf(assembleBrowserPage().html);
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', ...options } = {}) {
+async function openPage(changes = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, hash = '#the-code', kept = new Map(), ...options } = {}) {
   const snapshot = {
-    fallbackMode: false, activeLead: LEAD, acts: 'on', linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
+    fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
     pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
     autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
@@ -42,6 +41,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
     };
     Object.assign(app, { posts: [], addresses: [] });
     Object.assign(window, {
+      sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
       location: { hash }, history: { replaceState: (...given) => app.addresses.push(given[2]) }, AbortSignal: { timeout: patience => ({ patience }) },
       fetch: async (path, { headers, body, ...options }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
@@ -53,7 +53,7 @@ async function openPage(changes = {}, { host = 'antigravity', isSilent = false, 
     });
   };
   const opened = await openDocument({
-    script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-key': KEY, 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
+    script: answers ? browserScript : script, roots: ['panel', 'live'], data: { 'page-host': host }, holds: isSilent ? ['panel_snapshot'] : [], ...(answers ? { around } : {}),
     tools: { panel_snapshot: ({ countsOnly }) => (countsOnly ? { counts: ['2 live members', '1 waiting request'] } : snapshot), ...tools }, ...options,
   });
   return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
@@ -149,7 +149,6 @@ test('claim 12: every call carries the page\'s key, and at most four are under w
   app.held.shift()();
   await settle();
   assert.equal(app.calls[before].id, 't5');
-  assert.ok(app.calls.every(({ key }) => key === KEY));
   const polls = asked();
   await passed(31_000); // None of the four gets an answer.
   assert.ok(asked() > polls, 'their places are free again');
@@ -198,7 +197,7 @@ test('claim 11: the mic\'s line shows while voice is on, with a poll each half s
   for (const label of ['Mute', 'Stop']) await press(label, { detail: 2 });
   assert.equal(callsOf('panel_mic_command').length, 0, 'the second click of a double click does not undo the first');
   await press('Mute');
-  assert.deepEqual(callsOf('panel_mic_command'), [{ tool: 'panel_mic_command', command: 'mute', key: KEY }]);
+  assert.deepEqual(callsOf('panel_mic_command'), [{ tool: 'panel_mic_command', command: 'mute' }]);
   snapshot.mic = { isMuted: true };
   const before = asked();
   await passed(2500);
@@ -229,7 +228,7 @@ test('M3 and M4: Stop takes the line away until voice is on again, and a refused
   await press('Stop');
   for (const answer of late) answer();
   await passed(0);
-  assert.deepEqual(callsOf('panel_mic_command').at(-1), { tool: 'panel_mic_command', command: 'stop', key: KEY });
+  assert.deepEqual(callsOf('panel_mic_command').at(-1), { tool: 'panel_mic_command', command: 'stop' });
   assert.equal(root.querySelector('.mic')?.textContent, undefined);
   await passed(100);
   assert.match(page.getElementById('live').textContent, /The mic is closed\./);
@@ -289,7 +288,7 @@ test('claim 12: a new request\'s buttons are off for half a second, and again wh
   assert.equal(callsOf('panel_answer_request').length, 0, 'the second half of a double click allows nothing');
   snapshot.requests = [];
   await press('Allow once');
-  assert.deepEqual(callsOf('panel_answer_request'), [{ tool: 'panel_answer_request', request: 'r1', decision: 'allow', key: KEY }]);
+  assert.deepEqual(callsOf('panel_answer_request'), [{ tool: 'panel_answer_request', request: 'r1', decision: 'allow' }]);
 });
 
 test('claim 12: buttons that moved since the last drawing take no press', async () => {
@@ -594,17 +593,7 @@ test('claim 7: the level shown is the service\'s, and a drop that it made withou
   assert.deepEqual(opened.app.messages, [LINE]);
 });
 
-// --- whose panel it is, and when it ends ---
-
-test('E1: a page that the service no longer knows says how to go on, and stops asking', async () => {
-  const { app, seen, passed, asked } = await openPage({ cards: [card('tide-tables')] });
-  app.tools.panel_snapshot = () => PANEL_REFUSALS.key;
-  await passed(2500);
-  assert.match(seen(), /^Close this panel and open it again.*Open Brigade again from the side pane's \+ menu, under Plugins\..*Without one, the level and the sessions are as they were/);
-  const before = asked();
-  await passed(60_000);
-  assert.equal(asked(), before);
-});
+// --- whose panel it is ---
 
 test('L1 to L5: without a conversation the owner picks a lead by its whole short id, and one that leaves brings the picker back', async () => {
   const other = `77d0be41${LEAD.slice(8)}`;
@@ -791,7 +780,7 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map(node => node.getAttribute('class'));
   app.tools.panel_open_plan = ({ isOpen }) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
   await press('Claudeweek 32%');
-  assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true, key: KEY }]);
+  assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true }]);
   assert.match(seen(), /ClaudeWeek32%resets in 4d5 hours18%resets in 3h/);
   assert.deepEqual(amber(), []);
   assert.equal(root.querySelector('.plan').getAttribute('aria-expanded'), 'true');
@@ -859,7 +848,7 @@ test('D7: Read, next marks a question with its answer once, and is off until the
   await press('Read, next');
   assert.equal(opened.find('Marking').getAttribute('aria-disabled'), 'true');
   await press('Marking');
-  assert.deepEqual(callsOf('panel_mark_decision'), [{ tool: 'panel_mark_decision', action: 'read', ids: ['k1', 'k2'], key: KEY }]);
+  assert.deepEqual(callsOf('panel_mark_decision'), [{ tool: 'panel_mark_decision', action: 'read', ids: ['k1', 'k2'] }]);
   snapshot.decisions.toReview = { entry: { ...entry, key: 'k3', question: 'The next one?' }, place: 1 };
   app.release();
   await settle();
@@ -874,99 +863,29 @@ test('D7: Read, next marks a question with its answer once, and is off until the
 const DOCKED = { host: 'codex', context: { displayMode: 'fullscreen' } };
 const LOGGED = { key: 'k1', id: '1', at: 1, level: 1, levelName: 'Manual', source: 'lead', waiting: false, work: 'HAR-33', question: 'Which tide table?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: '', revisit: '', answers: '' };
 /** A snapshot with something for each act of the panel. */
-const full = acts => ({
-  acts,
+const full = () => ({
   cards: [ask('tide-tables'), card('berth-planner', { member: member('berth-planner', { leadGone: true, canOpen: true }) })],
   todos: [{ id: 't1', text: 'Merge it', isDone: false }], requests: [request('x'.repeat(2500))], usage: [plan()],
   mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' },
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
   autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
 });
-/** Every control of a full panel that can be pressed, with all of its rows open. One that is off stands there with a star. */
-async function controls(opened) {
-  const { press, passed, root, find } = opened;
+test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {
+  const { press, passed, root, isOff, seen } = await openPage(full(), DOCKED);
   await passed(HALF);
-  const names = () => root.querySelectorAll('button, input, textarea').filter(node => !node.closest('[hidden]')).map(node => `${node.getAttribute('aria-label') ?? node.textContent}${node.getAttribute('aria-disabled') === 'true' ? '*' : ''}`);
+  const off = () => root.querySelectorAll('button, input, textarea').filter(node => !node.closest('[hidden]') && node.getAttribute('aria-disabled') === 'true').map(node => node.textContent);
   for (const title of ['tide-tables', 'berth-planner']) await press(title);
-  const all = names();
+  assert.deepEqual(off(), ['Allow once'], 'until its whole input is loaded');
+  for (const label of ['Done: Merge it', 'Open in Codex', 'Take over', 'Mute', '3 Turbo']) assert.equal(isOff(label), false, label);
   await press('tab-decisions');
-  const flagged = root.querySelectorAll('button').find(node => node.textContent === 'Flagged to revisit1');
-  flagged.onclick({ detail: 1 });
-  await settle();
-  await press('flagged-k1');
-  all.push(...names());
-  assert.ok(find('tab-pulls'));
-  return [...new Set(all)];
-}
-const VIEWING = [
-  'Sessions2', 'Decisions1', 'Pull requests', 'tide-tables', 'berth-planner', 'Dismiss', 'Show all 2,500', 'Claudeweek 32%', 'Search decisions', 'Skip',
-  'Flagged to revisit1', 'History1', 'a (unread)',
-];
-
-test('claims 16 and 17: while the acts do not pass, a notice says why, and only Stop, Deny and a lower level work', async () => {
-  const says = {
-    unproven: 'The buttons work once the lead has used Brigade in this chat.',
-    changed: 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.',
-  };
-  for (const [acts, words] of Object.entries(says)) {
-    const opened = await openPage(full(acts), DOCKED);
-    assert.deepEqual(opened.root.querySelectorAll('.notice').map(node => node.textContent), [words]);
-    const all = await controls(opened);
-    const works = ['Ask: tide-tables', 'Stop', 'Deny', '1 Manual'];
-    assert.deepEqual(all.filter(name => !name.endsWith('*') && !VIEWING.includes(name)).sort(), works.sort(), acts);
-    const off = ['Allow once*', 'Done: Merge it*', 'Open in Codex*', 'Take over*', 'Mute*', 'Stop*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
-    assert.deepEqual(all.filter(name => name.endsWith('*')).sort(), off.sort(), acts);
-    await opened.press('2 Auto');
-    await opened.press('tab-sessions');
-    await opened.press('Done: Merge it');
-    await opened.press('Claudeweek 32%');
-    assert.match(opened.seen(), /resets in 4d/, 'a plan opens in this page alone');
-    assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))], ['panel_snapshot'], 'what is off does nothing');
-
-    const answer = { said: 'Done.', level: 1, previousLevel: 2, setAt: 1, request: 'r1', input: 'x'.repeat(2500), fullLength: 2500 };
-    const ACTS = ['panel_request_detail', 'panel_answer_request', 'panel_set_autonomy', 'panel_stop_member'];
-    for (const tool of ACTS) opened.app.tools[tool] = () => answer;
-    for (const label of ['Show all 2,500', 'Deny', '1 Manual', 'Stop', 'Stop it']) {
-      await opened.press(label);
-      await opened.passed(HALF);
-    }
-    assert.deepEqual(opened.app.calls.map(({ tool }) => tool).filter(tool => tool !== 'panel_snapshot'), ACTS);
-  }
-  const opened = await openPage(full('on'), DOCKED);
-  assert.equal(opened.root.querySelectorAll('.notice').length, 0);
-  opened.snapshot.acts = 'changed';
-  await opened.passed(2500);
-  assert.equal(opened.page.getElementById('live').textContent, says.changed);
-});
-
-test('S6.4: when the service refuses the page\'s own calls as of an unknown form, the page drops its data and says what happened', async () => {
-  const says = 'Codex has changed how it marks calls, so the buttons are off and the level is 1. Update grimoire. Until then, tell the lead in the chat.';
-  const opened = await openPage(full('on'), DOCKED);
-  const { panel_snapshot: snapshot } = opened.app.tools;
-  await opened.press('tide-tables');
-  await opened.press('Stop');
-  opened.app.tools.panel_snapshot = () => REFUSALS.codexForm;
-  await opened.passed(600);
-  assert.equal(opened.seen(), says);
-  assert.equal(opened.page.getElementById('live').textContent, says);
-  // It keeps asking, so what still works comes back when its calls have their form again.
-  opened.app.tools.panel_snapshot = snapshot;
-  opened.snapshot.acts = 'changed';
-  await opened.passed(2500);
-  assert.equal(opened.isOff('Allow once'), true);
-  assert.equal(opened.find('Stop it'), undefined, 'what was open is gone too');
-});
-
-test('A8: a level that a change in Codex put back is not said to come from a restart', async () => {
-  const reset = { autonomy: { level: 1, setAt: 0 }, decisions: { ...full('on').decisions, history: [{ ...LOGGED, source: 'pane' }] } };
-  assert.match((await openPage({ ...reset, acts: 'on' }, DOCKED)).seen(), /Set back to Manual when the app or the service restarted/);
-  assert.doesNotMatch((await openPage({ ...reset, acts: 'changed' }, DOCKED)).seen(), /restarted/);
+  assert.deepEqual(off(), []);
+  assert.match(seen(), /Mark all as read/);
 });
 
 test('claim 16: in Codex each quick action and a lowered level show their line to copy, whatever the app says it can do, and the page tells the chat nothing', async () => {
   const LINES = { Ask: 'What does tide-tables need from me?', Merge: 'Merge PR 7.', 'Clean up': 'Clean up tide-tables.' };
   for (const [label, line] of Object.entries(LINES)) {
-    const { press, seen, find, app } = await openPage({ ...full('on'), cards: [card('tide-tables', { quickAction: { action: label, label, line, quickDigest: 'q1' } })] }, DOCKED);
+    const { press, seen, find, app } = await openPage({ ...full(), cards: [card('tide-tables', { quickAction: { action: label, label, line, quickDigest: 'q1' } })] }, DOCKED);
     await press('tide-tables');
     await press(`${label}: tide-tables`);
     assert.ok(seen().includes(`The panel can't send from here. Copy this into the lead's chat:${line}`), seen());
@@ -975,7 +894,7 @@ test('claim 16: in Codex each quick action and a lowered level show their line t
     assert.ok(find('Copied'));
     assert.deepEqual(app.messages, []);
   }
-  const opened = await openPage(full('on'), DOCKED);
+  const opened = await openPage(full(), DOCKED);
   opened.app.tools.panel_set_autonomy = ({ level }) => ({ level: (opened.snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
   await opened.press('1 Manual');
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1 \(Manual\)\./);
@@ -983,19 +902,19 @@ test('claim 16: in Codex each quick action and a lowered level show their line t
 });
 
 test('claim 14: in the chat the page asks once, for the counts alone, and has no button', async () => {
-  const opened = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' } });
+  const opened = await openPage(full(), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, seen, root, passed, callsOf, turnTo } = opened;
   assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.');
   assert.equal(root.querySelectorAll('button, a, input, textarea').length, 0);
   await passed(60_000);
   await turnTo(true);
   await turnTo(false);
-  assert.deepEqual(callsOf('panel_snapshot'), [{ tool: 'panel_snapshot', countsOnly: true, key: KEY }]);
+  assert.deepEqual(callsOf('panel_snapshot'), [{ tool: 'panel_snapshot', countsOnly: true }]);
   assert.deepEqual(app.told, ['ui/notifications/initialized']);
 });
 
 test('claim 14: docked, the page asks for everything and polls, and back in the chat it drops it all and stops', async () => {
-  const opened = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' } });
+  const opened = await openPage(full(), { host: 'codex', context: { displayMode: 'inline' } });
   const { app, page, seen, passed, callsOf, asked, type, press, snapshot } = opened;
   const turn = async displayMode => {
     app.say('ui/notifications/host-context-changed', { displayMode });
@@ -1024,7 +943,7 @@ test('claim 14: docked, the page asks for everything and polls, and back in the 
   await passed(60_000);
   assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.');
   assert.equal(page.getElementById('live').textContent, '');
-  assert.deepEqual(callsOf('panel_snapshot').slice(before), [{ tool: 'panel_snapshot', countsOnly: true, key: KEY }]);
+  assert.deepEqual(callsOf('panel_snapshot').slice(before), [{ tool: 'panel_snapshot', countsOnly: true }]);
   // A change of something else is no change of where it stands.
   app.say('ui/notifications/host-context-changed', { theme: 'dark' });
   await settle();
@@ -1043,7 +962,7 @@ test('claim 14: docked, the page asks for everything and polls, and back in the 
 });
 
 test('claim 14: what was asked for and not sent yet goes when the page moves, so nothing but the counts is asked from the chat', async () => {
-  const { app } = await openPage(full('on'), { host: 'codex', context: { displayMode: 'inline' }, isSilent: true });
+  const { app } = await openPage(full(), { host: 'codex', context: { displayMode: 'inline' }, isSilent: true });
   for (const displayMode of ['fullscreen', 'inline', 'fullscreen', 'inline', 'fullscreen', 'inline']) {
     app.say('ui/notifications/host-context-changed', { displayMode });
     await settle();
@@ -1060,18 +979,10 @@ test('claim 14: the page says that it is there though the service never answers,
   assert.equal(opened.seen(), 'Press Expand to open Brigade beside this chat.');
 });
 
-test('E1: in Codex a page that has ended says how to open it again there', async () => {
-  const opened = await openPage({}, DOCKED);
-  opened.app.tools.panel_snapshot = () => PANEL_REFUSALS.key;
-  await opened.passed(2500);
-  assert.match(opened.seen(), /^Close this panel and open it again.*Open Brigade again from the app's own list/);
-  assert.doesNotMatch(opened.seen(), /side pane/);
-});
-
 test('E3: when the first question is refused, the page says why', async () => {
-  const again = await openPage({}, { ...DOCKED, tools: { panel_snapshot: () => REFUSALS.codexMember } });
+  const again = await openPage({}, { ...DOCKED, tools: { panel_snapshot: () => REFUSALS.codexForm } });
   await again.passed(2500);
-  assert.equal(again.seen(), `Refused: ${REFUSALS.codexMember}.`);
+  assert.equal(again.seen(), `Refused: ${REFUSALS.codexForm}.`);
 });
 
 test('claim 15: only bridge.js names an app around the page or a method of its protocol', () => {
@@ -1112,7 +1023,7 @@ test('Open in browser: the app\'s page has the button where the service can open
   const { app, press, seen, callsOf } = await openPage({ canOpenBrowser: true });
   app.tools.panel_open_browser = () => ({ isOpen: true, said: WEB_SAYS.opened });
   await press('Open in browser');
-  assert.deepEqual(callsOf('panel_open_browser'), [{ tool: 'panel_open_browser', key: KEY }]);
+  assert.deepEqual(callsOf('panel_open_browser'), [{ tool: 'panel_open_browser' }]);
   assert.ok(seen().includes(WEB_SAYS.opened));
   app.tools.panel_open_browser = () => ({ isOpen: false, said: WEB_SAYS.failed });
   await press('Open in browser');
@@ -1141,33 +1052,15 @@ test('S4.2: a lead that has gone brings the list back, also when it is the one t
   assert.match(opened.seen(), /^No lead is open/);
 });
 
-test('claim 9: in a browser the higher levels are off, and a lower one shows the line for the lead', async () => {
-  const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0, goal: 'HAR-1 merged' } });
+test('claim 9: in a browser the level goes up and down, with a goal, and a lower one shows the line for the lead', async () => {
+  const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0 } });
   levels(opened, 2);
-  assert.deepEqual([1, 2, 3].map(level => opened.isOff(`level-${level}`)), [false, false, true]);
-  assert.match(opened.seen(), /To raise it, use the Brigade panel in the Antigravity app\./);
-  for (const level of [2, 3]) await opened.press(`level-${level}`);
-  assert.deepEqual(opened.callsOf('panel_set_autonomy'), []);
-  assert.equal(opened.find('goal'), undefined);
+  await opened.press('level-3');
+  await opened.type('goal', 'HAR-1 merged');
+  await opened.press('Set Turbo');
   await opened.press('level-1');
-  assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
+  assert.deepEqual(opened.callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 3, goal: 'HAR-1 merged', lead: LEAD }, { tool: 'panel_set_autonomy', level: 1, lead: LEAD }]);
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
-
-  const codex = await openInBrowser({ leads: [{ ...LIVE[0], harness: 'Codex' }], autonomy: { level: 1, setAt: 0 } });
-  assert.match(codex.seen(), /To raise it, use the Brigade panel in the Codex app\./);
-
-  const turbo = await openInBrowser({ autonomy: { level: 3, setAt: 0, goal: 'HAR-1 merged' } });
-  assert.match(turbo.seen(), /Goal: HAR-1 merged/);
-  assert.equal(turbo.find('Change goal'), undefined);
-  assert.doesNotMatch(turbo.seen(), /To raise it/);
-});
-
-test('S4.4: for a Claude Code lead the foot has the commands that raise the level, each to copy', async () => {
-  const leads = [{ ...LIVE[0], harness: 'Claude Code' }];
-  const { seen } = await openInBrowser({ leads, autonomy: { level: 1, setAt: 0 } });
-  assert.match(seen(), /To raise it, type this in the lead's chat:\/brigade autoCopy\/brigade turbo and your goalCopy/);
-  const auto = await openInBrowser({ leads, autonomy: { level: 2, setAt: 0 } });
-  assert.match(auto.seen(), /in the lead's chat:\/brigade turbo /);
 });
 
 test('S4.1: in a browser a link is the page\'s own, only to the two places, and tells them nothing of the page', async () => {
@@ -1186,13 +1079,14 @@ test('S4.3: in a browser the page itself remembers which plan is open', async ()
   assert.deepEqual(callsOf('panel_open_plan'), []);
 });
 
-test('S4.1: the page ends after two failed connections in a row or one 401, and then never asks again', async () => {
+test('S4.1: the page ends after twelve failed connections in a row or one 401, and then never asks again', async () => {
   const cut = () => { throw new TypeError('Failed to fetch'); };
   const ways = [
-    { name: 'a 401', polls: [() => ({ status: 401, body: 'ended' })], ends: true },
-    { name: 'two cuts', polls: [cut, cut], ends: true },
-    { name: 'a cut between answers', polls: [cut, () => undefined, cut, () => undefined], ends: false },
-    { name: 'two that took too long', polls: [1, 2].map(() => () => { throw new DOMException('', 'TimeoutError'); }), ends: false },
+    { name: 'a 401', polls: [() => ({ status: 401 })], ends: true },
+    { name: 'twelve cuts', polls: Array(12).fill(cut), ends: true },
+    { name: 'eleven', polls: Array(11).fill(cut), ends: false },
+    { name: 'twelve with an answer between', polls: [...Array(11).fill(cut), () => undefined, cut], ends: false },
+    { name: 'twelve that took too long', polls: Array(12).fill(() => { throw new DOMException('', 'TimeoutError'); }), ends: false },
   ];
   for (const { name, polls, ends } of ways) {
     let next;
@@ -1206,27 +1100,30 @@ test('S4.1: the page ends after two failed connections in a row or one 401, and 
   }
 });
 
-test('S3.2: a link that does not sign in says why, and sends nothing more', async () => {
-  const USED = /^This link was used already\.If you did not just use it yourself, open the panel again from your lead: that ends the other page\.$/;
-  const refuse = word => () => ({ status: 401, body: word });
-  for (const [answers, hash, says, sent] of [[refuse('used'), '#c', USED, 1], [refuse('ended'), '#c', ENDED, 1], [() => undefined, '', ENDED, 0]]) {
-    const { app, seen, passed } = await openInBrowser({}, answers, { hash });
+test('S3.2: a link that does not sign in ends the page, which sends nothing more', async () => {
+  for (const [hash, sent] of [['#c', 1], ['', 0]]) {
+    const { app, seen, passed } = await openInBrowser({}, () => ({ status: 401 }), { hash });
     await passed(10_000);
-    assert.match(seen(), says);
+    assert.match(seen(), ENDED);
     assert.equal(app.posts.length, sent);
   }
 });
 
-test('S3.2: Sign out and leaving the page sign it out, with a request that outlives it', async () => {
-  for (const go of [({ press }) => press('Sign out'), ({ leave }) => leave()]) {
-    const opened = await openInBrowser();
-    await go(opened);
-    assert.deepEqual(opened.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
-    const sent = opened.app.posts.length;
-    await opened.passed(10_000);
-    assert.match(opened.seen(), ENDED);
-    assert.equal(opened.app.posts.length, sent);
-  }
+test('S3.2: a page that is loaded again goes on with its token and its lead, until Sign out', async () => {
+  const kept = new Map();
+  const first = await openInBrowser({}, undefined, { kept });
+  assert.deepEqual([...kept], [['token', 'the-token'], ['lead', LEAD]]);
+  const again = await openInBrowser({}, undefined, { kept, hash: '' });
+  assert.deepEqual(again.app.posts.map(({ path, token, body }) => [path, token, body.inputs.lead]), [['/call', 'Bearer the-token', LEAD]]);
+  assert.match(again.seen(), /^harbour/);
+  await again.press('Sign out');
+  assert.deepEqual(again.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
+  const sent = again.app.posts.length;
+  await again.passed(10_000);
+  assert.match(again.seen(), ENDED);
+  assert.equal(again.app.posts.length, sent);
+  assert.equal(kept.size, 0);
+  assert.equal(first.app.posts.some(({ path }) => path === '/sign-out'), false);
 });
 
 // --- the page's policy, in a real browser ---
