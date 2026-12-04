@@ -12,11 +12,15 @@ import { NO_SERVICE } from '../start-run.ts'
 import { accountDigest } from './account.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
-import { onLines, parse, send, showsPanel } from './wire.ts'
+import { hostOf, onLines, parse, send, showsPages } from './wire.ts'
+import type { Host } from './wire.ts'
+import { REFUSALS } from './words.ts'
 
 export type ShimOptions = {
   /** The member this shim serves, when a start gave it one. */
   member?: string
+  /** The app that started it, when its registration says so. */
+  host?: Host
   place?: Place
   version?: string
 }
@@ -25,15 +29,19 @@ export type ShimOptions = {
 const TWO_IDS = 'two ids'
 
 /**
- * What the entry file gives the shim: the member id from `--member=<id>` or from the
- * environment. Antigravity starts an installed plugin's shim in a member's session too, with no
- * flag and in the plugin's data folder, so there only the environment says whose it is.
+ * What the entry file gives the shim: Codex as its host from `--host=codex`, which a
+ * registration there has, and the member id from `--member=<id>` or from the environment.
+ * Antigravity starts an installed plugin's shim in a member's session too, with no flag and in
+ * the plugin's data folder, so there only the environment says whose it is.
  */
 export function ownOptions(args: string[], env: NodeJS.ProcessEnv): ShimOptions {
   const flag = '--member='
   const given = args.find(arg => arg.startsWith(flag))?.slice(flag.length)
   const inherited = env[MEMBER_VARIABLE]
-  return { member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited) }
+  return {
+    member: given !== undefined && inherited !== undefined && given !== inherited ? TWO_IDS : (given ?? inherited),
+    ...(args.includes('--host=codex') ? { host: 'codex' } : {}),
+  }
 }
 
 const MAIN = join(import.meta.dirname, 'main.ts')
@@ -69,7 +77,7 @@ function launch(place: Place): void {
 }
 
 /** Serves one harness session. Settles when the harness closes standard input. */
-export function runShim({ member, place = ownPlace(), version = VERSION }: ShimOptions): Promise<void> {
+export function runShim({ member, host, place = ownPlace(), version = VERSION }: ShimOptions): Promise<void> {
   /** What the harness sent and no service has been given yet. */
   let queue: string[] = []
   /** The ids of the requests with no answer yet. */
@@ -77,8 +85,10 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
   let service: net.Socket | undefined
   let connecting = false
   let restartAsked = false
-  /** The harness can show the Brigade panel, as it said once. Each service this shim reaches has to hear it. */
-  let hasUi = false
+  /** The harness can show pages, as it said once. Each service this shim reaches has to hear it, and the host. */
+  let page = false
+  /** The service it reached last has no rule for Codex, so a helper agent would pass for its chat there. */
+  let isOlder = false
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -89,7 +99,10 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
   function fromHarness(line: string): void {
     const message = parse(line)
     if (message?.id !== undefined && message.method !== undefined) open.add(message.id)
-    if (message?.method === 'initialize') hasUi = showsPanel(message.params)
+    if (message?.method === 'initialize') {
+      host = hostOf(message.params, host)
+      page = showsPages(message.params)
+    }
     queue.push(line)
     void pass()
   }
@@ -109,8 +122,17 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
       }
     }
     if (!service) return
-    for (const line of queue) service.write(`${line}\n`)
+    for (const line of queue) if (!refuses(line)) service.write(`${line}\n`)
     queue = []
+  }
+
+  // Answers a tool call of a Codex lead itself, when the service could not tell whose it is.
+  function refuses(line: string): boolean {
+    if (host !== 'codex' || member !== undefined || !isOlder) return false
+    const message = parse(line)
+    if (message?.method !== 'tools/call') return false
+    if (open.delete(message.id)) say(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: `Refused: ${REFUSALS.olderService}.` }], isError: true } }))
+    return true
   }
 
   // Connects, and starts a service when none answers.
@@ -153,7 +175,10 @@ export function runShim({ member, place = ownPlace(), version = VERSION }: ShimO
         if (message?.brigade === 'welcome') {
           // An older service has no key and checks no account.
           if (typeof message.key === 'string') send(socket, { brigade: 'account', digest: accountDigest(message.key, process.env) })
-          if (hasUi) send(socket, { brigade: 'client', ui: true })
+          // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
+          if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
+          else if (host) send(socket, { brigade: 'client', ui: true })
+          isOlder = !(Array.isArray(message.hosts) && message.hosts.includes('codex'))
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart' })
           else settle(true)

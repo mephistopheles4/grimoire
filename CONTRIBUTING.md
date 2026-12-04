@@ -343,13 +343,14 @@ real npm, which asks `brigade/service/fake-registry.mjs`, a registry on the same
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
 `brigade/service/leads.test.mjs` drives the rules for conversations through the pipe. It imports `openLeads` for the files of a lead, `conversationOf`, and `openMembers` for what no tool reaches yet: the members a conversation left behind, an answer by the owner, and the prune.
+`brigade/service/codex.test.mjs` drives the rules for Codex chats: whose call it is through the pipe, with the marks that Codex puts on a call, and what the shim says and refuses through a shim process, against a service that only greets where an older one is needed. It starts no Codex.
 `brigade/service/mic.test.mjs` calls `readMic` and `writeMicCommand` on a throwaway home folder.
 `brigade/service/pulls.test.mjs` gives `openPullRequests` a runner in place of `gh` and a fake clock, and starts a service whose `gh` is Node itself.
 `brigade/service/panel.test.mjs` calls the Brigade panel's tools through the pipe, as the Antigravity app does for its model and for the panel's page, and compares two of the words a lead gets with `brigade/register.tsx`'s own.
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
-`tests/brigade-service.test.mjs` imports all nine, so the one command runs them, and CI
+`tests/brigade-service.test.mjs` imports all ten, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, and `brigade/start-run.ts`, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The

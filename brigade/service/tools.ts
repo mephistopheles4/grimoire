@@ -5,14 +5,14 @@
 
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
-import { conversationOf } from './leads.ts'
+import { isCodexLead } from './codex.ts'
 import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
 import { hasPanel, PANEL_RESOURCES, PANEL_TOOLS } from './panel.ts'
 import type { Panel } from './panel.ts'
-import { showsPanel } from './wire.ts'
+import { hostOf } from './wire.ts'
 import type { Message } from './wire.ts'
 
 // 2025-03-26 is left out: it lets a client send a batch, which the service does not read.
@@ -86,7 +86,7 @@ export async function answer(
     case 'initialize':
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
-      who.hasUi = showsPanel(params)
+      who.host = hostOf(params, who.host)
       return result({
         protocolVersion: PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0],
         capabilities: { tools: {}, ...(hasPanel(who) ? { resources: {} } : {}) },
@@ -112,7 +112,9 @@ export async function answer(
       const isPanel = hasPanel(who) && PANEL_TOOLS.some(({ name }) => name === params.name)
       if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args
-      const from = conversationOf(params._meta)
+      const from = service.members.leadOf(who, params._meta)
+      // It acts for nobody, so it installs nothing either.
+      if (isCodexLead(who) && 'refused' in from) return result(toResult(from))
       if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
       const name = params.name as string
       if (isPanel) {

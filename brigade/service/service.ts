@@ -84,11 +84,11 @@ export async function startService({ place, version, settings, harnesses = new M
       if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
         who = members.caller(message)
-        send(socket, { brigade: 'welcome', version, key })
+        send(socket, { brigade: 'welcome', version, key, hosts: ['codex'] })
       } else if (message?.brigade === 'account') {
         who.account = message.digest
       } else if (message?.brigade === 'client') {
-        who.hasUi = message.ui === true
+        who.host = message.host === 'codex' || who.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined
       } else if (message?.brigade === 'restart') {
         restartWanted = true
         if (answering > 0 || members.held() > 0) send(socket, { brigade: 'waits' })

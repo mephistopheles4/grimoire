@@ -409,8 +409,8 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
   }
 
-  function seen({ connection, hasUi, member, isStranger }: Caller, lead: string): void {
-    if (!hasUi || member || isStranger) return
+  function seen({ connection, host, member, isStranger }: Caller, lead: string): void {
+    if (host !== 'antigravity' || member || isStranger) return
     const leads = holding.get(connection) ?? new Set()
     holding.set(connection, leads.add(lead))
   }
