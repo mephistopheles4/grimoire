@@ -486,7 +486,7 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     if (kind === 'agent_message_chunk' && sessionId === agent.session) {
       const { type, text } = object(fields.content)
       if (type !== 'text' || typeof text !== 'string' || text === '') return
-      events.text(isGap ? `\n\n${text}` : text)
+      events.text(text, isGap)
       isGap = false
       hasSaid = true
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {

@@ -83,6 +83,8 @@ export const PANEL_REFUSALS = {
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
   onlyDown: 'in a browser the level only goes down and takes no goal, so it is as it was',
+  noChat: 'this member has no chat that the Codex app on this computer can open',
+  unopened: 'the Codex app could not be opened on this machine',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */

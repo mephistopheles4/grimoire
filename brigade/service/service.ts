@@ -28,6 +28,8 @@ import type { Seats } from './seats.ts'
 import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
+import { makeOpener } from './opener.ts'
+import type { OpenerOptions } from './opener.ts'
 import { onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
 
@@ -50,7 +52,7 @@ export type ServiceOptions = {
   /** The harnesses a member can start on, by name. */
   harnesses?: ReadonlyMap<string, Adapter>
   /** Here for the tests. */
-  web?: Partial<WebOptions>
+  web?: Partial<WebOptions & OpenerOptions>
   /** The folder that holds the apps' lists of trusted folders. Here for the tests. */
   home?: string
 }
@@ -59,7 +61,7 @@ export type ServiceOptions = {
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), web: webOptions, home }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Two accounts compare by digests made with it. It lives as long as this service, and is written nowhere. */
   const key = randomBytes(32).toString('hex')
@@ -172,9 +174,10 @@ export async function startService({ place, version, settings, harnesses = new M
   members = openMembers({ folder: place.folder, version, settings, harnesses, account: accountDigest(key, process.env), changed: endOrWait })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
-  web = openWeb({ folder: place.folder, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
+  const opener = makeOpener({ folder: place.folder, platform, start })
+  web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, seats })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   server.on('error', () => {})
   endOrWait()

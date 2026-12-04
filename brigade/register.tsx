@@ -156,9 +156,14 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, harnessName, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
+  RECORDS_UNREAD, harnessName, hasMessages, isLive, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './dispatch.ts'
+import type { Kept } from './messages.ts'
+import {
+  messagesFile, newest, readKept,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './messages.ts'
 import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
@@ -560,6 +565,15 @@ let polling = false
 let members: Member[] = []
 let membersUnread = false
 const recordMemory: RecordMemory = new Map()
+let recordsAt: string | undefined
+// The member whose messages the pane shows, and its file as last read: undefined while it can't be.
+// Module memory only, so no tool of the session reads them.
+let openedMember: { id: string; kept?: Kept } | undefined
+async function readOpened(id: string, $: EngineInterface) {
+  const kept = recordsAt === undefined ? undefined : await readKept(messagesFile(recordsAt, id), async path => String(await $.fs.read(path)))
+  // The service writes the file in place, so one caught half-written leaves what was read before.
+  return { id, kept: kept ?? (openedMember?.id === id ? openedMember.kept : undefined) }
+}
 // The quiet-member watch's times and the last poll's matched rows (spec
 // 0006), in module memory only: a reload starts every window again.
 const watch = newWatch()
@@ -613,6 +627,11 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (!open()) return
     members = records.members
     membersUnread = !records.complete
+    recordsAt = folder
+    const wanted = openedMember?.id
+    const reread = wanted === undefined ? undefined : await readOpened(wanted, $)
+    // The owner may have closed it or opened another meanwhile.
+    if (openedMember?.id === wanted) openedMember = reread
     await redraw($)
     // The quiet-member watch (spec 0006): the send and receive hooks match
     // against this poll's rows, and a member idle with no report since the
@@ -1585,7 +1604,8 @@ const linking = new Set<string>()
 // one press at a time.
 async function openInApp($: EngineInterface, c: Card) {
   const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined || linking.has(app)) return
+  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
+  if (linking.has(app)) return
   const session = toolSession(c)
   if (session !== undefined) {
     if (opening.has(session)) return
@@ -1603,8 +1623,22 @@ async function openInApp($: EngineInterface, c: Card) {
 // tool, for a card that has a link.
 async function openLink($: EngineInterface, c: Card) {
   const app = appLink(c, lookup(await read($, links)).get(c.title))
-  if (app === undefined) return
+  if (app === undefined) return openMember($, memberOf(c, members, await $.clock.now()))
   await viaLink($, c, app)
+}
+
+// A Codex member's chat in the Codex app (GRIM-159), by the same opener. The link
+// comes from the service's record and is built from a checked id (`chatLink`).
+async function openMember($: EngineInterface, m: Member | undefined) {
+  if (m?.chat === undefined) return
+  const name = oneLine(m.name, 40)
+  await hostOpen($, m.chat, {
+    none: 'Open has no opener on this system.',
+    failed: program => `Could not open ${name} with ${program}.`,
+    done: () => `Opening ${name} in Codex. ${isLive(m)
+      ? 'Branch chat there works in the same folder.'
+      : 'What you write there works in the same folder, and Brigade does not see it.'}`,
+  })
 }
 
 // The Desktop menu's Split: the tool route alone, for a card with a Desktop
@@ -1641,8 +1675,8 @@ type OpenerWords = { none: string; failed: (program: string) => string; done?: (
 // The host's opener (explorer.exe, /usr/bin/open or /usr/bin/xdg-open, as the
 // host is proven below) given one address as one argument, with no shell, for at
 // most 15 s, one press per address at a time. The address is a link the caller
-// built from constants and a checked id: the card app link, or (the-pact#580) a
-// Linear item's page.
+// built from constants and a checked id: the card app link, a Codex member's chat,
+// or (the-pact#580) a Linear item's page.
 async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
   if (linking.has(app)) return
   linking.add(app)
@@ -4041,6 +4075,12 @@ export const register: Register = on => {
       await update($, query, () => '')
       return { element: e.element }
     }
+    const written = /^messages-(?:m|[0-9]{1,3})-([0-9a-f]{32})$/.exec(e.element)?.[1]
+    if (written !== undefined) {
+      openedMember = openedMember?.id === written ? undefined : await readOpened(written, $)
+      await redraw($)
+      return { element: e.element }
+    }
     if (e.element.startsWith('grp-')) {
       const group = e.element.slice(4)
       if (GROUP_KEYS.includes(group)) {
@@ -4131,6 +4171,12 @@ export const register: Register = on => {
       }
       const who = current.cards.find(c => c.title === item.session)
       if (who !== undefined) await openInApp($, who)
+      return { element: e.element }
+    }
+
+    // A member with no roster card, by its record's id.
+    if (verb === 'chat') {
+      await openMember($, members.find(m => slug(m.id) === slugged))
       return { element: e.element }
     }
 
@@ -4262,7 +4308,7 @@ export const register: Register = on => {
     // The cards in their groups, each with its place in the roster, which every
     // button key keeps. A status outside the four words draws in no group.
     const waitHidden = waitHiddenOf(cards)
-    // Then the members with no roster card. Their places are past the roster's, and they have no button.
+    // Then the members with no roster card. Their places are past the roster's, so a press finds one by its id.
     const all: (Card | MemberCard)[] = [...cards, ...memberCards(cards, members, now)]
     const { working, finished } = groupCards(all, hidden, moves, waitHidden)
     // The open popover, read again through its fixed shape. It draws only for
@@ -4512,9 +4558,40 @@ export const register: Register = on => {
     // A done or stopped card draws no views, ◆ line, bar, meter or sparkline: a
     // finished session's cache and context mean nothing. No card draws a nudge to
     // reply or hand off (issue 581).
-    // A member with no roster card: what its record says, and no button, since each of
-    // the pane's acts on a roster card.
-    const memberCard = ({ member, status }: MemberCard) => {
+    // Whether Open has somewhere to go: a session's own link, or a Codex member's chat.
+    const opens = (c: Card) => (appLink(c, found.get(c.title)) ?? memberOf(c, members, now)?.chat) !== undefined
+    // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
+    // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
+    const messagesOf = (member: Member | undefined, place: string) => {
+      if (member === undefined || !hasMessages(member)) return null
+      const opened = openedMember?.id === member.id ? openedMember : undefined
+      const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
+      const none = opened?.kept === undefined ? "The messages can't be read now." : isLive(member) ? 'It has written nothing yet.' : 'No messages are kept of it.'
+      return (
+        <Box flexDirection="column">
+          <Box flexDirection="row">
+            <Button key={`messages-${place}-${member.id}`} plain dimColor onPress={noop}>
+              {opened === undefined ? '▸ Messages' : '▾ Messages'}
+            </Button>
+          </Box>
+          {opened !== undefined && shownRows.length === 0 && <Text dimColor>{none}</Text>}
+          {opened !== undefined &&
+            shownRows.map(({ at, lines }) => (
+              <Box flexDirection="column" marginBottom={1}>
+                <Text dimColor>{ageText(at, now) ?? ''}</Text>
+                {lines.map(line => (
+                  <Text wrap="wrap">{line === '' ? ' ' : line}</Text>
+                ))}
+              </Box>
+            ))}
+          {/* The panel in a browser is there on Windows alone (spec 0021). */}
+          {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined && sepOf(recordsAt) === '\\' ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
+        </Box>
+      )
+    }
+    // A member with no roster card: what its record says, Open for a Codex one, and Messages,
+    // since each other act of the pane's is on a roster card.
+    const memberCard = ({ member, status }: MemberCard, i: number) => {
       const look = statusOf(status)
       const age = ageText(member.stateAt, now)
       const word = memberWord(member, now)
@@ -4542,16 +4619,24 @@ export const register: Register = on => {
                   </Text>
                 </Box>
               )}
+              {member.chat !== undefined && (
+                <Box flexShrink={0}>
+                  <Button key={keyFor('chat', i, member.id)} plain dimColor onPress={noop}>
+                    Open
+                  </Button>
+                </Box>
+              )}
             </Box>
             <Text dimColor wrap="truncate-end">
               {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
             </Text>
+            {messagesOf(member, 'm')}
           </Box>
         </Box>
       )
     }
     const card = ({ c, i }: { c: Card | MemberCard; i: number }) => {
-      if ('member' in c) return memberCard(c)
+      if ('member' in c) return memberCard(c, i)
       const look = statusOf(c.status)
       if (look === undefined) return null
       const state = liveState(running.get(c.title))
@@ -4591,7 +4676,7 @@ export const register: Register = on => {
       const report = last(c.title)
       // An idle card has no checkbox: its dot is full size and its title bold.
       const needs = markLook === IDLE_LOOK
-      const canOpen = appLink(c, found.get(c.title)) !== undefined
+      const canOpen = opens(c)
       const isPicked = picks.has(c.title)
       const scope = `row-${i}-${slug(c.title)}`
       const shownSettings = settingsOrModel(c.settings, modelOf.get(c.title))
@@ -4966,6 +5051,7 @@ export const register: Register = on => {
               </Box>
             )}
           </Box>
+          {messagesOf(memberOf(c, members, now), String(i))}
         </Box>
       )
     }
@@ -5026,7 +5112,7 @@ export const register: Register = on => {
                 </Text>
               ))}
           </Box>
-          {t.session !== undefined && cards.some(c => c.title === t.session && appLink(c, found.get(c.title)) !== undefined) && (
+          {t.session !== undefined && cards.some(c => c.title === t.session && opens(c)) && (
             <Box flexShrink={0}>
               <Button key={keyFor('go', i, t.id)} onPress={noop}>
                 Open

@@ -6,6 +6,8 @@
 import { randomBytes } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { keepPiece } from '../messages.ts'
+import type { Kept } from '../messages.ts'
 import { oneLine, REPO } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
 import { checkInputs, folderSpelling, LEAD, NOT_STARTED, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
@@ -47,8 +49,8 @@ export type Events = {
   /** The id of its session, for a harness whose sessions the owner can open as chats. Told before the first prompt. */
   session(id: string): void
   state(state: 'working' | 'idle' | 'done'): void
-  /** A piece of the member's message to its lead. Never a thought, tool-call content or terminal output. */
-  text(piece: string): void
+  /** A piece of the member's message to its lead, and whether a new message begins with it. Never a thought, tool-call content or terminal output. */
+  text(piece: string, isNew?: boolean): void
   asks(ask: Ask): void
   /** The member failed, and unless the reason is `stop` its program has ended. Of `problem` the service log keeps a fixed form. */
   failed(reason: FailedReason, problem?: unknown): void
@@ -159,6 +161,10 @@ type Member = {
   held: string[]
   unread: string
   isUnreadCut: boolean
+  /** What it wrote, for the owner, once it has written in this run of the service. */
+  kept?: Kept
+  /** Set while not all of that is in its file. */
+  keeping?: NodeJS.Timeout
   watchers: Set<() => void>
 }
 
@@ -188,6 +194,8 @@ export type Members = {
    * `meta` is the request's `_meta`. `whoOverride` is for a press in the Brigade panel: the record names the owner for an answer, and a stop reaches every member under the lead. No caller sends it.
    */
   call(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta?: unknown, whoOverride?: 'owner'): Promise<Answer>
+  /** What a member wrote, for the owner's eyes. Throws when it cannot be read. */
+  messages(id: string): Kept
   /** The members whose lead was this conversation, on a connection that has ended. */
   leftBy(lead: string): DispatchRecord[]
   /** The members this conversation leads on this connection, and those it left behind. */
@@ -221,6 +229,8 @@ const MAX_ANSWERED = 1000
 const SHOWN_ANSWERED = 10
 const DAY_MS = 24 * 60 * 60 * 1000
 const HEARTBEAT_MS = 30000
+/** How often the messages of a member that writes are written to their file. */
+const KEEP_MS = 1000
 /** A live member whose heartbeat is older than this has no service. */
 const STALE_MS = 2 * 60 * 1000
 
@@ -364,9 +374,16 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
     else delete record.reason
     if (!isLive(record)) member.held = []
     save(member)
+    if (member.keeping) keep(member)
     wake(member)
     if (isLive(record)) deliver(member)
     else changed()
+  }
+
+  function keep(member: Member): void {
+    clearTimeout(member.keeping)
+    member.keeping = undefined
+    if (member.kept) files.saveMessages(member.record.id, member.kept)
   }
 
   function wake(member: Member): void {
@@ -505,8 +522,11 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
       if (state === 'done') member.running = undefined
       if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state)
     },
-    text: piece => {
-      const whole = member.unread + piece
+    text: (piece, isNew = false) => {
+      member.kept ??= { messages: [], isCut: false }
+      keepPiece(member.kept, piece, isNew, Date.now())
+      member.keeping ??= setTimeout(keep, KEEP_MS, member).unref()
+      const whole = member.unread + (isNew ? `\n\n${piece}` : piece)
       member.unread = whole.slice(-MAX_READ)
       member.isUnreadCut ||= whole.length > MAX_READ
     },
@@ -905,6 +925,7 @@ export function openMembers({ folder, version, settings, harnesses, account, cha
     left,
     reachOf,
     held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
+    messages: id => members.get(id)?.kept ?? files.messages(id),
     leftBy,
     of,
     ofConnection,

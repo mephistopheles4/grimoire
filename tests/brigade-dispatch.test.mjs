@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const { liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } = await import('../brigade/dispatch.ts');
+const { chatLink, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } = await import('../brigade/dispatch.ts');
 const { openFiles } = await import('../brigade/service/files.ts');
 
 const NOW = Date.now();
@@ -66,6 +66,22 @@ test('claim 19: a record the service wrote is read whole but for what the member
   assert.equal((await load(memory)).members[0].state, 'waiting');
   writeFileSync(path, text);
   assert.equal((await load(memory)).members[0].state, 'waiting');
+});
+
+test("GRIM-159 claim 1: a Codex member's session gives the link of its chat when it has the form of a chat's id, and no other session does", async () => {
+  const session = '0A1B2C3D-0000-4000-8000-00000000000a';
+  const link = 'codex://threads/0a1b2c3d-0000-4000-8000-00000000000a';
+  for (const [over, wanted] of [
+    [{ harness: 'codex', session }, link],
+    [{ harness: 'codex', session, state: 'done' }, link],
+    [{ harness: 'codex' }, undefined],
+    [{ harness: 'codex', session: `${session}/x` }, undefined],
+    [{ harness: 'antigravity', session }, undefined],
+  ]) {
+    const record = save(over);
+    assert.equal(chatLink(record), wanted);
+    assert.equal((await load()).members.find(({ id }) => id === record.id).chat, wanted);
+  }
 });
 
 test('a records folder that is not there has no members, and one that cannot be read, a file that is no record or one at another place says so', async () => {

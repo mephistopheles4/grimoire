@@ -28,7 +28,7 @@
     view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Map(), chosen: {},
     plans: new Map(), question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
-    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [],
+    loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(),
   });
 
   let ui = fresh();
@@ -156,9 +156,31 @@
     const mine = moves;
     await refresh(true);
     if (mine !== moves) return;
+    readWritten();
     isPolling = false;
     clearTimeout(pollTimer);
     if (!document.hidden && !hasEnded) pollTimer = setTimeout(poll, mic ? 500 : 2500);
+  }
+
+  let reading = []; // the members whose messages are drawn
+  /** Asks for what those members wrote since the last answer, and for the newest message again, because it may have grown (C17). */
+  function readWritten() {
+    const of = ui;
+    for (const { id, isLive } of hasEnded ? [] : reading) {
+      const its = of.written.get(id) ?? { messages: [], shown: 3, askedAt: 0 };
+      of.written.set(id, its);
+      if (its.isAsking || its.isWhole || Date.now() - its.askedAt < 2500) continue;
+      Object.assign(its, { isAsking: true, askedAt: Date.now() });
+      const from = its.messages.at(-1)?.n;
+      host.call('panel_member_messages', { ...(lead === undefined ? {} : { lead }), member: id, ...(from === undefined ? {} : { from }) }, true).then(({ data, hasEnded: isOver }) => {
+        its.isAsking = false;
+        if (of !== ui || hasEnded) return;
+        if (isOver) return end();
+        its.isLost = !data;
+        if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, isWhole: !isLive });
+        render();
+      });
+    }
   }
 
   function drop() {
@@ -443,6 +465,7 @@
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
+    reading = [];
     for (const [place, { until }] of ui.notes) if (until !== Infinity && !isAhead(until)) ui.notes.delete(place);
     ui.left = ui.left.filter(({ until }) => isAhead(until));
     fill(root, page());
@@ -749,9 +772,11 @@
     const asked = ui.question?.uid === uid ? ui.question : undefined;
     const row = pr && pullRows(snap.pullRequests).find(({ number, cardTitle }) => cardTitle === title && number === pr);
     const doing = ui.busy.get(place)?.word;
+    const label = (text, word) => (doing === word ? word : text);
     const open = () => {
       if (!ui.openCards.delete(uid)) ui.openCards.add(uid);
       show(`card-${uid}`);
+      readWritten();
     };
     const askQuick = () => ask({ kind: 'quick', uid, opener: `quick-${uid}`, line: quick.line, digest: quick.quickDigest, group: look.group, index });
     const askStop = () => ask({ kind: 'stop', uid, opener: `stop-${uid}`, member: member.id });
@@ -760,6 +785,7 @@
       leaves(look.group, uid, index, `Stopped ${title}.`);
     });
     const takeOver = () => press(place, 'Taking over', 'panel_take_over', { member: member.id }, () => note(place, `${title} has its lead again.`));
+    const openChat = () => press(place, 'Opening', 'panel_open_member', { member: member.id }, () => note(place, `Opening ${title} in ${member.harness}.`));
 
     return h('li', { key: uid, class: 'card' },
       box || h('span', { class: one.graph ? `dial-box ${appOf(one)}` : 'dial-box plain', onclick: open }, dial(one)),
@@ -778,19 +804,42 @@
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
           member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once you take it over.`),
+          asked?.kind !== 'stop' && member?.canOpen && small(member.isLive
+            ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
+            : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),
           asked?.kind !== 'stop' && h('div', { key: 'acts', class: 'row' },
             quick && !asked && !box && button(quick.label, askQuick, { key: 'quick', id: `quick-${uid}`, 'aria-label': `${quick.label}: ${title}` }),
+            member?.canOpen && button(label(`Open in ${member.harness}`, 'Opening'), openChat, { key: 'chat', off: isOff(place) }),
             member?.isLive && (member.leadGone
-              ? button(doing ?? 'Take over', takeOver, { key: 'take', off: isOff(place), look: 'button main' })
+              ? button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isOff(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
             CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
-            button(doing ?? 'Stop it', stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
+            button(label('Stop it', 'Stopping'), stop, { key: 'stop', off: isWaiting(place), firm: true, look: 'button stop' }),
             button('Cancel', closeQuestion, { off: isBusy(place) }))),
         asked?.kind === 'quick' && quickQuestion(asked),
-        noteAt(place)));
+        noteAt(place),
+        isOpen && member?.hasMessages && written(member)));
+  }
+
+  /** What a member wrote, the newest first (C17). */
+  function written(member) {
+    reading.push(member);
+    const { messages = [], shown, isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
+    const older = messages.length - shown;
+    const more = () => {
+      ui.written.get(member.id).shown += 10;
+      render();
+    };
+    const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
+    return h('div', { key: 'written', class: 'messages' },
+      h('h4', {}, 'Messages'),
+      messages.length === 0 ? none && small(none) : h('ul', {}, messages.slice(-shown).reverse().map(({ n, at, text }) =>
+        h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text)))),
+      older > 0 && button(`Show ${Math.min(older, 10)} older`, more, { key: 'older', look: 'text-button' }),
+      older <= 0 && isCut && small('Older text is no longer kept.'));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {

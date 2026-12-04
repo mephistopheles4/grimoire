@@ -5752,6 +5752,106 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+const CHAT = '0a1b2c3d-0000-4000-8000-0000000000cc'
+const CHAT_LINK = `codex://threads/${CHAT}`
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-159 claim 5, ${surface}: Open of a Codex member's card, of one with no roster card and of a to-do's session opens its chat, and no other member has one`, async ($, on) => {
+    const cards = [card('carded'), card('ended', { status: 'done' }), card('agy')]
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards, todos: [{ id: 't1', text: 'look', session: 'carded' }, { id: 't2', text: 'look', session: 'agy' }] }) } })
+    })
+    const other = CHAT_LINK.replace(/cc$/, 'dd')
+    putRecord(w, 1, { name: 'carded', harness: 'codex', state: 'working', session: CHAT })
+    putRecord(w, 2, { name: 'ended', harness: 'codex', state: 'done', stateAt: w.clock.now(), session: other.slice(-36) })
+    putRecord(w, 3, { name: 'agy', harness: 'antigravity', state: 'working', session: CHAT })
+    putRecord(w, 4, { name: 'alone', harness: 'codex', state: 'working', session: CHAT.toUpperCase() })
+    putRecord(w, 5, { name: 'agy-alone', harness: 'antigravity', state: 'working', session: CHAT })
+    putRecord(w, 6, { name: 'no-chat-yet', harness: 'codex', state: 'starting' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const opens = async (link: string, press: Promise<unknown>) => {
+      await press
+      expect(explorer(w)).toEqual([['explorer.exe', link]])
+      w.procs.length = 0
+    }
+    const [alone, ...more] = (await m.findAll({})).map((n: Drawn) => String(n.props.key)).filter((key: string) => key.startsWith('chat-'))
+    expect([alone?.endsWith(`-${'4'.padStart(32, '0')}`), more]).toEqual([true, []])
+    await opens(CHAT_LINK, act(m, surface, 'open-0-carded'))
+    expect(w.toasts.at(-1)).toBe('Opening carded in Codex. Branch chat there works in the same folder.')
+    await m.press({ key: 'grp-finished' })
+    await opens(other, act(m, surface, 'open-1-ended'))
+    expect(w.toasts.at(-1)).toBe('Opening ended in Codex. What you write there works in the same folder, and Brigade does not see it.')
+    expect(await has(m, surface, 'open-2-agy')).toBeUndefined()
+    await opens(CHAT_LINK, m.press({ key: alone }))
+    await opens(CHAT_LINK, m.press({ key: 'go-0-t1' }))
+    expect(await m.find({ key: 'go-1-t2' })).toBeUndefined()
+    expect(`${await textOf(m)}${JSON.stringify(w.states)}`.toLowerCase().includes(CHAT)).toBe(false)
+  })
+}
+
+// What such a member wrote (docs/spec/0026-brigade-member-messages.md, S5), as the service writes it.
+const putMessages = (w: World, n: number, texts: string[]) =>
+  w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${String(n).padStart(32, '0')}.json`, {
+    type: 'file', data: { text: JSON.stringify({ messages: texts.map((text, i) => ({ n: i + 1, at: w.clock.now(), text })), isCut: false }) },
+  })
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`0026 claims 7 and 8, ${surface}: a press on Messages opens what a member wrote, as text, and a second one closes it`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.dirs(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages`)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('claude-member', { bgId: 'ab12cd34' }), card('acp-carded'), card('only-a-card')], todos: [] }) } })
+    })
+    putRecord(w, 1, { name: 'claude-member', harness: 'claude-code', state: 'working', job: 'ab12cd34' })
+    putRecord(w, 2, { name: 'acp-carded', harness: 'antigravity', state: 'working' })
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'working' })
+    putMessages(w, 2, ['\u001b[2JHello.\n[Allow](https://evil.example)'])
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    const keys = (await m.findAll({})).map((n: Drawn) => String(n.props.key ?? '')).filter((key: string) => key.startsWith('messages-'))
+    const [two, three] = [2, 3].map(n => String(n).padStart(32, '0'))
+    expect(keys).toEqual([`messages-1-${two}`, `messages-m-${three}`])
+    expect((await textOf(m)).includes('Hello.')).toBe(false)
+
+    await m.press({ key: keys[0] })
+    const text = await textOf(m)
+    expect([text.includes('Hello.'), text.includes('[Allow](https://evil.example)'), text.includes('\u001b')]).toEqual([true, true, false])
+    expect((await m.findAll({})).filter((n: Drawn) => n.type === 'Link').length).toBe(0)
+    // It follows at the pane's own poll.
+    putMessages(w, 2, ['Hello.', 'two', 'three', 'four', 'five', 'six'])
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    const later = await textOf(m)
+    expect([later.includes('Hello.'), later.indexOf('six') < later.indexOf('two'), later.includes(ON_WINDOWS ? 'More is in /brigade browser.' : 'Older messages are not shown here.')]).toEqual([false, true, true])
+
+    // One is open at a time, and this one has no file.
+    await m.press({ key: keys[1] })
+    const other = await textOf(m)
+    expect([other.includes('It has written nothing yet.'), other.includes('six')]).toEqual([true, false])
+    putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
+    await w.clock.advance(10000)
+    await w.clock.settle()
+    await m.press({ key: 'grp-finished' })
+    expect((await textOf(m)).includes('No messages are kept of it.')).toBe(true)
+    await m.press({ key: keys[1] })
+    expect((await textOf(m)).includes('No messages are kept of it.')).toBe(false)
+
+    w.put(`${HOME}${SEP}.grimoire${SEP}brigade-service${SEP}messages${SEP}${two}.json`, { type: 'file', data: { text: '{' } })
+    await m.press({ key: keys[0] })
+    expect((await textOf(m)).includes("The messages can't be read now.")).toBe(true)
+    // None of it is in plugin state, where another tool of the session could read it.
+    expect(JSON.stringify(w.states).includes('Hello.')).toBe(false)
+  })
+}
+
 test('S3.2: the pane of a test copy draws the members of its own service, and none of the installed one', async ($, on) => {
   const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
   const own = recordsFolder(CONFIG, { profile: HOME, home: HOME }, root)!
