@@ -117,59 +117,6 @@ Most of head-chef's text describes a Claude Desktop lead.
   keeps or sends of what the panel shows, a waiting request's whole text included,
   is not known.
 
-### Errors after an edit
-
-When an agent edits a TypeScript, JavaScript or Python file and the edit brings errors
-to it, the agent is told at once, as you see a red line in an editor. An edit that
-brings none says nothing, and no edit is ever held back.
-
-1. **Once:** ask a chat to run `install_language_server` for `typescript`, for `python`, or
-   for both. It downloads them from npm. To see whether it works, ask for
-   `code_diagnostics` on a file of your project.
-2. **In Claude Code and Antigravity** that is all.
-3. **In Codex** add two hooks of your own, because Codex forgets that you trusted a
-   plugin's hooks at every update. Paste this into `hooks.json` in `.codex` in your home
-   folder, beside what is there, or ask a chat to add it. Codex then asks you once to
-   trust the two. They give the Brigade service each patch that a chat applies, the chat's
-   id and its folder.
-
-   ```json
-   {
-     "hooks": {
-       "PreToolUse": [{ "matcher": "^apply_patch$", "hooks": [{ "type": "mcp_tool", "server": "brigade-lead", "tool": "errors_since_edit", "timeout": 1, "input": { "step": "before", "session": "${session_id}", "cwd": "${cwd}", "patch": "${tool_input.command}" } }] }],
-       "PostToolUse": [{ "matcher": "^apply_patch$", "hooks": [{ "type": "mcp_tool", "server": "brigade-lead", "tool": "errors_since_edit", "timeout": 3, "input": { "step": "after", "session": "${session_id}", "cwd": "${cwd}", "patch": "${tool_input.command}" } }] }]
-     }
-   }
-   ```
-
-   A chat that you ask shows you this block and where it goes, keeps what the file
-   holds, and writes only after your yes.
-
-What it does not tell:
-
-- Errors that the edit causes in other files, and edits by a shell command.
-- An error that is found too late. The agent waits at most 3 seconds, and then hears of
-  it at its next edit. In a project of some hundred files that is the first edit.
-- In Codex, a file that a patch moves, and at times an error when two patches change the
-  same file at once.
-- In Antigravity, the first time that a conversation writes over a whole file. The same
-  holds for an edit that only takes text away, or whose new text is in the file twice,
-  when it is the conversation's first of that file.
-
-**What it costs.** Each project in which an agent edits gets a language server of 0.5 to
-1.3 GB until 15 minutes after the last edit, for at most six projects. In Antigravity each
-edit takes about 0.2 seconds longer. The errors hold names, types and pieces of strings of
-the project and its packages, also from files that the edited one imports, and go to the
-provider of the chat's model. The service's own TypeScript 6 finds them, also in a project
-that has another version. The answer then says so.
-
-**To turn it off** in all three apps, put `"errorsAfterEdits": false` into
-`.grimoire/brigade-service/settings.json` in your home folder. The service reads that file only when
-it starts, which is after it has ended, ten minutes after the last session with the plugin closes.
-
-Tried on Windows with the command lines of Claude Code 2.1.337, Codex 0.173 and
-Antigravity 1.5.24. On Linux only the service's part was tried, and no app.
-
 **The app you open first decides what all members get.** Every app shares one
 Brigade service, which keeps the environment of the session that started it.
 Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
@@ -291,8 +238,65 @@ Every route gives you all five skill directories, each with its `SKILL.md`
 and the scripts that go with it. Only the Claude Code plugin also gives you the
 Brigade pane. Each skill carries a README of its own, which is where it is
 documented; head-chef, contract and eagle-eye also carry the `CONTRACT.md` their
-`SKILL.md` is generated from. What follows is only enough to tell you which
-one you want.
+`SKILL.md` is generated from. The sections on each skill below are only enough to
+tell you which one you want.
+
+### Errors after an edit
+
+When an agent edits a TypeScript, JavaScript or Python file and the edit brings errors
+to it, the agent is told at once, as you see a red line in an editor. An edit that
+brings none says nothing, and no edit is ever refused.
+
+1. **Once:** ask a chat to run `install_language_server` for `typescript`, for `python`, or
+   for both. It downloads them from npm. To see whether it works, ask for
+   `code_diagnostics` on a file of your project.
+2. **In Claude Code and Antigravity** that is all.
+3. **In Codex** add two hooks of your own, because Codex forgets that you trusted a
+   plugin's hooks at every update. They belong in `hooks.json` in `.codex` in your home
+   folder. When you have no such file, make one with the text below. When you have one, add
+   these two entries to its `PreToolUse` and `PostToolUse` lists, or ask a chat to do it.
+   Codex then asks you once to trust the two. They give the Brigade service each patch
+   that a chat applies, the chat's id and its folder.
+
+   ```json
+   {
+     "hooks": {
+       "PreToolUse": [{ "matcher": "^apply_patch$", "hooks": [{ "type": "mcp_tool", "server": "brigade-lead", "tool": "errors_since_edit", "timeout": 1, "input": { "step": "before", "session": "${session_id}", "cwd": "${cwd}", "patch": "${tool_input.command}" } }] }],
+       "PostToolUse": [{ "matcher": "^apply_patch$", "hooks": [{ "type": "mcp_tool", "server": "brigade-lead", "tool": "errors_since_edit", "timeout": 3, "input": { "step": "after", "session": "${session_id}", "cwd": "${cwd}", "patch": "${tool_input.command}" } }] }]
+     }
+   }
+   ```
+
+   A chat that you ask shows you this block and where it goes, keeps what the file
+   holds, and writes only after your yes.
+
+What it does not tell:
+
+- Errors that the edit causes in other files, and edits by a shell command.
+- An error that is found too late. The agent waits at most 3 seconds after an edit, and in
+  Claude Code and Codex at most 1 before it. It then hears of the error at its next edit.
+  In a project of several hundred files, expect this at the first edit.
+- In Codex, a file that a patch moves, and at times an error when two patches change the
+  same file at once.
+- In Antigravity, the first time that a conversation writes over a whole file. The same
+  holds for an edit that only takes text away, or whose new text is in the file twice,
+  when it is the conversation's first of that file.
+
+**What it costs.** Each project in which an agent edits gets a language server of 0.5 to
+1.3 GB until 15 minutes after the last edit, for at most six projects. In Antigravity each
+edit takes about 0.2 seconds longer. The errors hold names, types and pieces of strings of
+the project and its packages, also from files that the edited one imports, and go to the
+provider of the chat's model. The service's own TypeScript 6 finds them, also in a project
+that has another version. The answer then says so.
+
+**To turn it off** in all three apps, put `{ "errorsAfterEdits": false }` into
+`.grimoire/brigade-service/settings.json` in your home folder. When that file is there
+already, add `"errorsAfterEdits": false` inside its braces, with a comma between it and the
+next setting. A file that is not valid JSON counts as none. The service reads it only when it
+starts, which is after it has ended, ten minutes after the last session with the plugin closes.
+
+Tried on Windows with the command lines of Claude Code 2.1.337, Codex 0.173 and
+Antigravity 1.5.24. On Linux only the service's part was tried, and no app.
 
 ---
 

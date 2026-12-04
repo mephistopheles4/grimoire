@@ -8,7 +8,7 @@ Route: Standard, with the spec pair. The security pair reads the diff before the
 
 - [S1. What it is for](#s1-what-it-is-for)
 - [S2. What was measured](#s2-what-was-measured)
-- [S3. `check`: the new errors of one file](#s3-check-the-new-errors-of-one-file)
+- [S3. The check: the new errors of one file](#s3-the-check-the-new-errors-of-one-file)
 - [S4. The old text, and several edits](#s4-the-old-text-and-several-edits)
 - [S5. Time](#s5-time)
 - [S6. What is left out, and why](#s6-what-is-left-out-and-why)
@@ -60,7 +60,7 @@ On 2026-12-04, Windows 11, Node 24, Claude Code 2.1.336, Codex CLI 0.173.0 in a 
 
 Not measured: the desktop apps, a helper agent's edit in Codex and in Antigravity, two patches at once in Codex, pyright and TypeScript 7, an edit that the owner refuses, and any of it on Linux. S10 says when each is, and what follows when it fails.
 
-## S3. `check`: the new errors of one file
+## S3. The check: the new errors of one file
 
 One module of the service, `edits-check.ts`. It is given a caller, an edit's key, a file's full path and, from S4, the file's old text. It answers a text or nothing.
 
@@ -111,7 +111,7 @@ One module of the service, `edits-check.ts`. It is given a caller, an edit's key
    - Once the answer is sent, with errors or with nothing new, the text is dropped. In Antigravity the text that was just checked takes its place, not open, for the last point of S4.3.
    - After a late check the text stays open. So after one, or with several edits in quick succession, the next check compares with the text from before the first edit that had no answer. For edits that run one after another, nothing is lost and nothing is told twice.
 6. **A later edit of another file** also checks the files of the same chat whose text is open, the newest first, at most 5. The file of this edit comes first in the answer.
-7. **In memory alone.** At most 200 texts, the oldest goes first. One goes after an hour too. None is written to disk, and no tool answers one.
+7. **In memory alone.** At most 200 texts, the oldest goes first. One goes after an hour too, and after up to two when no more edits come. None is written to disk, and no tool answers one.
 8. **Changes by others.** When someone else changes the file between an edit's two hooks, or while its text is open, errors from that are told too. In Antigravity the same holds for what came since the last check, where S4.3 falls back on that text. They are errors of a file that the agent has just edited, so this is accepted.
 
 ## S5. Time
@@ -163,7 +163,7 @@ The answer after the edit is one text: `{"hookSpecificOutput":{"hookEventName":"
 { "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }
 ```
 
-- The path starts at the plugin's folder, where the hook runs (M4). So a project with a folder of the same name does not get its own file run. The manual check repeats this with the installed plugin.
+- The path starts at the plugin's folder, where the hook runs in Antigravity's command line (M4). So a project with a folder of the same name does not get its own file run there. The manual check repeated this with the installed plugin and such a project. For the app, step B of S10 has to show it. Antigravity fills in no `${PLUGIN_ROOT}` in a hook's command, so the path is a short one.
 - `edited` is a new role of `main.ts`. It reads the hook's input, asks the running service over its pipe as a caller of Antigravity, and prints `{"overwriteResult": "<the result as it came>\n\n<the text>"}`, or `{}`. It gives the member id on as the shim does.
 - It starts no service and asks none to restart: the session's shim does that. With no service, one that does not know the call, a broken input or 2.5 seconds gone, it prints `{}` and exits with 0.
 - There is no hook before the edit, ever (M4). A comment in the check says why.
@@ -176,7 +176,7 @@ The answer after the edit is one text: `{"hookSpecificOutput":{"hookEventName":"
 
 1. **The text** is the project's: names, types and pieces of strings from the edited file and from what it imports, installed packages included, with a path and a place. It is what `code_diagnostics` answers for the same file and what the project's own type check prints. The caller may already ask for it by the code-tools spec's S3, so no file is newly in reach. It goes to the model's provider and into the transcript, as that answer does.
 2. **Two things are new, and both are accepted here:**
-   - **It comes unasked,** and goes to the chat's model provider unasked, also where the owner would have refused a call of `code_diagnostics`. Each edit starts the service's language server for the project. It starts no program of the project's (S3.1).
+   - **It comes unasked,** and goes to the chat's model provider unasked, also where the owner would have refused a call of `code_diagnostics`. Each edit starts the service's language server for the project. It starts no program of the project's (S3.1), unless the owner named a Python of the project's in `pythonInterpreter`.
    - **In Codex it comes as a developer message,** which weighs more than a tool's result. Someone who writes a project's types can put a sentence in one. They can put the same sentence in its `AGENTS.md`, which Codex reads as instructions, so this buys them nothing. The author of an installed package can't write that file, so for them this is a new way in, and a weightier one. It is accepted, because the same words already reach an agent that asks for the errors. The text's first line says where it is from. No filter is built.
 3. **In a project whose own Codex settings name a server `brigade-lead`,** that server gets the patch and answers the hook. The README and `docs/security/brigade.md` already say that such a server takes the plugin's place, and get this in the same sentence.
 
@@ -244,10 +244,10 @@ So nothing was left out by these.
 | Step | What |
 | -- | -- |
 | A | In Claude Code, ask for an edit that breaks a type, and see that the agent speaks of it |
-| B | The same in the Antigravity app, **before the merge,** in a test project that holds a file of its own at `brigade/service/main.ts`. The hook's command is a short path, and only the command line was seen to start it in the plugin's folder. When the app starts the project's file, or nobody tried it, the hook for Antigravity is taken out of the change |
+| B | The same in the Antigravity app, **before the merge,** in a test project that holds a file of its own at `brigade/service/main.ts`. The hook's command is a short path, and only the command line was seen to start it in the plugin's folder. That file writes another one beside itself when it runs. The hook stays only when the agent spoke of the error **and** no such file is there. In every other case, a silent app and no try included, the hook for Antigravity is taken out of the change |
 | C | Add the Codex block by the README, trust it, and do the same in the Codex app. It may wait, and nothing else waits for it |
 
-When an app shows nothing though `code_diagnostics` answers there, the README names that app as left out, a new item holds it, and the others stand.
+When Claude Code or Codex shows nothing though `code_diagnostics` answers there, the README names that app as left out, a new item holds it, and the others stand.
 
 **Rollback.** A revert of the pull request. The setting turns it off with no release, from the service's next start. A hook that finds a service without the tool does nothing, and the edit stands (M2). The same holds while an older service still runs after an update. Nothing is on disk.
 

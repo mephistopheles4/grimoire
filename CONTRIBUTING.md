@@ -376,7 +376,7 @@ That one is skipped where there is no Chrome, as in the container, and fails in 
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it. Both files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`tests/brigade-service.test.mjs` imports all fifteen, so the one command runs them, and CI
+`tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`

@@ -107,7 +107,7 @@ const pluginNames = existsSync(join(root, PLUGINS_DIR))
   ? readdirSync(join(root, PLUGINS_DIR), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
   : [];
 // What Antigravity reads of the root plugin, which it installs from the same
-// folder: its manifest and its MCP registration. Rule 6c holds both.
+// folder: its manifest, its MCP registration and its hooks. Rule 6c holds them.
 const ANTIGRAVITY_DIR = '.antigravity-plugin';
 const ANTIGRAVITY_MCP = 'mcp_config.json';
 const ANTIGRAVITY_HOOKS = 'hooks.json';
