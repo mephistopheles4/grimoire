@@ -319,6 +319,8 @@ test('claim 47: an environment is taken through a link, and none from a folder w
 
   symlinkSync(join(away, '.venv'), join(repo, '.venv'), 'junction');
   ends(await call(), FROM('.venv'));
+  // The server may ask after its first answer. It has to ask before the link goes, and before the next server takes its place.
+  await until(() => packages().length === 1);
   rmSync(join(repo, '.venv'));
   write(repo, VENV);
   rmSync(join(repo, '.venv/pyvenv.cfg'));
