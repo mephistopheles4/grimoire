@@ -231,9 +231,9 @@ test("claim 24: no code and no interpreter of the worktree's runs", async () => 
   }
 });
 
-test("claim 24: a server whose own TypeScript is missing, or whose dead-end path leads somewhere, is not started", async () => {
+test("claim 24: a server whose own TypeScript is missing is not started", async () => {
   await serve();
-  write(repo, { ...TS, ...PY, 'node_modules/typescript/package.json': '{"version": "6.0.3"}', 'node_modules/typescript/lib/tsserver.js': '' });
+  write(repo, { ...TS, 'node_modules/typescript/package.json': '{"version": "6.0.3"}', 'node_modules/typescript/lib/tsserver.js': '' });
   const lead = await connect(at, { folder: repo });
   const own = join(tools, 'node_modules', 'typescript');
   const missing = () => lead.call('code_diagnostics', { file: 'a.ts' });
@@ -243,11 +243,6 @@ test("claim 24: a server whose own TypeScript is missing, or whose dead-end path
   write(own, { 'package.json': '{}' });
   assert.match(await missing(), /^Refused: no language server for TypeScript is installed/);
 
-  for (const name of ['no-python', 'no-python.exe']) {
-    write(tools, { [name]: '' });
-    assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: Python's language server is not started while/);
-    rmSync(join(tools, name));
-  }
   assert.equal(started().length, 0);
 });
 
@@ -275,16 +270,11 @@ test("claim 47: pyright is told of the packages in the project's own virtual env
   write(repo, { ...PY, ...VENV, 'other/pyproject.toml': '', 'other/a.py': '', 'other/venv/pyvenv.cfg': '', [join('other', other, 'x.py')]: '' });
   // Where both are, .venv counts.
   write(repo, { 'venv/pyvenv.cfg': '', [join(other, 'x.py')]: '' });
-  // Of what a .pth file names, only the folder in the worktree counts: not one a link leads to, out of it or in.
-  const [out, into] = [join(repo, 'out'), join(work, `into-${count}`)];
-  // Each is one folder by its name here, and another one to pyright, which takes a backslash for a step and cuts a space at the end.
-  const odd = WINDOWS ? [] : [join(repo, 'a\\..\\..\\lib'), join(repo, 'lib ')];
-  for (const path of [...odd, ...(WINDOWS ? [] : [join(repo, '.venv', 'lib', 'b\\..\\c', 'site-packages')])]) mkdirSync(path, { recursive: true });
-  const away = join(work, `away-${count}`);
-  mkdirSync(join(away, 'in'), { recursive: true });
-  symlinkSync(away, out, 'junction');
-  symlinkSync(join(repo, 'lib'), into, 'junction');
-  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', `import os; ${'x'.repeat(5000)}`, '', join(repo, 'lib'), away, out, join(out, 'in'), into, join(repo, 'gone'), ...odd.map(path => `${path}/`)].join('\n') });
+  // A .pth file can name a folder outside the worktree, where an editable install of another checkout lies, and a link to one.
+  const [away, link] = [join(work, `away-${count}`), join(repo, 'link')];
+  mkdirSync(away);
+  symlinkSync(away, link, 'junction');
+  write(repo, { [join(SITE, 'e.pth')]: ['# a comment', `import os; ${'x'.repeat(5000)}`, '', join(repo, 'lib'), away, link, join(repo, 'gone')].join('\n') });
   const files = () => readdirSync(repo, { recursive: true }).sort();
   const before = files();
   const lead = await connect(at, { folder: repo });
@@ -292,7 +282,7 @@ test("claim 47: pyright is told of the packages in the project's own virtual env
   ends(await lead.call('code_diagnostics', { file: 'other/a.py' }), FROM('venv'));
   await until(() => packages().length === 2);
   assert.deepEqual(packages(), [
-    { path: [join(repo, SITE), join(repo, 'lib')], prefix: join(repo, '.venv') },
+    { path: [join(repo, SITE), join(repo, 'lib'), away, link], prefix: join(repo, '.venv') },
     { path: [join(repo, 'other', other)], prefix: join(repo, 'other', 'venv') },
   ]);
   assert.deepEqual(files(), before);
@@ -319,37 +309,22 @@ test('claim 47: an environment made, or a package installed, after the server st
   assert.ok(runs(pids[2]));
 });
 
-test('claim 47: no environment is taken from a link or from a folder with no pyvenv.cfg, nor beside an interpreter the settings name', async () => {
+test('claim 47: an environment is taken through a link, and none from a folder with no pyvenv.cfg, nor beside an interpreter the settings name', async () => {
   const away = join(work, `away-${count}`);
   write(away, VENV);
   write(repo, PY);
   await serve();
   const lead = await connect(at, { folder: repo });
   const call = () => lead.call('code_diagnostics', { file: 'a.py' });
-  const link = path => symlinkSync(join(away, path), join(repo, path), 'junction');
 
-  link('.venv');
-  ends(await call(), UNKNOWN);
+  symlinkSync(join(away, '.venv'), join(repo, '.venv'), 'junction');
+  ends(await call(), FROM('.venv'));
   rmSync(join(repo, '.venv'));
-  write(repo, { '.venv/pyvenv.cfg': '' });
-  link(join('.venv', 'lib'));
-  ends(await call(), UNKNOWN);
-  rmSync(join(repo, '.venv', 'lib'));
-  if (!WINDOWS) {
-    mkdirSync(join(repo, '.venv', 'lib'));
-    link(dirname(SITE));
-    ends(await call(), UNKNOWN);
-    rmSync(dirname(join(repo, SITE)));
-  }
-  mkdirSync(dirname(join(repo, SITE)), { recursive: true });
-  link(SITE);
-  ends(await call(), UNKNOWN);
-  rmSync(join(repo, '.venv'), { recursive: true });
   write(repo, VENV);
   rmSync(join(repo, '.venv/pyvenv.cfg'));
   ends(await call(), UNKNOWN);
-  await until(() => packages().length === 1);
-  assert.deepEqual(packages(), [null]);
+  await until(() => packages().length === 2);
+  assert.deepEqual(packages(), [{ path: [join(repo, SITE)], prefix: join(repo, '.venv') }, null]);
 
   write(repo, VENV);
   at = { folder: `${at.folder}-set`, address: WINDOWS ? `${at.address}-set` : join(`${at.folder}-set`, 's') };

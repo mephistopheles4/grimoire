@@ -142,7 +142,6 @@ export const CODE_REFUSALS = {
   newName: 'new_name: not an identifier of the language, or only one of it and the symbol starts with #',
   noTypescript: 'no language server for TypeScript is installed, or no TypeScript 6 beside it. install_language_server with typescript installs both',
   noPyright: 'no language server for Python is installed. install_language_server with python installs it',
-  noPython: "Python's language server is not started while the service's tools folder holds something named no-python, with any ending",
   installLanguage: 'language: typescript or python, and no other input',
   installing: 'a language server is being installed: ask again when that is done',
   noNpm: 'the Node that runs the service has no npm beside it, so nothing was installed: tell the owner',
