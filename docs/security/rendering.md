@@ -143,8 +143,8 @@ shows. No command runs script in the page.
 
 - **The address.** The server listens on `127.0.0.1` only. Each request needs `Host`
   to be exactly that address and its port. A page's address has a random secret of
-  256 bits, and the agent's route has another one, in a header. Both are new at each
-  start, and neither is on a command line or in what a command prints.
+  256 bits, new at each start, and the agent's route takes the same one, in a header. It
+  is in nothing that a command prints.
 - **Who may ask.** A `POST` from a page needs the page's own `Origin` and a JSON type.
   The stream needs `Sec-Fetch-Site: same-origin`. The agent's route refuses every
   request with an `Origin`, so no browser can use it. No answer has a CORS header.
@@ -154,8 +154,7 @@ shows. No command runs script in the page.
   linked page can reach its own server and no other address.
 - **The send button is the person's.** The agent's commands do not press a control
   under `data-send`.
-- **The end.** When the stream breaks, the page closes it and does not connect again, so
-  a tab that was left open sends nothing to a program that takes the port later. The
+- **The end.** When the stream breaks, the browser connects again by itself. The
   server ends at `close`, after 30 minutes with no tab and no `wait`, and after 12 hours
   with no send and no command.
 - **What a command prints** has control and invisible characters as escapes. One send is
@@ -163,13 +162,9 @@ shows. No command runs script in the page.
 
 **What nothing holds.** An extension that may read every site, and a model that drives
 the browser, can read a linked page, type in it and press its button. With a file, Chrome
-keeps extensions out until the owner allows it. A program of the owner's account can read
-the link's folder, and so can a sandbox that reads the owner's files and reaches
-`127.0.0.1`: the folder has the sends and both secrets, not encrypted, until `close`, or
-until an `open` after 7 days. After the link has ended, another account on the machine can
-take the port, and an old tab that is loaded again then shows its page. On the contract
-skill's page that is the address its saved answers are kept for:
-[hiring-interview.md](hiring-interview.md) has the detail. The browser
+keeps extensions out until the owner allows it. The link's folder has the sends and the secret, not encrypted, until `close`, or
+until an `open` after 7 days. [hiring-interview.md](hiring-interview.md) says what the
+contract skill's page keeps in the browser. The browser
 keeps the page's title and address in its history, and may sync them. The picks on
 eagle-eye's page and the answers on the contract skill's are not in that address.
 

@@ -1,9 +1,8 @@
 // Where the packages of a Python project's own virtual environment lie
 // (docs/spec/0017-brigade-service.md, S6.5). It is read here, so that nothing of it runs.
 
-import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
-import { isNamedInside } from './checkout.ts'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 const NAMES = ['.venv', 'venv']
 
@@ -20,11 +19,10 @@ export type Environment = {
   stamp: string
 }
 
-/** A link, to a folder too, is neither here: it could lead out of the worktree. */
-const isFolder = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
-const isFile = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false
+const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
+const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
-/** The virtual environment in the project's root, or undefined. No step to its packages is a link. */
+/** The virtual environment in the project's root, or undefined. */
 export function environmentOf(root: string): Environment | undefined {
   for (const name of NAMES) {
     const folder = join(root, name)
@@ -42,36 +40,18 @@ export function environmentOf(root: string): Environment | undefined {
 }
 
 /**
- * The folders Python would look for packages in: each `site-packages`, and the folders
- * that its `.pth` files name, where an editable install lies. Only the worktree's own.
+ * The folders Python would look for packages in: each `site-packages`, and what its `.pth`
+ * files name, where an editable install lies.
  */
-export function searchPaths(packages: string[], worktree: string): string[] {
-  return packages.flatMap(folder => [folder, ...named(folder)]).filter(path => isOwnFolder(path, worktree))
-}
-
-// Whether a path is a folder of the worktree's, with no link on the way. It goes step by
-// step from the worktree, so no path outside is looked at and no link is followed: on
-// Windows that can be a connection to another machine. pyright reads a path its own way:
-// it takes a backslash for a step, on every system, and cuts white space at the ends. So
-// a path that would be another one to it is none of the worktree's.
-function isOwnFolder(path: string, worktree: string): boolean {
-  if (!isNamedInside(path, worktree) || path !== path.trim()) return false
-  let at = worktree
-  try {
-    return relative(worktree, path).split(sep).every(step => !step.includes('\\') && isFolder((at = join(at, step))))
-  } catch {
-    // No path at all, such as a line of code that is too long for one.
-    return false
-  }
-}
+export const searchPaths = (packages: string[]) => packages.flatMap(folder => [folder, ...named(folder)])
 
 /** Lines of another kind, a comment or an `import` that Python would run, lead to no folder. */
 function named(folder: string): string[] {
   const files = readdirSync(folder).filter(name => name.endsWith('.pth')).sort().map(name => join(folder, name))
   return files.flatMap(file => {
-    const at = lstatSync(file, { throwIfNoEntry: false })
+    const at = statSync(file, { throwIfNoEntry: false })
     if (!at?.isFile() || at.size > MAX_PTH_BYTES) return []
     const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(line => line.trim())
-    return lines.filter(line => line !== '').map(line => resolve(folder, line))
+    return lines.filter(line => line !== '').map(line => resolve(folder, line)).filter(path => existsSync(path))
   })
 }
