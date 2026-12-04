@@ -490,7 +490,7 @@ test('0023 claim 17: SKILL.md, references/apps.md and the contract agree on voic
   assert.match(apps, /A say-back that waits for a yes \| `say` with `ask: true`/);
   assert.match(apps, /`say` with `goOn: true`\. Act only on the answer `go on`/);
   // Another server's page can send a false "stop", and the mic would still be open.
-  assert.match(apps, /Before you believe one, call `voice_control` with `working` and its mark\. Voice is over when the answer is `off`, or `lost`/);
+  assert.match(apps, /Before you believe it, call `voice_control` with `working` and its mark\. Voice is over when the answer is `off`, or `lost`/);
   // The mic is the person's: no command of the listener's, and no unmute.
   assert.match(apps, /Run no script of this skill/);
   assert.match(apps, /You can't unmute the mic/);

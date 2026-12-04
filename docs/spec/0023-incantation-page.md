@@ -399,7 +399,7 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 | The listener ends by itself: the mic is lost, 30 minutes with nothing heard, an error | It has ended. The reason goes to the chat as the last line, and to the page. When voice ends before the listener's `ready`, also by **Stop**, only the page is told. Nothing is said aloud | At once |
 | The plugin is updated | As when the app ends the server | |
 
-**The model checks a last line.** Another server's page can send a false one, and the chat would say that the mic is closed while it is open. So before the model believes a line with `voice ended`, it calls `working` with the line's mark. `off` or `lost` confirms the end, and `unknown` says that voice is still on.
+**The model checks a last line.** Another server's page can send a false one, and the chat would say that the mic is closed while it is open. So before the model believes a line with `voice ended`, or with a stop phrase alone, it calls `working` with the line's mark. `off` or `lost` confirms the end, and `unknown` says that voice is still on.
 
 **When the page is gone, the chat is not told,** because only the page could. The next `say` or `working` answers `off`.
 
@@ -419,9 +419,9 @@ The skill names no app where it can say what it sees instead ("a line arrives on
 | Who | Feed a line as the owner | Speak aloud | Open the mic |
 | --- | --- | --- | --- |
 | **The chat's own model,** misled or not | No. No tool takes heard text or gives it. The page's tools are refused to it by the app and by the server, and the page sends only what the listener heard | Yes, while voice is on here. That is its job | Not with this server. Where the app lets it run commands, it can start the listener itself, and what that hears is a command's output and no yes. Or it can undo a mute (S5.4), and then what is heard goes into the voice chat as the owner's words. For the owner to accept |
-| **Another chat in the same app** | Not through this server: S5.2, point 4. Codex has a tool that writes into another chat. Its message says that it came from another chat, and the chat in the early trial refused it. One that holds the voice code is not tried. In Antigravity the model found no way to another chat (V5, S12.1) | No | Its own page, with the owner's press |
-| **A helper agent** | No | No | No |
-| **A member of a brigade** | No: no tools. A Codex member's chat that comes back without its mark is an ordinary chat (S5.1) | The same | The same, with the owner's press |
+| **Another chat in the same app** | Not through this server: S5.2, point 4. Codex has a tool that writes into another chat. Its message says that it came from another chat, and the chat in the early trial refused it. One that holds the voice code is not tried. In Antigravity the model found no way to another chat (V5, S12.1) | No | Its own page, with the owner's press. One that may run commands can do what the first row says |
+| **A helper agent** | No | No | Not with this server. One that may run commands can do what the first row says |
+| **A member of a brigade** | No: no tools. A Codex member's chat that comes back without its mark is an ordinary chat (S5.1) | The same | The same, with the owner's press. One that may run commands can do what the first row says |
 | **A Claude Code session** | No: a listener with a holder gives no turn and takes no line (S4.3) | No | It can mute and unmute it, as the owner's bar does there. Its own start is refused while this one runs |
 | **A web page in the owner's browser** | No. Nothing listens for a browser. The listener's port wants a token from a file | No | No |
 | **A page of another plugin, or of a server that a project's settings name,** in the same chat | **In Antigravity, yes, today already:** the model takes a page's message as the owner's (M3), with or without `[voice]`. A line that looks like a heard one is caught by its mark, and by `waiting` when it is a yes (S5.6), as far as the model keeps the skill's rules. Any other is not. For the owner to accept. In Codex it needs the chat's code (S7.3) | No | No |
