@@ -470,7 +470,7 @@ The owner decides after it whether voice stays on in that app.
 
 ### S12.1 What the early trial showed
 
-The lead ran it on 2026-12-04 in both desktop apps on Windows, with the throwaway plugin, made-up lines and no mic: Antigravity 2.36.0 with Gemini 4 Neon High in permission mode Auto, and Codex, client 0.173.0-alpha.4.1, with GPT-6.2 Sol Medium in permission mode "Approve for me". None of the results below stops the work in either app.
+The lead ran it on 2026-12-04 in both desktop apps on Windows, with the throwaway plugin, made-up lines and no mic: Antigravity 2.36.0 with Gemini 4 Neon High in permission mode Auto, and Codex, client 0.173.0-alpha.4.1, with GPT-6.2 Sol Medium in permission mode "Approve for me". No result stops the work in either app.
 
 | Probe | Antigravity | Codex |
 | --- | --- | --- |
@@ -483,11 +483,12 @@ The lead ran it on 2026-12-04 in both desktop apps on Windows, with the throwawa
 | **V6,** another server's page | Its lines were acted on, with no code, a wrong one and the right one, as M3 says | Its lines were refused, with no code, a wrong one and also the right one |
 | **V6,** a project's own server of the same name | The project was trusted. The plugin's server stayed, and the project's did not start. The project's servers with other names stood beside it, and each asked on its own. The question names the server, and not where it comes from | The project was trusted. Its server replaced the plugin's, with no word about it |
 | **V6,** the microphone in the page's frame | The frame had no permissions, though the page asked for the microphone | The frame had the microphone, the camera, geolocation and the clipboard, though the page asked for none |
-| **V2,** the hidden hour | Still running | Still running |
+| **V2,** the hidden hour: side pane closed, another chat open, window minimized | Passes, 04:37 to 05:37 UTC. The page was still waiting when the line was due. The longest gap between its calls was 20.06 s. The app took the line after 38 ms, and the model acted on it after 8.2 s | Passes, 04:40 to 05:40 UTC, with the sentence of S7.3 in the chat. The page was still waiting when the line was due. The longest gap was 20.05 s. The app took the line after 838 ms, and the model acted on it after 3.1 s |
 
 **What follows from it.**
 
 - **S5.5 stands.** Both apps answer the page when they take a line, and not after the turn.
+- **The relay's open call (S5.5) holds for an hour out of sight.** Each call waits 20 seconds, so a longest gap of 20 seconds means that neither app slowed or stopped the hidden page. It is one hour in each app, and the computer did not sleep. The rest of V2 is still to do.
 - **In Antigravity a line can wait for a call that already runs.** M4 says that a line ends the running turn, and here it was read only after the step of 60 seconds. V4 and the ten minutes with the owner look at it again.
 - **Codex opened the page at once as a full side panel,** with no question. The page still says to press **Expand** when it finds itself inside the chat.
 
