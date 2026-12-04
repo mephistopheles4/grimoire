@@ -1,7 +1,7 @@
 // The Brigade panel: what one lead's owner sees and presses. DESIGN.md beside this file says
 // how it looks and what each part does, and the letter and number in a comment here name its
-// rule. Everything that reaches the page is drawn as text, through `h` and `fill` alone. How
-// the page reaches the service and the chat is in bridge.js.
+// rule. How the page reaches the service and the chat is in bridge.js, and what it draws with in
+// draw.js.
 (() => {
   'use strict';
 
@@ -15,68 +15,12 @@
   const KEY_GONE = 'Refused: this page of the Brigade panel is no longer known: close the panel and open it again.';
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
 
-  const host = connectHost();
+  const host = connectHost({ name: 'brigade-panel', sendsIn: ['antigravity'] });
+  const { h, fill, showHidden } = drawing();
   const root = document.getElementById('panel');
   const live = document.getElementById('live');
   const medium = matchMedia('(min-width: 900px)');
   const wide = matchMedia('(min-width: 1300px)');
-
-  // --- drawing: a small keyed renderer that touches only what changed (X5) ---
-
-  const h = (tag, props, ...kids) => ({ tag, props: props ?? {}, kids: kids.flat(9).filter(kid => kid !== undefined && kid !== null && kid !== false && kid !== '') });
-  const drawn = new WeakMap();
-
-  function dress(node, was, now) {
-    for (const name of new Set([...Object.keys(was), ...Object.keys(now)])) {
-      const value = now[name];
-      if (name === 'key') continue;
-      if (name.startsWith('on')) node[name] = value ?? null;
-      else if (name === 'value' || name === 'checked') {
-        if (node[name] !== value) node[name] = value;
-      } else if (value === was[name]) continue;
-      else if (value === undefined || value === false) node.removeAttribute(name);
-      else node.setAttribute(name, value === true ? '' : String(value));
-    }
-  }
-
-  function make(kid) {
-    if (typeof kid === 'string') return document.createTextNode(kid);
-    const node = ['svg', 'path', 'rect'].includes(kid.tag) ? document.createElementNS('http://www.w3.org/2000/svg', kid.tag) : document.createElement(kid.tag);
-    dress(node, {}, kid.props);
-    fill(node, kid.kids);
-    return node;
-  }
-
-  function renew(node, was, now) {
-    if (was === now) return node;
-    if (typeof now === 'string') node.data = now;
-    else {
-      dress(node, was.props, now.props);
-      fill(node, now.kids);
-    }
-    return node;
-  }
-
-  function fill(parent, kids) {
-    const old = new Map((drawn.get(parent) ?? []).map(one => [one.name, one]));
-    const counts = new Map();
-    const now = kids.map(kid => {
-      const tag = kid.tag ?? '#';
-      const key = kid.props?.key;
-      if (key === undefined) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      const name = key === undefined ? `${tag}${counts.get(tag)}` : `${tag} ${key}`;
-      const known = old.get(name);
-      old.delete(name);
-      return { name, kid, node: known ? renew(known.node, known.kid, kid) : make(kid) };
-    });
-    for (const { node } of old.values()) node.remove();
-    let at = parent.firstChild;
-    for (const { node } of now) {
-      if (node === at) at = at.nextSibling;
-      else parent.insertBefore(node, at);
-    }
-    drawn.set(parent, now);
-  }
 
   // --- what the page knows ---
 
@@ -600,7 +544,6 @@
 
   // --- a permission request (P1 to P13) ---
 
-  const HIDDEN = /(?!\r\n|[\n\t ])[\p{Cc}\p{Cf}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/gu;
   const texts = new Map(); // by request, as a long one is drawn at every poll
   /** A member's own words, with each hidden character as a red box (P8). */
   function plainly(id, part, text, isCut = false) {
@@ -608,14 +551,8 @@
     const kept = texts.get(id) ?? {};
     texts.set(id, kept);
     if (kept[part]?.given === given) return kept[part];
-    const kids = [];
-    let at = 0;
-    for (const { 0: char, index } of given.matchAll(HIDDEN)) {
-      kids.push(given.slice(at, index), h('span', { class: 'hidden-char' }, `\\u{${char.codePointAt(0).toString(16).toUpperCase()}}`));
-      at = index + char.length;
-    }
-    const count = kids.length / 2;
-    return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids, given.slice(at)) });
+    const { count, kids } = showHidden(given);
+    return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids) });
   }
 
   function request(one, index) {

@@ -11,186 +11,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createContext, runInContext } from 'node:vm';
 import { assemblePage } from '../brigade/panel/assemble.ts';
 import { PANEL_REFUSALS } from '../brigade/service/words.ts';
+import { openDocument, settle } from './page-stand-in.mjs';
 
 const KEY = 'a'.repeat(32);
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const script = assemblePage().split('<script>')[1].split('</script>')[0];
 
-// --- a document with only what the page uses ---
-
-class Style extends Map {
-  setProperty(name, value) { this.set(name, value); }
-  getPropertyValue(name) { return this.get(name) ?? ''; }
-  removeProperty(name) { this.delete(name); }
-}
-
-class Element {
-  constructor(tag, page) {
-    Object.assign(this, { tag, page, kids: [], attributes: new Map(), style: new Style(), parent: undefined, value: '', checked: false });
-    this.classList = { toggle: (name, isOn) => this.setAttribute('class', isOn ? name : '') };
-  }
-  get tagName() { return this.tag.toUpperCase(); }
-  get firstChild() { return this.kids[0] ?? null; }
-  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
-  get isConnected() { return this === this.page.body || (this.parent?.isConnected ?? false); }
-  get textContent() { return this.kids.map(kid => kid.data ?? kid.textContent).join(''); }
-  set textContent(text) { this.kids = text === '' ? [] : [{ data: text, parent: this }]; }
-  set innerHTML(_) { throw new Error('The page made markup from a string.'); }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name) { this.attributes.delete(name); }
-  insertBefore(node, at) {
-    node.remove();
-    this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, node);
-    node.parent = this;
-  }
-  remove() {
-    this.parent?.kids.splice(this.parent.kids.indexOf(this), 1);
-    this.parent = undefined;
-    if (!this.page.activeElement.isConnected) this.page.activeElement = this.page.body;
-  }
-  all() { return this.kids.flatMap(kid => (kid.all ? [kid, ...kid.all()] : [])); }
-  is(selector) {
-    if (selector.startsWith('.')) return (this.getAttribute('class') ?? '').split(' ').includes(selector.slice(1));
-    return selector.startsWith('[') ? this.attributes.has(selector.slice(1, -1)) : this.tag === selector;
-  }
-  querySelectorAll(selectors) { return this.all().filter(node => selectors.split(', ').some(selector => node.is(selector))); }
-  querySelector(selectors) { return this.querySelectorAll(selectors)[0] ?? null; }
-  closest(selector) { return this.is(selector) ? this : (this.parent?.closest(selector) ?? null); }
-  focus() { this.page.activeElement = this; }
-  scrollIntoView() {}
-  // Each element stands 10 lower than the one before it, so a new one above moves it.
-  getBoundingClientRect() { return { left: 0, top: this.page.body.all().indexOf(this) * 10 - this.page.window.scrollY, width: 0, height: 0 }; }
-}
-
-class Text {
-  constructor(data) { this.data = data; }
-  get nextSibling() { return this.parent.kids[this.parent.kids.indexOf(this) + 1] ?? null; }
-  remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = undefined; }
-}
-
-const settle = async () => {
-  for (let i = 0; i < 5; i++) await new Promise(setImmediate);
-};
-
-/**
- * The page, drawn and connected. `snapshot` is what the service answers, and a test changes it.
- * `app` holds what the page sent: `app.calls`, `app.messages`, `app.links`. A function in
- * `app.tools` answers a tool. What `app.holds` names gets no answer until `app.release()`.
- */
-async function openPage(changes = {}, { abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false } = {}) {
-  const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map(), last: 0 };
-  const listeners = new Map();
-  const listen = (name, act) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
-  const parent = {};
-  const page = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
-  const window = {
-    parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
-    matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
-    ResizeObserver: class { observe() {} },
-    setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
-    clearTimeout: id => clock.timers.delete(id),
-    Date: class extends Date {
-      constructor(...given) { super(...(given.length ? given : [clock.now])); }
-      static now() { return clock.now; }
-    },
-  };
-  page.window = window;
-  page.createElement = tag => {
-    assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
-    return new Element(tag, page);
-  };
-  page.createElementNS = (_, tag) => new Element(tag, page);
-  page.createTextNode = data => new Text(data);
-  page.documentElement = new Element('html', page);
-  page.body = new Element('body', page);
-  page.activeElement = page.body;
-  page.getElementById = id => page.body.all().find(node => node.getAttribute('id') === id) ?? null;
-  for (const id of ['panel', 'live', 'page-key']) {
-    const node = new Element('div', page);
-    node.setAttribute('id', id);
-    page.body.insertBefore(node);
-  }
-  page.getElementById('page-key').textContent = JSON.stringify(KEY);
-
+/** The panel, drawn and connected. `snapshot` is what the service answers, and a test changes it. */
+async function openPage(changes = {}, options = {}) {
   const snapshot = {
     fallbackMode: false, activeLead: LEAD, linearSlug: null, cards: [], todos: [], requests: [], usage: [], errors: {},
     pullRequests: { open: [], draft: [], merged: [], closed: [] },
     decisions: { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: 'd1', markAllCount: 0 },
-    autonomy: { level: 2, setAt: clock.now }, ...changes,
+    autonomy: { level: 2, setAt: Date.parse('2026-12-03T14:20:00Z') }, ...changes,
   };
-  const app = {
-    calls: [], messages: [], links: [], replies: [], holds: new Set(), held: [], takes: () => ({}),
-    tools: { panel_snapshot: () => snapshot },
-    deliver: (data, source = parent) => { for (const act of listeners.get('message')) act({ source, data }); },
-    say: (method, params) => app.deliver({ jsonrpc: '2.0', method, params }),
-    release: () => { for (const answer of app.held.splice(0)) answer(); },
-  };
-  parent.postMessage = message => {
-    const { id, method, params } = structuredClone(message);
-    const answer = result => () => app.deliver({ jsonrpc: '2.0', id, result: structuredClone(result) });
-    const give = (name, act) => (app.holds.has(name) ? app.held.push(act) : setImmediate(act));
-    if (method === undefined) app.replies.push(message);
-    if (method === 'ui/initialize') give(method, answer({ hostCapabilities: abilities, hostContext: context }));
-    if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
-    if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, answer(app.takes())); }
-    if (method !== 'tools/call') return;
-    app.calls.push({ tool: params.name, ...params.arguments });
-    give(params.name, () => {
-      const given = app.tools[params.name](params.arguments);
-      answer(typeof given === 'string' ? { isError: true, content: [{ type: 'text', text: `Refused: ${given}.` }] } : { content: [], structuredContent: given })();
-    });
-  };
-
-  createContext(window);
-  window.window = window;
-  runInContext(script, window);
-  await settle();
-
-  const passed = async ms => {
-    const end = clock.now + ms;
-    for (;;) {
-      const [id, timer] = [...clock.timers].sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
-      if (!timer || timer.at > end) break;
-      clock.timers.delete(id);
-      clock.now = Math.max(clock.now, timer.at);
-      timer.act();
-      await settle();
-    }
-    clock.now = end;
-    await settle();
-  };
-  const root = page.getElementById('panel');
-  const seen = () => root.textContent;
-  const buttons = () => root.querySelectorAll('button, a, input, textarea').filter(node => !node.closest('[hidden]'));
-  const find = label => buttons().find(node => node.textContent === label || node.getAttribute('aria-label') === label || node.getAttribute('id') === label);
-  const event = (more = {}) => ({ detail: 1, preventDefault() {}, ...more });
-  const press = async (label, more) => {
-    const node = find(label);
-    assert.ok(node, `no "${label}" in: ${seen()}`);
-    node.focus();
-    node.onclick(event(more));
-    await settle();
-  };
-  const type = async (id, text) => {
-    const node = page.getElementById(id);
-    node.focus();
-    node.value = text;
-    node.oninput({ target: node });
-    await settle();
-  };
-  const turnTo = async isHidden => {
-    page.hidden = isHidden;
-    for (const act of listeners.get('visibilitychange')) act();
-    await settle();
-  };
-  const isOff = label => find(label).getAttribute('aria-disabled') === 'true';
-  const callsOf = tool => app.calls.filter(call => call.tool === tool);
-  const asked = () => callsOf('panel_snapshot').length;
-  return { app, snapshot, page, root, passed, seen, find, press, type, turnTo, isOff, callsOf, asked };
+  const opened = await openDocument({ script, roots: ['panel', 'live'], data: { 'page-key': KEY }, tools: { panel_snapshot: () => snapshot }, ...options });
+  return { ...opened, snapshot, asked: () => opened.callsOf('panel_snapshot').length };
 }
 
 const member = (name, more = {}) => ({ id: name.padEnd(32, '0'), name, harness: 'Codex', repository: 'acme/harbour', issue: 'HAR-1', state: 'idle', isLive: true, leadGone: false, ...more });

@@ -1,33 +1,43 @@
-// The page's way out, and the only file that knows the page is an MCP App in Antigravity
-// (docs/spec/0020-brigade-panel-antigravity.md, S7.2). panel.js and panel.css know nothing of
-// the app, so a page that runs elsewhere brings another file with this one function.
+// A page's way out, and the only file that knows the page is an MCP App, in Antigravity or Codex
+// (docs/spec/0020-brigade-panel-antigravity.md, S7.2, and 0022-brigade-panel-codex.md, S7). The
+// Brigade panel and the voice page in ../voice both use it. A page that runs elsewhere brings
+// another file with this one function.
 //
-// connectHost() answers:
-//   call(tool, inputs, isPoll)  one call to the Brigade service. Never rejects. Answers { data },
+// connectHost({ name, sendsIn }) takes the page's name for the app, and the apps in which the
+// page sends into the chat at all. It answers:
+//   app                         'antigravity' or 'codex'.
+//   call(tool, inputs, isPoll)  one call to the page's server. Never rejects. Answers { data },
 //                               { refused: words }, or {} when no answer came.
-//   send(text)                  one message to the lead as the owner's words: 'taken', 'refused',
-//                               or 'silent' when no answer came.
-//   canSend()                   whether there is a chat to send to.
+//   send(text, late)            one message to the chat as the owner's words: 'taken', 'refused',
+//                               or 'silent' when no answer came. One that comes after that goes to `late`.
+//   canSend()                   whether this page sends here, and there is a chat to send to.
+//   isDocked()                  whether the page stands beside the chat, and not inside it.
+//   onDocked(then)              calls `then` at each change of that.
+//   onOpened(then)              calls `then` when the tool that opens the page was answered.
 //   isLink(url), open(url)      whether an address may be opened, and whether it was.
 // It also sets the theme, the app's colours and the `touch` class, and keeps them up to date.
-function connectHost() {
+function connectHost(page) {
   'use strict';
   const MAX_CALLS = 4;
   const PATIENCE = 30_000;
   const LINKS = ['https://github.com/', 'https://linear.app/'];
 
   const key = JSON.parse(document.getElementById('page-key').textContent);
+  // The server writes the app into a page that asks for it. The others are Antigravity's.
+  const app = JSON.parse(document.getElementById('page-host')?.textContent ?? '"antigravity"');
   const waiting = new Map();
   const queue = [];
   let last = 0;
   let running = 0;
   let abilities = {};
   let context = {};
+  let tellDocked = () => {};
+  let tellOpened = () => {};
 
   const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
 
-  // Answers { result }, { error } or, when the app stays silent, {}.
-  const request = (method, params) =>
+  // Answers { result }, { error } or, when the app stays silent, {}. An answer after that goes to `late`.
+  const request = (method, params, late) =>
     new Promise(done => {
       const id = ++last;
       const end = answer => {
@@ -35,7 +45,14 @@ function connectHost() {
         waiting.delete(id);
         done(answer);
       };
-      const patience = setTimeout(end, PATIENCE, {});
+      const patience = setTimeout(() => {
+        end({});
+        if (!late) return;
+        waiting.set(id, answer => {
+          waiting.delete(id);
+          late(answer);
+        });
+      }, PATIENCE);
       waiting.set(id, end);
       post({ id, method, params });
     });
@@ -49,7 +66,8 @@ function connectHost() {
       return;
     }
     if (method === 'ui/notifications/host-context-changed') return dress(params ?? {});
-    if (id === undefined) return; // What open_brigade was given and answered: the page asks for its own data.
+    if (method === 'ui/notifications/tool-result') return tellOpened();
+    if (id === undefined) return; // What the opening tool was given and answered is not read: the page asks for its own data.
     if (method === 'ping' || method === 'ui/resource-teardown') return post({ id, result: {} });
     post({ id, error: { code: -32601, message: 'Method not found' } });
   });
@@ -57,7 +75,7 @@ function connectHost() {
   // --- the app's look ---
 
   const VARIABLE = /^--[a-zA-Z0-9_-]{1,80}$/;
-  // The panel's colours, and what the standard calls them. They are used as a full set or not at all.
+  // The pages' colours, and what the standard calls them. They are used as a full set or not at all.
   const COLOURS = {
     '--ground': '--color-background-primary', '--raised': '--color-background-secondary',
     '--text': '--color-text-primary', '--soft': '--color-text-secondary',
@@ -69,7 +87,10 @@ function connectHost() {
   };
   const ALONE = { '--sans': '--font-sans', '--mono': '--font-mono', '--r': '--border-radius-md' };
 
+  const isDocked = () => app !== 'codex' || context.displayMode === 'fullscreen';
+
   function dress(changes) {
+    const wasDocked = isDocked();
     context = { ...context, ...changes };
     const root = document.documentElement;
     if (['light', 'dark'].includes(context.theme)) root.style.setProperty('color-scheme', context.theme);
@@ -85,6 +106,7 @@ function connectHost() {
     use('--good', '--color-text-success', isWhole && given('--color-text-success'));
     for (const [own, theirs] of Object.entries(ALONE)) use(own, theirs, given(theirs));
     document.body.classList.toggle('touch', context.deviceCapabilities?.touch === true);
+    if (isDocked() !== wasDocked) tellDocked();
   }
 
   // --- the calls ---
@@ -106,8 +128,8 @@ function connectHost() {
 
   const ready = request('ui/initialize', {
     protocolVersion: '2026-01-26',
-    appInfo: { name: 'brigade-panel', version: '1' },
-    appCapabilities: { availableDisplayModes: ['inline'] },
+    appInfo: { name: page.name, version: '1' },
+    appCapabilities: { availableDisplayModes: app === 'codex' ? ['inline', 'fullscreen'] : ['inline'] },
   }).then(({ result }) => {
     abilities = result?.hostCapabilities ?? {};
     dress(result?.hostContext ?? {});
@@ -122,7 +144,10 @@ function connectHost() {
 
   const isLink = url => typeof url === 'string' && LINKS.some(start => url.startsWith(start));
 
+  const howTaken = ({ result, error }) => (error || result?.isError ? 'refused' : result ? 'taken' : 'silent');
+
   return {
+    app,
     call: async (name, inputs, isPoll = false) => {
       await ready;
       return new Promise(done => {
@@ -130,11 +155,14 @@ function connectHost() {
         next();
       });
     },
-    send: async text => {
-      const { result, error } = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] });
-      return error || result?.isError ? 'refused' : result ? 'taken' : 'silent';
+    send: async (text, late) => {
+      await ready;
+      return howTaken(await request('ui/message', { role: 'user', content: [{ type: 'text', text }] }, late && (answer => late(howTaken(answer)))));
     },
-    canSend: () => abilities.message !== undefined,
+    canSend: () => page.sendsIn.includes(app) && abilities.message !== undefined,
+    isDocked,
+    onDocked: then => (tellDocked = then),
+    onOpened: then => (tellOpened = then),
     isLink,
     open: async url => {
       if (!isLink(url) || abilities.openLinks === undefined) return false;
