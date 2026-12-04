@@ -130,9 +130,9 @@ export type Files = {
 function fixedForm(problem: unknown): object {
   if (!(problem instanceof Error)) return {}
   const { message, stack = '', constructor, code } = problem as Error & { code?: unknown }
-  const at = /^    at .*?([a-z]+\.ts:\d+):\d+\)?$/m.exec(stack.slice(stack.indexOf(message) + message.length))?.[1]
+  const place = /^    at .*?([a-z]+\.ts:\d+):\d+\)?$/m.exec(stack.slice(stack.indexOf(message) + message.length))?.[1]
   const isCode = typeof code === 'number' ? Math.abs(code) < 2 ** 32 : typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,40}$/.test(code)
-  return { error: constructor.name, ...(isCode ? { code } : {}), ...(at ? { at } : {}) }
+  return { error: constructor.name, ...(isCode ? { code } : {}), ...(place ? { place } : {}) }
 }
 
 /** Whether the service may write there. A link is followed: where it leads decides, as in the mod's path rule. */
