@@ -70,7 +70,7 @@ while it was working or idle.
 To clear **Done · stopped**, press **Dismiss** on a row, tick several, or press
 **Dismiss all** in the group's heading. These rows stay away after `/reload-plugins`,
 when you reopen the pane, and when the lead takes the card off its roster. A row comes
-back when the pane sees it working or idle again, and **Show N dismissed** under the
+back when the pane sees its session work again, and **Show N dismissed** under the
 groups brings them all back. Dismiss only hides a row: it stops nothing and deletes
 nothing. A new lead session starts with nothing dismissed.
 

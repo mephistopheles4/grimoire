@@ -384,13 +384,14 @@ function pruneWaitDismissed(cards: readonly Card[], moves: Moves) {
 }
 // The pane's rows: the roster's cards, then the members with no card. A row's place is its index here.
 const paneRows = (cards: readonly Card[], now: number): (Card | MemberCard)[] => [...cards, ...memberCards(cards, members, now)]
-// A finished row the owner dismissed is drawn again once it is read as working or idle (GRIM-170).
+// A finished row the owner dismissed is drawn again once its session works again (GRIM-170).
 async function prunePutAway($: EngineInterface, cards: readonly Card[]) {
   const stored = await read($, putAway)
   if (stored.length === 0) return
   const now = await $.clock.now()
   const rows = paneRows(cards, now)
-  if (stillAway(stored, rows, members, now).length < stored.length) await update($, putAway, list => stillAway(list, rows, members, now))
+  const polled = liveFrom(await read($, live))
+  if (stillAway(stored, rows, members, now, polled).length < stored.length) await update($, putAway, list => stillAway(list, rows, members, now, polled))
 }
 const popoverOf = (v: unknown): { kind: 'menu' | 'set'; place: number } | undefined => {
   const m = typeof v === 'string' ? POPOVER.exec(v) : null

@@ -4468,7 +4468,7 @@ test('desktop, C6: a card that changed group closes its popover, and so does a p
   // The card sits under Done · stopped, folded on open; open it, then its menu.
   await m.press({ key: 'grp-finished' })
   await m.press({ key: 'menu-1-worker' })
-  expect(await itemKeys(m)).toContain('split-1-worker')
+  expect((await itemKeys(m)).sort()).toEqual(['dismiss-1-worker', 'dismiss-3-finisher', 'openlink-1-worker', 'split-1-worker'])
   await brigade($)
   await w.clock.settle()
   await m.press({ key: 'grp-finished' })
@@ -5854,7 +5854,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
     // The working member has neither button.
     expect((await m.findAll({})).filter((n: Drawn) => /^(pick|dismiss)-.*0004$/.test(String(n.props.key))).length).toBe(0)
-    await m.press({ key: `dismiss-3-${AWAY_ID(2)}` })
+    await m.press({ key: `dismiss-4-${AWAY_ID(2)}` })
     expect(await shown()).toEqual(['done-card', 'carded', 'second-alone', ...BUSY])
     await poll()
     expect(await shown()).toEqual(['done-card', 'carded', 'second-alone', ...BUSY])
@@ -5865,12 +5865,27 @@ for (const surface of ['terminal', 'desktop'] as const) {
     putRecord(w, 2, { name: 'first-alone', harness: 'some-agent', state: 'done', stateAt: 5 })
     await poll()
     expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+
+    // A roster card too, though the lead still has it as done.
+    await m.press({ key: 'dismiss-2-carded' })
+    expect(await shown()).toEqual(['done-card', 'first-alone', 'second-alone', ...BUSY])
+    putRecord(w, 1, { name: 'carded', harness: 'some-agent', state: 'working', stateAt: 6 })
+    await poll()
+    expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+
+    // And one with no member's record, once the lead says that it works again.
+    await m.press({ key: 'dismiss-1-donecard' })
+    expect(await shown()).toEqual(['carded', 'first-alone', 'second-alone', ...BUSY])
+    for (const status of ['working', 'done']) {
+      expect((await call($, { cards: [card('busy-card'), card('done-card', { status }), card('carded', { status: 'done' })], todos: [] })).ok).toBe(true)
+      expect(await shown()).toEqual(['done-card', 'carded', 'first-alone', 'second-alone', ...BUSY])
+    }
   })
 
   test(`GRIM-170 claims 2, 4 and 6, ${surface}: picked rows go together, stay away when the pane is opened again and when the card leaves the roster, and Show brings them back`, async ($, on) => {
     const { w, m, shown, poll, reopen } = await awayPane(on, $, surface)
     await m.press({ key: 'pick-2-carded' })
-    await m.press({ key: `pick-4-${AWAY_ID(3)}` })
+    await m.press({ key: `pick-5-${AWAY_ID(3)}` })
     expect((await textOf(m)).includes('2 selected')).toBe(true)
     await m.press({ key: 'bardismiss' })
     const left = ['done-card', 'first-alone', ...BUSY]
@@ -5893,7 +5908,9 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await shown()).toEqual(BUSY)
     expect((await textOf(m)).includes('Done · stopped 0')).toBe(true)
     expect(await m.find({ key: 'dismissall' })).toBeUndefined()
-    await ($ as any).session.start({ cwd: 'C:\work', surface: null, isInteractive: false })
+    // The list is in plugin state, which a reload keeps; the module's own memory goes with it.
+    expect(JSON.parse(w.states.filter(([k]) => k === 'putAway').at(-1)?.[1] ?? '[]')).toEqual(['done-card', 'carded', AWAY_ID(1), AWAY_ID(2), AWAY_ID(3)])
+    await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
     await w.clock.settle()
     await poll()
     expect(await shown()).toEqual(BUSY)

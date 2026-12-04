@@ -196,12 +196,12 @@ export function liveOf(card: { title: string; status: string; bgId?: string; des
 /** A card of the pane's own for a member with no roster card. Its title is the record's id, which no roster card has. */
 export type MemberCard = { title: string; status: Status; member: Member }
 
-/** The members with no roster card, the newest change first: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. */
+/** The members with no roster card, the live ones first and then the newest change: each live one, and one that ended by itself for a day. A stopped one is the lead's own doing, so it is left out. */
 export function memberCards(cards: readonly { title: string; bgId?: string; desktopId?: string }[], members: readonly Member[], now: number): MemberCard[] {
   const taken = new Set(cards.map(card => memberOf(card, members, now)?.id))
   return members
     .filter(m => !taken.has(m.id) && m.state !== 'stopped' && isRecent(m, now))
-    .sort((a, b) => b.stateAt - a.stateAt)
+    .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.stateAt - a.stateAt)
     .slice(0, MAX_CARDS)
     .map(member => ({ title: member.id, status: DRAWN_AS.get(member.state) as Status, member }))
 }
@@ -230,8 +230,13 @@ export function awayTitles(stored: unknown, rows: readonly Row[], members: reado
   return rows.filter(row => isFinished(row) && namesOf(row, members, now).some(name => away.has(name))).map(row => row.title)
 }
 
-/** The stored names without those of a row that is not finished now: it works again, so it is drawn when it next ends. */
-export function stillAway(stored: unknown, rows: readonly Row[], members: readonly Member[], now: number): string[] {
-  const back = new Set(rows.filter(row => !isFinished(row)).flatMap(row => namesOf(row, members, now)))
+const WORKS: ReadonlySet<string> = new Set(['busy', 'starting', 'working'])
+/**
+ * The stored names without those of a row that works again, so that it is drawn now and when it next ends.
+ * A row works again when it is not finished, or when the last poll says so of a card the lead still has as finished.
+ */
+export function stillAway(stored: unknown, rows: readonly Row[], members: readonly Member[], now: number, live: readonly { name: string; value: string }[]): string[] {
+  const works = new Set(live.filter(l => WORKS.has(l.value)).map(l => l.name))
+  const back = new Set(rows.filter(row => !isFinished(row) || works.has(row.title)).flatMap(row => [...namesOf(row, members, now), ...(row.member === undefined ? [] : [row.member.name])]))
   return awayFrom(stored).filter(name => !back.has(name))
 }
