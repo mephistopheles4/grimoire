@@ -70,10 +70,55 @@ bar: open it from the side pane's + menu, under Plugins
 and the service's tools that look up and rename code don't work for an
 Antigravity lead. It needs `node` 24 on your PATH.
 
-**Codex is not supported as a plugin yet:** `.codex-plugin/plugin.json` is a
-placeholder that starts nothing and loads no skill.
+**To use grimoire in Codex,** install it as a plugin there, then restart the Codex
+app:
 
-One service runs for Claude Code and Antigravity, so update both plugins together; for Antigravity,
+```text
+codex plugin marketplace add mephistopheles4/grimoire
+codex plugin add grimoire@mephistopheles4
+```
+
+Every Codex chat, the command line's too, then has the skills and the tools that
+start, message, read and stop members. There is no Brigade panel in Codex yet, and
+most of head-chef's text describes a Claude Desktop lead. The tools that look up
+and rename code don't work for a Codex lead.
+
+- **What it needs.** `node` 24 or later on the Codex app's `PATH`. It was built for
+  the Codex desktop app 26.1123 on Windows, with Codex 0.173. The app on macOS is
+  untried.
+- **To update,** close the Codex app, run
+  `codex plugin marketplace upgrade mephistopheles4`, and open the app again. On
+  Windows an open chat holds the plugin's folder, so an update can fail while the
+  app runs. By its code, Codex also fetches the marketplace by itself when it
+  starts, and then installs what has changed.
+- **To remove it,** run `codex plugin remove grimoire@mephistopheles4` and
+  `codex plugin marketplace remove mephistopheles4`, then restart the app.
+- **A repository can take its place.** In a folder you trusted in Codex, a server
+  named `brigade-lead` in the project's own `.codex/config.toml` runs in place of
+  this plugin's, and Codex doesn't tell you. A later commit can add one.
+- **What reaches OpenAI.** What a Codex chat gives the tools and what they answer
+  goes to OpenAI, or to the provider your Codex settings name: its members'
+  messages and permission requests, and the name and repository of every member
+  that any of your sessions started.
+
+**The app you open first decides what all members get.** Every app shares one
+Brigade service, which keeps the environment of the session that started it.
+Codex gives a short one: no proxy settings, no `SSH_AUTH_SOCK`, no API keys, no
+`GH_TOKEN` and no `GIT_` variables. When Codex started the service, this also holds
+for the members that your Claude Code and Antigravity sessions start:
+
+- A fetch or a start that needs one of those fails.
+- `gh` and a push use the sign-in in your home folder, which can be your own account
+  where you meant a limited one. A Claude Code member's commits can carry your own
+  name and email, in a public repository too, and a git guard that you set through a
+  variable is gone.
+- An install can go straight to the public npm registry.
+
+Codex passes on `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` when the app itself has
+them. To start the service from another app, close every session with the plugin,
+wait ten minutes, and open that app first.
+
+One service runs for Claude Code, Antigravity and Codex, so update the plugins together; for Antigravity,
 run the install again. When their versions differ, a session of the newer one
 restarts the service in its version once no member needs the old one, and works
 with the old one until then. Sessions of the older plugin go on working with the
@@ -295,8 +340,8 @@ default scan reads and the layout the `skills` installer finds first.
 
 The shelf and the book carry different names on purpose: the shelf is
 `mephistopheles4`, the book is `grimoire`. Antigravity installs the same folder
-by a manifest of its own, `.antigravity-plugin/plugin.json`, and Codex has a
-placeholder, `.codex-plugin/plugin.json`. The version lives in those three
+by a manifest of its own, `.antigravity-plugin/plugin.json`, and Codex by
+`.codex-plugin/plugin.json`. The version lives in those three
 `plugin.json` files, and the check fails when they differ; the shelf carries none.
 
 This shape follows [mattpocock/skills](https://github.com/mattpocock/skills),
@@ -399,13 +444,13 @@ files you ask for:
   ([ADR 0010](docs/adr/0010-the-mod-keeps-decision-text-in-plain-files.md)).
   Open in app asks the Desktop app to show a session, or opens a `claude://`
   link with your system's opener.
-- **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, and since 0.210.0 each Antigravity session with it, starts an MCP server, `brigade`, with the `node` on
+- **It runs a background service.** Since 0.208.0 each Claude Code session with the plugin, since 0.210.0 each Antigravity session with it, and since 0.237.0 each Codex chat with it, starts an MCP server, `brigade` (`brigade-lead` in Codex), with the `node` on
   your `PATH` (Node 24 or later). The first one starts the Brigade service, one process per user, which every installed copy of the plugin shares, and which runs `claude` for the start and stop tools below and keeps
   its files in `.grimoire/brigade-service/` in your home folder. It ends ten minutes after the last session.
   A lead in the Antigravity app keeps its roster, decision log, autonomy level and goal there, in `leads/`, until you delete them, and while its Brigade panel is open the service asks GitHub about the pull requests on that roster through your `gh`.
   A checkout that you load as a plugin, one with a `.git` at its root, gets a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try a version beside the installed one. That folder stays until you delete it.
-  A checkout you install with `agy plugin install` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
-  What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there ([SECURITY.md](SECURITY.md)).
+  A checkout you install with `agy plugin install` or `codex plugin add` counts as installed. So does a copy with no `.git`, such as an unpacked ZIP: when its version is newer, its service replaces the one your sessions share.
+  What a member writes and asks for goes to the model provider of the session that leads it, for Antigravity Google or the provider of another model picked there, for Codex OpenAI or the provider your Codex settings name ([SECURITY.md](SECURITY.md)).
   The sessions it starts get the environment of the session that started the service, keys and the choice of account included, and not that of the session you ask in: with two Claude Code config folders, the start and stop tools refuse in the sessions of the other one, and a start refuses when your session's API key, gateway or provider settings differ from the service's.
   Antigravity, Codex and any other agent in the service's settings get no variable that starts with `GIT_`, so that one agent does not commit under another's name. If you set such a variable for your whole machine, these members don't have it. Git then uses the settings in your home folder, so a member may commit and push as you. A GitHub token in the environment, such as `GH_TOKEN`, still reaches them.
   While it has a Claude Code member to follow, it asks Claude Code for its sessions' states every 15 seconds.

@@ -19,7 +19,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Each default place at the plugin root, from the reference's "Standard
 // layout", beyond skills/ and hooks/hooks.json, with one file to put there. The
-// last five are Antigravity's, which loads the same root as a plugin.
+// last seven are those of Antigravity and Codex, which load the same root as a plugin.
 const PLACES = [
   ['commands', 'commands/x.md'],
   ['agents', 'agents/x.md'],
@@ -37,6 +37,8 @@ const PLACES = [
   ['hooks.json', 'hooks.json'],
   ['rules', 'rules/AGENTS.md'],
   ['sidecars', 'sidecars/x/sidecar.json'],
+  ['.app.json', '.app.json'],
+  ['.agents', '.agents/plugins/marketplace.json'],
 ];
 
 test('each default place the engine loads at the root fails, and the failure names it', () => {
@@ -172,8 +174,10 @@ test('Antigravity\'s MCP registration passes as it is, and any other text, case 
   const base = fixturePlugin(second);
   writeFileSync(join(base, 'mcp_config.json'), line);
   modFile(second, 'plugins/fixture-plugin/.antigravity-plugin/plugin.json', '{}\n');
+  modFile(second, 'plugins/fixture-plugin/.codex-plugin/plugin.json', '{}\n');
   const p = assertFails(second, /plugins\/fixture-plugin\/mcp_config\.json in the plugin is a place the engine loads/);
   assert.match(p.stderr, /plugins\/fixture-plugin\/\.antigravity-plugin\/ in the plugin is a place the engine loads/);
+  assert.match(p.stderr, /plugins\/fixture-plugin\/\.codex-plugin\/ in the plugin is a place the engine loads/);
 });
 
 test('the Codex manifest holds the name and version of the others, or the check fails', () => {
@@ -186,14 +190,14 @@ test('the Codex manifest holds the name and version of the others, or the check 
   assertFails(dir, /\.codex-plugin\/plugin\.json calls the plugin "other", \.claude-plugin\/plugin\.json calls it "grimoire"/);
 });
 
-test('the Codex manifest starts nothing and loads no skill, or the check fails', () => {
+test('claim 19: the Codex manifest loads the skills and the one registration and no hook, or the check fails', () => {
   const dir = tree();
   const file = codexManifest(dir);
   const m = readJson(file);
   const others = {
-    mcpServers: ['./brigade/mcp.json', { brigade: { command: 'node' } }, [], undefined],
+    mcpServers: ['./brigade/mcp.json', { brigade: { command: 'node' } }, {}, undefined],
     hooks: ['./hooks/hooks.json', { hooks: { SessionStart: [] } }, [], undefined],
-    skills: ['./skills/', [], undefined],
+    skills: ['./brigade/', ['./skills/', './brigade/'], undefined],
   };
   for (const [key, values] of Object.entries(others)) {
     for (const value of values) {
@@ -203,14 +207,29 @@ test('the Codex manifest starts nothing and loads no skill, or the check fails',
   }
 });
 
-test('the Codex manifest holds listed keys only, its folder nothing else, and it must be there', () => {
+test("claim 19: Codex's MCP registration passes as it is, and any other text fails", () => {
+  const dir = tree();
+  const file = join(dir, '.codex-plugin', 'mcp.json');
+  const line = readFileSync(file, 'utf8');
+  for (const [from, to] of [['main.ts', 'other.ts'], ['"node"', '"npx"'], [', "--host=codex"', ''], ['"GRIMOIRE_BRIGADE_MEMBER", ', ''], ['"GH_CONFIG_DIR"', '"GH_CONFIG_DIR", "GH_TOKEN"'], ['"brigade-lead":', '"brigade":']]) {
+    assert.ok(line.includes(from), from);
+    writeFileSync(file, line.replace(from, to));
+    assertFails(dir, /\.codex-plugin\/mcp\.json is not the one line that registers the Brigade service with Codex/);
+  }
+  rmSync(file);
+  assertFails(dir, /\.codex-plugin\/mcp\.json is not the one line that registers the Brigade service with Codex/);
+});
+
+test('claim 19: the Codex manifest holds listed keys only, its folder no third file, and it must be there', () => {
   const dir = tree();
   const file = codexManifest(dir);
   const m = readJson(file);
-  const keys = ['apps', 'commands', 'interface', 'extensions'];
-  writeJson(file, { ...m, ...Object.fromEntries(keys.map(key => [key, {}])) });
-  modFile(dir, '.codex-plugin/mcp.json', '{}\n');
-  const r = assertFails(dir, /\.codex-plugin\/mcp\.json is in a folder that holds plugin\.json alone/);
+  const keys = ['apps', 'commands', 'extensions'];
+  const { logo, ...shown } = m.interface;
+  writeJson(file, { ...m, ...Object.fromEntries(keys.map(key => [key, {}])), interface: { ...shown, defaultPrompt: 'x' } });
+  modFile(dir, '.codex-plugin/other.json', '{}\n');
+  const r = assertFails(dir, /\.codex-plugin\/other\.json is in a folder that holds plugin\.json and mcp\.json alone/);
+  assert.match(r.stderr, /\.codex-plugin\/plugin\.json "interface" does not hold exactly displayName, /);
   for (const key of keys) assert.match(r.stderr, new RegExp(`\\.codex-plugin/plugin\\.json holds "${key}", which is not one of`), key);
   rmSync(file);
   assertFails(dir, /\.codex-plugin\/plugin\.json is missing or is not a JSON object/);

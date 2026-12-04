@@ -91,7 +91,7 @@ export async function answer(
       who.isGreeted = true
       const notes = [
         ...(service.restartWaits ? [RESTART_WAITS] : []),
-        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, (params.clientInfo as Message | undefined)?.name)] : []),
+        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : (params.clientInfo as Message | undefined)?.name)] : []),
       ]
       return result({
         protocolVersion: PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0],
@@ -132,7 +132,7 @@ export async function answer(
       // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
       if (who.olderCopy && !who.isGreeted && !args.engine) {
         who.isGreeted = true
-        given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy) })
+        given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : undefined) })
       }
       return result(given)
     }

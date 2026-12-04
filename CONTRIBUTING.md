@@ -641,7 +641,7 @@ read.
 
 **Antigravity installs the same root.** It reads `.antigravity-plugin/plugin.json`
 and `mcp_config.json`, and shares `skills/` and `brigade/` with the Claude Code
-plugin. The check fails when the two manifests differ in name or version, on a
+plugin. The check fails when the manifests differ in name or version, on a
 key outside the manifest's own short list, on any other file in
 `.antigravity-plugin/`, and when `mcp_config.json` is not the one line rule 6c
 holds. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
@@ -649,11 +649,15 @@ holds. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
 `agy plugin validate .` reads the root as Antigravity does; it warns of
 `AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
 
-**Codex is not supported yet.** `.codex-plugin/plugin.json` is a placeholder, there
-so that Codex does not read Claude Code's manifest. The check fails when it is
-missing, when its name or version differs from the others', when it holds any
-other key or value than the ones that start nothing and load no skill, and on
-any other file in `.codex-plugin/`.
+**Codex installs the same root too.** It reads `.codex-plugin/plugin.json`, which names
+`skills/` and `.codex-plugin/mcp.json`. The check fails when the manifest is missing,
+because Codex then reads Claude Code's, when its name or version differs from the
+others', on a key outside its short list, on any other place for skills, servers or
+hooks, when `mcp.json` is not the one line rule 6c holds, and on a third file in
+`.codex-plugin/`. `LOAD_ROOTS` also refuses a root `.app.json`, which Codex loads, and
+`.agents/`, where Codex would find another marketplace before ours.
+Never delete the manifest. To take Codex support back, follow
+[spec 0022, S14](docs/spec/0022-brigade-panel-codex.md#s14-build-versions-and-rollback).
 
 **Changing the export format touches three places.** The page writes it,
 `SKILL.md` specifies it, and the agent reads it back. All three in one commit,
