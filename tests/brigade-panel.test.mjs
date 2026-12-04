@@ -186,13 +186,12 @@ test('claim 11: the mic\'s line shows while voice is on, with a poll each half s
   assert.doesNotMatch(seen(), /\bmic\b|voice/i);
 });
 
-test('M4: Stop takes the line away once the listener has ended, and a refused one leaves it with the reason', async () => {
+test('M3 and M4: Stop takes the line away until voice is on again, and a refused one leaves it with the reason', async () => {
   const { snapshot, root, page, press, passed, callsOf, app } = await openPage({ mic: { isMuted: false } });
   app.tools.panel_mic_command = () => MIC_REFUSALS.unstopped;
   await press('Stop');
   assert.equal(root.querySelector('.mic').textContent, `The mic is openMuteStopRefused: ${MIC_REFUSALS.unstopped}.`);
   app.tools.panel_mic_command = () => {
-    snapshot.mic = null;
     return { stopped: true };
   };
   app.holds.add('panel_snapshot');
@@ -206,6 +205,10 @@ test('M4: Stop takes the line away once the listener has ended, and a refused on
   assert.equal(root.querySelector('.mic')?.textContent, undefined);
   await passed(100);
   assert.match(page.getElementById('live').textContent, /The mic is closed\./);
+  app.holds.clear();
+  app.release();
+  await passed(2500);
+  assert.equal(root.querySelector('.mic')?.textContent, 'The mic is openMuteStop', 'voice is on again');
 });
 
 test('claim 12: a refresh keeps the typing, the focus and what is open', async () => {

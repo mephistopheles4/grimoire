@@ -533,6 +533,8 @@ test('claim 11: the mic comes only when asked for, its mute is written for Incan
     writeFileSync(join(listener, 'levels'), `${Date.now()} speaking ${'4'.repeat(24)}\n`);
     writeFileSync(join(listener, 'voice'), 'on\n');
     assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: false });
+    writeFileSync(join(listener, 'levels'), `${Date.now()} muted ${'0'.repeat(24)}\n`);
+    assert.deepEqual((await lead.snapshot({ includeMic: true })).mic, { isMuted: true });
 
     assert.match(refusal(await lead.press('panel_mic_command', { command: 'stop' })), /may still be open/);
     const got = [];

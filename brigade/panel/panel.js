@@ -968,6 +968,7 @@
     const closed = () => {
       mic = undefined;
       micEndedAt = turn;
+      ui.notes.delete('mic');
       speak('The mic is closed.');
     };
     return h('section', { key: 'mic', class: 'mic', 'aria-label': 'Incantation' },
