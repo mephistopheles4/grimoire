@@ -14,7 +14,7 @@ const { isBrowserCommand } = await import('../brigade/browser-panel.ts');
 // run of characters that ends at the cursor and holds no whitespace.
 const box = drawn => {
   const cursor = drawn.indexOf('|');
-  const text = drawn.replace('|', '');
+  const text = drawn.slice(0, cursor) + drawn.slice(cursor + 1);
   const token = /\S*$/.exec(text.slice(0, cursor))[0];
   return { text, cursor, token, start: cursor - token.length };
 };
