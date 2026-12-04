@@ -475,7 +475,6 @@ async function browser(t) {
   return async url => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
-    const tree = async () => (await tell('Page.getFrameTree', {}, sessionId)).frameTree;
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return {
       run,
@@ -485,8 +484,8 @@ async function browser(t) {
         for (const end = Date.now() + 10000; !text.startsWith(wanted) && Date.now() < end; await sleep(50)) text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim();
         assert.equal(text.slice(0, wanted.length), wanted);
       },
-      /** The addresses of the frames in it, as they are once each has loaded or failed. */
-      frames: async () => ((await tree()).childFrames ?? []).map(({ frame }) => frame.url),
+      /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere. */
+      frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }) => frame.url),
       reload: () => tell('Page.reload', {}, sessionId),
       close: () => tell('Target.closeTarget', { targetId }),
     };
@@ -507,15 +506,19 @@ test('claim 7: in Chrome the page runs no script that is added to it, and a page
   assert.equal(await tab.run(add), 'Brigade');
 
   const page = `http://127.0.0.1:${port}/`;
-  const other = http.createServer((request, response) => response.end(request.url === '/framed' ? 'framed' : `<!doctype html><div id="panel">other</div><iframe src="${page}"></iframe><iframe src="/framed"></iframe>`));
-  t.after(() => (other.close(), other.closeAllConnections()));
-  await new Promise(done => other.listen(0, '127.0.0.1', done));
-  const origin = `http://127.0.0.1:${other.address().port}`;
+  const serves = async body => {
+    const server = http.createServer((_request, response) => response.end(body));
+    t.after(() => (server.close(), server.closeAllConnections()));
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    return `http://127.0.0.1:${server.address().port}/`;
+  };
+  const plain = await serves('A page of a third origin, which any page may frame.');
+  const origin = await serves(`<!doctype html><div id="panel">other</div><iframe src="${page}"></iframe><iframe src="${plain}"></iframe>`);
   const stranger = await openTab(origin);
   await stranger.shows('other');
   assert.equal(await stranger.run(add), '1', 'the control: without the policy it runs');
   await stranger.run("document.readyState === 'complete' || new Promise(done => addEventListener('load', done))");
-  assert.deepEqual(await stranger.frames(), ['chrome-error://chromewebdata/', `${origin}/framed`]);
+  assert.deepEqual(await stranger.frames(), [plain]);
   const read = options => stranger.run(`fetch('${page}', ${JSON.stringify(options)}).then(answer => answer.text(), problem => problem.name)`);
   assert.deepEqual([await read({}), await read({ mode: 'no-cors' })], ['TypeError', 'TypeError']);
   assert.equal(await tab.run("fetch('/').then(answer => answer.status)"), 200, 'the control: it was there to read');
