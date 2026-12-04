@@ -2,7 +2,7 @@
 
 Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. S3 and S4 are built, for leads in the Antigravity app. Claude Code leads are ticket 4 of S11. One thing came after this text: the plan usage (GRIM-126) has a tool, `panel_open_plan`, that S4.3 does not name. It is refused from a browser, and the page itself remembers which plan is open.
 
-Changed on 2026-12-04 by GRIM-165: rows 2 to 6 of the audit on GRIM-164, which the owner approved ("All 23"). What held no website and no steered model without another road is gone, and the text says what is so now. So the answers to questions 2, 3 and 5 of S14, and the tickets of S11, are the record of what was first built.
+Changed on 2026-12-04 by GRIM-165: rows 2 to 6 of the audit on GRIM-164, which the owner approved ("All 23"). What held no website and no steered model without another road is gone, and the text says what is so now. The seat's key was in row 2 and stayed: a steered model shares its mod's connection, and the key is what it lacks. So the answers to questions 2, 3 and 5 of S14, and the tickets of S11, are the record of what was first built.
 
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 
@@ -154,10 +154,10 @@ Checks 1 to 3 hold browsers. A program can send any header it likes, so against 
 
 | By | What |
 | --- | --- |
-| The service | No code, token, port or address, and no Claude Code lead's state. Its log gets fixed words on a failure, as today. An answered permission request is recorded as the owner's, as today |
+| The service | No code, token, seat key, port or address, and no Claude Code lead's state. Its log gets fixed words on a failure, as today. An answered permission request is recorded as the owner's, as today |
 | The mod | What a press in the pane writes today: a mark, or an Owner entry for a level |
-| Claude Code | Not known. The state of S5.4 passes through it. P1 looks for it in what it writes |
-| The browser | Its history keeps the address, perhaps with the used code, and may sync it to the browser's maker. The code is worth nothing after its one use or its 60 seconds. The tab's `sessionStorage` has the token and the lead, until the page signs out or the tab is closed. No answer may be stored |
+| Claude Code | Not known. The state of S5.4 and the seat key pass through it. P1 looks for both in what it writes |
+| The browser | Its history keeps the address, perhaps with the used code, and may sync it to the browser's maker. The code is worth nothing after its one use or its 60 seconds. The tab's `sessionStorage` has the token and the lead, until the page signs out or the tab is closed, and the browser may write them to its own files. No answer may be stored |
 | Others | What keeps or syncs the clipboard has a line the owner copied. On a managed computer, what records command lines has the address with its code |
 
 ### S3.5 macOS and Linux
@@ -222,22 +222,22 @@ The mod stays the only writer, and the only one to enforce the level. It tells t
 
 1. `/brigade browser` counts only when the owner typed it at the prompt of this machine: the run's origin is `composer`. A message through Remote Control is refused with `Type it on the computer: it opens a browser there.`, because it would leave a signed-in page on a screen nobody is at.
 2. It opens the pane first when it is closed, as `/brigade` does. When the pane is not placed, it says so and opens no browser.
-3. The mod calls `status` with `engine: { config, browser: { open: { session } } }`. The service makes a seat, then a link, and opens the browser. Its answer has the session id as `seat`.
-4. A session that has a seat gets a new page on the same seat with the next `/brigade browser`.
-5. With no service the command says what the mod's other calls say today. When Claude Code refuses the call before it leaves, the command says that, with Claude Code's words. An answer with no `seat` comes from an older service that still runs: `The Brigade service is being updated. Try again when no member is running.`
+3. The mod calls `status` with `engine: { config, browser: { open: { session } } }`. The service makes a seat, then a link, and opens the browser. Its answer is a random 128-bit seat key, which the mod keeps in module memory.
+4. A session that has a seat sends its key with the next `/brigade browser`, and gets a new page on the same seat.
+5. With no service the command says what the mod's other calls say today. When Claude Code refuses the call before it leaves, the command says that, with Claude Code's words. An answer with no seat key comes from an older service that still runs: `The Brigade service is being updated. Try again when no member is running.`
 
-**Whose call it is.** The service refuses `engine.browser` from a connection that can show the panel, from Codex, from a call that names a conversation, and from a member's connection: none of them has a mod, and a member is not a lead. A model can write the same call, and Claude Code's permission for `status` is the control there.
+**Whose call it is.** The service refuses `engine.browser` from a connection that can show the panel, from Codex, from a call that names a conversation, and from a member's connection: none of them has a mod, and a member is not a lead. A model can write the same call, and Claude Code's permission for `status` is the control there. It can so open a page on the owner's screen, or show the page a false lead, also in the place of one that is there. It has not the key of its own mod's seat (S5.3), so a press on that false lead never reaches its mod, and raises nothing.
 
 ### S5.3 The seat
 
-1. A seat belongs to one connection and one session id. A session id has one seat over all connections, and is never the id of a live Antigravity lead. The last connection to ask for a session id has its seat, and an earlier one's goes.
-2. The seat and all that the service has of that lead are dropped when the mod gives it up, which it does when the pane closes; when its connection ends; when the service answers `over`; and 15 seconds after its last call, so also after a module reload.
-3. On a clear or a resume that gives the session another id, the mod asks for a seat for the new id, and the lead with the old id leaves the list.
+1. A seat belongs to one connection and one session id. A session id has one seat over all connections, and is never the id of a live Antigravity lead. The last to ask for a session id has its seat, and an earlier one goes at once. Every later call needs the key, because a model's calls come on the same connection as its mod's.
+2. The seat and all that the service has of that lead are dropped when the mod gives it up, which it does when the pane closes; when its connection ends; when the service answers `over`; and 15 seconds after its last call, so also after a module reload, which loses the key.
+3. On a clear or a resume that gives the session another id, the mod asks for a seat for the new id with the same key, and the lead with the old id leaves the list.
 4. When no page is signed in and no link waits, the service answers `over`, to a held `listen` at once, and the mod stops its calls. It stops too when a call fails. Nothing runs in a session where the owner never typed the command.
 
 ### S5.4 The two calls
 
-Both are `status` with `engine: { config, browser: { … } }` on the connection that has the seat, and they pass the service's check on the config folder like the mod's other calls.
+Both are `status` with `engine: { config, browser: { seat, … } }`, and they pass the service's check on the config folder like the mod's other calls.
 
 **`state`** tells the service what the pane knows. The mod looks for a change on the pane's own ticks (every 5 and 10 seconds) and after each press, and calls when there is one. The answer comes at once. It holds:
 
@@ -281,10 +281,10 @@ This adds no tool, and no data that a lead's tool reads. The head-chef contract 
 | Who | What stops them | What is left |
 | --- | --- | --- |
 | A website in the owner's browser | `Host`, `Origin`, no cookie, no CORS, a token it cannot read, `frame-ancestors 'none'` | It can find out that something listens on the port |
-| A member in a sandbox, such as Codex's | The token is in no file of the service's, and the code is on one command line, for one use within 60 seconds. P2 found that a command in Codex's sandbox could not connect (GRIM-128, 2026-12-04, Windows, one sandbox setting) | Another sandbox may let it. It would have to be faster than the browser, and the next link ends its sign-in |
+| A member in a sandbox, such as Codex's | The token is in no file of the service's, though the browser may keep it in its own, and the code is on one command line, for one use within 60 seconds. P2 found that a command in Codex's sandbox could not connect (GRIM-128, 2026-12-04, Windows, one sandbox setting) | Another sandbox may let it. It would have to be faster than the browser, and the next link ends its sign-in |
 | Text from a member, a pull request or a log | Text stays text: hashes for script and style, Trusted Types, links rebuilt from parsed parts | The wording itself, as in the pane today |
 
-A program or another account on the owner's computer, an extension, and a model that the owner lets drive their browser are the machine's side, which the [threat model's scope](../security/threat-model.md#scope) leaves out. A model in a lead's session that writes the mod's own call gets nothing that the pipe does not give it (S5.2).
+A program, another account or an extension on the owner's computer is the machine's side, which the [threat model's scope](../security/threat-model.md#scope) leaves out. A model in a lead's session that writes the mod's own call is S5.2's. A model that the owner lets drive their browser can read and press in the page what they can, a level with its goal included: the owner took that with row 4 of the audit on GRIM-164.
 
 ## S7. GRIM-63: grimoire's other pages
 
@@ -315,10 +315,10 @@ These need the owner's yes, and go into the same pull requests as the code. `doc
 
 1. **Changed control.** The service may listen on `127.0.0.1`, on a port the system picks, from the owner's command or press until the page is signed out. Spec 0020's "Never: open a localhost HTTP port" (S9) then stands for the panel in the Antigravity app only. An ADR records the change.
 2. **New boundary: a request to the local web server.** Crosses: the owner's acts of S4.3, and what the panel shows. Controls: S3.2, S3.3 and S5.2.
-3. **Residual:** a website in the owner's browser can find out that something listens on the port, and nothing more.
+3. **Residual:** a website in the owner's browser can find out that something listens on the port, and nothing more. A steered model can do what S5.2 and the end of S6 say.
 4. **Widened:** the list of the owner's acts (R7, and **Merges and acts**) gains the browser panel: a level with its goal, a permission request's answer, a stop, a takeover, a mark and a tick.
 5. **Data off the machine:** a press of a link opens `github.com` or `linear.app`, as from the Antigravity panel. The service and the page send nothing else off the machine.
-6. **The data table** of `docs/security/brigade.md` gains the Claude Code lead's state, the code and the token, with where each lives and can go.
+6. **The data table** of `docs/security/brigade.md` gains the Claude Code lead's state, the code, the token and the seat key, with where each lives and can go.
 
 ## S10. If the owner wants a phone
 
@@ -376,7 +376,7 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 14. The panel shows the same roster cards, to-dos, ticks, level, decisions, marks and pull requests of a Claude Code lead as its pane, within 15 seconds of a change. Its member cards are the lead's own by S5.4: with two leads, each with a member that has no roster card, each lead's list has its own member and not the other's. The service writes none of it to disk and runs no `gh` for it.
 15. From a page on a Claude Code lead, a request of a member that the lead started is answered, and a member taken over there is shown in full by the lead's own `status`.
 16. A mark, a tick and a level with its goal from the browser are written by the mod, through the paths of the pane, once each. A press that the mod did not fetch within 5 seconds is never applied later. The mod refuses any other act in a `listen` answer, and leaves a field that it does not know.
-17. A session id has one seat, which the last connection to ask for it has. A `state` and a `listen` from a connection without a seat are refused. A seat and its state are gone when its connection ends, and 15 seconds after its last call. After the page is signed out the mod makes no more calls, and in a session where the command was never typed it makes none.
+17. A session id has one seat, which the last connection to ask for it has. A `state`, a `listen`, a `move` and a `leave` without its key are refused, also from the same connection, and with its key from another. A seat and its state are gone when its connection ends, and 15 seconds after its last call. After the page is signed out the mod makes no more calls, and in a session where the command was never typed it makes none.
 18. Live, with the owner: one page in the default browser on Windows leads a Claude Code session and then an Antigravity conversation: a permission request answered, a decision flagged, a to-do ticked, a level lowered, a line copied.
 
 ## S13. Out of scope

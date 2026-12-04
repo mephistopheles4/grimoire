@@ -107,7 +107,7 @@ export const WEB_SAYS = {
 export const SEAT_REFUSALS = {
   client: 'only the Brigade mod of a Claude Code session may ask for this',
   session: 'session: not an id that a Claude Code session can have in the panel',
-  seat: 'seat: this connection has none',
+  seat: 'seat: this connection has none with that key',
   state: 'input: not what the Brigade mod sends',
   refused: "the lead's session does not take that press",
   level: "the lead's level or goal is not what you set: look again",

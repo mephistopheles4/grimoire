@@ -272,7 +272,8 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open another page, or the service ends. Nothing
-is lost: open it again from your lead. Closing the tab doesn't sign you out, so press **Sign out** when you are done. What the page can reach:
+is lost: open it again from your lead. Closing the tab doesn't sign you out, so press **Sign out** when you are done, and
+before you let an agent drive that browser: it can read and press there what you can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 
 ## The skill's own pages

@@ -244,7 +244,7 @@ need, without overwhelming me or showing me too much.
 | name-back | the list the head chef shows before an act that cannot be undone, naming exactly what it will touch |
 | permission warning (**Decided**) | the band above the prompt that says what the head chef's sessions put at risk, with an I understand button and a Don't show again box |
 | level (*Proposed*) | how much the lead decides alone: 1 Manual, 2 Auto or 3 Turbo, set only by the owner: a press on the Brigade pane's slider or in its footer popover, a `/brigade manual`, `/brigade auto` or `/brigade turbo` command, or a press in the Brigade panel in a browser |
-| goal | the work a level-2 or level-3 lead runs toward, in the owner's words in the lead's chat or in a `/brigade auto` or `/brigade turbo` command |
+| goal | the work a level-2 or level-3 lead runs toward, in the owner's words in the lead's chat, in a `/brigade auto` or `/brigade turbo` command, or in the Brigade panel in a browser |
 | waiting entry | a decision the lead logs for the owner, with no pick, shown in the Decisions tab as "Waits for you" |
 | quiet note | the one turn the Brigade mod hands the lead naming members that went idle or stopped with no report since its last message |
 | pull request note (*Proposed*) | the one turn the Brigade mod hands the lead naming members whose pull request has failed checks, a conflict, an approval or a new review, is ready to merge, had its target branch move, or can't be read |
@@ -335,7 +335,8 @@ GRIM-71), and "Pull request note", *Proposed* (2.25.0, GRIM-33).
   footer popover, a `/brigade manual`, `/brigade auto` or `/brigade turbo`
   command, or a press in the Brigade panel in a browser.
 - **Goal:** the work a level-2 or level-3 lead runs toward, in the owner's
-  words in the lead's chat or in a `/brigade auto` or `/brigade turbo` command.
+  words in the lead's chat, in a `/brigade auto` or `/brigade turbo` command, or
+  in the Brigade panel in a browser.
 - **The owner's words:** what the owner types in the lead's chat, or a clear
   yes heard after a say-back that names the act and its cost, for that act
   alone; or, for a filing that goes on after its say-back, the heard request

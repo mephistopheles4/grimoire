@@ -10771,13 +10771,14 @@ const typedBrowser = ($: any, kind: string | null = 'composer') => typedLevel($,
 // with the presses the test put in.
 function browserService(w: World, $: any) {
   w.top = $
-  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: SID } as Record<string, unknown> }
+  const s = { calls: 0, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], isOver: false, opened: { said: BROWSER_OPENED, seat: 'seat-key' } as Record<string, unknown> }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
     const b = e.args.engine?.browser
     if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
     if ('open' in b) return s.opens.push(b), says(s.opened)
+    if (b.seat !== 'seat-key') return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
     if ('state' in b) return s.states.push(b.state), s.order.push('state'), says({})
     if ('move' in b) return s.moves.push(b.move), says({})
@@ -10810,9 +10811,9 @@ test('0021 claim 12: /brigade browser opens the pane and a browser for the owner
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
   expect(w.open).toBe(true)
   expect(s.opens).toEqual([{ open: { session: SID } }])
-  // A second one gets a new page on the same seat.
+  // A second one sends the key, and gets a new page on the same seat.
   expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
-  expect(s.opens[1]).toEqual({ open: { session: SID } })
+  expect(s.opens[1]).toEqual({ open: { session: SID }, seat: 'seat-key' })
 })
 
 test('0021 claim 12: with the pane not placed it says so and opens no browser, and it says what the service says when it opens none', async ($, on) => {
@@ -11001,7 +11002,7 @@ test('0021 claim 17: the mod calls nothing before the command, nor after the pag
   await quiet()
 })
 
-test('0021 claim 17: after a clear the seat moves to the new session id', async ($, on) => {
+test('0021 claim 17: after a clear the seat moves to the new session id with the same key', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100)])))
   const s = browserService(w, $)
   await typedBrowser($)

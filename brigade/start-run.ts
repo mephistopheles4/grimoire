@@ -54,15 +54,15 @@ export type EngineAnswer =
 // --- the Brigade panel in a browser (docs/spec/0021-brigade-panel-browser.md, S5) ---
 //
 // The mod's `status` calls for it have `engine: { config, browser }`. The seat is the place
-// that the service gives one session on one connection.
+// that the service gives one session on one connection, and `seat` is its key.
 
 /** What the mod asks: to open a page, to give its seat another session id, to keep what its pane shows, to hear of a press, or to end the seat. */
 export type BrowserInput =
-  | { open: { session: string } }
-  | { move: { session: string } }
-  | { state: LeadState }
-  | { listen: { results: PressResult[] } }
-  | { leave: true }
+  | { open: { session: string }; seat?: string }
+  | { seat: string; move: { session: string } }
+  | { seat: string; state: LeadState }
+  | { seat: string; listen: { results: PressResult[] } }
+  | { seat: string; leave: true }
 
 /** What a lead's pane shows. A list that the mod cannot read is left out. */
 export type LeadState = {
@@ -94,7 +94,7 @@ export type Press = PressAct & { id: string }
 /** What came of a press. Nothing changed but when it is `done`. */
 export type PressResult = { id: string; result: 'done' | 'changed' | 'no room' | 'unwritten' | 'refused' }
 
-/** What the service answers the mod, as JSON. `said` is for the owner, `seat` is the session that has one now, and `isOver` ends it. */
+/** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. */
 export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[] }
 
 /** What one answer of the service tells the mod: an empty one is an older service's, and undefined a failure. */

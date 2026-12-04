@@ -57,8 +57,9 @@ type Waiting = { press: Press; isFetched: boolean; timer: NodeJS.Timeout; settle
 /** What came of a press: what the mod says, or that it never heard of it. */
 type Came = PressResult['result'] | 'unheard'
 
-/** The place of one session in the panel. A connection has one at most. */
+/** The place of one session in the panel. A model shares its connection with its mod, and the key tells the mod's calls from the model's. */
 type Seat = {
+  key: string
   who: Caller
   lead: string
   /** Missing until the mod's first `state`. */
@@ -155,15 +156,15 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
 
   const canSit = (lead: unknown): lead is string => typeof lead === 'string' && SESSION_ID.test(lead) && !leads.callerOf(lead)
 
-  /** Ends the seat that another connection has under this id: one session id has one seat, and the last to ask has it. */
-  function clear(lead: string, who: Caller): void {
+  /** Ends another seat under this id: one session id has one seat, and the last to ask has it. */
+  function clear(lead: string): void {
     const other = seats.get(lead)
-    if (other && other.who !== who) drop(other)
+    if (other) drop(other)
   }
 
   function move(seat: Seat, lead: string): void {
     if (seat.lead === lead) return
-    clear(lead, seat.who)
+    clear(lead)
     seats.delete(seat.lead)
     seat.lead = lead
     seat.shown = undefined
@@ -175,12 +176,12 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
   async function open(who: Caller, lead: unknown, own: Seat | undefined): Promise<BrowserAnswer | { refused: string }> {
     if (!canSit(lead)) return { refused: SEAT_REFUSALS.session }
     if (!web.canOpen()) return { said: WEB_SAYS.unsupported }
-    const seat = own ?? { who, lead, presses: new Map() }
+    const seat = own ?? { key: randomBytes(16).toString('hex'), who, lead, presses: new Map() }
     if (own) {
       move(own, lead)
       keep(own)
     } else {
-      clear(lead, who)
+      clear(lead)
       seats.set(lead, seat)
     }
     const opened = await web.open(lead)
@@ -188,7 +189,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     // Its connection can have ended meanwhile, and the page its sign-in.
     if (seats.get(lead) !== seat) return { said: WEB_SAYS[opened] }
     keep(seat)
-    return { said: WEB_SAYS[opened], seat: lead }
+    return { said: WEB_SAYS[opened], seat: seat.key }
   }
 
   function settle(seat: Seat, results: PressResult[]): void {
@@ -240,7 +241,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
     const why = refusalOf(who, engine, meta)
     if (why) return { refused: why }
     const given = (engine.browser ?? {}) as Args
-    const own = [...seats.values()].find(seat => seat.who === who)
+    const own = [...seats.values()].find(seat => seat.key === given.seat && seat.who === who)
     if (given.open) return open(who, (given.open as Args).session, own)
     if (!own) return { refused: SEAT_REFUSALS.seat }
     if (given.leave) {

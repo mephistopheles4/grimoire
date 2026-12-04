@@ -26,7 +26,8 @@ the owner only through you.
   footer popover, a `/brigade manual`, `/brigade auto` or `/brigade turbo`
   command, or a press in the Brigade panel in a browser.
 - **Goal:** the work a level-2 or level-3 lead runs toward, in the owner's
-  words in the lead's chat or in a `/brigade auto` or `/brigade turbo` command.
+  words in the lead's chat, in a `/brigade auto` or `/brigade turbo` command, or
+  in the Brigade panel in a browser.
 - **The owner's words:** what the owner types in the lead's chat, or a clear
   yes heard after a say-back that names the act and its cost, for that act
   alone; or, for a filing that goes on after its say-back, the heard request

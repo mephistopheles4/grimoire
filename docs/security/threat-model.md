@@ -112,7 +112,7 @@ flowchart LR
 
 ### Merges and acts
 
-**Crosses:** a merge to `main`, which reaches every installer; a GitHub act, such as a post, merge, close or branch delete, that the head chef or the pane makes on the owner's word, a twice-pressed quick action in the Antigravity app's Brigade panel included; a permission request's answer, a stop, a takeover and the level that the owner presses there or in the Codex app's, where the owner pastes a quick action's line and sends it; in the Brigade panel in a browser a permission request's answer, a stop, a takeover, a lower level, a mark and a tick, and no GitHub act; a release.
+**Crosses:** a merge to `main`, which reaches every installer; a GitHub act, such as a post, merge, close or branch delete, that the head chef or the pane makes on the owner's word, a twice-pressed quick action in the Antigravity app's Brigade panel included; a permission request's answer, a stop, a takeover and the level that the owner presses there or in the Codex app's, where the owner pastes a quick action's line and sends it; in the Brigade panel in a browser a permission request's answer, a stop, a takeover, a level with its goal, a mark and a tick, and no GitHub act; a release.
 
 **Controls:**
 
@@ -140,14 +140,14 @@ flowchart LR
 
 **Controls:**
 
-- The service listens only from the owner's press on **Open in browser** in the Antigravity app, or their `/brigade browser` at the prompt of a Claude Code lead, until the page is signed out, and for one page at a time. The press has the guards of the panel's other presses. The command counts only with the engine's stamp of an Enter at this computer. The service takes the call that the command makes from no app's chat and from no member. The link is in no answer, file or log.
-- A link works once, for 60 seconds. It gives a token of 256 bits, which the tab keeps and no cookie has.
+- The service listens only from the owner's press on **Open in browser** in the Antigravity app, their `/brigade browser` at the prompt of a Claude Code lead, or a model's `status` call that Claude Code let through, until the page is signed out, and for one page at a time. The press has the guards of the panel's other presses. The command counts only with the engine's stamp of an Enter at this computer. The service takes the call that the command makes from no app's chat and from no member, and each later one only with the seat's key, which the model of the same session has not. The link is in no answer, file or log.
+- A link works once, for 60 seconds. It gives a token of 256 bits, which the tab keeps and no cookie has. The browser may write it to its own files.
 - Against a website: an exact `Host`, an exact `Origin`, JSON alone, no answer that lets another site read it, and a page that no other may frame. The page runs only its own script and style, by their hashes.
 - A page can call eight of the panel's tools, named in a list, for live leads only. It cannot write to a chat or switch the microphone. For a Claude Code lead the mod stays the only writer: it takes a level with its goal, a mark and a tick, and nothing else.
 
 [Detail](brigade.md#the-brigade-panel-in-a-browser).
 
-**Residual:** none of the accepted classes covers it; see [Open issues](#open-issues).
+**Residual:** a website can find out that something listens; see [Open issues](#open-issues). A model that the owner lets drive that browser can read and press in the page what they can, a level with its goal included, and a steered model whose `status` calls pass can show it a false lead: the owner took the first with row 4 of the audit on GRIM-164, and neither is one of the classes below.
 
 ## Scope
 
