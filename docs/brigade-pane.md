@@ -217,8 +217,8 @@ look at another conversation it goes out of sight but keeps asking the service, 
   service puts it back to 1.
 - The voice bar is there while Incantation runs.
 
-The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not, so there the
-lead looks after both as it does with the pane closed.
+The pane tells the lead when a session goes quiet or a pull request needs something. The panel does not. There the lead
+looks at pull requests on a timer, and nothing watches for a session that goes quiet, so look at the panel for those.
 
 When the panel says that this page has ended, close it and open it again. That happens after a restart of the Brigade
 service, and after the page was read ten more times. Your decisions are kept. After a restart the level is 1, and
