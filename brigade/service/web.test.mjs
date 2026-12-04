@@ -381,6 +381,8 @@ test('claim 5: a token ends at sign-out, and not by its age', async t => {
   const { token } = await signIn(made);
   t.mock.timers.tick(24 * 60 * MINUTE);
   await says(200, '{}', ask(made.port, '/call', { token }));
+  // The service's own timer is a real one, and its close has to clear it.
+  t.mock.timers.reset();
 });
 
 test('claim 6: a signed-in page neither keeps the service alive nor holds up a restart', LIMIT, async () => {
