@@ -6,6 +6,7 @@
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
 import { isCodexLead } from './codex.ts'
+import { ownCopyIsOld } from './copies.ts'
 import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
@@ -83,16 +84,22 @@ export async function answer(
   const error = (code: number, text: string) => ({ jsonrpc: '2.0', id, error: { code, message: text } })
 
   switch (method) {
-    case 'initialize':
+    case 'initialize': {
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
       who.host = hostOf(params, who.host)
+      who.isGreeted = true
+      const notes = [
+        ...(service.restartWaits ? [RESTART_WAITS] : []),
+        ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, (params.clientInfo as Message | undefined)?.name)] : []),
+      ]
       return result({
         protocolVersion: PROTOCOLS.find(p => p === params.protocolVersion) ?? PROTOCOLS[0],
         capabilities: { tools: {}, ...(hasPanel(who) ? { resources: {} } : {}) },
         serverInfo: { name: SERVER_NAME, version: service.version },
-        ...(service.restartWaits ? { instructions: RESTART_WAITS } : {}),
+        ...(notes.length > 0 ? { instructions: notes.join(' ') } : {}),
       })
+    }
     case 'ping':
       return result({})
     case 'tools/list': {
@@ -121,7 +128,13 @@ export async function answer(
         const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
         return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
       }
-      return result(toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta))))
+      const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))
+      // A session that initialized with a service since replaced is told here, beside its first answer. The mod's own calls reach no model.
+      if (who.olderCopy && !who.isGreeted && !args.engine) {
+        who.isGreeted = true
+        given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy) })
+      }
+      return result(given)
     }
   }
   return error(-32601, 'The Brigade service does not know this method.')

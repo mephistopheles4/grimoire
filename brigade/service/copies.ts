@@ -1,0 +1,44 @@
+// The copies of the plugin on one machine: which of two is newer, and what a session
+// or a lead is told of an older one (docs/spec/0017-brigade-service.md, S3.14). Each app
+// updates its own copy. Nothing here asks the network for the newest version.
+
+import { CLAUDE_CODE } from './names.ts'
+
+/** The longest text that is read as a version. */
+const MAX_VERSION = 20
+
+const parts = (v: unknown) => (typeof v === 'string' && v.length <= MAX_VERSION ? /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number) : undefined)
+
+/** Whether version `a` is newer than `b`. What is no version is never newer, nor older. */
+export function isNewer(a: unknown, b: unknown): boolean {
+  const [left, right] = [parts(a), parts(b)]
+  if (!left || !right) return false
+  const i = left.findIndex((part, at) => part !== right[at])
+  return i >= 0 && left[i] > right[i]
+}
+
+/** A copy older than the service's: its version and the service's, each three numbers with dots. */
+export type OlderCopy = { version: string; service: string }
+
+/** What a shim's hello says of its copy, when that is older than the service's. Any other text is dropped here. */
+export const olderCopy = (version: unknown, service: string): OlderCopy | undefined => (isNewer(service, version) ? { version: version as string, service } : undefined)
+
+const CLAUDE =
+  'For Claude Code in a terminal and its background sessions: run `claude plugin marketplace update mephistopheles4`, then `claude plugin update grimoire@mephistopheles4`. The Claude Desktop app has a copy of its own, which it updates when it restarts.'
+const ANTIGRAVITY = 'For Antigravity: run `agy plugin install https://github.com/mephistopheles4/grimoire`.'
+
+/** The app, by a member's harness or by the name a client gives when it initializes. Any other name gets the words for both. */
+function howTo(app: unknown): string {
+  if (app === CLAUDE_CODE) return CLAUDE
+  if (app === 'antigravity' || app === 'antigravity-client') return ANTIGRAVITY
+  return `${CLAUDE} ${ANTIGRAVITY}`
+}
+
+const told = (whose: string, { version, service }: OlderCopy, app: unknown) =>
+  `${whose} grimoire plugin is version ${version}, older than the Brigade service's ${service}. Tell the owner, and do not update it yourself. ${howTo(app)} Sessions that are open keep the old version.`
+
+/** What a session on an older copy is told. */
+export const ownCopyIsOld = (copy: OlderCopy, app?: unknown): string => told("This session's", copy, app)
+
+/** What the lead is told of a member on an older copy. */
+export const memberCopyIsOld = (copy: OlderCopy, harness: string): string => told("This member's", copy, harness)
