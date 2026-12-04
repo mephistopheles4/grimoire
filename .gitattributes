@@ -6,8 +6,12 @@
 # IBM's own copy of the licence, kept byte for byte. It ships with CRLF line
 # endings; normalising them would make the file no longer the one IBM publishes.
 skills/groundtrack/assets/OFL.txt -text
-skills/eagle-eye/assets/OFL.txt -text
+docs/brand/plex/OFL.txt -text
 skills/contract/assets/OFL.txt -text
+
+# Vellum's files, kept byte for byte: a test compares their hashes.
+skills/eagle-eye/assets/vellum.* -text
+skills/eagle-eye/assets/OFL-*.txt -text
 
 # The directory listing's icon. Line-ending conversion corrupts a PNG as it
 # does a woff2.

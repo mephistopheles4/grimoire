@@ -11,9 +11,10 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { renderer, exampleBox, run, scriptBlocks } from './helpers.mjs';
 
@@ -305,16 +306,16 @@ test('the sheet sits in the zone border, with the réseau on its field and not u
   const out = join(work, 'zones.html');
   assert.equal(run(renderer, [exampleBox, '--out', out]).code, 0);
   const html = readFileSync(out, 'utf8');
-  assert.match(html, /<body class="av-paper">/);
+  assert.match(html, /<body class="vl-paper">/);
   // The bundle's own comment shows the same markup, so read the body only.
   const body = html.slice(html.indexOf('<body'));
-  const edges = [...body.matchAll(/<(ol|div) class="(av-zones-edge av-zones-edge--\w+|av-zones-field av-grid)"/g)].map(m => m[2]);
-  assert.deepEqual(edges, ['av-zones-edge av-zones-edge--top', 'av-zones-edge av-zones-edge--left',
-    'av-zones-field av-grid', 'av-zones-edge av-zones-edge--right', 'av-zones-edge av-zones-edge--bottom']);
-  assert.match(html, /<div class="av-zones-field av-grid"><div class="sheet">/);
+  const edges = [...body.matchAll(/<(ol|div) class="(vl-zones-edge vl-zones-edge--\w+|vl-zones-field vl-grid)"/g)].map(m => m[2]);
+  assert.deepEqual(edges, ['vl-zones-edge vl-zones-edge--top', 'vl-zones-edge vl-zones-edge--left',
+    'vl-zones-field vl-grid', 'vl-zones-edge vl-zones-edge--right', 'vl-zones-edge vl-zones-edge--bottom']);
+  assert.match(html, /<div class="vl-zones-field vl-grid"><div class="sheet">/);
   // The zone border is the only frame: the sheet has no border of its own and
   // fills the field, so the page is not framed twice.
-  assert.match(html, /#zones>\.av-zones-field\{[^}]*padding:0\}/);
+  assert.match(html, /#zones>\.vl-zones-field\{[^}]*padding:0\}/);
   assert.doesNotMatch(html.match(/\n\.sheet\{[^}]*\}/)[0], /border/);
   // Drawing sheets skip I and O, so a zone letter never reads as a figure.
   assert.equal(html.match(/LETTERS = '([A-Z]+)'/)[1], 'ABCDEFGHJKLMNPQRSTUVWX');
@@ -356,13 +357,36 @@ test('the page loads no code from anywhere else', () => {
   assert.doesNotMatch(html, /@import/i);
   assert.doesNotMatch(html, /XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon/);
   assert.equal(/<script[^>]+src=/i.test(html), false, 'no script is loaded from a URL');
-  // The faces are here instead, inlined: two subsets for each of three weights,
-  // each under the unicode-range IBM declares for it. The brace matters — the
-  // vendored design-system bundle's header explains in prose that a stylesheet
-  // cannot embed a binary, so a bare /@font-face/ would count that sentence.
-  assert.equal((html.match(/@font-face\{/g) || []).length, 6);
-  assert.equal((html.match(/src:url\(data:font\/woff2;base64,/g) || []).length, 6);
-  assert.equal((html.match(/unicode-range:/g) || []).length, 6);
+  // The faces are here instead, inlined: one variable font for each of three
+  // families. The brace matters: a comment that says @font-face is not a rule.
+  assert.equal((html.match(/@font-face\{/g) || []).length, 3);
+  assert.equal((html.match(/src:url\(data:font\/woff2;base64,/g) || []).length, 3);
+  assert.equal((html.match(/unicode-range:/g) || []).length, 3);
+});
+
+// Vellum at commit 8b576145523931ae47dbf3e59cf937fb5a0963e0, which
+// assets/FONTS.md names. The sha256 of each file as that commit holds it.
+const VELLUM = {
+  'OFL-Archivo.txt': '85a00ecb7093f5833798f25854193df8409c46167c287e4b042babcc82d0dd80',
+  'OFL-ChivoMono.txt': '3cd1e8214fbe8eecdb4e7de704ae5e042434f3b1d9aab64755cbc3e8ef10b535',
+  'OFL-PublicSans.txt': '3c54bbdff76f73d94256e08d6b9f972349006526abfe53c972d2119188b5535f',
+  'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
+  'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',
+  'public-sans-latin.woff2': 'c1b6da516e0062e9c2f341b3a51dd2d621d946da72f06c6cfe05fd9d2dd8622d',
+  'vellum.behaviours.js': '5737507bd4e37cb5a1331888e0debd7b79555e0dd1738dd8ba3c5a39999def64',
+  'vellum.bundle.css': '5a18f3dc46381669d84c4cf560f116d1bddd46002970bb02ba2919c49ede6511',
+};
+
+test('the Vellum copy is byte for byte the one at the commit FONTS.md names, and the page carries it', () => {
+  const assets = join(dirname(renderer), 'assets');
+  const got = readdirSync(assets).filter(f => f !== 'FONTS.md').sort()
+    .map(f => [f, createHash('sha256').update(readFileSync(join(assets, f))).digest('hex')]);
+  assert.deepEqual(Object.fromEntries(got), VELLUM);
+  assert.ok(readFileSync(join(assets, 'FONTS.md'), 'utf8').includes('8b576145523931ae47dbf3e59cf937fb5a0963e0'));
+  const out = join(work, 'vellum.html');
+  assert.equal(run(renderer, [exampleBox, '--out', out]).code, 0);
+  const html = readFileSync(out, 'utf8');
+  for (const f of ['vellum.bundle.css', 'vellum.behaviours.js']) assert.ok(html.includes(readFileSync(join(assets, f), 'utf8')), f);
 });
 
 test('the page carries no leftover module.exports line', () => {
@@ -528,7 +552,7 @@ test('box text that spells a placeholder lands as text, not as a template insert
   // why that spelled a later placeholder took that insert: the page's code
   // went into the title, and its own slot stayed empty. The fills now happen
   // in one pass, so text that one fill inserts is never searched again.
-  const spellings = '/*DATA*/ /*MODULE*/ /*FONTS*/ /*AVIATION*/ <!--TOUR-->';
+  const spellings = '/*DATA*/ /*MODULE*/ /*FONTS*/ /*VELLUM*/ /*BEHAVIOURS*/ <!--TOUR-->';
   const b = box();
   b.title = `A box ${spellings}`;
   b.rel.a1.why = `A reason holding ${spellings}`;

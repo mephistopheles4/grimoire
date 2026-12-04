@@ -109,7 +109,7 @@ test('the index is the same design as the pages it links', () => {
   // rendered dark and every page it linked rendered light: a visible flip on
   // each click-through, not a style inconsistency.
   //
-  // Both now wear the Aviation bundle outright rather than a transcription of
+  // Both now wear the Vellum bundle outright rather than a transcription of
   // it, which is what makes "the same design" checkable instead of a promise.
   const dir = tree();
   const r = run(buildIn(dir), [], { cwd: dir });
@@ -119,7 +119,7 @@ test('the index is the same design as the pages it links', () => {
 
   // The bundle's own header line. If either side stops carrying it, they have
   // stopped sharing a source and this test is the place that says so.
-  for (const marker of ['AVIATION — BUNDLE', '--av-paper', '--av-ink', '--av-font']) {
+  for (const marker of ['VELLUM DESIGN SYSTEM — GENERATED BUNDLE', '--vl-paper', '--vl-ink', '--vl-font-prose']) {
     assert.ok(index.includes(marker), `the index must carry ${marker}`);
     assert.ok(page.includes(marker), `the page must carry ${marker}`);
   }
@@ -130,11 +130,11 @@ test('the index is the same design as the pages it links', () => {
   // read that key, so a reader who picked dark on a report does not get a light
   // flash from the index on the way back.
   //
-  // The OS read is asserted ABSENT — as `matchMedia`, the mechanism, not as
-  // the words "prefers-color-scheme". Both pages say those words in a comment,
-  // explaining why they do NOT consult it, and a test that forbids the phrase
-  // forbids the explanation with it. This asserted the phrase for one run and
-  // failed on that comment, which is the whole argument in one failure.
+  // The OS read is asserted ABSENT as `matchMedia` asked about the colour
+  // scheme, the mechanism, and not as the words "prefers-color-scheme", which a
+  // comment may use to say why the OS is not consulted. Vellum's script does ask
+  // `matchMedia` about reduced motion, and that is the reader's own setting for
+  // exactly this.
   //
   // It shipped reading the OS for one release and that was the wrong default:
   // an OS preference is a preference about a desktop, not a request about this
@@ -147,9 +147,9 @@ test('the index is the same design as the pages it links', () => {
   // has ALREADY decided, so form controls and scrollbars match the ground.
   for (const html of [index, page]) {
     assert.doesNotMatch(html, /color-scheme:\s*light\s+dark/, 'neither may hand the choice to the browser');
-    assert.doesNotMatch(html, /matchMedia\s*\(/, 'neither may consult the OS');
-    assert.match(html, /localStorage\.getItem\('aviation-scheme'\)/, 'both read the saved choice');
-    assert.match(html, /setAttribute\('data-aviation-scheme','dark'\)/);
+    assert.doesNotMatch(html, /matchMedia\s*\([^)]*color-scheme/, 'neither may consult the OS');
+    assert.match(html, /localStorage\.getItem\('vellum-scheme'\)/, 'both read the saved choice');
+    assert.match(html, /setAttribute\('data-vl-scheme','dark'\)/);
   }
 
   // Only the report carries a control. The index is a list of links, not a tool
@@ -181,16 +181,11 @@ test('the site adds no external reference at all', () => {
   // anchor is not a request the page makes; the negative lookahead above says
   // so precisely rather than exempting every href.
   assert.match(index, /<a href="https:\/\/github\.com\/mephistopheles4\/grimoire">/);
-  // The faces are here instead, and under the same contract as the rendered
-  // pages: two subsets per weight, each with the range IBM declares for it.
-  // The index shipped these WITHOUT a range for one commit. Two rules for one
-  // family and weight with no range both default to U+0-10FFFF and fully
-  // overlap, so only the last — Pi, which has no Latin letters — is in force.
-  // It happened to render because Chromium walks back to the earlier face in
-  // the family; that is not a contract. This is the assertion that was missing.
-  assert.equal((index.match(/@font-face\{/g) || []).length, 6);
-  assert.equal((index.match(/src:url\(data:font\/woff2;base64,/g) || []).length, 6);
-  assert.equal((index.match(/unicode-range:/g) || []).length, 6);
+  // The faces are here instead, the same three the rendered pages carry, each
+  // with its range.
+  assert.equal((index.match(/@font-face\{/g) || []).length, 3);
+  assert.equal((index.match(/src:url\(data:font\/woff2;base64,/g) || []).length, 3);
+  assert.equal((index.match(/unicode-range:/g) || []).length, 3);
 });
 
 test('a box that wants the listing page name refuses, rather than being overwritten', () => {
