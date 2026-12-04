@@ -10847,9 +10847,15 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText([kept(1, 100), kept(2, 200, { source: 'owner', question: 'Out of its fixed shape' })]))
     seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 100, state: 'flagged', at: 150 }]))
+    w.ghOut = JSON.stringify([ghPr(341), ghPr(342)])
+    w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7)])
+    seed(w, FILE, JSON.stringify({ cards: [ALPHA, BETA], todos: [] }))
+    liveRows(w, [{ name: 'lead-a', status: 'idle', sessionId: SID }, { name: 'alpha', status: 'idle', sessionId: PEER }])
   })
   const s = browserService(w)
-  await call($, { cards: [card('alpha')], todos: [{ id: 'one', text: 'Look at it' }] })
+  await call($, { cards: [ALPHA, BETA], todos: [{ id: 'one', text: 'Look at it' }] })
+  await w.clock.advance(10000)
+  await w.clock.settle()
   await typedBrowser($)
   const [first] = s.states
   expect(first.name).toBe('lead-a')
@@ -10857,6 +10863,14 @@ test('0021 claim 14: the service gets what the pane shows, again within 15 secon
   expect(first.level).toEqual({ level: 1, setAt: 0 })
   expect(first.log.entries.map((e: any) => e.id)).toEqual(['1'])
   expect(first.marks.marks).toEqual([{ log: SID, id: '1', entryAt: 100, state: 'flagged', at: 150 }])
+  const row = { state: 'open', additions: 12, deletions: 3, updatedAt: 0 }
+  expect(first.pulls).toEqual({
+    base: [{ ...row, number: 341, title: 'Title 341', repo: 'o/r' }],
+    named: [{ ...row, number: 7, title: 'Title 7', repo: 'other/proj' }],
+    pinned: 'o/r',
+    isDown: false,
+  })
+  expect(first.moves).toEqual([{ name: 'alpha', value: 'idle' }])
   await w.clock.advance(30000)
   await w.clock.settle()
   const still = s.states.length
@@ -10953,11 +10967,15 @@ test('0021 claim 17: the mod calls nothing before the command, nor after the pag
   await seated()
   expect(s.opens[1]).toEqual({ open: { session: SID } })
   const answers = w.service
-  w.service = () => (s.calls++, { deny: 'SECRET' })
-  await second()
-  await quiet()
-  w.service = answers
-  await seated()
+  // The last one is an older service's, which answers with its members.
+  for (const answer of [{ deny: 'SECRET' }, { value: { content: [{ type: 'text', text: 'No members.' }], isError: false } }]) {
+    w.service = () => (s.calls++, answer)
+    await second()
+    await quiet()
+    w.service = answers
+    await seated()
+  }
+  // The kit can't raise the owner's own close: tests/brigade-view.test.mjs reads that hook.
   w.open = false
   await w.clock.advance(10000)
   await w.clock.settle()

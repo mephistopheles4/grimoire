@@ -11,7 +11,7 @@ import type { GhPr } from '../roster.ts'
 import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { BrowserAnswer, LeadState, Press, PressAct, PressResult } from '../start-run.ts'
 import { movesFrom } from '../view.ts'
-import { count, each, shape } from './files.ts'
+import { count, each, openFiles, shape } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { conversationOf, isAutonomy, isLine, isTicks } from './leads.ts'
 import type { Autonomy, Checked, Leads, Listed, Ticks } from './leads.ts'
@@ -97,7 +97,8 @@ const isState = shape({
   level: () => true,
   'log?': () => true,
   marks: () => true,
-  moves: v => each(shape({ name: isText(80), value: w => w === 'waiting' || w === 'idle' }))(v) && (v as object[]).length <= MAX_CARDS,
+  // As long as a title gets in the roster, which counts an emoji as one.
+  moves: v => each(shape({ name: isText(160), value: w => w === 'waiting' || w === 'idle' }))(v) && (v as object[]).length <= MAX_CARDS,
   pulls: shape({ base: isRows, named: isRows, 'pinned?': v => typeof v === 'string' && REPO.test(v), isDown: v => typeof v === 'boolean' }),
 })
 const isResult = shape({ id: isText(32), result: v => ['done', 'changed', 'no room', 'unwritten', 'refused'].includes(v as string) })
@@ -142,9 +143,10 @@ function wordsFor({ act }: PressAct, result: Came): string {
   return { level: PANEL_REFUSALS.onlyDown, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
 }
 
-export function openSeats({ leads, members, web }: { leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
+export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
   /** By its lead, so one session id has one seat over all connections. */
   const seats = new Map<string, Seat>()
+  const files = openFiles(folder)
 
   function giveUp(seat: Seat): void {
     for (const { isFetched, settle } of [...seat.presses.values()]) settle(isFetched ? undefined : 'unheard')
@@ -325,7 +327,12 @@ export function openSeats({ leads, members, web }: { leads: Pick<Leads, 'callerO
 
   return {
     async call(who, engine, signal, meta) {
-      return { text: JSON.stringify(await answer(who, engine, signal, meta)) }
+      try {
+        return { text: JSON.stringify(await answer(who, engine, signal, meta)) }
+      } catch (problem) {
+        files.error('tool status', problem)
+        return { refused: REFUSALS.service }
+      }
     },
     live: () =>
       [...seats.values()].flatMap(({ lead, shown }) => {

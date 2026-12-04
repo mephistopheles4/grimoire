@@ -236,8 +236,8 @@ is one page at a time: opening another ends the one before.
 
 An Antigravity conversation is in the list while it is open. A Claude Code lead joins when you type `/brigade browser` in
 it, and is there as long as its Brigade pane is open and the page is signed in. The page shows what that pane shows of its
-cards, to-dos, level, decisions and pull requests, up to 15 seconds later, and only the lead's own sessions. A Claude Code
-session's own permission prompt is not there: answer it in that session.
+cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
+is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 
 You can do there what you do in the Antigravity app's panel, with these differences:
 

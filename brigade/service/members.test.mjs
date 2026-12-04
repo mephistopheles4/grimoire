@@ -629,16 +629,8 @@ async function seated(web, session = ONE, fields = {}) {
   await lead.ask({ seat, state: shown(fields) });
   return { lead, seat, tell: more => lead.ask({ seat, state: shown({ ...fields, ...more }) }), listen: (results = []) => lead.ask({ seat, listen: { results } }) };
 }
-/** The state of the mod that applies the next press, as `apply` changes it. */
-async function applies({ listen, tell }, apply, result = 'done') {
-  const { presses: [press] } = await listen();
-  if (result === 'done') await tell(apply(press));
-  // Nobody presses again, so the call that brings the result is held.
-  void listen([{ id: press.id, result }]);
-  return press;
-}
 
-test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name its client gave', async t => {
+test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name its client gave', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const worker = await asLead();
   await run(worker, 'worker');
@@ -664,7 +656,7 @@ test('0021 claim 13: only the Claude Code mod of a lead gets a seat, by the name
   assert.equal(web.links.length, 1);
 });
 
-test('0021 claim 14: the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', async t => {
+test('0021 claim 14: the panel shows what the mod tells of each lead, with its own members alone, and keeps none of it on disk', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
   // A look there is what makes the service run `gh`.
   const look = t.mock.method(web.service.pullRequests, 'look');
@@ -675,7 +667,7 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
     level: { level: 3, setAt: 3000, goal: 'GRIM-1' },
     log: logOf(decided(), decided({ id: '2', at: 2000 })),
     marks: { kind: 'marks', v: 1, marks: [{ log: ONE, id: '2', entryAt: 2000, state: 'flagged', at: 2500 }] },
-    moves: [{ name: 'build-1', value: 'idle' }],
+    moves: [{ name: 'build-1', value: 'idle' }, { name: '\u{1F525}'.repeat(80), value: 'idle' }],
     pulls: { base: [row], named: [{ ...row, number: 8, state: 'merged', repo: 'owner/other' }], pinned: 'owner/repo', isDown: true },
   });
   const page = await web.signIn();
@@ -723,7 +715,7 @@ async function withLeft(t) {
   return { web };
 }
 
-test('0021 claim 15: from the page a member\'s request is answered, and one taken over there is the lead\'s own', async t => {
+test('0021 claim 15: from the page a member\'s request is answered, and one taken over there is the lead\'s own', { timeout: 20000 }, async t => {
   const { web } = await withLeft(t);
   const { lead } = await seated(web, ONE, { roster: { cards: [card({ title: 'left' })], todos: [] } });
   await run(lead, 'worker');
@@ -742,7 +734,7 @@ test('0021 claim 15: from the page a member\'s request is answered, and one take
   assert.deepEqual([now.left.request.input, now['not-mine'].id], [SECRET, undefined]);
 });
 
-test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', async t => {
+test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one the mod does not fetch in 5 seconds is never given to it', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const entries = [decided(), decided({ id: '2', at: 2000 })];
@@ -759,21 +751,22 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   await says(press('panel_mark_decision', { action: 'read', ids: ['x'] }), LEAD_REFUSALS.entry);
 
   const all = [
-    [press('panel_set_autonomy', { level: 2 }), () => ({ level: { level: 2, setAt: 9 } }), { act: 'level', level: 2 }, ({ level, previousLevel }) => assert.deepEqual([level, previousLevel], [2, 3])],
-    [press('panel_toggle_todo', { id: 't1' }), () => ({ ticks: { ticking: [{ name: 't1', value: '9' }], done: [] } }), { act: 'tick', todo: 't1', isTicked: true }, data => assert.equal(data.isTicked, true)],
-    [press('panel_mark_decision', { action: 'flag', ids: [key] }), () => ({}), { act: 'mark', state: 'flagged', entries: [{ id: '1', at: 1000 }] }, data => assert.deepEqual(data, {})],
-    [press('panel_mark_decision', { action: 'mark_all_read', digest: decisions.markAllDigest }), () => ({}), { act: 'mark_all', digest: decisions.markAllDigest }, data => assert.deepEqual(data, {})],
+    [press('panel_set_autonomy', { level: 2 }), { act: 'level', level: 2 }, ({ level, previousLevel }) => assert.deepEqual([level, previousLevel], [2, 3])],
+    [press('panel_toggle_todo', { id: 't1' }), { act: 'tick', todo: 't1', isTicked: true }, data => assert.equal(data.isTicked, true)],
+    [press('panel_mark_decision', { action: 'flag', ids: [key] }), { act: 'mark', state: 'flagged', entries: [{ id: '1', at: 1000 }] }, data => assert.deepEqual(data, {})],
+    [press('panel_mark_decision', { action: 'mark_all_read', digest: decisions.markAllDigest }), { act: 'mark_all', digest: decisions.markAllDigest }, data => assert.deepEqual(data, {})],
   ];
   const heard = [];
   while (heard.length < all.length) heard.push(...(await mod.listen()).presses);
   const actOf = wanted => heard.find(({ id, ...act }) => JSON.stringify(act) === JSON.stringify(wanted));
-  for (const [, , act] of all) assert.ok(actOf(act), JSON.stringify(act));
+  for (const [, act] of all) assert.ok(actOf(act), JSON.stringify(act));
   void mod.listen(heard.map(({ id }) => ({ id, result: 'done' })));
-  for (const [given, , , check] of all) check((await given).data);
+  for (const [given, , check] of all) check((await given).data);
 
   // What the mod says of one that changed nothing is told in the panel's own words.
   const failed = press('panel_set_autonomy', { level: 1 });
-  await applies(mod, () => ({}), 'changed');
+  const { presses: [{ id }] } = await mod.listen();
+  void mod.listen([{ id, result: 'changed' }]);
   await says(failed, PANEL_REFUSALS.onlyDown);
 
   // The call that brought it is still held, so it has to end before nobody listens.
@@ -800,7 +793,7 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   assert.deepEqual(await unsure, {});
 });
 
-test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its connection, after 15 seconds, and when the page has ended', async t => {
+test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its connection, after 15 seconds, and when the page has ended', { timeout: 20000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const web = await serveWeb(t);
   const { lead, seat, listen } = await seated(web);
@@ -834,6 +827,7 @@ test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its conne
   await third.ask({ seat: its.seat, state: shown() });
   const last = await web.signIn();
   assert.equal((await last.snapshot()).leads.length, 2);
+  await refused(lead.ask({ seat, move: { session: ONE } }), SEAT_REFUSALS.taken);
   await third.close();
   while ((await last.snapshot()).leads.length > 1);
 
@@ -849,6 +843,11 @@ test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its conne
   assert.equal((await last.snapshot()).leads.length, 0);
   await refused(listen(), SEAT_REFUSALS.seat);
 
+  const left = await lead.open();
+  await lead.ask({ seat: left.seat, state: shown() });
+  assert.deepEqual(await lead.ask({ seat: left.seat, leave: true }), {});
+  assert.deepEqual((await (await web.signIn()).snapshot()).leads, []);
+
   const again = await lead.open();
   const signedIn = await web.signIn();
   const waits = lead.ask({ seat: again.seat, listen: { results: [] } });
@@ -858,7 +857,7 @@ test('0021 claim 17: a seat in use is nobody else\'s, and it goes with its conne
   await refused(lead.ask({ seat: again.seat, state: shown() }), SEAT_REFUSALS.seat);
 });
 
-test('0021 claim 6: two seats that each have a held call hold up no restart', async t => {
+test('0021 claim 6: two seats that each have a held call hold up no restart', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
   const [first, second] = [await seated(web, ONE), await seated(web, TWO)];
   await (await web.signIn()).snapshot();

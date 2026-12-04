@@ -170,7 +170,7 @@ export async function startService({ place, version, settings, harnesses = new M
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   web = openWeb({ folder: place.folder, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
-  seats = openSeats({ leads, members, web })
+  seats = openSeats({ folder: place.folder, leads, members, web })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, seats })
   code = openCode({ folder: place.folder, settings, worktree: members.worktree })
   server.on('error', () => {})

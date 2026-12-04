@@ -3076,8 +3076,13 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
     const at = await where($)
     const answer = 'error' in at ? undefined : await askBrowser($, at.config, { seat: seat.key, listen: { results } })
     if (!isKept(seat, answer)) return
+    // An older service took the place of the one with the seat, and answered as to any `status`.
+    if (answer.presses === undefined) {
+      browserSeat = undefined
+      return
+    }
     const next: PressResult[] = []
-    for (const press of answer.presses ?? []) {
+    for (const press of answer.presses) {
       const id = pressId(press)
       if (id === undefined || seat.applied.has(id)) continue
       seat.applied.add(id)
@@ -3085,7 +3090,7 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
     }
     // The page has the state that a press left before it has the press's end.
     if (next.length > 0) await tellBrowser($)
-    const gap = next.length > 0 ? 0 : began + LISTEN_GAP_MS - (await $.clock.now())
+    const gap = began + LISTEN_GAP_MS - (await $.clock.now())
     $.clock.after(Math.max(gap, 0), () => void listenToBrowser($, seat, next))
   } catch {
     if (browserSeat === seat) browserSeat = undefined
