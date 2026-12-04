@@ -131,6 +131,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web }: 
     }
     if (lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
     if (tool === 'read_autonomy') return levelOf(lead)
+    if (who.host === 'codex' && !leads.noteCodex(lead)) return { refused: LEAD_REFUSALS.unwritten }
     if (tool === 'log_decision') {
       const logged = leads.logDecision(lead, args)
       return 'error' in logged ? { refused: logged.error } : { text: logged.value }

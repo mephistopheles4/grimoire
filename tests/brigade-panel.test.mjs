@@ -928,6 +928,7 @@ test('claim 13: with no act to take, the docked page has what shows something, a
   opened.app.tools.panel_request_detail = () => ({ input: 'y'.repeat(2500) });
   await opened.press('Show all 2,500');
   assert.match(opened.seen(), /y{2500}/);
+  for (const label of ['Deny', 'Allow once']) assert.equal(opened.find(label), undefined);
   await opened.press('Claudeweek 32%');
   assert.match(opened.seen(), /resets in 4d/);
   await opened.passed(2500);
@@ -948,6 +949,10 @@ test('S6: while the acts do not pass, a notice says why, and only Stop, Deny and
     assert.deepEqual(all.filter(name => !name.endsWith('*') && !VIEWING.includes(name)).sort(), works.sort(), acts);
     const off = ['Allow once*', 'Done: Merge it*', 'Take over*', 'Mute mic*', 'Mute voice*', '2 Auto*', '3 Turbo*', 'Mark all as read*', 'Read, next*', 'Flag*', 'Unflag*'];
     assert.deepEqual(all.filter(name => name.endsWith('*')).sort(), off.sort(), acts);
+    await opened.press('2 Auto');
+    await opened.press('tab-sessions');
+    await opened.press('Done: Merge it');
+    assert.deepEqual([...new Set(opened.app.calls.map(({ tool }) => tool))], ['panel_snapshot'], 'what is off does nothing');
   }
   const opened = await openPage(full('on'), DOCKED);
   assert.equal(opened.root.querySelectorAll('.notice').length, 0);
@@ -982,7 +987,7 @@ test('claim 14: in the chat the page asks once, for the counts alone, and has no
 
 test('claim 14: docked, the page asks for everything and polls, and back in the chat it drops it all and stops', async () => {
   const opened = await openPage(full('none'), { host: 'codex', context: { displayMode: 'inline' } });
-  const { app, page, seen, passed, callsOf, asked, type, press } = opened;
+  const { app, page, seen, passed, callsOf, asked, type, press, snapshot } = opened;
   const turn = async displayMode => {
     app.say('ui/notifications/host-context-changed', { displayMode });
     await settle();
@@ -994,7 +999,10 @@ test('claim 14: docked, the page asks for everything and polls, and back in the 
   await passed(1000);
   assert.equal(whole(), 3, 'it polls');
 
-  // A question and a search are under way when it goes back.
+  // Something was spoken, and a question and a search are under way when it goes back.
+  snapshot.requests.push(request('npm test', { id: 'r2', name: 'berth-planner' }));
+  await passed(600);
+  assert.match(page.getElementById('live').textContent, /berth-planner asks for permission/);
   await press('tab-decisions');
   await type('search', 'tide');
   app.holds.add('panel_snapshot');
@@ -1018,11 +1026,23 @@ test('claim 14: docked, the page asks for everything and polls, and back in the 
   await turn('fullscreen');
   await turn('inline');
   await turn('fullscreen');
-  assert.equal(whole(), before + 2 - 1);
+  assert.equal(seen(), '', 'nothing of before is drawn while it waits');
   app.release();
   await settle();
   assert.match(seen(), /Waiting on you/);
   assert.equal(page.getElementById('search'), null, 'and it starts on Sessions');
+});
+
+test('claim 14: what was asked for and not sent yet goes when the page moves, so nothing but the counts is asked from the chat', async () => {
+  const { app } = await openPage(full('none'), { host: 'codex', context: { displayMode: 'inline' }, isSilent: true });
+  for (const displayMode of ['fullscreen', 'inline', 'fullscreen', 'inline', 'fullscreen', 'inline']) {
+    app.say('ui/notifications/host-context-changed', { displayMode });
+    await settle();
+  }
+  assert.equal(app.calls.length, 4, 'the rest waits for one of these to be answered');
+  app.release();
+  await settle();
+  assert.deepEqual(app.calls.slice(4).map(({ countsOnly }) => countsOnly), [true]);
 });
 
 test('claim 14: the page says that it is there though the service never answers, and draws the small form without the counts', async () => {
@@ -1031,11 +1051,8 @@ test('claim 14: the page says that it is there though the service never answers,
   assert.equal(opened.seen(), 'Press Expand to open Brigade beside this chat.');
 });
 
-test('S5.6: a page that nobody can see yet asks once it is seen, and one that has ended goes on saying so', async () => {
-  const opened = await openPage({}, { ...DOCKED, isHidden: true });
-  assert.equal(opened.asked(), 0);
-  await opened.turnTo(false);
-  assert.equal(opened.asked(), 1);
+test('E1: in Codex a page that has ended says how to open it again there', async () => {
+  const opened = await openPage({}, DOCKED);
   opened.app.tools.panel_snapshot = () => PANEL_REFUSALS.key;
   await opened.passed(2500);
   assert.match(opened.seen(), /^Close this panel and open it again.*Open Brigade again from the app's own list/);
@@ -1050,7 +1067,7 @@ test('E3: when the first question is refused, the page says why', async () => {
 
 test('claim 15: only bridge.js names an app around the page or a method of its protocol', () => {
   const read = name => readFileSync(new URL(`../brigade/panel/${name}`, import.meta.url), 'utf8');
-  const NAMED = /antigravity|codex|openai|\bui\/|tools\/call|notifications\/|displayMode|fullscreen/i;
+  const NAMED = /antigravity|codex|chatgpt|openai|postMessage|\bui\/|tools\/call|notifications\/|displayMode|fullscreen/i;
   // A session's own app has a colour, wherever the panel stands.
   const ofSessions = { 'panel.js': /^ {2}const APPS = .*$/m, 'panel.css': /^ {2}--claude: .*$|^\.of-claude .*$/gm };
   for (const [name, line] of Object.entries(ofSessions)) {

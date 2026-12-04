@@ -4,7 +4,7 @@
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
 // Nothing here is pruned.
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   addMarks, appendEntry, changedTodos, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES, LEVEL_REPLIES,
@@ -73,8 +73,10 @@ export type Meta = {
 export type Listed = { lead: string; label: string; updatedAt: number }
 
 export type Leads = {
-  /** The leads there are files of, the last changed first. */
+  /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
   all(): Listed[]
+  /** Notes that a lead is a Codex chat, before its first file is written. False when that did not land. */
+  noteCodex(lead: string): boolean
   /** The live leads: those that an open connection with a panel has called for. In the same order. */
   live(): Listed[]
   /** The connection that makes a lead live. With several it is the one that called for it last. */
@@ -119,6 +121,7 @@ const MAX_LISTED = 50
 const MAX_BYTES = {
   roster: MAX_ROSTER_BYTES,
   ticks: 64 * 1024,
+  codex: 1024,
   decisions: MAX_LOG_BYTES,
   marks: MAX_MARKS_BYTES,
   autonomy: 8 * 1024,
@@ -291,7 +294,9 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })
   }
 
-  const all = () => listed(readdirSync(home).filter(name => SESSION_ID.test(name)))
+  const noteCodex = (lead: string) => existsSync(pathOf(lead, 'codex')) || save(lead, 'codex', { kind: 'codex', v: 1 })
+
+  const all = () => listed(readdirSync(home).filter(name => SESSION_ID.test(name) && !existsSync(pathOf(name, 'codex'))))
 
   function listed(leads: string[]): Listed[] {
     const named = leads.map(lead => ({ lead, known: meta(lead) }))
@@ -455,5 +460,5 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   mkdirSync(home, { recursive: true })
   for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
 
-  return { all, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
+  return { all, noteCodex, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
 }

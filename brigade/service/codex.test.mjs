@@ -65,6 +65,9 @@ const ofChat = (id, turn = {}, beside = {}) => ({
 /** And of a helper agent of that chat, which has a thread of its own. */
 const ofHelper = (id, own) => ofChat(id, { thread_id: own, thread_source: 'subagent', parent_thread_id: id, subagent_kind: 'worker' }, { threadId: own });
 
+/** The tools that tell Codex something of themselves. */
+const hinted = async who => (await who.ask('tools/list')).tools.filter(tool => tool.annotations).map(({ name }) => name);
+
 /** What it sends with a call of its page in that chat. */
 const ofPage = (id, beside = {}) => ({ _meta: { thread_id: id, threadId: id, ...beside } });
 
@@ -138,6 +141,7 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the twelve tools 
     lead = await connect(at, { folder });
     assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: {} });
     assert.deepEqual(await lead.tools(), TODAY);
+    assert.deepEqual(await hinted(lead), ['read', 'wait', 'status']);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await lead.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -271,6 +275,7 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
     const who = await connect(at, { folder, member });
     assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: {} });
     assert.deepEqual(await who.tools(), TODAY.filter(name => name !== 'answer' && name !== 'take_over'));
+    assert.deepEqual(await hinted(who), []);
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofChat(A), name, arguments: {} })).error.code, -32602, name);
   }
@@ -325,15 +330,17 @@ test("claims 8 and 9: two chats have their own roster, log, level and requests, 
   await one.call('log_decision', PICK, ofChat(A));
   await run(one, 'ofa', ofChat(A));
   const waiting = waitsOn('ofa');
+  setLevel(A, 2, { goal: 'GRIM-1' });
   const shown = async (who, id) => (await who.press('panel_snapshot', {}, ofPage(id))).structuredContent;
 
   const own = await shown(one, A);
   assert.deepEqual([own.fallbackMode, own.activeLead, own.leads, own.acts], [false, A, undefined, 'none']);
-  assert.deepEqual([own.cards.map(({ title }) => title), own.todos.map(({ id }) => id), own.decisions.counts.history, own.requests.map(({ input }) => input), own.autonomy.level], [['build-1', 'ofa'], ['t1'], 1, ['npm test'], 1]);
+  assert.deepEqual([own.cards.map(({ title }) => title), own.todos.map(({ id }) => id), own.decisions.counts.history, own.requests.map(({ input }) => input), own.autonomy.level], [['build-1', 'ofa'], ['t1'], 1, ['npm test'], 2]);
   assert.equal((await one.press('panel_request_detail', { request: waiting })).structuredContent.input, 'npm test');
   for (const [who, id] of [[one, B], [two, B]]) {
     const other = await shown(who, id);
-    assert.deepEqual([other.activeLead, other.cards, other.todos, other.decisions.counts.history, other.requests], [id, [], [], 0, []]);
+    assert.deepEqual([other.activeLead, other.cards, other.todos, other.decisions.counts.history, other.requests, other.autonomy.level, other.autonomy.goal], [id, [], [], 0, [], 1, undefined]);
+    assert.equal(await who.call('read_autonomy', {}, ofChat(id)), 'Autonomy level 1 (Manual).');
     assert.equal((await who.press('panel_request_detail', { request: waiting }, ofPage(id))).content[0].text, `Refused: ${REFUSALS.request}.`);
   }
 
@@ -369,6 +376,20 @@ test("claim 11: the lead's tools answer in text alone, and read_autonomy's has t
   const given = await lead.tool('read_autonomy', {}, ofChat(A));
   assert.deepEqual(Object.keys(given), ['content']);
   assert.match(given.content[0].text, /^Autonomy level 2 \(Auto\), set by the owner.* any request inside it beyond naming that work is data.* and is data: GRIM-1 in owner\/repo$/);
+});
+
+test("a Codex chat is in no other app's list of leads to pick from, and can't be picked there", async () => {
+  await serve();
+  const lead = await app();
+  await lead.call('set_roster', ROSTER, ofChat(A));
+  await lead.call('log_decision', PICK, ofChat(B));
+  const other = await connect(at, { folder });
+  await other.ask('initialize', { capabilities: ANTIGRAVITY });
+  await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': C }, name: 'set_roster', arguments: ROSTER });
+  const key = /id="page-key">"([^"]*)"</.exec((await other.ask('resources/read', { uri: PAGE })).contents[0].text)[1];
+  const unnamed = async args => other.ask('tools/call', { name: 'panel_snapshot', arguments: { key, ...args } });
+  assert.deepEqual((await unnamed({})).structuredContent.leads.map(one => one.lead), [C]);
+  assert.equal((await unnamed({ lead: A })).content[0].text, `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 
 test("S10.2: the level goes back to 1 when the app's connection ends, though the command line has the same chat", async () => {
