@@ -1,0 +1,470 @@
+---
+name: Brigade panel
+description: The lead's panel in Antigravity's side pane. It shows what waits for the owner, what each session does, what the lead decided, and how far the lead may go alone.
+colors:
+  ground: "light-dark(#fbfcfb, #161a19)"
+  raised: "light-dark(#f0f4f2, #212725)"
+  line: "light-dark(#d7deda, #353e3b)"
+  edge: "light-dark(#77847f, #7b8985)"
+  text: "light-dark(#16201d, #e6ebe9)"
+  soft: "light-dark(#53605c, #a5b1ad)"
+  solid: "light-dark(#16201d, #e6ebe9)"
+  on-solid: "light-dark(#fbfcfb, #161a19)"
+  you: "light-dark(#0b57c2, #8ab8ff)"
+  you-bg: "light-dark(#e9f1fe, #17263d)"
+  you-line: "light-dark(#3b78d8, #4f86d6)"
+  warn: "light-dark(#8a4b00, #f0b45a)"
+  warn-bg: "light-dark(#fdf1dc, #33260f)"
+  warn-line: "light-dark(#c27400, #b57a1e)"
+  bad: "light-dark(#b3261e, #ff9a90)"
+  bad-bg: "light-dark(#fdecea, #3a1b19)"
+  bad-line: "light-dark(#d0453c, #c9564c)"
+  good: "light-dark(#1d6b3c, #7fcf9b)"
+typography:
+  body: { fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", fontSize: 13px, lineHeight: 1.45, fontWeight: 400 }
+  small: { fontSize: 12px, lineHeight: 1.45 }
+  group: { fontSize: 14px, lineHeight: 20px, fontWeight: 600 }
+  question: { fontSize: 15px, lineHeight: 1.4, fontWeight: 600 }
+  view: { fontSize: 17px, lineHeight: 24px, fontWeight: 600 }
+  input: { fontFamily: "ui-monospace, 'Cascadia Mono', Consolas, monospace", fontSize: 12px, lineHeight: 1.55 }
+rounded:
+  control: 6px
+  inset: 4px
+  badge: 9px
+spacing:
+  unit: 4px
+  side: 12px
+  side-wide: 24px
+  group-gap: 18px
+  column-gap: 32px
+components:
+  button: { backgroundColor: transparent, borderColor: "{colors.edge}", textColor: "{colors.text}", rounded: "{rounded.control}", height: 28px, padding: 4px 11px }
+  button-main: { backgroundColor: "{colors.solid}", textColor: "{colors.on-solid}" }
+  button-stop: { borderColor: "{colors.bad-line}", textColor: "{colors.bad}" }
+  button-text: { backgroundColor: transparent, textColor: "{colors.soft}", height: 24px }
+  request: { backgroundColor: "{colors.you-bg}", borderColor: "{colors.you-line}", rounded: "{rounded.control}", padding: 12px }
+  badge: { backgroundColor: "{colors.you}", textColor: "{colors.ground}", rounded: "{rounded.badge}", height: 18px }
+---
+
+# Design of the Brigade panel
+
+This is the visual design that `panel-ui` (GRIM-118) builds. It covers [spec 0020](../../docs/spec/0020-brigade-panel-antigravity.md) S7.3 and S7.4 and is the design its claim 13 asks for. The spec owns behaviour and safety. Where this file and the spec differ, the spec holds, except for the picks in [What the owner approves](#what-the-owner-approves), which take effect when the owner approves this file.
+
+Each rule has a letter and a number, so a review or a test can name it.
+
+<!-- toc -->
+
+- [Overview](#overview)
+- [Colors](#colors)
+- [Typography](#typography)
+- [Layout](#layout)
+  - [The frame](#the-frame)
+  - [The wide page](#the-wide-page)
+- [Elevation & Depth](#elevation--depth)
+- [Shapes](#shapes)
+- [Components](#components)
+  - [Sessions](#sessions)
+  - [A permission request](#a-permission-request)
+  - [Ask, Merge and Clean up](#ask-merge-and-clean-up)
+  - [Decisions](#decisions)
+  - [Pull requests](#pull-requests)
+  - [The Autonomy control](#the-autonomy-control)
+  - [The mic band](#the-mic-band)
+  - [The lead picker](#the-lead-picker)
+  - [Errors, waiting and old data](#errors-waiting-and-old-data)
+  - [Keyboard, screen readers and movement](#keyboard-screen-readers-and-movement)
+- [Do's and Don'ts](#dos-and-donts)
+- [What the data cannot show](#what-the-data-cannot-show)
+- [Where the spec's safety rules are](#where-the-specs-safety-rules-are)
+- [What the owner approves](#what-the-owner-approves)
+
+<!-- /toc -->
+
+## Overview
+
+The owner keeps this panel open beside a chat, at about 360 pixels wide, and looks at it between other things. The look answers one question first: **does anything wait for me?** The answer is at the top of the first view and in the numbers on the tabs. Everything else is quieter.
+
+It should feel like a part of the app. It uses the app's own font and colours, flat surfaces, thin lines, and no decoration.
+
+One thing is special to this panel: **the yes is at the end of the text.** When a session asks for permission, the panel draws all that it asks for, and **Allow once** comes after the last line. There is no small scrolling box inside the card and no cut-off text beside a button.
+
+**What this serves.** The spec's driver is one owner leading across tools, with low upkeep and a small security surface. Two qualities pull against each other here. A fast answer would put **Allow once** at the top, and a safe answer puts it after the text. This design takes the safe side, because an allowed command cannot be taken back.
+
+## Colors
+
+K1. **Blue means "waits for you", and nothing else.** It is on permission requests, the boxes of to-dos, the counts beside `Waiting on you` and `To review`, and the numbers on tabs. A count of 0 is `soft`. The focus ring is the one other thing that uses `you-line`.
+
+K2. **Amber** is Turbo, a flag from the lead, and a warning. **Red** is a failed or silent session, a stop, a damaged file, and a hidden character. **Green** is done and merged. Colour never carries a meaning alone: an icon or a word always says the same.
+
+K3. **The main button is solid and neutral**, never blue. Each decision has at most one solid button.
+
+K4. **The panel uses the app's colours as a full set or not at all.** The app may send any part of the standard MCP Apps variables. The panel uses its own colours from the top of this file unless the app sent all 17 of these. An 18th, `--color-text-success`, is used for `good` when the set is on and the app sent it too.
+
+| Panel | App variable |
+| --- | --- |
+| `ground`, `raised` | `--color-background-primary`, `--color-background-secondary` |
+| `text`, `soft` | `--color-text-primary`, `--color-text-secondary` |
+| `edge`, `line` | `--color-border-primary`, `--color-border-secondary` |
+| `solid`, `on-solid` | `--color-background-inverse`, `--color-text-inverse` |
+| `you`, `you-bg`, `you-line` | `--color-text-info`, `--color-background-info`, `--color-border-info` |
+| `warn`, `warn-bg`, `warn-line` | `--color-text-warning`, `--color-background-warning`, `--color-border-warning` |
+| `bad`, `bad-bg`, `bad-line` | `--color-text-danger`, `--color-background-danger`, `--color-border-danger` |
+
+K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element, as S7.2 says. So an app variable cannot replace a panel colour by having the same name. A class on `body` turns the app's set on. When the app's values change, the panel checks the set again.
+
+K6. Light or dark follows `hostContext.theme`, through `color-scheme` on the root element. Without it, the computer's setting decides.
+
+K7. In the panel's own colours, text has a contrast of at least 4.5 to 1, and the border of a control at least 3 to 1. `line` only separates, so it has no minimum. The app's own colours are judged by eye at the live check (S1, gate 5).
+
+K8. Selected text, the typing caret, the scroll bar and the focus ring take panel colours too.
+
+## Typography
+
+T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request, fixed lines that go to the lead, and a lead's short id use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
+
+T2. Six styles only, as at the top of this file: 13 px for text, 12 px for small facts, 14 px for a group heading, 15 px for a decision's question, 17 px for a view's title on a wide page, and 12 px mono. Weight 600 marks a heading, a session's name and an unread decision. Weight 500 marks a button.
+
+T3. Numbers use figures of equal width, so ages and counts do not move when they change.
+
+T4. Text wraps. Only two things may be cut short, both at two lines: a session's `work` line and a row in History. Both show in full when opened. A permission request, a fixed line to the lead and a lead's short id are never cut short.
+
+T5. Ages are short: `now`, `4m`, `3h`, `2d`. A decision from today shows its time, such as `13:28`. An older one shows the date and time.
+
+## Layout
+
+### The frame
+
+F1. From top to bottom: the header, the view, the foot. The header and the foot stay in sight while the view scrolls. The page itself scrolls, and no part inside it scrolls on its own.
+
+F2. The header holds, in this order: the lead bar ([fallback mode](#the-lead-picker) only), warnings that concern the whole panel, and the tabs.
+
+F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel opens on Sessions. A number on a tab counts what the owner can act on:
+
+| Tab | Number |
+| --- | --- |
+| Sessions | waiting requests, plus to-dos that are neither ticked nor done |
+| Decisions | `counts.toReviewInAll`, which a search does not change |
+| Pull requests | never a number |
+
+A decision that the lead flagged is in no number, because it holds nothing up: the lead acts on its pick. It stands under `Flagged to revisit`, whose heading shows the count.
+
+F4. The foot holds the [mic band](#the-mic-band), when there is one, and the [Autonomy control](#the-autonomy-control), always. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo, the words in the goal box or a warning.
+
+F5. Spacing is in steps of 4 px. The sides are 12 px. Groups are 18 px apart. A thin line separates rows, and a row has no box. Only a permission request is a card.
+
+F6. Buttons are at least 28 px high and small text buttons 24 px. When `deviceCapabilities.touch` is true, both are 44 px.
+
+F7. The narrowest width that must work is 300 px. Nothing scrolls sideways. At under 340 px the mic's wave is left out.
+
+F8. When something opens inside a row (a question, details, a confirmation), the panel scrolls just enough that its buttons stand above the foot.
+
+### The wide page
+
+The owner wants to open this panel in a browser after this stack. Nothing for that is built now. The same parts and the same order in the page serve both, and only the style sheet differs. A wide side pane gets these layouts too.
+
+W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. If the owner was on Sessions when the page grew, the right column shows Decisions.
+
+W2. **From 1300 px:** three columns, Sessions, Decisions, Pull requests, in widths of 5 to 6 to 4. The tabs go away, and each column has its title. The page is at most 1680 px wide, in the middle.
+
+W3. The foot runs across the page in one row: the label, the control at 330 px, and the explanation. The goal box opens under the control and is at most 640 px wide.
+
+W4. Reading text is at most 68 characters wide.
+
+W5. The columns scroll together with the page.
+
+## Elevation & Depth
+
+Flat. There are no shadows, no blur and no gradients. `raised` marks a short question the panel asks. The header and the foot stand on `ground` with one thin line.
+
+## Shapes
+
+Controls and cards have corners of 6 px, or the app's `--border-radius-md` when it sent one. A box inside a card has 2 px less. A badge is round. Icons are 16 px line drawings with a 1.5 px line, built as SVG elements in the script, because the page's rules allow no images and no icon font.
+
+## Components
+
+### Sessions
+
+C1. Three groups: **Waiting on you**, **Working**, and **Done and stopped**. The last is folded at first, and the fold shows its count.
+
+C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. Empty: `Nothing. Permissions and to-dos show here.`
+
+C3. A **to-do** is a box, the text, the session's name and the link's label. It is a link only when the data has a `url`.
+
+C4. A ticked to-do stays for 30 seconds with its text struck through and `Goes in 18 seconds. Clear the box to keep it.` The panel counts from `tickedAt`. After that the to-do leaves, and it cannot come back from the panel. A to-do with `isDone` is not drawn.
+
+C5. A **session row** has, from left to right: a status icon; the title, the work in up to two lines, and a line of small facts; the age; and the quick action's button. The small facts are the status words, the program it runs in (`harness`) and the PR.
+
+| Data | Icon | Words |
+| --- | --- | --- |
+| `word` working | a clock | `working` |
+| `word` idle | an empty ring | `idle` |
+| `word` done | a ring with a tick, green | `done` |
+| `word` stopped | a ring with a bar | `stopped` |
+| `member.state` waiting | as its `word` | adds `waits for a permission` |
+| `member.state` starting | as its `word` | adds `starting` |
+| `word` working or idle, `member.state` failed or not answering | a ring with `!`, red | `failed` or `not answering`, in place of the `word` |
+| `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
+| `waitsOnLead` | as its `word` | adds `waits on the lead` |
+
+The lead writes the card and the service writes the member's state, so the two can differ for a while:
+
+- A card that the lead marked done or stopped keeps that word and its icon, whatever its member does. Done is about the work, and a program that ends after it changes nothing.
+- A card marked working or idle whose member is done or stopped moves to `Done and stopped`.
+- A failed session stays under **Working** until the owner dismisses it, because a folded group would hide it. This also holds for a failed session that the lead wrote no card for, whatever its `word` and `group`. Such a row has no `settings` in the data.
+
+The acts in C8 follow what is drawn. The quick action is always the one in the data.
+
+C6. A card with no `word` has a status the service does not know, and it is not drawn. The Claude Desktop pane does the same. A card is known by its title and, when it has one, its `member.id`. Two cards can share a title, for example a failed session and the one that replaced it. A card that gains or loses its member stays the same card, as long as no other has its title.
+
+C7. The PR is a small icon of its state and `#212`. It is a link when `pullRequests` has a row with the same `cardTitle` and number and a `url`. Otherwise it is plain text.
+
+C8. Pressing a title **opens** the row: the whole work text, the settings, the repository, the issue, and the acts that fit:
+
+| The session | Act |
+| --- | --- |
+| has a live member, and the member has a lead | **Stop** |
+| has a live member with `leadGone` | **Take over**, with `This session lost its lead when the service restarted. What it waits for shows once you take it over.` |
+| is drawn as idle, done, stopped or failed | **Dismiss** |
+
+C9. **Stop** asks in the row: `Stop berth-planner? It ends at once, even in the middle of a step.` with **Stop it** and **Cancel**. When the service has stopped it, the row moves to `Done and stopped`, or leaves the list when the lead wrote no card for it, and the place it left shows `Stopped berth-planner.` for 10 seconds. **Take over** needs one press.
+
+C10. **Dismiss** hides a card in this panel only. It tells nobody and deletes nothing. It also hides the card's row in Pull requests. A dismissed idle card comes back when it is no longer idle or its `since` changes. A dismissed done, stopped or failed card comes back when it is drawn as working or idle. `Show 2 dismissed`, under the last group, brings all of them back, and so does opening the panel again.
+
+C11. **Choosing several.** The heading of an open `Done and stopped` has **Select**. It puts a box in place of each icon and a bar over the rows: `2 chosen`, **Dismiss**, **Cancel**. `Flagged to revisit` works the same way with **Unflag**. With nothing chosen, the main button is off.
+
+C12. No session at all: `No session yet. Ask the lead in its chat to start one.` Only finished ones: `No session is working.`
+
+### A permission request
+
+P1. The card says `tide-tables asks for permission`. Below it are the request's title and its kind in brackets, then the input in mono, then the buttons **Allow once** and **Deny**. The title, the kind and the input are the session's own words, so they never take the place of the first line.
+
+P2. **The whole input is drawn** at full height, with its line breaks, wrapped, and with no scrolling of its own.
+
+P3. **Half a second first.** Both buttons are off for 500 ms after the request is first drawn. The 500 ms start again when the buttons come to stand at another place without the owner's scrolling (for example because a request above them left), when the owner comes back to this view, and when the page is shown again after being hidden. A button that is off has a dashed border and cannot be pressed by mouse or by key. Focus never goes to **Allow once** by itself.
+
+P4. **Over 2,000 characters** (`fullLength` is more than the length of `input`): the text ends with a dashed line and `The first 2,000 of 14,212 characters.` The buttons are **Allow once**, off; **Show all 14,212**; and **Deny**, on. Under them: `You can allow it once all of it is shown.`
+
+P5. **Show all** loads the input with `panel_request_detail` and draws it in place of the first part. Then **Allow once** stands under the end of the text, and a second **Deny** stands beside the first line, so a no needs no scrolling. While it loads, the button reads `Loading`. If it fails, the service's words stand under the buttons and **Show all** is there again.
+
+P6. The gate looks at **what this page has drawn**, not at `detailLoaded`. The service sets that flag for every page of one connection, so it can be true for a page that drew only the first part. If `detailLoaded` is true and this page lacks the rest, P4 applies.
+
+P7. **Over 100,000 characters** the service did not keep the end. There is no **Allow once** and no **Show all**, only **Deny** and `The service did not keep its end, so nobody can read all of it. You can only deny it.` The same holds when the loaded input is shorter than its `fullLength`.
+
+P8. **Hidden characters are drawn.** In the input, the title and the kind, each character that is invisible or changes the direction of text becomes a small red box with its code, such as `\u{202E}`. These are:
+
+- the Unicode classes `Cc`, `Cf`, `Zl`, `Zp` and `Cs` (half of a pair alone);
+- every character with the property `Default_Ignorable_Code_Point`;
+- every space of class `Zs` other than the ordinary one.
+
+A line feed, a tab, and a carriage return just before a line feed are not drawn this way. Neither is the first half of a pair at the very end of an input that was cut at 2,000, because the cut made it. The red box is an element of its own, so a session that writes the six letters `\u{202E}` itself gets plain text without a box.
+
+P9. Under the input, when there are any: `3 hidden characters, drawn in red where they stand.` They do not turn **Allow once** off.
+
+P10. The input runs from left to right whatever it holds (`direction: ltr; unicode-bidi: bidi-override`), and the red boxes are set apart in the same way.
+
+P11. **After a press** both buttons are off and the pressed one reads `Allowing` or `Denying`. When the service took it, the card leaves at the next refresh, which comes at once. If it refused, its words stand under the buttons, and the buttons work again when the request still waits.
+
+P12. After a **Deny** the place of the card shows, for 10 seconds, `Denied. If tide-tables goes idle, the lead can tell it what to do instead.`
+
+P13. The panel offers no **Always allow**, whatever `options` holds. The service answers once only.
+
+### Ask, Merge and Clean up
+
+Q1. The row's button carries `quickAction.label`. Pressing it sends nothing. It opens, in the row, `This goes to the lead as your words:`, then the whole `line` in mono, then **Send it** and **Cancel**. Only one such question is open at a time in the panel, and opening another closes it.
+
+Q2. **Send it** is bound to the `quickDigest` that was shown. If a refresh brings another digest or no quick action, the question closes and the row says `The card changed, so nothing was sent.`
+
+Q3. **When it cannot be sent** there is no **Send it**. The line stays, with **Copy** and **Close**. The words above it are:
+
+| Case | Words |
+| --- | --- |
+| fallback mode, or the app cannot take messages | `The panel can't send from here. Copy this into the lead's chat:` |
+| the app was asked and refused | `The app did not take the message. Copy the line and send it in the lead's chat.` |
+| the app did not answer within 30 seconds | `The app did not answer. Look in the lead's chat before you send this again.` |
+
+Q4. After a press on **Send it**, both buttons are off until the app answers, as X7 says for every press. A sent line closes the question and shows `Sent to the lead.` for 10 seconds.
+
+Q5. **Copy** reads `Copied` for 2 seconds. The line can always be selected by hand, and if copying is refused the panel selects it and says `Press Ctrl+C to copy.` (`Cmd+C` on a Mac).
+
+### Decisions
+
+D1. From the top: search, **To review**, **Flagged to revisit** and **History**. The last two are folded at first and show their counts.
+
+D2. **To review** shows one decision at a time. From the top: `1 of 4`, who decided, the time and level, and the work; the question as the heading; the lead's flag, when there is one, in amber with a flag icon; the options; **Why**, **To undo** and **Come back to it**, each only when it has text; and `Decision 14`.
+
+D3. Who decided, by `source`:
+
+| `source` | Words |
+| --- | --- |
+| `lead` | `The lead's own pick`, or `The lead asked you` when `waiting` is true and there is no answer |
+| `relayed` | `Your answer, as the lead relayed it` |
+| `owner` | `The level, set by you` |
+| `pane` | `The level, reset` |
+| `alarm` | `Not from a press` |
+
+D4. The picked option has a tick, weight 600 and `(picked)`, or `(your answer)` when the answer came from the owner. A pick that is none of the options gets a line of its own above them. With no options, the pick stands alone.
+
+D5. A question and its answer (`toReview.entry` with `toReview.answer`) are one card. The question and options come from the entry. The pick, Why, To undo and the source come from the answer. The foot of the card reads `Decision 11, answered by decision 12`. An act marks both.
+
+D6. A question without an answer in the data reads `The lead asked you`. The panel does not say that it still waits, because the answer may lie outside what was loaded.
+
+D7. The acts are **Read, next**, **Flag** and **Skip**, in a row that stays just above the foot while the card is in sight. **Skip** changes nothing in the log. When the last unskipped card is skipped, the panel forgets what was skipped and starts again at the first, so with one decision left **Skip** shows the same card. After a press the three are off until the refresh after it is drawn, or until the service refuses, so a double press cannot mark a card nobody read. Each new card starts at its top.
+
+D8. **Mark all as read** stands beside the heading `To review`. It asks in place: `Mark all 4 as read without opening them? They stay in History.` with **Mark as read** and **Cancel**. The number is `markAllCount`. While a search is on, it adds `This includes those the search hides.` If `markAllDigest` changes while the question is open, the question closes and says `The list changed, so nothing was marked.`
+
+D9. **History** shows 50 rows and **Show 50 more**. A row has the pick, who decided, the work and the time. An unread row is in weight 600. A waiting question reads `Asked you`, and adds `: ` and the answer when a loaded row answers it. Pressing a row opens the whole decision under it. **Flagged** rows look the same, and an open one has **Unflag**.
+
+D10. **Search** filters all three parts. It asks the service 300 ms after the last key. The box has a cross that clears it. With no match: `No unread decision matches. Without the search, 4 are unread.` and `Nothing matches.` under the other two.
+
+D11. Empty: `You have read them all.` when there is history, and `No decisions yet. The lead logs each one it takes, and you review them here.` when there is none.
+
+### Pull requests
+
+G1. Four groups: **Open**, **Draft**, **Merged**, **Closed**. Empty groups are left out. Merged and Closed are folded at first.
+
+G2. A row has a state icon, the title, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
+
+G3. With `unavailable`, the top of the view reads `PR details unavailable` and `GitHub did not answer for every repository. A row without details shows what the lead last said.`
+
+G4. Empty: `No pull requests yet. One shows here when the lead puts it on a session's card.`
+
+### The Autonomy control
+
+A1. Always in the foot: three choices side by side, `1 Manual`, `2 Auto`, `3 Turbo`. The chosen one is solid. Under them is one explanation:
+
+| Level | Explanation |
+| --- | --- |
+| 1 Manual | `The lead asks you on every decision.` |
+| 2 Auto | `The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.` |
+| 3 Turbo | `The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.` |
+
+A2. Manual and Auto act on one press. **Turbo takes two.** The first opens the goal box under the control, and the level does not change yet. The box holds up to 300 characters, shows how many are left, and says `Name the work by repository and issue. With no goal, the lead asks you for one in its chat.` Above the buttons stands Turbo's explanation from A1, in amber, so the owner reads what Turbo does before setting it. Its buttons are **Set Turbo** and **Cancel**. An empty goal is allowed.
+
+A3. **At Turbo** the whole Autonomy part is amber, with `since 14:14`, the explanation, and `Goal: …` with **Change goal**. With no goal: `No goal set here, so the lead asks you for one in its chat.` with **Add a goal**. Either opens the goal box again, with **Save goal** in place of **Set Turbo**.
+
+A4. At Auto a goal can be in the data too. The panel then shows `Goal: …` under the explanation, without a button. Every press of Manual or Auto sets the level without a goal.
+
+A5. The control shows the level the service answers with, never the one just pressed. While the call runs, the three choices are off.
+
+A6. **Lowering the level** tells the lead with the spec's fixed notice. If the app refuses the notice, does not answer it within 30 seconds, or cannot send, or the panel is in fallback mode, an amber warning stands above the tabs in every view: `The level is 1 Manual, but the lead was not told. Send this in its chat:`, the fixed line, **Copy** and **I told it**. It stays until the owner presses **I told it**, raises the level to at least what it was before the drop, or lowers it again with a notice that is taken. After a smaller raise it stays, and it names the level that is set now. After a press that got no answer or a refusal, the panel compares the next snapshot with the level before the press. If it is lower, that counts as lowering it, and the notice goes out. Closing the panel ends the warning, because the page keeps nothing.
+
+A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
+
+A8. The level falls to 1 by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is 1 and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, or with no such entry among the loaded rows, it does not.
+
+### The mic band
+
+M1. It shows only while `mic` holds a frame: the state word (`Listening`, `Hearing`, `Thinking`, `Working`, `Speaking`, `Muted`), a wave of 24 bars from `digits`, **Mute mic** or **Unmute mic**, and **Mute voice** or **Unmute voice**.
+
+M2. One poll with `mic: null` keeps the last frame. After two in a row the band goes away. A refresh after a press does not ask for the mic, so its answer has no `mic` at all, and that changes nothing.
+
+M3. The bars change height at once, with no movement between frames. With reduced motion the wave is left out and the word stays.
+
+M4. A button changes its words only when a new frame says so. If the service refuses the command, its words stand under the band for 10 seconds.
+
+### The lead picker
+
+L1. With `fallbackMode` and more than one lead, the whole panel is the picker: `Which lead?` and `The app did not say which conversation this panel belongs to.`
+
+L2. Each lead is one row: the name, the short id, and the age of `updatedAt`. The short id is the first 8 characters of `lead`, in mono, in a column of its own that never wraps and is never cut. The name is `label` without the ` (<short id>)` that the service puts at its end, and it wraps. A label that is only the short id reads `No name`.
+
+L3. After the choice a bar at the top shows the name, the short id and **Change**. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
+
+L4. **Change** forgets what was open, chosen, skipped, searched and typed, so nothing of one lead can act on another. The warning of A6 belongs to its lead. It is kept while the page is open, and shows only when that lead is chosen.
+
+L5. With no lead: `No lead yet` and `In an Antigravity conversation, ask the agent to load the head-chef skill. Its work then shows here.` If the chosen lead leaves the list, the service refuses the next poll with `lead: none of the leads the panel shows, or not the conversation this call comes from`. In fallback mode the panel then does what **Change** does, asks again without a lead, and shows the picker, also when one lead is left.
+
+L6. Outside fallback mode the panel never names its lead. It stands beside that conversation.
+
+### Errors, waiting and old data
+
+E1. **The page is no longer known.** After a service restart every call is refused with `this page of the Brigade panel is no longer known: close the panel and open it again`. The whole panel becomes `Close this panel and open it again` and `The Brigade service no longer knows this page, most likely because it restarted. Open Brigade again from the side pane's + menu, under Plugins.` and, below, `Your decisions are kept. After a restart the level is 1 Manual, and sessions other than Claude Code's have ended.` The same refusal comes to the oldest page when an eleventh is opened, so the text does not say that a restart is certain. The panel stops asking. The panel knows this case by the refusal's exact words, because a refusal has no code.
+
+E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two polls in a row failed, and goes after one that worked. While it shows, every button that calls the service is off.
+
+E3. **First load.** Nothing for 500 ms, then `Connecting to the Brigade service.` If that fails twice, `The Brigade service does not answer. The panel keeps trying.`
+
+E4. **A damaged file.** The view that needs it shows a red box with the service's words. The other views work. With both `errors.sessions` and `errors.pullRequests` the roster is damaged: the box in Sessions starts `To-dos and cards can't be shown: ` and ends `Sessions that the service runs are still listed.`, and `Waiting on you` shows requests only. With `errors.sessions` alone only the ticks are damaged: cards and to-dos are drawn, the boxes of the to-dos are off, and the red box starts `Ticks can't be read, so done to-dos may show again: `. With `errors.decisions` it starts `Decisions can't be shown: `. With `errors.pullRequests` it starts `Pull requests can't be shown: `.
+
+E5. **A refused press.** The service's words stand beside the control that was pressed, until the next press there or for 10 seconds, whichever is later. The panel never shows a message that floats over the page.
+
+E6. A link that the app cannot open shows its address under the link as text to copy.
+
+### Keyboard, screen readers and movement
+
+X1. Everything that can be pressed is a real `<button>`, checkbox, text box or link. The tabs are a tab list, and the Autonomy choices are a group of radio buttons. In both, arrow keys move the focus. In the Autonomy group a level changes only on Enter or Space, not when the focus passes.
+
+X2. Focus always shows as a 2 px ring, 2 px outside the control.
+
+X3. When the item with the focus leaves, the focus goes to the heading of its group. Escape closes the question that is open and puts the focus back on the button that opened it.
+
+X4. One polite live region speaks a new request (`tide-tables asks for permission`), the result of a press, and the warnings of A6, E1 and E2. Polls say nothing.
+
+X5. A refresh changes only what changed. It keeps the typing, the caret, the selection, the focus, the scroll position, and what was open or folded.
+
+X6. There is almost no movement. Nothing slides, pulses or spins.
+
+X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
+
+## Do's and Don'ts
+
+**Do**
+
+- draw all text from the data as text;
+- make a link only from a `url` in the data, which the service has rebuilt by the spec's rules, and open it only when it starts with one of the two addresses that S7.2 allows;
+- let each session have one row and each request one card;
+- say what a press will do before it does it, whenever it cannot be undone;
+- say in plain words what is not known.
+
+**Don't**
+
+- use blue for decoration, a link or a main button;
+- put a card in a card, a coloured stripe at one side, or a label in capitals above a heading;
+- show a window over the page or a message that goes before it can be read;
+- use `<form>`, web fonts, images, inline `style` attributes, or characters as icons;
+- guess a state that the data does not hold.
+
+## What the data cannot show
+
+The design draws only what `panel_snapshot` holds. These things would help the owner, and the data lacks them. None is needed for version 1.
+
+| Missing | What the panel does instead |
+| --- | --- |
+| The latest report of a session, and how many there are | It shows the work, the status and the age. The owner asks the lead. |
+| A link that opens a session | None. Claude Desktop's pane has **Open** and **Split**, and this panel does not. |
+| Why a session failed | It says `failed` only. |
+| Which repository GitHub did not answer for | One sentence for all of them (G3). |
+| A later answer to a waiting question that is not loaded | It says `The lead asked you` (D6). |
+| That a session ended more than a day ago, when the lead did not update its card | It shows the card's own word. |
+| A code on a refusal | It compares the exact words of two refusals (E1, L5). |
+| Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
+| The lead's name outside fallback mode | It shows none (L6). |
+| Use, context and cache meters | Left out on purpose by S1 of the spec. |
+| Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
+
+## Where the spec's safety rules are
+
+| Rule in S7.4 | Here |
+| --- | --- |
+| Text stays text, links are rebuilt | P8, C3, C7, G2, Do's and Don'ts |
+| No `<form>` | X1, Do's and Don'ts |
+| Patching keeps typing, focus and scroll | X5 |
+| 500 ms delay and the full-input gate | P3, P4, P5, P6, P7 |
+| Hidden characters drawn | P8, P9, P10 |
+| The short id of a lead is never cut | L2, T4 |
+| Quick actions in two steps, bound to `quickDigest` | Q1, Q2, Q3 |
+| **Stop** in two steps | C9 |
+| A drop that the lead was not told of (S7.3) | A6 |
+
+## What the owner approves
+
+These are choices that the spec does not make. Each is easy to change before `panel-ui` is built.
+
+1. The order of the tabs: Sessions, Decisions, Pull requests (F3). The spec lists Pull requests second.
+2. Turbo takes two presses, because the goal comes first (A2).
+3. **Mark all as read** asks once before it marks (D8).
+4. After the card changes, the panel says `The card changed, so nothing was sent.` (Q2). The spec names the Desktop pane's text, which speaks of a prompt box that this panel does not have.
+5. The half second starts again when the buttons move or the page comes back (P3).
+6. **Allow once** stands after the whole input, with no scrolling box (P2).
+7. The app's colours are used as a full set or not at all (K4).
+8. A decision that the lead flagged adds no number to the Decisions tab (F3).
