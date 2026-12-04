@@ -15,7 +15,7 @@ colors:
 
 This is the visual design of the voice page, as S6 of [spec 0023](../../docs/spec/0023-incantation-page.md) asks for it. The owner has not approved it yet. The spec owns behaviour and safety. Where this file and the spec differ, the spec holds, except for the picks in [What the spec leaves open](#what-the-spec-leaves-open) once the owner has approved them.
 
-[`states.html`](states.html) draws each state of the page with made-up data, in light and dark, and examples of the notices and of the reasons why voice is over. Open it in a browser. It needs no server and no mic. Its first style block is the start of `page.css`. The rest of the file is a mock-up, and no part of the page that ships.
+[`states.html`](states.html) draws each state of the page with made-up data, in light and dark, and examples of the notices and of the reasons why voice is over. Open it in a browser. It needs no server and no mic. It takes its style from the page's own `page.css`. The rest of the file is a mock-up, and no part of the page that ships, which is `page.html`, `page.css` and `page.js`.
 
 The page looks like the [Brigade panel](../panel/DESIGN.md). That file's colours, type, shapes, buttons, focus ring and notices hold here, and so do its rules K1 to K8, T1 to T4, F5 to F7 and X1 to X7. This file says only what is added or different. Its rules are named I1 and on.
 
@@ -76,7 +76,7 @@ While voice starts and stops, the same band shows:
 
 ## What was heard and said
 
-I8. **Last heard** stands under the buttons and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.`
+I8. **Last heard** stands under the buttons and stays in sight with them, because a wrong word there is the owner's reason to speak up. It shows the newest heard line, or `Nothing yet.` Where the notices and this line would leave under 90 px of the pane for the lines said, they scroll with the page, and only the band stays.
 
 I9. A heard line of more than four lines is cut there and has **Show all**. Opened, it is at most 38% of the pane high and scrolls on its own. **Show less** folds it. In a pane under 420 px high it is cut at two lines. It stays open or folded when the next line comes.
 
@@ -100,6 +100,8 @@ I13. While voice is off there is no band. The page is a heading of 15 px, what t
 | The app changed its marks | `Voice is off` | `This app has changed how it marks calls, so voice is off. Update grimoire.` No button |
 | The page's key is no longer good | `Close this page and open it again` | `The voice server no longer knows this page. Type /incantation in the chat to open a new one.` No button |
 
+Once voice is over the server gives no heard or said word any more (S5.2). So in the state "Over" the page keeps the lost lines, the last heard line and the lines said that it has already drawn. A page that is loaded anew has none of them, and shows only the reason and **Start listening**. A new start drops them.
+
 In Codex each `/incantation` that the owner is to type is `$incantation`. The guard's line stays as it is. When it doesn't name an install (the two about README step 1), the sentence under it is `See Incantation's README, step 1. Then type /incantation here again.`
 
 I14. **Start listening** is off, with a dashed border, until it has stood still for half a second. The half second starts again by the panel's rule P3. Focus never goes to it by itself.
@@ -122,7 +124,7 @@ I15. **Why voice is over,** in plain words:
 | `warm` | `The voice did not warm up in time. Start again.` |
 | `engine`, `settings`, `state` | `The setup has a problem. Type /incantation to check it.` |
 | `busy` | the state "On elsewhere" |
-| any other | `Voice ended with an error: <reason>. Type /incantation to check the setup.` |
+| any other | `Voice ended with an error. Type /incantation to check the setup.` |
 
 ## Codex
 
@@ -180,5 +182,10 @@ These are this design's picks. Each needs a yes with the design.
 5. **`$incantation` in Codex** (I13). S6.3 has `/incantation` for both, and S7.2 has `$incantation`.
 6. **`voice_view` has to say** why voice is over and which notices of I20 hold, each as a fixed word, with the mic's name for `mic-fallback`, and the words of each lost line.
 7. **The state's colours** are on the picture alone, and the words stay neutral (I5). In Claude Code the word has the colour too.
+8. **One more single look** when the app says that the model's `open_voice` was answered. Without it a page that the app draws before that answer would say `Type /incantation in this chat first.` until the owner leaves it and comes back.
+9. **Before the first answer** the page is empty for half a second, and then says `Connecting to the voice server.` When no answer comes it says `The voice server does not answer` and has **Check again**.
+10. **On, with no reading of the mic.** The word is `On` and the mic's state `The mic may be open`, with the empty ring of I4.
+11. **A start that meets the last voice,** which has not closed yet, says under the button `The last voice has not closed yet. Press again in a few seconds.` **Check again** that finds no change says `It is still on there.`
+12. **An app that takes no messages from a page** gets no **Start listening**, and the sentence `This app takes no messages from a page, so voice can't work here.`
 
-Signed: design-voice-144
+Signed: design-voice-144, and build-page-145 for picks 8 to 12

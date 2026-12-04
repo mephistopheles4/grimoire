@@ -4,6 +4,7 @@
 // the page's message alone.
 
 import { randomBytes } from 'node:crypto'
+import { HOST_MARK, KEY_MARK } from '../panel/assemble.ts'
 import { senderOf } from '../service/hosts.ts'
 import { readMic as readOwnMic } from '../service/mic.ts'
 import { VERSION } from '../service/names.ts'
@@ -11,6 +12,7 @@ import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
+import { voicePage } from './page.ts'
 import { ELSEWHERE, MAX_LINE, modelTools, OPENED, PAGE_TOOLS, PAGE_URI, REFUSED, sentenceOf } from './tools.ts'
 import type { Tool } from './tools.ts'
 import { ENDS, randomMark, startVoice } from './voice.ts'
@@ -37,10 +39,11 @@ export type Server = {
 /** How many pages of the connection work at once. */
 const MAX_KEYS = 10
 const MIME = 'text/html;profile=mcp-app'
-const LOOK = { prefersBorder: false }
-
-/** The page is not built yet: this one holds its key and shows nothing. */
-const pageOf = (key: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Incantation</title></head><body><script type="application/json" id="page-key">"${key}"</script></body></html>`
+/** What the app reads of the page before it draws it. Codex gives it a place beside the chat. */
+const looks = (app: Host) => ({
+  ui: { prefersBorder: false },
+  ...(app === 'codex' ? { 'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' } } : {}),
+})
 
 type Args = { [input: string]: unknown }
 /** `data` is for the page alone. */
@@ -63,6 +66,8 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
   /** Set once a client that can show pages has said so. */
   let host: Host | undefined
   let keys: string[] = []
+  /** Read once, so every page of a connection is the same one. */
+  let page: string | undefined
   /** What the guard said when the model of a chat opened the page there. */
   const opened = new Map<string, string>()
   /** The app once sent a call in an unknown form, so nothing it marks is believed on this connection. */
@@ -80,10 +85,12 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
     return given
   }
 
-  function read(): object {
+  function read(app: Host): object {
     const key = randomBytes(16).toString('hex')
     keys = [...keys, key].slice(-MAX_KEYS)
-    return { contents: [{ uri: PAGE_URI, mimeType: MIME, text: pageOf(key), _meta: { ui: LOOK } }] }
+    page ??= voicePage()
+    const text = page.replace(KEY_MARK, key).replace(HOST_MARK, app)
+    return { contents: [{ uri: PAGE_URI, mimeType: MIME, text, _meta: looks(app) }] }
   }
 
   function change(): Given {
@@ -215,9 +222,9 @@ export function openServer({ isCodex, isMember, listen = runListener, guard = ru
         case 'tools/list':
           return result({ tools: host ? [...modelTools(host), ...PAGE_TOOLS] : [] })
         case 'resources/list':
-          return result({ resources: host ? [{ uri: PAGE_URI, name: 'Incantation', mimeType: MIME, _meta: { ui: LOOK } }] : [] })
+          return result({ resources: host ? [{ uri: PAGE_URI, name: 'Incantation', mimeType: MIME, _meta: looks(host) }] : [] })
         case 'resources/read':
-          return host && params.uri === PAGE_URI ? result(read()) : error(-32002, 'The voice server has no such resource.')
+          return host && params.uri === PAGE_URI ? result(read(host)) : error(-32002, 'The voice server has no such resource.')
         case 'tools/call': {
           const given = host && (await call(host, message))
           if (!given) return error(-32602, REFUSED.tool)
