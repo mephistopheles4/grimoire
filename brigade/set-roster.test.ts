@@ -11076,7 +11076,7 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
 
 test('GRIM-173: the pane says that this chat is older than the service from its opening and while it is so, and nothing for an equal copy', async ($, on) => {
   const w = world(on)
-  const old = "This chat's Brigade is version 0.213.0, older than the Brigade service's 0.262.0."
+  const old = 'Brigade 0.262.0 is out of date: update the grimoire plugin, then restart Claude.'
   w.copy = { said: old }
   await start($)
   await brigade($)
