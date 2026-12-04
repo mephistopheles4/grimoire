@@ -13,9 +13,10 @@
 //   //also <path>   a reference, and an edit, at the start of that file too
 //   //from <path>  the word's definition is in that file's first line, after `export const`
 //   BAD, WORSE      an error on that word, for TypeScript the second one of syntax
+//   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -67,6 +68,7 @@ export function serve(language) {
     );
   const problems = (uri, word = /\bBAD\b/g) =>
     open.get(uri).split('\n').flatMap((line, at) => {
+      if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid });
       if (line.includes('CRASH')) {
         writeSync(2, line);
         process.exit(3);
