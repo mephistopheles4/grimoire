@@ -150,7 +150,7 @@ Build order: `GRIM-108` landed (`Done`, PR #749) → `lead-state` and `telemetry
 1. **Incantation mic band (local files only).**
    - Before reading `~/.grimoire/incantation/run/levels` or `run/voice`, verify each is a regular file (`statSync`, matching `brigade/service/files.ts`; `lstatSync` declined by owner under `Hardening: 0`) within its byte cap (`levels` <= 80 bytes, `voice` <= 16 bytes). Parse `levels` via `brigade/mic-view.ts` `parseLevels` (`FRESH_MS = 10_000`) and `voice` strictly as `'muted'` or `'on'` (trimmed). If absent, invalid, or stale, return `null` and hide the mic band.
    - App-only `panel_mic_command({ command })` accepts only the 4 fixed words (`mute`, `unmute`, `mute-voice`, `unmute-voice`). If `~/.grimoire/incantation/run/` does not exist, refuse cleanly (never `mkdirSync` it); otherwise verify `run/command` is a plain file or absent before writing.
-2. **Claude member usage summaries deferred** (see S12).
+2. **Claude member usage summaries deferred** (see S12). Built later, by GRIM-126 and GRIM-127, with the tool `panel_open_plan`.
 
 ## S6. `mcp-app-server`
 
@@ -275,7 +275,7 @@ New surfaces added to `docs/security/threat-model.md` and `docs/security/brigade
 
 - Retiring or migrating Claude Desktop's `brigade/register.tsx` mod (separate follow-up once the Antigravity panel is proven live).
 - Migrating existing on-disk Claude Desktop decision logs, marks, or rosters into `brigade/service`.
-- Claude member usage summaries / context & cache meters in the Antigravity panel.
+- Claude member usage summaries / context & cache meters in the Antigravity panel. (Built later: GRIM-126 and GRIM-127. [`DESIGN.md`](../../brigade/panel/DESIGN.md) has the design and [the Brigade page](../security/brigade.md#the-brigade-panel) the data.)
 - Standalone browser UI with minimal chat (requires localhost HTTP server and auth).
 - Full-page `global` sidebar entrypoint alongside `aux_pane`.
 - Cross-session message board (`GRIM-105`), Decisions `Keep all` (`GRIM-10`), `/scry` numbered to-do asks (`GRIM-12`), and changing spec 0017's 30-day prune on dispatch records/logs.

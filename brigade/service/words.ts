@@ -72,6 +72,7 @@ export const PANEL_REFUSALS = {
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
   unread: 'its input is longer than the panel shows at first: load the whole input before you allow it',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
+  unkept: 'the choice could not be written, so it is as it was',
 } as const
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
