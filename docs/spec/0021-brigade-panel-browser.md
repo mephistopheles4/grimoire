@@ -1,6 +1,6 @@
 # Spec: the Brigade panel in a browser, version 1
 
-Status: Draft, revision 2, after Design round 1. In force when the owner merges it. Nothing here is built.
+Status: Draft, revision 3, after Design round 2, the final one. In force when the owner merges it. Nothing here is built.
 
 Request: GRIM-120, which follows `docs/spec/0020-brigade-panel-antigravity.md` (S12 left it out).
 
@@ -53,7 +53,7 @@ The owner's words on the item: "Claude would be able to use it too, right? I mea
 2. The default browser opens the panel on that lead. It asks for no password.
 3. The panel shows what the panel in Antigravity shows, without the microphone's band: Sessions, Decisions, Pull requests and the autonomy level. The owner answers a permission request, marks decisions, ticks to-dos, stops or takes over a member and lowers the level.
 4. With more than one lead in the panel, **Change** shows the list, and the owner picks another. Each Claude Code lead joins by its own `/brigade browser`. An Antigravity lead is there by itself.
-5. **Sign out** ends the page. So does closing the tab, loading it again, opening another page, and the end of the service.
+5. **Sign out** ends the page. So does closing the tab, loading it again, opening another page, and the end of the service. A new page starts with the lead that opened it, and each other Claude Code lead joins again by its own command.
 
 **Done when** S12's claims hold, and the owner has led one Claude Code session and one Antigravity conversation from the same browser page.
 
@@ -119,14 +119,14 @@ New file `brigade/service/web.ts`, on Node's own `http` and `crypto`. No depende
 
 ### S3.2 The sign-in
 
-1. **Who asks.** The mod, for `/brigade browser`, over the pipe (S5.2); or the panel in the Antigravity app, with a new app-only tool `panel_open_browser`. That tool has the same guards as the panel's other tools: a page key, and a refusal of any call marked as the model's.
-2. **The link.** The service makes a random 256-bit code and the address `http://127.0.0.1:<port>/#<code>`. The code works once, for 60 seconds. One link waits at a time, and a new one ends the one before.
+1. **Who asks.** The mod, for `/brigade browser`, over the pipe (S5.2); or the panel in the Antigravity app, with a new app-only tool `panel_open_browser`. That tool has the same guards as the panel's other tools: a page key, and a refusal of any call marked as the model's. Where the app names no conversation (the panel's fallback mode) no lead asks, so the button is not there and the tool refuses.
+2. **The link.** The service makes a random 256-bit code and the address `http://127.0.0.1:<port>/#<code>`. The code works once, for 60 seconds. A new link first ends all that was there: the link before it, the page that is signed in, every connection and the port. The service then listens on a new port. So whoever held the old page or its connections cannot keep the new page out.
 3. **Who opens it.** The service itself starts `explorer.exe`, by its full path in the folder `SystemRoot` names, with the address as one argument and no shell. The address is in no answer on the pipe, so no model, transcript or tool result has it. The opener runs in the service's data folder, with `SystemRoot`, `SystemDrive`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and `TMP` only. The keys in the service's own environment do not reach the browser through it.
 4. **Whether it opened.** An opener that started counts as opened, whatever its exit code, because `explorer.exe` exits 1 also when it worked. One that still runs after 15 seconds is ended and counts too. Only one that could not be started is a failure.
 5. **The exchange.** The page takes the code out of its address with `history.replaceState` before anything else, then sends `POST /sign-in` with it. The answer is a new random 256-bit token and the lead that asked. The service keeps only the SHA-256 of codes and tokens, in memory, and compares them with `timingSafeEqual`.
-6. **One page.** A page that signs in ends the page before it. That one then says `Opened in another tab. If that was not you, type /brigade browser again: it signs the other page out.` A code that was used already is refused, and the page says `This link was used already. If you did not just open it yourself, type /brigade browser again: it signs the other page out.`
+6. **One page.** A page whose token has ended or whose port has closed says `This page has ended. To go on, open the panel again from your lead.` A code that was used already is refused, and the page says `This link was used already. If you did not just use it yourself, open the panel again from your lead: that ends the other page.` The same words serve a lead in Claude Code and one in the Antigravity app.
 7. **Where the token lives.** In the page's memory and nowhere else. It goes with each call in the `Authorization` header. It is in no browser storage, which a browser may write to disk, and no cookie, which a browser sends to every port of `127.0.0.1`, other programs' servers included. So a page that is loaded again, or that the browser dropped to save memory, needs a new link, and says so.
-8. **When a token ends.** At **Sign out**; when the tab is closed, loaded again or left, because the page then signs out by itself (`pagehide`, with a request that outlives the page); when another page signs in; 12 hours after the sign-in, whatever was called meanwhile; and with the service.
+8. **When a token ends.** At **Sign out**; when the tab is closed, loaded again or left, because the page then signs out by itself (`pagehide`, with a request that outlives the page); when a new link is made; 12 hours after the sign-in, whatever was called meanwhile; and with the service. A page that crashed, or that the browser dropped, may not sign out. Its token is lost with it, and the service listens and the seats stay until one of the other ends.
 9. **What the command says.** `Opened the Brigade panel in your browser.`, or `The browser could not be opened on this machine.` The link is shown nowhere, also when the opener fails.
 
 ### S3.3 Each request
@@ -175,7 +175,7 @@ There `/brigade browser` answers `The browser panel works on Windows only for no
 4. `browser.js` keeps `bridge.js`'s four calls at once and its 30 seconds of patience. After two failed connections in a row, or one `401`, it forgets the token and the page ends. It never tries that port again by itself, because another program may get it later.
 5. A link opens with `target="_blank"` and `rel="noopener noreferrer"`, and only to `https://github.com/` and `https://linear.app/`.
 6. The page asks the browser not to translate it and not to check the spelling of what is typed, because both can send text to the browser's maker.
-7. The wide layouts W1 to W5 of `brigade/panel/DESIGN.md` are there already. `DESIGN.md` gains one section for what a browser adds: the end of a page in each of its cases, the harness in the list of leads, the level that only goes down, **Sign out**, and under the list and for no lead the sentence `A Claude Code lead joins when you type /brigade browser in its chat.`
+7. The wide layouts W1 to W5 of `brigade/panel/DESIGN.md` are there already. `DESIGN.md` gains one section for what a browser adds: the end of a page in each of its cases, the harness in the list of leads, the level that only goes down, **Sign out**, and, from ticket 4 on, under the list and for no lead the sentence `A Claude Code lead joins when you type /brigade browser in its chat.`
 
 ### S4.2 Which lead
 
@@ -232,17 +232,17 @@ The mod stays the only writer, and the only one to enforce the level. It tells t
 
 **A model may not ask.** A model can call `status` too, and can write an input that no tool declares. So:
 
-- The mod denies every `status` call of a model, a subagent's included, that has an `engine` input, in a `tool.call` hook. P1 checks that the hook sees the model's calls and not the mod's own.
-- The service refuses `engine.browser` from a connection whose client is not Claude Code by the name it gave in `initialize`, from one that can show the panel, from a call that names an Antigravity conversation, and from a member's connection.
+- The mod denies every `status` call of a model, a subagent's included, that has an `engine` input, in a `tool.call` hook. The hook decides from the call alone, and denies when it fails. P1 checks that it sees the model's calls and not the mod's own.
+- The service refuses `engine.browser` from a connection whose client is not Claude Code by the name it gave in `initialize`, from one that can show the panel, from a call that names an Antigravity conversation, and from a member's connection. A connection with no name is refused too. A harness sends `initialize` once, so the shim keeps the name and tells it to each service it reaches, as it does today for "can show the panel". `/brigade browser` then still works in a session that was open when the service restarted.
 
-What is left is a program of the owner's account that speaks to the pipe itself (S6).
+Two things are left (S6): a session with hooks off, where no mod denies the call, and a program of the owner's account that speaks to the pipe itself.
 
 ### S5.3 The seat
 
 1. A seat belongs to one connection and one session id. A session id has one seat over all connections, and is never the id of a live Antigravity lead. While a seat is in use, another claim to it without its key is refused with `This session still has an earlier seat. Try again in 15 seconds.` A seat is in use while a call of S5.4 is held, and for 15 seconds after the last.
 2. The seat and all that the service has of that lead are dropped when the mod gives it up, which it does when the pane closes; when its connection ends; when the service answers `over`; and 15 seconds after its last call, so also after a module reload, which loses the key.
 3. On a clear or a resume that gives the session another id, the mod asks for a seat for the new id with the same key, and the lead with the old id leaves the list.
-4. When no page is signed in and no link waits, the service answers `over`, and the mod stops its calls. It stops too when a call fails. Nothing runs in a session where the owner never typed the command.
+4. When no page is signed in and no link waits, the service answers `over`, to a held `listen` at once, and the mod stops its calls. It stops too when a call fails. Nothing runs in a session where the owner never typed the command.
 
 ### S5.4 The two calls
 
@@ -290,9 +290,9 @@ This adds no tool, and no data that a lead's tool reads. The head-chef contract 
 | Who | What stops them | What is left |
 | --- | --- | --- |
 | A website in the owner's browser | `Host`, `Origin`, no cookie, no CORS, a token it cannot read, `frame-ancestors 'none'` | It can find out that something listens on the port |
-| Another account on this computer, or a container or virtual machine that can reach its `127.0.0.1` | The token. The page it can fetch is empty, and on Windows it cannot read the opener's command line | It can keep the owner's page out by holding every connection. Nothing is read or pressed |
-| A model in a lead's session, over its MCP connection | S5.2: the mod denies the call, and the service takes it from no other client | A session whose owner turned hooks off has no mod to deny it. The harness's own permission for `status` is then all there is. It could open a page on the owner's screen, or show the page a false lead |
-| A member in a sandbox, such as Codex's | The token is in no file. The code is on one command line, for one use within 60 seconds | It may be able to connect where it could not reach the pipe. P2 measures that. It would have to be faster than the browser, and the owner's page then says so |
+| Another account on this computer, or a container or virtual machine that can reach its `127.0.0.1` | The token. The page it can fetch is empty, and on Windows it cannot read the opener's command line | It can keep the owner's page out by holding every connection, until the next link moves the port. Nothing is read or pressed |
+| A model in a lead's session, over its MCP connection | S5.2: the mod denies the call, and the service takes it from no other client | A session with hooks off has no mod to deny it, and `CONTRIBUTING.md` advises hooks off for a branch nobody has read. The harness's own permission for `status` is then all there is. The model could open a page on the owner's screen, or show the page a false lead. To press in the page it needs a browser tool as well |
+| A member in a sandbox, such as Codex's | The token is in no file. The code is on one command line, for one use within 60 seconds | It may be able to connect where it could not reach the pipe. P2 measures that. It would have to be faster than the browser. The owner's page then says that the link was used, or does not load at all, and the next link ends the member's sign-in |
 | Another program of the owner's account | Nothing new | It can already use the service's pipe, claim to be a panel, press everything, and edit a level's file. `docs/security/brigade.md` says so, and the machine is out of the threat model's scope. With a browser that it drives as well, it has both this row and the next |
 | A browser extension that may read every site, a model that drives the owner's browser, and the browser's own helpers | Nothing: it sees the page, and its presses look like the owner's | It can **read** all that the panel shows of every live lead: private repository names, the decision log, the goal and a permission request's whole input, which can hold a secret. What a model reads goes to its provider. It can **press** what S4.3 lists. It cannot raise a level (S4.4), send a line or reach the microphone (S4.5), or reach the service's other tools |
 | Text from a member, a pull request or a log | Text stays text: hashes for script and style, Trusted Types, links rebuilt from parsed parts | The wording itself, as in the pane today |
@@ -327,7 +327,7 @@ These need the owner's yes, and go into the same pull requests as the code. `doc
 
 1. **Changed control.** The service may listen on `127.0.0.1`, on a port the system picks, from the owner's command or press until the page is signed out, 12 hours at most. Spec 0020's "Never: open a localhost HTTP port" (S9) then stands for the panel in the Antigravity app only. An ADR records the change.
 2. **New boundary: a request to the local web server.** Crosses: the owner's acts of S4.3, and what the panel shows. Controls: S3.2, S3.3 and S5.2.
-3. **Residual, no class covers it:** whoever can act in the owner's browser can read and press in the page, for every live lead. That is an extension with access to every site, and a model that drives the browser.
+3. **Residual, no class covers it:** whoever can act in the owner's browser can read and press in the page, for every live lead. That is an extension with access to every site, and a model that drives the browser. And in a session with hooks off, which is what `CONTRIBUTING.md` advises for an unread branch, a steered model can open a page or a false lead past the owner's command. The harness's permission for `status` is the only control there.
 4. **Widened:** the list of the owner's acts (R7, and **Merges and acts**) gains the browser panel: a lower level, a permission request's answer, a stop, a takeover, a mark and a tick.
 5. **Data off the machine, no class covers it:** what such a model or extension reads in the page goes to its maker or provider. A browser's history sync has the page's address, and a clipboard's sync has a copied line. A press of a link opens `github.com` or `linear.app`, as from the Antigravity panel. The service and the page send nothing else off the machine.
 6. **The data table** of `docs/security/brigade.md` gains the Claude Code lead's state, the code, the token and the seat key, with where each lives and can go.
@@ -356,27 +356,27 @@ All of S3.2 and S3.3 would still be needed, and it would not be enough. Claude's
 
 | Probe | Question | If not |
 | --- | --- | --- |
-| P1, blocks `claude-lead` | (a) Does `$.mcp.call` work from a timer of the mod, beside a call of the model's on the same server, held for 10 seconds, with no permission prompt? (b) Does one call with 1 MiB end within a second, with the pane still drawing? (c) With a marker text in a `state` call and in the answer to `open`: is it in the transcript, the session's file, Claude Code's logs and cache, or a Remote Control view? (d) Does a `tool.call` hook of the mod see a model's and a subagent's `status` call, and not the mod's own? | Stop and ask, with what was found. (a) The mod could ask every 2 seconds. (b) The state could be cut to what one view needs. (c) The owner decides what may be written there. (d) The service could look for a mark in the model's call that the mod's has not |
-| P2, blocks `web-door` | Started as S3.2 starts it, does `explorer.exe` open an `http://127.0.0.1` address with a fragment in the default browser, whole, in Chrome, Edge and Firefox? And, which blocks nothing: can a command in Codex's sandbox connect to `127.0.0.1`? | `rundll32.exe url.dll,FileProtocolHandler`, by its full path and with the same one argument. The second answer goes into S6's row |
+| P1, blocks `claude-lead` | (a) Does `$.mcp.call` work from a timer of the mod, beside a call of the model's on the same server, held for 10 seconds, with no permission prompt? Which name does Claude Code give in `initialize`? (b) Does one call with 1 MiB end within a second, with the pane still drawing? (c) With a marker text in a `state` call and in the answer to `open`: is it in the transcript, the session's file, Claude Code's logs and cache, or a Remote Control view? (d) Does a `tool.call` hook of the mod see a model's and a subagent's `status` call, and not the mod's own? | Stop and ask, with what was found. (a) The mod could ask every 2 seconds. (b) The state could be cut to what one view needs. (c) The owner decides what may be written there. (d) The service could look for a mark in the model's call that the mod's has not |
+| P2, blocks `web-door` | Started as S3.2 starts it, does `explorer.exe` open an `http://127.0.0.1` address with a fragment in the default browser, whole, in Chrome, Edge and Firefox? And, which blocks nothing: can a command in Codex's sandbox connect to `127.0.0.1`? | `rundll32.exe url.dll,FileProtocolHandler`, by its full path and with the same one argument. The second answer goes into S6's row. If such a command can connect, the owner hears it before ticket 3 |
 
 **Tickets I would cut,** each one session, in this order:
 
 | # | Ticket | It ends with | Tests |
 | --- | --- | --- | --- |
 | 1 | Probes P1 and P2 | Their answers on the item, and no code kept | none |
-| 2 | `web-door`: the server, the link, the checks and its life (S3). Its page says only that it is signed in, and the tests give it a function of their own that answers `/call` | Claims 1 to 6 | `brigade/service/web.test.mjs` |
+| 2 | `web-door`: the server, the link, the checks and its life (S3). Its page says only that it is signed in, and the tests give it a function of their own that answers `/call` | Claims 1 to 6, without the seats of claim 6 | `brigade/service/web.test.mjs` |
 | 3 | `web-panel`: the panel in the browser for Antigravity leads (S4), **Open in browser**, `DESIGN.md`'s section, the ADR and S9's docs | Claims 7 to 11; the owner looks at the page before the merge | `brigade/service/panel.test.mjs`, `tests/brigade-panel.test.mjs` |
-| 4 | `claude-lead`: `/brigade browser`, the seat, the state and the presses (S5), and the contract's words for the level | Claims 12 to 17, and the owner's live run (18) | `brigade/service/members.test.mjs`, `brigade/set-roster.test.ts` |
+| 4 | `claude-lead`: `/brigade browser`, the seat, the state and the presses (S5), and the contract's words for the level | Claims 12 to 17, the seats of claim 6, and the owner's live run (18) | `brigade/service/members.test.mjs`, `brigade/set-roster.test.ts` |
 
 Ticket 2 has no command and no button, so nothing can start the server until ticket 3. That is why S9's docs change there. Tickets 2 to 4 take the security pair on their diffs.
 
 ## S12. Claims
 
 1. The service listens on no port before a link is made. Then it listens on `127.0.0.1` only, and stops when the page is signed out or has ended and no link waits, and when the service ends.
-2. A code signs in one page, once, within 60 seconds. A used, wrong, old or replaced code gets a `401`. A page that signs in ends the page before it.
+2. A code signs in one page, once, within 60 seconds. A used, wrong or old code gets a `401`. A new link ends the page before it, its connections and its port at once, also when those connections are all held open, and the new page signs in on another port.
 3. No code, token, port or address is in any answer on the pipe, in any file of the service's data folder or in its log, over a whole run of open, sign in, call and sign out. The opener is `explorer.exe` by its full path, gets the address as one argument with no shell, and no variable that S3.2 does not name. One that exits 1 gives the command's first line, and one that cannot be started gives the second. Off Windows no link is made.
 4. A request with another `Host` (`localhost:<port>`, a name, another port), a `POST` with a missing or other `Origin`, with `Sec-Fetch-Site: cross-site`, with another content type or with more than 64 KiB, an `OPTIONS` and an unknown path are each refused with an empty body, with a right token too. No answer has an `Access-Control-` header or sets a cookie.
-5. A token ends at sign-out, when its tab is closed or loaded again, when another page signs in, 12 hours after its sign-in although it was used all the time, and with the service. Each later call with it gets a `401`. The page puts nothing in browser storage.
+5. A token ends at sign-out, when its tab is closed or loaded again, when a new link is made, 12 hours after its sign-in although it was used all the time, and with the service. Each later call with it gets a `401`, or finds its port closed. The page puts nothing in browser storage.
 6. A signed-in page does not keep the service alive and does not hold up a restart, also with two seats that each have a held `listen`. A call from the page that is being answered does hold up a restart.
 7. `GET /` gives the same bytes to everyone, with S4.1's policy as a header. In a real browser the page runs, a script that is added to it does not, and a page of another origin can neither frame it nor read it.
 8. The list has live leads only, with their harness. A call for a lead that is not live is refused, and so is every tool that S4.3 does not name, `panel_mic_command` among them. An act reaches members of the chosen lead only. No snapshot for a browser holds the microphone's state.
@@ -384,7 +384,7 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 10. A request with a long input cannot be allowed from a page that has not loaded all of it, also when another page has.
 11. The panel in the Antigravity app does what it did: its tests pass unchanged but for the new button, and its policy has no `connect-src`.
 12. `/brigade browser` acts for the origin `composer` only. The command run from Remote Control, by a model or by another plugin opens nothing. With the pane not placed it opens no browser.
-13. A model's own `status` call with `engine.browser` opens nothing and gets no seat: the mod denies it in Claude Code, a subagent's included, and the service refuses it from a client with another name, from one that shows the panel, from a call that names a conversation and from a member.
+13. A model's own `status` call with `engine.browser` opens nothing and gets no seat: the mod denies it in Claude Code, a subagent's included, and the service refuses it from a client with another name or none, from one that shows the panel, from a call that names a conversation and from a member. After the service restarted, the owner's `/brigade browser` works in a session that was open before, and the other clients are still refused.
 14. The panel shows the same roster cards, to-dos, ticks, level, decisions, marks and pull requests of a Claude Code lead as its pane, within 15 seconds of a change. Its member cards are the lead's own by S5.4: with two leads, each with a member that has no roster card, each lead's list has its own member and not the other's. The service writes none of it to disk and runs no `gh` for it.
 15. From a page on a Claude Code lead, a request of a member that the lead started is answered, and a member taken over there is shown in full by the lead's own `status`.
 16. A mark, a tick and a lower level from the browser are written by the mod, through the paths of the pane, once each. A lower level that has become a raise when it is applied changes nothing. A press that the mod did not fetch within 5 seconds is never applied later. The mod refuses any other act in a `listen` answer.
@@ -408,7 +408,7 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 
 1. **Only on this computer?** The page would open in a browser on the same computer, and not on your phone. The lead picked this. A phone needs a real sign-in and a way in from outside, so it would be separate work.
 2. **May the browser raise the level?** I drafted no. It can lower the level, and to go up you type `/brigade auto` or `/brigade turbo` in Claude, or use the panel in Antigravity. The reason: if you let Claude or another agent use your browser, it could press Turbo for you. Yes makes the page complete and takes that risk.
-3. **Is a local web address all right?** Until now nothing could reach the Brigade service over a network address, not even from this computer. With this it can be reached from this computer only, and only from when you open the page until you sign out or close it, 12 hours at most. A one-time link that the service opens itself signs you in.
+3. **Is a local web address all right?** Until now nothing could reach the Brigade service over a network address, not even from this computer. With this it can be reached from this computer only, and only from when you open the page until you sign out or close it, 12 hours at most. A one-time link that the service opens itself signs you in. One gap is left: in a Claude session that you opened with hooks off, as for a stranger's branch, a misled model could open the page too, and only Claude's own permission question stands before it.
 4. **Is it all right that whatever can use your browser can read and press in this page?** An agent in your browser, or an extension that may see every site, would see what the panel shows of each lead that is in it: private repository names, your decisions, your goal, and the full text of a permission request, which can hold a password or a key. An agent sends what it reads to its maker. It could also allow a member's request, stop a member or mark a decision as read, and it would look like you. I drafted it as accepted. The other way is to leave permission requests out of the browser, and to answer them in the lead's own app.
 5. **Windows first?** On Linux and macOS another user of the same computer could take the one-time link before your browser does. I drafted Windows only, as that is your computer, and wrote down how the other two could follow.
 6. **Should the record say that an answer came from the browser?** Today it says only "owner". If something in your browser ever pressed for you, you could not tell from the record. It would be one more word in the record and one line in the log for each sign-in. I left it out, because your limit for extra guards is zero.
@@ -419,6 +419,6 @@ Ticket 2 has no command and no button, so nothing can start the server until tic
 - Brigade's pane in Claude has to stay open. When you close it, that lead leaves the browser.
 - **Ask**, **Merge** and **Clean up** give you a line to copy into the lead's chat. The page sends nothing there.
 - The voice buttons are not in the browser.
-- One page works at a time. Loading the page again ends it, and you type `/brigade browser` for a new one.
+- One page works at a time. Loading the page again ends it. You then open a new one from a lead, and every other Claude lead has to join again by its own `/brigade browser`.
 
 Signed: spec-browser-120
