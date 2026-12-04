@@ -13,7 +13,7 @@ None yet.
 
 ## All specs
 
-- [0024-page-channel](0024-page-channel.md) — a draft: the person presses Send on an eagle-eye page and the agent gets the picks without a paste, through one command that opens the page, waits and ends
+- [0024-page-channel](0024-page-channel.md) — a draft: the page link, one shared file by which a button on a page sends to the agent and the agent reads and changes the open page, eagle-eye first, then the contract skill
 - [0022-brigade-panel-codex](0022-brigade-panel-codex.md) — a draft: a chat in the Codex app leads a brigade with the Brigade panel beside it, first to read, then with the owner's buttons, which go off when the app changes how it marks calls
 - [0021-brigade-panel-browser](0021-brigade-panel-browser.md) — a draft: the Brigade panel in an ordinary browser on this machine, for any lead, a Claude Code lead included, signed in by a one-time link
 - [0020-brigade-panel-antigravity](0020-brigade-panel-antigravity.md) — the Brigade panel in Antigravity, an MCP App the service serves, and the lead state the service keeps for each conversation
