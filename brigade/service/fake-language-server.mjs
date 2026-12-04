@@ -22,6 +22,9 @@
 //   //doc <text>    what the line declares has this documentation
 //   BAD, WORSE      an error on that word, for TypeScript the second one of syntax
 //   LONG, HINT      a warning from that word to the start of the next line, and a hint
+//   //needs <word>  an error on that word while no open file declares it
+//   //says <text>   what the problems of that line say
+//   SLOW            the problems of that text are answered once a file `go` lies in the tools folder
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
@@ -152,11 +155,16 @@ export function serve(language, native) {
         writeSync(2, line);
         process.exit(3);
       }
-      return [...line.matchAll(word)].map(({ 0: found, index }) => {
+      const needed = word.source.includes('BAD') ? [...line.matchAll(/(?<=\/\/needs )\w+/g)].filter(([name]) => named(name).length === 0) : [];
+      const message = /\/\/says (.+?)\r?$/.exec(line)?.[1] ?? 'This is\nBAD.';
+      return [...line.matchAll(word), ...needed].map(({ 0: found, index }) => {
         const on = range(at, index, found.length);
-        return { range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] };
+        return { message, range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] ?? 1 };
       });
     });
+  const released = async uri => {
+    while (open.get(uri).includes('SLOW') && !existsSync('go')) await new Promise(done => setTimeout(done, 10));
+  };
 
   function initialize({ rootUri, initializationOptions: given, capabilities }) {
     root = fileURLToPath(rootUri);
@@ -285,20 +293,25 @@ export function serve(language, native) {
         ? { documentChanges: [...edits.keys()].map(uri => ({ textDocument: { uri, version: null }, edits: of(uri) })) }
         : { changes: Object.fromEntries([...edits.keys()].map(uri => [uri, of(uri)])) };
     },
-    'textDocument/diagnostic': ({ textDocument }) => ({
-      kind: 'full',
-      items: problems(textDocument.uri).map(one => ({ ...one, code: native ? 7 : 'fake', message: 'This is\nBAD.' })),
-    }),
-    'workspace/executeCommand': ({ command, arguments: [name, { file, searchValue }] }) => ({
-      success: !native && command === 'typescript.tsserverRequest',
-      body: name === 'navto' ? navto(searchValue) : problems(pathToFileURL(file).href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).filter(({ severity }) => severity < 4).map(({ range: { start, end }, severity }) => ({
+    'textDocument/diagnostic': async ({ textDocument }) => {
+      const items = problems(textDocument.uri).map(one => ({ ...one, code: native ? 7 : 'fake' }));
+      await released(textDocument.uri);
+      return { kind: 'full', items };
+    },
+    'workspace/executeCommand': async ({ command, arguments: [name, { file, searchValue }] }) => {
+      const success = !native && command === 'typescript.tsserverRequest';
+      if (name === 'navto') return { success, body: navto(searchValue) };
+      const { href } = pathToFileURL(file);
+      const body = problems(href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).filter(({ severity }) => severity < 4).map(({ range: { start, end }, severity, message }) => ({
         start: { line: start.line + 1, offset: start.character + 1 },
         end: { line: end.line + 1, offset: end.character + 1 },
         category: severity === 1 ? 'error' : 'warning',
         code: 1,
-        text: 'This is\nBAD.',
-      })),
-    }),
+        text: message,
+      }));
+      await released(href);
+      return { success, body };
+    },
   };
 
   async function answer(message) {

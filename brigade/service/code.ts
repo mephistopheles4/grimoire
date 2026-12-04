@@ -19,6 +19,7 @@ import { CLAUDE_CODE } from './names.ts'
 import type { Settings } from './names.ts'
 import { PLATFORM } from './ports.ts'
 import { problemsOf } from './problems.ts'
+import type { Problem } from './problems.ts'
 import { isTrusted } from './trust.ts'
 import { mayRun, typescriptOf } from './typescript.ts'
 import type { Typescript } from './typescript.ts'
@@ -91,6 +92,13 @@ export const CODE_TOOLS = [
 
 export type Code = {
   call(tool: string, caller: Caller, args: Args): Promise<Answer>
+  /** A file whose problems this caller may ask for, by its full path, or undefined for any other. */
+  reading(caller: Caller, path: string): Asked | undefined
+  use<T>(asked: Asked, work: (server: Ready) => Promise<T>, ms: number): Promise<{ value: T } | { not: NotRun }>
+  /** A file's name in an answer: from the top of the caller's own worktree, or its full path when it is in another. */
+  shown(asked: Asked): string
+  /** Which TypeScript answered, when that is not the project's own. */
+  answeredBy(asked: Asked, server: Ready): string[]
   /** Ends every language server. */
   close(): void
 }
@@ -104,7 +112,7 @@ type Found = Location & { name?: string; says?: string }
 type CallItem = { name: string; kind: number; uri: string; selectionRange: Range }
 
 /** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. */
-type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; args: Args }
+export type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; args: Args }
 
 const MAX_LINES = 200
 const MAX_LINE = 200
@@ -113,7 +121,7 @@ const MAX_ABOUT = 4000
 /** TypeScript 7 gives no more symbols than this, and does not say that there are more. */
 const MAX_NATIVE_FOUND = 256
 
-const LANGUAGE_NAMES = { typescript: 'TypeScript', python: 'Python' }
+export const LANGUAGE_NAMES = { typescript: 'TypeScript', python: 'Python' }
 /** The protocol's kinds of symbols, from 1. */
 const SYMBOL_KINDS = 'file module namespace package class method property field constructor enum interface function variable constant string number boolean array object key null enum-member struct event operator type-parameter'.split(' ')
 
@@ -190,11 +198,14 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
 
   const named = ({ worktree }: Asked, path: string) => relative(worktree, path).split(sep).join('/')
 
+  const answeredBy = ({ typescript: has }: Asked, { typescript, isInstead }: Ready) =>
+    has && typescript && (isInstead || has.version !== typescript.version) ? [`Answered by the service's TypeScript ${typescript.version}. The project has ${has.version}${isInstead ? ', which did not start' : ''}.`] : []
+
   /** What an answer can't know, in a line each. */
-  const limits = ({ language, typescript: has }: Asked, { isPartial, environment, typescript, isInstead }: Ready) => [
-    ...(has && typescript && (isInstead || has.version !== typescript.version) ? [`Answered by the service's TypeScript ${typescript.version}. The project has ${has.version}${isInstead ? ', which did not start' : ''}.`] : []),
-    ...(isPartial ? ['The project has more source files, or larger ones, than its language server was given, so some may be missing here.'] : []),
-    ...(language === 'python' && !settings.pythonInterpreter ? [noInterpreter(environment)] : []),
+  const limits = (asked: Asked, server: Ready) => [
+    ...answeredBy(asked, server),
+    ...(server.isPartial ? ['The project has more source files, or larger ones, than its language server was given, so some may be missing here.'] : []),
+    ...(asked.language === 'python' && !settings.pythonInterpreter ? [noInterpreter(server.environment)] : []),
   ]
 
   const noInterpreter = (environment: string | undefined) =>
@@ -211,9 +222,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
   async function diagnostics(asked: Asked, server: Ready): Promise<string> {
     const problems = await problemsOf(asked.file, asked.language, server)
     const name = named(asked, asked.file)
-    const lines = problems.map(
-      ({ start: { line, column }, severity, code, text }) => `${name}:${line}:${column} ${severity}: ${text.replace(/\s+/g, ' ').slice(0, MAX_MESSAGE)}${code === undefined ? '' : ` (${code})`}`,
-    )
+    const lines = problems.map(problem => printed(name, problem, MAX_MESSAGE))
     return [`${name} has ${counted(lines.length, 'problem')}.`, ...listed(lines), ...limits(asked, server)].join('\n')
   }
 
@@ -359,11 +368,26 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
         return { refused: problem instanceof NoAnswer ? CODE_REFUSALS[problem.why] : REFUSALS.service }
       }
     },
+    reading(who, path) {
+      try {
+        return check('code_diagnostics', who, { file: path })
+      } catch (problem) {
+        if (problem instanceof Refused) return undefined
+        throw problem
+      }
+    },
+    use: (asked, work, ms) => servers.use(asked, asked.file, work, ms),
+    shown: asked => (asked.isOwn ? named(asked, asked.file) : asked.file.split(sep).join('/')),
+    answeredBy,
     close: servers.close,
   }
 }
 
-const linesOf = (text: string) => text.split(/\r\n|\r|\n/)
+/** A problem in one line, with at most `max` characters of what it says. */
+export const printed = (name: string, { start: { line, column }, severity, code, text }: Problem, max: number) =>
+  `${name}:${line}:${column} ${severity}: ${text.replace(/\s+/g, ' ').slice(0, max)}${code === undefined ? '' : ` (${code})`}`
+
+export const linesOf = (text: string) => text.split(/\r\n|\r|\n/)
 
 /** The local path that a language server's answer names. */
 function pathOf(uri: string): string | undefined {

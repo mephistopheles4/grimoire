@@ -66,7 +66,7 @@ const NO_PYTHON = 'no-python'
 
 /** How many source files of one project a server is given, and how large one may be. */
 const MAX_FILES = 2000
-const MAX_FILE_BYTES = 1024 * 1024
+export const MAX_FILE_BYTES = 1024 * 1024
 
 /** A client may give up on a call after 60 seconds. */
 const CALL_MS = 50000
@@ -158,14 +158,16 @@ export type Ready = {
   isPartial: boolean
   /** Whether the caller has been told that the call took too long. Then it must change nothing. */
   isLate: () => boolean
+  /** Runs `work` while the server has `text` in place of the call's file, and then gives it the file's own text again. */
+  withText<T>(text: string, work: () => Promise<T>): Promise<T>
 }
 
 /** `own` is the project's own TypeScript, when this call may run it. */
 export type Project = { worktree: string; root: string; language: Language; own?: Typescript }
 
 export type LanguageServers = {
-  /** Runs `work` with the project's server, which it starts first when none runs. */
-  use<T>(project: Project, file: string, work: (server: Ready) => Promise<T>): Promise<{ value: T } | { not: NotRun }>
+  /** Runs `work` with the project's server, which it starts first when none runs. After `ms` the answer is `slow`, and the work goes on. */
+  use<T>(project: Project, file: string, work: (server: Ready) => Promise<T>, ms?: number): Promise<{ value: T } | { not: NotRun }>
   /** Installs a language's server, or brings it to its latest version. Answers each package with its version. */
   install(language: Language): Promise<{ installed: string[] } | { not: NotInstalled }>
   close(): void
@@ -332,6 +334,24 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     return isPartial
   }
 
+  // The file stays open in the server: the one for TypeScript 6 refuses to open it twice, with no
+  // word, and keeps the text it has. So each text is a change of the one before.
+  async function withText<T>({ client, known }: Server, file: string, text: string, work: () => Promise<T>): Promise<T> {
+    const entry = known.get(file)
+    if (!entry) throw new Error('The server does not have the file.')
+    const { stamp } = entry
+    const put = (text: string) => client.tell('textDocument/didChange', { textDocument: { uri: pathToFileURL(file).href, version: ++entry.version }, contentChanges: [{ text }] })
+    // No file has this one, so until it is set right the next call sends the text on disk.
+    entry.stamp = ''
+    put(text)
+    try {
+      return await work()
+    } finally {
+      put(textOf(file))
+      entry.stamp = stamp
+    }
+  }
+
   /** Runs `work` with the server that this call is for, when it can run. */
   async function ask<T>(asked: Project, file: string, work: (server: Ready) => Promise<T>, isInstead: boolean, isLate: () => boolean): Promise<{ value: T } | { not: NotRun }> {
     const { worktree, root, language, own } = asked
@@ -354,7 +374,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         server.hasAnswered = true
         return answer
       }
-      return { value: await work({ ask: askServer, can, environment: server.environment, typescript, isInstead, isPartial, isLate }) }
+      return { value: await work({ ask: askServer, can, environment: server.environment, typescript, isInstead, isPartial, isLate, withText: (text, inner) => withText(server, file, text, inner) }) }
     })
     // A call that is late goes on, so the next one finds the server further.
     server.last = run
@@ -380,14 +400,14 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   }
 
   return {
-    async use(asked, file, work) {
+    async use(asked, file, work, ms = CALL_MS) {
       let isLate = false
       let timer: NodeJS.Timeout | undefined
       const late = new Promise<{ not: NotRun }>(resolve => {
         timer = setTimeout(() => {
           isLate = true
           resolve({ not: 'slow' })
-        }, CALL_MS)
+        }, ms)
       })
       return Promise.race([askEither(asked, file, work, () => isLate), late]).finally(() => clearTimeout(timer))
     },

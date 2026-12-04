@@ -31,9 +31,10 @@ test('a change to what Antigravity or Codex reads with no version bump fails', (
   const file = antigravityManifest(dir);
   writeJson(file, { ...readJson(file), description: 'Other words.' });
   appendFileSync(join(dir, 'mcp_config.json'), '\n');
+  appendFileSync(join(dir, 'hooks.json'), '\n');
   appendFileSync(codexManifest(dir), '\n');
-  git('commit', '-aqm', 'change both Antigravity files and the Codex manifest');
-  assertFails(dir, /3 skill or mod file\(s\) changed since origin\/main, but version is still/);
+  git('commit', '-aqm', 'change the Antigravity files and the Codex manifest');
+  assertFails(dir, /4 skill or mod file\(s\) changed since origin\/main, but version is still/);
 });
 
 test('a change to the mod with no version bump fails', () => {

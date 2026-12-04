@@ -22,7 +22,6 @@ import { tree, manifest, readJson, writeJson, assertPasses, assertFails, modFile
 function withMod(dir, { hooks, types = './brigade/types/index.d.ts' } = {}) {
   const m = readJson(manifest(dir));
   writeJson(manifest(dir), hooks === undefined ? { ...m, types } : { ...m, hooks, types });
-  modFile(dir, 'hooks/hooks.json', '{ "modules": ["../brigade/register.tsx"] }\n');
   modFile(dir, 'brigade/register.tsx', `${importLine('type { Register }', 'claude-code')}export const register: Register = () => {};\n`);
   modFile(dir, 'brigade/types/index.d.ts', "declare module 'claude-code' { interface PluginState { grimoire: { n: number } } }\n");
   return dir;

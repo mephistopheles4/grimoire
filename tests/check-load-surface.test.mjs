@@ -19,7 +19,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Each default place at the plugin root, from the reference's "Standard
 // layout", beyond skills/ and hooks/hooks.json, with one file to put there. The
-// last seven are those of Antigravity and Codex, which load the same root as a plugin.
+// last six are those of Antigravity and Codex, which load the same root as a plugin.
 const PLACES = [
   ['commands', 'commands/x.md'],
   ['agents', 'agents/x.md'],
@@ -34,7 +34,6 @@ const PLACES = [
   ['SKILL.md', 'SKILL.md'],
   ['plugin.json', 'plugin.json'],
   ['.gemini-plugin', '.gemini-plugin/plugin.json'],
-  ['hooks.json', 'hooks.json'],
   ['rules', 'rules/AGENTS.md'],
   ['sidecars', 'sidecars/x/sidecar.json'],
   ['.app.json', '.app.json'],
@@ -178,6 +177,33 @@ test('Antigravity\'s MCP registration passes as it is, and any other text, case 
   const p = assertFails(second, /plugins\/fixture-plugin\/mcp_config\.json in the plugin is a place the engine loads/);
   assert.match(p.stderr, /plugins\/fixture-plugin\/\.antigravity-plugin\/ in the plugin is a place the engine loads/);
   assert.match(p.stderr, /plugins\/fixture-plugin\/\.codex-plugin\/ in the plugin is a place the engine loads/);
+});
+
+test('both hooks files pass as they are, and one other character, case, hook or place fails', () => {
+  const dir = tree();
+  const cases = [
+    ['hooks/hooks.json', /hooks\/hooks\.json is not the text that names the mod's module and the two hooks around an edit/, [['"timeout": 1,', '"timeout": 2,'], ['"mcp_tool"', '"command"'], ['"PreToolUse"', '"SessionStart": [], "PreToolUse"']]],
+    ['hooks.json', /hooks\.json is not the one line that has Antigravity ask for the errors after an edit/, [['"timeout": 3 ', '"timeout": 4 '], ['main.ts edited', 'other.ts'], ['"PostToolUse"', '"PreToolUse": [], "PostToolUse"']]],
+  ];
+  for (const [name, says, changes] of cases) {
+    const file = join(dir, name);
+    const text = readFileSync(file, 'utf8');
+    for (const [from, to] of changes) {
+      assert.ok(text.includes(from), from);
+      writeFileSync(file, text.replace(from, to));
+      assertFails(dir, says);
+    }
+    writeFileSync(file, text);
+  }
+  assertPasses(dir);
+
+  const other = tree();
+  renameSync(join(other, 'hooks.json'), join(other, 'Hooks.json'));
+  assertFails(other, /Hooks\.json at the root is hooks\.json in another case/);
+
+  const second = tree();
+  writeFileSync(join(fixturePlugin(second), 'hooks.json'), '{}\n');
+  assertFails(second, /plugins\/fixture-plugin\/hooks\.json in the plugin is a place the engine loads/);
 });
 
 test('the Codex manifest holds the name and version of the others, or the check fails', () => {

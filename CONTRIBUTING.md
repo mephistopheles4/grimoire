@@ -345,6 +345,9 @@ folder. `brigade/service/code-scope.test.mjs` does the same for who may name whi
 home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mjs` does it for what
 `code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-typescript.test.mjs` does it for which
 TypeScript answers, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
+`brigade/service/edits-check.test.mjs` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
+runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
+command line, with the real language servers, as S10 of [spec 0027](docs/spec/0027-errors-after-an-edit.md) says.
 `brigade/service/local-files.test.mjs` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install the versions spec 0017's S6.5 names into the `tools` folder of a throwaway data folder, call
@@ -373,7 +376,7 @@ That one is skipped where there is no Chrome, as in the container, and fails in 
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it. Both files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
-`tests/brigade-service.test.mjs` imports all fifteen, so the one command runs them, and CI
+`tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
@@ -669,10 +672,11 @@ hooks file names, every quoted `./` or `../` path in the mod's code, with either
 the manifest's `hooks` and `types` paths must land in `brigade/` or `hooks/`;
 an import line the check reads may not hold an absolute path; no shipped root
 folder (`skills/`, `.claude-plugin/`, `.antigravity-plugin/`, `.codex-plugin/`, `brigade/`, `hooks/`), nor
-`hooks/hooks.json`, nor `mcp_config.json`, nor either manifest in
+`hooks/hooks.json`, nor `mcp_config.json`, nor the root's `hooks.json`, nor either manifest in
 `.claude-plugin/`, may be spelled in another case; and a hooks file may
 hold nothing but `modules`, because a settings hook there would run a command
-no rule reads. A mod kept in any other folder is outside those rules until
+no rule reads. The one exception is `hooks/hooks.json` with the two hooks around an
+edit, which rule 6b holds to one text ([spec 0027](docs/spec/0027-errors-after-an-edit.md), S7). A mod kept in any other folder is outside those rules until
 `MOD_DIRS` in `scripts/check.mjs` names it. The engine writes its own type declarations into
 `.claude-plugin/types/` at every load; `.gitignore` excludes them, so never
 commit them and the check never reads them.
@@ -693,14 +697,14 @@ key, add it to its allow-list with a reason; a key that loads or runs
 something also needs a rule that reads where it points, as the `hooks` key is
 read.
 
-**Antigravity installs the same root.** It reads `.antigravity-plugin/plugin.json`
-and `mcp_config.json`, and shares `skills/` and `brigade/` with the Claude Code
+**Antigravity installs the same root.** It reads `.antigravity-plugin/plugin.json`,
+`mcp_config.json` and the root's `hooks.json`, and shares `skills/` and `brigade/` with the Claude Code
 plugin. The check fails when the manifests differ in name or version, on a
 key outside the manifest's own short list, on any other file in
-`.antigravity-plugin/`, and when `mcp_config.json` is not the one line rule 6c
-holds. That line registers two servers: the Brigade service's shim, and the voice server
+`.antigravity-plugin/`, and when `mcp_config.json` or `hooks.json` is not the one line rule 6c
+holds. The line in `mcp_config.json` registers two servers: the Brigade service's shim, and the voice server
 in `brigade/voice/`, which Claude Code does not get. `LOAD_ROOTS` also refuses the other places Antigravity loads from (a root
-`plugin.json`, `.gemini-plugin/`, `hooks.json`, `rules/`, `sidecars/`).
+`plugin.json`, `.gemini-plugin/`, `rules/`, `sidecars/`).
 `agy plugin validate .` reads the root as Antigravity does; it warns of
 `AGENTS.md` and `hooks/hooks.json`, which are not for it, and of two long skills.
 

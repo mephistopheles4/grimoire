@@ -69,9 +69,7 @@ voice is on, a line that says so: open it from the side pane's + menu, under Plu
 ([more](docs/brigade-pane.md#in-the-antigravity-app)). On Windows it also opens
 [in your browser](docs/brigade-pane.md#in-a-browser), where a Claude Code lead joins with `/brigade browser`. To talk with a chat there by
 voice, type `/incantation` in it
-([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead,
-and the service's tools that look up and rename code don't work for an
-Antigravity lead. It needs `node` 24 on your PATH.
+([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead. It needs `node` 24 on your PATH.
 
 **To use grimoire in Codex,** install it as a plugin there, then restart the Codex
 app:
@@ -82,8 +80,7 @@ codex plugin add grimoire@mephistopheles4
 ```
 
 Every Codex chat, the command line's too, then has the skills and the tools that
-start, message, read and stop members. The tools that look up and rename code don't
-work for a Codex lead.
+start, message, read and stop members, and those that look up and rename code.
 
 **To lead from Codex,** use the app and ask a chat to load the head-chef skill. The
 Brigade panel stands beside that chat, with its sessions, decisions, pull requests
@@ -104,12 +101,15 @@ Most of head-chef's text describes a Claude Desktop lead.
   app runs. By its code, Codex also fetches the marketplace by itself when it
   starts, and then installs what has changed.
 - **To remove it,** run `codex plugin remove grimoire@mephistopheles4` and
-  `codex plugin marketplace remove mephistopheles4`, then restart the app.
+  `codex plugin marketplace remove mephistopheles4`, take the two hooks of
+  [Errors after an edit](#errors-after-an-edit) out of your `hooks.json` if you added
+  them, then restart the app. Hooks that stay do nothing.
 - **A repository can take its place.** In a folder you trusted in Codex, a server
   named `brigade-lead` or `incantation` in the project's own `.codex/config.toml` runs in
   place of this plugin's, and Codex doesn't tell you. A later commit can add one. A false
   `incantation` can speak as you in a chat where you sent its sentence, and gets what that
-  chat says aloud.
+  chat says aloud. A false `brigade-lead` also gets each patch, and answers in its place, when you
+  added the hooks of [Errors after an edit](#errors-after-an-edit).
 - **What reaches OpenAI.** What a Codex chat gives the tools and what they answer
   goes to OpenAI, or to the provider your Codex settings name: its members'
   messages and permission requests, its roster, decisions and level, and the name
@@ -238,8 +238,65 @@ Every route gives you all five skill directories, each with its `SKILL.md`
 and the scripts that go with it. Only the Claude Code plugin also gives you the
 Brigade pane. Each skill carries a README of its own, which is where it is
 documented; head-chef, contract and eagle-eye also carry the `CONTRACT.md` their
-`SKILL.md` is generated from. What follows is only enough to tell you which
-one you want.
+`SKILL.md` is generated from. The sections on each skill below are only enough to
+tell you which one you want.
+
+### Errors after an edit
+
+When an agent edits a TypeScript, JavaScript or Python file and the edit brings errors
+to it, the agent is told at once, as you see a red line in an editor. An edit that
+brings none says nothing, and no edit is ever refused.
+
+1. **Once:** ask a chat to run `install_language_server` for `typescript`, for `python`, or
+   for both. It downloads them from npm. To see whether it works, ask for
+   `code_diagnostics` on a file of your project.
+2. **In Claude Code and Antigravity** that is all.
+3. **In Codex** add two hooks of your own, because Codex forgets that you trusted a
+   plugin's hooks at every update. They belong in `hooks.json` in `.codex` in your home
+   folder. When you have no such file, make one with the text below. When you have one, add
+   these two entries to its `PreToolUse` and `PostToolUse` lists, or ask a chat to do it.
+   Codex then asks you once to trust the two. They give the Brigade service each patch
+   that a chat applies, the chat's id and its folder.
+
+   ```json
+   {
+     "hooks": {
+       "PreToolUse": [{ "matcher": "^apply_patch$", "hooks": [{ "type": "mcp_tool", "server": "brigade-lead", "tool": "errors_since_edit", "timeout": 1, "input": { "step": "before", "session": "${session_id}", "cwd": "${cwd}", "patch": "${tool_input.command}" } }] }],
+       "PostToolUse": [{ "matcher": "^apply_patch$", "hooks": [{ "type": "mcp_tool", "server": "brigade-lead", "tool": "errors_since_edit", "timeout": 3, "input": { "step": "after", "session": "${session_id}", "cwd": "${cwd}", "patch": "${tool_input.command}" } }] }]
+     }
+   }
+   ```
+
+   A chat that you ask shows you this block and where it goes, keeps what the file
+   holds, and writes only after your yes.
+
+What it does not tell:
+
+- Errors that the edit causes in other files, and edits by a shell command.
+- An error that is found too late. The agent waits at most 3 seconds after an edit, and in
+  Claude Code and Codex at most 1 before it. It then hears of the error at its next edit.
+  In a project of several hundred files, expect this at the first edit.
+- In Codex, a file that a patch moves, and at times an error when two patches change the
+  same file at once.
+- In Antigravity, the first time that a conversation writes over a whole file. The same
+  holds for an edit that only takes text away, or whose new text is in the file twice,
+  when it is the conversation's first of that file.
+
+**What it costs.** Each project in which an agent edits gets a language server of 0.5 to
+1.3 GB until 15 minutes after the last edit, for at most six projects. In Antigravity each
+edit takes about 0.2 seconds longer. The errors hold names, types and pieces of strings of
+the project and its packages, also from files that the edited one imports, and go to the
+provider of the chat's model. The service's own TypeScript 6 finds them, also in a project
+that has another version. The answer then says so.
+
+**To turn it off** in all three apps, put `{ "errorsAfterEdits": false }` into
+`.grimoire/brigade-service/settings.json` in your home folder. When that file is there
+already, add `"errorsAfterEdits": false` inside its braces, with a comma between it and the
+next setting. A file that is not valid JSON counts as none. The service reads it only when it
+starts, which is after it has ended, ten minutes after the last session with the plugin closes.
+
+Tried on Windows with the command lines of Claude Code 2.1.337, Codex 0.173 and
+Antigravity 1.5.24. On Linux only the service's part was tried, and no app.
 
 ---
 
