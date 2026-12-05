@@ -319,12 +319,17 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   // Every source file of the project is open in the server. So a call knows each
   // change made before it, and a file no setting of the project names is searched too.
   // The answer is undefined when a file got other capital letters: version 6 keeps the old ones
-  // for as long as it runs, and takes each import by the new ones for an error.
+  // for as long as it runs, and takes each import by the new ones for an error. It is undefined too
+  // when a TypeScript file went while another came, as in a move by another program: after that,
+  // version 6 no longer finds the uses of its names in files of another settings file or of none (M21).
   async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<{ isPartial: boolean } | undefined> {
     const { client, known } = server
     const { files, isPartial } = await projectFiles(root, language, file)
+    const { source } = LANGUAGES[language]
     const added = new Set([...files.keys()].filter(path => !known.has(path)).map(path => path.toLowerCase()))
     if ([...known.keys()].some(path => !files.has(path) && added.has(path.toLowerCase()))) return undefined
+    const isGone = (path: string) => !files.has(path) && source.test(path) && !existsSync(path)
+    if (language === 'typescript' && [...added].some(path => source.test(path)) && [...known.keys()].some(isGone)) return undefined
     const isFirst = known.size === 0
     const changes: { uri: string; type: 1 | 2 | 3 }[] = []
     for (const [path, stamp] of files) {
@@ -333,7 +338,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       const uri = pathToFileURL(path).href
       const version = (before?.version ?? 0) + 1
       let digest: string | undefined
-      if (LANGUAGES[language].source.test(path)) {
+      if (source.test(path)) {
         let text: string
         try {
           text = textOf(path)
@@ -352,7 +357,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       if (files.has(path)) continue
       const uri = pathToFileURL(path).href
       known.delete(path)
-      if (LANGUAGES[language].source.test(path)) client.tell('textDocument/didClose', { textDocument: { uri } })
+      if (source.test(path)) client.tell('textDocument/didClose', { textDocument: { uri } })
       if (!existsSync(path)) changes.push({ uri, type: 3 })
     }
     if (server.typescript?.isNative) {

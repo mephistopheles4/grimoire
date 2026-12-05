@@ -425,6 +425,20 @@ test('claim 21: a rename changes every reference inside the project', async () =
   assert.equal(read('lib/b.py'), 'from a import bar\n');
 });
 
+test('claim 21: after a file was moved by hand, a rename still changes the importers of another settings file (GRIM-179)', async () => {
+  await serve();
+  write(repo, { 'tsconfig.json': '{}', 'lib/b.ts': 'export const foo = 1\n', 'a.ts': "import { foo } from './lib/b'\n", 'scripts/tsconfig.json': '{}', 'scripts/use.ts': "import { foo } from '../lib/b'\n" });
+  const lead = await connect(at, { folder: repo });
+  assert.match(await lead.call('code_references', { file: 'lib/b.ts', line: 1, symbol: 'foo' }), /^foo has 3 references/);
+  const before = started().length;
+  // Another program moves the file while the server runs.
+  rmSync(join(repo, 'lib', 'b.ts'));
+  write(repo, { 'lib/c.ts': 'export const foo = 1\n', 'a.ts': "import { foo } from './lib/c'\n", 'scripts/use.ts': "import { foo } from '../lib/c'\n" });
+  assert.equal(await lead.call('code_rename', { file: 'lib/c.ts', line: 1, symbol: 'foo', new_name: 'bar' }), 'Renamed foo to bar: 3 edits in 3 files, in the project at the top of the worktree.\na.ts: 1\nlib/c.ts: 1\nscripts/use.ts: 1');
+  assert.equal(read('scripts/use.ts'), "import { bar } from '../lib/c'\n");
+  assert.equal(started().length, before + 1);
+});
+
 test('claim 21: a rename that cannot reach the symbol in another project changes nothing, and one that can says where it did not look', async () => {
   await serve();
   const from = `//from ${join(repo, 'a', 'i.ts')}\n`;
