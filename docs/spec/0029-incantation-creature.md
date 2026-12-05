@@ -14,9 +14,10 @@ Tier: Standard. No label of the sensitive list matches.
 - [S4. The page around it](#s4-the-page-around-it)
 - [S5. Where it can't move](#s5-where-it-cant-move)
 - [S6. What it costs](#s6-what-it-costs)
-- [S7. How it is built](#s7-how-it-is-built)
-- [S8. Claims](#s8-claims)
-- [S9. Not in this version](#s9-not-in-this-version)
+- [S7. Hide on the mic band](#s7-hide-on-the-mic-band)
+- [S8. How it is built](#s8-how-it-is-built)
+- [S9. Claims](#s9-claims)
+- [S10. Not in this version](#s10-not-in-this-version)
 
 <!-- /toc -->
 
@@ -56,7 +57,7 @@ The owner's words: "I think the creature on my website looks much better. Use it
 4. A spoken line is nearly as loud in each quarter second as in the next: 6 to 8 of 8 in two measured lines. So the page spreads those out, and each digit is one swell.
 5. The short cue word between turns is not measured.
 
-The band in the chat keeps its wave. On the desktop it draws no loudness while Claude speaks, and that stays. In the terminal its rows now move with Claude's voice. For up to six seconds after a line, both show the end of it in the older part of the wave.
+The band in the chat keeps its wave, which stands still while Claude speaks, as before. For up to six seconds after a line, the older part of the wave is the end of that line.
 
 ## S4. The page around it
 
@@ -86,15 +87,27 @@ The band in the chat keeps its wave. On the desktop it draws no loudness while C
 4. **A big or slow screen gets a coarser picture.** It is never drawn with more than 2.5 million points, and it goes down to half the points each way where the pictures come too slowly. No text is in it, so only the scales get softer.
 5. **The page asks every quarter second** while the creature moves, which is how often a digit comes. Where it doesn't move the page asks every half second, as before.
 
-## S7. How it is built
+## S7. Hide on the mic band
 
-**One ticket, one pull request.** `brigade/voice/creature.js` is new: the demo's drawing, with only what **Under the page** needs. `page.ts` puts it before `page.js`. `page.html` and `browser.html` get a canvas. `page.js` and `page.css` get S4. `states.html` runs the real page with made-up answers, in place of a copy of it. In the skill, `listen.mjs` and `gate.mjs` get S3, and its README says what the digits are. No dependency, no new tool, no new file that the listener writes.
+With the page open, Claude Code shows voice twice. The owner: "I think the one that we're putting on top of the prompt should be dismissible. We'll have to add another button perhaps beside the mute to dismiss the whole thing."
+
+1. **Hide** is the last button of the mic band. It takes the whole band away, in this chat only.
+2. **The band comes back by itself** when no Incantation page is open in a browser any more, as it is then the only sign that the mic is open, and each time voice starts. The mod asks the Brigade service every five seconds while the band is hidden. A page counts as there for ten seconds after its last call (0028, S5), so the band is back within about 15 seconds. No answer brings it back too.
+3. With no such page open, a press hides nothing and says why.
+4. A phone has no **Hide**, and always draws the band: the page is on the computer.
+5. Nothing is kept. A new chat, or a mod that has started anew, draws the band.
+
+The mod asks with `isThere` in the `voice` argument of the service's `status` tool, next to `open` and `started`. Unlike `started` it doesn't change which chat **Start listening** goes to. No lead tool reads whether the band is hidden.
+
+## S8. How it is built
+
+**One ticket, one pull request.** `brigade/voice/creature.js` is new: the demo's drawing, with only what **Under the page** needs. `page.ts` puts it before `page.js`. `page.html` and `browser.html` get a canvas. `page.js` and `page.css` get S4. `states.html` runs the real page with made-up answers, in place of a copy of it. In the skill, `listen.mjs` and `gate.mjs` get S3, and its README says what the digits are. S7 is in `brigade/mic-band.tsx`, `voice-page.ts` and `voice/browser.ts`. No dependency, no new tool, no new file that the listener writes.
 
 **Checks:** `athanor run check`, `athanor run plugin-test`, `athanor run validate` and `athanor run scan -- skills/incantation`. By hand, with `states.html`: the six states in light and dark, at 300, 420 and 900 px, with the contrast read from the picture.
 
 **Never:** a mic that the page opens, a sound or a heard word in a file, a change to the page's policy.
 
-## S8. Claims
+## S9. Claims
 
 1. While a line plays, the newest digits follow that line's loudness: high where it is loud and zero where it is silent, whatever the mic hears. When the person talks over it they are the mic's.
 2. The page runs the creature in each of the six states, in the apps' page and in the browser's. In a sandboxed frame under the page's policy a real Chrome draws it, with a picture that differs between two moments and between two states.
@@ -105,9 +118,10 @@ The band in the chat keeps its wave. On the desktop it draws no loudness while C
 7. Each of the three buttons has the name of what its press does, and it changes only when the server's answer says so.
 8. All text over the creature has a contrast of at least 4.5 to 1, in each state, light and dark.
 9. What was said scrolls in its own box, follows the newest line and leaves the owner where they have scrolled to. In a low pane only the band stays in sight.
-10. The mic band's own tests pass unchanged.
+10. A press on **Hide** takes the band away while a page is open. It is back once the page has gone, and when voice starts again. With no page open the press hides nothing and says so.
+11. The mic band's other tests pass unchanged.
 
-## S9. Not in this version
+## S10. Not in this version
 
 The creature in the mic band; the creature in the Brigade panel; the demo's two other stagings; the loudness of the cue word; a switch to turn it off other than the system's reduced motion.
 

@@ -11,7 +11,7 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  openVoicePage, showVoicePage, takeStart,
+  VOICE_SAYS, isPageThere, openVoicePage, showVoicePage, takeStart,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
@@ -46,6 +46,9 @@ import {
 //
 // The Incantation page in a browser is voice-page.ts's. The band has the button that opens it, and
 // its beat tells that file that this chat has started voice, or that none is on.
+//
+// Hide takes the band away in this chat while such a page is open. It is back when the page has
+// gone, and when voice starts. No lead tool reads whether it is hidden.
 
 const frameAtom = atom({ plugin: 'grimoire', key: 'micFrame' } as const, null)
 const prevAtom = atom({ plugin: 'grimoire', key: 'micPrev' } as const, '')
@@ -53,18 +56,24 @@ const voiceAtom = atom({ plugin: 'grimoire', key: 'micVoiceMuted' } as const, fa
 // The lines themselves are in `said` below; state holds only a count that redraws the band, and the scroll.
 const spokenAtom = atom({ plugin: 'grimoire', key: 'micSpoken' } as const, 0)
 const upAtom = atom({ plugin: 'grimoire', key: 'micSpokenUp' } as const, 0)
+const hiddenAtom = atom({ plugin: 'grimoire', key: 'micHidden' } as const, false)
 const easeAtom = atom({ plugin: 'grimoire', key: 'micEase' } as const, { from: 'listening', to: 'listening', step: EASE_STEPS })
 
 /** How far ahead of the clock each picture is laid out, ms: the desktop starts
  *  a picture's animations a moment after the draw. Fixed, from a live trial. */
 const LEAD_MS = 100
 
-/** Cells the word and the three buttons take of the band's first row, and the
+/** Cells the word and the four buttons take of the band's first row, and the
  *  least that must be left between them for the spoken lines to sit there. */
-const BESIDE_TAKEN = 65
+const BESIDE_TAKEN = 73
 const BESIDE_LEAST = 40
 
+/** How often a hidden band asks whether the page is still there. */
+const PAGE_LOOK_MS = 5000
+
 let timer: Timer | undefined
+/** When it last asked. */
+let looked = -Infinity
 let eases: Timer[] = []
 let generation = 0
 let quiet = 0
@@ -93,6 +102,13 @@ async function readSpoken($: EngineInterface, dir: string, live: () => boolean, 
   said = parseSpoken(raw)
   await update($, upAtom, () => 0)
   await update($, spokenAtom, n => (Number(n) || 0) + 1)
+}
+
+// Back once the page has gone. The beat does not wait for the answer.
+async function lookForPage($: EngineInterface, now: number) {
+  if (now - looked < PAGE_LOOK_MS || !(await read($, hiddenAtom))) return
+  looked = now
+  if (!(await isPageThere($).catch(() => false))) await update($, hiddenAtom, () => false)
 }
 
 const isGone = (e: unknown): boolean => /ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e))
@@ -136,6 +152,9 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   await readSpoken($, dir, live, next !== null)
   if (!live()) return
   if (next === null && was === null) return wasBound ? undefined : takeStart($, dir, now)
+  // Voice has started or ended.
+  if (next === null || was === null) await update($, hiddenAtom, () => false)
+  else void lookForPage($, now).catch(() => undefined)
   if (next !== null && was !== null && next.word === was.word && next.digits === was.digits) return
   // While Claude speaks the picture draws no loudness, so a new reading changes
   // nothing in it; redrawing it anyway restarted its ripple four times a second,
@@ -240,7 +259,9 @@ export function registerMic(on: On) {
     let frame: MicFrame | null = null
     try {
       await begin($)
-      frame = e.props.hasSurvey ? null : ((await read($, frameAtom)) as MicFrame | null)
+      // A phone always draws it: the page is on the computer.
+      const isHidden = e.surface !== 'mobile' && Boolean(await read($, hiddenAtom))
+      frame = e.props.hasSurvey || isHidden ? null : ((await read($, frameAtom)) as MicFrame | null)
       if (frame !== null && parseLevels(`${frame.stamp} ${frame.word} ${frame.digits}`, frame.stamp) === null) frame = null
     } catch {
       frame = null
@@ -317,6 +338,17 @@ export function registerMic(on: On) {
               />
               {/* From a phone it would open where nobody is. */}
               {e.surface === 'mobile' ? null : <Button key="open-page" label="Open page" onPress={async () => $.ui.toast(await openVoicePage($))} />}
+              {e.surface === 'mobile' ? null : (
+                <Button
+                  key="hide-band"
+                  label="Hide"
+                  onPress={async () => {
+                    if (!(await isPageThere($))) return $.ui.toast(VOICE_SAYS.notHidden)
+                    looked = Number(await $.clock.now())
+                    await update($, hiddenAtom, () => true)
+                  }}
+                />
+              )}
             </Box>
           </Box>
           {beside ? null : spoken}

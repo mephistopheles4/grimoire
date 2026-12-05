@@ -32,14 +32,14 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
-import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord } from './gate.mjs';
+import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
 import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
-import { makeOutput, makeSpeech } from './stream.mjs';
+import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
 class Stop extends Error {
@@ -181,6 +181,16 @@ function sendSay(channel, text, timeoutMs = 0) {
   });
 }
 
+// How loud a WAV is in each `ms` of it, in dBFS. None for one that can't be read.
+function levelsOf(wav, ms) {
+  const line = wavSamples(wav);
+  if (!line) return [];
+  const { buffer, byteOffset, byteLength } = line.samples;
+  const bytes = Buffer.from(buffer, byteOffset, byteLength);
+  const size = Math.round((line.rate * ms) / 1000) * 2;
+  return Array.from({ length: Math.ceil(byteLength / size) }, (_, i) => levelDb(bytes.subarray(i * size, (i + 1) * size)));
+}
+
 const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms).unref())]);
 
 // Ends the recorder: its stop signal, then SIGKILL if it has not exited within
@@ -298,6 +308,8 @@ export async function startListener(options = {}) {
     let sttFails = 0;
     let transcribing = Promise.resolve();
     let playing = 0;
+    // How loud the line being played is, one level for each mic frame still to come.
+    let lineLevels = [];
     let plays = 0;
     let userMuted = false; // the person's mute, by voice or through the channel, and nobody else's (T11)
     let thinkingUntil = 0;
@@ -880,6 +892,7 @@ export async function startListener(options = {}) {
       noteSpoken(text);
       const line = showLine(text);
       playing = 1;
+      lineLevels = levelsOf(wav, knobs.frameMs);
       plays++;
       thinkingUntil = 0;
       workingUntil = null;
@@ -1134,7 +1147,10 @@ export async function startListener(options = {}) {
       }
       turnHold.tick(clock(), gate.hearing);
       checkProgress();
-      meter.add(gate.level, clock(), userMuted);
+      // While a line plays the digits are the line's own loudness (docs/spec/0029, S3). The mic's
+      // frames count it off. It is as far ahead of the speaker as the file is behind for its readers.
+      const lineLevel = lineLevels.shift() ?? -Infinity;
+      meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), userMuted);
       writeStatus();
     };
     child.stdout.on('data', d => {

@@ -193,6 +193,8 @@ declare module 'claude-code' {
       micSpoken: number
       /** How many rows above the newest the mic band's spoken lines show. */
       micSpokenUp: number
+      /** Whether the owner has hidden the mic band in this chat: a flag. */
+      micHidden: boolean
     }
   }
 }
