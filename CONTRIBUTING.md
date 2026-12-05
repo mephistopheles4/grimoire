@@ -456,10 +456,15 @@ Two sources of types are not in the tree:
   changed. The config leaves out `claude-code-mcp`, which made the compiler run out of
   memory.
 
-With both, fewer than 100 errors are left. So run `code_diagnostics` before your edit
-as well as after it, and look at what is new. It lists the first 200 problems of a
-file. `brigade/register.tsx` has more than that without the engine's types, so there
-compare the count too.
+With both, grimoire's own code has no errors, so any error that `code_diagnostics`
+lists after your edit is yours. Still run it before your edit as well as after: without
+the engine's types it lists the first 200 problems of a file, and
+`brigade/register.tsx` has more than that, so there compare the count too.
+
+`claude plugin validate --strict`, which CI runs, type-checks the mod with options of
+its own and reports TS5097 at each import of a `.ts` file. That is why the mod's imports
+carry `// @ts-ignore TS5097` and not `@ts-expect-error`: this config allows the
+extension, so an expected error here would be an unused one.
 
 ## Eval cases
 

@@ -7,15 +7,15 @@
 
 import {
   sha256Hex,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import {
   REPO, type GhPr,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
   isIdle, prAnswer, slug, type Moves,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 
 /** A title that may be built into a line: whole-string, no space. */

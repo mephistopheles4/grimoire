@@ -27,7 +27,7 @@ function world(on: On) {
   on('fs.read', (_$, e: any) => {
     if (e.path === LEVELS) w.reads++
     if (w.busy) return { deny: 'EBUSY: resource busy or locked' }
-    return w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }
+    return w.files.has(e.path) ? { value: w.files.get(e.path)! } : { deny: 'ENOENT: no such file or directory' }
   })
   on('fs.write', (_$, e: any) => {
     w.writes.push([e.path, String(e.text)])
@@ -169,7 +169,7 @@ describe('mic band', () => {
       await show(['First line.', long])
       const drawn = await rows()
       expect(drawn[0]).toBe('› First line.')
-      expect(drawn.slice(1).map(r => r.slice(2)).join(' ')).toBe(long)
+      expect(drawn.slice(1).map((r: string) => r.slice(2)).join(' ')).toBe(long)
       expect(await ui.find({ key: 'spoken-up' })).toBeUndefined()
       const many = Array.from({ length: 9 }, (_, i) => `Line ${i + 1}.`)
       await show(many)

@@ -3,15 +3,15 @@ import type { EngineInterface, On } from 'claude-code'
 
 import {
   BROWSER_SAYS, askPage,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import {
   parseStart, startFile,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import {
   SESSION_ID, dataPlace,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { VoiceInput } from './start-run.ts'
 

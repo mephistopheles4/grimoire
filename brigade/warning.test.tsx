@@ -180,7 +180,7 @@ describe('permission warning', () => {
       const home = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url) ? 'C:\\Work\\owner' : '/work/owner'
       const files = new Map<string, string>()
       on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? home : undefined }))
-      on('fs.read', (_$, e: any) => (files.has(e.path) ? { value: files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }))
+      on('fs.read', (_$, e: any) => (files.has(e.path) ? { value: files.get(e.path)! } : { deny: 'ENOENT: no such file or directory' }))
       on('fs.write', (_$, e: any) => ({ value: undefined }))
       await $.session.start(START)
       await call($)

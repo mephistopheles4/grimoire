@@ -1,7 +1,7 @@
 import {
   foldsCase, LINEAR_ID, oneLine, pathKey, REPO,
   type StatAnswer,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
 // The background start tool's rules (issue 543, spec rev 4), as plain

@@ -46,7 +46,7 @@ const idsOf = (given: Message) => [given.threadId, given.sessionId, turnOf(given
  * Who makes a call in Codex, by its request's `_meta` alone: the model of a chat, a helper agent of one, or
  * a page in one. A model's call that does not say which of the first two it is, is nobody's.
  */
-function formOf(given: Message): { form: 'chat' | 'helper' | 'page'; lead: string } | { form?: undefined } {
+function formOf(given: Message): { form: 'chat' | 'helper' | 'page'; lead: string } | { form?: undefined; lead?: undefined } {
   const turn = turnOf(given)
   const ids = idsOf(given)
   const [lead] = ids

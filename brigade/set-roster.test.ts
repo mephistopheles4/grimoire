@@ -19,7 +19,7 @@
 // answered by the hooks below.
 
 import { expect, mock, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 
 import { RECORDED } from './recorded-stats.ts'
 import { recordsFolder } from './dispatch.ts'
@@ -137,12 +137,12 @@ function makeFs() {
     const at = walk(p, true)
     if (at === undefined || at.node.type !== 'dir') return undefined
     const parent = key(at.real)
-    const out: { name: string; kind: string; isLink: boolean; size: number; mtimeMs: number }[] = []
+    const out: { name: string; kind: FsEntry['kind']; isLink: boolean; size: number; mtimeMs: number }[] = []
     for (const [k, n] of nodes) {
       const i = k.lastIndexOf('\\')
       if (i < 0 || k.slice(0, i) !== parent) continue
       const shape = RECORDED.list.entries[n.type === 'dir' ? 'folder' : n.type === 'file' ? 'file' : n.kind]
-      out.push({ name: (spellings.get(k) ?? k).slice(i + 1), kind: shape.kind, isLink: shape.isLink, size: sizeOf(n), mtimeMs: mtimeOf(n) })
+      out.push({ name: (spellings.get(k) ?? k).slice(i + 1), kind: shape.kind as FsEntry['kind'], isLink: shape.isLink, size: sizeOf(n), mtimeMs: mtimeOf(n) })
     }
     return out
   }
@@ -498,7 +498,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     w.log.push(`list ${e.path}`)
     if (w.listDeny !== '' && !sessions) return { deny: w.listDeny }
     const l = w.list(e.path)
-    const ghosts = at.endsWith('\\sessions') ?w.ghosts.map(name => ({ name, kind: RECORDED.list.entries.file.kind, isLink: RECORDED.list.entries.file.isLink, size: 10, mtimeMs: 1 })) : []
+    const ghosts = at.endsWith('\\sessions') ?w.ghosts.map(name => ({ name, kind: RECORDED.list.entries.file.kind as FsEntry['kind'], isLink: RECORDED.list.entries.file.isLink, size: 10, mtimeMs: 1 })) : []
     return l === undefined ? { deny: ENOENT } : { value: [...l, ...ghosts] }
   })
   on('fs.exists', ($, e: any) => {
@@ -594,13 +594,13 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     if (w.seated) return
     await w.top.skill.prompt({ skill: name, text: SKILL_TEXT, frontmatter: {}, path: 'C:\\skills\\head-chef\\SKILL.md', ...w.loadedAs })
   }
-  on('tool.call', { tool: 'Skill' }, async ($: any, e: any) => {
+  on('tool.call', { tool: 'Skill' }, (async ($: any, e: any) => {
     if (w.skillAnswer === 'deny') return { deny: 'the owner refused the skill' }
     if (w.skillAnswer === 'error') return { ref: 'r', result: 'no such skill', text: 'no such skill', isError: true }
     if (w.skillAnswer === 'unsuccessful') return { ref: 'r', result: { success: false, commandName: e.skill }, text: 'not loaded' }
     await expand($, e.skill)
     return { ref: 'r', result: { success: true }, text: `Launching skill: ${e.skill}` }
-  })
+  }) as any)
   // The bottom of the chain, where the engine builds the turn's first request: it records the rows stored by now.
   on('turn.start', ($, e: any) => {
     w.rowsAtTurn.push([...w.notes])
@@ -626,7 +626,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     })
   }
   // Where the session is drawn: the Desktop app, unless a test says otherwise.
-  on('session.surfaces', () => ({ value: w.surfaces }))
+  on('session.surfaces', () => ({ value: w.surfaces as RenderSurface[] }))
   // The engine's own measurement, which echoes the units that moved.
   on('session.measure', (_$, e: any) => ({ changed: e.changed }))
   // This session's usage reading, when a test gives one; else the kit's own.
@@ -649,7 +649,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
   on('tool.list', () => {
     w.lists++
     if (w.stall === 'tool list') return new Promise<never>(() => {})
-    return w.failList ? { deny: 'forced list failure' } : { value: w.tools }
+    return w.failList ? { deny: 'forced list failure' } : { value: w.tools as ToolInfo[] }
   })
   on('env.get', ($, e: any) => {
     if (w.failEnv) return { deny: 'forced env failure' }
@@ -1219,7 +1219,7 @@ const SEEDED = {
 const LINK = `claude://claude.ai/epitaxy/${DESKTOP}`
 
 // The pane drawn on the desktop, so a press reaches a Button it drew.
-const PANE_PROPS = { title: 'Brigade', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 200 }, view: {} }
+const PANE_PROPS = { title: 'Brigade', isFocused: false, bodyColumns: 80, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 200 }, view: {} }
 let mounted: any
 async function pane(on: On, $: any, surface: 'terminal' | 'desktop' = 'desktop', setup: (w: World) => void = () => {}) {
   const w = world(on, w => {
@@ -1551,7 +1551,7 @@ test('on a system the pane cannot identify, a press runs nothing and says there 
   expect(w.toasts.at(-1)).toBe(NO_OPENER)
 })
 
-for (const env of [{ SystemRoot: 'C:\\Windows' }, { windir: 'C:\\Windows' }, { OS: 'Windows_NT' }]) {
+for (const env of [{ SystemRoot: 'C:\\Windows' }, { windir: 'C:\\Windows' }, { OS: 'Windows_NT' }] as Record<string, string>[]) {
   test(`Windows is known from ${Object.keys(env)[0]} alone, before any probe`, async ($, on) => {
     const w = await background(on, $)
     w.env = env
@@ -1980,7 +1980,7 @@ for (const surface of SURFACES) {
     expect(await m.find({ key: 'grp-finished' })).toBeDefined()
     // Colour comes from the status Map: the terminal draws the status glyph
     // in its key, Desktop a dot or circle in its key.
-    const drawn = (await m.findAll({})) as { type: string; props: Record<string, unknown>; text?: string }[]
+    const drawn = (await m.findAll({})) as Drawn[]
     const idleMark = '○'
     expect(drawn.filter(n => n.type === 'Text' && n.text === idleMark && n.props.color === 'warning').length).toBe(2)
     const working = surface === 'terminal' ? '◐' : '○'
@@ -2861,7 +2861,7 @@ const METERS = (now: number) => [
 
 // Plants the live states, warmth records and meters once the clock is known,
 // then runs one more poll so they are stored.
-async function metered(on: On, $: any, roster: { cards: { title: string }[] }, meters: (now: number) => unknown, live: Record<string, string> = METER_LIVE, rosterPlant?: (value: any) => any) {
+async function metered(on: On, $: any, roster: { cards: { title: string }[]; todos?: unknown[] }, meters: (now: number) => unknown, live: Record<string, string> = METER_LIVE, rosterPlant?: (value: any) => any) {
   let now: number | undefined
   const w = await grouped(on, $, roster, (key, value) => {
     if (key === 'roster' && rosterPlant !== undefined) return rosterPlant(value)
@@ -3748,7 +3748,7 @@ test('after a module reload, a clear still starts the series over: the module lo
   const w = world(on)
   // A reload: the module starts with no record of this session's start, and
   // its own load names the id.
-  await $.session.start({ cwd: 'C:\\work' })
+  await ($ as any).session.start({ cwd: 'C:\\work' })
   await w.clock.settle()
   w.stepUsage = STEP_USAGE
   await raiseStep($)
@@ -6703,12 +6703,12 @@ test('S3: a refused, failed or unsuccessful head-chef load opens nothing and add
 test('S4: seated, with no classic.SessionStart, the warning, the roster tool after a resume and the live id each still work', async ($, on) => {
   const w = loads(on, $)
   w.seated = true
-  await $.session.start({ cwd: 'C:\\work' })
+  await ($ as any).session.start({ cwd: 'C:\\work' })
   expect(w.registered).toEqual(['show_permission_warning'])
   await brigade($)
   expect(rosterOffers(w)).toEqual(['set_roster'])
   // A resume is a new process: its session.start finds the pane listed.
-  await $.session.start({ cwd: 'C:\\work' })
+  await ($ as any).session.start({ cwd: 'C:\\work' })
   expect(rosterOffers(w)).toEqual(['set_roster', 'set_roster'])
   // The roster is named from the id the engine gives now, so a clear's new id
   // names a new file; here no transcript names the config folder, and the
@@ -7027,7 +7027,7 @@ test('claim 6: Read, next marks the shown entry read in this session\'s marks fi
 
 // --- spec 444: one lead's log and Mark all as read ---------------------------------
 
-const markAllKeys = async () => (await mounted.findAll({ type: 'Button' })).map((b: any) => String(b.key)).filter(k => k.startsWith('dmarkall-'))
+const markAllKeys = async () => (await mounted.findAll({ type: 'Button' })).map((b: any) => String(b.key)).filter((k: string) => k.startsWith('dmarkall-'))
 // Issue 509: the label is the same whatever the count; the key's N counts the cards a press clears, a pair as one.
 const markAllLabel = async () => {
   const [key] = await markAllKeys()
@@ -7495,7 +7495,7 @@ test('log_decision, read_autonomy, stop_background_session and read_context are 
   await w.clock.settle()
   expect(offers()).toBe(0)
   w.unplaced = false
-  await $.turn.start({ turnId: 't1' })
+  await ($ as any).turn.start({ turnId: 't1' })
   await w.clock.settle()
   expect(offers()).toBe(1)
   // A head-chef load that finds the pane open offers it again.
@@ -7673,7 +7673,7 @@ test('claim 9: an opened Flagged row draws the card with Unflag in place of Flag
   expect(await shows(/^Question 1\?$/)).toBe(true)
   expect(await mounted.find({ key: 'dunflag-0-1-200' })).toBeDefined()
   const keys = (await mounted.findAll({ type: 'Button' })).map((b: any) => String(b.key))
-  expect(keys.filter(k => /^(dflag|dnext|dskip)-/.test(k))).toEqual([])
+  expect(keys.filter((k: string) => /^(dflag|dnext|dskip)-/.test(k))).toEqual([])
   await press($, 'dunflag-0-1-200')
   expect(ownMarks(w).at(-1)).toEqual(flagMark(SID, '1', 200, 'unflagged', w.clock.now()))
   expect(await mounted.find({ key: 'dfopen-0-1-200' })).toBeUndefined()
@@ -7763,7 +7763,7 @@ test('claim 9: the search filters Flagged too', async ($, on) => {
   })
   await press($, 'grp-d-flagged')
   await mounted.input({ key: 'dsearch', text: '392', kind: 'change' })
-  const rows = (await mounted.findAll({ type: 'Button' })).map((b: any) => String(b.key)).filter(k => k.startsWith('dfopen-'))
+  const rows = (await mounted.findAll({ type: 'Button' })).map((b: any) => String(b.key)).filter((k: string) => k.startsWith('dfopen-'))
   expect(rows).toEqual(['dfopen-0-2-300'])
 })
 
@@ -9472,7 +9472,7 @@ test('spec 448 claim 1, issue 552: an own unread waiting entry and its answer dr
   expect(await shows(/^Because\.$/)).toBe(false)
   expect(await shows(/^Undo it\.$/)).toBe(false)
   expect(await shows(/^Plain one\?$/)).toBe(false)
-  expect((await buttonKeys()).filter(k => /^d(next|flag|skip)-/.test(k)).sort()).toEqual(['dflag-1-200-2-300', 'dnext-1-200-2-300', 'dskip-1-200-2-300'])
+  expect((await buttonKeys()).filter((k: string) => /^d(next|flag|skip)-/.test(k)).sort()).toEqual(['dflag-1-200-2-300', 'dnext-1-200-2-300', 'dskip-1-200-2-300'])
 })
 
 // Issue 552 (after 545, row 10): an answered pair on one card. The answer comes a minute after the question, so the time drawn shows whose it is.
@@ -11425,7 +11425,7 @@ test("504 C1: a pressed 3 answers the press string, before and after a compactio
   expect((await readLevel($)).text).toBe(PRESSED_3(at))
   expect(ownEntries(w)).toEqual(['owner 3 Turbo · Moved in the pane · level 1'])
   // A clear and a resume that keep the id reset a pressed level, and log nothing.
-  for (const source of ['clear', 'resume']) {
+  for (const source of ['clear', 'resume'] as const) {
     await $.classic.SessionStart({ source, session_id: SID, transcript_path: TRANSCRIPT })
     await w.clock.advance(15000)
     expect((await readLevel($)).text).toBe(LEVEL_1)

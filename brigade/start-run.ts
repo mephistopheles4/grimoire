@@ -1,7 +1,7 @@
 import {
   FETCH_INIT, fetchArgv, folderSpelling, mainCheckout, nameFresh, NOT_MAIN, NOT_READ, noteNames, ORIGIN_TIMEOUT_MS, originArgv, originMatch,
   samePath, START_TIMEOUT_MS, startAnswer, startArgv, worktreeBranch, worktreeFolder,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
 import type { Inputs, InstallPorts, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
@@ -9,7 +9,7 @@ import type { GhPr } from './roster.ts'
 import type { Pair, Roster } from './types'
 import {
   SESSION_ID,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
 // The background start of a Claude Code member: its checks and its run, in order
