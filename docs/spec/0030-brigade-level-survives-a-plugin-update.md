@@ -8,7 +8,7 @@ Tier: Standard. No label of the sensitive list matches: the level is not auth, c
 
 ## S1. What it is for
 
-**Objective.** A plugin update reloads the Brigade mod. Before 0.281.0 that reload ended the lead's level: a stored 2 or 3 goes back to 1, with a Pane entry, and the goal a `/brigade turbo <goal>` or `/brigade auto <goal>` gave is gone. The owner presses the slider and types the goal again.
+**Objective.** A plugin update reloads the Brigade mod. Before 0.282.0 that reload ended the lead's level: a stored 2 or 3 goes back to 1, with a Pane entry, and the goal a `/brigade turbo <goal>` or `/brigade auto <goal>` gave is gone. The owner presses the slider and types the goal again.
 
 The owner's words: "How do I make sure you stay on turbo after a plugin update? I don't think it's necessary to put you back on manual."
 
@@ -29,7 +29,7 @@ The plugin update is the case the owner hit. A `/reload-plugins` with no update 
 
 **Data.** A command's goal (the owner's typed words, cleaned and held to 300 characters, not screened for secrets) moves from module memory into plugin state. The threat model's row for the voice binding says plugin state is in the session's memory, not on disk; the older row for the old folder list calls it lasting. Either way, other plugins can read it; that is outside the threat model's scope, as for every other key the mod keeps there. The goal is already in the lead's transcript, as the command's reply and as `read_autonomy`'s answer, so it reaches no new reader outside other plugins.
 
-**A rewritten 3.** Before 0.281.0 a 3 written into plugin state by another plugin never counts, because the press time is in module memory. After this change, a 3 with its press time written into plugin state counts after the next reload. Other plugins are outside the threat model's scope, so no guard is added against them ("A guard names its attacker"); this is noted, not built.
+**A rewritten 3.** Before 0.282.0 a 3 written into plugin state by another plugin never counts, because the press time is in module memory. After this change, a 3 with its press time written into plugin state counts after the next reload. Other plugins are outside the threat model's scope, so no guard is added against them ("A guard names its attacker"); this is noted, not built.
 
 **Driver.** The owner's words above. No business driver in AGENTS.md covers it. The side taken is the owner's: keep the level. Q1 asks the owner to confirm it.
 

@@ -194,7 +194,7 @@ press"). A compaction keeps the level, whether a press or a command set it
 (since 0.116.0). A new lead session starts at 1, and so does
 a clear and a resume. A reload of the mod, as a plugin update or
 `/reload-plugins` brings, keeps the level, how and when it was set and a
-command's goal (since 0.281.0, spec 0030; the update to 0.281.0 itself still
+command's goal (since 0.282.0, spec 0030; the update to 0.282.0 itself still
 resets once); a reload that finds a stored record it cannot put back resets to
 1 and is logged as "Pane". Showing the pane again no longer resets it. A reset that
 cannot be logged is said on the pane and tried again. The lead reads its level

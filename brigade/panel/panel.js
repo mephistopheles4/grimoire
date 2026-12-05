@@ -793,7 +793,7 @@
         isOpen && h('div', { key: 'open' },
           figures(one),
           h('dl', { class: 'details small' }, [['Settings', settings], ['Repository', member?.repository], ['Issue', member?.issue]].filter(([, text]) => text).map(([name, text]) => [h('dt', { class: 'soft' }, name), h('dd', { class: 'any' }, text)])),
-          member?.isLive && member.leadGone && small(`This session lost its lead when the service restarted. What it waits for shows once you take it over.`),
+          member?.isLive && member.leadGone && small(`This session lost its lead when the app or the service restarted. What it waits for shows once you take it over.`),
           asked?.kind !== 'stop' && member?.canOpen && small(member.isLive
             ? `In ${member.harness} you can read along. Branch chat there starts a second chat that works in the same folder.`
             : `In ${member.harness} you can write in this chat again. It then works in the same folder, and Brigade does not see it.`),

@@ -286,6 +286,9 @@ and from a fresh read, so a minute or more after your turn.
   way, send it what was denied and what to do instead; for a helper, send that
   to the member that started it. Check `status` for members
   whose lead has gone, and decide stop or continue at your level.
+  After a restart of the app or the service, a Brigade answer names the
+  members that lost their lead. Take back each one you started with
+  `take_over`; until then you see none of its permission requests.
   `status` also gives each member's state, a Claude Code member's within about
   15 seconds, and the pane draws the same.
 - Answer a session's question yourself when the owner's direction already

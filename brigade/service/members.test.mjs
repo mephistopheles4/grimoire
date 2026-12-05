@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { metaOfChat } from './hosts.ts';
+import { metaOf, metaOfChat } from './hosts.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
@@ -379,6 +379,50 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   await next.call('take_over', { member: 'side' });
   assert.match(await next.call('wait', { member: 'side-helper' }), NOT_YOURS);
   assert.match(await third.call('stop', { member: 'side-helper' }), /side-helper is stopped/);
+});
+
+test('claim 48: a lead whose connection restarted is told once, by name, which members it can take back', async () => {
+  await serve();
+  const lead = await asLead();
+  for (const name of ['worker', 'side']) await run(lead, name);
+  await run(await connect(at, { folder, member: harness.members.get('worker').id }), 'helper');
+  await lead.close();
+  await until(() => ['worker', 'side', 'helper'].every(name => recordOf(name).leadGone));
+
+  const next = await asLead();
+  const texts = async () => (await next.ask('tools/call', { name: 'status', arguments: {} })).content.map(item => item.text);
+  const [, note = ''] = await texts();
+  assert.deepEqual(/restarted: ([^.]*)\./.exec(note)?.[1].split(', ').sort(), ['side', 'worker'], 'a helper comes back with its member');
+  assert.match(note, /take_over/);
+  assert.match(note, /none of their permission requests/);
+  assert.equal((await texts()).length, 1, 'it is told once');
+});
+
+test('claim 48: no member of a conversation or that has ended is named, and only a lead with no conversation is told, beside a steering answer', async () => {
+  await serve();
+  const CHAT = { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000001') };
+  const [chat, lead] = [await asLead(), await asLead()];
+  await chat.call('start', request({ folder, name: 'of-chat' }), CHAT);
+  for (const name of ['worker', 'ended']) await run(lead, name);
+  await lead.call('stop', { member: 'ended' });
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  await Promise.all([chat.close(), lead.close()]);
+  await until(() => ['of-chat', 'worker'].every(name => recordOf(name).leadGone));
+
+  const texts = async (who, name, args = {}, params = {}) => (await who.ask('tools/call', { ...params, name, arguments: args })).content.map(item => item.text);
+  assert.equal((await texts(member, 'status')).length, 1, "a member's own connection");
+  const next = await asLead();
+  assert.equal((await texts(next, 'code_find', { name: 'x' })).length, 1, "a code tool's answer");
+  assert.equal((await texts(next, 'status', {}, { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000002') })).length, 1, 'a lead that names a conversation');
+  const [, note = ''] = await texts(next, 'status');
+  assert.equal(/restarted: ([^.]*)\./.exec(note)?.[1], 'worker');
+});
+
+test('claim 48: a lead with no members is told nothing after its connection restarts', async () => {
+  await serve();
+  await (await asLead()).close();
+  const { content } = await (await asLead()).ask('tools/call', { name: 'status', arguments: {} });
+  assert.deepEqual(content.map(item => item.text), ['No members.']);
 });
 
 test('claim 11: status shows a lead its own members in full, others barely, and a member itself and its helpers', async () => {

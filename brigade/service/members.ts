@@ -118,6 +118,8 @@ export type Caller = {
   olderCopy?: OlderCopy
   /** It initialized on this connection, or was told of its older copy in an answer. */
   isGreeted?: boolean
+  /** The members whose lead has gone that it was told it can take back, by id. */
+  toldOfLeft?: Set<string>
 }
 
 /**
@@ -197,6 +199,11 @@ export type Members = {
   of(connection: string, lead: string): DispatchRecord[]
   /** The members that this connection leads by itself, with no conversation, and those that any lead left behind. */
   ofConnection(connection: string): { own: DispatchRecord[]; left: DispatchRecord[] }
+  /**
+   * The live members whose lead was a connection with no conversation and has gone, that this caller was not
+   * told of yet; each is told once. A helper among them is left out: it comes back with its member.
+   */
+  untold(caller: Caller): DispatchRecord[]
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -312,6 +319,14 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
   function ofConnection(connection: string) {
     const records = [...members.values()].map(({ record }) => record)
     return { own: records.filter(({ lead, leadGone }) => !leadGone && lead === connection), left: records.filter(({ leadGone }) => leadGone) }
+  }
+
+  function untold(who: Caller): DispatchRecord[] {
+    const told = (who.toldOfLeft ??= new Set())
+    // A lead key with a `:` names a conversation as well, and that lead keeps its members by it, so they are never another lead's to take.
+    const left = [...members.values()].map(({ record }) => record).filter(record => record.leadGone && isLive(record) && !record.lead.includes(':') && !told.has(record.id))
+    for (const { id } of left) told.add(id)
+    return left.filter(record => !left.some(({ id }) => id === record.starter))
   }
 
   const hasEnded = ({ member }: Caller) => member !== undefined && (isOver(member) || member.stopping !== undefined)
@@ -917,6 +932,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     leftBy,
     of,
     ofConnection,
+    untold,
     prune,
     async call(tool, who, args, signal, meta, whoOverride) {
       try {

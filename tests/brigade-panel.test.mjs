@@ -628,11 +628,14 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
     card('c', { word: 'done', group: 'finished', member: member('c', { state: 'failed' }) }), card('d', { settings: undefined, word: 'stopped', group: 'finished', member: member('d', { state: 'failed', isLive: false }) }),
   ];
   cards.push(card('e', { member: member('e', { leadGone: true }) }));
-  const { seen, find } = await openPage({ cards });
+  const { seen, find, press } = await openPage({ cards });
   assert.match(seen(), /Working3/);
   assert.match(seen(), /e does its workidlelost its lead/);
   assert.match(seen(), /Done and stopped2/);
   assert.deepEqual(['a', 'b', 'c', 'd'].map(title => find(title) !== undefined), [true, false, false, true]);
+  // GRIM-182: a restart of the app loses a Claude Code lead's members too.
+  await press('e');
+  assert.match(seen(), /This session lost its lead when the app or the service restarted\./);
 });
 
 const graph = (more = {}) => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
