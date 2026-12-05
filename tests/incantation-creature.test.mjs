@@ -16,11 +16,11 @@ const SILENCE = '0'.repeat(24);
 const on = (word, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word, digits, voice: 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
 
 /** The page with its picture. \`pictures\` holds what each one was drawn from: where the parts lie and how big they are, the colours and the rings. */
-async function openPage(view, { isCalm = false, colours = LIGHT } = {}) {
+async function openPage(view, { isCalm = false, colours = LIGHT, card = 'ANGLE (a graphics card)' } = {}) {
   const pictures = [];
   const given = {};
   const gl = new Proxy({
-    isContextLost: () => false, getUniformLocation: (_, name) => name, getProgramParameter: () => true,
+    isContextLost: () => false, getUniformLocation: (_, name) => name, getProgramParameter: () => true, getParameter: () => card,
     uniform4fv: (name, values) => (given[name] = [...values]), uniform3fv: (name, values) => (given[name] = [...values]), uniform1f: (name, value) => (given[name] = value),
     drawArrays: () => pictures.push({ ...given }),
   }, { get: (card, name) => card[name] ?? (() => ({})) });
@@ -126,6 +126,12 @@ test('claim 8: the creature is fainter under text where the app\'s own colours l
   assert.ok(await under(LIGHT) > 0.37);
   const [day, night, hardly] = [await under([[81, 81, 81], [255, 255, 255]]), await under([[177, 177, 177], [30, 30, 30]]), await under([[118, 118, 118], [255, 255, 255]])];
   assert.ok(day > 0.25 && day < 0.33 && night > 0.15 && night < 0.23 && hardly < 0.06, `${[day, night, hardly]}`);
+});
+
+test('claim 5: where the processor would draw it there is no picture and no empty place', async () => {
+  const { pictures, passed, page } = await openPage(on('listening'), { card: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)' });
+  await passed(2000);
+  assert.deepEqual([pictures.length, page.getElementById('creature').hidden, page.getElementById('page').querySelector('.home')], [0, true, null]);
 });
 
 test('claim 6: a hidden page draws nothing, a muted one draws less, and with voice off it falls asleep', async () => {

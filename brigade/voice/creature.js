@@ -149,11 +149,16 @@ void main() {
   };
   const along = i => i / (LUMPS - 1);
 
+  /** The renderers that use no graphics card. Chrome can give its own, SwiftShader, also to a page that wants no slow one. */
+  const BY_PROCESSOR = /SwiftShader|llvmpipe|softpipe|Basic Render/i;
+
   /** Compiles the shader. Null where there is no WebGL, or only one that the processor draws, which would cost it all of its time. */
   function brush(canvas) {
     const options = { antialias: false, alpha: false, depth: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true };
     const gl = canvas.getContext('webgl2', options) ?? canvas.getContext('webgl', options);
-    const program = gl?.createProgram();
+    const names = gl?.getExtension('WEBGL_debug_renderer_info');
+    if (!gl || BY_PROCESSOR.test(gl.getParameter(names?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) return null;
+    const program = gl.createProgram();
     if (!program) return null;
     for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
       const shader = gl.createShader(type);
