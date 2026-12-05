@@ -34,6 +34,7 @@
 //    scripts/agent-check-guard.mjs and nothing else, neither it nor the
 //    script has a twin spelled in another case, and there is no settings file
 //    below the root.
+//    6e. Every test a workflow runs has a route through an athanor command.
 // 7. The SkillSpector baselines agree, so a rule reasoned away at the
 //    repository root is reasoned away the same way inside a skill: the same
 //    reason, and a skill entry no broader than the root's.
@@ -52,6 +53,7 @@ import { ARTIFACTS, rowFor } from './lib/registry.mjs';
 import { ALLOWANCES, checkAgainstTree, diffAllowances, parseAllowances, readAllowances } from './lib/skillspector-allowances.mjs';
 import { caseTwin, caseTwinPaths } from './lib/case.mjs';
 import { masked, printable, shown } from './lib/printable.mjs';
+import { routeProblems } from './lib/ci-routes.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 const failures = [];
@@ -890,6 +892,28 @@ if (athanorConfig && athanorConfigProblem(athanorConfig) === null) {
   const dockerfile = files.find(f => relRaw(f) === BUILD_FOLDER.dockerfile);
   if (!dockerfile || lstatSync(dockerfile).isSymbolicLink()) {
     fail(`${BUILD_FOLDER.dockerfile} is missing or is not a plain file, and the root athanor.json names it as the image build's Dockerfile.`);
+  }
+}
+
+// Every test CI runs has a local route through an athanor command (GRIM-185).
+// The agent guard refuses a host `node --test` while athanor is on the
+// machine, so a test CI runs and no athanor command runs can only be proved in
+// CI. What counts as a test and as a route is in scripts/lib/ci-routes.mjs.
+// An athanor.json that does not parse is failed above; here it covers nothing.
+{
+  const workflows = files
+    .filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(relRaw(f)))
+    .map(f => ({ name: rel(f), text: readFileSync(f, 'utf8') }));
+  if (!workflows.length) {
+    console.log('note: no .github/workflows/ — the athanor route rule skipped');
+  } else {
+    let config = null;
+    try {
+      if (athanorConfig) config = JSON.parse(readFileSync(athanorConfig, 'utf8'));
+    } catch {
+      config = null;
+    }
+    for (const problem of routeProblems(workflows, config)) fail(problem);
   }
 }
 

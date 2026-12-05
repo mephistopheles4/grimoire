@@ -30,8 +30,9 @@ import { pathToFileURL } from 'node:url';
 
 // The refusal. Fixed text: nothing from the command is echoed into it, so a
 // token in the command cannot come back out through it.
-const REFUSAL = [
+export const REFUSAL = [
   'Run the check with `athanor run check` first.',
+  'Brigade\'s tests run with `athanor run brigade`, and one test file with `athanor run \'--\' node --test <file>` (the quotes keep PowerShell from dropping the `--`; Bash reads it the same).',
   'The host check, `node scripts/check.mjs`, is the fallback only when athanor is missing or its run produces no result (exit 124, 125 or 137).',
   'If that is why you are here, rerun the same command with `--host-fallback=<reason>`, name the reason and the exit code in it in your own words (no path, token or pasted error text), and say in your report that you used the fallback.',
   'athanor sends the tracked files, with uncommitted edits, to the Docker engine it is set to use, so run it only against a local engine, as CONTRIBUTING.md ("Run the check in a container") explains.',
