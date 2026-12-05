@@ -730,6 +730,7 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
       },
       run: async (argv: string[], init: unknown) => valueOf(await onRun(undefined, { argv, init })),
       now: () => 0,
+      sleep: (ms: number) => new Promise(done => setTimeout(done, ms)),
       read: async (path: string) => w.text(path),
       program: async (name: string) => resolveProgram(name, w.env.PATH, platform, input.folder, p => w.stat(p)?.kind === 'file'),
     }

@@ -18,7 +18,7 @@ import {
 // comes through the ports, and there is no engine or Node import, so the mod's
 // in-engine tests run it too, over their own files and programs.
 
-export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' | 'program'>
+export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' | 'program' | 'sleep'>
 
 /** What the caller knows of names already in use. */
 export type Known = {
@@ -285,7 +285,7 @@ export async function startOutcome(ports: StartPorts, i: Inputs, { ran, since }:
   const first = await look()
   if (!('none' in first)) return first
   // Before "nothing started", one more look a moment later, for a session Claude Code is still writing down.
-  await new Promise(done => setTimeout(done, SETTLE_AGAIN_MS))
+  await ports.sleep(SETTLE_AGAIN_MS).catch(() => undefined)
   return look()
 }
 
