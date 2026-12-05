@@ -6,7 +6,7 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -721,11 +721,15 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
   // On Windows the first lookup can miss the real folder while its final rename settles.
+  // FORCING (GRIM-174, to be removed): the late rename of a program that reads as ended, put between the lookup and the read.
+  const FORCE = renameSync;
+  if (lstatSync(join(temp, 'inner'), { throwIfNoEntry: false })?.isDirectory()) FORCE(join(temp, 'inner'), join(temp, 'aside'));
   let own;
   await until('the real folder is visible', () => {
     own = ['inner', 'aside'].map(name => join(temp, name)).find(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory());
     return own;
   });
+  FORCE(own, join(temp, 'inner'));
   assert.deepEqual([readdirSync(own).length, existsSync(join(temp, 'loose'))], [names.length, true], 'nothing in the temp folder is gone');
 });
 
