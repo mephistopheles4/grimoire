@@ -20,7 +20,7 @@ import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
 import type { Message } from './wire.ts'
-import { refusalText } from './words.ts'
+import { leftToTakeBack, refusalText } from './words.ts'
 
 /** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
 export const ERRORS_SINCE_EDIT = 'errors_since_edit'
@@ -155,6 +155,11 @@ export async function answer(
       if (who.olderCopy && !who.isGreeted && !args.engine) {
         who.isGreeted = true
         given.content.push({ type: 'text', text: ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : undefined) })
+      }
+      // A lead tied to its connection alone loses its members when that ends, and is told so beside its next steering answer.
+      if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from) && from.lead === undefined) {
+        const left = service.members.untold(who)
+        if (left.length > 0) given.content.push({ type: 'text', text: leftToTakeBack(left.map(({ name }) => name)) })
       }
       return result(given)
     }

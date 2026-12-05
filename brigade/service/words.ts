@@ -183,6 +183,10 @@ export const CODE_REFUSALS = {
   halfWritten: 'a file could not be written, and not every other could be put back: look at what changed',
 } as const
 
+/** What a lead that names no conversation is told, once, of members whose lead has gone (S3.6). */
+export const leftToTakeBack = (names: readonly string[]): string =>
+  `These members lost their lead when the app or the Brigade service restarted: ${names.join(', ')}. The service cannot tell which chat started each, so some may be another chat's. Take back each one you started with take_over; its helpers come back with it. Until you do, you see none of their permission requests.`
+
 /** Why a member failed. */
 export const FAILED = {
   start: 'the harness did not start it',
