@@ -720,13 +720,24 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   assert.deepEqual([isRunning(agent), isRunning(survivor)], [false, true]);
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
-  // On Windows the first lookup can miss the real folder while its final rename settles.
-  let own;
-  await until('the real folder is visible', () => {
-    own = ['inner', 'aside'].map(name => join(temp, name)).find(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory());
-    return own;
+  // On Windows a killed program can still finish its last rename or unlink after it reads as
+  // ended. So the real folder, at inner or aside, can move between finding it and reading it:
+  // find and read again.
+  let left;
+  await until('the real folder is visible and read', () => {
+    for (const path of ['inner', 'aside'].map(name => join(temp, name))) {
+      // A link is no directory here: read through it, outside's same names would pass.
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) continue;
+      try {
+        left = readdirSync(path).length;
+        return true;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    return false;
   });
-  assert.deepEqual([readdirSync(own).length, existsSync(join(temp, 'loose'))], [names.length, true], 'nothing in the temp folder is gone');
+  assert.deepEqual([left, existsSync(join(temp, 'loose'))], [names.length, true], 'nothing in the temp folder is gone');
 });
 
 for (const [what, planned] of [
