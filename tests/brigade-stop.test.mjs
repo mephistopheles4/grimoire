@@ -129,7 +129,7 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
   const lines = live(start.slice(0, start.indexOf('async function startRun'))).map(l => l.replace(/return refuseStart\(.*\)$/, 'return refuseStart(…)'));
   // Every live line, in order: the cheap refusal, then one queued turn that holds each guard.
   assert.deepEqual(lines, [
-    'async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: { ran: boolean }) {',
+    'async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: StartProgress) {',
     'if (e.agentId !== undefined) return refuseStart(…)',
     'const input = Object.fromEntries(Object.entries(e).filter(([k]) => !STOP_ENVELOPE.includes(k)))',
     'const done = await startTurn(async () => {',

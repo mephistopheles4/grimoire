@@ -10,7 +10,7 @@ import { keepPiece } from '../messages.ts'
 import type { Kept } from '../messages.ts'
 import { oneLine, REPO } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
-import { checkInputs, folderSpelling, LEAD, NOT_STARTED, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
+import { checkInputs, folderSpelling, LEAD, mayHaveStarted, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
@@ -659,8 +659,9 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     if (facts) {
       // The mod's next start need not wait for this one's install, so this answers as soon as `claude` has run.
       await changes
-      if (record.reason === 'abandoned') return { refused: FAILED.abandoned }
-      return toMod(member.running?.toMod ? { result: member.running.toMod, member: record.id } : { result: NOT_STARTED })
+      // Spec 0031: a start that surely made nothing is refused, so the mod frees its name.
+      if (record.reason === 'abandoned' || record.reason === 'none') return { refused: FAILED[record.reason] }
+      return toMod(member.running?.toMod ? { result: member.running.toMod, member: record.id } : { result: mayHaveStarted('claude', input.name) })
     }
     const running = await member.starting
     if (!running) return { refused: FAILED[record.reason ?? 'start'], more }
