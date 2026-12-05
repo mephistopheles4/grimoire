@@ -1,18 +1,22 @@
 // The Brigade service's code tools (docs/spec/0017-brigade-service.md, S6.2, S6.3
 // and S6.6, and docs/spec/0025-code-tools-in-every-chat.md): which file a caller may ask about, where its symbol is, and what each tool
-// answers. A rename is applied here, after each edit's file is checked.
+// answers. What they write is in ./edits.ts.
 
-import { closeSync, fstatSync, ftruncateSync, lstatSync, openSync, readFileSync, statSync, writeSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { samePath } from '../start.ts'
 import { holdingWorktree, isInside, ownFile, realPath } from './checkout.ts'
+import { editsOf, moveTo, newPlace, withWrites, writeAll } from './edits.ts'
+import type { Changes, Edit, Write } from './edits.ts'
 import { openFiles } from './files.ts'
-import { isLanguage, languageOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
+import { fixesAt, fixesOfFile } from './fixes.ts'
+import type { Fix } from './fixes.ts'
+import { isCovered, isLanguage, languageOf, lineEndsOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
 import type { Language, NotRun, Ready } from './language-servers.ts'
 import { isLocal, localPath } from './local-files.ts'
-import { NoAnswer } from './lsp.ts'
+import { NoAnswer, pathOf } from './lsp.ts'
 import type { Location, Position, Range } from './lsp.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { CLAUDE_CODE } from './names.ts'
@@ -23,14 +27,15 @@ import type { Problem } from './problems.ts'
 import { isTrusted } from './trust.ts'
 import { mayRun, typescriptOf } from './typescript.ts'
 import type { Typescript } from './typescript.ts'
-import { CODE_REFUSALS, REFUSALS } from './words.ts'
+import { CODE_REFUSALS, refuse, Refused, REFUSALS } from './words.ts'
 
-const FILE = { file: { type: 'string', description: 'The file: a full path, or one from the top of your own worktree when your session has one.' } }
+const PATH = 'a full path, or one from the top of your own worktree.'
+const FILE = { file: { type: 'string', description: `The file: ${PATH}` } }
 const SYMBOL = {
   ...FILE,
   line: { type: 'integer', minimum: 1, description: 'The line the symbol is on, from 1.' },
   symbol: { type: 'string', description: "The symbol's whole text, as it stands on that line." },
-  occurrence: { type: 'integer', minimum: 1, description: 'Which of the symbol on that line, from 1. The first when left out.' },
+  occurrence: { type: 'integer', minimum: 1, description: 'Which of them on that line, from 1. By default the first.' },
 }
 
 const tool = (name: string, description: string, properties: object, optional: string[] = [], annotations?: object) => ({
@@ -40,8 +45,9 @@ const tool = (name: string, description: string, properties: object, optional: s
   ...(annotations ? { annotations } : {}),
 })
 
-const FOR = 'For TypeScript, JavaScript and Python, in a project with a tsconfig.json, a package.json or a pyproject.toml.'
-const SEARCHED = "The project is the nearest folder above the file that holds one of those. node_modules, virtual environments and folders whose name starts with a dot are not searched."
+const FOR = 'For TypeScript, JavaScript and Python.'
+const WHERE = 'Outside your own worktree it works only in a git checkout that the owner trusts in your app.'
+const SEARCHED = "The project is the nearest folder above the file with a tsconfig.json, package.json or pyproject.toml. node_modules, virtual environments and folders whose name starts with a dot are not searched."
 
 /** What `code_symbol` answers, each with what a server says in its answer to `initialize` when it can. */
 const KINDS = { definition: 'definitionProvider', about: 'hoverProvider', implementations: 'implementationProvider', callers: 'callHierarchyProvider', calls: 'callHierarchyProvider' }
@@ -51,7 +57,7 @@ const INSTALL = 'install_language_server'
 const READS_ONLY = { readOnlyHint: true }
 
 export const CODE_TOOLS = [
-  tool('code_diagnostics', `Use it before and after you edit a file, to see its errors and warnings as an IDE shows them, from its language server. ${FOR}`, FILE, [], READS_ONLY),
+  tool('code_diagnostics', `Use it before and after you edit a file, to see its errors and warnings as an IDE shows them, from its language server. ${FOR}`, { ...FILE, fixes: { type: 'boolean', description: 'Also list the fixes for code_fix.' } }, ['fixes'], READS_ONLY),
   tool('code_references', `Use it before you change a symbol, to find every reference to it in its project, from its language server. ${FOR} ${SEARCHED}`, SYMBOL, ['occurrence'], READS_ONLY),
   tool(
     'code_symbol',
@@ -71,7 +77,7 @@ export const CODE_TOOLS = [
     'code_find',
     `Use it when you know a symbol's name, or how it or a word in it starts, and not its file: it finds where the project defines it, with its kind. ${FOR}`,
     {
-      file: { type: 'string', description: 'Any source file of the project: a full path, or one from the top of your own worktree when your session has one.' },
+      file: { type: 'string', description: `Any source file of the project: ${PATH}` },
       name: { type: 'string', description: 'The name, or the start of it or of a word in it, such as count for totalCount. Small letters find capitals too.' },
     },
     [],
@@ -79,9 +85,25 @@ export const CODE_TOOLS = [
   ),
   tool(
     'code_rename',
-    `Use it to rename a symbol everywhere in its project: it writes the files. Outside your own worktree it works only in a git checkout that the owner trusts in your app. It changes nothing when one edit would be outside the file's checkout or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
+    `Use it to rename a symbol everywhere in its project: it writes the files. ${WHERE} It changes nothing when one edit would be outside the file's checkout or in a link. It starts at the symbol's definition: asked at { name } = object, it renames the object's property. ${FOR} ${SEARCHED}`,
     { ...SYMBOL, new_name: { type: 'string', description: 'The new name: one identifier.' } },
     ['occurrence'],
+  ),
+  tool(
+    'code_fix',
+    `Use it to repair a problem as an IDE's quick fix does, such as a missing import, or to organize a file's imports: it writes the files. Ask code_diagnostics with fixes first. ${WHERE}`,
+    {
+      ...FILE,
+      title: { type: 'string', description: "The fix's title, as listed." },
+      line: { type: 'integer', minimum: 1, description: "Its problem's line, as listed. Leave it out for a fix of the whole file." },
+      column: { type: 'integer', minimum: 1, description: "Its problem's column." },
+    },
+    ['line', 'column'],
+  ),
+  tool(
+    'code_move',
+    `Use it to move or rename a TypeScript or JavaScript file: it updates the imports that name it and its own. ${WHERE}`,
+    { ...FILE, new_path: { type: 'string', description: 'Its new path, in the same project. Missing folders are made.' } },
   ),
   tool(
     INSTALL,
@@ -89,6 +111,9 @@ export const CODE_TOOLS = [
     { language: { type: 'string', enum: ['typescript', 'python'], description: 'typescript is for JavaScript too.' } },
   ),
 ]
+
+/** The tools that write files. */
+const WRITES = ['code_rename', 'code_fix', 'code_move']
 
 export type Code = {
   call(tool: string, caller: Caller, args: Args): Promise<Answer>
@@ -103,16 +128,13 @@ export type Code = {
   close(): void
 }
 
-type Edit = { range: Range; newText: string }
-/** One file of a rename, open since it was checked. */
-type Write = { path: string; file: number; before: Buffer; after: Buffer; count: number }
 /** A place that a server's answer names. With a `name`, its range can start before that. `says` goes before the line's text. */
 type Found = Location & { name?: string; says?: string }
 /** A function, a class or a whole file in an answer about calls. */
 type CallItem = { name: string; kind: number; uri: string; selectionRange: Range }
 
-/** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. */
-export type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; args: Args }
+/** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. `place` is where a move goes. */
+export type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; place?: string; isMove?: boolean; args: Args }
 
 const MAX_LINES = 200
 const MAX_LINE = 200
@@ -128,18 +150,6 @@ const SYMBOL_KINDS = 'file module namespace package class method property field 
 const IDENTIFIER = { typescript: /^#?[$_\p{ID_Start}][$\p{ID_Continue}]*$/u, python: /^[_\p{ID_Start}]\p{ID_Continue}*$/u }
 const counted = (count: number, one: string) => `${count === 0 ? 'no' : count} ${one}${count === 1 ? '' : 's'}`
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1
-
-/** A refusal in fixed words, from anywhere below a call. `more` goes to the caller alone, and into no record or log. */
-class Refused extends Error {
-  readonly more?: string
-  constructor(why: string, more?: string) {
-    super(why)
-    this.more = more
-  }
-}
-const refuse = (why: string, more?: string): never => {
-  throw new Refused(why, more)
-}
 
 /** The file that a caller names, and its checkout. Nothing on disk is looked at before the path is known to be local. */
 function fileOf(given: string, own: string | undefined): { file: string; worktree: string; isOwn: boolean } {
@@ -174,8 +184,10 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const isKnown = Object.keys(args).every(key => key in properties) && required.every(key => key in args)
     const isKind = !('kind' in properties) || (typeof args.kind === 'string' && Object.hasOwn(KINDS, args.kind))
     const isName = !('name' in properties) || (typeof args.name === 'string' && args.name !== '')
+    const isFix = !('title' in properties) || (typeof args.title === 'string' && (args.line === undefined ? args.column === undefined : isCount(args.line) && isCount(args.column)))
+    const isPlace = !('new_path' in properties) || typeof args.new_path === 'string'
     const isSymbol = !('symbol' in properties) || (isCount(args.line) && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
-    if (!isKnown || typeof args.file !== 'string' || !isKind || !isName || !isSymbol) return refuse(CODE_REFUSALS.input)
+    if (!isKnown || typeof args.file !== 'string' || !isKind || !isName || !isSymbol || !isFix || !isPlace || !['undefined', 'boolean'].includes(typeof args.fixes)) return refuse(CODE_REFUSALS.input)
 
     const { file, worktree, isOwn } = fileOf(args.file, reach.own)
     const language = languageOf(file) ?? refuse(CODE_REFUSALS.language)
@@ -184,16 +196,22 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
       const { symbol, new_name: name } = args as { symbol: string; new_name: unknown }
       // Only a private name starts with #, and it stays one.
       if (typeof name !== 'string' || !IDENTIFIER[language].test(name) || name.startsWith('#') !== symbol.startsWith('#')) return refuse(CODE_REFUSALS.newName)
+    }
+    if (WRITES.includes(tool)) {
       const top = `The checkout's top is ${worktree}.`
       if (!isOwn && !reach.app) return refuse(CODE_REFUSALS.noList, top)
       if (!isOwn && !isTrusted(worktree, reach.app!, home)) return refuse(CODE_REFUSALS.untrusted, top)
     }
+    // An app can keep such a folder from its own chat, as Codex keeps `.codex`, and the service is in no sandbox.
+    if (['code_fix', 'code_move'].includes(tool) && !isCovered(file, worktree)) return refuse(CODE_REFUSALS.leftOut)
+    const isMove = tool === 'code_move'
+    const place = isMove ? newPlace(args.new_path as string, reach.own, { file, worktree, root, language }) : undefined
     const typescript = language === 'typescript' ? typescriptOf(root, worktree) : undefined
     // An agent that the owner named can have Claude Code inside.
     const isClaudeCode = who.client === CLAUDE_CODE && !who.host && (!who.member || who.member.record.harness === CLAUDE_CODE)
     const asker = { isClaudeCode, folder: who.folder, own: reach.own }
     const own = typescript?.program && mayRun(worktree, asker, home) ? typescript : undefined
-    return { worktree, isOwn, file, root, language, typescript, own, args }
+    return { worktree, isOwn, file, root, language, typescript, own, place, isMove, args }
   }
 
   const named = ({ worktree }: Asked, path: string) => relative(worktree, path).split(sep).join('/')
@@ -222,9 +240,31 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
   async function diagnostics(asked: Asked, server: Ready): Promise<string> {
     const problems = await problemsOf(asked.file, asked.language, server)
     const name = named(asked, asked.file)
-    const lines = problems.map(problem => printed(name, problem, MAX_MESSAGE))
-    return [`${name} has ${counted(lines.length, 'problem')}.`, ...listed(lines), ...limits(asked, server)].join('\n')
+    const first = `${name} has ${counted(problems.length, 'problem')}.`
+    const print = (problem: Problem) => printed(name, problem, MAX_MESSAGE)
+    if (!asked.args.fixes) return [first, ...listed(problems.map(print)), ...limits(asked, server)].join('\n')
+
+    const lines: string[] = []
+    let shown = 0
+    const titles = (found: Fix[]) => found.map(({ title }) => `  fix: ${title}`)
+    for (const here of Map.groupBy(problems, ({ start }) => `${start.line}:${start.column}`).values()) {
+      // Each place is a question of its own, and nobody waits for a late answer.
+      if (lines.length >= MAX_LINES || server.isLate()) break
+      lines.push(...here.map(print), ...titles(await fixesAt(asked.file, here, server)))
+      shown += here.length
+    }
+    const whole = titles(await fixesOfFile(asked.file, textOf(asked.file), server))
+    return [
+      first,
+      ...lines,
+      ...(shown < problems.length ? [`${problems.length - shown} more are left out.`] : []),
+      ...(whole.length > 0 ? ['For the whole file, with no line and column:', ...whole] : []),
+      ...(whole.length === 0 && lines.length === shown ? [noFix(asked)] : []),
+      ...limits(asked, server),
+    ].join('\n')
   }
+
+  const noFix = ({ language }: Asked) => `The language server for ${LANGUAGE_NAMES[language]} offers no fix here.`
 
   /** The places of an answer that the checkout holds, in the answer's order, and how many it does not hold. */
   function placesOf(asked: Asked, found: Found[]) {
@@ -301,35 +341,20 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
   async function rename(asked: Asked, server: Ready): Promise<string> {
     const { symbol, new_name: newName } = asked.args as { symbol: string; new_name: string }
     const start = await definitionOf(asked, server)
-    const changes = editsOf(await server.ask('textDocument/rename', { ...start.at, newName }))
+    const changes = editsOf(await server.ask('textDocument/rename', { ...start.at, newName })) ?? refuse(CODE_REFUSALS.refused)
     if (changes.size === 0) return refuse(CODE_REFUSALS.refused)
     const isKept = ({ newText }: Edit) => newText !== newName
-    const writes: Write[] = []
-    try {
-      // Every file is opened and checked, and its new text made, before the first is written.
-      for (const [uri, edits] of changes) {
-        const path = pathOf(uri) ?? refuse(CODE_REFUSALS.outside)
-        const write: Write = { path, file: openOwn(path, asked.worktree), before: Buffer.alloc(0), after: Buffer.alloc(0), count: edits.length }
-        writes.push(write)
-        // A method that overrides one of another project, say: that project's other files are not searched.
-        if (!isInside(path, asked.root)) return refuse(CODE_REFUSALS.definition)
-        // The old name stays in the caller's own file, so this is a new name for an import.
-        if (start.isMissed && samePath(path, asked.file, PLATFORM) && edits.some(isKept)) return refuse(CODE_REFUSALS.definition)
-        write.before = readFileSync(write.file)
-        write.after = applied(write.before, edits, symbol)
-      }
-      // The caller was told that nothing was changed.
-      if (server.isLate()) return refuse(CODE_REFUSALS.slow)
-      writeAll(writes)
-    } finally {
-      for (const { file } of writes) closeSync(file)
+    const check = (path: string, _: string, edits: Edit[]) => {
+      // A method that overrides one of another project, say: that project's other files are not searched.
+      if (!isInside(path, asked.root)) return refuse(CODE_REFUSALS.definition)
+      // The old name stays in the caller's own file, so this is a new name for an import.
+      if (start.isMissed && samePath(path, asked.file, PLATFORM) && edits.some(isKept)) return refuse(CODE_REFUSALS.definition)
     }
-    const count = writes.reduce((sum, write) => sum + write.count, 0)
-    const lines = writes.map(write => `${named(asked, write.path)}: ${write.count}`).sort()
+    const writes = change(changes, asked, server, check, writeAll, symbol)
     const kept = [...changes.values()].flat().filter(isKept).length
     return [
-      `Renamed ${symbol} to ${newName}: ${count} ${count === 1 ? 'edit' : 'edits'} in ${writes.length} ${writes.length === 1 ? 'file' : 'files'}, in ${projectOf(asked)}.`,
-      ...listed(lines),
+      `Renamed ${symbol} to ${newName}: ${editsIn(writes)}, in ${projectOf(asked)}.`,
+      ...changed(asked, writes),
       ...(kept > 0 ? [`${kept} of the edits ${kept === 1 ? 'keeps' : 'keep'} ${symbol} as the name others use there, as in "${newName} as ${symbol}" or "${symbol}: ${newName}".`] : []),
       ...unsearched(asked),
       ...(asked.language === 'python' ? ['In Python, a method that overrides one outside the project is renamed here alone, leaving its base class unchanged.'] : []),
@@ -337,7 +362,58 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     ].join('\n')
   }
 
-  const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references, code_symbol: symbol, code_find: find, code_rename: rename }
+  const editsIn = (writes: Write[]) => `${counted(writes.reduce((sum, { count }) => sum + count, 0), 'edit')} in ${counted(writes.length, 'file')}`
+  const changed = (asked: Asked, writes: Write[]) => listed(writes.map(({ path, count }) => `${named(asked, path)}: ${count}`).sort())
+
+  /** Makes a server's changes, when every file passes, and answers what was written. */
+  function change(changes: Changes, asked: Asked, server: Ready, check: Parameters<typeof withWrites>[1]['check'], write: (writes: Write[]) => void, replaced?: string): Write[] {
+    return withWrites(changes, { worktree: asked.worktree, lineEnds: lineEndsOf(server), replaced, check }, writes => {
+      // The caller was told that nothing was changed.
+      if (server.isLate()) return refuse(CODE_REFUSALS.slow)
+      try {
+        write(writes)
+      } finally {
+        server.sendAgain(writes.map(({ path }) => path))
+      }
+      return writes
+    })
+  }
+
+  // An edit of a fix or a move names no old text, so it fits only the text that the server had.
+  const asGiven = (asked: Asked, server: Ready) => (path: string, text: string) => {
+    const isSame = server.hasText(path, text)
+    if (isSame === undefined) return refuse(CODE_REFUSALS.notGiven, `It is ${named(asked, path)}.`)
+    if (isSame) return
+    server.sendAgain([path])
+    refuse(CODE_REFUSALS.stale)
+  }
+
+  async function fix(asked: Asked, server: Ready): Promise<string> {
+    const { title, line, column } = asked.args as { title: string; line?: number; column?: number }
+    const here = line === undefined ? undefined : (await problemsOf(asked.file, asked.language, server)).filter(({ start }) => start.line === line && start.column === column)
+    if (here?.length === 0) return refuse(CODE_REFUSALS.noProblem)
+    const offered = here ? await fixesAt(asked.file, here, server) : await fixesOfFile(asked.file, textOf(asked.file), server)
+    const chosen = offered.find(one => one.title === title)
+    if (!chosen) return refuse(CODE_REFUSALS.notOffered, offered.length > 0 ? ['It offers:', ...offered.map(one => one.title)].join('\n') : noFix(asked))
+    const writes = change(chosen.changes, asked, server, asGiven(asked, server), writeAll)
+    return [`Applied ${title}: ${editsIn(writes)}.`, ...changed(asked, writes), ...limits(asked, server)].join('\n')
+  }
+
+  async function move(asked: Asked, server: Ready): Promise<string> {
+    const { workspace } = server.can as { workspace?: { fileOperations?: { willRename?: unknown } } }
+    if (!workspace?.fileOperations?.willRename) return refuse(CODE_REFUSALS.noMove)
+    const place = asked.place!
+    const [oldUri, newUri] = [asked.file, place].map(path => pathToFileURL(path).href)
+    const changes = editsOf(await server.ask('workspace/willRenameFiles', { files: [{ oldUri, newUri }] })) ?? refuse(CODE_REFUSALS.refused)
+    // It moves with no edit too.
+    if (!changes.has(oldUri)) changes.set(oldUri, [])
+    const isMoved = ({ path }: Write) => path === asked.file
+    const writes = change(changes, asked, server, asGiven(asked, server), all => moveTo(place, all.find(isMoved)!, all.filter(one => !isMoved(one)), asked.worktree))
+    const updated = writes.filter(({ count }) => count > 0).map(one => (isMoved(one) ? { ...one, path: place } : one))
+    return [`Moved ${named(asked, asked.file)} to ${named(asked, place)}. ${updated.length === 0 ? 'No import had to change' : `Imports changed: ${editsIn(updated)}`}, in ${projectOf(asked)}.`, ...changed(asked, updated), ...unsearched(asked), ...limits(asked, server)].join('\n')
+  }
+
+  const TOOLS: { [tool: string]: (asked: Asked, server: Ready) => Promise<string> } = { code_diagnostics: diagnostics, code_references: references, code_symbol: symbol, code_find: find, code_rename: rename, code_fix: fix, code_move: move }
 
   async function install(who: Caller, args: Args): Promise<Answer> {
     if (!settings.languageServers) return { refused: CODE_REFUSALS.off }
@@ -388,16 +464,6 @@ export const printed = (name: string, { start: { line, column }, severity, code,
   `${name}:${line}:${column} ${severity}: ${text.replace(/\s+/g, ' ').slice(0, max)}${code === undefined ? '' : ` (${code})`}`
 
 export const linesOf = (text: string) => text.split(/\r\n|\r|\n/)
-
-/** The local path that a language server's answer names. */
-function pathOf(uri: string): string | undefined {
-  try {
-    const path = fileURLToPath(uri)
-    return isLocal(path) ? path : undefined
-  } catch {
-    return undefined
-  }
-}
 
 /** Where a symbol starts on a line, each time that it is a whole word there. */
 function wordsIn(text: string, symbol: string): number[] {
@@ -505,86 +571,4 @@ async function symbolsNamed(name: string, language: Language, server: Ready): Pr
   // An address can spell a path that is not local as one that is, so such a path gets none.
   const uriOf = (file: string) => (isLocal(file) ? pathToFileURL(file).href : '')
   return (answer.body ?? []).map(one => ({ uri: uriOf(one.file), range: { start: positionOf(one.start), end: positionOf(one.end) }, name: one.name, says: one.kind }))
-}
-
-/** A rename's edits by file, in either of the protocol's two shapes. */
-function editsOf(answer: unknown): Map<string, Edit[]> {
-  const { changes, documentChanges } = (answer ?? {}) as { changes?: { [uri: string]: Edit[] }; documentChanges?: { textDocument?: { uri: string }; edits?: Edit[] }[] }
-  const all: [string, Edit[]][] = documentChanges
-    ? // Without a document it is a file to make, move or delete, which no rename of a symbol needs.
-      documentChanges.map(({ textDocument, edits }) => (textDocument && edits ? [textDocument.uri, edits] : refuse(CODE_REFUSALS.refused)))
-    : Object.entries(changes ?? {})
-  const byFile = new Map<string, Edit[]>()
-  for (const [uri, edits] of all) byFile.set(uri, [...(byFile.get(uri) ?? []), ...edits])
-  for (const [uri, edits] of byFile) if (edits.length === 0) byFile.delete(uri)
-  return byFile
-}
-
-/** Whether a path is a file of the worktree's own and no link leads to it or from it. */
-function isPlain(path: string, worktree: string): boolean {
-  const real = ownFile(path, worktree)
-  return real !== undefined && samePath(real, path, PLATFORM) && lstatSync(real).nlink === 1
-}
-
-// Opens a file to write. What is open is the very file that passed, so a link put
-// in its place later is never followed.
-function openOwn(path: string, worktree: string): number {
-  if (!isPlain(path, worktree)) return refuse(CODE_REFUSALS.outside)
-  let file: number
-  try {
-    file = openSync(path, 'r+')
-  } catch {
-    return refuse(CODE_REFUSALS.unwritten)
-  }
-  const held = fstatSync(file, { bigint: true })
-  const there = lstatSync(path, { bigint: true, throwIfNoEntry: false })
-  if (held.ino === there?.ino && held.dev === there.dev && isPlain(path, worktree)) return file
-  closeSync(file)
-  return refuse(CODE_REFUSALS.outside)
-}
-
-/** The file with the edits made. Each must replace the symbol, so none can be at a place that has moved. */
-function applied(before: Buffer, edits: Edit[], symbol: string): Buffer {
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(before)
-  } catch {
-    return refuse(CODE_REFUSALS.unfit)
-  }
-  const mark = text.startsWith('\uFEFF') ? 1 : 0
-  const starts = [mark, ...[...text.matchAll(/\r\n|\r|\n/g)].map(end => end.index + end[0].length)]
-  const at = ({ line, character }: Position) => (starts[line] ?? NaN) + character
-  let end = text.length
-  for (const { range, newText } of [...edits].sort((a, b) => at(b.range.start) - at(a.range.start))) {
-    const [from, to] = [at(range.start), at(range.end)]
-    if (!(to <= end) || text.slice(from, to) !== symbol) return refuse(CODE_REFUSALS.unfit)
-    text = text.slice(0, from) + newText + text.slice(to)
-    end = from
-  }
-  return Buffer.from(text)
-}
-
-/** Writes every file, or puts back what was written. */
-function writeAll(writes: Write[]): void {
-  const put = (file: number, text: Buffer) => {
-    for (let at = 0; at < text.length; ) at += writeSync(file, text, at, text.length - at, at)
-    ftruncateSync(file, text.length)
-  }
-  const touched: Write[] = []
-  try {
-    for (const write of writes) {
-      touched.push(write)
-      put(write.file, write.after)
-    }
-  } catch {
-    let isBack = true
-    for (const { file, before } of touched) {
-      try {
-        put(file, before)
-      } catch {
-        isBack = false
-      }
-    }
-    refuse(isBack ? CODE_REFUSALS.unwritten : CODE_REFUSALS.halfWritten)
-  }
 }

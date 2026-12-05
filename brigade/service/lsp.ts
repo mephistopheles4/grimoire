@@ -3,13 +3,24 @@
 // standard input and output.
 
 import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { envFor } from './claude.ts'
-import { onLocalFiles } from './local-files.ts'
+import { isLocal, onLocalFiles } from './local-files.ts'
 import { endGroup, errorsOf } from './processes.ts'
 
 export type Position = { line: number; character: number }
 export type Range = { start: Position; end: Position }
 export type Location = { uri: string; range: Range }
+
+/** The local path that a language server's answer names. */
+export function pathOf(uri: string): string | undefined {
+  try {
+    const path = fileURLToPath(uri)
+    return isLocal(path) ? path : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** Why a request has no answer: the server refused it, or the server ended. */
 export class NoAnswer extends Error {

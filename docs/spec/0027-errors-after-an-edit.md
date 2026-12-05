@@ -163,7 +163,7 @@ The answer after the edit is one text: `{"hookSpecificOutput":{"hookEventName":"
 { "grimoire": { "PostToolUse": [{ "matcher": "write_file|edit_file", "hooks": [{ "type": "command", "command": "node ./brigade/service/main.ts edited", "timeout": 3 }] }] } }
 ```
 
-- The path starts at the plugin's folder, where the hook runs in Antigravity's command line (M4). So a project with a folder of the same name does not get its own file run there. The manual check repeated this with the installed plugin and such a project. For the app, step B of S10 has to show it. Antigravity fills in no `${PLUGIN_ROOT}` in a hook's command, so the path is a short one.
+- The path starts at the plugin's folder, where the hook runs in Antigravity's command line (M4). So a project with a folder of the same name does not get its own file run there. The manual check repeated this with the installed plugin and such a project. For the app, step B of S10 has shown it, on Windows on 2026-12-04: the project's own file did not run. Antigravity fills in no `${PLUGIN_ROOT}` in a hook's command, so the path is a short one.
 - `edited` is a new role of `main.ts`. It reads the hook's input, asks the running service over its pipe as a caller of Antigravity, and prints `{"overwriteResult": "<the result as it came>\n\n<the text>"}`, or `{}`. It gives the member id on as the shim does.
 - It starts no service and asks none to restart: the session's shim does that. With no service, one that does not know the call, a broken input or 2.5 seconds gone, it prints `{}` and exits with 0.
 - There is no hook before the edit, ever (M4). A comment in the check says why.

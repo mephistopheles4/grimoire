@@ -3,10 +3,12 @@
 // gets there, whose code it runs, what it knows of the project, and how long it lives.
 // Which TypeScript runs is in ./typescript.ts.
 
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { isNamedInside } from './local-files.ts'
 import { NoAnswer, startClient } from './lsp.ts'
 import type { Client } from './lsp.ts'
 import type { Settings } from './names.ts'
@@ -88,6 +90,9 @@ export function projectRoot(file: string, worktree: string, language: Language):
 /** The text of a source file, with no byte-order mark, as the servers count its lines. */
 export const textOf = (path: string) => readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
 
+/** What ends a line for a server: the protocol's line ends, and for TypeScript 6 and older two more. */
+export const lineEndsOf = ({ typescript }: Pick<Ready, 'typescript'>) => (typescript && !typescript.isNative ? /\r\n|[\r\n\u2028\u2029]/g : /\r\n|[\r\n]/g)
+
 /** What a project's own version 7 is told of when it changes. It watches nothing by itself. */
 const WATCHED = /\.(?:[cm]?[jt]s|[jt]sx|json)$/i
 
@@ -160,10 +165,14 @@ export type Ready = {
   isLate: () => boolean
   /** Runs `work` while the server has `text` in place of the call's file, and then gives it the file's own text again. */
   withText<T>(text: string, work: () => Promise<T>): Promise<T>
+  /** Whether a source file's text is the one that the server has, or undefined for a file whose text it was never given. */
+  hasText(path: string, text: string): boolean | undefined
+  /** The next call sends these files' texts again, also when a disk's clock is too coarse to show a change. */
+  sendAgain(paths: string[]): void
 }
 
-/** `own` is the project's own TypeScript, when this call may run it. */
-export type Project = { worktree: string; root: string; language: Language; own?: Typescript }
+/** `own` is the project's own TypeScript, when this call may run it. `isMove` is for a call that moves a file. */
+export type Project = { worktree: string; root: string; language: Language; own?: Typescript; isMove?: boolean }
 
 export type LanguageServers = {
   /** Runs `work` with the project's server, which it starts first when none runs. After `ms` the answer is `slow`, and the work goes on. */
@@ -189,11 +198,13 @@ type Server = {
   /** When it was used last, as a number that grows with each call. */
   used: number
   idle?: NodeJS.Timeout
-  /** What it was given: each file's change stamp, and the version of its text. */
-  known: Map<string, { stamp: string; version: number }>
+  /** What it was given: each file's change stamp, and the version and a digest of its text. A settings file has no text here. */
+  known: Map<string, { stamp: string; version: number; digest?: string }>
   /** For version 7: the change stamps of the checkout's other files. */
   others?: Map<string, string>
 }
+
+const digestOf = (text: string) => createHash('sha256').update(text).digest('base64')
 
 const idOf = ({ folder, version, stamp }: Typescript) => [folder, version, stamp].join('\0')
 
@@ -267,7 +278,14 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         workspaceFolders: [{ uri, name: basename(root) }],
         initializationOptions: how.given,
         capabilities: {
-          workspace: { configuration: true, workspaceFolders: true, didChangeWatchedFiles: { dynamicRegistration: true } },
+          workspace: {
+            configuration: true,
+            workspaceFolders: true,
+            didChangeWatchedFiles: { dynamicRegistration: true },
+            workspaceEdit: { documentChanges: true },
+            // TypeScript 7 has the edits for a moved file only for a client that says this.
+            fileOperations: { willRename: true },
+          },
           textDocument: {
             // pyright answers a request for diagnostics only to a client that says this.
             diagnostic: { dynamicRegistration: true },
@@ -275,6 +293,8 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
             hover: { contentFormat: [language === 'python' ? 'plaintext' : 'markdown'] },
             // TypeScript's server has callers and calls only for a client that says this.
             callHierarchy: {},
+            // Without it TypeScript's server has commands in place of edits.
+            codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ['quickfix', 'source'] } }, dataSupport: true, resolveSupport: { properties: ['edit'] } },
           },
         },
       })
@@ -293,9 +313,13 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
 
   // Every source file of the project is open in the server. So a call knows each
   // change made before it, and a file no setting of the project names is searched too.
-  async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<boolean> {
+  // The answer is undefined when a file got other capital letters: version 6 keeps the old ones
+  // for as long as it runs, and takes each import by the new ones for an error.
+  async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<{ isPartial: boolean } | undefined> {
     const { client, known } = server
     const { files, isPartial } = await projectFiles(root, language, file)
+    const added = new Set([...files.keys()].filter(path => !known.has(path)).map(path => path.toLowerCase()))
+    if ([...known.keys()].some(path => !files.has(path) && added.has(path.toLowerCase()))) return undefined
     const isFirst = known.size === 0
     const changes: { uri: string; type: 1 | 2 | 3 }[] = []
     for (const [path, stamp] of files) {
@@ -303,6 +327,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       if (before?.stamp === stamp) continue
       const uri = pathToFileURL(path).href
       const version = (before?.version ?? 0) + 1
+      let digest: string | undefined
       if (LANGUAGES[language].source.test(path)) {
         let text: string
         try {
@@ -313,8 +338,9 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         }
         if (before) client.tell('textDocument/didChange', { textDocument: { uri, version }, contentChanges: [{ text }] })
         else client.tell('textDocument/didOpen', { textDocument: { uri, languageId: DIALECTS[extname(path).toLowerCase()] ?? language, version, text } })
+        digest = digestOf(text)
       }
-      known.set(path, { stamp, version })
+      known.set(path, { stamp, version, digest })
       changes.push({ uri, type: before ? 2 : 1 })
     }
     for (const path of known.keys()) {
@@ -331,7 +357,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
       for (const path of before?.keys() ?? []) if (!server.others.has(path) && !existsSync(path)) changes.push({ uri: pathToFileURL(path).href, type: 3 })
     }
     if (!isFirst && changes.length > 0) client.tell('workspace/didChangeWatchedFiles', { changes })
-    return isPartial
+    return { isPartial }
   }
 
   // The file stays open in the server: the one for TypeScript 6 refuses to open it twice, with no
@@ -340,7 +366,10 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     const entry = known.get(file)
     if (!entry) throw new Error('The server does not have the file.')
     const { stamp } = entry
-    const put = (text: string) => client.tell('textDocument/didChange', { textDocument: { uri: pathToFileURL(file).href, version: ++entry.version }, contentChanges: [{ text }] })
+    const put = (text: string) => {
+      client.tell('textDocument/didChange', { textDocument: { uri: pathToFileURL(file).href, version: ++entry.version }, contentChanges: [{ text }] })
+      entry.digest = digestOf(text)
+    }
     // No file has this one, so until it is set right the next call sends the text on disk.
     entry.stamp = ''
     put(text)
@@ -359,22 +388,48 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     const typescript = language === 'typescript' ? (own ?? servicesTypescript()) : undefined
     const project = [worktree, root, language, typescript?.folder].join('\0')
     const around = typescript?.isNative ? await lookAround(worktree) : { files: new Map<string, string>(), modules: [] }
+    // Version 7 has the edits for a moved file from the first text that it was given of a file of
+    // another project, and after a move version 6 does not find the uses in such files.
+    // So a move gets a server of its own, and the next call another one.
+    const isAlone = asked.isMove === true && language === 'typescript'
     // pyright asks where the packages are once, and version 7 is not told of them, so a new one starts when they have changed.
-    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules])].join('\0')
+    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules]), isAlone && ++uses].join('\0')
     const server = servers.get(key) ?? start(key, project, asked, environment, typescript)
     if (typeof server === 'string') return { not: server }
     server.calls++
     server.used = ++uses
     clearTimeout(server.idle)
-    const run = server.last.then(async () => {
+    const run: Promise<{ value: T } | { not: NotRun }> = server.last.then(async () => {
       const can = await server.ready
-      const isPartial = await sync(server, asked, file, around.files)
+      const synced = await sync(server, asked, file, around.files)
+      if (!synced) {
+        if (servers.get(key) === server) stop(key)
+        return ask(asked, file, work, isInstead, isLate)
+      }
       const askServer: Client['ask'] = async (...question) => {
         const answer = await server.client.ask(...question)
         server.hasAnswered = true
         return answer
       }
-      return { value: await work({ ask: askServer, can, environment: server.environment, typescript, isInstead, isPartial, isLate, withText: (text, inner) => withText(server, file, text, inner) }) }
+      const { known } = server
+      const ready: Ready = {
+        ask: askServer,
+        can,
+        environment: server.environment,
+        typescript,
+        isInstead,
+        ...synced,
+        isLate,
+        withText: (text, inner) => withText(server, file, text, inner),
+        hasText: (path, text) => {
+          const digest = known.get(path)?.digest
+          return digest === undefined ? undefined : digest === digestOf(text)
+        },
+        sendAgain: paths => {
+          for (const entry of paths.map(path => known.get(path))) if (entry) entry.stamp = ''
+        },
+      }
+      return { value: await work(ready) }
     })
     // A call that is late goes on, so the next one finds the server further.
     server.last = run
@@ -477,16 +532,29 @@ async function lookAround(worktree: string): Promise<{ files: Map<string, string
   return { files, modules }
 }
 
+/** A folder of installed packages, of another program's files, or of compiled Python. */
+const isLeftOut = (name: string) => name === 'node_modules' || name === '__pycache__' || name.startsWith('.')
+
+/** A folder that holds one of these is a git worktree or a repository of its own, or a virtual environment. */
+const APART = ['.git', 'pyvenv.cfg']
+
+/** Whether a file at this path would be among the project's, whatever of its folders is there. */
+export function isCovered(path: string, root: string): boolean {
+  if (!isNamedInside(path, root)) return false
+  const folders = relative(root, dirname(path)).split(sep).filter(Boolean)
+  return folders.every((name, at) => !isLeftOut(name) && !APART.some(mark => existsSync(join(root, ...folders.slice(0, at + 1), mark))))
+}
+
 /** With `modules` it also looks in folders whose name starts with a dot, and puts there each `node_modules` it leaves out. */
 async function* filesBelow(root: string, modules?: string[]): AsyncGenerator<{ path: string; name: string }> {
   const folders = [root]
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
-    if (folder !== root && entries.some(({ name }) => name === '.git' || name === 'pyvenv.cfg')) continue
+    if (folder !== root && entries.some(({ name }) => APART.includes(name))) continue
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (entry.name === 'node_modules') modules?.push(join(folder, entry.name))
-        else if (entry.name !== '.git' && entry.name !== '__pycache__' && (modules || !entry.name.startsWith('.'))) folders.push(join(folder, entry.name))
+        else if (!isLeftOut(entry.name) || (modules && entry.name.startsWith('.') && entry.name !== '.git')) folders.push(join(folder, entry.name))
       }
       if (entry.isFile()) yield { path: join(folder, entry.name), name: entry.name }
     }
