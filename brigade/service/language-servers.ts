@@ -322,6 +322,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   // for as long as it runs, and takes each import by the new ones for an error. It is undefined too
   // when a TypeScript file went while another came, as in a move by another program: after that,
   // version 6 no longer finds the uses of its names in files of another settings file or of none (M21).
+  // GRIM-179 saw it with version 7 too, so its server starts again as well.
   async function sync(server: Server, { root, language }: Project, file: string, around: Map<string, string>): Promise<{ isPartial: boolean } | undefined> {
     const { client, known } = server
     const { files, isPartial } = await projectFiles(root, language, file)

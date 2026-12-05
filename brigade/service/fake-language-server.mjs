@@ -11,8 +11,8 @@
 //
 // It also stands in for a project's own TypeScript 7, whose program is the server.
 //
-// Once it is told that a source file went, as after a move by hand, TypeScript's rename
-// leaves out the files whose nearest `tsconfig.json` is not the one at its root (spec 0025, M21).
+// Once it is told in one notice that a source file went and another came, as after a move by hand,
+// TypeScript 6's rename leaves out the files whose nearest `tsconfig.json` is not the one at its root (spec 0025, M21).
 //
 // A line that starts with `const`, `function`, `class`, `interface` or `def`, after an `export` or not,
 // declares the word after it, and is all of it. `foo(` is a call. Each kind of server differs from the
@@ -120,8 +120,8 @@ export function serve(language, native) {
   const first = new Map();
   const checked = new Map();
   let last;
-  /** Whether it was told that a source file went. */
-  let hasLost = false;
+  /** Whether it was told that a source file moved. */
+  let hasMoved = false;
 
   const write = message => {
     const body = JSON.stringify({ jsonrpc: '2.0', ...message });
@@ -284,7 +284,8 @@ export function serve(language, native) {
     'textDocument/didChange': ({ textDocument, contentChanges }) => void open.set(textDocument.uri, contentChanges[0].text),
     'textDocument/didClose': ({ textDocument }) => void open.delete(textDocument.uri),
     'workspace/didChangeWatchedFiles': ({ changes }) => {
-      if (changes.some(({ uri, type }) => type === 3 && /\.[cm]?[jt]sx?$/i.test(uri))) hasLost = true;
+      const was = kind => changes.some(({ uri, type }) => type === kind && /\.[cm]?[jt]sx?$/i.test(uri));
+      if (was(3) && was(1)) hasMoved = true;
       log({ changes: changes.map(({ uri, type }) => [fileURLToPath(uri), type]) });
     },
     'textDocument/references': params => (log({ position: params.position }), uses(wordAt(params))),
@@ -352,7 +353,7 @@ export function serve(language, native) {
           if (at === dirname(at)) return false;
         }
       };
-      const edits = Map.groupBy(uses(word).filter(use => language === 'python' || !hasLost || ofRoot(use)), use => use.uri);
+      const edits = Map.groupBy(uses(word).filter(use => language === 'python' || native || !hasMoved || ofRoot(use)), use => use.uri);
       const of = uri => edits.get(uri).map(use => ({ range: use.range, newText: params.newName }));
       return language === 'python'
         ? { documentChanges: [...edits.keys()].map(uri => ({ textDocument: { uri, version: null }, edits: of(uri) })) }
