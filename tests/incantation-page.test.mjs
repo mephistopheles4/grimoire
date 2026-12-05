@@ -227,7 +227,7 @@ const over = why => ({ state: 'over', why });
 const STATES = [
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
-  [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
+  [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
   [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Stop voice'],
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
   [on({ mic: mic('muted', 'muted') }), () => 'MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.'],
@@ -419,6 +419,8 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
 
 test('I7 and I21: the mutes send what their words say, and a refused press shows the server\'s words', async () => {
   const { app, server, press, passed, isOff, seen, callsOf, page } = await openPage(on());
+  const names = () => page.getElementById('page').querySelectorAll('.icon-button').map(node => node.getAttribute('aria-label'));
+  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Stop voice']);
   app.holds.add('voice_mute');
   await press('Mute the mic');
   assert.deepEqual(['Mute the mic', 'Mute the voice', 'Stop voice'].map(isOff), [true, true, false]);
@@ -430,6 +432,7 @@ test('I7 and I21: the mutes send what their words say, and a refused press shows
   assert.equal(page.getElementById('live').textContent, 'The mic is muted');
   server.view = on({ mic: mic('muted', 'muted') });
   await passed(500);
+  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Stop voice']);
   await press('Unmute the mic', { detail: 2 });
   await press('Unmute the mic');
   await press('Unmute the voice');
@@ -573,6 +576,7 @@ const listening = (more = {}) => on({ heard: '', ...more });
 
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());
+  assert.match(browserVoicePage().html, /<canvas id="creature"/, '0029 claim 2: the creature has its canvas here too');
   assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat the chat saidHi. I am listening.');
   server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
   await passed(500);
@@ -670,6 +674,7 @@ const PROBE = `
       hidden: [...root.querySelectorAll('.hidden-char')].filter(shown).map(node => node.textContent),
       buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent), isAtTop: [scrollY, ...[...root.querySelectorAll('.rest, .lines')].map(box => box.scrollTop)].every(y => y === 0),
       drawn, home: root.querySelectorAll('.home').length,
+      bandAt: root.querySelector('.band')?.getBoundingClientRect().top, hasScrolled: [scrollY > 0, root.querySelector('.rest')?.scrollTop > 0, root.querySelector('.lines')?.scrollTop > 0],
     } }, '*');
   });
 `;
@@ -771,10 +776,11 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
       { view: on({ ...more, missed: ['a lost line'] }) },
       { press: 'Show all' },
       { press: '1 newer line' },
+      { view: on(more), height: 600 },
     ]);
     // Voice that is over keeps the words of the states before it, so only a state's beginning is its own.
     STATES.forEach(([, words], n) => assert.equal(shown[n].text.slice(0, 40), words(name === 'codex' ? '$incantation' : '/incantation').slice(0, 40)));
-    const [, early, , , last, low, warned, newer, opened, atEnd] = shown.slice(STATES.length);
+    const [, early, , , last, low, warned, newer, opened, atEnd, tall] = shown.slice(STATES.length);
     assert.deepEqual([early.markup, early.other, early.load, early.buttons.at(-1)], ['TypeError', undefined, 'TypeError', 'Start listening']);
     assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
     const MORE = ['Show all', 'Show less', '1 newer line'];
@@ -784,6 +790,8 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     assert.deepEqual(part(newer), [true, 'Show all', '1 newer line']);
     assert.deepEqual(part(opened), [true, 'Show less', '1 newer line']);
     assert.deepEqual(part(atEnd), [false, 'Show less']);
+    for (const one of [low, warned, newer, opened, atEnd, tall]) assert.equal(one.bandAt, 0, '0029 claim 9: the band stays in sight');
+    assert.deepEqual([low.hasScrolled, tall.hasScrolled], [[false, true, false], [false, false, true]], '0029 claim 9: what scrolls is all under the band in a low pane, and else the lines alone');
     assert.deepEqual([last.drawn, last.home], [undefined, 0], '0029 claim 5: with no graphics card there is no picture and no empty place');
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
@@ -792,7 +800,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   const moments = await runInChrome(picture, ['hearing', 'hearing', 'speaking'].map(word => ({ view: on({ mic: mic(word) }), height: 500, wait: 2000 })), ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']);
   const pictures = moments.shown.map(({ drawn }) => drawn);
   assert.ok(pictures.every(drawn => drawn?.length > 20_000), `0029 claim 2: there is a picture, and not one colour alone: ${pictures.map(drawn => drawn?.length)}`);
-  assert.equal(new Set(pictures).size, 3, '0029 claim 2: two moments and two states differ');
+  assert.equal(new Set(pictures).size, 3, '0029 claim 2: the picture moves');
   const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'elsewhere' } }]);
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
 });

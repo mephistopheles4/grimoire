@@ -413,7 +413,7 @@ export async function startListener(options = {}) {
         // The status line is a convenience: a file that will not write never stops the listener.
       }
     };
-    // The mic's loudness for the band (T16): the stamp, the word and 24 digits, written when
+    // The loudness for the band and the page (T16, and docs/spec/0029, S3): the stamp, the word and 24 digits, written when
     // the digits or the word change, and on the heartbeat so a reader can tell a gone listener.
     const meter = new Meter({ ...METER, frameMs: knobs.frameMs });
     let lastLevels = '';
@@ -1148,7 +1148,8 @@ export async function startListener(options = {}) {
       turnHold.tick(clock(), gate.hearing);
       checkProgress();
       // While a line plays the digits are the line's own loudness (docs/spec/0029, S3). The mic's
-      // frames count it off. It is as far ahead of the speaker as the file is behind for its readers.
+      // frames count it off. The digits run a little ahead of the speaker, and readers see the file
+      // about as much later, so nothing corrects for either.
       const lineLevel = lineLevels.shift() ?? -Infinity;
       meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), userMuted);
       writeStatus();

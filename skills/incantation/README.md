@@ -133,7 +133,7 @@ creature lives under the page and moves with your voice and with Claude's. You c
 stop there, and start voice again with **Start listening**.
 
 - **The page opens no mic.** The listener of your chat does, as before. So closing the page
-  does not stop the mic. Press **Stop**, or say `"that's all"`.
+  does not stop the mic. Press **Stop voice**, or say `"that's all"`.
 - **Start listening** asks the chat that opened the page, or the one that started voice since.
   It starts when that chat is free. If nothing happens, look in the chat.
 - **To have voice in one place,** press **Hide** in the mic band. The band comes back when the
@@ -161,7 +161,7 @@ installed from Claude Code is enough, else see [Install in a terminal](#install-
    or always, or each line waits for you. The page shows the state, the last line it
    heard and the newest 20 lines said, with a button each to mute the mic, to mute the
    voice and to stop.
-4. Say "that's all", press **Stop**, close the page's tab, or type a message. The first
+4. Say "that's all", press **Stop voice**, close the page's tab, or type a message. The first
    three close the mic by themselves. After a typed message the model closes it.
 
 **Use a headset.** With loud speakers the mic can hear the chat's own lines.

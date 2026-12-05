@@ -39,7 +39,8 @@
 /* The gap between the button and its words belongs to them, so the pointer can cross it. */
 .tip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
 .icon-button:hover .tip, .icon-button:focus-visible .tip { visibility: visible; }
-.quiet .icon-button .tip { visibility: hidden; }
+/* One at a time: the pointer comes before the focus. */
+.quiet .icon-button .tip, .mutes:has(.icon-button:hover) .icon-button:not(:hover) .tip { visibility: hidden; }
 .heard { padding: 10px var(--side) 12px; border-top: 1px solid var(--line); }
 .heard h3, .said h3 { margin-bottom: 4px; font-size: 14px; line-height: 20px; }
 .words { unicode-bidi: isolate; white-space: pre-wrap; overflow-wrap: anywhere; }

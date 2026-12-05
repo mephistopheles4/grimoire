@@ -20,11 +20,12 @@ const createCreature = (() => {
   /** How far the skin reaches past the body under it. */
   const FULL = 1.34;
   const STEP = 1 / 120;
-  /** What it costs (0029, S6): the most points in a picture, the least time between two, and how long it takes to fall asleep. */
+  /** What it costs (0029, S6): the most points in a picture, the least time between two pictures, usually and while
+   * muted, the mean time between two from which they get coarser, and how long it takes to fall asleep. */
   const MAX_POINTS = 2.5e6;
-  const FULL_PACE = 13;
-  const MUTED_PACE = 64;
-  const SLOW = 24;
+  const FULL_GAP_MS = 13;
+  const MUTED_GAP_MS = 64;
+  const SLOW_GAP_MS = 24;
   const SLEEP_MS = 6000;
 
   const FRAGMENT = `precision highp float;
@@ -348,7 +349,7 @@ void main() {
         sharp--;
         return true;
       }
-      if (usual < SLOW || sharp === SHARP.length - 1) return false;
+      if (usual < SLOW_GAP_MS || sharp === SHARP.length - 1) return false;
       pace.before = usual;
       sharp++;
       return true;
@@ -619,7 +620,7 @@ void main() {
       const ms = time - lastFrame;
       const isSlow = weight.muted > 0.98;
       // Enough pictures a second, also on a faster screen.
-      if (ms < (isSlow ? MUTED_PACE : FULL_PACE)) return run();
+      if (ms < (isSlow ? MUTED_GAP_MS : FULL_GAP_MS)) return run();
       lastFrame = time;
       owed += clamp(ms / 1000, 0, 0.1);
       for (; owed >= STEP; owed -= STEP) step(STEP);

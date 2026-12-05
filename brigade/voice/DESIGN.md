@@ -50,9 +50,9 @@ I2. **The state word** is in the panel's `view` style, 17 px: `Listening`, `Hear
 
 I3. **The state of the mic** stands at the right of the word, in 12 px: `The mic is open` or `The mic is muted`, the words of the Brigade panel's line (S8 of the spec). It is always there, because `Thinking`, `Working` and `Speaking` don't say that the mic is open. With the voice muted it goes on: `The mic is open. The voice is muted`.
 
-I4. **The creature** is the one of the owner's website. It lives behind the whole page and swims under the text. Between the state word and the buttons is an empty place, 36% of the pane high and from 120 to 264 px. There it is at full strength. Everywhere else it is so faint that each text on it keeps a contrast of at least 4.5 to 1. For that, soft text is nearer to `text` here than in the panel (`strong-soft`), and a thin line is see-through. With an app's own colours that leave text less contrast, the creature is fainter under it. Nothing between the two has a ground of its own, except a notice, the buttons and the sentence in Codex.
+I4. **The creature** is the one of the owner's website. It lives behind the whole page and swims under the text. Between the state word and the buttons is an empty place, 36% of the pane high and from 120 to 264 px. There it is at full strength. Everywhere else it is so faint that each text on it keeps a contrast of at least 4.5 to 1. For that, soft text is nearer to `text` here than in the panel (`strong-soft`), and a thin line is see-through. With an app's own colours that leave text less contrast, the creature is fainter under it. Nothing between the creature and the text has a ground of its own, except a notice, the buttons and the sentence in Codex.
 
-I5. **Each state has its own shape, motion and colours** (0029, S2). The colours are in `creature.js`, and on the creature alone. This is an exception to K1: blue there does not mean "waits for you". The page keeps them also beside a full set of the app's colours, because no app sends them. The ground under it is the app's.
+I5. **Each state has its own shape, motion and colours** (0029, S2). The colours are in `creature.js`, and on the creature alone. This is an exception to K1: blue there does not mean "waits for you". The page keeps them also beside a full set of the app's colours, because no app sends them. The ground under it is the app's. The creature is also the one exception to X6: nothing else on the page moves.
 
 | State | What it does | Leading colour |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ While voice starts and stops, the same band shows:
 
 | | Word | The mic | Text | Buttons |
 | --- | --- | --- | --- | --- |
-| Starting | `Starting` | `The mic is opening` | `The voice warms up, which can take a minute. Wait for the greeting before you talk.` | **Stop** |
+| Starting | `Starting` | `The mic is opening` | `The voice warms up, which can take a minute. Wait for the greeting before you talk.` | **Stop voice** |
 | Closing (S8) | `Stopping` | `The mic is off` | `The last words are on their way to the chat.` | none |
 
 ## What was heard and said
@@ -96,7 +96,7 @@ I13. While voice is off there is no band, and the creature sleeps at the foot of
 | --- | --- | --- |
 | The guard failed | `Voice can't start yet` | the guard's line in an amber box, then `Do the install in a terminal, not in this chat. Incantation's README has the commands. Then type /incantation here again.` |
 | Ready | `Voice is ready` | the sentences of S6.3, then **Start listening** |
-| On elsewhere | `Voice is on in another chat or app. Stop it there first.` | `Say "that's all" to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.`, then **Check again** |
+| On elsewhere | `Voice is on in another chat or app. Stop it there first.` | `Say "that's all" to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.`, then **Check again** |
 | Over | `Voice is off` | the reason (I15), **Start listening**, and then what the page still holds: lost lines, the last heard line and the lines said |
 
 Once voice is over the server gives no heard or said word any more (S5.2). So in the state "Over" the page keeps the lost lines, the last heard line and the lines said that it has already drawn. A page that is loaded anew has none of them, and shows only the reason and **Start listening**. A new start drops them.
@@ -109,7 +109,7 @@ I15. **Why voice is over,** in plain words:
 
 | What ended it | Words |
 | --- | --- |
-| **Stop** on this page | `You stopped it.` |
+| **Stop voice** on this page | `You stopped it.` |
 | One of the four phrases of S8 | `You ended it by voice.` |
 | `voice_control` with `stop` | `The chat ended it.` |
 | The listener's `stopped`, from outside | `It was stopped from outside this chat, for example in the Brigade panel.` |
@@ -144,7 +144,7 @@ For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice
 
 I28. There is no **Last heard**. The heard words are in the chat beside the page.
 
-I29. Closing the page ends nothing, so no sentence says that it does. Before the start: `Closing this page does not stop the mic.` After a **Stop** with no answer: `No answer came. Look in the chat to be sure that the mic closes.`
+I29. Closing the page ends nothing, so no sentence says that it does. Before the start: `Closing this page does not stop the mic.` After a **Stop voice** with no answer: `No answer came. Look in the chat to be sure that the mic closes.`
 
 I30. After **Start listening** the words under the button are `The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.` They go when voice is on. After voice the page is back at `Voice is ready`, with no reason, because the chat has it.
 
@@ -162,9 +162,9 @@ I20. Notices are the panel's amber ones, with its warning sign. They stand betwe
 | `mic-fallback` | `The mic from your setup was not found. It listens with "USB Audio".` | voice is over |
 | `stt-dropped` | `Something you said could not be written out. Say it again.` | the next heard line |
 | `say-failed`, `say-no-player` | `The chat's last line could not be played. You can read it below.` | the next line said |
-| Two `voice_view` in a row failed | `The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop or close this tab. The page keeps trying.` | one works |
+| Two `voice_view` in a row failed | `The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop voice or close this tab. The page keeps trying.` | one works |
 
-In the last case the word is `No answer` and the mic's state `The mic may be open`, because the last state may no longer be true. The mutes are off, and **Stop** is not.
+In the last case the word is `No answer` and the mic's state `The mic may be open`, because the last state may no longer be true. The mutes are off, and **Stop voice** is not.
 
 I21. A refused press shows the server's words under the buttons, by the panel's rule E5. A press with no answer says `No answer came. It may have worked, so look before you press again.` After **Stop** it says `No answer came. Close this tab to be sure that the mic closes.`
 
@@ -172,7 +172,7 @@ I21. A refused press shows the server's words under the buttons, by the panel's 
 
 I22. The order of Tab is the order on the page: the mic, the voice, **Stop voice**, **Show all**, the lines said, the newer lines, the sentence. In Codex **Copy** comes before **Start listening**. The page has no keys of its own but Escape, for the label of a button (I6).
 
-I23. After **Start listening** the focus goes to the state word, and after **Stop** to the heading `Voice is off`. So a second Enter never undoes the first. After a mute it stays on the button.
+I23. After **Start listening** the focus goes to the state word, and after **Stop voice** to the heading `Voice is off`. So a second Enter never undoes the first. After a mute it stays on the button.
 
 I24. **The live region says little,** because a loudspeaker's words go into the mic. It speaks the result of a press, a notice of I20, and why voice is over. It does not speak the state words or a heard or said line. A screen reader's user can read those on the page. With loudspeakers the mic can hear the screen reader too, so the README's advice to use a headset is for them as well.
 

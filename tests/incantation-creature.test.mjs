@@ -10,16 +10,18 @@ import { openDocument, settle } from './page-stand-in.mjs';
 
 const script = voicePage().split('<script>')[1].split('</script>')[0];
 const STATES = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted'];
+/** The softest text and the ground, as the page itself has them by day. */
+const LIGHT = [[57, 69, 65], [251, 252, 251]];
 const SILENCE = '0'.repeat(24);
 const on = (word, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word, digits, voice: 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
 
 /** The page with its picture. \`pictures\` holds what each one was drawn from: where the parts lie and how big they are, the colours and the rings. */
-async function openPage(view, { isCalm = false } = {}) {
+async function openPage(view, { isCalm = false, colours = LIGHT } = {}) {
   const pictures = [];
   const given = {};
   const gl = new Proxy({
     isContextLost: () => false, getUniformLocation: (_, name) => name, getProgramParameter: () => true,
-    uniform4fv: (name, values) => (given[name] = [...values]), uniform3fv: (name, values) => (given[name] = [...values]),
+    uniform4fv: (name, values) => (given[name] = [...values]), uniform3fv: (name, values) => (given[name] = [...values]), uniform1f: (name, value) => (given[name] = value),
     drawArrays: () => pictures.push({ ...given }),
   }, { get: (card, name) => card[name] ?? (() => ({})) });
   const around = window => {
@@ -27,8 +29,10 @@ async function openPage(view, { isCalm = false } = {}) {
     const canvas = document.getElementById('creature');
     Object.assign(canvas, { getContext: () => gl, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 640 }) });
     const make = document.createElement;
-    // For the ground's colour, which the page reads from a canvas of one point.
-    document.createElement = tag => Object.assign(make(tag), tag === 'canvas' && { getContext: () => ({ fillRect() {}, getImageData: () => ({ data: [251, 252, 251, 255] }) }) });
+    // For the two colours, which the page reads from a canvas of one point.
+    document.createElement = tag => Object.assign(make(tag), tag === 'canvas' && { getContext: () => ({ fillRect() {}, getImageData() { return { data: [...colours[this.fillStyle], 255] }; } }) });
+    const styleOf = window.getComputedStyle;
+    window.getComputedStyle = node => ({ ...styleOf(node), color: 0, backgroundColor: 1 });
     const page = document.getElementById('page');
     const find = page.querySelector.bind(page);
     page.querySelector = selector => {
@@ -78,7 +82,7 @@ test('claim 3: the same state twice is never the same picture', async () => {
   }
 });
 
-test('S2.3 and S3: the creature swells with what the person says and with what Claude says, and rings run out from a speaking one alone', async () => {
+test('claim 12: the creature swells with what the person says and with what Claude says, and rings run out from a speaking one alone', async () => {
   for (const word of ['hearing', 'speaking']) {
     const { server, pictures, passed } = await openPage(on(word));
     await passed(3000);
@@ -102,10 +106,26 @@ test('claim 4: with reduced motion a state is one still picture, and the next st
   for (const word of STATES) {
     server.view = on(word, '012345670123456701234567');
     await during(1000);
-    assert.equal(await during(5000), 0, word);
-    still.push(JSON.stringify(pictures.at(-1)));
+    const before = pictures.length;
+    for (const digits of ['123456701234567012345678', '234567012345670123456788']) {
+      server.view = on(word, digits);
+      await during(2500);
+    }
+    assert.equal(pictures.length, before, word);
+    still.push(JSON.stringify(pictures.at(-1).lumps));
   }
   assert.equal(new Set(still).size, STATES.length);
+});
+
+test('claim 8: the creature is fainter under text where the app\'s own colours leave the text less contrast', async () => {
+  const under = async colours => {
+    const { pictures, passed } = await openPage(on('listening'), { colours });
+    await passed(500);
+    return pictures.at(-1).outside;
+  };
+  assert.ok(await under(LIGHT) > 0.37);
+  const [day, night, hardly] = [await under([[81, 81, 81], [255, 255, 255]]), await under([[177, 177, 177], [30, 30, 30]]), await under([[118, 118, 118], [255, 255, 255]])];
+  assert.ok(day > 0.25 && day < 0.33 && night > 0.15 && night < 0.23 && hardly < 0.06, `${[day, night, hardly]}`);
 });
 
 test('claim 6: a hidden page draws nothing, a muted one draws less, and with voice off it falls asleep', async () => {
@@ -129,7 +149,7 @@ test('claim 6: a hidden page draws nothing, a muted one draws less, and with voi
   assert.ok(await during(1000) > 50, 'it wakes when voice starts again');
 });
 
-test('S6.5: while the creature moves the page asks for each digit, and with a still one every half second', async () => {
+test('claim 13: while the creature moves the page asks for each digit, and with a still one every half second', async () => {
   for (const [isCalm, least, most] of [[false, 18, 21], [true, 9, 11]]) {
     const { asked, passed } = await openPage(on('listening'), { isCalm });
     await passed(1000);

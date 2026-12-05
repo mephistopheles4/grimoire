@@ -220,7 +220,7 @@ describe('the Incantation page', () => {
     expect([await isDrawn(), w.toasts]).toEqual([true, [VOICE_SAYS.notHidden]])
     w.isThere = true
     await band.press({ key: 'hide-band' })
-    expect(await isDrawn()).toBe(false)
+    expect([await isDrawn(), Object.keys(w.asked.at(-1))]).toEqual([false, ['isThere']])
     await goOn(12_000)
     expect(await isDrawn()).toBe(false)
     w.isThere = false

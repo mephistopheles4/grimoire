@@ -83,7 +83,7 @@ The band in the chat keeps its wave, which stands still while Claude speaks, as 
 
 1. **Hidden: nothing.** It draws no picture while the page can't be seen. The calls that bring the owner's words go on, as 0023 has it.
 2. **Voice off: nothing after it has gone to sleep,** which takes a few seconds. Then the picture stands still.
-3. **Muted: 15 pictures a second,** as it all but stops. Else up to 60.
+3. **Muted: 15 pictures a second,** as it all but stops. Else about 60, and up to 75 on a screen that draws faster.
 4. **A big or slow screen gets a coarser picture.** It is never drawn with more than 2.5 million points, and it goes down to half the points each way where the pictures come too slowly. No text is in it, so only the scales get softer.
 5. **The page asks every quarter second** while the creature moves, which is how often a digit comes. Where it doesn't move the page asks every half second, as before.
 
@@ -120,6 +120,8 @@ The mod asks with `isThere` in the `voice` argument of the service's `status` to
 9. What was said scrolls in its own box, follows the newest line and leaves the owner where they have scrolled to. In a low pane only the band stays in sight.
 10. A press on **Hide** takes the band away while a page is open. It is back once the page has gone, and when voice starts again. With no page open the press hides nothing and says so.
 11. The mic band's other tests pass unchanged.
+12. The creature swells with what the person says and with what Claude says, and rings run out only from a speaking one.
+13. The page asks every quarter second while the creature moves, and every half second with a still one.
 
 ## S10. Not in this version
 

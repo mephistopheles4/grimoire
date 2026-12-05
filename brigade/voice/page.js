@@ -304,7 +304,7 @@
     if (line) isLong = linesOf(line) > (short.matches ? 2 : 4) + 0.5;
     const height = [...root.querySelectorAll('.band, .notice, .heard')].reduce((sum, part) => sum + part.offsetHeight, 0);
     const wasLoose = isLoose;
-    isLoose = isOn() && height > innerHeight - FREE;
+    isLoose = hasBand() && height > innerHeight - FREE;
     if (isLoose !== wasLoose) isAtEnd ||= isFollowing; // Another box scrolls now.
     const place = placeOf();
     if (still?.place !== place) still = place && { place, since: Date.now() };
@@ -314,7 +314,7 @@
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
-    root.setAttribute('class', [isOn() && 'on', isLoose && 'loose', areTipsAway && 'quiet'].filter(Boolean).join(' '));
+    root.setAttribute('class', [hasBand() && 'on', isLoose && 'loose', areTipsAway && 'quiet'].filter(Boolean).join(' '));
     fill(root, [page()].flat(9).filter(Boolean));
   }
 
@@ -336,7 +336,7 @@
     }
     isTop = isAtEnd = isWarned = false;
     isFollowing = isEndInSight();
-    creature.set({ state: isOn() ? wordNow() : 'muted', digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
+    creature.set({ state: hasBand() ? wordNow() : 'muted', digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
   }
 
@@ -407,7 +407,7 @@
 
   const SILENT = isBrowser
     ? 'The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.'
-    : 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop or close this tab. The page keeps trying.';
+    : 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop voice or close this tab. The page keeps trying.';
   const UNPLAYED = 'The chat’s last line could not be played. You can read it below.';
   const WARNINGS = {
     'mic-fallback': name => `The mic from your setup was not found. It listens with “${name}”.`,
@@ -504,7 +504,7 @@
         step('2', h('p', {}, OPEN_MIC), startButton()))
       : [h('p', {}, OPEN_MIC), startButton()]),
     elsewhere: () => whole('Voice is on in another chat or app. Stop it there first.',
-      h('p', { class: 'soft' }, 'Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
+      h('p', { class: 'soft' }, 'Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
       againButton()),
     over: () => [whole('Voice is off', h('p', {}, whyOver(view.why)), startButton()), fold(), lost(), words.heard && heard(), said()],
   };
@@ -515,7 +515,7 @@
       notices(), view.state !== 'starting' && !isBrowser && (words.heard || view.state === 'on') && heard(),
       h('div', { key: 'lines', class: 'lines', ...(words.said.length > 0 && { tabindex: '0', role: 'region', 'aria-label': 'What the chat said' }) }, said(), showNewer(), fold())),
   ];
-  const isOn = () => isActive() && host.isDocked() && !isEnded;
+  const hasBand = () => isActive() && host.isDocked() && !isEnded;
 
   /** Inside the chat, in Codex: the state, and nothing to press (I19). */
   function small() {

@@ -541,18 +541,18 @@ test('0029 claim 1: while Claude speaks the digits are the line\'s own loudness,
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
-  r.push(40, 34); // a room with next to no sound
+  r.push(1000, 34); // the room's own noise, which is 5 of 8
   assert.equal(await spoken(r, 'All green.'), 'speaking\n');
   const now = () => LEVELS_LINE.exec(levelsOf(r.home)).slice(2);
-  r.push(40, 50);
+  r.push(1000, 50);
   assert.deepEqual([now()[0], now()[1].slice(-4)], ['speaking', '8888']);
-  r.push(40, 50);
+  r.push(1000, 50);
   assert.equal(now()[1].slice(-4), '0000', 'silent in the line, so silent here');
-  r.push(40, 25);
+  r.push(1000, 25);
   assert.equal(now()[1].slice(-2), '88');
-  r.push(400, 25);
+  r.push(3163, 25);
   assert.equal(now()[0], 'hearing');
-  assert.match(now()[1].slice(-2), /^([1-4])\1$/);
+  assert.match(now()[1].slice(-2), /^([67])\1$/);
 });
 
 test('T16: a click file holding mute or unmute is read once, removed, and acts like the person\'s own mute', async t => {
