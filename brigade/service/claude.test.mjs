@@ -210,7 +210,7 @@ test('claim 17: each check of the mod\'s start refuses by its own rule before cl
   assert.deepEqual(records(), []);
 });
 
-test('claim 18, 0030 C1: a start in a folder Claude Code does not trust, which lists nothing and leaves no worktree or branch, is refused: nothing started', LIMIT, async () => {
+test('claim 18, 0031 C1: a start in a folder Claude Code does not trust, which lists nothing and leaves no worktree or branch, is refused: nothing started', LIMIT, async () => {
   await serve();
   const lead = await asLead();
   answers['--bg'] = () => printed(`Workspace not trusted. Run claude in ${SECRET}`, 1);
@@ -221,7 +221,7 @@ test('claim 18, 0030 C1: a start in a folder Claude Code does not trust, which l
   for (const file of ['start.log', 'service.log']) assert.ok(!readFileSync(join(at.folder, file), 'utf8').includes(SECRET), file);
 });
 
-test('0030 C2, C3: a run that prints no job id while the listing shows the name fresh in its folder started that job; a stale or foreign row does not count', LIMIT, async () => {
+test('0031 C2, C3: a run that prints no job id while the listing shows the name fresh in its folder started that job; a stale or foreign row does not count', LIMIT, async () => {
   await serve();
   const lead = await asLead();
   answers['--bg'] = argv => {
@@ -238,7 +238,7 @@ test('0030 C2, C3: a run that prints no job id while the listing shows the name 
   assert.equal(records()[0].job, 'cafe0123');
 });
 
-test('0030 C4: exit 0 with no job id and nothing listed may have started; the answer names the one name to look for', LIMIT, async () => {
+test('0031 C4: exit 0 with no job id and nothing listed may have started; the answer names the one name to look for', LIMIT, async () => {
   await serve();
   const lead = await asLead();
   answers['--bg'] = () => printed(SECRET);
@@ -252,7 +252,7 @@ test('0030 C4: exit 0 with no job id and nothing listed may have started; the an
   assert.deepEqual(records().map(record => record.reason), ['claude', 'claude', 'claude']);
 });
 
-test('0030 C6: a signal, an uncaught error and an unhandled rejection each write a line before the service ends', () => {
+test('0031 C6: a signal, an uncaught error and an unhandled rejection each write a line before the service ends', () => {
   const handlers = new Map();
   const lines = [];
   const exits = [];

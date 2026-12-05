@@ -877,19 +877,19 @@ test('0008 C9: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed 
   }
 });
 
-// --- spec 0030: the start says whether it started ---------------------------------------------
+// --- spec 0031: the start says whether it started ---------------------------------------------
 
 const SINCE = 1_796_483_500_000;
 const listed = rows => ({ exitCode: 0, stdout: JSON.stringify(rows), isStdoutTruncated: false });
 const row = more => ({ id: 'cafe0123', kind: 'background', name: 'build-543', cwd: 'C:\\src\\grimoire', startedAt: SINCE + 2000, sessionId: 'cafe0123-0000', state: 'working', ...more });
 const outcome = more => S.outcomeOf({ ran: { exitCode: 1, stdout: '', isStdoutTruncated: false }, listing: listed([]), worktreeExists: false, branchExists: false, since: SINCE, ...more }, GOOD, 'win32');
 
-test('0030 C1: a run that exits other than 0, with nothing listed and no worktree or branch, started nothing', () => {
+test('0031 C1: a run that exits other than 0, with nothing listed and no worktree or branch, started nothing', () => {
   assert.deepEqual(outcome({}), { none: true });
   assert.equal(S.NONE_STARTED, 'claude did not start it: no session, worktree or branch with its name exists');
 });
 
-test('0030 C2: a run with no job id, while the listing holds one fresh row of the name in its folder or worktree, started that job', () => {
+test('0031 C2: a run with no job id, while the listing holds one fresh row of the name in its folder or worktree, started that job', () => {
   assert.deepEqual(outcome({ listing: listed([row()]) }), { job: 'cafe0123' });
   assert.deepEqual(outcome({ listing: listed([row({ cwd: 'c:\\SRC\\grimoire\\.claude\\worktrees\\build-543' })]), ran: undefined, worktreeExists: true }), { job: 'cafe0123' });
   // The job id the run printed comes first, and nothing is listed for it.
@@ -900,7 +900,7 @@ test('0030 C2: a run with no job id, while the listing holds one fresh row of th
   );
 });
 
-test('0030 C3: a row of another name, kind, folder or id, or one started before the run, does not count', () => {
+test('0031 C3: a row of another name, kind, folder or id, or one started before the run, does not count', () => {
   for (const other of [
     { name: 'build-5430' }, { name: 'BUILD-543' }, { kind: 'interactive' }, { cwd: 'C:\\src\\stacks' }, { cwd: 'C:\\src\\grimoire\\.claude\\worktrees\\other' },
     { id: 'cafe012' }, { id: 'CAFE0123' }, { startedAt: SINCE - 1001 }, { startedAt: String(SINCE + 2000) }, { cwd: undefined },
@@ -911,7 +911,7 @@ test('0030 C3: a row of another name, kind, folder or id, or one started before 
   assert.deepEqual(outcome({ listing: listed([row(), row({ id: 'cafe0124' })]) }), { unknown: true });
 });
 
-test('0030 C4: exit 0 with no id, a run out of time, an unreadable listing, or a worktree or branch left over: it may have started', () => {
+test('0031 C4: exit 0 with no id, a run out of time, an unreadable listing, or a worktree or branch left over: it may have started', () => {
   const unknown = { unknown: true };
   assert.deepEqual(outcome({ ran: { exitCode: 0, stdout: 'no id', isStdoutTruncated: false } }), unknown);
   assert.deepEqual(outcome({ ran: undefined }), unknown);
@@ -923,7 +923,7 @@ test('0030 C4: exit 0 with no id, a run out of time, an unreadable listing, or a
   assert.deepEqual(outcome({ branchExists: true }), unknown);
 });
 
-test('0030 C4, C5: "may have started" begins Not started, says why, and names the one name to look for', () => {
+test('0031 C4, C5: "may have started" begins Not started, says why, and names the one name to look for', () => {
   const tail = 'It may have started: tell the owner, who can look for the name build-543 in `claude agents`, and retry nothing.';
   assert.equal(S.mayHaveStarted('claude', 'build-543'), `Not started: claude did not run, did not exit 0, or printed no job id, and no check could tell whether it made a session. ${tail}`);
   assert.equal(S.mayHaveStarted('service', 'build-543'), `Not started: the Brigade service did not answer. ${tail}`);

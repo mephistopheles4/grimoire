@@ -269,7 +269,7 @@ export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
 }
 
 /**
- * Spec 0030 S2.1: whether a start made its session. A run that printed its job id answers at once; any other
+ * Spec 0031 S2.1: whether a start made its session. A run that printed its job id answers at once; any other
  * looks at the listing, which `list` reads (`claude agents --json --all`), and at the worktree folder and the
  * branch `-w` makes. Nothing it reads is kept or shown.
  */

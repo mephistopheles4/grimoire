@@ -98,7 +98,7 @@ export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapte
       const started = await startRun(at, input)
       if ('refused' in started) throw new StartFailed(signal.aborted ? 'abandoned' : 'start')
       const { fetched } = started
-      // Spec 0030: with no job id printed, the listing, the worktree and the branch say whether it started.
+      // Spec 0031: with no job id printed, the listing, the worktree and the branch say whether it started.
       const outcome = await startOutcome(at, input, started, PLATFORM, listAll)
       if ('none' in outcome) throw new StartFailed('none')
       if ('unknown' in outcome) throw new StartFailed('claude')

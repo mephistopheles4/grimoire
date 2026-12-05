@@ -367,13 +367,13 @@ export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'w
   return startedText(m[1]!, input, platform, extraText)
 }
 
-/** The `Started` answer for a job id, whether the run printed it or the listing showed it (spec 0030 S2.1). */
+/** The `Started` answer for a job id, whether the run printed it or the listing showed it (spec 0031 S2.1). */
 export function startedText(job: string, input: Inputs, platform: Platform, extraText?: string): string {
   const extra = extraText === undefined ? '' : ` ${extraText}`
   return `Started ${input.name}: job ${job}. Folder: ${worktreeFolder(input.folder, input.name, platform)}. Branch: ${worktreeBranch(input.name)}.${extra} Write its card with set_roster; the tool wrote none.`
 }
 
-// --- whether a start with no job id started (spec 0030) ------------------------------------
+// --- whether a start with no job id started (spec 0031) ------------------------------------
 
 /** The refusal for a start that made nothing, in fixed words. */
 export const NONE_STARTED = 'claude did not start it: no session, worktree or branch with its name exists'
@@ -384,7 +384,7 @@ const MAY_HAVE_CAUSES = {
   tool: 'the tool failed after its run began',
 } as const
 
-/** "Not started" for a start that may have run: why, and the one name the owner can look for (spec 0030 S2.2). The name passed its own rule. */
+/** "Not started" for a start that may have run: why, and the one name the owner can look for (spec 0031 S2.2). The name passed its own rule. */
 export const mayHaveStarted = (cause: keyof typeof MAY_HAVE_CAUSES, name: string): string =>
   `Not started: ${MAY_HAVE_CAUSES[cause]}. It may have started: tell the owner, who can look for the name ${name} in \`claude agents\`, and retry nothing.`
 
@@ -395,7 +395,7 @@ const JOB_ID = /^[0-9a-f]{8}$/
 export type Outcome = { job: string } | { none: true } | { unknown: true }
 
 /**
- * Spec 0030 S2.1: whether a start made its session. `ran` is what `claude --bg` answered, `listing` what
+ * Spec 0031 S2.1: whether a start made its session. `ran` is what `claude --bg` answered, `listing` what
  * `claude agents --json --all` answered after it, the two booleans what the name check reads, and `since`
  * the clock just before `claude` ran. Exit 0 never counts as nothing started: its row may not be listed yet.
  */

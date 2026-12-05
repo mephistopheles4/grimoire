@@ -659,7 +659,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     if (facts) {
       // The mod's next start need not wait for this one's install, so this answers as soon as `claude` has run.
       await changes
-      // Spec 0030: a start that surely made nothing is refused, so the mod frees its name.
+      // Spec 0031: a start that surely made nothing is refused, so the mod frees its name.
       if (record.reason === 'abandoned' || record.reason === 'none') return { refused: FAILED[record.reason] }
       return toMod(member.running?.toMod ? { result: member.running.toMod, member: record.id } : { result: mayHaveStarted('claude', input.name) })
     }

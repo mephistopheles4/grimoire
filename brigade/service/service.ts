@@ -60,7 +60,7 @@ export type ServiceOptions = {
 }
 
 /**
- * Spec 0030 S2.3: a signal that ends the service, an error nothing caught and a rejection nothing handled each
+ * Spec 0031 S2.3: a signal that ends the service, an error nothing caught and a rejection nothing handled each
  * write one line to the service log first, so a member left starting has a cause on record. A signal closes the
  * service as before; the other two end it with code 1, as Node would.
  */

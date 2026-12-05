@@ -807,7 +807,7 @@ test('claim 29: a service told to end by a signal ends its members first', { ...
   await run(lead);
   await end('SIGTERM');
   assert.deepEqual([recordOf().state, isRunning(seen()[0].pid)], ['stopped', false]);
-  // Spec 0030 C6: the service's entry point wrote why it ended.
+  // Spec 0031 C6: the service's entry point wrote why it ended.
   const ends = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(line => line.what === 'signal');
   assert.deepEqual(ends.map(line => line.message), ['SIGTERM']);
 });
