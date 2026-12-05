@@ -516,6 +516,8 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   for (const hidden of [session, 'local_1', 'claude.ai', 'abcd1234', owner.split(':')[0], ...[folder, worktree].map(path => JSON.stringify(path).slice(1, -1))]) assert.ok(!JSON.stringify(shown).includes(hidden), hidden);
   const rows = group => pullRequests[group].map(({ number, title }) => [number, title]);
   assert.deepEqual([rows('open'), rows('draft'), pullRequests.unavailable], [[['8', 'Eighth']], [['7', 'build-1']], true]);
+  // GRIM-178: `gh` has not answered for this one, and its label opens all the same.
+  assert.equal(pullRequests.draft[0].url, 'https://github.com/owner/repo/pull/7');
 });
 
 test('S3.1: a damaged file is told of in its own tab, and the rest is still there', async () => {

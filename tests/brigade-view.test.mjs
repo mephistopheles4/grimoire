@@ -4848,11 +4848,11 @@ test('a card naming a repository takes only that repository\'s answer, and a car
     // A repository value that fails the check is no repository and takes no answer at all.
     ['e', 'e', undefined],
   ]);
-  // A row links only from an answer: base, named, and none for the unanswered.
+  // A row links to its answer's repository, else to the one its card names.
   assert.deepEqual([...rows.merged, ...rows.open].map(r => [r.c.title, r.href]), [
     ['a', 'https://github.com/o/r/pull/7'],
     ['b', 'https://github.com/other/proj/pull/7'],
-    ['d', undefined],
+    ['d', 'https://github.com/third/repo/pull/9'],
     ['e', undefined],
   ]);
   // Not the base answer's merged #8: the named repository had no #8.
@@ -4867,6 +4867,21 @@ test('a card without repo never falls back to a named answer for its number', ()
   const rows = prRows([prCard('f', 'working', '11')], new Set(), new Map(), NOW, undefined, named);
   assert.deepEqual(rows.merged, []);
   assert.deepEqual(rows.open.map(r => [r.title, r.state, r.href, r.detail.repo]), [['f', 'open', undefined, undefined]]);
+});
+
+test("GRIM-178: before any answer a row links to its card's repository, else to the pane's own, and not when either check fails", () => {
+  const cards = [
+    { ...prCard('a', 'working', '7'), repo: 'Other/Proj' },
+    prCard('b', 'working', '8'),
+    { ...prCard('c', 'working', '9'), repo: 'ghe.example/o/r' },
+    { ...prCard('d', 'working', '0'), repo: 'other/proj' },
+  ];
+  const links = (named, pinned) => prRows(cards, new Set(), new Map(), NOW, undefined, named, undefined, pinned).open.map(r => [r.href, r.detail.repo]);
+  assert.deepEqual(links(), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], [undefined, undefined], [undefined, undefined], [undefined, 'other/proj']]);
+  // The pane's own repository never stands in for one a card names.
+  assert.deepEqual(links(undefined, 'o/r'), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], ['https://github.com/o/r/pull/8', 'o/r'], [undefined, undefined], [undefined, 'other/proj']]);
+  // Once `gh` answers, its spelling is used.
+  assert.equal(links(new Map([['other/proj', new Map([[7, ghAnswer(7, { state: 'open', repo: 'other/proj' })]])]]))[0][0], 'https://github.com/other/proj/pull/7');
 });
 
 test('the unavailable line names how many repositories had no answer', () => {

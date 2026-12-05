@@ -61,7 +61,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),
-    pullRequests: { ...shownRows(prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named)), ...(looked.isDown ? { unavailable: true } : {}) },
+    pullRequests: { ...shownRows(prRows(looked.cards, new Set(), looked.answers.base, now, moves, looked.answers.named, undefined, looked.answers.pinned)), ...(looked.isDown ? { unavailable: true } : {}) },
     decisions: 'value' in decisions ? decisions.value : null,
     autonomy: { level, setAt, ...(goal === undefined ? {} : { goal }) },
     usage: usage.plans(),

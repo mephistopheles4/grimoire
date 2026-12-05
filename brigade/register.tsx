@@ -225,6 +225,7 @@ import {
   slug,
   visitLinear,
   visitPress,
+  prRepo,
   prUrl,
   prNumber,
   prRows,
@@ -1736,16 +1737,16 @@ async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
 }
 
 // A pill press (issue 513, S2): `gh pr view <number> --web`, built by
-// `ghViewRun` from the card's number and the repository `gh` answered with,
+// `ghViewRun` from the card's number and the repository `prRepo` gives,
 // after the same host check the poll takes. The card is found again by place
-// and title; one that moved, or has no answer, does nothing. Any failure shows
+// and title; one that moved, or has no link, does nothing. Any failure shows
 // the one fixed toast, with none of `gh`'s text.
 const PILL_FAILED = 'Could not open the pull request'
 async function openPill($: EngineInterface, c: Card) {
   const number = prNumber(c)
-  const answer = prAnswer(c, ghAnswers, namedAnswers())
-  if (number === undefined || answer === undefined) return
-  const run = ghViewRun(number, answer.repo)
+  const repo = prRepo(c, prAnswer(c, ghAnswers, namedAnswers()), ghRepo)
+  if (number === undefined || repo === undefined || prUrl(repo, number) === undefined) return
+  const run = ghViewRun(number, repo)
   try {
     if (run === undefined || !(await hostTold($))) throw new Error('no run')
     const ran = await $.process.run([...run.argv], run.init)
@@ -4416,7 +4417,7 @@ export const register: Register = on => {
           ? 'No cards in the roster yet.'
           : undefined
     const named = namedAnswers()
-    const prs = prRows(cards, hidden, ghAnswers, now, moves, named, waitHidden)
+    const prs = prRows(cards, hidden, ghAnswers, now, moves, named, waitHidden, ghRepo)
     const unavailable = unavailableLine(ghDown, [...ghNamed.values()].filter(b => b.down).length)
     const prCount = prs.open.length + prs.draft.length + prs.merged.length + prs.closed.length
 
@@ -4458,7 +4459,7 @@ export const register: Register = on => {
       if (Image !== undefined && image !== undefined) return <Image source={image.source} alt={image.alt} width={image.width} height={image.height} />
       return color === undefined ? <Text>{`#${n}`}</Text> : <Text color={color}>{`#${n}`}</Text>
     }
-    // The PR's page, for a number gh answered (it drops a fork's). Where
+    // The PR's page, for a number with a link (`prUrl`). Where
     // images draw a Link holds no image, so an arrow beside the pill, with no
     // tooltip (Desktop shows none); the terminal's link is the number, in the
     // state's colour.
@@ -4467,13 +4468,9 @@ export const register: Register = on => {
         <Link href={href}>{`#${n}`}</Link>
       </Text>
     )
-    // Desktop's pill press (issue 513, S1): a transparent layer over the
-    // pill, an absolute Box in a clipping Box holding a plain Button with a
-    // transparent Text of non-breaking spaces and no label. Drawn only for a
-    // pill `gh` answered for; the key carries the card's place and title.
     // Desktop's pill press (issue 513, S1; the approved prototype): an absolute press layer past
     // the pill's right edge inside a clipping Box, a plain Button of 600 clear spaces. Drawn only
-    // for a pill `gh` answered for; the key carries the card's place and title.
+    // for a pill with a link; the key carries the card's place and title.
     const pillLayer = (key: string, n: string, state: string) => (
       <Box position="relative">
         <Box overflow="hidden">
@@ -4806,12 +4803,13 @@ export const register: Register = on => {
       const answer = prAnswer(c, ghAnswers, named)
       // Desktop only: the other surfaces draw no quick button (issue 223).
       const quick = quickSurface(surface) ? quickAction(c, { base: ghAnswers, named, pinned: ghRepo }, moves) : undefined
-      const href = number === undefined || answer === undefined ? undefined : prUrl(answer.repo, number)
+      const repo = prRepo(c, answer, ghRepo)
+      const href = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
       // For a card that names a repository, that repository, drawn beside the
       // pill; on Desktop the second line is the settings label, the pill, then
       // the repository, left-aligned (#513 S7, PR 537's amendment). gh's spelling
       // once it answered, else the card's.
-      const namedRepo = cardRepo(c) === undefined ? undefined : (answer?.repo ?? String(c.repo))
+      const namedRepo = cardRepo(c) === undefined ? undefined : repo
       // Desktop's `⋯` menu and its settings popover (issue 513, S5, S7, S8):
       // each opens downward from its opener, one at a time, on every card (issue 598).
       const pop = { top: 1 }
@@ -4874,17 +4872,15 @@ export const register: Register = on => {
       const pillBlock =
         number === undefined ? null : (
           <Box flexShrink={0}>
-            {answer === undefined ? (
-              pill(number, pillState(undefined, c.prState))
-            ) : href !== undefined && pointer && popLive ? (
+            {href !== undefined && pointer && popLive ? (
               // The same wrapper as pillLayer's, with no positioned box and no press layer, so the card keeps its height.
-              <Box overflow="hidden">{pill(number, pillState(answer.state, c.prState))}</Box>
+              <Box overflow="hidden">{pill(number, pillState(answer?.state, c.prState))}</Box>
             ) : href !== undefined && pointer ? (
-              pillLayer(keyFor('pill', i, c.title), number, pillState(answer.state, c.prState))
+              pillLayer(keyFor('pill', i, c.title), number, pillState(answer?.state, c.prState))
             ) : href !== undefined && Image === undefined ? (
-              linkedNumber(number, pillState(answer.state, c.prState), href)
+              linkedNumber(number, pillState(answer?.state, c.prState), href)
             ) : (
-              pill(number, pillState(answer.state, c.prState))
+              pill(number, pillState(answer?.state, c.prState))
             )}
           </Box>
         )

@@ -4159,9 +4159,9 @@ test('a PR from a fork gets no title, counts or state: the card draws its own ti
 // --- issue 379: the PR chip opens the pull request ---------------------------------
 
 for (const surface of SURFACES) {
-  test(`${surface}: a card's PR chip links to the PR gh answered for, from gh's repository and the card's number only`, async ($, on) => {
-    // alpha's 341 is answered; beta's 342 is a fork's, so no answer; gamma has
-    // no pr. Every free-text field of alpha's carries a link gh never named.
+  test(`${surface}: a card's PR chip links to its PR, from the pane's repository and the card's number only`, async ($, on) => {
+    // alpha's 341 is answered; beta's 342 is a fork's, so no answer, and links
+    // to the pane's own repository; gamma has no pr. Every free-text field of alpha's carries a link gh never named.
     const evil = 'https://github.com/evil/repo/pull/9'
     const cards = [
       { ...PRS.cards[0], title: `alpha ${evil}`, work: evil, settings: evil },
@@ -4181,7 +4181,7 @@ for (const surface of SURFACES) {
     await m.press({ key: 'grp-finished' })
     const all = await nodes(m)
     const links = all.filter(n => n.type === 'Link')
-    expect(links.map(l => l.props.href)).toEqual(surface === 'desktop' ? [] : ['https://github.com/o/r/pull/341'])
+    expect(links.map(l => l.props.href)).toEqual(surface === 'desktop' ? [] : ['https://github.com/o/r/pull/341', 'https://github.com/o/r/pull/342'])
     // On Desktop the image pill stays with a press layer and no arrow; the
     // terminal's link is the number itself.
     if (surface === 'desktop') {
@@ -4200,7 +4200,7 @@ for (const surface of SURFACES) {
 // --- issue 405: the Pull requests tab's chips open the pull request ---------------
 
 for (const surface of SURFACES) {
-  test(`${surface}: a Pull requests row links to the PR gh answered for, from gh's repository and the row's number only`, async ($, on) => {
+  test(`${surface}: a Pull requests row links to its PR, from the pane's repository and the row's number only`, async ($, on) => {
     // 341 is answered; 342 is a fork's, so no answer. Every free-text field
     // of alpha's carries a link gh never named.
     const evil = 'https://github.com/evil/repo/pull/9'
@@ -4218,15 +4218,14 @@ for (const surface of SURFACES) {
     await m.press({ key: 'view-prs' })
     const all = await nodes(m)
     const links = all.filter(n => n.type === 'Link')
-    // A merged row gh answered for links too; the fork's does not.
-    expect(links.map(l => l.props.href).sort()).toEqual(surface === 'desktop' ? [] : ['https://github.com/o/r/pull/341', 'https://github.com/o/r/pull/343'])
+    // A merged row links too, and so does the fork's, which gh gives no details of.
+    expect(links.map(l => l.props.href).sort()).toEqual(surface === 'desktop' ? [] : ['https://github.com/o/r/pull/341', 'https://github.com/o/r/pull/342', 'https://github.com/o/r/pull/343'])
     if (surface === 'desktop') {
       // No arrow, no Link: a press layer on the pill replaces them (issue 513, S1 and S3).
       expect(links).toEqual([])
       expect((await textOf(m)).includes('Open pull request')).toBe(false)
       expect(all.some(n => n.type === 'Svg' && n.props.alt === '#341, open')).toBe(true)
-      // A merged row gh answered for has its press layer too; the fork's has none.
-      expect(all.filter(n => n.type === 'Button' && String(n.props.key).startsWith('pill-')).length).toBe(2)
+      expect(all.filter(n => n.type === 'Button' && String(n.props.key).startsWith('pill-')).length).toBe(3)
     } else {
       expect((links[0].children ?? []).map(spoken).join('')).toBe('#341')
       // The linked number keeps its state's colour.
@@ -4676,14 +4675,14 @@ async function prPane(on: On, $: any, over: (w: World) => void = () => {}) {
 }
 const viewRuns = (w: World) => w.ghCalls.filter(a => a[1] === 'pr' && a[2] === 'view')
 
-test('desktop, C1: a press layer sits on a pill gh answered for and nowhere else, on both tabs; C3: no arrow is drawn', async ($, on) => {
+test('desktop, C1: a press layer sits on each pill whose repository is known, on both tabs; C3: no arrow is drawn', async ($, on) => {
   await prPane(on, $)
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'grp-finished' })
-  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
   expect((await nodes(m)).some(n => n.type === 'Text' && n.text === '↗')).toBe(false)
   await m.press({ key: 'view-prs' })
-  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
+  expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
 })
 
 for (const tab of ['sessions', 'prs']) {
@@ -4698,14 +4697,40 @@ for (const tab of ['sessions', 'prs']) {
   })
 }
 
-test('desktop, C1: a card with no answer, a fork pull request and a card with no pr have no layer to press', async ($, on) => {
+test('desktop, C1: a pull request gh gave no answer for opens in the repository the pane knows as its own, and a card with no pr has no layer to press', async ($, on) => {
   const w = await prPane(on, $)
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'grp-finished' })
-  const keys = pillKeys(await nodes(m))
-  expect(keys.includes('pill-1-beta') || keys.includes('pill-2-gamma')).toBe(false)
-  expect(viewRuns(w)).toEqual([])
+  expect(pillKeys(await nodes(m)).includes('pill-2-gamma')).toBe(false)
+  await m.press({ key: 'pill-1-beta' })
+  expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '342', '--web']])
+  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r' } })
 })
+
+for (const surface of SURFACES) {
+  test(`${surface}, GRIM-178: before any answer from gh, a label opens the page its card names, on both tabs, and one with no repository or a number that fails the check does not`, async ($, on) => {
+    const w = await prPane(on, $, w => {
+      const cards = [
+        card('alpha', { status: 'working', pr: '7', repo: 'other/proj' }),
+        card('beta', { status: 'working', pr: '8' }),
+        card('gamma', { status: 'working', pr: '0', repo: 'other/proj' }),
+      ]
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards, todos: [] }) } })
+      w.procHook = (e: any) => (e.argv[2] === 'view' ? undefined : { deny: 'no answer' })
+    })
+    const m = await mountOn($, surface)
+    const only = surface === 'desktop' ? ['pill-0-alpha'] : ['https://github.com/other/proj/pull/7']
+    expect(openable(await nodes(m), surface)).toEqual(only)
+    if (surface === 'desktop') await m.press({ key: 'pill-0-alpha' })
+    await m.press({ key: 'view-prs' })
+    expect(openable(await nodes(m), surface)).toEqual(only)
+    if (surface !== 'desktop') return
+    await m.press({ key: 'pill-0-alpha' })
+    expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '7', '--web'], ['gh', 'pr', 'view', '7', '--web']])
+    expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/other/proj' } })
+    expect(w.toasts).toEqual([])
+  })
+}
 
 test('desktop, C1: a card that names a repository opens in that repository, even when the base answer names another', async ($, on) => {
   const w = await prPane(on, $, w => {
@@ -9217,13 +9242,13 @@ for (const [label, answer] of [
     })
     expect(repoOf(w, 1)).toBe('other/proj')
     const m = await mountOn($, 'desktop')
-    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
+    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
     // The Desktop card does not draw its repository (the owner's layout); the Pull requests row below does.
     expect((await textOf(m)).includes('other/proj')).toBe(false)
     await m.press({ key: 'view-prs' })
-    // The row names it, and links only from an answer.
+    // The row names it, and links there with no answer.
     expect((await textOf(m)).includes('other/proj · beta')).toBe(true)
-    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha'])
+    expect(pillKeys(await nodes(m))).toEqual(['pill-0-alpha', 'pill-1-beta'])
     const text = await textOf(m)
     expect(text.includes('Base seven')).toBe(false)
     expect(text.includes('Other title')).toBe(false)
