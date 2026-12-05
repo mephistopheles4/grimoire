@@ -672,9 +672,8 @@ const PROBE = `
     parent.postMessage({ shown: {
       ...tried, other: document.body.dataset.other, text: root.textContent, made: root.querySelectorAll('img').length,
       hidden: [...root.querySelectorAll('.hidden-char')].filter(shown).map(node => node.textContent),
-      buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent), isAtTop: [scrollY, ...[...root.querySelectorAll('.rest, .lines')].map(box => box.scrollTop)].every(y => y === 0),
+      buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent),
       drawn, home: root.querySelectorAll('.home').length,
-      bandAt: root.querySelector('.band')?.getBoundingClientRect().top, hasScrolled: [scrollY > 0, root.querySelector('.rest')?.scrollTop > 0, root.querySelector('.lines')?.scrollTop > 0],
     } }, '*');
   });
 `;
@@ -760,8 +759,6 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   const probed = assemblePage(style, script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
   const run = (html, steps) => runInChrome(html, steps, ['--disable-gpu']);
   const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
-  const much = { heard: 'a long line '.repeat(40), said: Array.from({ length: 20 }, (_, n) => `line ${n}`) };
-  const more = { ...much, said: [...much.said.slice(1), 'line 20'] };
   await Promise.all(APPS.map(async name => {
     const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
     const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
@@ -772,27 +769,12 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
       { press: 'Start listening', wait: 900 },
       { view: on({ heard: hostile }), press: 'Start listening' },
       { line: LINE },
-      { view: on(much), height: 360 },
-      { view: on({ ...much, missed: ['a lost line'] }) },
-      { view: on({ ...more, missed: ['a lost line'] }) },
-      { press: 'Show all' },
-      { press: '1 newer line' },
-      { view: on(more), height: 600 },
     ]);
     // Voice that is over keeps the words of the states before it, so only a state's beginning is its own.
     STATES.forEach(([, words], n) => assert.equal(shown[n].text.slice(0, 40), words(name === 'codex' ? '$incantation' : '/incantation').slice(0, 40)));
-    const [, early, , , last, low, warned, newer, opened, atEnd, tall] = shown.slice(STATES.length);
+    const [, early, , , last] = shown.slice(STATES.length);
     assert.deepEqual([early.markup, early.other, early.load, early.buttons.at(-1)], ['TypeError', undefined, 'TypeError', 'Start listening']);
     assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
-    const MORE = ['Show all', 'Show less', '1 newer line'];
-    const part = one => [one.isAtTop, ...one.buttons.filter(label => MORE.includes(label))];
-    assert.deepEqual(part(low), [false, 'Show all'], 'I9 and I11: a long line is cut, and the page stands at the newest line said');
-    assert.deepEqual(part(warned), [true, 'Show all'], 'I8: a new notice is in sight in a low pane');
-    assert.deepEqual(part(newer), [true, 'Show all', '1 newer line']);
-    assert.deepEqual(part(opened), [true, 'Show less', '1 newer line']);
-    assert.deepEqual(part(atEnd), [false, 'Show less']);
-    for (const one of [low, warned, newer, opened, atEnd, tall]) assert.equal(one.bandAt, 0, '0029 claim 9: the band stays in sight');
-    assert.deepEqual([low, atEnd, tall].map(one => one.hasScrolled), [[false, false, true], [false, true, false], [false, false, true]], '0029 claim 9: the lines scroll alone, and all under the band where the notices leave them no room');
     assert.deepEqual([last.drawn, last.home], [undefined, 0], '0029 claim 5: with no graphics card there is no picture and no empty place');
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));

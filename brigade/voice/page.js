@@ -305,7 +305,9 @@
     const height = [...root.querySelectorAll('.band, .notice, .heard')].reduce((sum, part) => sum + part.offsetHeight, 0);
     const wasLoose = isLoose;
     isLoose = hasBand() && height > innerHeight - FREE;
-    if (isLoose !== wasLoose) isAtEnd ||= isFollowing; // Another box scrolls now.
+    // Another box scrolls now. A notice that would scroll away with the rest comes first (I8).
+    if (isLoose && !wasLoose && root.querySelector('.notice')) isWarned = true;
+    else if (isLoose !== wasLoose) isAtEnd ||= isFollowing;
     const place = placeOf();
     if (still?.place !== place) still = place && { place, since: Date.now() };
     return [isLong, isLoose, still?.place].join() !== before;

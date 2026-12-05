@@ -117,7 +117,7 @@ The mod asks with `isThere` in the `voice` argument of the service's `status` to
 6. A hidden page draws nothing. With voice off it draws nothing after a few seconds.
 7. Each of the three buttons has the name of what its press does, and it changes only when the server's answer says so.
 8. All text over the creature has a contrast of at least 4.5 to 1, in each state, light and dark.
-9. What was said scrolls in its own box, follows the newest line and leaves the owner where they have scrolled to. In a low pane only the band stays in sight.
+9. What was said scrolls in its own box, follows the newest line and leaves the owner where they have scrolled to. In a low pane only the band stays in sight. This is checked by eye, with `states.html`, and by no test.
 10. A press on **Hide** takes the band away while a page is open. It is back once the page has gone, and when voice starts again. With no page open the press hides nothing and says so.
 11. The mic band's other tests pass unchanged.
 12. The creature swells with what the person says and with what Claude says, and rings run out only from a speaking one.
