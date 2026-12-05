@@ -765,7 +765,8 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   await Promise.all(APPS.map(async name => {
     const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
     const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
-      ...STATES.map(([view]) => ({ view })),
+      // The first picture waits for the runner's Chrome to say that it has no graphics card.
+      ...STATES.map(([view], n) => ({ view, wait: n === 0 ? 5000 : undefined })),
       { view: { state: 'elsewhere' } },
       { view: ready, wait: 100 },
       { press: 'Start listening', wait: 900 },
@@ -791,7 +792,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     assert.deepEqual(part(opened), [true, 'Show less', '1 newer line']);
     assert.deepEqual(part(atEnd), [false, 'Show less']);
     for (const one of [low, warned, newer, opened, atEnd, tall]) assert.equal(one.bandAt, 0, '0029 claim 9: the band stays in sight');
-    assert.deepEqual([low.hasScrolled, tall.hasScrolled], [[false, true, false], [false, false, true]], '0029 claim 9: what scrolls is all under the band in a low pane, and else the lines alone');
+    assert.deepEqual([low, atEnd, tall].map(one => one.hasScrolled), [[false, false, true], [false, true, false], [false, false, true]], '0029 claim 9: the lines scroll alone, and all under the band where the notices leave them no room');
     assert.deepEqual([last.drawn, last.home], [undefined, 0], '0029 claim 5: with no graphics card there is no picture and no empty place');
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
