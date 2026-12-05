@@ -345,7 +345,7 @@ folder. `brigade/service/code-scope.test.mjs` does the same for who may name whi
 home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mjs` does it for what
 `code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-change.test.mjs` does it for the fixes that
 `code_diagnostics` lists and for what `code_fix` and `code_move` write, with each step of a write failing once. `brigade/service/code-typescript.test.mjs` does it for which
-TypeScript answers, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
+TypeScript answers, and for Node's types, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
 `brigade/service/edits-check.test.mjs` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
 command line, with the real language servers, as S10 of [spec 0027](docs/spec/0027-errors-after-an-edit.md) says.
@@ -357,7 +357,7 @@ a small Python project with a planted `node_modules/typescript` and a planted `p
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
 TypeScript must run for a client that calls itself `claude-code`, in a checkout that the `.claude.json` of the test's home folder trusts. It must not
 run for the same client in another checkout or, on macOS and Linux, with `sandbox.enabled` in its settings, nor for `codex-mcp-client`, an
-Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. No process but a
+Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. Ask for the errors of a file that imports `node:fs` in a project with no `@types/node` and in one that has it, and of one for the browser that keeps what `setTimeout` gives as a number. No process but a
 project's own TypeScript 7 may leave this machine's local disks: repeat the cases of `local-files.test.mjs` with the real servers.
 Check too that a second Python project, with a `.venv` of its own and a `pyrightconfig.json` that names another
 environment with a different version of the same package, gets that other one's. `code.test.mjs` also tests `install_language_server`, with the
@@ -439,21 +439,26 @@ uses in the others. JavaScript files are searched, and their types are not check
 The tools need the TypeScript server once per machine: the service's
 `install_language_server` puts it in the service's own folder, never in this tree.
 
-Two sources of types are not in the tree, so `code_diagnostics` reports errors
-that are not in the code:
+Two sources of types are not in the tree:
 
-- **Node's types** are an npm package, and this repository takes none. Each
-  `node:` import, `Buffer` and `process` is an error. Do not follow the message's
-  advice to install them.
-- **The engine's types** (`claude-code`) are written by Claude Code into
-  `.claude-plugin/types/`, and a worktree usually has none. The mod's files then
-  report each `claude-code` import, each JSX tag and each untyped parameter. The
-  config reads those types where they are. It leaves out `claude-code-mcp`, which
-  made the compiler run out of memory.
+- **Node's types** are an npm package, and this repository takes none. The service
+  has them in its own folder. When `code_diagnostics` says that it has none, run
+  `install_language_server` with `typescript` again. Do not follow TypeScript's own
+  advice to install them here.
+- **The engine's types** (`claude-code`) are written by Claude Code. Without them the
+  mod's files report each `claude-code` import, each JSX tag and each untyped
+  parameter, about 2,000 errors that are not in the code. To get them, load Claude
+  Code's own `plugin-authoring` skill, which names a `claude-code.d.ts` of the version that runs, and copy that
+  file to `.claude-plugin/types/claude-code/index.d.ts`. Git ignores it. Put it into
+  the main checkout, and Claude Code copies it into each worktree that it makes from then on, because
+  `.worktreeinclude` names the folder. Copy it again when Claude Code's API has
+  changed. The config leaves out `claude-code-mcp`, which made the compiler run out of
+  memory.
 
-So run `code_diagnostics` before your edit as well as after it, and look at what is
-new. It lists the first 200 problems of a file. `brigade/register.tsx` has more than that without
-the engine's types, so there compare the count too.
+With both, fewer than 100 errors are left. So run `code_diagnostics` before your edit
+as well as after it, and look at what is new. It lists the first 200 problems of a
+file. `brigade/register.tsx` has more than that without the engine's types, so there
+compare the count too.
 
 ## Eval cases
 
