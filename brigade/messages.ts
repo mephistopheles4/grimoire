@@ -1,6 +1,6 @@
 import {
   oneLine, sepOf,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
 // What a member of the Brigade service wrote, kept so that the owner can read it

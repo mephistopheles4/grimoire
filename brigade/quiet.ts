@@ -10,7 +10,7 @@
 
 import {
   TITLE,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import type { Card } from './types'
 import type { SessionRow } from './roster.ts'

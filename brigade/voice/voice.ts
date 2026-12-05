@@ -69,6 +69,17 @@ type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean 
 
 export type Say = { line: string; after: string; goOn?: boolean; ask?: boolean }
 
+/** What the page draws: the state, and while voice is on, the mic and the words. */
+export type View = {
+  state: string
+  why?: string
+  mic?: Mic | null
+  heard?: string
+  said?: string[]
+  missed?: string[]
+  notices?: { what: string; name?: string }[]
+}
+
 export type Voice = {
   chat: string
   key: string
@@ -79,7 +90,7 @@ export type Voice = {
   next(signal: AbortSignal): Promise<object>
   sent(line: unknown, how: 'taken' | 'refused' | 'silent'): void
   /** What the page draws. After the end it holds no word that was heard or said. */
-  view(): { state: string; why?: string }
+  view(): View
   mute(act: string): Promise<string>
   /** `signal` says that the app gave the call up: a line that the listener does not have yet is then not spoken. */
   say(given: Say, signal: AbortSignal): Promise<string>
@@ -501,11 +512,11 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     open?.(view())
   }
 
-  function view(): { state: string; why?: string } {
+  function view(): View {
     if (!isOn()) return { state: phase, why: end?.word }
     const mic = readMic()
     // The listener is asked for `working` before a mute too, when the model does nothing.
-    const shown = mic?.word === 'working' && !isWorking ? { ...mic, word: 'listening' } : mic
+    const shown = mic?.word === 'working' && !isWorking ? { ...mic, word: 'listening' as const } : mic
     const notices = [...(fallback === undefined ? [] : [{ what: 'mic-fallback', name: fallback }]), ...(hasLostTurn ? [{ what: 'stt-dropped' }] : []), ...(unplayed ? [{ what: unplayed }] : [])]
     return { state: phase, mic: shown, heard, said, missed: missed.map(({ text }) => text), notices }
   }

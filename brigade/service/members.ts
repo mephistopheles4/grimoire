@@ -777,19 +777,21 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
   }
 
   async function answer(who: Acting, args: Args, whoOverride?: 'owner'): Promise<Answer> {
-    if (args.decision !== 'allow' && args.decision !== 'deny') return { refused: REFUSALS.decision }
+    const { decision } = args
+    if (decision !== 'allow' && decision !== 'deny') return { refused: REFUSALS.decision }
     const member = [...members.values()].find(m => m.record.request?.id === args.request)
     const asked = member?.asks[0]
     if (!member || !asked) return { refused: REFUSALS.request }
     if (!leads(who, member)) return { refused: REFUSALS.notYours }
-    if (args.decision === 'allow' && asked.request.inputLength > asked.request.input.length) return { refused: REFUSALS.cut }
-    if (!asked.answer(args.decision === 'allow')) return { refused: REFUSALS.noOption }
+    if (decision === 'allow' && asked.request.inputLength > asked.request.input.length) return { refused: REFUSALS.cut }
+    if (!asked.answer(decision === 'allow')) return { refused: REFUSALS.noOption }
     const { record } = member
-    record.answered = [...record.answered, { id: asked.request.id, answer: args.decision, at: Date.now(), who: whoOverride ?? who.connection }].slice(-MAX_ANSWERED)
+    const entry: (typeof record.answered)[number] = { id: asked.request.id, answer: decision, at: Date.now(), who: whoOverride ?? who.connection }
+    record.answered = [...record.answered, entry].slice(-MAX_ANSWERED)
     member.asks = member.asks.filter(a => a !== asked)
     showAsk(member)
     save(member)
-    return { text: `Answered ${args.decision} to request ${asked.request.id} of ${record.name}.${args.decision === 'deny' ? ` ${afterDenial(who, member)}` : ''}` }
+    return { text: `Answered ${decision} to request ${asked.request.id} of ${record.name}.${decision === 'deny' ? ` ${afterDenial(who, member)}` : ''}` }
   }
 
   // A denial can end the member's turn with no report, and nobody has told it why.

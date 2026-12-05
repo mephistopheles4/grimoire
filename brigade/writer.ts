@@ -2,12 +2,12 @@ import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 import {
   relayTurnEnd,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
 import {
   dataPlace, placePlan, placeSummary, statRejection,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { StatAnswer } from './roster.ts'
 import {
@@ -20,7 +20,7 @@ import {
   stepCall,
   summaryFrom,
   writeDone,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 
 // The usage summary writer. Every session with the plugin keeps its own usage

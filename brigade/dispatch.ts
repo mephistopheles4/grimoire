@@ -1,6 +1,6 @@
 import {
   foldsCase, oneLine, pathKey, SESSION_ID, sepOf,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
 // The members the Brigade service started, as the pane draws them: one for each

@@ -2,7 +2,7 @@ import type { Card } from './types'
 import type { SessionRow } from './roster.ts'
 import {
   oneLine,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
 // The stop tool's rules (issue 516; ADR 0016), as plain TypeScript with no

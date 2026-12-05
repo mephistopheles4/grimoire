@@ -15,11 +15,11 @@
 
 import {
   AHEAD_MS,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
   sendsMessage,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 
 /** A row's `type` for a session on this machine, as the engine's own session
