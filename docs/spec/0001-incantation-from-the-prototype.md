@@ -730,9 +730,16 @@ holds no wait.
   error` other than `waiting`, or `listener error ended`, and on the
   session's end.
 
-Its limit: after a mod reload the binding is gone; the person types
-`/incantation` again, and a live listener from before answers `busy` until it
-is stopped.
+- **A reload of the plugin** starts the module again and ends its `wait`; the
+  listener goes on. The binding is kept in the session's plugin state, as the
+  session's id and the time it was bound, so the new module takes up the wait
+  when the id is this session's own. It starts no listener, opens no page and
+  gives no second greeting. With no listener there, past the start grace, the
+  chat gets one line: `[voice] listener error ended (voice has stopped; type
+  /incantation to start it again)`.
+
+Its limit: a turn that the old module held and had not sent yet, heard while the
+session worked, is lost with it. What the listener still holds is delivered.
 
 ### S6.2 The relay (W7)
 
