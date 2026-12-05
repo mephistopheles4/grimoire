@@ -24,6 +24,7 @@
 //   LONG, HINT      a warning from that word to the start of the next line, and a hint
 //   //needs <word>  an error on that word while no open file declares it
 //   //says <text>   what the problems of that line say
+//   //code <n>      the number of that line's problems, for TypeScript 6
 //   //fix <json>    the fixes of that line's problems, and //all <json> those of the whole file, in a list (`actionsOf` has their fields)
 //   //edit <path>   an edit at the start of that file when this one moves. The address of a file is taken as it stands
 //   //also-bad      the line's problems are there twice, the second time with another message
@@ -53,6 +54,8 @@ export function installFakes(tools) {
   file('typescript-language-server/lib/cli.mjs', run('typescript'));
   file('typescript/package.json', JSON.stringify({ name: 'typescript', version: '6.0.3' }));
   file('typescript/lib/tsserver.js', '// The service\'s own TypeScript.\n');
+  file('@types/node/package.json', JSON.stringify({ name: '@types/node', version: '26.6.11' }));
+  file('@types/node/index.d.ts', 'declare const process: unknown\n');
   file('pyright/package.json', JSON.stringify({ version: '1.1.414', bin: { 'pyright-langserver': 'langserver.index.js' } }));
   file('pyright/langserver.index.js', run('python'));
 }
@@ -169,7 +172,8 @@ export function serve(language, native) {
       const message = /\/\/says (.+?)\r?$/.exec(line)?.[1] ?? 'This is\nBAD.';
       return [...line.matchAll(word), ...needed].flatMap(({ 0: found, index }) => {
         const on = range(at, index, found.length);
-        const one = { message, range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] ?? 1 };
+        const code = /\/\/code (\d+)/.exec(line)?.[1];
+        const one = { message, ...(code && { code: Number(code) }), range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] ?? 1 };
         return line.includes('//also-bad') ? [one, { ...one, message: 'Also bad.' }] : [one];
       });
     });
@@ -401,11 +405,11 @@ export function serve(language, native) {
       const success = !native && command === 'typescript.tsserverRequest';
       if (name === 'navto') return { success, body: navto(searchValue) };
       const { href } = pathToFileURL(file);
-      const body = problems(href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).filter(({ severity }) => severity < 4).map(({ range: { start, end }, severity, message }) => ({
+      const body = problems(href, name === 'syntacticDiagnosticsSync' ? /\bWORSE\b/g : undefined).filter(({ severity }) => severity < 4).map(({ range: { start, end }, severity, message, code }) => ({
         start: { line: start.line + 1, offset: start.character + 1 },
         end: { line: end.line + 1, offset: end.character + 1 },
         category: severity === 1 ? 'error' : 'warning',
-        code: 1,
+        code: code ?? 1,
         text: message,
       }));
       await released(href);

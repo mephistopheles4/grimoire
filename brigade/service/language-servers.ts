@@ -12,6 +12,7 @@ import { isNamedInside } from './local-files.ts'
 import { NoAnswer, startClient } from './lsp.ts'
 import type { Client } from './lsp.ts'
 import type { Settings } from './names.ts'
+import { hasNodeTypes, nodeTypesPlugin } from './node-types.ts'
 import { npmInstall } from './npm.ts'
 import { environmentOf } from './python-packages.ts'
 import type { Environment } from './python-packages.ts'
@@ -42,7 +43,7 @@ const LANGUAGES: { [language in Language]: Rules } = {
     package: 'typescript-language-server',
     bin: 'typescript-language-server',
     // 6 is the last major with the `lib/tsserver.js` the server runs.
-    install: { 'typescript-language-server': 'latest', typescript: '6' },
+    install: { 'typescript-language-server': 'latest', typescript: '6', '@types/node': 'latest' },
   },
   python: {
     source: /\.pyi?$/i,
@@ -117,8 +118,8 @@ function packageJson(tools: string, name: string): { version?: unknown; bin?: { 
 
 // Whose code runs (S6.5). Both servers look for programs of the project's when
 // they are not given the service's own, so a server whose own part is missing is
-// not started at all. `typescript` is the one that is to answer.
-function launch(tools: string, language: Language, pythonInterpreter: string | undefined, typescript: Typescript | undefined): Launch | NotRun {
+// not started at all. `typescript` is the one that is to answer, the project's own when `isOwn`.
+function launch(tools: string, language: Language, pythonInterpreter: string | undefined, typescript: Typescript | undefined, isOwn: boolean): Launch | NotRun {
   // The project's own version 7 is the server. `runExternalCode` lets its content mappers run, as in an editor.
   if (typescript?.isNative) return { command: [typescript.program!, '--lsp', '--stdio'], given: { runExternalCode: true }, configuration: NO_TYPES }
   if (existsSync(unfinished(tools, language))) return 'missing'
@@ -131,7 +132,9 @@ function launch(tools: string, language: Language, pythonInterpreter: string | u
   if (language === 'typescript') {
     // With a path that leads to no TypeScript, or to one with no version, the server runs the worktree's.
     if (!typescript?.program) return 'missing'
-    return { command, given: { tsserver: { path: typescript.program, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true }, configuration: {} }
+    // The project's own finds what the project's own check does, so the service's types are for its own copy alone.
+    const plugins = isOwn ? [] : nodeTypesPlugin(tools)
+    return { command, given: { tsserver: { path: typescript.program, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true, plugins }, configuration: {} }
   }
 
   // With no interpreter, pyright runs the `python` it finds. With a path that leads
@@ -159,6 +162,8 @@ export type Ready = {
   /** The TypeScript that answers, and whether it is in place of the project's own, which did not start. */
   typescript?: Typescript
   isInstead: boolean
+  /** Whether the service's own TypeScript answers with no types of Node to give it. */
+  lacksNodeTypes: boolean
   /** Whether the project has more source files than the server was given. */
   isPartial: boolean
   /** Whether the caller has been told that the call took too long. Then it must change nothing. */
@@ -235,7 +240,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
   function start(key: string, project: string, asked: Project, environment: Environment | undefined, typescript: Typescript | undefined): Server | NotRun {
     const { root, language, own } = asked
     if (installing === language) return 'installing'
-    const how = launch(tools, language, settings.pythonInterpreter, typescript)
+    const how = launch(tools, language, settings.pythonInterpreter, typescript, own !== undefined)
     if (typeof how === 'string') return how
     // One that was given other packages, or another version, answers no later call.
     for (const [old, server] of servers) if (server.project === project && server.calls === 0) stop(old)
@@ -418,6 +423,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         environment: server.environment,
         typescript,
         isInstead,
+        lacksNodeTypes: language === 'typescript' && !own && !hasNodeTypes(tools),
         ...synced,
         isLate,
         withText: (text, inner) => withText(server, file, text, inner),
@@ -474,7 +480,7 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
         for (const [key, server] of servers) if (server.language === language) stop(key)
         const { install } = LANGUAGES[language]
         const names = Object.keys(install)
-        const isMissing = () => launch(tools, language, settings.pythonInterpreter, servicesTypescript()) === 'missing'
+        const isMissing = () => launch(tools, language, settings.pythonInterpreter, servicesTypescript(), false) === 'missing'
         mkdirSync(tools, { recursive: true })
         // npm takes a package that is half there, after a run that was cut short, for whole.
         if (isMissing()) for (const name of names) rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 })

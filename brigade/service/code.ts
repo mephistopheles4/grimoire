@@ -136,6 +136,9 @@ type CallItem = { name: string; kind: number; uri: string; selectionRange: Range
 /** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. `place` is where a move goes. */
 export type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; place?: string; isMove?: boolean; args: Args }
 
+/** TypeScript's two errors that ask for `@types/node`. */
+const NO_NODE = [2580, 2591]
+
 const MAX_LINES = 200
 const MAX_LINE = 200
 const MAX_MESSAGE = 500
@@ -242,7 +245,9 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const name = named(asked, asked.file)
     const first = `${name} has ${counted(problems.length, 'problem')}.`
     const print = (problem: Problem) => printed(name, problem, MAX_MESSAGE)
-    if (!asked.args.fixes) return [first, ...listed(problems.map(print)), ...limits(asked, server)].join('\n')
+    const needsTypes = server.lacksNodeTypes && problems.some(({ code }) => NO_NODE.includes(Number(code)))
+    const last = [...limits(asked, server), ...(needsTypes ? ["The service has no types of Node, so errors about Node's names may not be real. install_language_server with typescript installs them."] : [])]
+    if (!asked.args.fixes) return [first, ...listed(problems.map(print)), ...last].join('\n')
 
     const lines: string[] = []
     let shown = 0
@@ -260,7 +265,7 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
       ...(shown < problems.length ? [`${problems.length - shown} more are left out.`] : []),
       ...(whole.length > 0 ? ['For the whole file, with no line and column:', ...whole] : []),
       ...(whole.length === 0 && lines.length === shown ? [noFix(asked)] : []),
-      ...limits(asked, server),
+      ...last,
     ].join('\n')
   }
 
