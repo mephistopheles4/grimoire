@@ -91,13 +91,14 @@ temporary folders. Where `athanor` is not on your PATH, or produces no result, r
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The repository has no root `package.json`. `athanor.json`
 names the Dockerfile in `tests/container/`, which is the whole build context,
-and five commands:
+and six commands:
 
 ```bash
 athanor run check
 athanor run fast
 athanor run validate
 athanor run plugin-test
+athanor run brigade
 athanor run scan
 ```
 
@@ -110,6 +111,12 @@ run on the host with `node --test`. `validate` runs `claude plugin validate
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
 tests, `claude plugin test .`, with the same Claude Code. On Linux the case
 that builds a junction does not run: junctions exist only on Windows.
+`brigade` runs the tests of the Brigade service and the voice server, every
+`brigade/service/*.test.mjs` and `brigade/voice/*.test.mjs`, which CI runs on
+macOS and Windows. All of them run in the Linux container; the two cases that
+need Chrome skip there. The check fails when a workflow runs a test file, or
+`claude plugin test`, that no command in `athanor.json` runs, so a test CI
+gains always has a local route (GRIM-185).
 
 `scan` runs SkillSpector over every skill, with CI's pin, baselines and gate, and
 takes two to three minutes. Run it before you push a change under `skills/` or to a file with
@@ -397,7 +404,8 @@ one place only, `check.yml`, and that is not the publishing
 path: its jobs have `contents: read`, hold no token or secret, write nothing,
 and the `pages` workflow does not depend on them. The first gate runs there,
 as a step of the `windows` job and of the Linux `check` job. Run it yourself before you push a
-change to `brigade/`, if you like, with `athanor run plugin-test`. The tests'
+change to `brigade/`, if you like, with `athanor run plugin-test`, and the
+service's and voice server's tests with `athanor run brigade`. The tests'
 world follows its host; the case that builds a junction runs on Windows only. The second stays on your own machine: before a
 pull request that touches `brigade/`, run it on Windows and say so in the pull
 request. Off Windows, say that the recording gate could not run there:

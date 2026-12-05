@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from '../scripts/agent-check-guard.mjs';
+import { decide, REFUSAL } from '../scripts/agent-check-guard.mjs';
 
 const present = async () => true;
 const missing = async () => false;
@@ -80,6 +80,13 @@ test('the flag with a reason lets a host test run through, and an empty one does
   assert.equal(await ask('node --test tests/x.test.mjs --host-fallback=docker-down'), null);
   assert.equal(await ask('mise x -- node --test tests/ --host-fallback="exit 137 from athanor"'), null);
   assert.ok(await ask('node --test tests/x.test.mjs --host-fallback='));
+});
+
+test('every athanor command the refusal names is a command in athanor.json (GRIM-185)', () => {
+  const { commands } = JSON.parse(readFileSync(join(root, 'athanor.json'), 'utf8'));
+  const named = [...REFUSAL.matchAll(/`athanor run ([a-z][\w-]*)/g)].map(m => m[1]);
+  assert.deepEqual(named, ['check', 'brigade']);
+  for (const name of named) assert.ok(Object.hasOwn(commands, name), `the refusal names \`athanor run ${name}\`, which athanor.json does not have`);
 });
 
 for (const tool of ['Bash', 'PowerShell']) {
