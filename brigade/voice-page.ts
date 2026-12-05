@@ -96,13 +96,13 @@ export async function openVoicePage($: EngineInterface): Promise<string> {
   return answer.said ?? BROWSER_SAYS.updating
 }
 
-/** Voice has started in this chat: a page that is there goes on, and with none one opens. */
-export async function showVoicePage($: EngineInterface): Promise<void> {
+/** Voice has started in this chat: a page that is there goes on, and with none one opens. After a reload voice only goes on, so `mayOpen` is false: a page the owner closed stays closed. */
+export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promise<void> {
   const at = await place($)
   if (at === undefined) return
   const answer = await ask($, at, { started: { session: at.id } })
   // An older service says nothing of a page.
-  if (answer === undefined || 'refused' in answer || answer.isThere !== false) return
+  if (!mayOpen || answer === undefined || 'refused' in answer || answer.isThere !== false) return
   if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($)
 }
 

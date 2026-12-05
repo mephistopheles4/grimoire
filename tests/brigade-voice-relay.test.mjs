@@ -127,8 +127,8 @@ test('the paths are built from the plugin root and the person\'s home, in the ho
   assert.equal(homeOf(undefined, undefined), undefined);
 });
 
-test('the relay writes no file, reads no file, and keeps no heard text: its only state is flags, a queue and three counts', () => {
-  for (const banned of [/\$\.fs\.write/, /\$\.fs\.read/, /\$\.store\./, /\$\.state\./, /\$\.ui\.log/, /writeFile/, /appendFile/, /console\./]) {
+test('the relay writes no file, reads no file, and keeps no heard text: its only state is flags, a queue, three counts and the binding a reload keeps', () => {
+  for (const banned of [/\$\.fs\.write/, /\$\.fs\.read/, /\$\.store\./, /\$\.state\.(?!get\(kept\)|set\(kept, \{ session(?:: '', at: 0|, at) \}\))/, /\$\.ui\.log/, /writeFile/, /appendFile/, /console\./]) {
     assert.doesNotMatch(SOURCE, banned, String(banned));
   }
   // The one file it names is the listener's status file, which it stats and never opens.

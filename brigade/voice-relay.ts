@@ -16,6 +16,10 @@ import type { EngineInterface, On } from 'claude-code'
 // incantation's `listen.mjs start`, in any turn. No heard text is written anywhere; the only counts
 // kept are three numbers in this module's memory.
 //
+// A reload of the plugin starts this module again and ends its wait, while the listener goes on. So the
+// binding alone is also kept in the session's plugin state, as the session's id and a time, and the new
+// module takes the wait up again (`relayStart`). It starts no listener.
+//
 // The step is the one thing read from a tool call to be said aloud. In the bound session each
 // main-thread call's tool name is read, and the `description` of a shell or Agent call. Only words that
 // pass `stepWords` are kept, or fixed words for the tool: one step, in memory only, until the next call,
@@ -46,6 +50,8 @@ export const START_GRACE_MS = 90_000
 /** This many `listener error waiting` in a row, and the binding ends. */
 export const WAITING_STRIKES = 3
 export const HEARD_WHILE_WORKING = '(heard while you worked)'
+/** What the chat is told when a reload took the binding up again and no listener is there. */
+export const ENDED_AT_RELOAD = `${LABEL} listener error ended (voice has stopped; type /incantation to start it again)`
 
 /** One short line per delivery: the tag, then its lines joined, `timing:` left out, `plays` kept. */
 export const relayText = (out: string): string => {
@@ -108,6 +114,8 @@ export function statusFile(home: string): string {
 
 /** Whether this session is the one that started the listener. */
 export const relayBound = (): boolean => bound
+/** Whether that binding is from before a reload, so voice did not start just now. */
+export const relayResumed = (): boolean => resumed
 
 /** The plugin's root with the tail of a script of the skill's. */
 export const nudgeScript = (root: string): string => flat(root).replace(/\/+$/, '') + NUDGE_TAIL
@@ -174,6 +182,9 @@ export type RelayStats = { relayed: number; refused: number; dropped: number }
 let stats: RelayStats = { relayed: 0, refused: 0, dropped: 0 }
 // The binding: true while this session owns the listener. `generation` ends a loop left behind.
 let bound = false
+let resumed = false
+// What a reload keeps of it: the session that is bound and when it was, or no session.
+const kept = { plugin: 'grimoire', key: 'voiceBound' } as const
 let generation = 0
 // A main-thread turn is running: heard turns ride a tool result as context; otherwise they go as a prompt.
 let busy = false
@@ -192,7 +203,7 @@ export const relayStats = (): Readonly<RelayStats> => stats
 export const relayState = () => ({ bound, busy, pending: pending.map(p => p.text) })
 /** Back to a fresh module: for the tests. */
 export function resetRelay(): void {
-  unbind()
+  release()
   stats = { relayed: 0, refused: 0, dropped: 0 }
   busy = false
   draining = false
@@ -217,10 +228,23 @@ async function nameFindable($: EngineInterface): Promise<boolean> {
   }
 }
 
-// The binding ends. A closing notice (stopped, a listener error) is kept to go out; otherwise what is
-// held is dropped.
-function unbind(flush = false): void {
+// Keeps the new binding for a reload. With no session id it is not kept, and a reload ends it.
+async function keepBinding($: EngineInterface, mine: number): Promise<void> {
+  const session = await $.session.id()
+  const at = await $.clock.now()
+  if (bound && mine === generation) await $.state.set(kept, { session, at })
+}
+
+// The binding ends, here and for a reload. A closing notice (stopped, a listener error) is kept to go
+// out; otherwise what is held is dropped.
+function unbind($: EngineInterface, flush = false): void {
+  release(flush)
+  void $.state.set(kept, { session: '', at: 0 }).catch(() => undefined)
+}
+
+function release(flush = false): void {
   bound = false
+  resumed = false
   step = undefined
   generation++
   if (!flush) pending = []
@@ -293,15 +317,14 @@ function hold($: EngineInterface, text: string, progress: boolean): void {
   void drain($)
 }
 
-// The wait loop: one `listen.mjs wait` at a time, stdout only.
-async function relayLoop($: EngineInterface, mine: number): Promise<void> {
+// The wait loop: one `listen.mjs wait` at a time, stdout only. `began` is when the session was bound.
+async function relayLoop($: EngineInterface, mine: number, began: number): Promise<void> {
   const root = $.plugin.root
   if (typeof root !== 'string' || !(await nameFindable($))) {
-    if (mine === generation) unbind()
+    if (mine === generation) unbind($)
     return
   }
   const script = listenScript(root)
-  const began = await $.clock.now()
   let delivered = false
   let backoff = BACKOFF_MS
   let waiting = 0
@@ -316,13 +339,18 @@ async function relayLoop($: EngineInterface, mine: number): Promise<void> {
     }
     if (!bound || mine !== generation) return
     if (/^listener error waiting$/m.test(out)) {
-      if (++waiting >= WAITING_STRIKES) return unbind()
+      if (++waiting >= WAITING_STRIKES) return unbind($)
     } else {
       waiting = 0
     }
     if (/^listener error ended$/m.test(out) && !worthATurn(out)) {
       const inGrace = !delivered && (await $.clock.now()) - began < START_GRACE_MS
-      if (!inGrace) return unbind()
+      if (!inGrace) {
+        const tell = resumed && !delivered
+        unbind($, tell)
+        if (tell) hold($, ENDED_AT_RELOAD, false)
+        return
+      }
     }
     if (!worthATurn(out)) {
       await $.clock.sleep(backoff)
@@ -334,8 +362,24 @@ async function relayLoop($: EngineInterface, mine: number): Promise<void> {
     const text = relayText(out)
     if (text) hold($, text, onlyProgress(out))
     // The listener stopped, or its own error ends the binding; the notice still goes out.
-    if (/^stopped$/m.test(out) || /^listener error (?!waiting|ended)/m.test(out)) return unbind(true)
+    if (/^stopped$/m.test(out) || /^listener error (?!waiting|ended)/m.test(out)) return unbind($, true)
   }
+}
+
+/**
+ * The plugin's load (register.tsx's own session.start hook calls it): the module starts bare, and when
+ * this session was bound before a reload it takes up the wait again. Any other session's binding is not its own.
+ */
+export async function relayStart($: EngineInterface): Promise<void> {
+  release()
+  busy = false
+  const mine = generation
+  const { value } = await $.state.get(kept)
+  if (typeof value?.session !== 'string' || value.session === '' || typeof value.at !== 'number') return
+  if (value.session !== (await $.session.id()) || mine !== generation) return
+  bound = true
+  resumed = true
+  void relayLoop($, mine, value.at)
 }
 
 /** The lead's turn start (register.tsx's own hook calls it): what is heard from here rides a tool result. */
@@ -400,7 +444,9 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
   if (bind && r.isError !== true) {
     const mine = ++generation
     bound = true
-    void relayLoop($, mine)
+    resumed = false
+    void keepBinding($, mine).catch(() => undefined)
+    void $.clock.now().then(began => relayLoop($, mine, began))
   }
   if (!pending.length) return r
   const batch = pending.splice(0)
@@ -423,7 +469,7 @@ function nudge($: EngineInterface, e: { agent_id?: string }): void {
 
 export function registerRelay(on: On): void {
   on('session.end', ($, e, next) => {
-    unbind()
+    unbind($)
     return next(e)
   })
 

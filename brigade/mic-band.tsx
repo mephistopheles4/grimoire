@@ -7,7 +7,7 @@ import {
 } from './mic-view.ts'
 import type { Line, MicFrame, MicWord } from './mic-view.ts'
 import {
-  relayBound,
+  relayBound, relayResumed,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
@@ -124,7 +124,7 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   if (relayBound() !== wasBound) {
     wasBound = !wasBound
     // Voice goes on whatever comes of the page.
-    if (wasBound) void showVoicePage($).catch(() => undefined)
+    if (wasBound) void showVoicePage($, !relayResumed()).catch(() => undefined)
   }
   const path = levelsFile(dir)
   const now = await $.clock.now()

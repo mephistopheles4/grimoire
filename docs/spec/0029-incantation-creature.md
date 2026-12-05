@@ -95,7 +95,7 @@ With the page open, Claude Code shows voice twice. The owner: "I think the one t
 2. **The band comes back by itself** when no Incantation page is open in a browser any more, as it is then the only sign that the mic is open, and each time voice starts. The mod asks the Brigade service every five seconds while the band is hidden. A page counts as there for ten seconds after its last call (0028, S5), so the band is back within about 15 seconds. No answer brings it back too.
 3. With no such page open, a press hides nothing and says why.
 4. A phone has no **Hide**, and always draws the band: the page is on the computer.
-5. Nothing is kept. A new chat, or a mod that has started anew, draws the band.
+5. A reload of the plugin is voice going on, not voice starting: a hidden band stays hidden while a page is open. Nothing else is kept. A new chat draws the band.
 
 The mod asks with `isThere` in the `voice` argument of the service's `status` tool, next to `open` and `started`. Unlike `started` it doesn't change which chat **Start listening** goes to. No lead tool reads whether the band is hidden.
 
@@ -118,7 +118,7 @@ The mod asks with `isThere` in the `voice` argument of the service's `status` to
 7. Each of the three buttons has the name of what its press does, and it changes only when the server's answer says so.
 8. All text over the creature has a contrast of at least 4.5 to 1, in each state, light and dark.
 9. What was said scrolls in its own box, follows the newest line and leaves the owner where they have scrolled to. In a low pane only the band stays in sight. This is checked by eye, with `states.html`, and by no test.
-10. A press on **Hide** takes the band away while a page is open. It is back once the page has gone, and when voice starts again. With no page open the press hides nothing and says so.
+10. A press on **Hide** takes the band away while a page is open. It stays away through a reload of the plugin. It is back once the page has gone, and when voice starts again. With no page open the press hides nothing and says so.
 11. The mic band's other tests pass unchanged.
 12. The creature swells with what the person says and with what Claude says, and rings run out only from a speaking one.
 13. The page asks every quarter second while the creature moves, and every half second with a still one.

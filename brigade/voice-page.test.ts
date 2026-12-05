@@ -51,6 +51,7 @@ function world(on: On, { hasPane = false } = {}) {
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
   on('session.id', () => ({ value: w.sid }) as any)
   on('classic.SessionStart', () => ({}))
+  on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: w.sid }))
   on('turn.complete', () => ({ text: '' }))
   on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any)
@@ -144,6 +145,27 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  test('GRIM-181 claim 3: after a reload a page that is there goes on, and one the owner closed stays closed', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.asked.length = 0
+    // The band's beat sees the module bare before the binding is back, as a fresh module's first beat does.
+    const end = w.end
+    const sid = w.sid
+    w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await pass(w, 2250)
+    w.sid = sid
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await pass(w, 2250)
+    end?.()
+    expect(w.asked).toEqual([{ started: { session: w.sid } }])
+    expect(await band.find({ key: 'mic-toggle' })).toBeDefined()
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
   test('claim 4: with `browser off` a voice start opens none and the button still does, and `browser on` undoes it', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
@@ -205,7 +227,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0029 claim 10: Hide takes the band away while a page is open, and it is back once the page has gone and when voice starts', async ($, on) => {
+  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload, and it is back once the page has gone and when voice starts', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
@@ -223,6 +245,17 @@ describe('the Incantation page', () => {
     expect([await isDrawn(), Object.keys(w.asked.at(-1))]).toEqual([false, ['isThere']])
     await goOn(12_000)
     expect(await isDrawn()).toBe(false)
+    // A reload: voice goes on and has not started. The module is bare for a while, as in GRIM-181's test.
+    const { end, sid } = w
+    w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await goOn(2000)
+    w.sid = sid
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    w.asked.length = 0
+    await goOn(6000)
+    end?.()
+    expect([await isDrawn(), w.asked.some(one => 'started' in one), w.asked.some(one => 'isThere' in one), w.asked.some(one => 'open' in one)]).toEqual([false, true, true, false])
     w.isThere = false
     await goOn(6000)
     expect(await isDrawn()).toBe(true)
