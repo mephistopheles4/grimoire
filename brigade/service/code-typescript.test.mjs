@@ -408,19 +408,23 @@ function withPlugin({ there = [], hasTypes = false }) {
   const { name, location } = started().at(-1).given.plugins[0];
   const found = text => ({ resolvedModule: there.includes(text) ? { resolvedFileName: `/repo/${text}.ts` } : undefined });
   const host = { resolveModuleNameLiterals: literals => literals.map(({ text }) => found(text)) };
-  const typescript = { resolveTypeReferenceDirective: type => ({ resolvedTypeReferenceDirective: type === 'node' && hasTypes ? {} : undefined }) };
+  const options = {};
+  const isAsked = (...given) => given.every((one, at) => one === ['node', join(repo, 'a.ts'), options, host][at]);
+  const typescript = { resolveTypeReferenceDirective: (...given) => ({ resolvedTypeReferenceDirective: hasTypes && isAsked(...given) ? {} : undefined }) };
   const languageService = {};
   assert.equal(createRequire(import.meta.url)(join(location, 'node_modules', name))({ typescript }).create({ languageServiceHost: host, languageService }), languageService);
-  return (...names) => host.resolveModuleNameLiterals(names.map(text => ({ text })), join(repo, 'a.ts'), undefined, {}).map(({ resolvedModule }) => resolvedModule?.resolvedFileName);
+  return (...names) => host.resolveModuleNameLiterals(names.map(text => ({ text })), join(repo, 'a.ts'), undefined, options).map(({ resolvedModule }) => resolvedModule);
 }
 
 test("claim 31: an import of Node's that nothing in the project answers leads the service's copy to the service's types of Node", async () => {
+  // As a version of the plugin before this one left it.
+  write(join(ours().location, 'node_modules', ours().name), { 'index.js': "module.exports = require('./gone')" });
   await serve();
   await look(await session('another'));
-  const types = join(at.folder, 'tools', 'node_modules', '@types', 'node', 'index.d.ts').replaceAll('\\', '/');
+  const types = { resolvedFileName: join(at.folder, 'tools', 'node_modules', '@types', 'node', 'index.d.ts').replaceAll('\\', '/'), extension: '.d.ts', isExternalLibraryImport: true };
   assert.deepEqual(withPlugin({})('node:fs', 'fs/promises', './b', 'left-pad'), [types, types, undefined, undefined]);
   // A package of the project's with the name of a module of Node's is the one that is meant.
-  assert.deepEqual(withPlugin({ there: ['events'] })('events', './b'), ['/repo/events.ts', undefined]);
+  assert.deepEqual(withPlugin({ there: ['events'] })('events', './b'), [{ resolvedFileName: '/repo/events.ts' }, undefined]);
   assert.deepEqual(withPlugin({ hasTypes: true })('node:fs', 'fs'), [undefined, undefined]);
 });
 
@@ -428,15 +432,14 @@ test("claim 31: with no types of Node installed the copy answers as before, and 
   await serve();
   write(repo, { 'n.ts': 'BAD //code 2591\n', 'm.ts': 'BAD //code 2580\n' });
   const lead = await session('another');
-  const ask = file => lead.call('code_diagnostics', { file: join(repo, file) });
   const HINT = /\nThe service has no types of Node.* install_language_server with typescript installs them\.$/;
-  assert.doesNotMatch(await ask('n.ts'), HINT);
+  assert.doesNotMatch(await lead.call('code_diagnostics', { file: join(repo, 'n.ts') }), HINT);
 
   rmSync(join(at.folder, 'tools', 'node_modules', '@types'), { recursive: true });
   await Promise.all(open.splice(0).map(service => service.close()));
   await serve();
   const again = await session('another');
-  for (const file of ['n.ts', 'm.ts']) assert.match(await again.call('code_diagnostics', { file: join(repo, file) }), HINT);
+  for (const [file, fixes] of [['n.ts', false], ['m.ts', true]]) assert.match(await again.call('code_diagnostics', { file: join(repo, file), fixes }), HINT);
   assert.equal(await look(again), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)');
   assert.deepEqual(started().at(-1).given.plugins, []);
 });

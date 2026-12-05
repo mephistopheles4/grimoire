@@ -357,7 +357,7 @@ a small Python project with a planted `node_modules/typescript` and a planted `p
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
 TypeScript must run for a client that calls itself `claude-code`, in a checkout that the `.claude.json` of the test's home folder trusts. It must not
 run for the same client in another checkout or, on macOS and Linux, with `sandbox.enabled` in its settings, nor for `codex-mcp-client`, an
-Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. Ask for the errors of a file that imports `node:fs` in a project with no `@types/node` and in one that has it, and of one for the browser that keeps what `setTimeout` gives as a number. No process but a
+Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. Ask for the errors of a file that imports `node:fs`, with one real error that must still show, in a project with no `@types/node` and `"types": []` and in one that has the types, and of one for the browser that keeps what `setTimeout` gives as a number. No process but a
 project's own TypeScript 7 may leave this machine's local disks: repeat the cases of `local-files.test.mjs` with the real servers.
 Check too that a second Python project, with a `.venv` of its own and a `pyrightconfig.json` that names another
 environment with a different version of the same package, gets that other one's. `code.test.mjs` also tests `install_language_server`, with the
