@@ -276,11 +276,21 @@ export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
 export async function startOutcome(ports: StartPorts, i: Inputs, { ran, since }: { ran: unknown; since: number }, platform: Platform, list: () => Promise<unknown>): Promise<Outcome> {
   const job = startedJob(ran, i, platform)
   if (job !== undefined) return { job }
-  const listing = await list().catch(() => undefined)
-  // Anything unreadable counts as held, which leaves the answer "may have started".
-  const held = await nameHeld(ports, i.folder, i.name, platform).catch(() => ({ worktreeExists: true, branchExists: true }))
-  return outcomeOf({ ran, listing, ...held, since }, i, platform)
+  const look = async (): Promise<Outcome> => {
+    const listing = await list().catch(() => undefined)
+    // Anything unreadable counts as held, which leaves the answer "may have started".
+    const held = await nameHeld(ports, i.folder, i.name, platform).catch(() => ({ worktreeExists: true, branchExists: true }))
+    return outcomeOf({ ran, listing, ...held, since }, i, platform)
+  }
+  const first = await look()
+  if (!('none' in first)) return first
+  // Before "nothing started", one more look a moment later, for a session Claude Code is still writing down.
+  await new Promise(done => setTimeout(done, SETTLE_AGAIN_MS))
+  return look()
 }
+
+/** How long the second look before "nothing started" waits. */
+const SETTLE_AGAIN_MS = 1000
 
 /** The job id of a start that worked. */
 export const startedJob = (ran: unknown, i: Inputs, platform: Platform): string | undefined =>

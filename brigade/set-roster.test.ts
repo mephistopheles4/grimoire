@@ -740,7 +740,8 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
     if (refused !== undefined) return said({ refused })
     const started = await startRun(ports, input)
     if ('refused' in started) return said(started)
-    // Spec 0030: as the service's adapter settles a start that printed no job id.
+    // Spec 0030: as the service's adapter settles a start that printed no job id. This copies its choice, so it
+    // proves the mod's side alone; brigade/service/claude.test.mjs (claim 18 and the 0030 tests) covers the service's.
     const list = async () => {
       const claude = await ports.program('claude')
       return ports.run([claude.value, 'agents', '--json', '--all'], { timeoutMs: 15000 })
@@ -10808,11 +10809,12 @@ test('0030 C1: a start that exits other than 0, lists nothing and leaves no work
   const r = await startTool($, { name: 'one' })
   expect(r.text).toBe(refusedStart(NONE_STARTED))
   expect(r.text).not.toContain('secret')
-  expect([claudes(), listings()]).toEqual([1, 1])
+  // A first look and a second a moment later, before it says nothing started.
+  expect([claudes(), listings()]).toEqual([1, 2])
   // Nothing started, so the same name may be tried again, and this time it starts.
   out.start = argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n`)
   expect((await startTool($, { name: 'one' })).text).toMatch(/^Started one: job ab12cd34\. /)
-  expect([claudes(), listings()]).toEqual([2, 1])
+  expect([claudes(), listings()]).toEqual([2, 2])
 })
 
 test('0030 C2: a start that prints no id while the listing shows its name fresh in the folder answers Started with that job', async ($, on) => {

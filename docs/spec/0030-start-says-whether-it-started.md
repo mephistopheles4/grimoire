@@ -16,9 +16,11 @@ still starting, with no job, and marked it `crash`. The lead's connection was
 cut off, and the mod turns a call the service never answered into "Not started".
 No session, worktree folder or branch with the member's name exists, so `claude`
 made nothing. The three starts in the same minute had already answered: the mod
-runs one lead's starts one at a time, so they did not race this one. Neither the
-fetch nor a time limit failed. The service writes no line when it ends, so why it
-ended is not on record.
+runs one lead's starts one at a time, so they did not race this one. The worktree
+add was never reached or made nothing. Whether the fetch ended, or `claude` had
+begun, is not on record: the service died during the start, before either result
+was kept. The service writes no line when it ends, so why it ended stays open
+until S2.3's line shows it the next time.
 
 ## S2. What changes
 
@@ -32,7 +34,8 @@ and the branch `-w` makes, as the name check does.
 - **One row found:** the member started. The answer is the usual `Started`
   answer, with that row's job id, and the install goes on.
 - **No row, no worktree folder, no branch, the listing read whole, and `claude`
-  exited by itself with a code other than 0:** nothing started, for sure. The
+  exited by itself with a code other than 0, at a first look and again a second
+  later:** nothing started, for sure. The
   start is refused in fixed words, `claude did not start it: no session,
   worktree or branch with its name exists`, so the mod adds "Nothing was
   started." and frees the name for another try.
@@ -54,7 +57,7 @@ followed by `It may have started: tell the owner, who can look for the name <nam
 
 **S2.3 The service writes why it ended.** A signal that ends the service, an
 error nothing caught, and a promise rejection nothing handled each write one line
-to `service.log` before the service ends. A service killed outright still writes
+to `service.log` before the service ends, from before the service starts. A service killed outright still writes
 nothing, and the missing line then says so.
 
 ## S3. Not changed

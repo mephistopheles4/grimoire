@@ -217,7 +217,7 @@ test('claim 18, 0030 C1: a start in a folder Claude Code does not trust, which l
   assert.deepEqual(await modStart(lead), { refused: NONE_STARTED });
   assert.equal(await lead.call('start', fields({ name: 'second' })), `Refused: ${NONE_STARTED}.`);
   assert.deepEqual(records().map(record => [record.state, record.reason]), [['failed', 'none'], ['failed', 'none']]);
-  assert.deepEqual(programs().filter(p => p.startsWith('claude')), ['claude --bg', 'claude agents', 'claude --bg', 'claude agents']);
+  assert.deepEqual(programs().filter(p => p.startsWith('claude')), ['claude --bg', 'claude agents', 'claude agents', 'claude --bg', 'claude agents', 'claude agents']);
   for (const file of ['start.log', 'service.log']) assert.ok(!readFileSync(join(at.folder, file), 'utf8').includes(SECRET), file);
 });
 

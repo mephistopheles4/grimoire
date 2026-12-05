@@ -21,8 +21,10 @@ if (role === 'launch') {
 } else if (role === 'service') {
   const settings = readSettings(folder)
   const harnesses = new Map([...acpHarnesses(settings, folder), [CLAUDE_CODE, claudeAdapter()]])
-  const service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
-  logEnds(process, openFiles(folder).error, () => service?.close())
+  // Installed before the start, so a crash or a signal during it writes its line too; a signal before the service exists ends the process.
+  let service: Awaited<ReturnType<typeof startService>> | undefined
+  logEnds(process, openFiles(folder).error, () => (service ? service.close() : process.exit(0)))
+  service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
   await service?.done
   process.exit(0)
 } else if (role === 'edited') {
