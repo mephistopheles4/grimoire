@@ -1,11 +1,11 @@
 import {
   AHEAD_MS, SESSION_ID, oneLine,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { SessionRow } from './roster.ts'
 import {
   ENVELOPE,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 
 // The decision log's rules (spec 402, S5.1 and S5.2): what a log_decision

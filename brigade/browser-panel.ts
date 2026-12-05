@@ -6,23 +6,23 @@
 import type { EngineInterface } from 'claude-code'
 import {
   markKey,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import type { DecisionLog, Level, MarksFile } from './decisions.ts'
 import {
   oneLine,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr } from './roster.ts'
 import {
   browserAnswer,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
 import type { Pair, Roster } from './types'
 import {
   prAnswer,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import type { Moves } from './view.ts'
 

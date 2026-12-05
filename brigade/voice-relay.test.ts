@@ -81,7 +81,7 @@ function world(on: On) {
   on('session.end', () => ({ sessionId: 'a1b2c3d4-0000-4000-8000-000000000000' }))
   on('turn.start', (_$, e: any) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  on('turn.abort', () => undefined)
+  on('turn.abort', () => undefined as any)
   return w
 }
 

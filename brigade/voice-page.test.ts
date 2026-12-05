@@ -242,7 +242,7 @@ describe('the Incantation page', () => {
     expect([await isDrawn(), w.toasts]).toEqual([true, [VOICE_SAYS.notHidden]])
     w.isThere = true
     await band.press({ key: 'hide-band' })
-    expect([await isDrawn(), Object.keys(w.asked.at(-1))]).toEqual([false, ['isThere']])
+    expect([await isDrawn(), Object.keys(w.asked.at(-1)!)]).toEqual([false, ['isThere']])
     await goOn(12_000)
     expect(await isDrawn()).toBe(false)
     // A reload: voice goes on and has not started. The module is bare for a while, as in GRIM-181's test.

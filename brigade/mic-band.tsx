@@ -3,20 +3,20 @@ import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
   EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { Line, MicFrame, MicWord } from './mic-view.ts'
 import {
   relayBound, relayResumed,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
   VOICE_SAYS, isPageThere, openVoicePage, showVoicePage, takeStart,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
   orbSvg,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './mic-svg.ts'
 
 // The Incantation mic band: a row above the prompt that shows what the voice

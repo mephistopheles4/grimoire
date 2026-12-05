@@ -62,26 +62,26 @@ import {
   probeHost,
   windowsEnv,
   rowMove,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
   ENVELOPE as STOP_ENVELOPE, stopAnswer, stopTarget,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
   CHANGED as QUICK_CHANGED, DRAFT as QUICK_DRAFT, FILL_FAILED as QUICK_FILL_FAILED, boxIsBlank, quickAction, quickDigest, quickPress, quickSurface,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './quick.ts'
 import {
   DESCRIPTION as START_DESCRIPTION,
   NOT_STARTED,
   checkInputs,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
 import {
   browserAnswer,
   engineAnswer,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
 import type { BrowserAnswer, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
 import {
@@ -93,7 +93,7 @@ import {
   isTypedHere,
   pressId,
   stateOf,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 import type { Inputs as StartInputs } from './start.ts'
 import type { GhPr, HostOs, LinkParts, Placed, SessionRow, StatAnswer } from './roster.ts'
@@ -154,17 +154,17 @@ import {
   leadFlagKeys,
   withLeadFlags,
   writerName,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
   RECORDS_UNREAD, awayTitles, harnessName, hasMessages, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { Kept } from './messages.ts'
 import {
   messagesFile, newest, readKept,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './messages.ts'
 import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
@@ -254,50 +254,50 @@ import {
   warmthFrom,
   warmthLine,
   withoutSize,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 import {
   registerWriter, writerEpoch, writerSession,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './writer.ts'
 import {
   commandNote, endTurn, LEVEL3_ENDED_NOTE, LEVEL3_PRESSED_NOTE, SEND_TOOL, sendsMessage, tally,
   onLeadMembers, onLeadNote, stillOnLead, type OnLead,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
   heardFrom, landed as quietLanded, newWatch, quietCheck, released as quietReleased, sentTo,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
   newPrWatch, parseWatch, prNote, prReleased, readDone, watchRun,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './prs.ts'
 import type { WatchedPr } from './prs.ts'
 import {
   coldRefusal, needsListing, resolveListed,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './send.ts'
 import {
   HINT, brigadeRows,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './command-hint.ts'
 import {
   registerMic,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './mic-band.tsx'
 import {
   registerVoicePage,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
   registerRelay, relayStart, relayTurnStart,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
   DESCRIPTION as WARNING_DESCRIPTION, SCHEMA as WARNING_SCHEMA, STORE_KEY as WARNING_KEY, TOOL as WARNING_TOOL, ackFrom, registerWarning,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './warning.tsx'
 
 // The Brigade pane: one compact row per session a lead session started, in

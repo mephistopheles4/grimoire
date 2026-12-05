@@ -1,6 +1,6 @@
 import {
   HUES,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { MicWord } from './mic-view.ts'
 

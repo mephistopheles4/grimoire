@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import {
   ALSO, RISKS, TITLE, WORDING, isAcknowledged, versionOf,
-// @ts-expect-error TS5097: Node needs the extension.
+// @ts-ignore TS5097: Node needs the extension.
 } from './warning-text.ts'
 import type { Ack } from './warning-text.ts'
 
