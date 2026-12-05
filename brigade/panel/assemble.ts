@@ -17,12 +17,30 @@ export const readPart = (folder: string, name: string) => readFileSync(join(fold
 const read = (name: string) => readPart(import.meta.dirname, name)
 const hash = (text: string) => createHash('sha256').update(text).digest('base64')
 
+/** A module the page shares with the mod and the service (docs/spec/0032-brigade-shared-view.md,
+ *  S3.1), as a script: `const <name> = (() => { … return { … } })();`. It may hold no `import`, and
+ *  an `export` only as `export const` or `export function` at the start of a line. */
+export function wrapModule(text: string, name: string): string {
+  const code = (part: string) => part.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')
+  if (/\bimport\b/.test(code(text))) throw new Error(`${name}: a shared module may import nothing.`)
+  const names: string[] = []
+  const body = text.replace(/^export (const|function) ([A-Za-z_$][\w$]*)/gm, (_, kind, found) => {
+    names.push(found)
+    return `${kind} ${found}`
+  })
+  if (/\bexport\b/.test(code(body))) throw new Error(`${name}: a shared module exports only by \`export const\` or \`export function\` at the start of a line.`)
+  return `const ${name} = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();\n`
+}
+
+/** The view rules, as the page's `viewModel`. */
+export const viewModelScript = () => wrapModule(readPart(join(import.meta.dirname, '..'), 'view-model.mjs'), 'viewModel')
+
 /** What each page has: the look, the way to the app, and what it draws with. */
 export const sharedStyle = () => read('panel.css')
 export const sharedScript = () => read('bridge.js') + read('draw.js')
 
 /** The whole page, with `HOST_MARK` in place of the app. */
-export function assemblePage(style = sharedStyle(), script = sharedScript() + read('panel.js'), template = read('template.html')): string {
+export function assemblePage(style = sharedStyle(), script = sharedScript() + viewModelScript() + read('panel.js'), template = read('template.html')): string {
   if (/<\/(script|style)/i.test(style + script)) throw new Error('A part of the page would end its own element.')
   const parts: { [name: string]: string } = { style, script, styleHash: hash(style), scriptHash: hash(script) }
   return template.replace(/\{\{(\w+)\}\}/g, (mark, name) => parts[name] ?? mark)
@@ -32,7 +50,7 @@ export function assemblePage(style = sharedStyle(), script = sharedScript() + re
 export const browserScript = () => read('browser.js') + read('draw.js')
 
 /** A page for a browser, by default the panel, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
-export function assembleBrowserPage(style = sharedStyle(), script = browserScript() + read('panel.js'), template = read('browser.html')): { html: string; policy: string } {
+export function assembleBrowserPage(style = sharedStyle(), script = browserScript() + viewModelScript() + read('panel.js'), template = read('browser.html')): { html: string; policy: string } {
   return {
     html: assemblePage(style, script, template),
     policy: `default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`,

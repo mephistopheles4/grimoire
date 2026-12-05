@@ -1968,7 +1968,7 @@ const groupsOf = async (m: any): Promise<string> => {
   return text.slice(Math.max(0, text.search(/[▾▸] Waiting on you/)))
 }
 for (const surface of SURFACES) {
-  test(`${surface}: cards sit under Working in roster order, then a folded Done · stopped bar, after an empty Waiting on you`, async ($, on) => {
+  test(`${surface}: cards sit under Working in roster order, then a folded Done and stopped bar, after an empty Waiting on you`, async ($, on) => {
     await grouped(on, $, ALL)
     const m = await mountOn($, surface)
     const text = await groupsOf(m)
@@ -1979,7 +1979,7 @@ for (const surface of SURFACES) {
     expect(at('▾ Working 3')).toBeLessThan(at('work-one'))
     expect(at('work-one')).toBeLessThan(at('need-one'))
     expect(at('need-one')).toBeLessThan(at('need-two'))
-    expect(at('need-two')).toBeLessThan(at('▸ Done · stopped 2'))
+    expect(at('need-two')).toBeLessThan(at('▸ Done and stopped 2'))
     // Closed on open: the done and stopped cards are not drawn.
     expect(text.includes('done-one')).toBe(false)
     expect(text.includes('stop-one')).toBe(false)
@@ -2015,7 +2015,7 @@ for (const surface of SURFACES) {
     await grouped(on, $, { cards: [card('only', { status: 'done' })], todos: [] })
     const m = await mountOn($, surface)
     const text = await textOf(m)
-    expect(text.includes('▸ Done · stopped 1')).toBe(true)
+    expect(text.includes('▸ Done and stopped 1')).toBe(true)
     expect(text.includes('Decisions and reviews.')).toBe(true)
     expect(text.includes('No session is working.')).toBe(true)
     expect(text.includes('No cards in the roster yet.')).toBe(false)
@@ -2030,17 +2030,17 @@ for (const surface of SURFACES) {
     for (const hint of ['Decisions and reviews.', 'No session is working.']) expect(text.includes(hint)).toBe(true)
   })
 
-  test(`${surface}: a press on the Done · stopped bar opens it, and a second press folds it`, async ($, on) => {
+  test(`${surface}: a press on the Done and stopped bar opens it, and a second press folds it`, async ($, on) => {
     await grouped(on, $, ALL)
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-finished' })
     const opened = await groupsOf(m)
-    expect(opened.includes('▾ Done · stopped 2')).toBe(true)
-    expect(opened.indexOf('▾ Done · stopped')).toBeLessThan(opened.indexOf('done-one'))
+    expect(opened.includes('▾ Done and stopped 2')).toBe(true)
+    expect(opened.indexOf('▾ Done and stopped')).toBeLessThan(opened.indexOf('done-one'))
     expect(opened.indexOf('done-one')).toBeLessThan(opened.indexOf('stop-one'))
     if (surface === 'terminal') {
       // The idle cards above draw ○; the finished ones below draw ✓ and –.
-      expect(opened.slice(opened.indexOf('▾ Done · stopped')).includes('○')).toBe(false)
+      expect(opened.slice(opened.indexOf('▾ Done and stopped')).includes('○')).toBe(false)
       expect(opened.includes('✓')).toBe(true)
       expect(opened.includes('–')).toBe(true)
     } else {
@@ -2053,7 +2053,7 @@ for (const surface of SURFACES) {
     }
     await m.press({ key: 'grp-finished' })
     const closed = await groupsOf(m)
-    expect(closed.includes('▸ Done · stopped 2')).toBe(true)
+    expect(closed.includes('▸ Done and stopped 2')).toBe(true)
     expect(closed.includes('done-one')).toBe(false)
   })
 
@@ -2072,12 +2072,12 @@ for (const surface of SURFACES) {
     expect(both.includes('▸ Working 3')).toBe(true)
   })
 
-  test(`${surface}: Done · stopped starts folded each time the pane opens`, async ($, on) => {
+  test(`${surface}: Done and stopped starts folded each time the pane opens`, async ($, on) => {
     const w = await grouped(on, $, ALL)
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-finished' })
     await m.press({ key: 'grp-working' })
-    expect((await groupsOf(m)).includes('▾ Done · stopped')).toBe(true)
+    expect((await groupsOf(m)).includes('▾ Done and stopped')).toBe(true)
     // The pane goes from the engine's list; the next roster tick sees it and
     // stops every read. Then the owner opens it again.
     w.open = false
@@ -2085,17 +2085,17 @@ for (const surface of SURFACES) {
     await brigade($)
     await w.clock.settle()
     const text = await groupsOf(m)
-    expect(text.includes('▸ Done · stopped 2')).toBe(true)
+    expect(text.includes('▸ Done and stopped 2')).toBe(true)
     expect(text.includes('▾ Working 3')).toBe(true)
   })
 
-  test(`${surface}: a second /brigade while the pane is open folds Done · stopped too`, async ($, on) => {
+  test(`${surface}: a second /brigade while the pane is open folds Done and stopped too`, async ($, on) => {
     await grouped(on, $, ALL)
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-finished' })
-    expect((await groupsOf(m)).includes('▾ Done · stopped')).toBe(true)
+    expect((await groupsOf(m)).includes('▾ Done and stopped')).toBe(true)
     await brigade($)
-    expect((await groupsOf(m)).includes('▸ Done · stopped 2')).toBe(true)
+    expect((await groupsOf(m)).includes('▸ Done and stopped 2')).toBe(true)
   })
 
   for (const planted of [['__proto__', 'constructor', 'toString'], 'finished', 5, [5, null, {}, 'Finished']] as const) {
@@ -2103,13 +2103,13 @@ for (const surface of SURFACES) {
       await grouped(on, $, ALL, (key, value) => (key === 'folded' ? planted : value))
       const m = await mountOn($, surface)
       const text = await groupsOf(m)
-      expect(text.includes('▾ Done · stopped 2')).toBe(true)
+      expect(text.includes('▾ Done and stopped 2')).toBe(true)
       expect(text.includes('done-one')).toBe(true)
       expect(text.includes('need-one')).toBe(true)
     })
   }
 
-  test(`${surface}: the Done · stopped bar counts the reports of its cards, and an open card's report line uses →`, async ($, on) => {
+  test(`${surface}: the Done and stopped bar counts the reports of its cards, and an open card's report line uses →`, async ($, on) => {
     await grouped(on, $, ALL)
     const send = (from: string, text: string) =>
       $.session.receive({ origin: { kind: 'peer' }, text: `<cross-session-message from="${from}">\n${text}\n</cross-session-message>` })
@@ -2118,7 +2118,7 @@ for (const surface of SURFACES) {
     await send('done-one', 'one more thing')
     await send('work-one', 'still going')
     const m = await mountOn($, surface)
-    expect((await groupsOf(m)).includes('▸ Done · stopped 2 · 3 reports')).toBe(true)
+    expect((await groupsOf(m)).includes('▸ Done and stopped 2 · 3 reports')).toBe(true)
     await m.press({ key: 'grp-finished' })
     const text = await groupsOf(m)
     expect(text.includes('→ one more thing')).toBe(true)
@@ -2169,7 +2169,7 @@ for (const surface of SURFACES) {
     await m.press({ key: 'grp-finished' })
     const text = await textOf(m)
     expect(text.includes('▾ Working 3')).toBe(true)
-    expect(text.includes('▾ Done · stopped 2')).toBe(true)
+    expect(text.includes('▾ Done and stopped 2')).toBe(true)
     expect(text.includes('odd-')).toBe(false)
     expect(text.includes('__proto__')).toBe(false)
     expect(text.includes('paused')).toBe(false)
@@ -2380,7 +2380,7 @@ for (const surface of SURFACES) {
     expect(text.split('◆').length - 1).toBe(7)
     expect(text.split('Replying re-reads').length - 1).toBe(0)
     expect(text.split('Reply within').length - 1).toBe(0)
-    const from = text.indexOf('▾ Done · stopped')
+    const from = text.indexOf('▾ Done and stopped')
     expect(from).toBeGreaterThan(-1)
     const finished = text.slice(from)
     expect(finished.includes('◆')).toBe(false)
@@ -2727,7 +2727,7 @@ for (const surface of SURFACES) {
     const lines = texts(all, '◆ transcript not found')
     expect(lines.length).toBe(2)
     for (const l of lines) expect(l.props.dimColor).toBe(true)
-    expect(text.slice(text.indexOf('▾ Done · stopped')).includes('◆')).toBe(false)
+    expect(text.slice(text.indexOf('▾ Done and stopped')).includes('◆')).toBe(false)
     expect(texts(all, '◆ cache').length).toBe(0)
   })
 }
@@ -2909,7 +2909,7 @@ for (const surface of SURFACES) {
       expect(found[0]?.props.color).toBe(tone)
     }
     // The finished card and the unknown model draw no meter.
-    expect(text.slice(text.indexOf('▾ Done · stopped')).includes('◆')).toBe(false)
+    expect(text.slice(text.indexOf('▾ Done and stopped')).includes('◆')).toBe(false)
     expect(text.includes('950k')).toBe(false)
     // The meter sits in the cache block, under the cache bar.
     const rows = meterRows(all).filter(r => !spoken(r).endsWith('150k'))
@@ -4480,7 +4480,7 @@ test('desktop, C6: a card that changed group closes its popover, and so does a p
   expect(r.ok).toBe(true)
   expect(await itemKeys(m)).toEqual([])
   expect(await layerRows(m)).toBe(0)
-  // The card sits under Done · stopped, folded on open; open it, then its menu.
+  // The card sits under Done and stopped, folded on open; open it, then its menu.
   await m.press({ key: 'grp-finished' })
   await m.press({ key: 'menu-1-worker' })
   expect((await itemKeys(m)).sort()).toEqual(['dismiss-1-worker', 'dismiss-3-finisher', 'openlink-1-worker', 'split-1-worker'])
@@ -5463,7 +5463,7 @@ for (const surface of SURFACES) {
     expect(after.includes('work-one')).toBe(false)
     // The idle card is dismissed too, for this one wait, and never enters the stored dismissed list (581 C5).
     expect(after.includes('need-one')).toBe(false)
-    expect(after.includes('▸ Done · stopped 1')).toBe(true)
+    expect(after.includes('▸ Done and stopped 1')).toBe(true)
     const stored = w.states.filter(([k]: [string, string]) => k === 'dismissed').at(-1)?.[1] ?? ''
     expect(stored).toContain('work-one')
     expect(stored).not.toContain('need-one')
@@ -5474,7 +5474,7 @@ for (const surface of SURFACES) {
     await w.clock.settle()
     const back = await textOf(m)
     expect(back.includes('work-one')).toBe(true)
-    expect(back.includes('▸ Done · stopped 1')).toBe(true)
+    expect(back.includes('▸ Done and stopped 1')).toBe(true)
   })
 
   test(`${surface}: Dismiss is on working, done and stopped cards, and on a waiting one on Desktop only; a card dismissed while working shows again, under Working, when it turns idle`, async ($, on) => {
@@ -5785,7 +5785,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
     await w.clock.advance(10000)
     await w.clock.settle()
-    await draws('Working 3', 'Done · stopped 1')
+    await draws('Working 3', 'Done and stopped 1')
     expect(`${text}${JSON.stringify(w.states)}`.includes('SECRET')).toBe(false)
 
     w.put(`${SERVICE_RECORDS}${SEP}${'4'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
@@ -5985,11 +5985,11 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await m.find({ key: 'showdismissed' })).toBeUndefined()
   })
 
-  test(`GRIM-170 claims 3 and 4, ${surface}: Dismiss all empties Done · stopped and no other group, and it stays empty after a reload`, async ($, on) => {
+  test(`GRIM-170 claims 3 and 4, ${surface}: Dismiss all empties Done and stopped and no other group, and it stays empty after a reload`, async ($, on) => {
     const { w, m, shown, poll } = await awayPane(on, $, surface)
     await m.press({ key: 'dismissall' })
     expect(await shown()).toEqual(BUSY)
-    expect((await textOf(m)).includes('Done · stopped 0')).toBe(true)
+    expect((await textOf(m)).includes('Done and stopped 0')).toBe(true)
     expect(await m.find({ key: 'dismissall' })).toBeUndefined()
     // The list is in plugin state, which a reload keeps; the module's own memory goes with it.
     expect(JSON.parse(w.states.filter(([k]) => k === 'putAway').at(-1)?.[1] ?? '[]')).toEqual(['done-card', 'carded', AWAY_ID(1), AWAY_ID(2), AWAY_ID(3)])
@@ -6058,7 +6058,7 @@ const poll = async (w: World) => {
 }
 const groupText = async (m: any, group: string) => {
   const text = await groupsOf(m)
-  const heads = ['Waiting on you', 'Working', 'Done · stopped', 'Open', 'Merged', 'Closed']
+  const heads = ['Waiting on you', 'Working', 'Done and stopped', 'Open', 'Merged', 'Closed']
   const at = text.search(new RegExp(`[▾▸] ${group}`))
   if (at < 0) return ''
   const rest = text.slice(at + 2)
@@ -7842,11 +7842,12 @@ const level3Text = (at: number) => `Autonomy level 3 (Turbo), set by a press at 
 const level3 = (at: number) => new RegExp(`^${level3Text(at).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
 const NOT_CHANGED = /^Not changed: the decision log could not be written$/
 const RESET_LINE = /^Autonomy reset to 1 and the reset could not be logged$/
-// #496: one sentence under the slider; read_autonomy and the docs keep the full list.
+// #496: one sentence under the slider, the panel's words too (spec 0032, S3.3, 6);
+// read_autonomy and the docs keep the full list.
 const LEVEL_3_LINE =
-  'Turbo: the lead decides everything toward your goal, what your user-level instructions file keeps for you included, logs and flags each decision, and stops for nothing but Claude\'s own guardrails and the harness.'
+  "The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it."
 const LEVEL_2_LINE =
-  'Auto: the lead decides and logs each decision, a checkpoint your user-level instructions file makes the lead\'s flagged pick included; what the file or the skill says waits for you waits as a to-do.'
+  'The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.'
 // The pane's own entries, as the log keeps them, by source, pick, why and level.
 const ownEntries = (w: World): string[] => (parsed(w, LOG)?.entries ?? []).map((e: any) => `${e.source} ${e.pick} · ${e.why} · level ${e.level}`)
 
@@ -8668,7 +8669,7 @@ for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
       expect(labels.length).toBe(view === 'view-decisions' ? 2 : 1)
       for (const label of labels) expect(label.props.color).toBeUndefined()
     }
-    expect(await shows(/^Manual: the lead asks you on every decision\.$/)).toBe(true)
+    expect(await shows(/^The lead asks you on every decision\.$/)).toBe(true)
     await press($, 'level-2')
     expect(await mounted.find({ type: 'Text', text: LEVEL_2_LINE })).toBeDefined()
     await press($, 'level-1')

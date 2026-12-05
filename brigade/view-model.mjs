@@ -1,0 +1,161 @@
+// What a lead's view shows, decided once for the Brigade pane (register.tsx,
+// view.ts) and the Brigade panel (panel/panel.js, service/panel-view.ts):
+// which cards show and in which group, their words, when one may be dismissed
+// and when it comes back, the level's words, an age and a reset time
+// (docs/spec/0032-brigade-shared-view.md, S3). Each surface keeps its own
+// drawing, and its own list of the cards dismissed there.
+//
+// This file runs in three places: the mod's engine and Node load it as a
+// module, and panel/assemble.ts puts it into the page's script. So it imports
+// nothing, touches no DOM and no Node, and exports only `export const` and
+// `export function` at the start of a line, which is all assemble.ts accepts.
+
+/**
+ * The page's checks refuse two opening braces in a row, so no type here is
+ * written as an object literal inside the braces of a tag.
+ * @typedef {object} StatusLook
+ * @property {string} glyph
+ * @property {string} word
+ * @property {string} color
+ * @property {string} cls
+ * @property {'working' | 'finished'} group
+ * @typedef {object} Shown A card as one surface shows it.
+ * @property {string} [word]
+ * @property {string} [group]
+ * @property {unknown} [settings]
+ * @property {Member} [member]
+ * @property {unknown} [since]
+ * @typedef {object} Member
+ * @property {string} [state]
+ * @typedef {object} Look
+ * @property {string | undefined} word
+ * @property {string | undefined} group
+ * @typedef {object} Form
+ * @property {boolean} [short]
+ * @typedef {'desktop' | 'terminal' | 'panel'} Surface
+ * @typedef {1 | 2 | 3} Level
+ */
+
+/** The four stored statuses: working, idle, done, stopped, in the strip's and
+ *  legend's display order. An older roster's `needs-you` is read as `idle`
+ *  before it gets here (`card()` in roster.ts).
+ *  @type {ReadonlyMap<string, StatusLook>} */
+export const STATUS = new Map([
+  ['working', { glyph: '◐', word: 'working', color: 'suggestion', cls: 'ok', group: 'working' }],
+  ['idle', { glyph: '○', word: 'idle', color: 'warning', cls: 'idle', group: 'working' }],
+  ['done', { glyph: '✓', word: 'done', color: 'success', cls: 'done', group: 'finished' }],
+  ['stopped', { glyph: '–', word: 'stopped', color: 'inactive', cls: 'stopped', group: 'finished' }],
+])
+
+/** A stored status's look, or undefined for anything but the four words: a
+ *  card of no known status is shown nowhere (S3.3, 2).
+ *  @param {unknown} status
+ *  @returns {StatusLook | undefined} */
+export const statusOf = status => (typeof status === 'string' ? STATUS.get(status) : undefined)
+
+/** A card's word and group once its member's state is known: a failed member,
+ *  or one not answering, shows that word under Working, and a member done or
+ *  stopped moves a working or idle card to the third group (S3.3, 3).
+ *  @param {Shown} card
+ *  @returns {Look} */
+export function lookOf({ word, group, settings, member }) {
+  const state = member?.state
+  if (state === 'failed' && settings === undefined) return { word: 'failed', group: 'working' }
+  if (word === 'working' || word === 'idle') {
+    if (state === 'failed' || state === 'not answering') return { word: state, group: 'working' }
+    if (state === 'done' || state === 'stopped') return { word: state, group: 'finished' }
+  }
+  return { word, group }
+}
+
+/** The Sessions groups' titles, by key, in the order both surfaces draw them
+ *  (S3.3, 1).
+ *  @type {ReadonlyMap<string, string>} */
+export const SESSION_GROUPS = new Map([
+  ['waiting', 'Waiting on you'],
+  ['working', 'Working'],
+  ['finished', 'Done and stopped'],
+])
+
+/** @type {Readonly<Record<Surface, readonly string[]>>} */
+const DISMISSABLE = {
+  desktop: ['working', 'idle', 'done', 'stopped'],
+  terminal: ['working', 'done', 'stopped'],
+  panel: ['idle', 'done', 'stopped', 'failed'],
+}
+
+/** Whether a card showing `word` offers Dismiss on `surface` (S3.3, 4): a
+ *  waiting card's Dismiss is Desktop's alone, and the panel offers none on a
+ *  working card.
+ *  @param {string | undefined} word
+ *  @param {Surface} surface
+ *  @returns {boolean} */
+export const canDismiss = (word, surface) => word !== undefined && (DISMISSABLE[surface] ?? []).includes(word)
+
+/** Whether a card dismissed while it showed `was` shows again now (S3.3, 5): an
+ *  idle one when it stops being idle or waits again from a new time, a working
+ *  one when it turns idle, and any other when it works or waits again.
+ *  @param {Shown} was
+ *  @param {Shown} now
+ *  @returns {boolean} */
+export function isBack(was, now) {
+  if (was.word === 'idle') return now.word !== 'idle' || now.since !== was.since
+  if (was.word === 'working') return now.word === 'idle'
+  return now.word === 'working' || now.word === 'idle'
+}
+
+/** The levels' names.
+ *  @type {Readonly<Record<Level, string>>} */
+export const LEVEL_NAMES = { 1: 'Manual', 2: 'Auto', 3: 'Turbo' }
+
+/** What each level lets the lead do, in one sentence each, under the slider of
+ *  both surfaces (S3.3, 6). read_autonomy and the docs keep the full list.
+ *  @type {Readonly<Record<Level, string>>} */
+export const LEVEL_LINES = {
+  1: 'The lead asks you on every decision.',
+  2: 'The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.',
+  3: "The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.",
+}
+
+const MINUTE = 60000
+const HOUR = 3600000
+const DAY = 86400000
+/** How far ahead of the clock a time may be and still have an age. */
+export const AHEAD_MS = 2 * MINUTE
+
+/** A span as its largest whole unit: "Nm", "Nh" or "Nd".
+ *  @param {number} ms
+ *  @returns {string} */
+export const lasting = ms => (ms < HOUR ? `${Math.floor(ms / MINUTE)}m` : ms < DAY ? `${Math.floor(ms / HOUR)}h` : `${Math.floor(ms / DAY)}d`)
+
+/** A time on the clock as an age: `now` under a minute, then whole minutes,
+ *  hours and days. A time that is not a whole number from 0 to 2^53 - 1, or is
+ *  more than 2 minutes ahead of the clock, has no age (S3.3, 8).
+ *  @param {unknown} since
+ *  @param {number} now
+ *  @returns {string | undefined} */
+export function ageText(since, now) {
+  if (typeof since !== 'number' || !Number.isSafeInteger(since) || since < 0 || !Number.isFinite(now)) return undefined
+  const gap = now - since
+  if (gap < -AHEAD_MS) return undefined
+  return gap < MINUTE ? 'now' : lasting(gap)
+}
+
+/** When a limit resets, from its time on the clock (S3.3, 7). The long form,
+ *  for the pane: "Resets in N d N hr", "Resets in N hr N min" or "Resets in N
+ *  min", a time in the past reading as 0 min. The short form, for the panel's
+ *  row: "resets in 2h", never under a minute. Undefined for a time that is not
+ *  a number.
+ *  @param {number | undefined} at
+ *  @param {number} now
+ *  @param {Form} [form]
+ *  @returns {string | undefined} */
+export function resetsIn(at, now, form = {}) {
+  if (typeof at !== 'number' || !Number.isFinite(at) || !Number.isFinite(now)) return undefined
+  if (form.short === true) return `resets in ${lasting(Math.max(MINUTE, at - now))}`
+  const mins = Math.max(0, Math.round((at - now) / MINUTE))
+  const d = Math.floor(mins / 1440)
+  const h = Math.floor((mins % 1440) / 60)
+  const m = mins % 60
+  return `Resets in ${d > 0 ? `${d} d ${h} hr` : h > 0 ? `${h} hr ${m} min` : `${m} min`}`
+}

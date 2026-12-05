@@ -941,7 +941,9 @@ export function sourceLabel(e: DecisionEntry, writer: string, mine = false): str
 export type Level = 1 | 2 | 3
 // Level 3 was "Full throttle" until issue 464 renamed it "Turbo mode", and
 // "Turbo mode" until issue 496 renamed it "Turbo".
-export const LEVEL_NAMES: Readonly<Record<Level, string>> = { 1: 'Manual', 2: 'Auto', 3: 'Turbo' }
+// The levels' names are the pane's and the panel's both (docs/spec/0032-brigade-shared-view.md, S3).
+import { LEVEL_NAMES } from './view-model.mjs'
+export { LEVEL_NAMES }
 /** A level as an option of the pane's entries: "1 Manual", "2 Auto", "3 Turbo". */
 export const levelOption = (l: Level) => `${l} ${LEVEL_NAMES[l]}`
 const LEVEL_OPTIONS = ([1, 2, 3] as const).map(levelOption)

@@ -8,6 +8,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './decisions.ts'
 import type { Meter, Pair, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
+// The rules both the pane and the panel draw by (docs/spec/0032-brigade-shared-view.md, S3).
+import { SESSION_GROUPS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
+
+export { STATUS, ageText, resetsIn, statusOf }
 
 // What the Brigade pane draws, worked out from plain values: the render hook
 // in register.tsx only turns these results into elements. Plain TypeScript
@@ -165,19 +169,11 @@ function isoTime(text: string): number | undefined {
   return new Date(Date.UTC(Number(y), month - 1, day)).getUTCDate() === day && Number.isFinite(at) ? at : undefined
 }
 
-/** "Resets in N d N hr", "Resets in N hr N min" or "Resets in N min", or
- *  undefined when the time is missing or not a valid ISO time. A time in the
- *  past reads as 0 min. */
-export function resetsIn(iso: string | undefined, now: number): string | undefined {
-  if (iso === undefined) return undefined
-  const at = isoTime(iso)
-  if (at === undefined || !Number.isFinite(now)) return undefined
-  const mins = Math.max(0, Math.round((at - now) / 60000))
-  const d = Math.floor(mins / 1440)
-  const h = Math.floor((mins % 1440) / 60)
-  const m = mins % 60
-  return `Resets in ${d > 0 ? `${d} d ${h} hr` : h > 0 ? `${h} hr ${m} min` : `${m} min`}`
-}
+/** A limit's reset time, read from ISO text, as the pane words it (see
+ *  `resetsIn` in view-model.mjs), or undefined when the time is missing or not
+ *  a valid ISO time. */
+export const resetsFromIso = (iso: string | undefined, now: number): string | undefined =>
+  resetsIn(iso === undefined ? undefined : isoTime(iso), now)
 
 /** A token count as the pane draws it: "Nk" from 10,000, "N.Nk" from 1,000,
  *  and "N" below that. */
@@ -288,7 +284,7 @@ function textRows(s: UsageSnapshot, now: number, samples: readonly Sample[]): Us
     rows.push({
       ...projectedCells(limit.percent, p),
       percent: percentText(limit.percent),
-      note: p?.earlyMs !== undefined ? earlyText(p.earlyMs) : (resetsIn(limit.resetsAt, now) ?? ''),
+      note: p?.earlyMs !== undefined ? earlyText(p.earlyMs) : (resetsFromIso(limit.resetsAt, now) ?? ''),
       tone: TONE.get(level(limit.percent)) ?? 'success',
       noteTone: p?.earlyMs !== undefined ? 'error' : '',
     })
@@ -384,7 +380,7 @@ function usageSvg(s: UsageSnapshot, now: number, samples: readonly Sample[]): Ex
     const name = limitName(limit.kind)
     const p = projection(limit, samples, now)
     const earlyNote = p?.earlyMs !== undefined ? earlyText(p.earlyMs) : undefined
-    const when = earlyNote ?? resetsIn(limit.resetsAt, now)
+    const when = earlyNote ?? resetsFromIso(limit.resetsAt, now)
     parts.push(barRow(y, name, when === undefined ? percentText(limit.percent) : `${when} · ${percentText(limit.percent)}`, limit.percent, p?.percent, earlyNote !== undefined))
     alt.push(
       `${name} ${percentText(limit.percent)}` +
@@ -702,7 +698,7 @@ export async function settleTicks(
 // --- Severity groups --------------------------------------------------------
 //
 // The cards sit in two groups by the status the head chef wrote: Working
-// (working and idle) and Done · stopped. Any group folds on a press, and
+// (working and idle) and Done and stopped. Any group folds on a press, and
 // STARTS_FOLDED in register.tsx says which start folded. The stored
 // roster is drawn as stored, so a status is read only through the fixed Map
 // below: one outside the four words, or one that names a prototype key, has no
@@ -719,16 +715,6 @@ export type StatusLook = {
   group: 'working' | 'finished'
 }
 
-/** The four stored statuses: working, idle, done, stopped, in the strip's and
- *  legend's display order (`LOOK_ORDER`). An older roster's `needs-you` is
- *  read as `idle` before it gets here (`card()` in roster.ts). */
-export const STATUS: ReadonlyMap<string, StatusLook> = new Map([
-  ['working', { glyph: '◐', word: 'working', color: 'suggestion', cls: 'ok', group: 'working' }],
-  ['idle', { glyph: '○', word: 'idle', color: 'warning', cls: 'idle', group: 'working' }],
-  ['done', { glyph: '✓', word: 'done', color: 'success', cls: 'done', group: 'finished' }],
-  ['stopped', { glyph: '–', word: 'stopped', color: 'inactive', cls: 'stopped', group: 'finished' }],
-] as const)
-
 /** The look of an idle card: a stored `idle` and a working card whose session
  *  is idle or waiting (see `movedLook`) draw the same. */
 export const IDLE_LOOK: StatusLook = STATUS.get('idle') as StatusLook
@@ -736,10 +722,6 @@ export const IDLE_LOOK: StatusLook = STATUS.get('idle') as StatusLook
 /** The looks in the strip's and legend's display order: working, idle, done,
  *  stopped. */
 export const LOOK_ORDER: readonly StatusLook[] = [...STATUS.values()]
-
-/** A stored status's look, or undefined for anything but the four words. */
-export const statusOf = (status: unknown): StatusLook | undefined =>
-  typeof status === 'string' ? STATUS.get(status) : undefined
 
 /** A card and its place in the roster. Every button a card draws keys on that
  *  place, never its place inside a group: the press handler finds a card by
@@ -813,9 +795,7 @@ export const GROUP_KEYS: readonly string[] = ['waiting', 'working', 'finished', 
 
 /** A group's name on its section bar. */
 export const GROUP_NAMES: ReadonlyMap<string, string> = new Map([
-  ['waiting', 'Waiting on you'],
-  ['working', 'Working'],
-  ['finished', 'Done · stopped'],
+  ...SESSION_GROUPS,
   ['pr-open', 'Open'],
   ['pr-draft', 'Draft'],
   ['pr-merged', 'Merged'],
@@ -873,19 +853,6 @@ export function pickedFrom(stored: unknown): string[] {
 /** The count a section bar adds after its name: the reports its cards sent
  *  since the pane opened, when there are any. */
 export const reportNote = (reports: number): string => (reports > 0 ? ` · ${reports} ${reports === 1 ? 'report' : 'reports'}` : '')
-
-/** A time on the engine clock as an age: `now` under a minute, then whole
- *  minutes, hours and days. A time that is not a whole number from 0 to
- *  2^53 - 1, or is more than 2 minutes ahead of the clock, has no age. */
-export function ageText(since: unknown, now: number): string | undefined {
-  if (typeof since !== 'number' || !Number.isSafeInteger(since) || since < 0 || !Number.isFinite(now)) return undefined
-  const gap = now - since
-  if (gap < -AHEAD_MS) return undefined
-  if (gap < MIN_MS) return 'now'
-  if (gap < 3600000) return `${Math.floor(gap / MIN_MS)}m`
-  if (gap < 86400000) return `${Math.floor(gap / 3600000)}h`
-  return `${Math.floor(gap / 86400000)}d`
-}
 
 const EFFORT_MARKS: ReadonlyMap<string, string> = new Map([
   ['low', 'L'],

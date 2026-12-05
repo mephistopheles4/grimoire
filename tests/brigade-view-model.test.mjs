@@ -1,0 +1,116 @@
+// The view rules the Brigade pane and the Brigade panel share
+// (docs/spec/0032-brigade-shared-view.md, S3; claims C1 to C3).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const FILE = new URL('../brigade/view-model.mjs', import.meta.url);
+const vm = await import(FILE);
+const { wrapModule, viewModelScript } = await import('../brigade/panel/assemble.ts');
+
+const MIN = 60000;
+const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
+
+// --- C1: one file, three places ------------------------------------------------
+
+test('C1: the shared file imports nothing, and the page gets the same rules as Node', () => {
+  const text = readFileSync(FILE, 'utf8');
+  assert.equal(/^\s*import\b/m.test(text), false);
+  const page = runInNewContext(`${viewModelScript()}; viewModel`);
+  assert.deepEqual(Object.keys(page).sort(), Object.keys(vm).sort());
+  assert.equal(page.resetsIn(NOW + 125 * MIN, NOW), vm.resetsIn(NOW + 125 * MIN, NOW));
+  assert.equal(page.SESSION_GROUPS.get('finished'), 'Done and stopped');
+});
+
+// --- C2: what assemble.ts takes -----------------------------------------------------
+
+test('C2: a shared file with an import is refused', () => {
+  assert.throws(() => wrapModule("import { x } from './x.mjs'\nexport const y = 1\n", 'm'), /may import nothing/);
+  assert.throws(() => wrapModule('export const y = () => import("./x.mjs")\n', 'm'), /may import nothing/);
+});
+
+test('C2: an export in any form but export const or export function at the start of a line is refused', () => {
+  for (const text of ['const y = 1\nexport { y }\n', 'export default 1\n', '  export const y = 1\n', 'export let y = 1\n', 'export class Y {}\n']) {
+    assert.throws(() => wrapModule(text, 'm'), /exports only by/, text);
+  }
+  assert.deepEqual(runInNewContext(`${wrapModule('// export, import: words in a comment\nexport const y = 1\nexport function z() { return y }\n', 'm')}; m.z()`), 1);
+});
+
+// --- C3: each rule, with the picks of S3.3 ------------------------------------------
+
+test('C3: a status has one look, and a card of no known status has none (S3.3, 2)', () => {
+  assert.deepEqual([...vm.STATUS.keys()], ['working', 'idle', 'done', 'stopped']);
+  assert.equal(vm.statusOf('idle').group, 'working');
+  assert.equal(vm.statusOf('done').group, 'finished');
+  for (const odd of ['needs-you', 'toString', '', undefined, 3]) assert.equal(vm.statusOf(odd), undefined);
+});
+
+test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
+  assert.deepEqual(vm.lookOf({ word: 'working', group: 'working', member: { state: 'failed' } }), { word: 'failed', group: 'working' });
+  assert.deepEqual(vm.lookOf({ word: 'idle', group: 'working', member: { state: 'not answering' } }), { word: 'not answering', group: 'working' });
+  assert.deepEqual(vm.lookOf({ word: 'working', group: 'working', member: { state: 'stopped' } }), { word: 'stopped', group: 'finished' });
+  assert.deepEqual(vm.lookOf({ word: 'done', group: 'finished', member: { state: 'failed' }, settings: 'x' }), { word: 'done', group: 'finished' });
+  assert.deepEqual(vm.lookOf({ word: undefined, group: undefined, member: { state: 'failed' } }), { word: 'failed', group: 'working' });
+});
+
+test('C3: the Sessions groups are titled the same on both surfaces (S3.3, 1)', () => {
+  assert.deepEqual([...vm.SESSION_GROUPS.values()], ['Waiting on you', 'Working', 'Done and stopped']);
+});
+
+test('C3: Dismiss is offered per surface (S3.3, 4)', () => {
+  const offered = surface => ['working', 'idle', 'done', 'stopped', 'failed', 'not answering'].filter(word => vm.canDismiss(word, surface));
+  assert.deepEqual(offered('desktop'), ['working', 'idle', 'done', 'stopped']);
+  assert.deepEqual(offered('terminal'), ['working', 'done', 'stopped']);
+  assert.deepEqual(offered('panel'), ['idle', 'done', 'stopped', 'failed']);
+  assert.equal(vm.canDismiss(undefined, 'desktop'), false);
+});
+
+test('C3: a dismissed card shows again when it works or waits again (S3.3, 5)', () => {
+  assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'idle', since: 1 }), false);
+  assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'idle', since: 2 }), true);
+  assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'working' }), true);
+  assert.equal(vm.isBack({ word: 'working' }, { word: 'working' }), false);
+  assert.equal(vm.isBack({ word: 'working' }, { word: 'idle' }), true);
+  for (const was of ['done', 'stopped', 'failed']) {
+    assert.equal(vm.isBack({ word: was }, { word: was }), false, was);
+    assert.equal(vm.isBack({ word: was }, { word: 'working' }), true, was);
+    assert.equal(vm.isBack({ word: was }, { word: 'idle' }), true, was);
+  }
+});
+
+test("C3: the levels' names, and one line each in the panel's words (S3.3, 6)", () => {
+  assert.deepEqual(vm.LEVEL_NAMES, { 1: 'Manual', 2: 'Auto', 3: 'Turbo' });
+  assert.equal(vm.LEVEL_LINES[1], 'The lead asks you on every decision.');
+  assert.match(vm.LEVEL_LINES[3], /Only the app's own prompts and guardrails stop it\.$/);
+});
+
+test('C3: a reset in its long form for the pane and its short form for the panel (S3.3, 7)', () => {
+  assert.equal(vm.resetsIn(NOW + 125 * MIN, NOW), 'Resets in 2 hr 5 min');
+  assert.equal(vm.resetsIn(NOW - 5 * MIN, NOW), 'Resets in 0 min');
+  assert.equal(vm.resetsIn(NOW + 125 * MIN, NOW, { short: true }), 'resets in 2h');
+  assert.equal(vm.resetsIn(NOW + 10, NOW, { short: true }), 'resets in 1m');
+  assert.equal(vm.resetsIn(NOW + (2 * 1440 + 60) * MIN, NOW, { short: true }), 'resets in 2d');
+  for (const bad of [undefined, NaN, '2026-12-05T12:00:00Z']) assert.equal(vm.resetsIn(bad, NOW), undefined);
+});
+
+test("C3: an age, with the pane's checks (S3.3, 8)", () => {
+  assert.equal(vm.ageText(NOW - 30000, NOW), 'now');
+  assert.equal(vm.ageText(NOW - 5 * MIN, NOW), '5m');
+  assert.equal(vm.ageText(NOW - 3 * 60 * MIN, NOW), '3h');
+  assert.equal(vm.ageText(NOW - 2 * 1440 * MIN, NOW), '2d');
+  assert.equal(vm.ageText(NOW + MIN, NOW), 'now');
+  for (const bad of [NOW + 3 * MIN, NOW + 0.5, -1, '1', undefined]) assert.equal(vm.ageText(bad, NOW), undefined);
+});
+
+test('C3: no copy of the shared rules is left in the pane or the panel', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const defines = (text, name) => new RegExp(`(^|\\n)\\s*(export\\s+)?(const|let|function)\\s+${name}\\b`).test(text);
+  for (const path of ['../brigade/view.ts', '../brigade/register.tsx']) {
+    for (const name of ['STATUS', 'LEVEL_LINES', 'ageText', 'resetsIn', 'statusOf']) assert.equal(defines(read(path), name), false, `${name} in ${path}`);
+  }
+  const panel = read('../brigade/panel/panel.js');
+  for (const name of ['lookOf', 'CAN_GO', 'isBack', 'LEVELS', 'SAYS', 'age', 'lasting']) assert.equal(defines(panel, name), false, `${name} in panel.js`);
+  assert.equal(/'Done · stopped'|'Done and stopped'/.test(read('../brigade/view.ts') + panel), false);
+});

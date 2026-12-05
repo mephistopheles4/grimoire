@@ -9,7 +9,8 @@
   const SHOWN_FOR = 10_000; // how long a result stands beside its control
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
-  const LEVELS = ['Manual', 'Auto', 'Turbo'];
+  // The view rules the pane draws by too (view-model.mjs; docs/spec/0032-brigade-shared-view.md, S3).
+  const { LEVEL_NAMES, LEVEL_LINES, SESSION_GROUPS, ageText, canDismiss, isBack, lookOf, resetsIn } = viewModel;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
   // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
@@ -77,16 +78,6 @@
 
   // --- a card, and what is drawn of it (C5, C6) ---
 
-  function lookOf({ word, group, settings, member }) {
-    const state = member?.state;
-    if (state === 'failed' && settings === undefined) return { word: 'failed', group: 'working' };
-    if (word === 'working' || word === 'idle') {
-      if (state === 'failed' || state === 'not answering') return { word: state, group: 'working' };
-      if (state === 'done' || state === 'stopped') return { word: state, group: 'finished' };
-    }
-    return { word, group };
-  }
-
   /** Gives each card the `uid` it had before, as a title alone does not tell two cards apart. */
   function recognise(cards) {
     const before = ui.known;
@@ -103,10 +94,6 @@
     });
     return cards.map((card, index) => ({ ...card, uid: ui.known[index].uid, look: lookOf(card) }));
   }
-
-  const CAN_GO = ['idle', 'done', 'stopped', 'failed'];
-  /** Whether a dismissed card shows again (C10). */
-  const isBack = (was, { look, since }) => (was.word === 'idle' ? look.word !== 'idle' || since !== was.since : look.word === 'working' || look.word === 'idle');
 
   // --- asking the service ---
 
@@ -228,7 +215,7 @@
     for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
     for (const card of snap.cards) {
       const was = ui.dismissed.get(card.uid);
-      if (was && isBack(was, card)) ui.dismissed.delete(card.uid);
+      if (was && isBack(was, { word: card.look.word, since: card.since })) ui.dismissed.delete(card.uid);
     }
     const ids = new Set(snap.requests.map(({ id }) => id));
     for (const kept of [ui.loaded, texts]) for (const id of kept.keys()) if (!ids.has(id)) kept.delete(id);
@@ -372,7 +359,7 @@
 
   // --- the level (A2 to A7) ---
 
-  const levelLine = level => `Autonomy level is now ${level} (${LEVELS[level - 1]}). Call read_autonomy before continuing.`;
+  const levelLine = level => `Autonomy level is now ${level} (${LEVEL_NAMES[level]}). Call read_autonomy before continuing.`;
 
   async function setLevel(level, goal) {
     if (isWaiting('level')) return;
@@ -408,7 +395,7 @@
     if (sent === 'taken') untold.delete(of);
     else {
       untold.set(of, mine.before);
-      speak(`The level is ${level} ${LEVELS[level - 1]}, but the lead was not told.`);
+      speak(`The level is ${level} ${LEVEL_NAMES[level]}, but the lead was not told.`);
     }
     render();
   }
@@ -552,11 +539,6 @@
     return day.toDateString() === new Date(now).toDateString() ? clock(time) : `${day.getDate()} ${MONTHS[day.getMonth()]} ${clock(time)}`;
   };
   const MINUTE = 60_000;
-  const lasting = ms => {
-    const minutes = Math.floor(ms / MINUTE);
-    return minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-  };
-  const age = time => (now - time < MINUTE ? 'now' : lasting(now - time));
   const many = number => number.toLocaleString('en');
   const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
 
@@ -782,7 +764,7 @@
       h('div', { class: 'grow' },
         h('div', { class: 'row top' },
           h('button', { type: 'button', id: `card-${uid}`, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, title),
-          since !== undefined && h('span', { class: 'small soft' }, age(since))),
+          since !== undefined && h('span', { class: 'small soft' }, ageText(since, now) ?? '')),
         h('p', { class: isOpen ? 'any' : 'any clip' }, work),
         facts(
           h('span', { class: isBad(look.word) ? 'bad' : undefined }, stateWords(one)),
@@ -803,7 +785,7 @@
             member?.isLive && (member.leadGone
               ? button(label('Take over', 'Taking over'), takeOver, { key: 'take', off: isWaiting(place), look: 'button main' })
               : button('Stop', askStop, { id: `stop-${uid}`, off: isWaiting(place), look: 'button stop' })),
-            CAN_GO.includes(look.word) && button('Dismiss', () => dismiss([uid])))),
+            canDismiss(look.word, 'panel') && button('Dismiss', () => dismiss([uid])))),
         asked?.kind === 'stop' && h('div', { key: 'stop', id: `question-${uid}`, class: 'question danger', tabindex: '-1' },
           h('p', { class: 'any' }, `Stop ${title}? It ends at once, even in the middle of a step.`),
           h('div', { class: 'row' },
@@ -883,13 +865,13 @@
     };
     return [
       errors.sessions !== undefined && damaged(isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
-      group('you', 'Waiting on you', waitingOnYou(), { isYours: true },
+      group('you', SESSION_GROUPS.get('waiting'), waitingOnYou(), { isYours: true },
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : 'Nothing. Permissions and to-dos show here.')),
-      group('working', 'Working', working.length, {},
+      group('working', SESSION_GROUPS.get('working'), working.length, {},
         listed('working', working.map((one, index) => card(one, index, top)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? 'No session is working.' : 'No session yet. Ask the lead in its chat to start one.')),
-      finished.length > 0 && group('finished', 'Done and stopped', finished.length, { folds: true, beside: choosing.beside },
+      finished.length > 0 && group('finished', SESSION_GROUPS.get('finished'), finished.length, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, top, choosing.box)), uidsOf(finished))),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
@@ -1107,11 +1089,11 @@
       });
     };
     const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
-      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, `resets in ${lasting(Math.max(MINUTE, resetsAt - now))}`));
+      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsIn(resetsAt, now, { short: true })));
     const opened = plan => h('div', { key: plan.harness, id: `plan-${plan.harness}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
-        h('p', { class: 'plan-name' }, plan.name, now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${age(plan.readAt)} ago`)),
+        h('p', { class: 'plan-name' }, plan.name, now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
         plan.limits.map(row)));
     const closed = plan => {
       const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
@@ -1126,12 +1108,6 @@
       h('div', { key: 'plans', class: 'plans' }, plans.map(closed)),
       noteAt('usage'));
   }
-
-  const SAYS = [
-    'The lead asks you on every decision.',
-    'The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.',
-    "The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.",
-  ];
 
   /** Moves the focus along a row of buttons. Only a press then chooses (X1). */
   function arrows(event) {
@@ -1167,20 +1143,20 @@
     };
     return h('section', { key: 'autonomy', class: level === 3 ? 'autonomy turbo' : 'autonomy', 'aria-label': 'Autonomy' },
       h('div', { class: 'row' }, h('h3', { tabindex: '-1' }, 'Autonomy'), level === 3 && h('span', { class: 'small warn' }, `since ${when(setAt)}`)),
-      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, LEVELS.map((name, index) => {
+      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Autonomy level', onkeydown: arrows }, [1, 2, 3].map(level => LEVEL_NAMES[level]).map((name, index) => {
         const isSet = level === index + 1;
         return h('button', { id: `level-${index + 1}`, type: 'button', role: 'radio', 'aria-checked': String(isSet), 'aria-disabled': off ? 'true' : undefined, tabindex: isSet ? '0' : '-1', onclick: pressLevel(index + 1) }, `${index + 1} ${name}`);
       })),
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
-          h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', SAYS[level - 1]),
+          h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', LEVEL_LINES[level]),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
           h('label', { for: 'goal', class: 'strong' }, 'Goal for Turbo'),
           h('textarea', { id: 'goal', maxlength: '300', rows: '3', value: ui.goal, oninput: typeGoal }),
           small(`${counted(300 - ui.goal.length, 'character')} left. Name the work by repository and issue. With no goal, the lead asks you for one in its chat.`),
-          h('p', { class: 'small warn' }, SAYS[2]),
+          h('p', { class: 'small warn' }, LEVEL_LINES[3]),
           h('div', { class: 'row' },
             button(level === 3 ? 'Save goal' : 'Set Turbo', () => setLevel(3, ui.goal.trim()), { key: 'set', off, firm: true, look: 'button main' }),
             button('Cancel', closeGoal, { off: isBusy('level') }))),
@@ -1239,7 +1215,7 @@
     h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt, harness }) => {
       const name = nameOf(id, label);
       return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
-        h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && age(updatedAt))));
+        h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && ageText(updatedAt, now))));
     })),
     signOut());
 
@@ -1250,7 +1226,7 @@
       render();
     };
     return h('section', { key: 'not told', class: 'notice warn' }, icon('warning'), h('div', { class: 'grow' },
-      h('p', {}, `The level is ${level} ${LEVELS[level - 1]}, but the lead was not told. Send this in its chat:`),
+      h('p', {}, `The level is ${level} ${LEVEL_NAMES[level]}, but the lead was not told. Send this in its chat:`),
       h('p', { id: 'line-level', class: 'line any' }, levelLine(level)),
       h('div', { class: 'row' }, copyButton('level'), button('I told it', told)),
       noteAt('copy level')));

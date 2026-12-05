@@ -351,7 +351,8 @@ export function serialize(roster: Roster): Checked<string> {
 // drawn as written.
 
 /** How far ahead of the clock a kept or drawn time may be: 2 minutes. */
-export const AHEAD_MS = 120000
+import { AHEAD_MS } from './view-model.mjs'
+export { AHEAD_MS }
 
 /** The cards with `since` set: kept from the previous roster's card of the
  *  same drawn title and status when that value passes the file check

@@ -257,6 +257,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
+import { LEVEL_LINES } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 import {
   registerWriter, writerEpoch, writerSession,
@@ -302,7 +303,7 @@ import {
 } from './warning.tsx'
 
 // The Brigade pane: one compact row per session a lead session started, in
-// three foldable groups (Waiting on you, Working, Done · stopped) behind a
+// three foldable groups (Waiting on you, Working, Done and stopped) behind a
 // switch to a Pull requests view. A row shows its status dot, title,
 // live busy or idle state, age, PR pill and latest report, and on an idle
 // or working row the cache warmth, context bar and the burn and Context trend views;
@@ -420,13 +421,8 @@ const MENU_HOVER = '#8080801a'
 const MENU_LOOK = { borderStyle: 'round', borderColor: '#8080802e', backgroundColor: 'userMessageBackground' } as const
 // The groups that start folded each time the pane opens.
 const STARTS_FOLDED = ['finished', 'd-flagged', 'd-history']
-// The line under the autonomy slider: what each level lets the lead do, in
-// one sentence each (issue 496); read_autonomy and the docs keep the full list.
-const LEVEL_LINES: Readonly<Record<Level, string>> = {
-  1: 'Manual: the lead asks you on every decision.',
-  2: 'Auto: the lead decides and logs each decision, a checkpoint your user-level instructions file makes the lead\'s flagged pick included; what the file or the skill says waits for you waits as a to-do.',
-  3: 'Turbo: the lead decides everything toward your goal, what your user-level instructions file keeps for you included, logs and flags each decision, and stops for nothing but Claude\'s own guardrails and the harness.',
-}
+// The line under the autonomy slider, what each level lets the lead do, is
+// LEVEL_LINES from view-model.mjs, the panel's words too (issue 496; spec 0032, S3.3).
 // The Decisions tab's search text, read again through its cap before use, and
 // a counter the decision reads move so the pane redraws: it carries no text.
 const query = atom({ plugin: 'grimoire', key: 'query' } as const, '')
@@ -4578,7 +4574,7 @@ export const register: Register = on => {
       )
     }
     // The hairline between two rows: an image where images draw, a blank row in
-    // the terminal. Where images draw, only Working and Done · stopped take it;
+    // the terminal. Where images draw, only Working and Done and stopped take it;
     // Waiting on you parts its rows with a row gap and Pull requests with a
     // small margin, as the prototype does.
     const between = (key: string) => {

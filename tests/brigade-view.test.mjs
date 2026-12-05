@@ -25,7 +25,7 @@ if (major < 24) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const view = await import('../brigade/view.ts');
 const roster = await import('../brigade/roster.ts');
-const { EMPTY_USAGE, LEGEND_MAX, SVG_MAX, limitName, num, resetsIn, snapshotFrom, svgText, tokens, usageView } = view;
+const { EMPTY_USAGE, LEGEND_MAX, SVG_MAX, limitName, num, resetsFromIso, snapshotFrom, svgText, tokens, usageView } = view;
 
 const NOW = Date.UTC(2026, 9, 6, 12, 0, 0);
 const at = ms => new Date(NOW + ms).toISOString();
@@ -305,24 +305,24 @@ test('the view never throws on a reading of the wrong shape', () => {
 // --- "Resets in" -----------------------------------------------------------
 
 test('"Resets in" reads minutes, hours and minutes, or days and hours', () => {
-  assert.equal(resetsIn(at(7 * MIN), NOW), 'Resets in 7 min');
-  assert.equal(resetsIn(at(59 * MIN), NOW), 'Resets in 59 min');
-  assert.equal(resetsIn(at(60 * MIN), NOW), 'Resets in 1 hr 0 min');
-  assert.equal(resetsIn(at(125 * MIN), NOW), 'Resets in 2 hr 5 min');
-  assert.equal(resetsIn(at(1440 * MIN), NOW), 'Resets in 1 d 0 hr');
-  assert.equal(resetsIn(at((2 * 1440 + 3 * 60 + 59) * MIN), NOW), 'Resets in 2 d 3 hr');
+  assert.equal(resetsFromIso(at(7 * MIN), NOW), 'Resets in 7 min');
+  assert.equal(resetsFromIso(at(59 * MIN), NOW), 'Resets in 59 min');
+  assert.equal(resetsFromIso(at(60 * MIN), NOW), 'Resets in 1 hr 0 min');
+  assert.equal(resetsFromIso(at(125 * MIN), NOW), 'Resets in 2 hr 5 min');
+  assert.equal(resetsFromIso(at(1440 * MIN), NOW), 'Resets in 1 d 0 hr');
+  assert.equal(resetsFromIso(at((2 * 1440 + 3 * 60 + 59) * MIN), NOW), 'Resets in 2 d 3 hr');
 });
 
 test('"Resets in" reads a past time as 0 min, and a missing or invalid time as nothing', () => {
-  assert.equal(resetsIn(at(-90 * MIN), NOW), 'Resets in 0 min');
-  assert.equal(resetsIn(at(0), NOW), 'Resets in 0 min');
-  assert.equal(resetsIn(undefined, NOW), undefined);
+  assert.equal(resetsFromIso(at(-90 * MIN), NOW), 'Resets in 0 min');
+  assert.equal(resetsFromIso(at(0), NOW), 'Resets in 0 min');
+  assert.equal(resetsFromIso(undefined, NOW), undefined);
   for (const bad of ['', 'soon', '2026-10-06', '2026-13-01T00:00:00Z', '2026-02-30T00:00:00Z', '2026-10-06T25:00:00Z', '2026-10-06T12:00:00', 'NaN', '2026-10-06T12:00:00Zjunk']) {
-    assert.equal(resetsIn(bad, NOW), undefined, bad);
+    assert.equal(resetsFromIso(bad, NOW), undefined, bad);
   }
   // An offset and a long fraction read as the same moment.
-  assert.equal(resetsIn('2026-10-06T14:05:00+02:00', NOW), 'Resets in 5 min');
-  assert.equal(resetsIn('2026-10-06T12:05:00.123456Z', NOW), 'Resets in 5 min');
+  assert.equal(resetsFromIso('2026-10-06T14:05:00+02:00', NOW), 'Resets in 5 min');
+  assert.equal(resetsFromIso('2026-10-06T12:05:00.123456Z', NOW), 'Resets in 5 min');
   // The SVG and the text rows then show no reset, only the percent.
   const s = { limits: [{ kind: 'five_hour', percent: 10, resetsAt: 'soon' }], context: {} };
   assert.ok(svgOf(s).source.includes('>10%</text>'));
