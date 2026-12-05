@@ -45,7 +45,8 @@ export async function openRegistry(folder) {
     asked.push(request.url);
     registry.agents.add(request.headers['user-agent']);
     response.on('close', () => (registry.dropped += response.writableEnded ? 0 : 1));
-    const [, name, , file] = request.url.split('/');
+    // npm asks for a package with a scope as `/@types%2fnode`, and gets its file from the address it was given.
+    const [, name, file] = /^\/((?:@[^/]+\/)?[^/]+)(?:\/-\/(.+))?$/.exec(decodeURIComponent(request.url)) ?? [];
     const versions = packages.get(name);
     if (!versions) return void response.writeHead(404).end('{}');
     if (file) {

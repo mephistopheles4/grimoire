@@ -7,6 +7,7 @@ import { after, beforeEach, test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { installFakes, plantTypescript, PROGRAM } from './fake-language-server.mjs';
@@ -69,6 +70,7 @@ const started = () => log().filter(line => line.root);
 const typescripts = () => started().map(({ native, given }) => native ?? given.tsserver.path);
 const serverOf = folder => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
 const services = () => serverOf(join(at.folder, 'tools'));
+const ours = () => ({ name: 'grimoire-node-types', location: join(at.folder, 'tools', 'plugins') });
 const runs = pid => {
   try {
     return process.kill(pid, 0);
@@ -281,7 +283,8 @@ test("claim 16: the service's copy loads no plugin of the project, and no versio
   await look(lead);
   assert.ok(existsSync(plugged));
   // Nothing more, such as a place to look for plugins.
-  assert.deepEqual(started().map(({ given }) => given), [services(), serverOf(repo)].map(path => ({ tsserver: { path, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true })));
+  // The one plugin is the service's own, for its own copy alone.
+  assert.deepEqual(started().map(({ given }) => given), [services(), serverOf(repo)].map(path => ({ tsserver: { path, useSyntaxServer: 'never' }, disableAutomaticTypingAcquisition: true, plugins: path === services() ? [ours()] : [] })));
   plant('7.0.2');
   await look(lead);
   await until(() => log().some(line => 'startsNpm' in line));
@@ -395,4 +398,50 @@ test("S5.4: version 7 sees a package that was installed, and a change outside th
     await look(lead, inner);
     assert.equal(started().length, index + 2, path);
   }
+});
+
+/**
+ * The plugin that the service's copy was started with, in a project where the modules of `there` are found, and
+ * `@types/node` when `hasTypes`. It is loaded from where `tsserver` looks. Answers what an import leads to.
+ */
+function withPlugin({ there = [], hasTypes = false, file = join(repo, 'a.ts') }) {
+  const { name, location } = started().at(-1).given.plugins[0];
+  const found = text => ({ resolvedModule: there.includes(text) ? { resolvedFileName: `/repo/${text}.ts` } : undefined });
+  const host = { resolveModuleNameLiterals: literals => literals.map(({ text }) => found(text)) };
+  const options = {};
+  const isAsked = (...given) => given.every((one, at) => one === ['node', file, options, host][at]);
+  const typescript = { resolveTypeReferenceDirective: (...given) => ({ resolvedTypeReferenceDirective: hasTypes && isAsked(...given) ? {} : undefined }) };
+  const languageService = {};
+  assert.equal(createRequire(import.meta.url)(join(location, 'node_modules', name))({ typescript }).create({ languageServiceHost: host, languageService }), languageService);
+  return (...names) => host.resolveModuleNameLiterals(names.map(text => ({ text })), file, undefined, options).map(({ resolvedModule }) => resolvedModule);
+}
+
+test("claim 31: an import of Node's that nothing in the project answers leads the service's copy to the service's types of Node", async () => {
+  // As a version of the plugin before this one left it.
+  write(join(ours().location, 'node_modules', ours().name), { 'index.js': "module.exports = require('./gone')" });
+  await serve();
+  await look(await session('another'));
+  const types = { resolvedFileName: join(at.folder, 'tools', 'node_modules', '@types', 'node', 'index.d.ts').replaceAll('\\', '/'), extension: '.d.ts', isExternalLibraryImport: true };
+  assert.deepEqual(withPlugin({})('node:fs', 'fs/promises', './b', 'left-pad'), [types, types, undefined, undefined]);
+  // A package of the project's with the name of a module of Node's is the one that is meant.
+  assert.deepEqual(withPlugin({ there: ['events'] })('events', './b'), [{ resolvedFileName: '/repo/events.ts' }, undefined]);
+  assert.deepEqual(withPlugin({ hasTypes: true })('node:fs', 'fs'), [undefined, undefined]);
+  // A package for the browser can name a module of Node's in its types, and its user stays a project for the browser.
+  assert.deepEqual(withPlugin({ file: '/repo/node_modules/dep/index.d.ts' })('events'), [undefined]);
+});
+
+test("claim 31: with no types of Node installed the copy answers as before, and an answer with an error about them says what brings them", async () => {
+  await serve();
+  write(repo, { 'n.ts': 'BAD //code 2591\n', 'm.ts': 'BAD //code 2580\n' });
+  const lead = await session('another');
+  const HINT = /\nThe service has no types of Node.* install_language_server with typescript installs them\.$/;
+  assert.doesNotMatch(await lead.call('code_diagnostics', { file: join(repo, 'n.ts') }), HINT);
+
+  rmSync(join(at.folder, 'tools', 'node_modules', '@types'), { recursive: true });
+  await Promise.all(open.splice(0).map(service => service.close()));
+  await serve();
+  const again = await session('another');
+  for (const [file, fixes] of [['n.ts', false], ['m.ts', true]]) assert.match(await again.call('code_diagnostics', { file: join(repo, file), fixes }), HINT);
+  assert.equal(await look(again), 'a.ts has 1 problem.\na.ts:2:17 error: This is BAD. (1)');
+  assert.deepEqual(started().at(-1).given.plugins, []);
 });

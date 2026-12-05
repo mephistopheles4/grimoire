@@ -546,6 +546,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   registry.publish('typescript-language-server', '6.1.0');
   registry.publish('typescript', '6.0.2');
   registry.publish('typescript', '7.0.2');
+  registry.publish('@types/node', '26.6.11');
   registry.publish('pyright', '1.1.414');
   await serve();
   write(repo, { ...TS, ...PY });
@@ -556,7 +557,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   const coder = await connect(at, { folder: repo });
   const install = language => lead.call('install_language_server', { language });
 
-  assert.equal(await install('typescript'), 'Installed for TypeScript and JavaScript: typescript-language-server 6.1.0, typescript 6.0.2.');
+  assert.equal(await install('typescript'), 'Installed for TypeScript and JavaScript: typescript-language-server 6.1.0, typescript 6.0.2, @types/node 26.6.11.');
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.414.');
   assert.match(await coder.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   assert.match(await coder.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
@@ -564,9 +565,10 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   registry.publish('typescript-language-server', '7.0.0');
   registry.publish('typescript', '6.0.3');
   registry.publish('typescript', '7.0.3');
+  registry.publish('@types/node', '27.0.0');
   registry.publish('pyright', '1.1.415');
   const [typescript, python] = started().map(({ pid }) => pid);
-  assert.equal(await install('typescript'), 'Installed for TypeScript and JavaScript: typescript-language-server 7.0.0, typescript 6.0.3.');
+  assert.equal(await install('typescript'), 'Installed for TypeScript and JavaScript: typescript-language-server 7.0.0, typescript 6.0.3, @types/node 27.0.0.');
   assert.equal(version('pyright'), '1.1.414');
   // The server of the old version is gone, and the next call starts the new one.
   await until(() => !runs(typescript));
@@ -576,7 +578,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
 
   assert.deepEqual([...registry.agents], ['${GRIMOIRE_BRIGADE_MEMBER}']);
   // No audit request went out.
-  assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|pyright)(?:$|\/-\/)/.test(path)), []);
+  assert.deepEqual(registry.asked.filter(path => !/^\/(?:typescript|typescript-language-server|@types(?:%2f|\/)node|pyright)(?:$|\/-\/)/i.test(path)), []);
   // npm writes this only for an install that is not global.
   assert.ok(existsSync(join(tools, 'package-lock.json')));
   assert.deepEqual([join(tools, MARK), join(work, 'elsewhere'), join(at.folder, 'node_modules')].filter(path => existsSync(path)), []);
@@ -598,6 +600,7 @@ test('while npm works, its language waits and no second install starts; one that
   const registry = await openNpm(t);
   registry.publish('typescript-language-server', '6.1.0');
   registry.publish('typescript', '6.0.3');
+  registry.publish('@types/node', '26.6.11');
   registry.publish('pyright', '1.1.414');
   await serve({ installMs: 10000 });
   write(repo, { ...TS, ...PY });
@@ -665,6 +668,7 @@ test('what an install that died with the service left is not run, and the next i
   const registry = await openNpm(t);
   registry.publish('typescript-language-server', '6.1.0');
   registry.publish('typescript', '6.0.3');
+  registry.publish('@types/node', '26.6.11');
   await serve();
   write(repo, TS);
   const lead = await connect(at, { folder: repo });
