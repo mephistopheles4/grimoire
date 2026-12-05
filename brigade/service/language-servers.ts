@@ -389,8 +389,9 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     const project = [worktree, root, language, typescript?.folder].join('\0')
     const around = typescript?.isNative ? await lookAround(worktree) : { files: new Map<string, string>(), modules: [] }
     // Version 7 has the edits for a moved file from the first text that it was given of a file of
-    // another project. So a move gets a server of its own, and the next call another one.
-    const isAlone = asked.isMove === true && typescript?.isNative === true
+    // another project, and after a move version 6 does not find the uses in such files.
+    // So a move gets a server of its own, and the next call another one.
+    const isAlone = asked.isMove === true && language === 'typescript'
     // pyright asks where the packages are once, and version 7 is not told of them, so a new one starts when they have changed.
     const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules]), isAlone && ++uses].join('\0')
     const server = servers.get(key) ?? start(key, project, asked, environment, typescript)

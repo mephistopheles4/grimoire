@@ -200,9 +200,9 @@ for (const version of ['6', '7']) {
     assert.match(await move('lib/c.ts', 'lib/C.ts'), /^Moved lib\/c\.ts to lib\/C\.ts\./);
     assert.deepEqual(readdirSync(join(repo, 'lib')).sort(), ['C.ts', 'alone.ts']);
     assert.match(read('a.ts'), /from '\.\/lib\/C'/);
-    // A move with TypeScript 7 has a server of its own.
+    // A move has a server of its own, and the next call another one.
     const soFar = servers();
-    assert.equal(soFar, before + (version === '7' ? 1 : 0));
+    assert.equal(soFar, before + 1);
     assert.match(await lead.call('code_find', { file: 'a.ts', name: 'c' }), /\nlib\/C\.ts:1:14 [^\n]*$/);
     assert.equal(servers(), soFar + 1);
   });
@@ -341,7 +341,7 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
     rmSync(join(repo, 'lib'));
     fs.renameSync(join(repo, 'was'), join(repo, 'lib'));
   };
-  const swapped = async (flag, call) => {
+  const swapped = async (flag, isBack, call) => {
     const own = fs.openSync;
     let isSwapped = false;
     fs.openSync = (...args) => {
@@ -351,7 +351,7 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
         symlinkSync(outside, join(repo, 'lib'), 'junction');
         const file = own(...args);
         // Then the path is right again, and what is open is the file outside.
-        if (flag === 'r+') swapBack();
+        if (isBack) swapBack();
         return file;
       }
       return own(...args);
@@ -364,15 +364,17 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
       syncBuiltinESMExports();
     }
     assert.ok(isSwapped);
-    if (flag === 'wx') swapBack();
+    if (!isBack) swapBack();
     assert.deepEqual(readdirSync(outside), ['ok.ts']);
     assert.equal(readFileSync(join(outside, 'ok.ts'), 'utf8'), 'theirs');
   };
   write({ 'tsconfig.json': '{}', 'lib/ok.ts': 'theirs', 'a.ts': `BAD //fix ${json([{ title: 'Do', put: 'x', at: { [join(repo, 'lib', 'ok.ts')]: '!' } }])}` });
   const before = all();
-  await swapped('r+', () => fix('Do', { line: 1, column: 1 }));
-  assert.deepEqual(all(), before);
-  await swapped('wx', () => move('a.ts', 'lib/new.ts'));
+  for (const isBack of [true, false]) {
+    await swapped('r+', isBack, () => fix('Do', { line: 1, column: 1 }));
+    assert.deepEqual(all(), before);
+  }
+  await swapped('wx', false, () => move('a.ts', 'lib/new.ts'));
   assert.deepEqual(all(), before);
 });
 
