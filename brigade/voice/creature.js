@@ -134,6 +134,7 @@ void main() {
     speaking: ['#a274e0', '#c79bee', '#7f93ea', '#e394cf'],
     muted: ['#a3a9b4', '#b3bac0', '#a9b4bd', '#b4b0c0'],
   };
+  const SKINS = Object.values(PALETTES).flat().map(rgb);
   for (const name in PALETTES) PALETTES[name] = PALETTES[name].flatMap(rgb);
   const STATES = Object.keys(PALETTES);
 
@@ -181,6 +182,25 @@ void main() {
       inks.set(colour, [...one.getImageData(0, 0, 1, 1).data].slice(0, 3).map(part => part / 255));
     }
     return inks.get(colour);
+  }
+
+  /** How much light a colour gives, as contrast is reckoned in. */
+  const light = colour => colour.reduce((sum, part, i) => sum + [0.2126, 0.7152, 0.0722][i] * (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4), 0);
+
+  /**
+   * How strong it may be under text: up to what looks right, and no more than leaves the softest text a
+   * contrast of 4.5 to 1 on each of its colours, also in an app's own colours (0029, S4.1). The colours are
+   * reckoned as the shader does, at their brightest by night and their darkest by day.
+   */
+  function strengthUnder(text, ground, isDark) {
+    const own = light(text);
+    const isReadable = strength => SKINS.every(skin => {
+      const under = light(skin.map((part, i) => (isDark ? mix(ground[i], 1.08 * mix(part * part, part, 0.28), strength) : ground[i] * (1 - strength + strength * part) * (1 - 0.32 * strength))));
+      return (max(own, under) + 0.05) / (min(own, under) + 0.05) >= 4.5;
+    });
+    let strength = isDark ? 0.34 : 0.39;
+    while (strength > 0.04 && !isReadable(strength)) strength -= 0.01;
+    return strength;
   }
 
   /**
@@ -295,6 +315,7 @@ void main() {
     let hasPlace = false;
     let ground = [1, 1, 1];
     let isDark = 0;
+    let faint = 0.3; // its strength under text
     const middle = () => ({ x: room.x + room.w / 2, y: room.y + room.h / 2 });
 
     function beBorn() {
@@ -341,11 +362,13 @@ void main() {
       hasPlace = Boolean(own?.height);
       const next = hasPlace ? { x: own.left - box.left, y: own.top - box.top, w: own.width, h: own.height } : { x: 0, y: 0, w: box.width, h: box.height };
       const ink = inkOf(getComputedStyle(document.body).backgroundColor);
+      const isNight = Number(ink[0] * 0.3 + ink[1] * 0.59 + ink[2] * 0.11 < 0.4);
+      // The canvas has the colour of the softest text.
+      const under = strengthUnder(inkOf(getComputedStyle(canvas).color), ink, isNight);
       const points = min(2, devicePixelRatio || 1, Math.sqrt(MAX_POINTS / (box.width * box.height))) * SHARP[sharp];
       const before = room;
-      if ([W, H, ratio, ground, ...Object.values(before)].join() === [box.width, box.height, points, ink, ...Object.values(next)].join()) return false;
-      [W, H, ratio, ground, room] = [box.width, box.height, points, ink, next];
-      isDark = Number(ground[0] * 0.3 + ground[1] * 0.59 + ground[2] * 0.11 < 0.4);
+      if ([W, H, ratio, ground, faint, ...Object.values(before)].join() === [box.width, box.height, points, ink, under, ...Object.values(next)].join()) return false;
+      [W, H, ratio, ground, isDark, faint, room] = [box.width, box.height, points, ink, isNight, under, next];
       const size = [Math.round(W * ratio), Math.round(H * ratio)];
       if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
       // Its place has moved or grown: it is carried along, and never left outside.
@@ -360,8 +383,7 @@ void main() {
 
     function sizes() {
       const flat = ease(room.h, 200, 60);
-      const outside = isDark ? 0.34 : 0.39;
-      return { unit: mix(0.8, 0.66, flat), girth: mix(min(62, W * 0.135), min(42, W * 0.1), flat), inside: hasPlace ? mix(0.86, 0.6, flat) : outside, outside, flat };
+      return { unit: mix(0.8, 0.66, flat), girth: mix(min(62, W * 0.135), min(42, W * 0.1), flat), inside: hasPlace ? mix(0.86, 0.6, flat) : faint, outside: faint, flat };
     }
 
     /** Where it gathers: near the middle, and where it feels like it. */
