@@ -292,7 +292,7 @@ import {
 // @ts-expect-error TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
-  registerRelay, relayTurnStart,
+  registerRelay, relayStart, relayTurnStart,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
@@ -3670,6 +3670,8 @@ export const register: Register = on => {
     const perf = performance.now()
     $.clock.now().then(t => writerEpoch(t, perf), () => undefined)
     $.session.id().then(id => writerSession(id), () => undefined)
+    // After a reload Incantation's relay goes on with the listener this session started.
+    void relayStart($).catch(() => undefined)
     await $.command.register({
       name: 'brigade',
       description:

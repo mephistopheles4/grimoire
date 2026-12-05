@@ -414,6 +414,10 @@ never moved, and neither is a folder when the new one already exists.
   that is not bound the mod spawns nothing. A start with other shell text
   in front of it does not bind, so it ends with `listener error relay` too. A
   second session gets `listener error busy`.
+- **After `/reload-plugins`.** Voice goes on in the same chat, with nothing to
+  type. After an update the listener that runs is still the older version, and the
+  new mod goes on with it; stop and start voice to get the new one. If the
+  listener ended meanwhile, the chat says so in one line.
 - **Held by another program.** `listen.mjs start pipe` runs the same listener for
   the program that starts it. The voice server, which the Antigravity and the Codex app run, does
   that. The program that starts it alone hears and

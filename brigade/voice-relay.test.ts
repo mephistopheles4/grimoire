@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { typedFile } from './mic-view.ts'
-import { statusFile } from './voice-relay.ts'
+import { ENDED_AT_RELOAD, statusFile } from './voice-relay.ts'
 
 // Incantation's relay and permission nudge, driven the way the session meets them: the model
 // starts the listener, the listener's waits answer, and turns, tool calls and
@@ -33,8 +33,12 @@ function world(on: On) {
     statusAge: undefined as number | undefined, // the status file's age in ms; undefined = none
     result: { result: { stdout: 'ok' } } as object, // what the engine answers a tool call beneath the plugin
     permission: {} as object, // what the engine answers a permission request beneath the plugin
+    sid: 'a1b2c3d4-0000-4000-8000-000000000000',
+    load: 0, // a reload ends the waits of the loads before it
   }
   w.clock = mock.clock(on)
+  on('session.id', () => ({ value: w.sid }) as any)
+  on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('env.get', (_$, e: any) => ({
     value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined,
   }))
@@ -48,7 +52,9 @@ function world(on: On) {
   })
   on('process.spawn', async function* (_$, e: any) {
     w.spawns.push([...e.argv])
-    while (w.waits.length === 0) await new Promise<void>(res => (w.wake = res))
+    const load = w.load
+    while (w.waits.length === 0 && load === w.load) await new Promise<void>(res => (w.wake = res))
+    if (load !== w.load) return { value: { code: 1, signal: null } } as any
     yield { stream: 'stdout', text: w.waits.shift() as string }
     return { value: { code: 0, signal: null } } as any
   })
@@ -103,6 +109,14 @@ async function bind($: any, w: World, tool = 'Bash') {
   await turnEnd($)
   await tick()
   return started
+}
+// What a reload is to the module: the wait it held is killed, and session.start is raised again, where
+// the module starts bare. The session's plugin state stays, as the engine keeps it.
+async function reload($: any, w: World) {
+  w.load++
+  w.wake?.()
+  await $.session.start({ cwd: HOME, surface: null, isInteractive: false })
+  await tick()
 }
 async function finish($: any, w: World) {
   await $.session.end({ reason: 'other' } as any)
@@ -295,6 +309,92 @@ describe('voice relay', () => {
     const before = w.spawns.length
     await w.clock.advance(60_000)
     expect(w.spawns.length).toBe(before)
+    await finish($, w)
+  })
+})
+
+describe('GRIM-181: a reload', () => {
+  test('claims 1 and 2: the same chat holds the wait again with nothing typed, and gets what was said meanwhile', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    wait(w, 'ready 42 voice everly\n')
+    await tick()
+    for (const said of ['after one', 'after two']) {
+      w.submits.length = w.spawns.length = 0
+      await reload($, w)
+      expect(w.spawns.map(argv => argv[2])).toEqual(['wait'])
+      expect(w.submits).toEqual([]) // no greeting
+      wait(w, `Heard: "${said}"\nplays 0\n`)
+      await tick()
+      expect(w.submits).toEqual([{ text: `[voice] Heard: "${said}" · plays 0`, asUser: true }])
+    }
+    await finish($, w)
+  })
+
+  test('claim 4: voice that was never on, was stopped, or ended with its session stays off', async ($, on) => {
+    const w = world(on)
+    await reload($, w)
+    expect(w.spawns).toEqual([])
+    await bind($, w)
+    wait(w, 'stopped\n')
+    await tick()
+    w.spawns.length = 0
+    await reload($, w)
+    expect(w.spawns).toEqual([])
+    await bind($, w)
+    await finish($, w)
+    w.spawns.length = 0
+    await reload($, w)
+    expect([w.spawns, w.runs]).toEqual([[], []])
+    await finish($, w)
+  })
+
+  test('claim 5: a chat with another id never takes the listener', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    w.sid = 'a1b2c3d4-0000-4000-8000-111111111111'
+    w.spawns.length = 0
+    await reload($, w)
+    expect(w.spawns).toEqual([])
+    await finish($, w)
+  })
+
+  test('claim 6: a listener that ended meanwhile is told of once, and one that is still starting is waited for', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await reload($, w)
+    wait(w, 'listener error ended\n')
+    await tick()
+    expect(w.submits).toEqual([]) // within the start's grace
+    await w.clock.advance(100_000)
+    await reload($, w)
+    wait(w, 'listener error ended\n')
+    await tick()
+    expect(w.submits).toEqual([{ text: ENDED_AT_RELOAD, asUser: true }])
+    w.spawns.length = 0
+    await w.clock.advance(60_000)
+    await reload($, w)
+    expect(w.spawns).toEqual([])
+    expect(w.submits.length).toBe(1)
+    await finish($, w)
+  })
+
+  test('claim 7: the permission nudge and the progress line work again', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await reload($, w)
+    await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
+    await tick()
+    expect(w.runs.length).toBe(1)
+    await turnStart($)
+    await shell($, 'npm test', { description: 'Run the tests' })
+    wait(w, 'progress-due\n')
+    await tick()
+    await w.clock.advance(10_500)
+    await tick()
+    expect(w.runs[1].slice(2)).toEqual(['progress', 'last'])
+    expect(w.stdins[1]).toBe('run the tests')
+    await turnEnd($)
     await finish($, w)
   })
 })

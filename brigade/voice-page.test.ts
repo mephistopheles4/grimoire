@@ -51,6 +51,7 @@ function world(on: On, { hasPane = false } = {}) {
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
   on('session.id', () => ({ value: w.sid }) as any)
   on('classic.SessionStart', () => ({}))
+  on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: w.sid }))
   on('turn.complete', () => ({ text: '' }))
   on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any)
@@ -140,6 +141,27 @@ describe('the Incantation page', () => {
     w.isThere = true
     await startVoice($, w)
     expect(w.asked.slice(2)).toEqual([{ started: { session: w.sid } }])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('GRIM-181 claim 3: after a reload a page that is there goes on, and one the owner closed stays closed', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.asked.length = 0
+    // The band's beat sees the module bare before the binding is back, as a fresh module's first beat does.
+    const end = w.end
+    const sid = w.sid
+    w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await pass(w, 2250)
+    w.sid = sid
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await pass(w, 2250)
+    end?.()
+    expect(w.asked).toEqual([{ started: { session: w.sid } }])
+    expect(await band.find({ key: 'mic-toggle' })).toBeDefined()
     await stopVoice(w)
     await finish($, w, band)
   })
