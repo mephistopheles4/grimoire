@@ -6,7 +6,7 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -720,25 +720,12 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   assert.deepEqual([isRunning(agent), isRunning(survivor)], [false, true]);
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
-  // FORCING (GRIM-174, to be removed): let any late step land, put the real folder at aside with
-  // no inner, then rename it back between the lookup and the read, as a late rename would.
-  await new Promise(done => setTimeout(done, 500));
-  const [innerPath, asidePath] = ['inner', 'aside'].map(name => join(temp, name));
-  if (lstatSync(innerPath, { throwIfNoEntry: false })?.isSymbolicLink()) (WINDOWS ? rmdirSync : unlinkSync)(innerPath);
-  if (lstatSync(innerPath, { throwIfNoEntry: false })?.isDirectory()) renameSync(innerPath, asidePath);
-  let forced = false;
-  const forceLate = path => {
-    if (forced) return;
-    forced = true;
-    renameSync(path, innerPath);
-  };
   // On Windows a killed program can still finish its last rename or unlink after it reads as
   // ended, so the real folder can move between finding it and reading it: find and read again.
   let left;
   await until('the real folder is visible and read', () => {
     for (const path of ['inner', 'aside'].map(name => join(temp, name))) {
       if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) continue;
-      forceLate(path);
       try {
         left = readdirSync(path).length;
         return true;
