@@ -79,7 +79,7 @@ function world(on: On, { hasPane = false } = {}) {
     if (voice === undefined) return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     w.asked.push(voice)
-    const given = w.isOld ? { members: [] } : voice.started ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
+    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
@@ -227,13 +227,56 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('S5: a band on a phone has no Open page', async ($, on) => {
+  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload, and it is back once the page has gone and when voice starts', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
+    const goOn = async (ms: number) => {
+      for (let i = 0; i < ms; i += 1000) {
+        w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
+        await pass(w, 1000)
+      }
+    }
+    await startVoice($, w)
+    await band.press({ key: 'hide-band' })
+    expect([await isDrawn(), w.toasts]).toEqual([true, [VOICE_SAYS.notHidden]])
+    w.isThere = true
+    await band.press({ key: 'hide-band' })
+    expect([await isDrawn(), Object.keys(w.asked.at(-1))]).toEqual([false, ['isThere']])
+    await goOn(12_000)
+    expect(await isDrawn()).toBe(false)
+    // A reload: voice goes on and has not started. The module is bare for a while, as in GRIM-181's test.
+    const { end, sid } = w
+    w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    await goOn(2000)
+    w.sid = sid
+    await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
+    w.asked.length = 0
+    await goOn(6000)
+    end?.()
+    expect([await isDrawn(), w.asked.some(one => 'started' in one), w.asked.some(one => 'isThere' in one), w.asked.some(one => 'open' in one)]).toEqual([false, true, true, false])
+    w.isThere = false
+    await goOn(6000)
+    expect(await isDrawn()).toBe(true)
+    w.isThere = true
+    await band.press({ key: 'hide-band' })
+    expect(await isDrawn()).toBe(false)
+    await stopVoice(w)
+    await startVoice($, w)
+    expect(await isDrawn()).toBe(true)
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('S5: a band on a phone has no Open page and no Hide', async ($, on) => {
     const w = world(on)
     const band = await chat($, w, 'mobile')
     w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
     await pass(w, 2250)
     expect(await band.find({ key: 'mic-toggle' })).toBeDefined()
     expect(await band.find({ key: 'open-page' })).toBeUndefined()
+    expect(await band.find({ key: 'hide-band' })).toBeUndefined()
     await finish($, w, band)
   })
 

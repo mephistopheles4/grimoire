@@ -374,7 +374,8 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
 That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
 `tests/incantation-page.test.mjs` does the same for the voice page, and once on the voice server itself with its made-up listener.
-Its Chrome test has the page in a sandboxed frame, with a stand-in app round it. Both files use the document, the app and the clock in `tests/page-stand-in.mjs`.
+Its Chrome test has the page in a sandboxed frame, with a stand-in app round it, and lets the processor draw the creature there.
+`tests/incantation-creature.test.mjs` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
 `tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI

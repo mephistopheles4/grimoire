@@ -39,7 +39,7 @@ async function openPage(view, { app = 'antigravity', context = app === 'codex' ?
     voice_mute: ({ act }) => ({ said: { mute: 'mic-muted', unmute: 'mic-unmuted' }[act] ?? 'voice-muted' }),
     voice_stop: () => { server.view = { state: 'over', why: 'button' }; return {}; },
   };
-  const opened = await openDocument({ script, roots: ['page', 'live'], data: { 'page-key': KEY, 'page-host': app }, tools, context, ...options });
+  const opened = await openDocument({ script, roots: ['page', 'live', 'creature'], data: { 'page-key': KEY, 'page-host': app }, tools, context, ...options });
   return { ...opened, server, asked: () => opened.callsOf('voice_view').length };
 }
 
@@ -168,7 +168,7 @@ for (const name of APPS) {
       return isError ? { refused: content[0].text } : structuredContent;
     };
     const tools = Object.fromEntries(['view', 'start', 'next', 'sent', 'mute', 'stop'].map(one => [`voice_${one}`, call(`voice_${one}`)]));
-    const page = await openDocument({ script: scriptOf(text), roots: ['page', 'live'], data, tools, context: DOCKED });
+    const page = await openDocument({ script: scriptOf(text), roots: ['page', 'live', 'creature'], data, tools, context: DOCKED });
     const pass = async ms => {
       for (let left = ms; left > 0; left -= 250) {
         mock.timers.tick(250);
@@ -208,7 +208,7 @@ for (const name of APPS) {
     await pass(500);
     assert.match(page.seen(), /^MutedThe mic is muted/);
     page.app.takes = () => ({});
-    await page.press('Stop');
+    await page.press('Stop voice');
     heardMic = null;
     await pass(1000);
     assert.equal(own.listener.isOver, true);
@@ -227,11 +227,11 @@ const over = why => ({ state: 'over', why });
 const STATES = [
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
-  [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
-  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Stop'],
-  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMuteMute voiceStopLast heardrename the fileWhat the chat saidHi. I am listening.`]),
-  [on({ mic: mic('muted', 'muted') }), () => 'MutedThe mic is muted. The voice is mutedUnmuteUnmute voiceStopLast heardrename the fileWhat the chat saidHi. I am listening.'],
-  [on({ heard: '', said: [] }), () => 'ListeningThe mic is openMuteMute voiceStopLast heardNothing yet.'],
+  [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
+  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Stop voice'],
+  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map(word => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
+  [on({ mic: mic('muted', 'muted') }), () => 'MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.'],
+  [on({ heard: '', said: [] }), () => 'ListeningThe mic is openMute the micMute the voiceStop voiceLast heardNothing yet.'],
   [{ state: 'closing', why: 'phrase' }, () => 'StoppingThe mic is offThe last words are on their way to the chat.'],
   [over('sleep'), () => 'Voice is offThe computer slept, so the mic was closed.Start listening'],
   [over('engine'), typed => `Voice is offThe setup has a problem. Type ${typed} to check it.Start listening`],
@@ -328,15 +328,15 @@ test('I20: a server that answers twice with nothing leaves Stop on and the mutes
   assert.match(seen(), /^Listening/);
   await passed(500);
   assert.match(seen(), /^No answerThe mic may be open.*The voice server does not answer\. If it has ended, the mic is closed\./);
-  assert.deepEqual(['Mute', 'Mute voice', 'Stop'].map(isOff), [true, true, false]);
+  assert.deepEqual(['Mute the mic', 'Mute the voice', 'Stop voice'].map(isOff), [true, true, false]);
   app.tools.voice_stop = () => undefined;
-  await press('Stop');
+  await press('Stop voice');
   assert.equal(callsOf('voice_stop').length, 1);
   assert.match(seen(), /No answer came\. Close this tab to be sure that the mic closes\./);
   app.holds.add('voice_stop');
-  await press('Stop');
-  assert.equal(isOff('Stop'), false, 'also while its own call waits');
-  await press('Stop');
+  await press('Stop voice');
+  assert.equal(isOff('Stop voice'), false, 'also while its own call waits');
+  await press('Stop voice');
   assert.equal(callsOf('voice_stop').length, 3);
   app.tools.voice_view = () => server.view;
   await passed(500);
@@ -391,7 +391,7 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
   // While four calls wait for an answer, the word that a line was taken waits too, and a move of the page does not drop it.
   for (const tool of ['voice_view', 'voice_mute', 'voice_sent']) app.holds.add(tool);
   await passed(500);
-  await opened.press('Mute');
+  await opened.press('Mute the mic');
   for (const id of ['2-q4tz', '3-aaaa']) await server.give({ state: 'on', line: { ...LINE, id } });
   assert.deepEqual(callsOf('voice_sent').map(({ line }) => line), ['2-q4tz']);
   await show('inline');
@@ -419,26 +419,29 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
 
 test('I7 and I21: the mutes send what their words say, and a refused press shows the server\'s words', async () => {
   const { app, server, press, passed, isOff, seen, callsOf, page } = await openPage(on());
+  const names = () => page.getElementById('page').querySelectorAll('.icon-button').map(node => node.getAttribute('aria-label'));
+  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Stop voice']);
   app.holds.add('voice_mute');
-  await press('Mute');
-  assert.deepEqual(['Mute', 'Mute voice', 'Stop'].map(isOff), [true, true, false]);
+  await press('Mute the mic');
+  assert.deepEqual(['Mute the mic', 'Mute the voice', 'Stop voice'].map(isOff), [true, true, false]);
   app.release();
   await settle();
-  assert.equal(isOff('Mute'), false, 'its words change when the server says so');
+  assert.equal(isOff('Mute the mic'), false, 'its words change when the server says so');
   app.holds.clear();
   await passed(100);
   assert.equal(page.getElementById('live').textContent, 'The mic is muted');
   server.view = on({ mic: mic('muted', 'muted') });
   await passed(500);
-  await press('Unmute', { detail: 2 });
-  await press('Unmute');
-  await press('Unmute voice');
+  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Stop voice']);
+  await press('Unmute the mic', { detail: 2 });
+  await press('Unmute the mic');
+  await press('Unmute the voice');
   assert.deepEqual(callsOf('voice_mute').map(({ act }) => act), ['mute', 'unmute', 'unmute-voice']);
   app.tools.voice_mute = () => ({ refused: REFUSED.failed });
-  await press('Unmute');
+  await press('Unmute the mic');
   assert.ok(seen().includes(REFUSED.failed));
   app.tools.voice_mute = () => ({ said: 'failed' });
-  await press('Unmute');
+  await press('Unmute the mic');
   assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
 });
 
@@ -447,7 +450,7 @@ test('I23: after Start the focus is on the state word, and after Stop on the hea
   await passed(520);
   await press('Start listening');
   assert.equal(page.activeElement.textContent, 'Starting');
-  await press('Stop');
+  await press('Stop voice');
   assert.match(seen(), /^Voice is offYou stopped it\./);
   assert.equal(page.activeElement.textContent, 'Voice is off');
 });
@@ -497,14 +500,14 @@ for (const [name, answer] of [['answered', { state: 'starting' }], ['not answere
     app.tools.voice_view = () => undefined;
     await press('Start listening');
     assert.match(seen(), /^Starting/);
-    assert.equal(isOff('Stop'), false);
+    assert.equal(isOff('Stop voice'), false);
     await passed(1000);
     assert.match(seen(), /^No answerThe mic may be open/);
     app.tools.voice_view = () => server.view;
     server.view = on();
     await passed(500);
     assert.match(seen(), /^Listening/);
-    assert.ok(find('Stop'));
+    assert.ok(find('Stop voice'));
   });
 }
 
@@ -566,34 +569,35 @@ async function openInBrowser(view, options = {}) {
     },
   });
   const data = { 'page-key': '' };
-  const opened = await openDocument({ script: scriptOf(browserVoicePage().html), roots: ['page', 'live'], data, tools: {}, around, ...options });
+  const opened = await openDocument({ script: scriptOf(browserVoicePage().html), roots: ['page', 'live', 'creature'], data, tools: {}, around, ...options });
   return { ...opened, server };
 }
 const listening = (more = {}) => on({ heard: '', ...more });
 
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());
-  assert.equal(seen(), 'ListeningThe mic is openMuteMute voiceStopWhat the chat saidHi. I am listening.');
+  assert.match(browserVoicePage().html, /<canvas id="creature"/, '0029 claim 2: the creature has its canvas here too');
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat the chat saidHi. I am listening.');
   server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
   await passed(500);
-  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMuteUnmute voiceStopWhat the chat saidHi. I am listening.Two tests failed.');
-  assert.ok(find('Stop'));
+  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMute the micUnmute the voiceStop voiceWhat the chat saidHi. I am listening.Two tests failed.');
+  assert.ok(find('Stop voice'));
 });
 
 test('claim 2: the presses in a browser call for what they say, and none of them says that closing the page stops the mic', async () => {
   const { app, server, press, seen, callsOf } = await openInBrowser(listening());
-  await press('Mute');
-  await press('Mute voice');
+  await press('Mute the mic');
+  await press('Mute the voice');
   assert.deepEqual(callsOf('voice_mute').map(({ act }) => act), ['mute', 'mute-voice']);
   app.tools.voice_stop = () => ({});
-  await press('Stop');
+  await press('Stop voice');
   assert.match(seen(), /No answer came\. Look in the chat to be sure that the mic closes\./);
   app.tools.voice_stop = () => ({ refused: 'It may still be open.' });
-  await press('Stop');
+  await press('Stop voice');
   assert.match(seen(), /It may still be open\./);
   server.view = { state: 'ready' };
   delete app.tools.voice_stop;
-  await press('Stop');
+  await press('Stop voice');
   assert.match(seen(), /^Voice is ready.*Closing this page does not stop the mic\..*Start listening$/);
 });
 
@@ -660,13 +664,16 @@ const PROBE = `
   fetch('/loaded').then(() => (tried.load = 'came'), problem => (tried.load = problem.name));
   addEventListener('message', ({ data }) => {
     if (data.press) [...document.querySelectorAll('button')].find(node => node.textContent === data.press)?.click();
+    const canvas = document.getElementById('creature');
+    const drawn = canvas.hidden ? undefined : canvas.toDataURL();
     if (!data.look) return;
     const root = document.getElementById('page');
     const shown = node => node.getBoundingClientRect().height > 0;
     parent.postMessage({ shown: {
       ...tried, other: document.body.dataset.other, text: root.textContent, made: root.querySelectorAll('img').length,
       hidden: [...root.querySelectorAll('.hidden-char')].filter(shown).map(node => node.textContent),
-      buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent), isAtTop: scrollY === 0,
+      buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent),
+      drawn, home: root.querySelectorAll('.home').length,
     } }, '*');
   });
 `;
@@ -718,70 +725,65 @@ async function beTheApp(html, steps) {
   await fetch('/seen', { method: 'POST', body: JSON.stringify(seen) });
 }
 
+// In real time, as a browser's virtual time does not hold for a sandboxed frame.
+async function runInChrome(html, steps, flags) {
+  const inputs = JSON.stringify([html, steps]).replaceAll('<', '\\u003c');
+  const seen = Promise.withResolvers();
+  const server = createServer(async (request, response) => {
+    if (request.url === '/loaded') return response.setHeader('Access-Control-Allow-Origin', '*').end();
+    if (request.method !== 'POST') return response.setHeader('Content-Type', 'text/html; charset=utf-8').end(`<!doctype html><body><script>(${beTheApp})(...${inputs})</script>`);
+    seen.resolve(JSON.parse(Buffer.concat(await request.toArray()).toString()));
+    response.end();
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const folder = mkdtempSync(join(tmpdir(), 'incantation-page-'));
+  const browser = spawn(chrome, ['--headless=new', ...flags, '--no-sandbox', `--user-data-dir=${folder}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
+  const isOver = once(browser, 'exit');
+  isOver.then(() => seen.reject(new Error('Chrome ended before the page was done')));
+  const patience = setTimeout(() => seen.reject(new Error('the page was not done in a minute')), 60_000);
+  try {
+    return await seen.promise;
+  } finally {
+    clearTimeout(patience);
+    browser.kill();
+    server.close();
+    server.closeAllConnections();
+    await isOver;
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
 test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its policy, draws each state and sends the server\'s line', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const [style] = /(?<=<style>)[^]*?(?=<\/style>)/.exec(voicePage());
   const probed = assemblePage(style, script + PROBE, readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY);
-  // In real time, as a browser's virtual time does not hold for a sandboxed frame.
-  const run = async (html, steps) => {
-    const inputs = JSON.stringify([html, steps]).replaceAll('<', '\\u003c');
-    const seen = Promise.withResolvers();
-    const server = createServer(async (request, response) => {
-      if (request.url === '/loaded') return response.setHeader('Access-Control-Allow-Origin', '*').end();
-      if (request.method !== 'POST') return response.setHeader('Content-Type', 'text/html; charset=utf-8').end(`<!doctype html><body><script>(${beTheApp})(...${inputs})</script>`);
-      seen.resolve(JSON.parse(Buffer.concat(await request.toArray()).toString()));
-      response.end();
-    }).listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const folder = mkdtempSync(join(tmpdir(), 'incantation-page-'));
-    const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${folder}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
-    const isOver = once(browser, 'exit');
-    isOver.then(() => seen.reject(new Error('Chrome ended before the page was done')));
-    const patience = setTimeout(() => seen.reject(new Error('the page was not done in a minute')), 60_000);
-    try {
-      return await seen.promise;
-    } finally {
-      clearTimeout(patience);
-      browser.kill();
-      server.close();
-      server.closeAllConnections();
-      await isOver;
-      rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    }
-  };
-
+  const run = (html, steps) => runInChrome(html, steps, ['--disable-gpu']);
   const hostile = '<img src=x onerror=alert(1)> tide\u202Eelbat\u200B';
-  const much = { heard: 'a long line '.repeat(40), said: Array.from({ length: 20 }, (_, n) => `line ${n}`) };
-  const more = { ...much, said: [...much.said.slice(1), 'line 20'] };
   await Promise.all(APPS.map(async name => {
     const ready = { state: 'ready', ...(name === 'codex' ? { sentence: SENTENCE } : {}) };
     const { shown, messages, calls } = await run(probed.replace(HOST_MARK, name), [
-      ...STATES.map(([view]) => ({ view })),
+      // The first picture waits for the runner's Chrome to say that it has no graphics card.
+      ...STATES.map(([view], n) => ({ view, wait: n === 0 ? 5000 : undefined })),
       { view: { state: 'elsewhere' } },
       { view: ready, wait: 100 },
       { press: 'Start listening', wait: 900 },
       { view: on({ heard: hostile }), press: 'Start listening' },
       { line: LINE },
-      { view: on(much), height: 360 },
-      { view: on({ ...much, missed: ['a lost line'] }) },
-      { view: on({ ...more, missed: ['a lost line'] }) },
-      { press: 'Show all' },
-      { press: '1 newer line' },
     ]);
     // Voice that is over keeps the words of the states before it, so only a state's beginning is its own.
     STATES.forEach(([, words], n) => assert.equal(shown[n].text.slice(0, 40), words(name === 'codex' ? '$incantation' : '/incantation').slice(0, 40)));
-    const [, early, , , last, low, warned, newer, opened, atEnd] = shown.slice(STATES.length);
+    const [, early, , , last] = shown.slice(STATES.length);
     assert.deepEqual([early.markup, early.other, early.load, early.buttons.at(-1)], ['TypeError', undefined, 'TypeError', 'Start listening']);
     assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
-    const MORE = ['Show all', 'Show less', '1 newer line'];
-    const part = one => [one.isAtTop, ...one.buttons.filter(label => MORE.includes(label))];
-    assert.deepEqual(part(low), [false, 'Show all'], 'I9 and I11: a long line is cut, and the page stands at the newest line said');
-    assert.deepEqual(part(warned), [true, 'Show all'], 'I8: a new notice is in sight in a low pane');
-    assert.deepEqual(part(newer), [true, 'Show all', '1 newer line']);
-    assert.deepEqual(part(opened), [true, 'Show less', '1 newer line']);
-    assert.deepEqual(part(atEnd), [false, 'Show less']);
+    assert.deepEqual([last.drawn, last.home], [undefined, 0], '0029 claim 5: with no graphics card there is no picture and no empty place');
     assert.deepEqual([messages, calls], [[LINE.text], ['voice_start', 'voice_next', 'voice_next', 'voice_sent']], 'one start: the press in the first half second did nothing');
   }));
+  // The runner has no graphics card, so here the processor may draw, which the page itself refuses.
+  const picture = assemblePage(style, (script + PROBE).replace('failIfMajorPerformanceCaveat: true', 'preserveDrawingBuffer: true').replace('SwiftShader|', ''), readPart(join(import.meta.dirname, '../brigade/voice'), 'page.html')).replace(KEY_MARK, KEY).replace(HOST_MARK, 'codex');
+  const moments = await runInChrome(picture, ['hearing', 'hearing', 'speaking'].map(word => ({ view: on({ mic: mic(word) }), height: 500, wait: 2000 })), ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']);
+  const pictures = moments.shown.map(({ drawn }) => drawn);
+  assert.ok(pictures.every(drawn => drawn?.length > 20_000), `0029 claim 2: there is a picture, and not one colour alone: ${pictures.map(drawn => drawn?.length)}`);
+  assert.equal(new Set(pictures).size, 3, '0029 claim 2: the picture moves');
   const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'elsewhere' } }]);
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
 });

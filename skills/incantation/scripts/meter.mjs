@@ -1,5 +1,5 @@
-// The mic's loudness as a short row of digits, for a band that draws bars
-// (#208, T16). Numbers only: no audio, no text, and nothing from which words
+// The mic's loudness, or Claude's while a line plays, as a short row of digits,
+// for a band and a page that draw it (#208, T16; docs/spec/0029, S3). Numbers only: no audio, no text, and nothing from which words
 // could be rebuilt. One digit, 0 to 8, is the loudest frame of a 250 ms bucket
 // on a scale from -60 to -15 dBFS; the row holds the last 24 buckets, 6 s.
 

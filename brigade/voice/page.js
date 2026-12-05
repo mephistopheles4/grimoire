@@ -4,10 +4,11 @@
 // there (docs/spec/0028-voice-page-in-a-browser.md, S3). DESIGN.md beside
 // this file says how it looks, and a letter and number in a comment here name its rule, or with
 // another letter than I one of ../panel/DESIGN.md. How the page reaches its server and the chat
-// is in ../panel/bridge.js, and what it draws with in ../panel/draw.js.
+// is in ../panel/bridge.js, what it draws with in ../panel/draw.js, and the picture under it in creature.js.
 (() => {
   'use strict';
 
+  const QUARTER_SECOND = 250;
   const HALF_SECOND = 500;
   const SECOND = 1000;
   const MAX_SAID = 20;
@@ -20,6 +21,7 @@
   const { h, fill, showHidden } = drawing();
   const root = document.getElementById('page');
   const live = document.getElementById('live');
+  const creature = createCreature(document.getElementById('creature'));
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
   const isBrowser = host.app === undefined;
 
@@ -32,8 +34,8 @@
   let words = nothing(); // what was heard and said. The server gives no word of it after the end, so it is kept here (I13).
   let count = 0; // of all lines said, so that each keeps its place in the list
   let newer = 0; // how many of them came while the owner read further up (I11)
-  let mic; // the newest frame of the listener's, and how many looks found none since
-  let gaps = 0;
+  let mic; // the newest frame of the listener's, and when it came
+  let micAt = 0;
   let misses = 0; // looks in a row that got no answer
   let isEnded = false; // the sign-in in a browser is over
   let isLong = false; // the heard line has more than its four lines (I9)
@@ -146,7 +148,8 @@
   }
   function pollLater() {
     clearTimeout(pollTimer);
-    if (isActive() && !document.hidden && !isEnded) pollTimer = setTimeout(poll, HALF_SECOND);
+    // A moving creature is worth each digit of the loudness as it comes (0029, S6.5).
+    if (isActive() && !document.hidden && !isEnded) pollTimer = setTimeout(poll, creature.isMoving() && misses === 0 ? QUARTER_SECOND : HALF_SECOND);
   }
 
   function take(given) {
@@ -159,11 +162,11 @@
     }
     if (isActive() && !wasActive) {
       words = nothing();
-      [newer, gaps, mic, isOpen] = [0, 0, undefined, false];
+      [newer, mic, isOpen] = [0, undefined, false];
     }
     if (given.state === 'starting' || given.state === 'on') {
-      if (given.mic) [mic, gaps] = [given.mic, 0];
-      else if (++gaps >= 2) mic = undefined;
+      if (given.mic) [mic, micAt] = [given.mic, Date.now()];
+      else if (Date.now() - micAt >= SECOND) mic = undefined;
       const added = addedTo(words.said, given.said);
       count += added;
       if (isEndInSight()) isAtEnd ||= added > 0;
@@ -276,7 +279,8 @@
 
   let isTop = false; // the page goes to its top, as it shows something else now
   let isAtEnd = false; // the page goes to the newest line said
-  let isWarned = false; // there is a new notice, which in a low pane scrolls with the page (I8)
+  let isWarned = false; // there is a new notice, which in a low pane scrolls away (I8)
+  let isFollowing = true; // the newest line was in sight at the last drawing or scroll
 
   // Where Start listening stands, on the page and in the window, and since when (I14, P3).
   let still;
@@ -298,10 +302,12 @@
     const before = [isLong, isLoose, still?.place].join();
     const line = document.getElementById('heard');
     if (line) isLong = linesOf(line) > (short.matches ? 2 : 4) + 0.5;
-    const header = root.querySelector('header');
-    const height = [...(header?.children ?? [])].reduce((sum, part) => sum + part.offsetHeight, 0);
-    isLoose = height > innerHeight - FREE;
-    document.documentElement.style.setProperty('--head', `${isLoose ? (root.querySelector('.band')?.offsetHeight ?? 0) : height}px`);
+    const height = [...root.querySelectorAll('.band, .notice, .heard')].reduce((sum, part) => sum + part.offsetHeight, 0);
+    const wasLoose = isLoose;
+    isLoose = hasBand() && height > innerHeight - FREE;
+    // Another box scrolls now. A notice that would scroll away with the rest comes first (I8).
+    if (isLoose && !wasLoose && root.querySelector('.notice')) isWarned = true;
+    else if (isLoose !== wasLoose) isAtEnd ||= isFollowing;
     const place = placeOf();
     if (still?.place !== place) still = place && { place, since: Date.now() };
     return [isLong, isLoose, still?.place].join() !== before;
@@ -310,6 +316,7 @@
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
+    root.setAttribute('class', [hasBand() && 'on', isLoose && 'loose', areTipsAway && 'quiet'].filter(Boolean).join(' '));
     fill(root, [page()].flat(9).filter(Boolean));
   }
 
@@ -320,7 +327,8 @@
     if (measure()) draw();
     if (focused && focused !== document.body && !focused.isConnected) root.querySelector('h2')?.focus({ preventScroll: true }); // I23, X3
     const isNoticeFirst = isWarned && isLoose;
-    if (isTop || isNoticeFirst) scrollTo(0, 0);
+    if (isTop) scrollTo(0, 0);
+    if (isNoticeFirst) root.querySelector('.rest').scrollTop = 0;
     if (isAtEnd && isActive() && !isNoticeFirst) {
       lastSaid()?.scrollIntoView({ block: 'nearest' });
       if (newer > 0) {
@@ -329,6 +337,8 @@
       }
     }
     isTop = isAtEnd = isWarned = false;
+    isFollowing = isEndInSight();
+    creature.set({ state: hasBand() ? wordNow() : 'muted', digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
   }
 
@@ -351,9 +361,23 @@
   /** Somebody's words: as text, with the hidden characters drawn, in the direction of their language (I12). */
   const spoken = (text, { look = '', ...props } = {}) => h('p', { class: `words ${look}`, dir: 'auto', ...props }, showHidden(text).kids);
 
+  // --- the three buttons with a sign (I6) ---
+
+  const SLASH = 'M4 3.5 20 20.5';
+  const SIGNS = {
+    mic: [h('rect', { x: 8.75, y: 2.75, width: 6.5, height: 11.5, rx: 3.25 }), h('path', { d: 'M5.25 11a6.75 6.75 0 0 0 13.5 0M12 17.75v3.5M8.75 21.25h6.5' })],
+    voice: h('path', { d: 'M3.25 9.25v5.5H7l5.25 4.5V4.75L7 9.25zM15.75 9.25a4 4 0 0 1 0 5.5M18.25 6.5a7.75 7.75 0 0 1 0 11' }),
+    stop: h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2.25 }),
+  };
+  let areTipsAway = false; // Escape was pressed, until the pointer or the focus goes on
+  const signButton = (sign, label, act, { isMuted = false, off }) =>
+    button([
+      h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGNS[sign], isMuted && [h('path', { class: 'cut', d: SLASH }), h('path', { class: 'slash', d: SLASH })]),
+      h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, label),
+    ], act, { key: sign, off, look: `button icon-button ${sign === 'stop' ? sign : `mute-${sign}`}${isMuted ? ' muted' : ''}`, 'aria-label': label });
+
   // --- the band (I1 to I7) ---
 
-  const WAVES = ['listening', 'hearing', 'thinking', 'working'];
   const MIC = { starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
   const HINTS = {
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
@@ -361,21 +385,6 @@
   };
   const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
-
-  /** The loudness runs out from the disc to both sides, the newest reading beside it (I4). */
-  function sound(word) {
-    const digits = [...(mic?.digits ?? '0'.repeat(24))].map(Number);
-    const isWave = WAVES.includes(word);
-    const isSpeaking = word === 'speaking';
-    const side = isLeft => h('svg', { viewBox: '0 0 120 44', preserveAspectRatio: 'none' }, !isSpeaking && digits.toReversed().map((digit, n) => {
-      const height = isWave ? 2 + digit * 4.5 : 2;
-      return h('rect', { x: isLeft ? 120 - n * 5 - 4 : n * 5 + 1, y: 22 - height / 2, width: 3, height });
-    }));
-    const loud = digits.slice(-3).reduce((sum, digit) => sum + digit, 0) / 24;
-    const circle = (r, look) => h('circle', { class: look, cx: 22, cy: 22, r });
-    const middle = isSpeaking ? [circle(10), circle(15, 'ring'), circle(20, 'ring')] : isWave ? circle(6 + loud * 10) : circle(7, 'ring');
-    return h('div', { key: 'sound', class: `sound ${isWave || isSpeaking ? word : 'muted'}`, 'aria-hidden': 'true' }, side(true), h('svg', { viewBox: '0 0 44 44' }, middle), side(false));
-  }
 
   function band() {
     const word = wordNow();
@@ -386,13 +395,13 @@
       h('div', { class: 'row' },
         h('h2', { class: 'state', tabindex: '-1' }, capital(word)),
         h('span', { class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted')),
-      sound(word),
+      creature.hasPicture && h('div', { key: 'home', class: 'home' }),
       HINTS[word] && h('p', { key: 'hint', class: 'soft' }, HINTS[word]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
         word !== 'starting' && [
-          button(isMuted ? 'Unmute' : 'Mute', mute(isMuted ? 'unmute' : 'mute'), { key: 'mic', off, look: 'button mic-button' }),
-          button(isVoiceMuted ? 'Unmute voice' : 'Mute voice', mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { key: 'voice', off, look: 'button voice-button' })],
-        button('Stop', stop, { look: 'button stop' })),
+          signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off }),
+          signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off })],
+        signButton('stop', 'Stop voice', stop, {})),
       noteAt('mutes'), noteAt('stop'));
   }
 
@@ -400,7 +409,7 @@
 
   const SILENT = isBrowser
     ? 'The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.'
-    : 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop or close this tab. The page keeps trying.';
+    : 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop voice or close this tab. The page keeps trying.';
   const UNPLAYED = 'The chat’s last line could not be played. You can read it below.';
   const WARNINGS = {
     'mic-fallback': name => `The mic from your setup was not found. It listens with “${name}”.`,
@@ -497,14 +506,18 @@
         step('2', h('p', {}, OPEN_MIC), startButton()))
       : [h('p', {}, OPEN_MIC), startButton()]),
     elsewhere: () => whole('Voice is on in another chat or app. Stop it there first.',
-      h('p', { class: 'soft' }, 'Say “that’s all” to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
+      h('p', { class: 'soft' }, 'Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
       againButton()),
     over: () => [whole('Voice is off', h('p', {}, whyOver(view.why)), startButton()), fold(), lost(), words.heard && heard(), said()],
   };
+  // One of the two boxes scrolls: the lines, and in a low pane all that is under the band (I8).
   const whileOn = () => [
-    h('header', { key: 'header', class: isLoose ? 'loose' : undefined }, band(), notices(), view.state !== 'starting' && !isBrowser && (words.heard || view.state === 'on') && heard()),
-    said(), showNewer(), fold(),
+    band(),
+    h('div', { key: 'rest', class: 'rest' },
+      notices(), view.state !== 'starting' && !isBrowser && (words.heard || view.state === 'on') && heard(),
+      h('div', { key: 'lines', class: 'lines', ...(words.said.length > 0 && { tabindex: '0', role: 'region', 'aria-label': 'What the chat said' }) }, said(), showNewer(), fold())),
   ];
+  const hasBand = () => isActive() && host.isDocked() && !isEnded;
 
   /** Inside the chat, in Codex: the state, and nothing to press (I19). */
   function small() {
@@ -546,13 +559,22 @@
   document.addEventListener('keydown', event => {
     // A key held down would press again what it has just opened.
     if (event.repeat && event.key === 'Enter' && event.target.tagName === 'BUTTON') event.preventDefault();
+    if (event.key === 'Escape') showTips(false);
   });
-  window.addEventListener('scroll', () => {
-    if (newer > 0 && isEndInSight()) {
+  function showTips(isShown) {
+    if (areTipsAway !== isShown) return;
+    areTipsAway = !isShown;
+    render();
+  }
+  document.addEventListener('focusin', () => showTips(true));
+  document.addEventListener('pointerover', ({ target }) => target.closest('.icon-button') || showTips(true));
+  document.addEventListener('scroll', () => {
+    isFollowing = isEndInSight();
+    if (newer > 0 && isFollowing) {
       newer = 0;
       render();
     }
-  });
+  }, true);
   window.addEventListener('resize', render);
   render();
 })();

@@ -126,10 +126,11 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
   async function answerMod(who: Caller, engine: Args, meta: unknown): Promise<BrowserAnswer | { refused: string }> {
     const why = refusalOf(who, engine, meta)
     if (why) return { refused: why }
-    const { open: wanted, started } = (engine.voice ?? {}) as VoiceInput
-    const session = (wanted ?? started)?.session
+    const { open: wanted, started, isThere } = (engine.voice ?? {}) as VoiceInput
+    const session = (wanted ?? started ?? isThere)?.session
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
-    chat = session
+    // A chat that only asks whether a page is there has started nothing.
+    if (wanted || started) chat = session
     if (wanted) return openInTurn(wanted.isInPane === true)
     return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS }
   }

@@ -522,6 +522,39 @@ test('T16: a muted mic draws flat', async t => {
   assert.equal(m[3], '0'.repeat(24));
 });
 
+// A 16-bit mono WAV of `parts`: how loud, and for how many seconds.
+function wavOf(...parts) {
+  const rate = 24_000;
+  const samples = parts.flatMap(([amp, seconds]) => Array.from({ length: rate * seconds }, (_, i) => (i % 2 ? amp : -amp)));
+  const b = Buffer.alloc(44 + samples.length * 2);
+  b.write('RIFF', 0, 'latin1');
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt16LE(16, 34);
+  samples.forEach((s, i) => b.writeInt16LE(s, 44 + i * 2));
+  return b;
+}
+
+test('0029 claim 1: while Claude speaks the digits are the line\'s own loudness, and the mic\'s again when the person talks over it', async t => {
+  const r = rig({ engineOptions: { synth: () => wavOf([8000, 1.5], [0, 1.5], [8000, 3]) } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  r.push(1000, 34); // the room's own noise, which is 5 of 8
+  assert.equal(await spoken(r, 'All green.'), 'speaking\n');
+  const now = () => LEVELS_LINE.exec(levelsOf(r.home)).slice(2);
+  r.push(1000, 50);
+  assert.deepEqual([now()[0], now()[1].slice(-4)], ['speaking', '8888']);
+  r.push(1000, 50);
+  assert.equal(now()[1].slice(-4), '0000', 'silent in the line, so silent here');
+  r.push(1000, 25);
+  assert.equal(now()[1].slice(-2), '88');
+  r.push(3163, 25);
+  assert.equal(now()[0], 'hearing');
+  assert.match(now()[1].slice(-2), /^([67])\1$/);
+});
+
 test('T16: a click file holding mute or unmute is read once, removed, and acts like the person\'s own mute', async t => {
   const r = rig({ knobs: { commandPollMs: 20 } });
   t.after(r.cleanup);

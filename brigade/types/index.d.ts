@@ -193,6 +193,8 @@ declare module 'claude-code' {
       micSpoken: number
       /** How many rows above the newest the mic band's spoken lines show. */
       micSpokenUp: number
+      /** Whether the owner has hidden the mic band in this chat: a flag. */
+      micHidden: boolean
       /** The session that started the voice listener and when, so that a
        *  reload goes on with it; an empty id for none. Nothing that was said. */
       voiceBound: { session: string; at: number }

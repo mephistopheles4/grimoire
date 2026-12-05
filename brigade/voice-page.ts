@@ -31,6 +31,7 @@ export const VOICE_SAYS = {
   off: 'The Incantation page no longer opens by itself. Open page in the mic band and /incantation browser still open it.',
   unkept: 'That could not be kept, so it is as it was. Try again.',
   failed: '/incantation browser failed. Try again.',
+  notHidden: 'The band stays: no Incantation page is open in a browser to show that the mic is on.',
 } as const
 
 /** The app's own tools: one opens an address in a new tab of the Browser pane, and the other shows that pane. A chat outside Claude Desktop has none. */
@@ -103,6 +104,13 @@ export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promi
   // An older service says nothing of a page.
   if (!mayOpen || answer === undefined || 'refused' in answer || answer.isThere !== false) return
   if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($)
+}
+
+/** Whether an Incantation page is open in a browser. No answer is a no: the band is then the only sign that the mic is on. */
+export async function isPageThere($: EngineInterface): Promise<boolean> {
+  const at = await place($)
+  const answer = at && (await ask($, at, { isThere: { session: at.id } }))
+  return answer !== undefined && 'isThere' in answer && answer.isThere === true
 }
 
 /** The time of the last request that was taken. */

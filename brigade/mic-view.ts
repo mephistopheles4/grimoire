@@ -2,8 +2,9 @@
 // it. Pure text and numbers, so the plain tests can drive every line of it.
 //
 // The listener (skills/incantation) writes ~/.grimoire/incantation/run/levels:
-// one line, `<epoch ms> <state word> <24 digits>`. The digits are the mic's
-// loudness, 0 to 8, one per quarter second: no audio and no text. The band
+// one line, `<epoch ms> <state word> <24 digits>`. The digits are the
+// loudness of the mic, or of Claude's own line while one plays, 0 to 8, one per
+// quarter second: no audio and no text. The band
 // reads that line and run/voice (`muted` or `on`), and a click on a button
 // writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`,
 // to run/command, which the listener reads once and removes. It also reads

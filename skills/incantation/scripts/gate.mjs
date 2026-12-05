@@ -96,7 +96,8 @@ export function isStopWord(text) {
 }
 export const isClosing = text => CLOSING.has(bare(text));
 
-const levelDb = buf => {
+// The loudness of 16-bit mono samples, in dBFS.
+export const levelDb = buf => {
   let sum = 0;
   const n = Math.floor(buf.length / 2);
   for (let i = 0; i < n; i++) {

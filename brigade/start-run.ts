@@ -67,9 +67,10 @@ export type BrowserInput =
 /**
  * What the mod asks for the Incantation page in a browser, in `engine: { config, voice }`
  * (docs/spec/0028-voice-page-in-a-browser.md, S5): to open one, where `isInPane` asks for its link
- * in place of a browser, or whether one is there, as voice has started in this chat.
+ * in place of a browser, or whether one is there. `started` also makes this chat the one that
+ * **Start listening** asks, as voice has started in it. `isThere` changes nothing.
  */
-export type VoiceInput = { open?: { session: string; isInPane?: boolean }; started?: { session: string } }
+export type VoiceInput = { open?: { session: string; isInPane?: boolean }; started?: { session: string }; isThere?: { session: string } }
 
 /** What a lead's pane shows. A list that the mod cannot read is left out. */
 export type LeadState = {

@@ -100,6 +100,7 @@ test('claim 3: Start listening asks the chat that opened the page, or the one th
   assert.deepEqual(await call('voice_start', { session: OTHER, chat: OTHER }), { data: {} });
   assert.equal(asked(), CHAT);
   await mod({ started: { session: OTHER } });
+  assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: true });
   await call('voice_start');
   assert.equal(asked(), OTHER);
   rmSync(join(run, 'start'));
