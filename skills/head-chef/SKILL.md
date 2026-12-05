@@ -93,9 +93,10 @@ refuse a start under `references/starting.md`, say so in one line, with the
 fix where that file names one, and offer the Desktop start as the other
 route. Retry the start in no other form, and start nothing by another route.
 When it answers "Not started", or its refusal says the session may or may not
-have started, a session may exist: tell the owner in one line, write no card,
-retry nothing and offer no other route until the owner has checked; the owner
-reads `claude agents`, not you. Without the tool
+have started, a session may exist: tell the owner in one line, with the name
+the answer says to look for, write no card, retry nothing and offer no other
+route until the owner has checked; the owner reads `claude agents`, not you.
+A refusal that ends "Nothing was started." means nothing was started. Without the tool
 (no mod, the tool not offered, the pane closed), say so in one line and offer
 `/brigade` or the Desktop route: never type the command. When Desktop's start
 tool refuses a start the owner asked for, say so in one line, say the

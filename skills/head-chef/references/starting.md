@@ -119,11 +119,15 @@ too, so a fresh session costs no more than waking it.
   that way only on those words. Retry the start in no other form, never type
   `claude --bg`, and start nothing by another route.
 - **The tool answers "Not started", or a refusal says the session "may or may
-  not have started"** (the run did not exit 0 or printed no job id, or the
-  tool failed or ran out of time): a session may exist. Tell the owner in one
-  line, write no card, retry nothing under that name or any other, and offer no
+  not have started"** (claude did not run, did not exit 0, or printed no job
+  id, and no check could tell whether it made a session; the Brigade service
+  did not answer; or the tool failed after its run began): a session may
+  exist. Tell the owner in one line, with the name the answer says to look
+  for, write no card, retry nothing under that name or any other, and offer no
   other route until the owner has checked. The owner reads `claude agents`,
-  not you: it lists every session's row and folder.
+  not you: it lists every session's row and folder. A refusal that ends
+  "Nothing was started." is the branch above: no session, worktree or branch
+  with the name exists, and the name is free again.
 - **A start from the phone over Remote Control:** Desktop's start tool refuses
   a start on a Remote Control turn, so the Desktop route waits until the owner
   is at the desk. Say so once. Propose no route around the owner's rules. The
