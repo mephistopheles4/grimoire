@@ -1,6 +1,6 @@
 # Spec: the lead's level and goal survive a plugin update
 
-Status: Draft, waiting on the owner's answer to Q1 and Q2 (S7). In force when the owner merges it.
+Status: Draft, built in GRIM-186. Q1 and Q2 answered A (S7). The S2 trade-off on a rewritten 3 waits for the owner's word with the merge. In force when the owner merges it.
 
 Request: GRIM-186. It changes what a module reload does to the autonomy level, which spec 402 (GitHub issue 402, rev 5) and issue 504 set: "A reload still resets to 1, since module memory is gone."
 
@@ -34,7 +34,7 @@ After this change, a reload of the mod in a running session keeps the level the 
 
 The plugin update is the case the owner hit. A `/reload-plugins` with no update reloads the mod the same way, and the mod cannot tell the two apart, so both keep the level.
 
-**One last reset.** The update that brings this change still resets the level once: the version before it keeps no time, goal or process mark in plugin state, so the new module finds nothing to restore. Every update after it keeps the level. The release note says so.
+**One last reset.** The update that brings this change still resets the level once: the version before it keeps no time or goal in plugin state, so the new module finds nothing to restore. Every update after it keeps the level. The release note says so.
 
 ## S2. Trade-off
 
@@ -67,14 +67,14 @@ The plugin update is the case the owner hit. A `/reload-plugins` with no update 
 | A `/clear` | Yes, to 1, as today | The chat is gone, and with it a pressed 3's goal, which lives only in the owner's chat words. The owner may also clear to start other work |
 | A resume (`--resume`, `--continue`, `/resume`) | Yes, to 1, as today | It can come long after, in a new process, when the owner may not remember the level. A level that ends at a resume is the cheaper side to undo: one press |
 | A new lead (a new session id) | Yes: it reads 1, as today | The level is the owner's word to one lead session |
-| A new process (Claude Code started again) | Yes: it reads 1 | Covered by a resume or a new id; when the engine skips the resume's start hook and the id stays the same, the process check in S5.3 ends it |
+| A new process (Claude Code started again) | Yes: it reads 1 | Covered by a resume or a new id. When the engine skips the resume's start hook and the id stays the same, nothing ends it if plugin state outlives the process (S5.3) |
 | A failed or refused read | Reads 1, as today | A fixed refusal means level 1 |
 
 ## S5. How it is built
 
-1. **One record per session in plugin state.** The `autonomy` atom keeps, for this session's checked id, the level, how it was set (`press` or `command`), the time, the goal for a command, and the process mark (S5.3). A press of 3 stores its press time there as well as in module memory; a mode command stores its time and goal. Any level but 3 clears the press time; any level clears a command's goal, as today. A stored value of any other shape reads as 1, as today.
-2. **A reload restores, then checks.** At `session.start`, in place of `resetLevel($, 'reload')`, the mod reads the session id first and sets `lastLevelSid` to it, so the first `levelSid` read does not drop the restored command. It then reads the record for this id and puts the press time and the command (time and goal) back into module memory, but only when every field passes the same checks the press and the command apply on the way in: the level is 1, 2 or 3; a time, when present, is a whole number of milliseconds inside the Date range, and one is required for a 3 and for a command; the goal is a string of at most 300 characters that the command's cleaning leaves as it is; and the process mark is this process's. A pressed 2 has no time and passes. A restored 3 sets `levelNoted`, so the ended form of the level-3 note follows once it ends. A record that fails any check resets the level to 1 with a Pane entry, as a reload does today. Every write to `autonomy` (a press, a command, a reset) writes the whole record, so no path drops a field.
-3. **The process mark.** A value that stays the same through a reload of the mod in one process and differs in a new process, such as `performance.timeOrigin` read at module load. The build checks in the running CLI that it survives `/reload-plugins` and differs after a restart, and reports both. If no such value exists, the build drops S5.3, keeps a resume's start hook as the only end of a level across processes, and says so in its report.
+1. **One record per session in plugin state.** The `autonomy` atom keeps, for this session's checked id, the level, how it was set (`press` or `command`), the time, and the goal for a command. A press of 3 stores its press time there as well as in module memory; a mode command stores its time and goal. Any level but 3 clears the press time; any level clears a command's goal, as today. A stored value of any other shape reads as 1, as today.
+2. **A reload restores, then checks.** At `session.start`, in place of `resetLevel($, 'reload')`, the mod reads the session id first and sets `lastLevelSid` to it, so the first `levelSid` read does not drop the restored command. It then reads the record for this id and puts the press time and the command (time and goal) back into module memory, but only when every field passes the same checks the press and the command apply on the way in: the level is 1, 2 or 3; a time, when present, is a whole number of milliseconds inside the Date range, and one is required for a 3 and for a command; the goal is a string of at most 300 characters that the command's cleaning leaves as it is. A pressed 2 has no time and passes. A restored 3 sets `levelNoted`, so the ended form of the level-3 note follows once it ends. A record that fails any check resets the level to 1 with a Pane entry, as a reload does today. Every write to `autonomy` (a press, a command, a reset) writes the whole record, so no path drops a field.
+3. **The process mark, dropped.** The draft had a value that stays the same through a reload of the mod in one process and differs in a new process, such as `performance.timeOrigin`. The build found `performance.timeOrigin` undefined in the mod's runtime (the engine's plugin test runner), so it took this item's fallback: no mark is kept, and a resume's start hook (S5.4) and a new session id are the only ends of a level across processes. A record an older version wrote has no `by` field and resets.
 4. **A clear and a resume** go on emptying the record (`resetPressed`), and a new id goes on dropping other ids' records (`forgetOtherLevels`).
 5. **The words that say a reload ends the level** change: `read_autonomy`'s description ("a reload, a clear and a resume end it"), its command answer ("ends at a slider press, another mode command, a reload, a clear or a resume"), the head-chef skill and contract where they say so, the pane's doc (`docs/brigade-pane.md`, the paragraph on the level), and the threat model rows in `docs/security/brigade.md` for plugin state `autonomy`, `read_autonomy`, the slider's entries, the band's Dismiss and the mode commands. CONTEXT.md's "Pane" source becomes "a level reset at a reload of the mod that could not keep it".
 
@@ -83,17 +83,17 @@ The plugin update is the case the owner hit. A `/reload-plugins` with no update 
 - **C1.** With the pane open, a press of 3, then a reload: `read_autonomy` answers the same 3 with the same press time, and the log gains no entry. A pressed 2, then a reload, answers 2, with no entry.
 - **C2.** With the pane open, `/brigade turbo <goal>`, then a reload: `read_autonomy` answers the same 3, the same command time and the same goal. The same holds for `/brigade auto <goal>` and a 2.
 - **C3.** A 3, then a `/clear` keeping the id, then a reload: `read_autonomy` answers 1. A 3, then a resume, answers 1. A new id reads 1.
-- **C4.** A record whose time, goal or level fails its check, or whose process mark differs from the module's (seeded in the test), resets to 1 at a reload with a Pane entry.
+- **C4.** A record whose time, goal or `by` fails its check, or one an older version wrote, seeded in the test, resets to 1 at a reload with a Pane entry; a seeded record that passes is put back.
 - **C5.** With the pane open, after a reload that kept a 3, the level-3 note is added at the next lead turn and carries a command's goal, and the band's line shows again if it was dismissed.
 - **C6.** With the pane closed at the reload, `read_autonomy` answers 1, as today; once `/brigade` opens the pane, it answers the kept level.
 - **C7.** The tests of claims 10 and 11 (spec 402) that expect a reload to reset are changed to C1 and C4. The claim 11 tests of a Pane entry that cannot be written seed a record that fails its check before the reload, so they still check the warning line and the order of the Pane and Owner entries. No other test of the level changes its expectation.
 
-C1 and C2 are the issue's "a plugin update keeps the level"; C3 is its "a clear still ends it". The build adds an end-to-end step in the running CLI and reports each result: `/brigade turbo <goal>`, then a real plugin update (a version bump of the local plugin, installed and reloaded), then read the level; `/reload-plugins`, read it again; `/clear`, read it again; and a restart of Claude Code that resumes the same id, then read it again (expect 1). The report gives the process mark seen before and after the reload and after the restart (S5.3).
+C1 and C2 are the issue's "a plugin update keeps the level"; C3 is its "a clear still ends it". The build adds an end-to-end step in the running CLI and reports each result: `/brigade turbo <goal>`, then a real plugin update (a version bump of the local plugin, installed and reloaded), then read the level; `/reload-plugins`, read it again; `/clear`, read it again; and a restart of Claude Code that resumes the same id, then read it again (expect 1).
 
 ## S7. Questions for the owner
 
-- **Q1. Keep the level at every reload?** The mod cannot tell a plugin update from a `/reload-plugins`, so both keep it. **A (recommended):** yes, both. **B:** neither; keep today's rule.
-- **Q2. A resume.** **A (recommended):** a resume still ends the level, as today (S4). **B:** a resume of the same session id keeps it too.
+- **Q1. Keep the level at every reload?** Answered A, the owner's ask, relayed by the lead. The mod cannot tell a plugin update from a `/reload-plugins`, so both keep it. **A (recommended):** yes, both. **B:** neither; keep today's rule.
+- **Q2. A resume.** Answered A, the lead's pick under level 3. **A (recommended):** a resume still ends the level, as today (S4). **B:** a resume of the same session id keeps it too.
 
 ## S8. Not in this version
 

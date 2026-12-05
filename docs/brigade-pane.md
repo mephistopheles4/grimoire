@@ -191,9 +191,12 @@ state, where a value of no known shape reads as 1 (from 0.116.0 to 0.185.0 the
 mod held it in its memory; before 0.116.0 a rewritten value set the level back
 to 1 and raised an alarm, and old logs still show those alarms as "Not from a
 press"). A compaction keeps the level, whether a press or a command set it
-(since 0.116.0). A new lead session starts at 1, and so does a
-reload of the mod, a clear and a resume; a reload from a level above 1 is
-logged as "Pane". Showing the pane again no longer resets it. A reset that
+(since 0.116.0). A new lead session starts at 1, and so does
+a clear and a resume. A reload of the mod, as a plugin update or
+`/reload-plugins` brings, keeps the level, how and when it was set and a
+command's goal (since spec 0030; the update that brings that version still
+resets once); a reload that finds a stored record it cannot put back resets to
+1 and is logged as "Pane". Showing the pane again no longer resets it. A reset that
 cannot be logged is said on the pane and tried again. The lead reads its level
 with the `read_autonomy` tool, whether the pane is open, behind another tab or
 closed. While level 3 is in force, a line above the lead's prompt says so,
