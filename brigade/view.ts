@@ -947,8 +947,8 @@ export const pillColor = (state: unknown): string | undefined => (typeof state =
 export const pillState = (gh: string | undefined, card: unknown): string => gh ?? (typeof card === 'string' ? card : 'open')
 
 /** The PR chip's link: GitHub's page for the card's number in the repository
- *  `gh` answered with, each held again to the shape `gh`'s answer is read to,
- *  so no card text reaches the URL. Anything else: no link. */
+ *  `prRepo` gives, each held again to the shape `gh`'s answer is read to. The
+ *  host is a constant. Anything else: no link. */
 export const prUrl = (repo: string, n: string): string | undefined =>
   /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(repo) && !['.', '..'].includes(repo.split('/')[1] ?? '') && /^[1-9][0-9]{0,6}$/.test(n) ? `https://github.com/${repo}/pull/${n}` : undefined
 
@@ -1011,7 +1011,7 @@ export type PrRow = {
   state: string
   title: string
   detail: { cardTitle: string; counts?: string; repo?: string; age?: string }
-  /** The PR's page, built only from `gh`'s answer; absent without one. */
+  /** The PR's page (`prUrl`); absent without a checked repository and number. */
   href?: string
 }
 
@@ -1034,6 +1034,16 @@ export function prAnswer(c: unknown, answers: ReadonlyMap<number, GhPr>, named?:
   return repo === undefined ? undefined : named?.get(repo)?.get(Number(number))
 }
 
+/** The repository of a card's PR: as `gh` spelled it once it answered, else the
+ *  one the card names, else, for a card that names none, the pane's own when it
+ *  is known. A card whose `repo` fails the check has none. */
+export function prRepo(c: unknown, answer: GhPr | undefined, pinned: string | undefined): string | undefined {
+  if (answer !== undefined) return answer.repo
+  if (!isRecord(c)) return undefined
+  if (c.repo === undefined) return pinned
+  return cardRepo(c) === undefined ? undefined : String(c.repo)
+}
+
 /** The dim line under the Pull requests view when some repositories had no
  *  answer: the base repository alone keeps the words it had; once a named one
  *  failed, the line counts them all. */
@@ -1047,9 +1057,9 @@ export function unavailableLine(base: boolean, named: number): string | undefine
  *  one row per card, `gh`'s state when it answered for the number in the
  *  card's repository (`prAnswer`), else the card's, else open. With an answer
  *  a row has the PR's title, counts, repository and age; without one, the
- *  card's title alone, and the repository the card names, if any, with no
- *  link: a row links only from an answer. */
-export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: ReadonlyMap<number, GhPr>, now: number, moves?: Moves, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, waitHidden?: ReadonlySet<unknown>): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
+ *  card's title and the repository `prRepo` gives, if any. A row with a
+ *  repository links to the PR's page, answered or not. */
+export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: ReadonlyMap<number, GhPr>, now: number, moves?: Moves, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, waitHidden?: ReadonlySet<unknown>, pinned?: string): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
   const out = { open: [] as PrRow[], draft: [] as PrRow[], merged: [] as PrRow[], closed: [] as PrRow[] }
   if (!Array.isArray(cards)) return out
   cards.forEach((c, i) => {
@@ -1060,16 +1070,15 @@ export function prRows(cards: unknown, hidden: ReadonlySet<unknown>, answers: Re
     const state = answer?.state ?? own
     const cardTitle = drawnTitle(String(c.title))
     const detail: PrRow['detail'] = { cardTitle }
+    const repo = prRepo(c, answer, pinned)
+    if (repo !== undefined) detail.repo = repo
     if (answer !== undefined) {
       detail.counts = `+${num(answer.additions)} −${num(answer.deletions)}`
-      detail.repo = answer.repo
       const age = ageText(answer.updatedAt, now)
       if (age !== undefined) detail.age = age
-    } else if (cardRepo(c) !== undefined) {
-      detail.repo = String(c.repo)
     }
     const row: PrRow = { c, i, number, state, title: answer?.title ?? cardTitle, detail }
-    const href = answer === undefined ? undefined : prUrl(answer.repo, number)
+    const href = repo === undefined ? undefined : prUrl(repo, number)
     if (href !== undefined) row.href = href
     if (state === 'draft') out.draft.push(row)
     else if (state === 'merged') out.merged.push(row)

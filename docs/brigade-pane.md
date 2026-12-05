@@ -46,7 +46,7 @@ state (a row shows the session's own title) and how long the session has been in
 effort show as the settings line the lead wrote, at the right of the pull request pill on Desktop. Pressing it opens a small
 popover with the same words, and a `⋯` on each row holds Open, Split and
 Dismiss, each only where it applies; a done or stopped row has its Dismiss on the row itself, and no `⋯` when nothing else applies. In the terminal Open and Dismiss are always shown. A pull request
-pill opens the pull request in your browser.
+pill opens the pull request in your browser, as soon as the row names its repository or the pane knows its own.
 Each row names its harness, such as Claude Code or Antigravity. A member the Brigade service started that the lead has put on no
 row has one of its own, from the service's record of it, with its state, repository and issue. Its buttons are **Messages**, which shows the newest of what it wrote, for a Codex member **Open**, and once it has ended **Dismiss**.
 The row is there while it lives, and for a day after it ended by itself. Members other leads started show there too. A member of another harness that is on a row takes its live state from that record,
@@ -98,8 +98,8 @@ an approval or a new review, or is ready to merge, when the branch it targets mo
 and when it can't read them three times in a row. **The
 details need `gh` installed, signed in, and run from a github.com repository.**
 Without them the pill shows the number and the state the lead last knew, and the
-Pull requests view says "PR details unavailable". A pull request opened from a
-fork is never shown as the brigade's.
+Pull requests view says "PR details unavailable". The details of a
+pull request opened from a fork are never shown.
 
 When the pane says that Brigade is out of date, this chat still runs on the copy
 it started with, which is older than the Brigade service. `/reload-plugins` does
