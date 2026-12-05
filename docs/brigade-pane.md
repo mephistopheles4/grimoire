@@ -37,7 +37,7 @@ you install. Not for work in the same session.
 `/brigade` opens the Brigade pane, and so does loading the head-chef skill from the plugin or from your own skills folder: one compact row per session the lead
 started. A switch at the top shows Sessions, Pull requests or Decisions, and
 the pane opens on Sessions each time. Sessions keeps three foldable groups: Waiting
-on you, Working, and Done · stopped, which starts folded and counts the reports
+on you, Working, and Done and stopped, which starts folded and counts the reports
 its sessions sent since you opened the pane. Waiting on you holds your to-dos
 alone. A session the lead marked idle, or a working one that is idle or waits on a
 prompt, stays under Working, marked idle, and the status strip counts it apart. A row shows a checkbox, a status
@@ -71,7 +71,7 @@ checkbox and can be dismissed while it stays idle; it comes back when its status
 changes or it stops being idle. Reopening the pane brings back a row you dismissed
 while it was working or idle.
 
-To clear **Done · stopped**, press **Dismiss** on a row, tick several, or press
+To clear **Done and stopped**, press **Dismiss** on a row, tick several, or press
 **Dismiss all** in the group's heading. These rows stay away after `/reload-plugins`,
 when you reopen the pane, and when the lead takes the card off its roster. A row comes
 back when the pane sees its session work again, and **Show N dismissed** under the

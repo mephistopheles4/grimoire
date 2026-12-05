@@ -218,7 +218,7 @@ export function memberCards(cards: readonly { title: string; bgId?: string; desk
 }
 
 type Row = { title: string; status: string; bgId?: string; desktopId?: string; member?: Member }
-/** Whether a row is drawn under "Done · stopped". */
+/** Whether a row is drawn under "Done and stopped". */
 export const isFinished = (row: { status: string }) => row.status === 'done' || row.status === 'stopped'
 
 /** The names a finished row is put away by: its title, and its member's id, which the member's own row has for a title once the lead takes the card away. */
