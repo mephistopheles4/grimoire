@@ -10,7 +10,8 @@ import { acpHarnesses } from './acp.ts'
 import { claudeAdapter } from './claude.ts'
 import { runEdited } from './edited.ts'
 import { CLAUDE_CODE, readSettings, VERSION } from './names.ts'
-import { startService } from './service.ts'
+import { openFiles } from './files.ts'
+import { logEnds, startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
 
 const [role, folder, address] = process.argv.slice(2)
@@ -20,8 +21,10 @@ if (role === 'launch') {
 } else if (role === 'service') {
   const settings = readSettings(folder)
   const harnesses = new Map([...acpHarnesses(settings, folder), [CLAUDE_CODE, claudeAdapter()]])
-  const service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => void service?.close())
+  // Installed before the start, so a crash or a signal during it writes its line too; a signal before the service exists ends the process.
+  let service: Awaited<ReturnType<typeof startService>> | undefined
+  logEnds(process, openFiles(folder).error, () => (service ? service.close() : process.exit(0)))
+  service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
   await service?.done
   process.exit(0)
 } else if (role === 'edited') {

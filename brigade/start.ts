@@ -364,8 +364,65 @@ export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'w
   const m = /^backgrounded · ([0-9a-f]{8}) · (.+)$/.exec(lines[0]!)
   if (m === null || m[2] !== input.name) return NOT_STARTED
   // Spec 0008 S4 and spec 0010 S4: the fetch, base and install sentences sit before "Write its card".
+  return startedText(m[1]!, input, platform, extraText)
+}
+
+/** The `Started` answer for a job id, whether the run printed it or the listing showed it (spec 0031 S2.1). */
+export function startedText(job: string, input: Inputs, platform: Platform, extraText?: string): string {
   const extra = extraText === undefined ? '' : ` ${extraText}`
-  return `Started ${input.name}: job ${m[1]}. Folder: ${worktreeFolder(input.folder, input.name, platform)}. Branch: ${worktreeBranch(input.name)}.${extra} Write its card with set_roster; the tool wrote none.`
+  return `Started ${input.name}: job ${job}. Folder: ${worktreeFolder(input.folder, input.name, platform)}. Branch: ${worktreeBranch(input.name)}.${extra} Write its card with set_roster; the tool wrote none.`
+}
+
+// --- whether a start with no job id started (spec 0031) ------------------------------------
+
+/** The refusal for a start that made nothing, in fixed words. */
+export const NONE_STARTED = 'claude did not start it: no session, worktree or branch with its name exists'
+
+const MAY_HAVE_CAUSES = {
+  claude: 'claude did not run, did not exit 0, or printed no job id, and no check could tell whether it made a session',
+  service: 'the Brigade service did not answer',
+  tool: 'the tool failed after its run began',
+} as const
+
+/** "Not started" for a start that may have run: why, and the one name the owner can look for (spec 0031 S2.2). The name passed its own rule. */
+export const mayHaveStarted = (cause: keyof typeof MAY_HAVE_CAUSES, name: string): string =>
+  `Not started: ${MAY_HAVE_CAUSES[cause]}. It may have started: tell the owner, who can look for the name ${name} in \`claude agents\`, and retry nothing.`
+
+/** How much earlier than the run a listed start time may be, for a clock that ticks coarsely. */
+const SINCE_SLACK_MS = 1000
+const JOB_ID = /^[0-9a-f]{8}$/
+
+export type Outcome = { job: string } | { none: true } | { unknown: true }
+
+/**
+ * Spec 0031 S2.1: whether a start made its session. `ran` is what `claude --bg` answered, `listing` what
+ * `claude agents --json --all` answered after it, the two booleans what the name check reads, and `since`
+ * the clock just before `claude` ran. Exit 0 never counts as nothing started: its row may not be listed yet.
+ */
+export function outcomeOf(facts: { ran: unknown; listing: unknown; worktreeExists: boolean; branchExists: boolean; since: number }, input: Inputs, platform: Platform): Outcome {
+  const printed = /^Started \S+: job ([0-9a-f]{8})\./.exec(startAnswer(facts.ran, input, platform))?.[1]
+  if (printed !== undefined) return { job: printed }
+  const worktree = worktreeFolder(input.folder, input.name, platform)
+  let rows: unknown[] | undefined
+  const l = facts.listing
+  if (isRecord(l) && l.exitCode === 0 && l.isStdoutTruncated === false && typeof l.stdout === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(l.stdout)
+      if (Array.isArray(parsed)) rows = parsed
+    } catch {
+      // Not a listing.
+    }
+  }
+  const ours = (rows ?? []).filter(
+    (r): r is { id: string } =>
+      isRecord(r) && r.name === input.name && r.kind === 'background' && typeof r.id === 'string' && JOB_ID.test(r.id) &&
+      typeof r.cwd === 'string' && (samePath(r.cwd, input.folder, platform) || samePath(r.cwd, worktree, platform)) &&
+      typeof r.startedAt === 'number' && r.startedAt >= facts.since - SINCE_SLACK_MS,
+  )
+  if (ours.length === 1) return { job: ours[0]!.id }
+  const exitedBadly = isRecord(facts.ran) && typeof facts.ran.exitCode === 'number' && facts.ran.exitCode !== 0
+  if (rows !== undefined && ours.length === 0 && !facts.worktreeExists && !facts.branchExists && exitedBadly) return { none: true }
+  return { unknown: true }
 }
 
 /** Spec 0010 S4: fixed words that quote no path, error or output. */

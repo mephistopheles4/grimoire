@@ -74,8 +74,8 @@ import {
 } from './quick.ts'
 import {
   DESCRIPTION as START_DESCRIPTION,
-  NOT_STARTED,
   checkInputs,
+  mayHaveStarted,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
 import {
@@ -3368,6 +3368,9 @@ const refuseStart = (rule: string) => ({
   deny: `start_background_session refused: ${rule}${rule.endsWith('Nothing was started.') ? '' : '. Nothing was started.'}`,
 })
 
+/** Whether a start reached its call of the service, and with which name, which passed its rule. */
+type StartProgress = { ran: boolean; name?: string }
+
 // The names this load tried to start, lower case. Module memory only: nothing
 // else is kept, and a reload starts it over.
 const attempted = new Set<string>()
@@ -3378,7 +3381,7 @@ function startTurn<T>(work: () => Promise<T>): Promise<T> {
   return run
 }
 // The start. Every refusal is fixed words; nothing of a run is shown.
-async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: { ran: boolean }) {
+async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: StartProgress) {
   if (e.agentId !== undefined) return refuseStart("subagent: only the lead session's own turns start a session")
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !STOP_ENVELOPE.includes(k)))
   // Each guard below runs in the start's own turn, when its run is next, so a deny rule or a closed
@@ -3405,7 +3408,7 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 
 // The service checks the folder, the name, the note's names, the programs and the origin, then
 // fetches and starts (brigade/start-run.ts). Its first answer comes once `claude` has run.
-async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: { ran: boolean }) {
+async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
   const engine: EngineInput = {
     config,
@@ -3422,8 +3425,11 @@ async function startRun($: EngineInterface, i: StartInputs, config: string, sess
   const isNew = !attempted.has(name)
   attempted.add(name)
   progress.ran = true
-  const answer = await askService($, 'start', { ...i, harness: 'claude-code', engine })
-  if (answer === undefined) return { result: NOT_STARTED }
+  progress.name = i.name
+  // A call that throws reached no answer either.
+  const answer = await askService($, 'start', { ...i, harness: 'claude-code', engine }).catch(() => undefined)
+  // The service ended, failed or was cut off before it answered (spec 0031 S2.2).
+  if (answer === undefined) return { result: mayHaveStarted('service', i.name) }
   if ('result' in answer) return answer
   if (isNew) attempted.delete(name)
   progress.ran = false
@@ -3926,14 +3932,14 @@ export const register: Register = on => {
   // start_background_session, answered here and nowhere beneath. A start that reached
   // its run leaves the roster owing a card, as a send does.
   on('tool.call', { tool: START_NAME }, async ($, e, next) => {
-    const progress = { ran: false }
+    const progress: StartProgress = { ran: false }
     try {
       const r = await startBackground($, e as unknown as Record<string, unknown>, next.signal, progress)
       if (e.agentId === undefined && progress.ran) tally(owedRoster, 'start')
       return r
     } catch {
       if (e.agentId === undefined && progress.ran) tally(owedRoster, 'start')
-      return progress.ran ? { result: NOT_STARTED } : refuseStart('error: the tool failed')
+      return progress.ran ? { result: mayHaveStarted('tool', progress.name ?? '') } : refuseStart('error: the tool failed')
     }
   }).catch(() => ({ ...START_CAUGHT }))
   on('tool.call', { tool: CONTEXT_NAME }, async ($, e) => {

@@ -1,9 +1,9 @@
 import {
   FETCH_INIT, fetchArgv, folderSpelling, mainCheckout, nameFresh, NOT_MAIN, NOT_READ, noteNames, ORIGIN_TIMEOUT_MS, originArgv, originMatch,
-  samePath, START_TIMEOUT_MS, startAnswer, startArgv, worktreeBranch, worktreeFolder,
+  outcomeOf, samePath, START_TIMEOUT_MS, startAnswer, startArgv, worktreeBranch, worktreeFolder,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
-import type { Inputs, InstallPorts, Platform } from './start.ts'
+import type { Inputs, InstallPorts, Outcome, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
 import type { GhPr } from './roster.ts'
 import type { Pair, Roster } from './types'
@@ -18,7 +18,7 @@ import {
 // comes through the ports, and there is no engine or Node import, so the mod's
 // in-engine tests run it too, over their own files and programs.
 
-export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' | 'program'>
+export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' | 'program' | 'sleep'>
 
 /** What the caller knows of names already in use. */
 export type Known = {
@@ -249,8 +249,8 @@ export const ABANDONED = 'abandoned: the call ran out of time or was interrupted
 export type Started =
   /** Nothing ran. */
   | { refused: string }
-  /** What `claude` answered, for `startAnswer`, and whether origin was fetched. */
-  | { ran: unknown; fetched: boolean }
+  /** What `claude` answered, for `startAnswer`, whether origin was fetched, and the clock just before `claude` ran. */
+  | { ran: unknown; fetched: boolean; since: number }
 
 /**
  * The fetch of spec 0010, which never refuses and whose output nothing reads, then
@@ -263,9 +263,34 @@ export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
   if ('why' in claude) return { refused: claude.why }
   const fetch = (await ports.run(fetchArgv(git.value, i.folder), FETCH_INIT).catch(() => undefined)) as { exitCode?: unknown } | undefined
   if (ports.aborted()) return { refused: ABANDONED }
+  const since = Date.now()
   const ran = await ports.run(startArgv(i, claude.value), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
-  return { ran, fetched: fetch?.exitCode === 0 }
+  return { ran, fetched: fetch?.exitCode === 0, since }
 }
+
+/**
+ * Spec 0031 S2.1: whether a start made its session. A run that printed its job id answers at once; any other
+ * looks at the listing, which `list` reads (`claude agents --json --all`), and at the worktree folder and the
+ * branch `-w` makes. Nothing it reads is kept or shown.
+ */
+export async function startOutcome(ports: StartPorts, i: Inputs, { ran, since }: { ran: unknown; since: number }, platform: Platform, list: () => Promise<unknown>): Promise<Outcome> {
+  const job = startedJob(ran, i, platform)
+  if (job !== undefined) return { job }
+  const look = async (): Promise<Outcome> => {
+    const listing = await list().catch(() => undefined)
+    // Anything unreadable counts as held, which leaves the answer "may have started".
+    const held = await nameHeld(ports, i.folder, i.name, platform).catch(() => ({ worktreeExists: true, branchExists: true }))
+    return outcomeOf({ ran, listing, ...held, since }, i, platform)
+  }
+  const first = await look()
+  if (!('none' in first)) return first
+  // Before "nothing started", one more look a moment later, for a session Claude Code is still writing down.
+  await ports.sleep(SETTLE_AGAIN_MS).catch(() => undefined)
+  return look()
+}
+
+/** How long the second look before "nothing started" waits. */
+const SETTLE_AGAIN_MS = 1000
 
 /** The job id of a start that worked. */
 export const startedJob = (ran: unknown, i: Inputs, platform: Platform): string | undefined =>

@@ -24,8 +24,8 @@ import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 import { RECORDED } from './recorded-stats.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
-import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED, resolveProgram, startAnswer } from './start.ts'
-import { NO_SERVICE, startRefusal, startRun } from './start-run.ts'
+import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
+import { NO_SERVICE, startOutcome, startRefusal, startRun } from './start-run.ts'
 import { stopAnswer } from './stop.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
@@ -730,6 +730,7 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
       },
       run: async (argv: string[], init: unknown) => valueOf(await onRun(undefined, { argv, init })),
       now: () => 0,
+      sleep: (ms: number) => new Promise(done => setTimeout(done, ms)),
       read: async (path: string) => w.text(path),
       program: async (name: string) => resolveProgram(name, w.env.PATH, platform, input.folder, p => w.stat(p)?.kind === 'file'),
     }
@@ -740,12 +741,20 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
     if (refused !== undefined) return said({ refused })
     const started = await startRun(ports, input)
     if ('refused' in started) return said(started)
-    const result = startAnswer(started.ran, input, platform)
-    if (!result.startsWith('Started')) return said({ result })
+    // Spec 0031: as the service's adapter settles a start that printed no job id. This copies its choice, so it
+    // proves the mod's side alone; brigade/service/claude.test.mjs (claim 18 and the 0031 tests) covers the service's.
+    const list = async () => {
+      const claude = await ports.program('claude')
+      return ports.run([claude.value, 'agents', '--json', '--all'], { timeoutMs: 15000 })
+    }
+    const outcome = await startOutcome(ports, input, started, platform, list)
+    if ('none' in outcome) return said({ refused: NONE_STARTED })
+    if ('unknown' in outcome) return said({ result: mayHaveStarted('claude', input.name) })
+    const result = startedText(outcome.job, input, platform)
     const member = `m${installs.size}`
     installs.set(member, async () => {
       const { base, sentence } = await installAfterStart(ports, input, platform)
-      return startAnswer(started.ran, input, platform, [fetchSentence(started.fetched), baseSentence(base), sentence].join(' '))
+      return startedText(outcome.job, input, platform, [fetchSentence(started.fetched), baseSentence(base), sentence].join(' '))
     })
     return said({ result, member })
   }
@@ -10626,7 +10635,7 @@ const settleUntil = async (cond: () => boolean) => {
   expect(cond()).toBe(true)
 }
 
-type Out = { origin: unknown; fetch: () => unknown; start: (argv: string[]) => unknown; hold?: Promise<void> }
+type Out = { origin: unknown; fetch: () => unknown; start: (argv: string[]) => unknown; agents: () => unknown; hold?: Promise<void> }
 const HEAD_SHA = '0123456789abcdef0123456789abcdef01234567'
 // A world with a main checkout, the two programs on PATH, the lead's own session file, an empty
 // store and a recording git and claude. `planted` is what the store holds under the old startFolders key at load.
@@ -10661,7 +10670,7 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
   })
   w.env = ON_WINDOWS ? { ...WINDOWS, PATH: BIN, USERPROFILE: 'C:\\src' } : { PATH: BIN, HOME: '/src' }
   if (!ON_WINDOWS) w.probes = { [LINUX_PROBE]: A_FILE }
-  const out: Out = { origin: asRun(ORIGIN_OK), fetch: () => asRun(''), start: argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n  claude agents\n  attach ab12cd34\n`) }
+  const out: Out = { origin: asRun(ORIGIN_OK), fetch: () => asRun(''), start: argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n  claude agents\n  attach ab12cd34\n`), agents: () => asRun('[]') }
   w.procHook = async (e: any) => {
     // The install's check of the new worktree (spec 0008 S3.3): a clean tree.
     if (e.argv[0] === exe('git')) {
@@ -10669,6 +10678,7 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
       if (e.argv[3] === 'rev-parse') return asRun(`${HEAD_SHA}\n`)
       return e.argv[3] === 'status' ? asRun('') : out.origin
     }
+    if (e.argv[0] === exe('claude') && e.argv[1] === 'agents') return out.agents()
     if (e.argv[0] === exe('claude')) {
       await out.hold
       const answer = out.start(e.argv) as any
@@ -10680,8 +10690,10 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
   }
   await start($)
   if (offer) await brigade($)
-  const runs = () => w.procs.filter(a => a[0] === exe('git') || a[0] === exe('claude'))
-  return { w, store, sets, deletes, out, runs, fail }
+  // The starts and git's runs; the listing a failed start reads (spec 0031) is `listings`.
+  const runs = () => w.procs.filter(a => a[0] === exe('git') || (a[0] === exe('claude') && a[1] !== 'agents'))
+  const listings = () => w.procs.filter(a => a[0] === exe('claude') && a[1] === 'agents').length
+  return { w, store, sets, deletes, out, runs, listings, fail }
 }
 
 test('543 C1/C4, 0010 C1/C2: a start answers in fixed words and writes no card', async ($, on) => {
@@ -10896,11 +10908,10 @@ test('543 C5/C13: two concurrent calls with one name start one, and set_roster a
   expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
 })
 
-test('543 C9: a start that exits non-zero, prints no id, is cut short or rejects answers Not started, once, with nothing from the run', async ($, on) => {
+test('543 C9, 0031 C4: a start that exits 0 but prints no id, a whole one or its own, may have started: it names the name and holds it', async ($, on) => {
   const { out, runs } = await startWorld(on, $)
   const claudes = () => runs().filter(a => a[0] === exe('claude')).length
   const cases: [unknown, string][] = [
-    [{ exitCode: 1, stdout: '', stderr: 'Workspace not trusted. Run claude in C:\\secret\\place', isStdoutTruncated: false, isStderrTruncated: false }, 'one'],
     [asRun('no id here\n'), 'two'],
     [{ ...asRun('backgrounded · ab12cd34 · three\n'), isStdoutTruncated: true }, 'three'],
     [asRun('backgrounded · ab12cd34 · other\n'), 'four'],
@@ -10908,13 +10919,36 @@ test('543 C9: a start that exits non-zero, prints no id, is cut short or rejects
   for (const [ran, name] of cases) {
     out.start = () => ran
     const r = await startTool($, { name })
-    expect(r.text).toBe(NOT_STARTED)
-    expect(r.text).not.toContain('secret')
+    expect(r.text).toBe(mayHaveStarted('claude', name))
     expect(claudes()).toBe(cases.findIndex(c => c[1] === name) + 1)
-    // A name whose run failed stays held: a retry refuses and runs nothing.
+    // A name whose run may have started stays held: a retry refuses and runs nothing.
     expect((await startTool($, { name })).text).toBe(refusedStart(NAME_REASONS.attempted))
     expect(claudes()).toBe(cases.findIndex(c => c[1] === name) + 1)
   }
+})
+
+test('0031 C1: a start that exits other than 0, lists nothing and leaves no worktree or branch is refused, quotes nothing, and frees its name', async ($, on) => {
+  const { out, runs, listings } = await startWorld(on, $)
+  const claudes = () => runs().filter(a => a[0] === exe('claude')).length
+  out.start = () => ({ exitCode: 1, stdout: '', stderr: 'Workspace not trusted. Run claude in C:\\secret\\place', isStdoutTruncated: false, isStderrTruncated: false })
+  const r = await startTool($, { name: 'one' })
+  expect(r.text).toBe(refusedStart(NONE_STARTED))
+  expect(r.text).not.toContain('secret')
+  // A first look and a second a moment later, before it says nothing started.
+  expect([claudes(), listings()]).toEqual([1, 2])
+  // Nothing started, so the same name may be tried again, and this time it starts.
+  out.start = argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n`)
+  expect((await startTool($, { name: 'one' })).text).toMatch(/^Started one: job ab12cd34\. /)
+  expect([claudes(), listings()]).toEqual([2, 2])
+})
+
+test('0031 C2: a start that prints no id while the listing shows its name fresh in the folder answers Started with that job', async ($, on) => {
+  const { out } = await startWorld(on, $)
+  out.start = () => asRun('no id here\n')
+  out.agents = () => asRun(JSON.stringify([{ id: 'cafe0123', kind: 'background', name: 'delta', cwd: REPO_DIR, startedAt: Date.now(), state: 'working' }]))
+  const r = await startTool($)
+  expect(r.ok).toBe(true)
+  expect(r.text).toBe(`Started delta: job cafe0123. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
 })
 
 const FAILED_FETCHES: [string, () => unknown][] = [
@@ -10941,7 +10975,7 @@ test('543 C9: a start whose run rejects answers Not started, with nothing from t
     throw new Error('spawn failed: SECRET_TOKEN=abc123')
   }
   const failed = await startTool($, { name: 'five' })
-  expect(failed.text).toBe(NOT_STARTED)
+  expect(failed.text).toBe(mayHaveStarted('claude', 'five'))
   expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
 })
 
@@ -10949,7 +10983,7 @@ test('GRIM-47: no cap on starts: six inside a minute, a failed one among them, a
   const { out, runs } = await startWorld(on, $)
   const claudes = () => runs().filter(a => a[0] === exe('claude')).length
   out.start = () => ({ exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
-  expect((await startTool($, { name: 'a1' })).text).toBe(NOT_STARTED)
+  expect((await startTool($, { name: 'a1' })).text).toBe(refusedStart(NONE_STARTED))
   out.start = argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n`)
   for (const name of ['a2', 'a3', 'a4', 'a5', 'a6']) expect((await startTool($, { name })).ok).toBe(true)
   expect(claudes()).toBe(6)
@@ -11121,7 +11155,7 @@ test('GRIM-96: a start the service never answered may have run: it says so, hold
   const cases = [() => ({ deny: 'SECRET' }), said('SECRET', true), said('Refused: the service failed on this call, which may have run in part.', true), said('{"SECRET":1}', false)]
   for (const [n, service] of cases.entries()) {
     w.service = service
-    expect((await startTool($, { name: `n${n}` })).text).toBe(NOT_STARTED)
+    expect((await startTool($, { name: `n${n}` })).text).toBe(mayHaveStarted('service', `n${n}`))
     w.service = undefined
     expect((await startTool($, { name: `n${n}` })).text).toBe(refusedStart(NAME_REASONS.attempted))
   }
