@@ -1,6 +1,6 @@
 # Spec: the Incantation page in a browser, for Claude Code
 
-Status: Draft, revision 1. It waits for the owner's go-ahead and nothing is built. In force when the owner merges it.
+Status: Draft, revision 2. Built in GRIM-176 after the owner's go-ahead, which the lead session passed on. In force when the owner merges it. Revision 2 has what the probes found (S8) and how the pane is shown (S5).
 
 Request: GRIM-176. It changes [spec 0023](0023-incantation-page.md), S15, which left voice in a browser out, for Claude Code alone. It uses the web server of [spec 0021](0021-brigade-panel-browser.md), S3, with one difference: here the one-time link may pass through the mod (S5).
 
@@ -82,18 +82,18 @@ A call held open by the mod, as for the Brigade panel's presses, would do the sa
 
 | | What happens |
 | --- | --- |
-| Voice starts in a chat: the moment the relay binds to it | The page opens by itself, unless it is switched off. With a page that is there (S3, point 4), that one goes on and none is opened. It is not brought to the front |
+| Voice starts in a chat: the mic band's next beat after the relay has bound to it | The page opens by itself, unless it is switched off. With a page that is there (S3, point 4), that one goes on and none is opened. It is not brought to the front |
 | **Open page** in the mic band, beside the two mutes | A new page opens. The one before it ends, as 0021 has it |
-| `/incantation browser`, for when voice is off | The same. It counts when it was typed at this computer, as `/brigade browser` does |
+| `/incantation browser`, for when voice is off | The same. It counts when it was typed at this computer, also in an app that hosts the chat, and not from a phone |
 | `/incantation browser off` and `on` | Switches the opening by itself, for all chats from then on. `$.store` keeps it. The button and the command go on working. It is on at first |
 
 The mod answers the three commands itself, and the model gets no turn. A page counts as there for up to 10 seconds after its tab has closed. A voice start in that time opens none, and **Open page** does. A tab that the browser has put to sleep counts as gone, so a new one opens.
 
 **Where: in the Browser pane beside the chat, and else in the default browser.**
 
-1. The plugin API has no call that opens the pane. But a mod may call any tool of its session, and a chat in Claude Desktop has the app's own browser tools. One of them, `preview_start`, opens an address in a new tab of the pane. The API's text says that such a call asks nobody. **This is read, not tried:** probe P2.
+1. The plugin API has no call that opens the pane. But a mod may call any tool of its session, and a chat in Claude Desktop has the app's own browser tools. One of them, `preview_start`, opens an address in a new tab of the pane, and leaves a closed pane closed. A second one, `show_pane`, then shows the pane. Neither asks anybody (probe P2). Both are called only when a page is opened, never for one that is there.
 2. The mod calls `status` with `engine: { config, voice: { open: { session, isInPane } } }`, with the checks on the caller that `engine.browser` has. For the pane the service answers with the one-time link, and the mod gives it to that tool.
-3. In a terminal, or when the tool is missing or refuses, the mod asks again without `isInPane`. The service then opens the default browser itself, as for the Brigade panel, and the link is in no answer.
+3. In a terminal, or when one of the two tools is missing or refuses, the mod asks again without `isInPane`. The service then opens the default browser itself, as for the Brigade panel, and the link is in no answer.
 4. **Windows only**, as for the Brigade panel (0021, S3.5). Elsewhere the two ways by hand say so, and a voice start says nothing.
 
 ## S6. Always on, or on demand
@@ -122,14 +122,22 @@ The mod answers the three commands itself, and the model gets no turn. A page co
 
 ## S8. How it is built
 
-**Probes first,** in a throwaway copy of the plugin in Claude Desktop, with no code kept. Neither stops the build: the last column is what is built instead.
+**Probes first,** in a throwaway plugin, with no code kept. The last column is what would have been built instead.
 
 | | Question | If not |
 | --- | --- | --- |
 | P1 | Does `$.command.run` from a timer start the skill, which the model may not start itself? Does the mod's `command.run` hook get `/incantation browser` before the skill does? | Without the first, the page says `Type /incantation in the chat` and has no **Start listening**. Without the second, the command is `/brigade voice` |
 | P2 | Does the mod's `preview_start` with an `http://127.0.0.1` link open the pane where the owner sees it, with no question? Does the page sign in, call and load again there, and go on while the pane shows something else? Is the link in no transcript? | The default browser only. With a link that lands in the transcript the owner is asked first |
 
-**One ticket, one pull request:** `brigade/voice/browser.ts` and `browser.html`, small changes in `page.js`, `page.ts`, `assemble.ts`, `browser.js`, `mic.ts`, `service.ts`, `tools.ts`, `start-run.ts`, `voice-relay.ts`, `mic-band.tsx` and `register.tsx`, the skill's contract with the files made from it, `brigade/voice/DESIGN.md`, the README, and the docs of S7. No dependency.
+**Both passed on 2026-12-04, with Claude Code 2.1.337.** P1: run without an app, and in Claude Desktop, where the chat answered by itself. P2, in Claude Desktop, by the lead with the owner:
+
+- `preview_start` opened and signed in the page, but the pane stayed hidden until `show_pane` was called too. There was no question, and no call was denied.
+- The page signed in by the link, and again when it was loaded anew. WebGL 2 is there. While its tab was hidden, its calls went on at about half the speed.
+- The one-time code was in none of the 67 files that were looked in. Two more could not be read.
+- Each opening adds a tab. The old one stays, with its sign-in ended (S10).
+- A command typed there has the origin `composer`. One from a phone was not tried.
+
+**One ticket, one pull request:** `brigade/voice/browser.ts` and `browser.html`, `brigade/voice-page.ts` for the mod, small changes in `page.js`, `page.ts`, `assemble.ts`, `browser.js`, `browser-panel.ts`, `mic-view.ts`, `mic.ts`, `seats.ts`, `words.ts`, `service.ts`, `tools.ts`, `start-run.ts`, `mic-band.tsx` and `register.tsx`, the skill's contract with the files made from it, `brigade/voice/DESIGN.md`, the README, and the docs of S7. No dependency.
 
 **Checks:** `athanor run check`, `athanor run plugin-test`, `athanor run validate`, `athanor run scan -- skills/incantation`, and `node --test brigade/voice/server.test.mjs brigade/service/web.test.mjs`.
 
@@ -149,9 +157,11 @@ The mod answers the three commands itself, and the model gets no turn. A page co
 
 ## S10. Not in this version
 
-The new visualizer; **Last heard**; why voice ended; bringing an open page to the front; the Brigade panel in the Browser pane; always on; macOS and Linux; a phone.
+The new visualizer; **Last heard**; why voice ended; bringing an open page to the front; closing the old tab in the Browser pane; the Brigade panel in the Browser pane; always on; macOS and Linux; a phone.
 
 ## S11. Questions for the owner
+
+The owner said yes to all three as drafted on 2026-12-04, as the lead session passed it on.
 
 1. **Is it all right that the chat itself could press the page's buttons?** Beside the chat, the page is in a browser that Claude can also use. A misled Claude could unmute your mic there, or start voice. One that may run commands can do that today. Drafted: yes, because you want the page beside the chat. The other way is a page in your own browser only.
 2. **Should it open by itself from the first day, for everyone who has grimoire?** Drafted: yes, with `/incantation browser off` to stop it.
