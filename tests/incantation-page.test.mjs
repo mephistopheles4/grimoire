@@ -673,6 +673,7 @@ const PROBE = `
       ...tried, other: document.body.dataset.other, text: root.textContent, made: root.querySelectorAll('img').length,
       hidden: [...root.querySelectorAll('.hidden-char')].filter(shown).map(node => node.textContent),
       buttons: [...root.querySelectorAll('button')].filter(shown).map(node => node.textContent), isAtTop: [scrollY, ...[...root.querySelectorAll('.rest, .lines')].map(box => box.scrollTop)].every(y => y === 0),
+      card: (() => { const out = []; for (const caveat of [true, false]) { const t = performance.now(); const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: caveat }); out.push([caveat, gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER), Math.round(performance.now() - t)]); } return JSON.stringify(out); })(), at: Math.round(performance.now()),
       drawn, home: root.querySelectorAll('.home').length,
       bandAt: root.querySelector('.band')?.getBoundingClientRect().top, hasScrolled: [scrollY > 0, root.querySelector('.rest')?.scrollTop > 0, root.querySelector('.lines')?.scrollTop > 0],
     } }, '*');
@@ -781,6 +782,7 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
     ]);
     // Voice that is over keeps the words of the states before it, so only a state's beginning is its own.
     STATES.forEach(([, words], n) => assert.equal(shown[n].text.slice(0, 40), words(name === 'codex' ? '$incantation' : '/incantation').slice(0, 40)));
+    console.log('PROBE', name, JSON.stringify(shown.map(one => [one.at, one.drawn?.length, one.home, one.card, one.text.slice(0, 12), one.hasScrolled, one.bandAt, one.isAtTop])));
     const [, early, , , last, low, warned, newer, opened, atEnd, tall] = shown.slice(STATES.length);
     assert.deepEqual([early.markup, early.other, early.load, early.buttons.at(-1)], ['TypeError', undefined, 'TypeError', 'Start listening']);
     assert.deepEqual([last.made, last.hidden, last.text.includes('<img src=x onerror=alert(1)> tide\\u{202E}elbat\\u{200B}')], [0, ['\\u{202E}', '\\u{200B}'], true]);
