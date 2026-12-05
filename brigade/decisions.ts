@@ -964,6 +964,31 @@ export function storedLevel(stored: unknown, sid: string): Level {
   return isRecord(own) ? levelFrom(own.level) : 1
 }
 
+/** What a reload puts back from this session's stored record (spec 0030,
+ *  S5.2): the level, a 3's press time and a command's time and goal. A record
+ *  of `{ session, level, by, at, goal }` whose level is above 1 counts only
+ *  when every field passes the check a press or a command applies on the way
+ *  in; undefined means the reload resets. A record an older version wrote has
+ *  no `by`, so it resets. No record, or a level of 1 or of no known shape, is level 1. */
+export type KeptLevel = { level: Level; pressAt?: number; command?: { at: number; goal: string } }
+export function keptLevel(stored: unknown, sid: string): KeptLevel | undefined {
+  if (!Array.isArray(stored)) return { level: 1 }
+  const own = stored.find(s => isRecord(s) && s.session === sid)
+  if (!isRecord(own)) return { level: 1 }
+  const level = levelFrom(own.level)
+  if (level === 1) return { level }
+  if (own.at !== undefined && !clockTime(own.at)) return undefined
+  if (own.by === 'command') {
+    const goal = own.goal
+    if (!clockTime(own.at) || typeof goal !== 'string' || goal === '' || [...goal].length > GOAL_MAX || oneLine(goal, Number.MAX_SAFE_INTEGER) !== goal) return undefined
+    const command = { at: own.at, goal }
+    return level === 3 ? { level, pressAt: own.at, command } : { level, command }
+  }
+  if (own.by !== 'press' || own.goal !== undefined) return undefined
+  if (level === 3) return clockTime(own.at) ? { level, pressAt: own.at } : undefined
+  return { level }
+}
+
 /** Whether any session's stored level is above 1. */
 export const anyStoredAbove1 = (stored: unknown): boolean => Array.isArray(stored) && stored.some(s => isRecord(s) && levelFrom(s.level) > 1)
 

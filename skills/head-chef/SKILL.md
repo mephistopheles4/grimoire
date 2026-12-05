@@ -318,8 +318,8 @@ and from a fresh read, so a minute or more after your turn.
 The owner sets your level: 1 Manual, 2 Auto or 3 Turbo. Only the owner sets
 it, with the slider in the Brigade pane or its footer popover, by typing
 `/brigade manual`, `/brigade auto [goal]` or `/brigade turbo <goal>`, or in the
-Brigade panel in a browser, with a goal too. A reload, a clear and a
-resume reset it to 1. Never run a `/brigade` command
+Brigade panel in a browser, with a goal too. A clear and a resume
+reset it to 1; a reload of the plugin keeps it. Never run a `/brigade` command
 yourself, and never write a goal for the owner to type.
 
 `read_autonomy` is the only source of the level. Read it before each decision
