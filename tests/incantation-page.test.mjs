@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
-import { KEY_MARK, voicePage } from '../brigade/voice/page.ts';
+import { browserVoicePage, KEY_MARK, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
 import { REFUSED } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
@@ -542,6 +542,112 @@ test('an app that takes no messages gets no Start listening', async () => {
 });
 
 // --- in a real browser, inside a sandboxed frame as an app has it ---
+
+// --- the page for a browser (docs/spec/0028-voice-page-in-a-browser.md, whose S9 numbers these claims) ---
+
+/** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
+async function openInBrowser(view, options = {}) {
+  const server = { view, status: 200, waiting: [], hear: isOn => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
+  const answers = {
+    voice_view: () => ({ data: server.view }),
+    voice_next: () => new Promise(done => server.waiting.push(done)),
+    voice_mute: () => ({ data: {} }),
+    voice_stop: () => ({ data: {} }),
+    voice_start: () => ({ data: {} }),
+  };
+  const kept = new Map();
+  const around = (window, app) => Object.assign(window, {
+    sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
+    location: { hash: '#the-code' }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
+    fetch: async (path, { body }) => {
+      const { tool, inputs } = JSON.parse(body);
+      const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
+      return { status: server.status, ok: server.status === 200, json: async () => structuredClone(given) };
+    },
+  });
+  const data = { 'page-key': '' };
+  const opened = await openDocument({ script: scriptOf(browserVoicePage().html), roots: ['page', 'live'], data, tools: {}, around, ...options });
+  return { ...opened, server };
+}
+const listening = (more = {}) => on({ heard: '', ...more });
+
+test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
+  const { server, seen, passed, find } = await openInBrowser(listening());
+  assert.equal(seen(), 'ListeningThe mic is openMuteMute voiceStopWhat the chat saidHi. I am listening.');
+  server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
+  await passed(500);
+  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMuteUnmute voiceStopWhat the chat saidHi. I am listening.Two tests failed.');
+  assert.ok(find('Stop'));
+});
+
+test('claim 2: the presses in a browser call for what they say, and none of them says that closing the page stops the mic', async () => {
+  const { app, server, press, seen, callsOf } = await openInBrowser(listening());
+  await press('Mute');
+  await press('Mute voice');
+  assert.deepEqual(callsOf('voice_mute').map(({ act }) => act), ['mute', 'mute-voice']);
+  app.tools.voice_stop = () => ({});
+  await press('Stop');
+  assert.match(seen(), /No answer came\. Look in the chat to be sure that the mic closes\./);
+  app.tools.voice_stop = () => ({ refused: 'It may still be open.' });
+  await press('Stop');
+  assert.match(seen(), /It may still be open\./);
+  server.view = { state: 'ready' };
+  delete app.tools.voice_stop;
+  await press('Stop');
+  assert.match(seen(), /^Voice is ready.*Closing this page does not stop the mic\..*Start listening$/);
+});
+
+test('claim 3: Start listening in a browser says that the chat was asked, until voice is on', async () => {
+  const { server, press, passed, seen, callsOf } = await openInBrowser({ state: 'ready' });
+  await passed(520);
+  await press('Start listening');
+  const ASKED = /Start listeningThe chat was asked to start voice\. It starts when the chat is free\. If nothing happens, look in the chat\.$/;
+  assert.match(seen(), ASKED);
+  assert.equal(callsOf('voice_start').length, 1);
+  await server.hear(false);
+  assert.match(seen(), ASKED);
+  server.view = listening();
+  await server.hear(true);
+  assert.match(seen(), /^Listening/);
+  server.view = { state: 'ready' };
+  await passed(500);
+  assert.match(seen(), /^Voice is ready.*Start listening$/);
+});
+
+test('claim 4: a page in a browser always has one call open, also when it is hidden, and draws voice as it starts', async () => {
+  const { page, server, callsOf, passed, seen } = await openInBrowser({ state: 'ready' });
+  const open = () => callsOf('voice_next').length;
+  assert.deepEqual([open(), server.waiting.length], [1, 1]);
+  await server.hear(false);
+  page.hidden = true;
+  await server.hear(false);
+  await passed(1000);
+  assert.deepEqual([open(), server.waiting.length], [3, 1], 'an answer with nothing new is asked again after a second');
+  assert.deepEqual(callsOf('voice_next').map(({ isOn }) => isOn), [undefined, false, false]);
+  page.hidden = false;
+  server.view = listening();
+  await server.hear(true);
+  assert.match(seen(), /^Listening/);
+  assert.equal(server.waiting.length, 1);
+});
+
+test('S3.5: a page in a browser whose sign-in is over says so, and asks for nothing more', async () => {
+  const { app, server, passed, seen } = await openInBrowser(listening());
+  server.status = 401;
+  await passed(500);
+  assert.equal(seen(), 'This page has endedPress Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.');
+  await server.hear(true);
+  const asked = app.calls.length;
+  await passed(5000);
+  assert.equal(app.calls.length, asked);
+});
+
+test('a service that does not answer leaves the page saying that the mic may be open', async () => {
+  const { app, passed, seen } = await openInBrowser(listening());
+  app.tools.voice_view = () => ({});
+  await passed(1500);
+  assert.match(seen(), /^No answerThe mic may be open.*The Brigade service does not answer\. The mic may still be open\. To be sure, look at the mic band in the chat\./);
+});
 
 const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const chrome = CHROMES.find(path => path && existsSync(path));

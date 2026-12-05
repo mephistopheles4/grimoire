@@ -83,9 +83,11 @@ import {
   engineAnswer,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './start-run.ts'
-import type { BrowserAnswer, BrowserInput, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
+import type { BrowserAnswer, EngineAnswer, EngineInput, Press, PressResult } from './start-run.ts'
 import {
   BROWSER_SAYS,
+  NOT_CONNECTED,
+  askPage,
   checkPress,
   isBrowserCommand,
   isTypedHere,
@@ -284,6 +286,10 @@ import {
   registerMic,
 // @ts-expect-error TS5097: Node needs the extension.
 } from './mic-band.tsx'
+import {
+  registerVoicePage,
+// @ts-expect-error TS5097: Node needs the extension.
+} from './voice-page.ts'
 import {
   registerRelay, relayTurnStart,
 // @ts-expect-error TS5097: Node needs the extension.
@@ -3028,7 +3034,6 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 // service run the programs. The service's own tool takes `engine`, which its
 // input list does not name, from this module alone.
 
-const NOT_CONNECTED = { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
 async function askService($: EngineInterface, tool: 'start' | 'stop', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
@@ -3058,20 +3063,6 @@ type Seat = {
 }
 let browserSeat: Seat | undefined
 
-/**
- * One call for the panel in a browser. Undefined when it failed on its way or in the service.
- * `$.mcp.call` throws only for a call that never left: one that did answers with `isError`, after a
- * crash or a timeout too (measured on 2.1.336).
- */
-async function askBrowser($: EngineInterface, config: string, browser: BrowserInput): Promise<BrowserAnswer | { refused: string } | undefined> {
-  try {
-    const server = await $.mcp.connect('brigade')
-    if (!server.isConnected) return NOT_CONNECTED
-    return browserAnswer(await $.mcp.call(server.server, 'status', { engine: { config, browser } }))
-  } catch (err) {
-    return { refused: BROWSER_SAYS.notSent(oneLine(String(err instanceof Error ? err.message : err), 200)) }
-  }
-}
 
 /** The service's words for a chat whose connection is older than it, and empty for any other. */
 let copyOld = ''
@@ -3093,7 +3084,7 @@ async function askCopy($: EngineInterface, live: () => boolean) {
 }
 
 /** Whether the service answered a call of this seat as it should. If not, the seat is over, and so are its calls. */
-function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askBrowser>>): answer is BrowserAnswer {
+function isKept(seat: Seat, answer: Awaited<ReturnType<typeof askPage>>): answer is BrowserAnswer {
   if (browserSeat !== seat) return false
   if (answer !== undefined && !('refused' in answer) && answer.isOver !== true) return true
   browserSeat = undefined
@@ -3105,7 +3096,7 @@ function leaveBrowser($: EngineInterface) {
   const seat = browserSeat
   browserSeat = undefined
   if (seat === undefined) return
-  void where($).then(at => ('error' in at ? undefined : askBrowser($, at.config, { seat: seat.key, leave: true }))).catch(() => undefined)
+  void where($).then(at => ('error' in at ? undefined : askPage($, { config: at.config, browser: { seat: seat.key, leave: true } }))).catch(() => undefined)
 }
 
 async function paneNow($: EngineInterface, sid: string) {
@@ -3139,14 +3130,14 @@ function tellBrowser($: EngineInterface): Promise<unknown> {
     const at = await where($)
     if ('error' in at || browserSeat !== seat) return
     if (at.id !== seat.sid) {
-      if (!isKept(seat, await askBrowser($, at.config, { seat: seat.key, move: { session: at.id } }))) return
+      if (!isKept(seat, await askPage($, { config: at.config, browser: { seat: seat.key, move: { session: at.id } } }))) return
       seat.sid = at.id
       seat.sent = ''
     }
     const state = stateOf(await paneNow($, at.id))
     const text = JSON.stringify(state)
     if (text === seat.sent || browserSeat !== seat) return
-    if (isKept(seat, await askBrowser($, at.config, { seat: seat.key, state }))) seat.sent = text
+    if (isKept(seat, await askPage($, { config: at.config, browser: { seat: seat.key, state } }))) seat.sent = text
   }).catch(() => undefined)
   return seat.telling
 }
@@ -3158,7 +3149,7 @@ async function listenToBrowser($: EngineInterface, seat: Seat, results: PressRes
   try {
     const began = await $.clock.now()
     const at = await where($)
-    const answer = 'error' in at ? undefined : await askBrowser($, at.config, { seat: seat.key, listen: { results } })
+    const answer = 'error' in at ? undefined : await askPage($, { config: at.config, browser: { seat: seat.key, listen: { results } } })
     if (!isKept(seat, answer)) return
     // An older service took the place of the one with the seat, and answered as to any `status`.
     if (answer.presses === undefined) {
@@ -3238,7 +3229,7 @@ async function browserCommand($: EngineInterface, origin: unknown): Promise<stri
   const at = await where($)
   if ('error' in at) return BROWSER_SAYS.noFolder
   const before = browserSeat
-  const answer = await askBrowser($, at.config, { open: { session: at.id }, ...(before === undefined ? {} : { seat: before.key }) })
+  const answer = await askPage($, { config: at.config, browser: { open: { session: at.id }, ...(before === undefined ? {} : { seat: before.key }) } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
   if (answer.said === undefined) return BROWSER_SAYS.updating
@@ -3668,6 +3659,8 @@ export const register: Register = on => {
   registerWarning(on)
   // The Incantation mic band, beneath the warning and nearest the prompt.
   registerMic(on)
+  // `/incantation browser`, which opens the Incantation page in a browser.
+  registerVoicePage(on)
 
   on('session.start', async ($, e, next) => {
     // The usage summary writer's clock and session: the engine's epoch and

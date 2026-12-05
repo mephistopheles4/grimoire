@@ -1,5 +1,7 @@
 // The voice page: it shows whether the mic is open, what was heard and what the chat said, and it
-// brings each heard line into the chat (docs/spec/0023-incantation-page.md, S6). DESIGN.md beside
+// brings each heard line into the chat (docs/spec/0023-incantation-page.md, S6). In a browser it
+// belongs to a Claude Code chat, whose mod brings the lines, and it only shows and switches what is
+// there (docs/spec/0028-voice-page-in-a-browser.md, S3). DESIGN.md beside
 // this file says how it looks, and a letter and number in a comment here name its rule, or with
 // another letter than I one of ../panel/DESIGN.md. How the page reaches its server and the chat
 // is in ../panel/bridge.js, and what it draws with in ../panel/draw.js.
@@ -19,6 +21,7 @@
   const root = document.getElementById('page');
   const live = document.getElementById('live');
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
+  const isBrowser = host.app === undefined;
 
   // --- what the page knows ---
 
@@ -32,6 +35,7 @@
   let mic; // the newest frame of the listener's, and how many looks found none since
   let gaps = 0;
   let misses = 0; // looks in a row that got no answer
+  let isEnded = false; // the sign-in in a browser is over
   let isLong = false; // the heard line has more than its four lines (I9)
   let isOpen = false;
   let isFolded = true; // the sentence in Codex (I18)
@@ -85,6 +89,27 @@
     tell(await host.send(text, tell));
   }
 
+  // --- in a browser: one call is always open, also from a hidden page. So the service knows that a page is there, and the page hears at once that voice has started (0028, S3) ---
+
+  async function watch() {
+    let isOn;
+    while (!isEnded) {
+      const askedAt = Date.now();
+      const { data, hasEnded } = await host.call('voice_next', { isOn });
+      if (hasEnded) end();
+      else if (data && data.isOn !== isOn) {
+        isOn = data.isOn;
+        poll();
+      } else if (Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
+    }
+  }
+
+  function end() {
+    isEnded = true;
+    clearTimeout(pollTimer);
+    render();
+  }
+
   // --- looking (S6.4) ---
 
   let turn = 0; // the number of the newest look
@@ -95,7 +120,8 @@
 
   async function look() {
     const mine = ++turn;
-    const { data } = await host.call('voice_view', {}, true);
+    const { data, hasEnded } = await host.call('voice_view', {}, true);
+    if (hasEnded) return end();
     if (mine < drawnTurn) return; // A newer answer is drawn already.
     if (data) {
       drawnTurn = mine;
@@ -120,7 +146,7 @@
   }
   function pollLater() {
     clearTimeout(pollTimer);
-    if (isActive() && !document.hidden) pollTimer = setTimeout(poll, HALF_SECOND);
+    if (isActive() && !document.hidden && !isEnded) pollTimer = setTimeout(poll, HALF_SECOND);
   }
 
   function take(given) {
@@ -193,6 +219,7 @@
 
   async function start() {
     if (placeOf() !== still?.place) return render(); // It moved after the last drawing.
+    if (isBrowser) return void press('start', 'voice_start', {}, { taken: () => ASKED });
     const data = await press('start', 'voice_start', {}, {
       taken: ({ state }) => {
         if (state !== 'elsewhere') begin();
@@ -216,7 +243,7 @@
       if (Object.hasOwn(DONE, said)) speak(DONE[said]);
     },
   });
-  const stop = () => press('stop', 'voice_stop', {}, { silent: () => 'No answer came. Close this tab to be sure that the mic closes.' });
+  const stop = () => press('stop', 'voice_stop', {}, { silent: () => `No answer came. ${isBrowser ? 'Look in the chat' : 'Close this tab'} to be sure that the mic closes.` });
 
   async function checkAgain() {
     busy.add('check');
@@ -371,7 +398,9 @@
 
   // --- what went wrong (I20) ---
 
-  const SILENT = 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop or close this tab. The page keeps trying.';
+  const SILENT = isBrowser
+    ? 'The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.'
+    : 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop or close this tab. The page keeps trying.';
   const UNPLAYED = 'The chat’s last line could not be played. You can read it below.';
   const WARNINGS = {
     'mic-fallback': name => `The mic from your setup was not found. It listens with “${name}”.`,
@@ -429,7 +458,10 @@
 
   // --- before and after (I13 to I15) ---
 
-  const OPEN_MIC = 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
+  const OPEN_MIC = isBrowser
+    ? 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic. What it hears goes into the chat that started voice and to its model’s provider.'
+    : 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
+  const ASKED = 'The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.';
   const WHY = {
     button: 'You stopped it.',
     phrase: 'You ended it by voice.',
@@ -449,7 +481,7 @@
 
   const whole = (title, ...inner) => h('section', { key: 'start', class: 'start' }, h('h2', { tabindex: '-1' }, title), inner);
   const mayStart = () => ['ready', 'over'].includes(view?.state);
-  const startButton = () => (host.canSend()
+  const startButton = () => (host.canSend() || isBrowser
     ? [button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), noteAt('start')]
     : h('p', { key: 'cannot' }, 'This app takes no messages from a page, so voice can’t work here.'));
   const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
@@ -470,7 +502,7 @@
     over: () => [whole('Voice is off', h('p', {}, whyOver(view.why)), startButton()), fold(), lost(), words.heard && heard(), said()],
   };
   const whileOn = () => [
-    h('header', { key: 'header', class: isLoose ? 'loose' : undefined }, band(), notices(), view.state !== 'starting' && (words.heard || view.state === 'on') && heard()),
+    h('header', { key: 'header', class: isLoose ? 'loose' : undefined }, band(), notices(), view.state !== 'starting' && !isBrowser && (words.heard || view.state === 'on') && heard()),
     said(), showNewer(), fold(),
   ];
 
@@ -484,9 +516,11 @@
   }
 
   function page() {
+    const server = isBrowser ? 'Brigade service' : 'voice server';
+    if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.'));
     if (!view) {
-      if (misses > 0) return whole('The voice server does not answer', againButton());
-      return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, 'Connecting to the voice server.'));
+      if (misses > 0) return whole(`The ${server} does not answer`, againButton());
+      return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));
     }
     if (!host.isDocked()) return small();
     return isActive() ? whileOn() : PARTS[view.state]?.();
@@ -501,6 +535,7 @@
     poll();
   });
   host.onOpened(poll);
+  if (isBrowser) watch();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return clearTimeout(pollTimer);
     still = undefined;

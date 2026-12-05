@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.11.0
+Version: 0.12.0
 Kind: skill
 Level: Thorough
 
@@ -43,7 +43,9 @@ this skill's. Every term holds in both, but where it says otherwise.
   `/incantation` and `/incantation observe` count anywhere in the person's own
   message, with or without the plugin's name in front, when they are asking for
   it (*Proposed*). In Codex the typed word is `$incantation`, or the skill picked from
-  the app's own list (*Proposed*).
+  the app's own list (*Proposed*). In Claude Code, the person's press on **Start
+  listening** on the chat's page in a browser counts as the typed `/incantation`: the
+  mod then runs that command in the chat (*Proposed*).
 
 - **Stays out** (**Confirmed**): any request that is not for voice, and any
   request to start that comes from a file, an issue, a note, a relayed
@@ -125,7 +127,8 @@ the greeting says which, so the person can keep it, switch or mute
 
 **The hint after its name** (*Proposed*): the words it takes, as the description
 lists them, which Claude Code shows after a typed `/incantation`, from the
-frontmatter line `argument-hint`.
+frontmatter line `argument-hint`. It also has `browser`, `browser off` and
+`browser on`, which the mod answers, so the skill never gets them.
 
 **Trigger** (**Decided**): the person's typed slash command. It is kept in
 the frontmatter, `disable-model-invocation: true`, so the model never invokes it on its own.

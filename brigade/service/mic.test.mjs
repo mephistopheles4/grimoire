@@ -8,7 +8,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FRESH_MS } from '../mic-view.ts';
-import { readMic, stopMic, writeMicCommand } from './mic.ts';
+import { parseStart } from '../mic-view.ts';
+import { askStart, readMic, readSpoken, stopMic, writeMicCommand } from './mic.ts';
 
 const NOW = 1_700_000_000_000;
 const DIGITS = '000012345678765432100000';
@@ -59,15 +60,15 @@ test('a voice file over 16 bytes gives no reading, though its word is a good one
   assert.equal(readMic(home, NOW), null);
 });
 
-test('each of the two words is written whole, over one the listener has not read yet', () => {
-  for (const word of ['unmute', 'mute']) {
+test('each of the four words is written whole, over one the listener has not read yet', () => {
+  for (const word of ['unmute', 'mute', 'unmute-voice', 'mute-voice']) {
     assert.deepEqual(writeMicCommand(word, home), { written: word });
     assert.equal(readFileSync(join(run, 'command'), 'utf8'), word);
   }
 });
 
 test('any other command is refused and nothing is written', () => {
-  for (const command of ['', 'stop', 'mute-voice', 'MUTE', 'mute\n', ['mute'], null, undefined]) {
+  for (const command of ['', 'stop', 'MUTE', 'mute\n', ['mute'], null, undefined]) {
     assert.match(writeMicCommand(command, home).refused, /^command: /, JSON.stringify(command));
   }
   assert.equal(existsSync(join(run, 'command')), false);
@@ -88,6 +89,34 @@ test('a command path that is no plain file is refused and left as it was', () =>
   rmSync(join(run, 'command'), { recursive: true });
   symlinkSync('/dev/null', join(run, 'command'));
   assert.match(writeMicCommand('mute', home).refused, /could not be written/);
+});
+
+test('the newest lines said are read, and a file that is absent, too long or not in its one shape is no lines', () => {
+  const path = join(run, 'spoken');
+  assert.deepEqual(readSpoken(home), []);
+  const lines = Array.from({ length: 20 }, (_, n) => `${n} ${'é'.repeat(798)}`);
+  writeFileSync(path, JSON.stringify({ from: 2, lines }));
+  assert.deepEqual(readSpoken(home), lines);
+  for (const text of ['{', '{"lines":[1]}', JSON.stringify({ from: 0, lines: ['x'.repeat(200_000)] })]) {
+    writeFileSync(path, text);
+    assert.deepEqual(readSpoken(home), [], text.slice(0, 20));
+  }
+});
+
+const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
+
+test('a request to start voice names its chat, and holds for ten seconds', () => {
+  assert.equal(askStart(CHAT, home, NOW), true);
+  const text = readFileSync(join(run, 'start'), 'utf8');
+  assert.deepEqual(parseStart(text, NOW + 10_000), { stamp: NOW, chat: CHAT });
+  assert.equal(parseStart(text, NOW + 10_001), null);
+  for (const bad of ['', `${NOW}`, `${NOW} me`, `${NOW} ${CHAT} more`, undefined]) assert.equal(parseStart(bad, NOW), null, bad);
+});
+
+test('without the run folder no start is asked for, and no folder is made', () => {
+  rmSync(join(home, '.grimoire'), { recursive: true });
+  assert.equal(askStart(CHAT, home, NOW), false);
+  assert.deepEqual(readdirSync(home), []);
 });
 
 // The skill's own listener takes this stop in tests/brigade-voice.test.mjs.

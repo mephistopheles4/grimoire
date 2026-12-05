@@ -28,6 +28,8 @@ import type { Seats } from './seats.ts'
 import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
+import { openVoiceBrowser } from '../voice/browser.ts'
+import type { VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
 import type { OpenerOptions } from './opener.ts'
 import { onLines, parse, send } from './wire.ts'
@@ -53,7 +55,7 @@ export type ServiceOptions = {
   harnesses?: ReadonlyMap<string, Adapter>
   /** Here for the tests. */
   web?: Partial<WebOptions & OpenerOptions>
-  /** The folder that holds the apps' lists of trusted folders. Here for the tests. */
+  /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
   home?: string
 }
 
@@ -77,6 +79,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let panel: Panel
   let web: Web
   let seats: Seats
+  let voice: VoiceBrowser
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -121,7 +124,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats, voice }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -133,7 +136,7 @@ export async function startService({ place, version, settings, harnesses = new M
   })
 
   /** What a restart waits for. A call that waits for a press in the browser is not answered yet either, and holds up nothing. */
-  const isBusy = () => answering > seats.held() || web.answering() > 0 || members.held() > 0
+  const isBusy = () => answering > seats.held() || web.answering() > 0 || voice.answering() > 0 || members.held() > 0
 
   // Looks again at whether the service should go on: after each connection that
   // came or went, each member that did, each restart asked for and each call answered.
@@ -155,6 +158,7 @@ export async function startService({ place, version, settings, harnesses = new M
     code.close()
     pullRequests.close()
     web.close()
+    voice.close()
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
       server.close(() => finish(why))
@@ -174,6 +178,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start })
   web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
+  voice = openVoiceBrowser({ opener, home, answered: endOrWait, failed: openFiles(place.folder).error })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })

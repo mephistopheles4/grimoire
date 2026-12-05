@@ -133,6 +133,14 @@ function wordsFor({ act }: PressAct, result: Came): string {
   return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo }[act]
 }
 
+/** Why a call is none of a mod's. Any client can call `status` with any input. This takes none of an app's chat, which has no mod, nor a member's, which is no lead. */
+export function refusalOf(who: Caller, engine: Args, meta: unknown): string | undefined {
+  const from = conversationOf(meta)
+  if ('refused' in from) return from.refused
+  if (who.host || who.isStranger || who.member || from.lead !== undefined) return SEAT_REFUSALS.client
+  return isOwnConfig(engine.config) ? undefined : REFUSALS.config
+}
+
 export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
   /** By its lead. */
   const seats = new Map<string, Seat>()
@@ -228,14 +236,6 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       signal.addEventListener('abort', nothing)
       seat.answerHeld = answer
     })
-  }
-
-  // Any client can call `status` with any input. This takes none of an app's chat, which has no mod, nor a member's, which is no lead.
-  function refusalOf(who: Caller, engine: Args, meta: unknown): string | undefined {
-    const from = conversationOf(meta)
-    if ('refused' in from) return from.refused
-    if (who.host || who.isStranger || who.member || from.lead !== undefined) return SEAT_REFUSALS.client
-    return isOwnConfig(engine.config) ? undefined : REFUSALS.config
   }
 
   async function answer(who: Caller, engine: Args, signal: AbortSignal, meta: unknown): Promise<BrowserAnswer | { refused: string }> {

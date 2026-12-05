@@ -57,3 +57,9 @@ read the link is no longer the reason for Windows alone: on the other systems it
 has not been built and tried yet. A program, an account or an extension on the owner's machine is
 outside the threat model's scope, so the consequence above is no open issue.
 The checks on a website stay as they were.
+
+The owner asked for a second page in GRIM-176 and said yes to
+[spec 0028](../spec/0028-voice-page-in-a-browser.md) as drafted: Incantation's
+page for a Claude Code chat, with a port and a sign-in of its own. That page can
+switch the microphone, and its link passes through the mod when it opens beside
+the chat. What this record says of both then holds for the Brigade panel alone.

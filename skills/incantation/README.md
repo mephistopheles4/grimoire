@@ -101,6 +101,8 @@ show as your messages and are not repeated.
 | `/incantation mute` / `unmute` | Mutes or unmutes the mic (or say `"mute"` / `"unmute"` alone aloud) |
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
+| `/incantation browser` | Opens the Incantation page, also while voice is off ([more](#the-page-in-a-browser)). Claude Code on Windows |
+| `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
 | `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"`, or typing | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start
@@ -121,6 +123,26 @@ show as your messages and are not repeated.
 > Incantation runs, the mic stays open continuously. Audio stays on your machine,
 > but everything transcribed reaches your model provider as chat (and `claude.ai`
 > / signed-in devices if Remote Control is on). A muted mic sends nothing.
+
+## The page in a browser
+
+In Claude Code on Windows a page named **Incantation** opens when voice starts. In Claude
+Desktop it opens in the Browser pane beside the chat, and in a terminal in your default
+browser. It shows what the mic band shows: whether the mic is open, how loud it is, and what
+Claude said. You can mute and stop there, and start voice again with **Start listening**.
+
+- **The page opens no mic.** The listener of your chat does, as before. So closing the page
+  does not stop the mic. Press **Stop**, or say `"that's all"`.
+- **Start listening** asks the chat that opened the page, or the one that started voice since.
+  It starts when that chat is free. If nothing happens, look in the chat.
+- **Open it yourself** with **Open page** in the mic band, or with `/incantation browser`. One
+  page works at a time: a new one ends the one before it. In the Browser pane the old tab
+  stays until you close it.
+- **If you don't want it,** type `/incantation browser off`. The button and
+  `/incantation browser` go on working.
+- **Claude can use it too.** Claude has tools for the Browser pane, so a misled Claude could
+  press the buttons there, **Unmute** and **Start listening** included. One that may run
+  commands can do the same without the page.
 
 ## In the Antigravity app
 
@@ -447,15 +469,19 @@ never moved, and neither is a folder when the new one already exists.
 **The mic band (Claude Desktop, VS Code, mobile app, terminal).** With the
 grimoire plugin installed, a row above the prompt shows the listener's state
 (`mic: listening`, `hearing`, `thinking`, `working`, `speaking`, or `muted`), a
-live waveform of mic input, and two buttons: **Mute / Unmute** (mic) and
-**Mute voice / Unmute voice** (spoken replies). In the terminal, the wave is
+live waveform of mic input, and three buttons: **Mute / Unmute** (mic),
+**Mute voice / Unmute voice** (spoken replies) and **Open page**
+([the page in a browser](#the-page-in-a-browser), not on a phone). In the terminal, the wave is
 two rows of blocks up to 2000 columns wide; in Desktop, VS Code, and mobile, it
 is an orb with ripples drawn 4 times a second (100 ms lookahead). The band reads
 `~/.grimoire/incantation/run/levels` (stamp, state word, and 24 digits `0–8`
 representing the loudest frame per quarter second — no audio, no text) and
 `run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`, or
 `unmute-voice` to `run/command` on click, which the listener reads once and
-deletes. Anyone with access to the run folder can click for you (as they could
+deletes. While no listener runs, a band whose chat has opened the page also reads
+`run/start`: a press on **Start listening** writes the time and the chat's id there, and
+that chat then starts voice. A request counts once, and for 10 seconds.
+Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 
 **What Claude said.** The band also lists the lines Claude has spoken, in order,

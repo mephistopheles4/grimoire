@@ -2,7 +2,9 @@
 // same one function as in bridge.js, which says what it answers. The page signs in with the code
 // in its address. Its token is kept for the tab, so the page goes on when it is loaded again. What
 // differs here:
+//   app                         is not there, as no app is around the page.
 //   open                        is not there, as the page's own links open by themselves.
+//   call(tool, inputs, isPoll)  answers { hasEnded: true } too, when the page is signed in no more.
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
 function connectHost() {
@@ -88,6 +90,7 @@ function connectHost() {
     words,
     isDocked: () => true,
     onDocked: async then => then(),
+    onOpened: () => {},
     call: async (tool, inputs, isPoll = false) => {
       // Which plan is open is kept for the app alone, so this page remembers its own choice.
       if (tool === 'panel_open_plan') {

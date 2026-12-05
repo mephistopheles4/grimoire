@@ -1,6 +1,6 @@
 ---
 name: Incantation page
-description: The voice page in the Antigravity and Codex apps. It shows whether the mic is open, what it heard, and what the chat said, and it starts, mutes and stops voice.
+description: The voice page in the Antigravity and Codex apps, and in a browser for Claude Code. It shows whether the mic is open, what it heard, and what the chat said, and it starts, mutes and stops voice.
 extends: ../panel/DESIGN.md
 colors:
   mic-listening: "light-dark(#3d71b0, #6f9bd1)"
@@ -26,6 +26,7 @@ The page looks like the [Brigade panel](../panel/DESIGN.md). That file's colours
 - [What was heard and said](#what-was-heard-and-said)
 - [Before and after](#before-and-after)
 - [Codex](#codex)
+- [In a browser](#in-a-browser)
 - [What goes wrong](#what-goes-wrong)
 - [Keyboard and screen readers](#keyboard-and-screen-readers)
 - [Sizes](#sizes)
@@ -135,6 +136,20 @@ I17. The sentence is never cut, and a click selects all of it. **Copy** follows 
 I18. **It stays at hand.** While voice is on, and when it is over, the page has **Show the sentence for this chat**. It opens to `If the chat does not act on what you say, send it this as your own message.`, the sentence and **Copy**, and **Hide the sentence** folds it. S7.2 needs this: the chat can ask for the sentence while voice is already on. While voice is on it stands after the lines said, and when it is over after the button.
 
 I19. **The small form,** when the page is inside the chat: a mic sign, the state, and `Press Expand to use voice.` The state is `Voice is off`, `Voice is starting`, `Voice is on. Listening` (or another state word), `Voice is on. The mic is muted`, `Voice is stopping` or `The voice server does not answer`. The sign is crossed out when voice is off or the mic is muted. There is no button, no heard or said word, and no sentence in it.
+
+## In a browser
+
+For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md), S3). It looks the same. Its rules are only what differs.
+
+I28. There is no **Last heard**. The heard words are in the chat beside the page.
+
+I29. Closing the page ends nothing, so no sentence says that it does. Before the start: `Closing this page does not stop the mic.` After a **Stop** with no answer: `No answer came. Look in the chat to be sure that the mic closes.`
+
+I30. After **Start listening** the words under the button are `The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.` They go when voice is on. After voice the page is back at `Voice is ready`, with no reason, because the chat has it.
+
+I31. When the sign-in is over the heading is `This page has ended`, and below it `Press Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.` There is no button.
+
+I32. Where the page names what does not answer, it is the Brigade service: `The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.`
 
 ## What goes wrong
 

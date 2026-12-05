@@ -99,6 +99,17 @@ export const WEB_SAYS = {
   unsupported: 'The browser panel works on Windows only for now.',
 } as const
 
+/** What the owner is told of the Incantation page in a browser, and on it (docs/spec/0028-voice-page-in-a-browser.md). */
+export const VOICE_PAGE_SAYS = {
+  opened: 'Opened the Incantation page in your browser.',
+  failed: 'The browser could not be opened on this machine.',
+  unsupported: 'The Incantation page works on Windows only for now. The mic band in the chat has the same switches.',
+  notSetUp: 'Incantation is not set up on this computer yet. Type /incantation install in the chat.',
+  unmuted: 'That could not be passed on. Use the mic band in the chat.',
+  unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
+  tool: 'The Incantation page has no such tool here.',
+} as const
+
 /** Why the mod of a Claude Code lead, or a press for one, was refused (docs/spec/0021-brigade-panel-browser.md, S5). */
 export const SEAT_REFUSALS = {
   client: 'only the Brigade mod of a Claude Code session may ask for this',

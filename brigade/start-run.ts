@@ -64,6 +64,13 @@ export type BrowserInput =
   | { seat: string; listen: { results: PressResult[] } }
   | { seat: string; leave: true }
 
+/**
+ * What the mod asks for the Incantation page in a browser, in `engine: { config, voice }`
+ * (docs/spec/0028-voice-page-in-a-browser.md, S5): to open one, where `isInPane` asks for its link
+ * in place of a browser, or whether one is there, as voice has started in this chat.
+ */
+export type VoiceInput = { open?: { session: string; isInPane?: boolean }; started?: { session: string } }
+
 /** What a lead's pane shows. A list that the mod cannot read is left out. */
 export type LeadState = {
   name: string
@@ -94,8 +101,8 @@ export type Press = PressAct & { id: string }
 /** What came of a press. Nothing changed but when it is `done`. */
 export type PressResult = { id: string; result: 'done' | 'changed' | 'no room' | 'unwritten' | 'refused' }
 
-/** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. */
-export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[] }
+/** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link` and `isThere` are the Incantation page's. */
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean }
 
 /** What one answer of the service tells the mod: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: { isError?: boolean; content?: unknown }): BrowserAnswer | { refused: string } | undefined {
@@ -104,12 +111,14 @@ export function browserAnswer(answer: { isError?: boolean; content?: unknown }):
   const text = (answer.content as { text?: unknown }[] | undefined)?.[0]?.text
   if (answer.isError || typeof text !== 'string') return undefined
   try {
-    const { said, seat, isOver, presses } = JSON.parse(text)
+    const { said, seat, isOver, presses, link, isThere } = JSON.parse(text)
     return {
       ...(typeof said === 'string' ? { said } : {}),
       ...(typeof seat === 'string' ? { seat } : {}),
       ...(isOver === true ? { isOver } : {}),
       ...(Array.isArray(presses) ? { presses } : {}),
+      ...(typeof link === 'string' ? { link } : {}),
+      ...(typeof isThere === 'boolean' ? { isThere } : {}),
     }
   } catch {
     // It answers with the members, as to any other `status`.

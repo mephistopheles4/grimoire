@@ -1,23 +1,26 @@
 // The mic's state for the Brigade panel an Antigravity lead opens (GRIM-111, S5, and
-// docs/spec/0023-incantation-page.md, S8) and for the voice server in ../voice, not for the
-// mod's own band in ../mic-band.tsx. Incantation's listener writes its loudness and its voice
-// switch to files in the person's own folder, reads one word back from a file there, and takes
-// `stop` on its own channel. No audio and no text is in any of them.
+// docs/spec/0023-incantation-page.md, S8), for the voice server in ../voice and for the
+// Incantation page of a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md), not for the
+// mod's own band in ../mic-band.tsx. Incantation's listener writes its loudness, its voice
+// switch and the newest lines it said to files in the person's own folder, reads one word back
+// from a file there, and takes `stop` on its own channel. No audio and no heard word is in any of them.
 
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, levelsFile, parseLevels, voiceFile } from '../mic-view.ts'
+import { commandFile, levelsFile, parseLevels, parseSpoken, spokenFile, startFile, voiceFile } from '../mic-view.ts'
 import type { MicFrame } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
 
 const MAX_LEVELS_BYTES = 80
 const MAX_VOICE_BYTES = 16
+/** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
+const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
 const STOP_MS = 5000
-const COMMANDS: readonly unknown[] = ['mute', 'unmute']
+const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
 
 export type Mic = MicFrame & { voice: 'muted' | 'on' }
 
@@ -38,7 +41,27 @@ export function readMic(home = homedir(), now = Date.now()): Mic | null {
   }
 }
 
-/** Leaves one of the two words for the listener, which reads it once and removes it. */
+/** The newest lines said aloud, for as long as the listener keeps them. One that an app started keeps none. */
+export function readSpoken(home = homedir()): string[] {
+  try {
+    return parseSpoken(readSmall(spokenFile(home), MAX_SPOKEN_BYTES)).lines
+  } catch {
+    return []
+  }
+}
+
+/** Asks the mod of one chat to start voice there. Answers whether the request could be left. */
+export function askStart(chat: string, home = homedir(), now = Date.now()): boolean {
+  try {
+    writeFileSync(startFile(home), `${now} ${chat}
+`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Leaves one of the four words for the listener, which reads it once and removes it. */
 export function writeMicCommand(command: unknown, home = homedir()): { written: string } | { refused: string } {
   if (!COMMANDS.includes(command)) return { refused: MIC_REFUSALS.command }
   const path = commandFile(home)
