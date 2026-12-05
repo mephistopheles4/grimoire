@@ -404,16 +404,16 @@ test("S5.4: version 7 sees a package that was installed, and a change outside th
  * The plugin that the service's copy was started with, in a project where the modules of `there` are found, and
  * `@types/node` when `hasTypes`. It is loaded from where `tsserver` looks. Answers what an import leads to.
  */
-function withPlugin({ there = [], hasTypes = false }) {
+function withPlugin({ there = [], hasTypes = false, file = join(repo, 'a.ts') }) {
   const { name, location } = started().at(-1).given.plugins[0];
   const found = text => ({ resolvedModule: there.includes(text) ? { resolvedFileName: `/repo/${text}.ts` } : undefined });
   const host = { resolveModuleNameLiterals: literals => literals.map(({ text }) => found(text)) };
   const options = {};
-  const isAsked = (...given) => given.every((one, at) => one === ['node', join(repo, 'a.ts'), options, host][at]);
+  const isAsked = (...given) => given.every((one, at) => one === ['node', file, options, host][at]);
   const typescript = { resolveTypeReferenceDirective: (...given) => ({ resolvedTypeReferenceDirective: hasTypes && isAsked(...given) ? {} : undefined }) };
   const languageService = {};
   assert.equal(createRequire(import.meta.url)(join(location, 'node_modules', name))({ typescript }).create({ languageServiceHost: host, languageService }), languageService);
-  return (...names) => host.resolveModuleNameLiterals(names.map(text => ({ text })), join(repo, 'a.ts'), undefined, options).map(({ resolvedModule }) => resolvedModule);
+  return (...names) => host.resolveModuleNameLiterals(names.map(text => ({ text })), file, undefined, options).map(({ resolvedModule }) => resolvedModule);
 }
 
 test("claim 31: an import of Node's that nothing in the project answers leads the service's copy to the service's types of Node", async () => {
@@ -426,6 +426,8 @@ test("claim 31: an import of Node's that nothing in the project answers leads th
   // A package of the project's with the name of a module of Node's is the one that is meant.
   assert.deepEqual(withPlugin({ there: ['events'] })('events', './b'), [{ resolvedFileName: '/repo/events.ts' }, undefined]);
   assert.deepEqual(withPlugin({ hasTypes: true })('node:fs', 'fs'), [undefined, undefined]);
+  // A package for the browser can name a module of Node's in its types, and its user stays a project for the browser.
+  assert.deepEqual(withPlugin({ file: '/repo/node_modules/dep/index.d.ts' })('events'), [undefined]);
 });
 
 test("claim 31: with no types of Node installed the copy answers as before, and an answer with an error about them says what brings them", async () => {

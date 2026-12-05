@@ -39,7 +39,7 @@ export function nodeTypesPlugin(tools: string): { name: string; location: string
 
 /**
  * Leads an import of one of Node's modules to the types when nothing else answers it. With that file come
- * Node's globals, so a project for the browser, which imports none, keeps the browser's own `setTimeout`.
+ * Node's globals, so a project for the browser, whose files import none, keeps the browser's own `setTimeout`.
  */
 export const pluginFor =
   (types: string) =>
@@ -49,6 +49,8 @@ export const pluginFor =
       if (!resolve) return languageService
       host.resolveModuleNameLiterals = (literals, file, redirected, options, ...rest) => {
         const found = resolve(literals, file, redirected, options, ...rest)
+        // What a package's own types import says nothing of the project: that can be one for the browser.
+        if (file.includes('/node_modules/')) return found
         const isLeft = ({ resolvedModule }: Resolved, at: number) => !resolvedModule && isBuiltin(literals[at].text)
         // Types of the project's own answer for the module by its name, with no file that the import leads to.
         if (!found.some(isLeft) || typescript.resolveTypeReferenceDirective('node', file, options, host).resolvedTypeReferenceDirective) return found
