@@ -44,6 +44,8 @@ class Element {
   querySelector(selectors) { return this.querySelectorAll(selectors)[0] ?? null; }
   closest(selector) { return this.is(selector) ? this : (this.parent?.closest(selector) ?? null); }
   focus() { this.page.activeElement = this; }
+  // It draws no pictures. A test that wants one gives its own.
+  getContext() { return null; }
   scrollIntoView() {}
   // Each element stands 10 lower than the one before it, so a new one above moves it.
   getBoundingClientRect() { return { left: 0, top: this.page.body.all().indexOf(this) * 10 - this.page.window.scrollY, width: 0, height: 0 }; }

@@ -8,8 +8,11 @@ const read = (name: string) => readPart(import.meta.dirname, name)
 /** Where each reading of the page gets an id of its own, so that the server knows which page started voice. */
 export const KEY_MARK = '{{key}}'
 
+/** The creature, and then what the page does with it. */
+const script = () => read('creature.js') + read('page.js')
+
 /** The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. */
-export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sharedScript() + read('page.js'), read('page.html'))
+export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sharedScript() + script(), read('page.html'))
 
 /** The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it. */
-export const browserVoicePage = () => assembleBrowserPage(sharedStyle() + read('page.css'), browserScript() + read('page.js'), read('browser.html'))
+export const browserVoicePage = () => assembleBrowserPage(sharedStyle() + read('page.css'), browserScript() + script(), read('browser.html'))

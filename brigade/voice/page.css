@@ -1,23 +1,45 @@
 /* The voice page: what it adds to ../panel/panel.css. */
-body {
-  --mic-listening: light-dark(#3d71b0, #6f9bd1); --mic-hearing: light-dark(#37803a, #7ec27e); --mic-thinking: light-dark(#8f6b10, #d9b25b);
-  --mic-working: light-dark(#ab5c17, #e09a5b); --mic-speaking: light-dark(#8155c2, #b490e0); --mic-muted: light-dark(#6c7280, #8a8f9c);
-}
-#page { max-width: 640px; margin: 0 auto; }
-/* In a low pane only the band stays in sight, and the rest of the header scrolls (I8). */
-header.loose { display: contents; }
-.loose > .band { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); background: var(--ground); }
-.band { padding: 10px var(--side) 12px; }
+/* The creature lives under the whole page, so soft text is stronger than in the panel and a line is see-through (I4). */
+#creature { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#page { --strong-soft: color-mix(in srgb, var(--soft) 58%, var(--text)); --see-through: color-mix(in srgb, var(--text) 14%, transparent); max-width: 640px; margin: 0 auto; }
+#page > * { --soft: var(--strong-soft); --line: var(--see-through); }
+#page .button:not(.main, .muted) { background: var(--ground); }
+#page .button:not(.main, .muted, [aria-disabled]):hover { background: var(--raised); }
+/* While voice is on the page is as high as its window, and the lines scroll. In a low pane all under the band does (I8). */
+#page.on { display: flex; flex-direction: column; height: 100vh; }
+.on > .band { flex: none; }
+.rest { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.rest > * { flex: none; }
+.rest > .lines { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
+.lines, .rest { scrollbar-width: thin; }
+.lines:focus-visible { outline-offset: -3px; }
+.loose > .rest { display: block; overflow-y: auto; border-top: 1px solid var(--line); }
+.loose .lines { overflow: visible; }
+.band { padding: 12px var(--side); }
 .band > .row:first-child { align-items: baseline; justify-content: space-between; gap: 0 12px; }
 .state { font-size: 17px; font-weight: 600; line-height: 24px; }
-.sound { display: grid; grid-template-columns: 1fr 44px 1fr; align-items: center; max-width: 420px; height: 44px; margin: 6px auto 10px; }
-.sound svg { display: block; width: 100%; height: 44px; fill: currentColor; }
-.sound.listening { color: var(--mic-listening); } .sound.hearing { color: var(--mic-hearing); } .sound.thinking { color: var(--mic-thinking); }
-.sound.working { color: var(--mic-working); } .sound.speaking { color: var(--mic-speaking); } .sound.muted, .sound.none { color: var(--mic-muted); }
-.ring { fill: none; stroke: currentColor; stroke-width: 1.5; }
-.mutes { gap: 8px; } .band p + .mutes { margin-top: 8px; }
-.mutes .mic-button { min-width: 78px; } .mutes .voice-button { min-width: 112px; }
+/* Where the creature is at full strength. No text is here. */
+.home { height: clamp(120px, 36vh, 264px); margin: 6px 0 10px; }
+.band > .row + .mutes { margin-top: 10px; }
+.band p + .mutes { margin-top: 8px; }
 .mutes .stop { margin-left: auto; }
+#page .icon-button { --under-sign: var(--ground); position: relative; width: max(40px, var(--tall)); height: max(40px, var(--tall)); border: 1px solid var(--edge); color: var(--text); }
+#page .icon-button:hover { --under-sign: var(--raised); }
+#page .icon-button.stop { border-color: var(--bad-line); color: var(--bad); }
+/* Muted: a slash, with the sign cut away beside it, on a button that is filled in. */
+#page .icon-button.muted { --under-sign: var(--solid); border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+/* Off, and still readable: the dashes say that a press does nothing. */
+#page .icon-button[aria-disabled] { --under-sign: var(--ground); border: 1px dashed var(--edge); background: var(--ground); color: var(--text); }
+.icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button.stop rect { fill: currentColor; }
+.icon-button .cut { stroke: var(--under-sign); stroke-width: 5; }
+.icon-button .slash { stroke-width: 1.75; }
+.tip { position: absolute; z-index: 2; bottom: calc(100% + 7px); left: -1px; padding: 4px 8px; border-radius: 4px; background: var(--solid); color: var(--on-solid); font-size: 12px; font-weight: 500; line-height: 1.45; white-space: nowrap; visibility: hidden; }
+.stop .tip { left: auto; right: -1px; }
+/* The gap between the button and its words belongs to them, so the pointer can cross it. */
+.tip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
+.icon-button:hover .tip, .icon-button:focus-visible .tip { visibility: visible; }
+.quiet .icon-button .tip { visibility: hidden; }
 .heard { padding: 10px var(--side) 12px; border-top: 1px solid var(--line); }
 .heard h3, .said h3 { margin-bottom: 4px; font-size: 14px; line-height: 20px; }
 .words { unicode-bidi: isolate; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -45,6 +67,5 @@ header.loose { display: contents; }
 .fold .button { margin-top: 8px; }
 .guard { margin: 8px 0 10px; padding: 9px 10px; border-radius: 4px; background: var(--warn-bg); }
 .small-form { display: flex; gap: 9px; padding: 12px; }
-@media (prefers-reduced-motion: reduce) { .sound { display: none; } .band > .row:first-child { margin-bottom: 10px; } }
-@media (max-height: 419px) { .sound { display: none; } .band > .row:first-child { margin-bottom: 8px; } .heard .words.short { -webkit-line-clamp: 2; } }
+@media (max-height: 419px) { .home { display: none; } .band > .home + * { margin-top: 10px; } .heard .words.short { -webkit-line-clamp: 2; } }
 @media (min-width: 640px) { body { --side: 24px; } }

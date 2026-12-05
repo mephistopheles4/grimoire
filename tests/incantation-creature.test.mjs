@@ -1,0 +1,141 @@
+// The creature under the voice page (docs/spec/0029-incantation-creature.md), as the page's own script
+// runs it: on the stand-in document of page-stand-in.mjs, with a graphics card that only notes what it is
+// given. The claim numbers are that spec's S9. incantation-page.test.mjs has the page without a
+// picture, and the real Chrome.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { voicePage } from '../brigade/voice/page.ts';
+import { openDocument, settle } from './page-stand-in.mjs';
+
+const script = voicePage().split('<script>')[1].split('</script>')[0];
+const STATES = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted'];
+const SILENCE = '0'.repeat(24);
+const on = (word, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word, digits, voice: 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
+
+/** The page with its picture. \`pictures\` holds what each one was drawn from: where the parts lie and how big they are, the colours and the rings. */
+async function openPage(view, { isCalm = false } = {}) {
+  const pictures = [];
+  const given = {};
+  const gl = new Proxy({
+    isContextLost: () => false, getUniformLocation: (_, name) => name, getProgramParameter: () => true,
+    uniform4fv: (name, values) => (given[name] = [...values]), uniform3fv: (name, values) => (given[name] = [...values]),
+    drawArrays: () => pictures.push({ ...given }),
+  }, { get: (card, name) => card[name] ?? (() => ({})) });
+  const around = window => {
+    const { document, setTimeout, clearTimeout, Date } = window;
+    const canvas = document.getElementById('creature');
+    Object.assign(canvas, { getContext: () => gl, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 640 }) });
+    const make = document.createElement;
+    // For the ground's colour, which the page reads from a canvas of one point.
+    document.createElement = tag => Object.assign(make(tag), tag === 'canvas' && { getContext: () => ({ fillRect() {}, getImageData: () => ({ data: [251, 252, 251, 255] }) }) });
+    const page = document.getElementById('page');
+    const find = page.querySelector.bind(page);
+    page.querySelector = selector => {
+      const found = find(selector);
+      return found && selector === '.home' ? Object.assign(found, { getBoundingClientRect: () => ({ left: 0, top: 42, width: 400, height: 230 }) }) : found;
+    };
+    window.devicePixelRatio = 1;
+    window.matchMedia = query => ({ matches: isCalm && query.includes('reduced-motion'), addEventListener() {} });
+    window.performance = { now: () => Date.now() };
+    window.requestAnimationFrame = act => setTimeout(() => act(Date.now()), 16);
+    window.cancelAnimationFrame = clearTimeout;
+  };
+  const server = { view };
+  const tools = { voice_view: () => server.view, voice_next: () => new Promise(() => {}) };
+  const opened = await openDocument({ script, roots: ['page', 'live', 'creature'], data: { 'page-key': 'b'.repeat(32), 'page-host': 'antigravity' }, tools, around });
+  /** How many pictures come in that time. */
+  const during = async ms => {
+    const before = pictures.length;
+    await opened.passed(ms);
+    return pictures.length - before;
+  };
+  return { ...opened, server, pictures, during, asked: () => opened.callsOf('voice_view').length };
+}
+
+/** How big all its parts are together. */
+const bulk = ({ lumps }) => lumps.reduce((sum, value, i) => sum + (i % 4 > 1 ? value : 0), 0);
+
+test('claim 2: each state has a picture of its own, which moves', async () => {
+  const { server, pictures, passed } = await openPage(on('listening'));
+  const colours = new Set();
+  for (const word of STATES) {
+    server.view = on(word);
+    await passed(3000);
+    const before = pictures.at(-1);
+    await passed(500);
+    assert.notDeepEqual(pictures.at(-1).lumps, before.lumps, word);
+    colours.add(pictures.at(-1).pal.map(part => part.toFixed(1)).join());
+  }
+  assert.equal(colours.size, STATES.length);
+});
+
+test('claim 3: the same state twice is never the same picture', async () => {
+  for (const word of STATES) {
+    const [one, other] = [await openPage(on(word)), await openPage(on(word))];
+    for (const page of [one, other]) await page.passed(4000);
+    assert.notDeepEqual(one.pictures.at(-1).lumps, other.pictures.at(-1).lumps, word);
+  }
+});
+
+test('S2.3 and S3: the creature swells with what the person says and with what Claude says, and rings run out from a speaking one alone', async () => {
+  for (const word of ['hearing', 'speaking']) {
+    const { server, pictures, passed } = await openPage(on(word));
+    await passed(3000);
+    const quiet = pictures.at(-1);
+    const louder = [];
+    for (let digits = SILENCE, n = 0; n < 12; n++) {
+      digits = `${digits.slice(1)}8`;
+      server.view = on(word, digits);
+      await passed(250);
+      louder.push(bulk(pictures.at(-1)));
+    }
+    assert.ok(Math.max(...louder) > bulk(quiet) * 1.15, `${word}: ${bulk(quiet)} and then ${louder}`);
+    const forces = ({ rings }) => rings.filter((force, i) => i % 4 === 3 && force > 0).length;
+    assert.deepEqual([forces(quiet) > 0, forces(pictures.at(-1)) > 0], [false, word === 'speaking']);
+  }
+});
+
+test('claim 4: with reduced motion a state is one still picture, and the next state another', async () => {
+  const still = [];
+  const { server, pictures, during } = await openPage(on('listening'), { isCalm: true });
+  for (const word of STATES) {
+    server.view = on(word, '012345670123456701234567');
+    await during(1000);
+    assert.equal(await during(5000), 0, word);
+    still.push(JSON.stringify(pictures.at(-1)));
+  }
+  assert.equal(new Set(still).size, STATES.length);
+});
+
+test('claim 6: a hidden page draws nothing, a muted one draws less, and with voice off it falls asleep', async () => {
+  const { server, during, turnTo } = await openPage(on('listening'));
+  const usual = await during(2000);
+  assert.ok(usual > 100, `${usual} pictures in two seconds`);
+  await turnTo(true);
+  assert.equal(await during(5000), 0);
+  await turnTo(false);
+  assert.ok(await during(1000) > 50);
+  server.view = on('muted');
+  await during(3000);
+  const muted = await during(2000);
+  assert.ok(muted > 10 && muted <= 32, `${muted} pictures in two seconds`);
+  server.view = { state: 'over', why: 'button' };
+  await during(8000);
+  assert.equal(await during(20_000), 0);
+  server.view = on('listening');
+  await turnTo(false);
+  await settle();
+  assert.ok(await during(1000) > 50, 'it wakes when voice starts again');
+});
+
+test('S6.5: while the creature moves the page asks for each digit, and with a still one every half second', async () => {
+  for (const [isCalm, least, most] of [[false, 18, 21], [true, 9, 11]]) {
+    const { asked, passed } = await openPage(on('listening'), { isCalm });
+    await passed(1000);
+    const before = asked();
+    await passed(5000);
+    const looks = asked() - before;
+    assert.ok(looks >= least && looks <= most, `${looks} looks in five seconds`);
+  }
+});

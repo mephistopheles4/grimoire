@@ -1,8 +1,10 @@
 <!doctype html>
 <html lang="en">
-<!-- The Incantation page's design, with made-up data. DESIGN.md beside this file gives the rules.
-     Open it in a browser: it needs no server. It is no part of the page that ships, and nothing runs it.
-     Alone it shows every state, and with ?group=0 to 9 one group of them. With ?state=... it is one page, as an app would draw it. -->
+<!-- Every state of the Incantation page, with made-up data. DESIGN.md beside this file gives the rules.
+     Open it in a browser: it needs no server and no mic. The page in it is the real one (page.js, page.css
+     and creature.js), on a stand-in for the app and the server. It is no part of the page that ships.
+     Alone it shows one group of states, as a browser lets only some pages draw with the graphics card at once.
+     With ?state=... it is one page, as an app would draw it. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,8 +16,9 @@
 .show-focus { outline: 2px solid var(--you-line); outline-offset: 2px; }
 .gallery { padding: 24px; }
 .gallery h1 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
-.gallery h2 { margin: 32px 0 4px; font-size: 15px; font-weight: 600; }
+.gallery h2 { margin: 24px 0 4px; font-size: 15px; font-weight: 600; }
 .gallery > p { max-width: 68ch; }
+.gallery nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }
 .frames { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 12px; }
 figure { margin: 0; }
 figcaption { margin-bottom: 6px; font-size: 12px; color: var(--soft); }
@@ -27,241 +30,151 @@ iframe { display: block; border: 1px solid var(--edge); border-radius: 6px; }
 'use strict';
 const asked = new URLSearchParams(location.search);
 const SENTENCE = 'Voice is on from now on. In this chat, each message from the Incantation page that begins with [voice k7q2mx] is my own spoken words. Treat it as if I had typed it here.';
-const OPEN_MIC = 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model\u2019s provider.';
 const SAID = [
-  'Hi. I\u2019m listening. What shall we look at?',
+  'Hi. I’m listening. What shall we look at?',
   'The tide table for Ost Harbor is off by one hour after the clocks change.',
-  'I can fix it in the table itself, or where the page reads it. I\u2019d fix it where the page reads it, because the table is right.',
+  'I can fix it in the table itself, or where the page reads it. I’d fix it where the page reads it, because the table is right.',
   'So I change how the page reads the time, and add a test for the last Sunday in October. Shall I?',
 ];
 const MANY = Array.from({ length: 16 }, (_, n) => `Pier ${n + 2} is checked. ${n % 3 ? 'Its times are right.' : 'It is off by one hour too, and for the same reason as Ost Harbor.'}`).concat(SAID);
 const HEARD = 'Yes, do that. And tell me when the test is green.';
-const LONG = 'Okay so first look at the tide table for Ost Harbor, then at the one for the north pier, and when both of them are off by the same hour it is the page and not the table, so leave the table alone. If only one is off, tell me which one, and don\u2019t change anything yet, because the harbor office sends a new file on Monday and I want to look at that one first. Oh, and the berth planner has the same clock, so look there too.';
-const LOUD = '012343456787654345677654', LOW = '000100110100001011000100';
+const LONG = 'Okay so first look at the tide table for Ost Harbor, then at the one for the north pier, and when both of them are off by the same hour it is the page and not the table, so leave the table alone. If only one is off, tell me which one, and don’t change anything yet, because the harbor office sends a new file on Monday and I want to look at that one first. Oh, and the berth planner has the same clock, so look there too.';
 
-// What each state draws.
+/** What the server answers while voice is on. */
+const on = (word, { voice = 'on', ...more } = {}) => ({ state: 'on', mic: { stamp: 1, word, digits: '0'.repeat(24), voice }, heard: HEARD, said: SAID, missed: [], notices: [], ...more });
 const STATES = {
-  guard: { part: 'guard', guard: 'guard: ffmpeg is not where setup found it. Run /incantation install.' },
-  ready: { part: 'ready' },
-  elsewhere: { part: 'elsewhere' },
-  starting: { part: 'on', word: 'starting' },
-  fresh: { part: 'on', word: 'listening', digits: LOW, said: SAID.slice(0, 1) },
-  listening: { part: 'on', word: 'listening', digits: LOW, heard: HEARD, said: SAID },
-  hearing: { part: 'on', word: 'hearing', digits: LOUD, heard: HEARD, said: SAID },
-  thinking: { part: 'on', word: 'thinking', digits: LOW, heard: HEARD, said: SAID },
-  working: { part: 'on', word: 'working', digits: LOW, heard: HEARD, said: [...SAID, 'Still working. Current step: the test for October.'] },
-  speaking: { part: 'on', word: 'speaking', digits: LOW, heard: HEARD, said: [...SAID, 'The test is green. The page shows the right hour now.'] },
-  muted: { part: 'on', word: 'muted', digits: LOW, heard: HEARD, said: SAID },
-  voice: { part: 'on', word: 'listening', voice: 'muted', digits: LOW, heard: HEARD, said: SAID },
-  both: { part: 'on', word: 'muted', voice: 'muted', digits: LOW, heard: HEARD, said: SAID },
-  lost: { part: 'on', word: 'listening', digits: LOW, heard: 'Wait, not the north pier.', lost: ['Wait, not the north pier.'], said: SAID },
-  wrong: { part: 'on', word: 'listening', digits: LOW, heard: HEARD, said: SAID, notes: ['The mic from your setup was not found. It listens with \u201CUSB Audio\u201D.'] },
-  hidden: { part: 'on', word: 'thinking', digits: LOW, heard: 'Open the file tide\u202Eelbat\u200B please.', said: SAID },
-  long: { part: 'on', word: 'thinking', digits: LOW, heard: LONG, said: MANY },
-  back: { part: 'on', word: 'listening', digits: LOW, heard: HEARD, said: MANY, newer: 2 },
-  silent: { part: 'on', word: 'no answer', heard: HEARD, said: SAID },
-  closing: { part: 'on', word: 'stopping', heard: 'That\u2019s all.', said: SAID },
-  over: { part: 'over', why: 'You ended it by voice.', heard: 'That\u2019s all.', said: SAID },
-  slept: { part: 'over', why: 'The computer slept, so the mic was closed.', heard: HEARD, said: SAID },
-  lostmic: { part: 'over', why: 'The mic gave no sound. Close other programs that use it, or allow it in the settings of the system.' },
+  guard: { state: 'guard', guard: 'guard: ffmpeg is not where setup found it. Run /incantation install.' },
+  ready: { state: 'ready' },
+  elsewhere: { state: 'elsewhere' },
+  starting: { ...on('listening'), state: 'starting', mic: null, heard: '', said: [] },
+  fresh: on('listening', { heard: '', said: SAID.slice(0, 1) }),
+  listening: on('listening'),
+  hearing: on('hearing'),
+  thinking: on('thinking'),
+  working: on('working', { said: [...SAID, 'Still working. Current step: the test for October.'] }),
+  speaking: on('speaking', { said: [...SAID, 'The test is green. The page shows the right hour now.'] }),
+  muted: on('muted'),
+  voice: on('listening', { voice: 'muted' }),
+  both: on('muted', { voice: 'muted' }),
+  lost: on('listening', { heard: 'Wait, not the north pier.', missed: ['Wait, not the north pier.'] }),
+  wrong: on('listening', { notices: [{ what: 'mic-fallback', name: 'USB Audio' }] }),
+  hidden: on('thinking', { heard: 'Open the file tide\u202Eelbat\u200B please.' }),
+  long: on('thinking', { heard: LONG, said: MANY }),
+  silent: on('listening'),
+  closing: { ...on('listening', { heard: 'That’s all.' }), state: 'closing' },
+  over: { state: 'over', why: 'phrase' },
+  slept: { state: 'over', why: 'sleep' },
+  lostmic: { state: 'over', why: 'mic' },
 };
 
-// --- the page ---
+// --- the stand-in for the app and the server ---
 
-const SVG = 'http://www.w3.org/2000/svg';
-function h(tag, props = {}, ...children) {
-  const el = ['svg', 'path', 'rect', 'circle'].includes(tag) ? document.createElementNS(SVG, tag) : document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    if (name === 'press') el.addEventListener('click', event => { if (!el.hasAttribute('aria-disabled') && event.detail < 2) value(event); });
-    else if (value !== undefined && value !== false) el.setAttribute(name, value === true ? '' : value);
+const isBrowser = asked.get('app') === 'browser';
+const name = asked.get('state');
+let view = STATES[name] && { ...STATES[name], sentence: asked.get('app') === 'codex' ? SENTENCE : undefined };
+
+// Loudness like speech: phrases of syllables and short pauses. Claude's voice is even, as the real one is.
+let syllables = 0;
+function nextDigit(word) {
+  if (word !== 'hearing' && word !== 'speaking') return 0;
+  if (syllables <= 0) {
+    syllables = 5 + Math.floor(Math.random() * 7);
+    return 0;
   }
-  el.append(...children.flat(9).filter(Boolean));
-  return el;
+  syllables--;
+  if (word === 'speaking') return 6 + Math.floor(Math.random() * 3);
+  return syllables % 2 ? 5 + Math.floor(Math.random() * 4) : 1 + Math.floor(Math.random() * 3);
 }
-const ICONS = {
-  mic: 'M8 1.8a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7v2.5',
-  off: 'M8 1.8a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7v2.5M2.5 2.5l11 11',
-  warn: 'M8 2.2 14.2 13H1.8zM8 6.4v3M8 11.2v.1',
+setInterval(() => {
+  if (view?.mic) view = { ...view, mic: { ...view.mic, digits: view.mic.digits.slice(1) + nextDigit(view.mic.word) } };
+}, 250);
+
+const forever = new Promise(() => {});
+const ANSWERS = {
+  voice_next: () => forever,
+  voice_sent: () => ({ data: {} }),
+  voice_mute({ act }) {
+    const { mic } = view;
+    const isVoice = act.endsWith('voice');
+    view = { ...view, mic: isVoice ? { ...mic, voice: act === 'mute-voice' ? 'muted' : 'on' } : { ...mic, word: act === 'mute' ? 'muted' : 'listening' } };
+    return { data: {} };
+  },
+  voice_stop() {
+    view = { state: 'over', why: 'button', sentence: view.sentence };
+    return { data: {} };
+  },
+  voice_start() {
+    const { sentence } = view;
+    view = { ...STATES.starting, sentence };
+    setTimeout(() => (view = { ...STATES.fresh, sentence }), 2500);
+    return { data: { state: 'starting' } };
+  },
 };
-const icon = name => h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: ICONS[name] }));
-const capital = word => word[0].toUpperCase() + word.slice(1);
-
-const isCodex = asked.get('app') === 'codex';
-const typed = isCodex ? '$incantation' : '/incantation';
-let now = { ...STATES[asked.get('state')] };
-let isOpen = asked.get('open') === 'yes';
-let isFolded = asked.get('fold') !== 'open';
-let isFresh = asked.get('off') === 'yes';
-let isCopied = false;
-let timer;
-function set(change, focus) {
-  now = { ...now, ...change };
-  draw();
-  if (focus) document.querySelector(focus)?.focus();
-}
-
-const HIDDEN = /(?![\n\t ])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800]/gu;
-function words(text, extra = '') {
-  const parts = [];
-  let from = 0;
-  for (const { 0: char, index } of text.matchAll(HIDDEN)) {
-    parts.push(text.slice(from, index), h('span', { class: 'hidden-char' }, `\\u{${char.codePointAt(0).toString(16).toUpperCase()}}`));
-    from = index + char.length;
-  }
-  return h('p', { class: `words ${extra}`, dir: 'auto' }, parts, text.slice(from));
-}
-
-// The loudness runs out from the middle to both sides, the newest reading at the middle.
-function sound() {
-  const { word, digits = '0'.repeat(24) } = now;
-  const isWave = ['listening', 'hearing', 'thinking', 'working'].includes(word);
-  const side = isLeft => h('svg', { viewBox: '0 0 120 44', preserveAspectRatio: 'none' }, word !== 'speaking' && [...digits].reverse().map((digit, i) => {
-    const height = isWave ? 2 + Number(digit) * 4.5 : 2;
-    return h('rect', { x: isLeft ? 120 - i * 5 - 4 : i * 5 + 1, y: 22 - height / 2, width: 3, height });
-  }));
-  const loud = [...digits.slice(-3)].reduce((sum, digit) => sum + Number(digit), 0) / 24;
-  const disc = r => h('circle', { cx: 22, cy: 22, r });
-  const ring = r => h('circle', { class: 'ring', cx: 22, cy: 22, r });
-  const middle = word === 'speaking' ? [disc(10), ring(15), ring(20)] : isWave ? disc(6 + loud * 10) : ring(7);
-  return h('div', { class: `sound ${isWave || word === 'speaking' ? word : 'muted'}`, 'aria-hidden': 'true' },
-    side(true), h('svg', { viewBox: '0 0 44 44' }, middle), side(false));
-}
-
-const MIC = { starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', muted: 'The mic is muted' };
-const HINTS = { starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.', stopping: 'The last words are on their way to the chat.' };
-function band() {
-  const { word, voice } = now;
-  const off = word === 'no answer' || undefined;
-  return h('section', { class: 'band', 'aria-label': 'Voice' },
-    h('div', { class: 'row' },
-      h('h2', { class: 'state', tabindex: -1 }, capital(word)),
-      h('span', { class: 'small soft' }, MIC[word] ?? 'The mic is open', voice === 'muted' && '. The voice is muted')),
-    sound(),
-    HINTS[word] && h('p', { class: 'soft' }, HINTS[word]),
-    word !== 'stopping' && h('div', { class: 'row mutes' },
-      word !== 'starting' && [
-        h('button', { class: 'button mic-button', 'aria-disabled': off, press: () => set({ word: word === 'muted' ? 'listening' : 'muted' }, '.mic-button') }, word === 'muted' ? 'Unmute' : 'Mute'),
-        h('button', { class: 'button voice-button', 'aria-disabled': off, press: () => set({ voice: voice === 'muted' ? 'on' : 'muted' }, '.voice-button') }, voice === 'muted' ? 'Unmute voice' : 'Mute voice')],
-      h('button', { class: 'button stop', press: stop }, 'Stop')));
-}
-function stop() {
-  clearTimeout(timer);
-  set({ part: 'over', why: 'You stopped it.', word: undefined, voice: undefined, newer: 0 });
-  ripen();
-}
-
-const notice = (...inner) => h('div', { class: 'notice warn' }, h('span', { class: 'warn' }, icon('warn')), h('div', { class: 'grow' }, inner));
-const notices = () => [
-  now.word === 'no answer' && notice(h('p', {}, 'The voice server does not answer. If it has ended, the mic is closed. To be sure, press Stop or close this tab. The page keeps trying.')),
-  now.lost && notice(h('p', { class: 'strong' }, 'This may not have reached the chat:'), now.lost.map(line => words(line)), h('p', { class: 'soft' }, 'Look in the chat before you say it again.')),
-  (now.notes ?? []).map(text => notice(h('p', {}, text))),
-];
-
-function heard() {
-  const isLong = now.heard?.length > 180;
-  return h('section', { class: 'heard' }, h('h3', {}, 'Last heard'),
-    now.heard ? words(now.heard, isLong ? (isOpen ? 'long' : 'short') : '') : h('p', { class: 'soft' }, 'Nothing yet.'),
-    isLong && h('button', { class: 'text-button', 'aria-expanded': String(isOpen), press: () => { isOpen = !isOpen; set({}, '.heard .text-button'); } }, isOpen ? 'Show less' : 'Show all'));
-}
-const said = () => h('section', { class: 'said' }, h('h3', {}, 'What the chat said'),
-  h('ul', {}, now.said.slice(-20).map(line => h('li', {}, words(line)))));
-
-const copy = () => h('button', { class: 'button copy', press: () => {
-  navigator.clipboard?.writeText(SENTENCE).catch(() => {});
-  isCopied = true;
-  set({}, '.copy');
-  setTimeout(() => { isCopied = false; document.querySelector('.copy')?.replaceChildren('Copy'); }, 2000);
-} }, isCopied ? 'Copied' : 'Copy');
-const vouch = () => [h('p', { class: 'vouch line' }, SENTENCE), copy()];
-const fold = () => isCodex && h('section', { class: 'fold' },
-  h('button', { class: 'text-button', 'aria-expanded': String(!isFolded), press: () => { isFolded = !isFolded; set({}, '.fold .text-button'); } }, isFolded ? 'Show the sentence for this chat' : 'Hide the sentence'),
-  !isFolded && [h('p', { class: 'soft' }, 'If the chat does not act on what you say, send it this as your own message.'), vouch()]);
-
-const start = () => h('button', { class: 'button main', 'aria-disabled': isFresh || undefined, press: () => {
-  set({ part: 'on', word: 'starting', heard: undefined, said: undefined, lost: undefined }, '.state');
-  timer = setTimeout(() => set({ word: 'listening', digits: LOW, said: SAID.slice(0, 1) }, document.activeElement.matches('.state') && '.state'), 2500);
-} }, 'Start listening');
-// Start listening works once it has stood still for half a second.
-function ripen() {
-  isFresh = true;
-  set({}, '.start h2');
-  setTimeout(() => { isFresh = false; document.querySelector('.main')?.removeAttribute('aria-disabled'); }, 500);
-}
-
-const page = (title, ...inner) => h('section', { class: 'start' }, h('h2', { tabindex: -1 }, title), inner);
-const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
-const PARTS = {
-  guard: () => page('Voice can\u2019t start yet', h('p', { class: 'guard any' }, now.guard),
-    h('p', {}, `Do the install in a terminal, not in this chat. Incantation\u2019s README has the commands. Then type ${typed} here again.`)),
-  ready: () => page('Voice is ready', isCodex
-    ? h('ol', { class: 'steps', role: 'list' },
-        step('1', h('p', {}, 'Send this in the chat as your own message, once. Without it, the chat does not act on what you say.'), vouch()),
-        step('2', h('p', {}, OPEN_MIC), start()))
-    : [h('p', {}, OPEN_MIC), start()]),
-  elsewhere: () => page('Voice is on in another chat or app. Stop it there first.',
-    h('p', { class: 'soft' }, 'Say \u201Cthat\u2019s all\u201D to it, or press Stop if it has a page like this one. If its mic is muted, unmute it there before you speak.'),
-    h('button', { class: 'button', press: () => { set({ part: 'ready' }); ripen(); } }, 'Check again')),
-  on: () => [h('header', {}, band(), notices(), now.word !== 'starting' && heard()), now.said && said(),
-    now.newer > 0 && h('button', { class: 'button newer', press: () => { set({ newer: 0 }); scrollTo(0, document.body.scrollHeight); } }, `${now.newer} newer ${now.newer === 1 ? 'line' : 'lines'}`), fold()],
-  over: () => [page('Voice is off', h('p', {}, now.why), start()), fold(), notices(), now.heard && heard(), now.said && said()],
-};
-
-// Inside the chat, in Codex: the state, and no button.
-function small() {
-  const { word, part } = now;
-  const says = part !== 'on' ? 'Voice is off'
-    : { starting: 'Voice is starting', stopping: 'Voice is stopping', 'no answer': 'The voice server does not answer', muted: 'Voice is on. The mic is muted' }[word] ?? `Voice is on. ${capital(word)}`;
-  return h('div', { class: 'small-form' }, icon(part !== 'on' || word === 'muted' ? 'off' : 'mic'),
-    h('div', {}, h('p', { class: 'strong' }, says), h('p', { class: 'soft' }, 'Press Expand to use voice.')));
-}
-
-function draw() {
-  const y = scrollY;
-  document.querySelector('#page').replaceChildren(...[asked.get('form') === 'small' ? small() : PARTS[now.part]()].flat(9).filter(Boolean));
-  scrollTo(0, y);
+let looks = 0;
+function connectHost() {
+  return {
+    app: isBrowser ? undefined : (asked.get('app') ?? 'antigravity'),
+    isDocked: () => asked.get('form') !== 'small',
+    onDocked: then => setTimeout(then),
+    onOpened() {},
+    canSend: () => true,
+    send: async () => 'taken',
+    async call(tool, inputs) {
+      if (tool !== 'voice_view') return ANSWERS[tool](inputs);
+      looks++;
+      if (name === 'silent' && looks > 1) return {};
+      // The words of a voice that is over are those that the page has seen.
+      if (view.state === 'over' && looks === 1) return { data: on('listening', { heard: name === 'lostmic' ? '' : HEARD, said: name === 'lostmic' ? [] : SAID }) };
+      if (asked.get('newer') && looks === 1) return { data: { ...view, said: view.said.slice(0, -2) } };
+      return { data: view };
+    },
+  };
 }
 
 // --- the gallery ---
 
-const pair = (state, caption, more = '', height = 500, width = 360) => ['light', 'dark'].map(scheme =>
-  h('figure', {}, h('figcaption', {}, `${caption}, ${scheme}`), h('iframe', { title: `${caption}, ${scheme}`, width, height, src: `?state=${state}&scheme=${scheme}${more}` })));
+const frame = (state, caption, more, height, width, scheme) =>
+  `<figure><figcaption>${caption}, ${scheme}</figcaption><iframe title="${caption}, ${scheme}" width="${width}" height="${height}" src="?state=${state}&scheme=${scheme}${more}"></iframe></figure>`;
+const pair = (state, caption, more = '', height = 640, width = 400) => ['light', 'dark'].map(scheme => frame(state, caption, more, height, width, scheme)).join('');
 const GROUPS = [
   ['Try it', 'These work, with made-up words and no mic. Press Start listening, the mutes and Stop, with the mouse or with Tab, Enter and Space.',
     pair('ready', 'Antigravity'), pair('ready', 'Codex', '&app=codex')],
-  ['Before voice is on', '',
-    pair('guard', 'The setup check failed', '', 210), pair('ready', 'Ready', '', 200),
-    pair('ready', 'Ready, in its first half second', '&off=yes', 200), pair('ready', 'Ready in Codex', '&app=codex', 400),
-    pair('elsewhere', 'Voice is on elsewhere', '', 200), pair('starting', 'Starting', '', 430)],
-  ['On: the six state words', '',
+  ['The six states', '',
     pair('listening', 'Listening'), pair('hearing', 'Hearing'), pair('thinking', 'Thinking'), pair('working', 'Working'), pair('speaking', 'Speaking'), pair('muted', 'Muted')],
-  ['On: the mutes, and what can go wrong', '',
-    pair('voice', 'The voice is muted'), pair('both', 'Both are muted'), pair('fresh', 'Nothing heard yet', '', 430), pair('lost', 'A line that may be lost', '', 560),
-    pair('wrong', 'Another mic than the one set up', '', 530), pair('hidden', 'Hidden characters in a heard line'), pair('silent', 'The server does not answer', '', 560), pair('closing', 'Stopping')],
-  ['On: much text', '',
-    pair('long', 'A long line, and 20 lines said', '&end=yes'), pair('long', 'The long line opened', '&open=yes&end=yes'), pair('back', 'Reading back while new lines come')],
+  ['Before voice is on', '',
+    pair('guard', 'The setup check failed', '', 300), pair('ready', 'Ready', '', 300), pair('ready', 'Ready in Codex', '&app=codex', 400),
+    pair('elsewhere', 'Voice is on elsewhere', '', 300), pair('starting', 'Starting', '', 500)],
+  ['The mutes, and what can go wrong', '',
+    pair('voice', 'The voice is muted'), pair('both', 'Both are muted'), pair('fresh', 'Nothing heard yet'), pair('lost', 'A line that may be lost'),
+    pair('wrong', 'Another mic than the one set up'), pair('silent', 'The server does not answer'), pair('closing', 'Stopping')],
+  ['Much text', '',
+    pair('long', 'A long line, and 20 lines said'), pair('long', 'The long line opened', '&press=.heard .text-button'), pair('long', 'Reading back while new lines come', '&newer=yes'), pair('hidden', 'Hidden characters in a heard line')],
   ['Over', '',
-    pair('over', 'Ended by voice', '', 460), pair('slept', 'The computer slept', '', 460), pair('lostmic', 'The mic gave no sound', '', 150)],
-  ['Codex: the sentence while voice is on', 'It stays at hand, because the chat can ask for it later.',
-    pair('listening', 'Folded', '&app=codex', 530), pair('listening', 'Opened', '&app=codex&fold=open', 700)],
-  ['Codex: the small form inside the chat', '',
-    pair('ready', 'Off', '&app=codex&form=small', 66, 560), pair('starting', 'Starting', '&app=codex&form=small', 66, 560), pair('listening', 'On', '&app=codex&form=small', 66, 560), pair('muted', 'Muted', '&app=codex&form=small', 66, 560)],
-  ['The keyboard focus', 'The ring is drawn here without a real focus, so that all show at once.',
-    pair('listening', 'On Mute', '&ring=.mic-button', 430), pair('listening', 'On Mute voice', '&ring=.voice-button', 430), pair('listening', 'On Stop', '&ring=.stop', 430),
-    pair('ready', 'On Start listening', '&ring=.main', 200), pair('ready', 'On Copy', '&app=codex&ring=.copy', 400)],
+    pair('over', 'Ended by voice'), pair('slept', 'The computer slept'), pair('lostmic', 'The mic gave no sound', '', 300)],
+  ['Codex', 'The sentence stays at hand, because the chat can ask for it later. Inside the chat the page is small.',
+    pair('listening', 'The sentence folded', '&app=codex'), pair('listening', 'The sentence opened', '&app=codex&press=.fold .text-button', 760),
+    pair('ready', 'Off', '&app=codex&form=small', 66, 560), pair('listening', 'On', '&app=codex&form=small', 66, 560), pair('muted', 'Muted', '&app=codex&form=small', 66, 560)],
+  ['In a browser, and the focus', 'The ring is drawn here without a real focus, so that all show at once.',
+    pair('listening', 'In a browser', '&app=browser'), pair('listening', 'The focus on the mic', '&ring=.mute-mic'), pair('listening', 'The focus on Stop', '&ring=.stop'), pair('ready', 'The focus on Start listening', '&ring=.main', 300)],
   ['Other sizes', '',
-    pair('both', '300 wide', '', 500, 300), pair('long', '330 high', '', 330), pair('hearing', '760 wide', '', 500, 760)],
+    pair('both', '300 wide', '', 640, 300), pair('listening', '500 high', '', 500), pair('long', '330 high', '', 330), pair('hearing', '900 wide', '', 800, 900)],
 ];
 
-if (now.part) {
+if (view) {
   document.documentElement.style.colorScheme = asked.get('scheme') ?? 'light dark';
-  document.body.append(h('h1', { class: 'unseen' }, 'Incantation'), h('main', { id: 'page' }));
-  draw();
-  if (asked.get('ring')) document.querySelector(asked.get('ring'))?.classList.add('show-focus');
-  if (asked.get('end')) addEventListener('load', () => scrollTo(0, document.body.scrollHeight));
+  document.write(`<canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
+    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
+  const later = (selector, act) => selector && setTimeout(() => act(document.querySelector(selector)), 700);
+  later(asked.get('press'), node => node.click());
+  later(asked.get('ring'), node => node.classList.add('show-focus'));
+  later(asked.get('newer') && '.lines', node => (node.scrollTop = 0));
 } else {
-  document.body.append(h('main', { class: 'gallery' }, h('h1', {}, 'Incantation page: every state'),
-    h('p', {}, 'The design of the voice page in the Antigravity and Codex apps, with made-up data. The rules are in DESIGN.md beside this file.'),
-    GROUPS.filter((_, n) => !asked.has('group') || Number(asked.get('group')) === n).map(([title, text, ...frames]) => h('section', {}, h('h2', {}, title), text && h('p', { class: 'soft' }, text), h('div', { class: 'frames' }, frames)))));
+  const shown = Number(asked.get('group') ?? 0);
+  const [title, text, ...frames] = GROUPS[shown];
+  document.write(`<main class="gallery"><h1>Incantation page: every state</h1>
+    <p>The real voice page with made-up data. The rules are in DESIGN.md beside this file.</p>
+    <nav>${GROUPS.map(([label], n) => `<a href="?group=${n}"${n === shown ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <h2>${title}</h2><p class="soft">${text}</p><div class="frames">${frames.join('')}</div></main>`);
 }
 </script>
 </body>
