@@ -296,10 +296,10 @@ This gives the clear yes its place as well. A say-back goes through only when ev
    | Ready | **Start listening**, and the sentences: `The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model's provider.` In Codex also the sentence to send, with **Copy**, above the button |
    | Voice is on elsewhere | `Voice is on in another chat or app. Stop it there first.` |
    | Starting | That the voice warms up, which can take a minute |
-   | On | The state word (listening, hearing, thinking, working, speaking, muted) with the loudness, **Mute**/**Unmute**, **Mute voice**/**Unmute voice**, **Stop**, the last line heard, and the newest 20 lines said, the newest last |
+   | On | The state word (listening, hearing, thinking, working, speaking, muted) with the creature of [0029](0029-incantation-creature.md), **Mute**/**Unmute**, **Mute voice**/**Unmute voice**, **Stop**, the last line heard, and the newest 20 lines said, the newest last |
    | Over | Why in plain words, and **Start listening** again |
 
-4. **Two kinds of asking.** `voice_next` runs as long as voice is on. `voice_view` runs every half second while voice is on and the page can be seen. While voice is off the page asks it once when it opens, once when it comes back into sight, and on **Check again**, and never on a timer. So a hidden page still brings the owner's words, and only its drawing stops. Its answer is in fixed words, and the page has the sentences:
+4. **Two kinds of asking.** `voice_next` runs as long as voice is on. `voice_view` runs every half second while voice is on and the page can be seen, and every quarter second while the creature of [0029](0029-incantation-creature.md) moves. While voice is off the page asks it once when it opens, once when it comes back into sight, and on **Check again**, and never on a timer. So a hidden page still brings the owner's words, and only its drawing stops. Its answer is in fixed words, and the page has the sentences:
 
    | `state` | What comes with it |
    | --- | --- |

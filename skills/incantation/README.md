@@ -128,13 +128,16 @@ show as your messages and are not repeated.
 
 In Claude Code on Windows a page named **Incantation** opens when voice starts. In Claude
 Desktop it opens in the Browser pane beside the chat, and in a terminal in your default
-browser. It shows what the mic band shows: whether the mic is open, how loud it is, and what
-Claude said. You can mute and stop there, and start voice again with **Start listening**.
+browser. It shows what the mic band shows: whether the mic is open and what Claude said. A
+creature lives under the page and moves with your voice and with Claude's. You can mute and
+stop there, and start voice again with **Start listening**.
 
 - **The page opens no mic.** The listener of your chat does, as before. So closing the page
   does not stop the mic. Press **Stop**, or say `"that's all"`.
 - **Start listening** asks the chat that opened the page, or the one that started voice since.
   It starts when that chat is free. If nothing happens, look in the chat.
+- **To have voice in one place,** press **Hide** in the mic band. The band comes back when the
+  page is closed, and each time voice starts.
 - **Open it yourself** with **Open page** in the mic band, or with `/incantation browser`. One
   page works at a time: a new one ends the one before it. In the Browser pane the old tab
   stays until you close it.
@@ -156,7 +159,8 @@ installed from Claude Code is enough, else see [Install in a terminal](#install-
    can take a minute to warm up.
 3. Talk. The app asks before it runs a tool such as `say`: allow it for the conversation
    or always, or each line waits for you. The page shows the state, the last line it
-   heard and the newest 20 lines said, with **Mute**, **Mute voice** and **Stop**.
+   heard and the newest 20 lines said, with a button each to mute the mic, to mute the
+   voice and to stop.
 4. Say "that's all", press **Stop**, close the page's tab, or type a message. The first
    three close the mic by themselves. After a typed message the model closes it.
 
@@ -469,13 +473,15 @@ never moved, and neither is a folder when the new one already exists.
 **The mic band (Claude Desktop, VS Code, mobile app, terminal).** With the
 grimoire plugin installed, a row above the prompt shows the listener's state
 (`mic: listening`, `hearing`, `thinking`, `working`, `speaking`, or `muted`), a
-live waveform of mic input, and three buttons: **Mute / Unmute** (mic),
-**Mute voice / Unmute voice** (spoken replies) and **Open page**
-([the page in a browser](#the-page-in-a-browser), not on a phone). In the terminal, the wave is
+live waveform of mic input, and four buttons: **Mute / Unmute** (mic),
+**Mute voice / Unmute voice** (spoken replies), **Open page**
+([the page in a browser](#the-page-in-a-browser)) and **Hide**, which takes the band away
+in this chat while such a page is open. The last two are not on a phone. In the terminal, the wave is
 two rows of blocks up to 2000 columns wide; in Desktop, VS Code, and mobile, it
 is an orb with ripples drawn 4 times a second (100 ms lookahead). The band reads
 `~/.grimoire/incantation/run/levels` (stamp, state word, and 24 digits `0–8`
-representing the loudest frame per quarter second — no audio, no text) and
+representing the loudest frame per quarter second — no audio, no text; of the mic, or of
+Claude's own line while it plays one and you don't talk over it) and
 `run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`, or
 `unmute-voice` to `run/command` on click, which the listener reads once and
 deletes. While no listener runs, a band whose chat has opened the page also reads

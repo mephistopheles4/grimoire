@@ -30,7 +30,7 @@ import {
 // It reads one file the listener writes, run/levels, four times a second while
 // a listener is writing and once in eight ticks while none is, and it writes
 // one word, mute or unmute, to run/command when the button is pressed. It
-// holds the mic's loudness as 24 digits and nothing of what the person said,
+// holds the loudness as 24 digits and nothing of what the person said,
 // runs no process and keeps nothing across sessions. With no listener, it draws
 // nothing.
 //
