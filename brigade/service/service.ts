@@ -59,6 +59,28 @@ export type ServiceOptions = {
   home?: string
 }
 
+/**
+ * Spec 0030 S2.3: a signal that ends the service, an error nothing caught and a rejection nothing handled each
+ * write one line to the service log first, so a member left starting has a cause on record. A signal closes the
+ * service as before; the other two end it with code 1, as Node would.
+ */
+export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what: string, problem: unknown) => void, close: () => unknown): void {
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+    proc.on(signal, () => {
+      failed('signal', new Error(signal))
+      void close()
+    })
+  }
+  proc.on('uncaughtException', problem => {
+    failed('uncaught', problem)
+    proc.exit(1)
+  })
+  proc.on('unhandledRejection', problem => {
+    failed('unhandled', problem)
+    proc.exit(1)
+  })
+}
+
 /** How long a connection gets to end by itself when the service ends. */
 const GOODBYE_MS = 1000
 

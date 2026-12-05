@@ -2,8 +2,8 @@
 // of Claude Code's own, which go on without the service. Claude Code's folder trust
 // decides where one may start, and its own permission prompts are not relayed.
 
-import { baseSentence, fetchSentence, installAfterStart, notInstalled, startAnswer, worktreeBranch } from '../start.ts'
-import { startedJob, startRefusal, startRun } from '../start-run.ts'
+import { baseSentence, fetchSentence, installAfterStart, notInstalled, startedText, worktreeBranch } from '../start.ts'
+import { startOutcome, startRefusal, startRun } from '../start-run.ts'
 import { JOB } from './files.ts'
 import type { Adapter, Seen } from './members.ts'
 import { MEMBER_VARIABLE } from './names.ts'
@@ -69,6 +69,7 @@ export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapte
     const claude = programPath('claude', process.cwd())
     return 'value' in claude ? runs([claude.value, ...args], { timeoutMs: RUN_MS, env: envFor() }) : undefined
   }
+  const listAll = () => ask('agents', '--json', '--all')
   const stopJob = (job: string) => ask('stop', job)
 
   const running = (job: string) => ({
@@ -96,13 +97,16 @@ export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapte
       const at = ports(input.folder, signal, session)
       const started = await startRun(at, input)
       if ('refused' in started) throw new StartFailed(signal.aborted ? 'abandoned' : 'start')
-      const { ran, fetched } = started
-      const job = startedJob(ran, input, PLATFORM)
-      if (!job) throw new StartFailed('claude')
+      const { fetched } = started
+      // Spec 0030: with no job id printed, the listing, the worktree and the branch say whether it started.
+      const outcome = await startOutcome(at, input, started, PLATFORM, listAll)
+      if ('none' in outcome) throw new StartFailed('none')
+      if ('unknown' in outcome) throw new StartFailed('claude')
+      const { job } = outcome
 
       const told = (base: string | undefined, installed: string) => {
         const words = `${fetchSentence(fetched)} ${baseSentence(base)} ${installed}`
-        return { ...running(job), toMod: startAnswer(ran, input, PLATFORM, words), said: `Job: ${job}. Branch: ${worktreeBranch(input.name)}. ${words}` }
+        return { ...running(job), toMod: startedText(job, input, PLATFORM, words), said: `Job: ${job}. Branch: ${worktreeBranch(input.name)}. ${words}` }
       }
       // The member runs from here on, whatever becomes of the install.
       const broken = told(undefined, notInstalled({ install: 'the install' }))

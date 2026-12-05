@@ -8,13 +8,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, sep } from 'node:path';
-import { fetchSentence, NAME_REASONS, NOT_MAIN, NOT_STARTED } from '../start.ts';
+import { fetchSentence, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
 import { nodePorts } from './ports.ts';
 import { run } from './processes.ts';
-import { startService } from './service.ts';
+import { logEnds, startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 import { REFUSALS } from './words.ts';
 
@@ -210,14 +210,62 @@ test('claim 17: each check of the mod\'s start refuses by its own rule before cl
   assert.deepEqual(records(), []);
 });
 
-test('claim 18: a start in a folder Claude Code does not trust fails in fixed words, which quote nothing it printed', LIMIT, async () => {
+test('claim 18, 0030 C1: a start in a folder Claude Code does not trust, which lists nothing and leaves no worktree or branch, is refused: nothing started', LIMIT, async () => {
   await serve();
   const lead = await asLead();
   answers['--bg'] = () => printed(`Workspace not trusted. Run claude in ${SECRET}`, 1);
-  assert.deepEqual(await modStart(lead), { result: NOT_STARTED });
-  assert.equal(await lead.call('start', fields({ name: 'second' })), `Refused: ${NOT_STARTED}`);
-  assert.deepEqual(records().map(record => [record.state, record.reason]), [['failed', 'claude'], ['failed', 'claude']]);
+  assert.deepEqual(await modStart(lead), { refused: NONE_STARTED });
+  assert.equal(await lead.call('start', fields({ name: 'second' })), `Refused: ${NONE_STARTED}.`);
+  assert.deepEqual(records().map(record => [record.state, record.reason]), [['failed', 'none'], ['failed', 'none']]);
+  assert.deepEqual(programs().filter(p => p.startsWith('claude')), ['claude --bg', 'claude agents', 'claude --bg', 'claude agents']);
   for (const file of ['start.log', 'service.log']) assert.ok(!readFileSync(join(at.folder, file), 'utf8').includes(SECRET), file);
+});
+
+test('0030 C2, C3: a run that prints no job id while the listing shows the name fresh in its folder started that job; a stale or foreign row does not count', LIMIT, async () => {
+  await serve();
+  const lead = await asLead();
+  answers['--bg'] = argv => {
+    mkdirSync(worktree(argv[3]), { recursive: true });
+    sessions.push(
+      { id: 'cafe0123', kind: 'background', name: argv[3], cwd: folder, startedAt: Date.now(), state: 'working' },
+      { id: 'cafe0124', kind: 'background', name: argv[3], cwd: join(work, 'elsewhere'), startedAt: Date.now(), state: 'working' },
+      { id: 'cafe0125', kind: 'background', name: argv[3], cwd: folder, startedAt: Date.now() - 3_600_000, state: 'done' },
+    );
+    return printed(`${SECRET}\n`);
+  };
+  const first = await modStart(lead);
+  assert.match(first.result, /^Started worker: job cafe0123\. Folder: /);
+  assert.equal(records()[0].job, 'cafe0123');
+});
+
+test('0030 C4: exit 0 with no job id and nothing listed may have started; the answer names the one name to look for', LIMIT, async () => {
+  await serve();
+  const lead = await asLead();
+  answers['--bg'] = () => printed(SECRET);
+  assert.deepEqual(await modStart(lead), { result: mayHaveStarted('claude', 'worker') });
+  // A run that exits other than 0 but leaves its worktree may have started too, and so may one whose listing cannot be read.
+  answers['--bg'] = argv => (mkdirSync(worktree(argv[3]), { recursive: true }), printed('', 1));
+  assert.deepEqual(await modStart(lead, { name: 'second' }), { result: mayHaveStarted('claude', 'second') });
+  answers['--bg'] = () => printed('', 1);
+  answers.agents = () => printed('', 1);
+  assert.deepEqual(await modStart(lead, { name: 'third' }), { result: mayHaveStarted('claude', 'third') });
+  assert.deepEqual(records().map(record => record.reason), ['claude', 'claude', 'claude']);
+});
+
+test('0030 C6: a signal, an uncaught error and an unhandled rejection each write a line before the service ends', () => {
+  const handlers = new Map();
+  const lines = [];
+  const exits = [];
+  let closes = 0;
+  logEnds({ on: (name, handler) => handlers.set(name, handler), exit: code => exits.push(code) }, (what, problem) => lines.push([what, problem.message]), () => closes++);
+  handlers.get('SIGTERM')();
+  handlers.get('SIGHUP')();
+  handlers.get('uncaughtException')(new Error('boom'));
+  handlers.get('unhandledRejection')(new Error('lost'));
+  assert.deepEqual(lines, [['signal', 'SIGTERM'], ['signal', 'SIGHUP'], ['uncaught', 'boom'], ['unhandled', 'lost']]);
+  assert.equal(closes, 2);
+  assert.deepEqual(exits, [1, 1]);
+  assert.ok(handlers.has('SIGINT'));
 });
 
 test('claim 17: the mod\'s start answers before the install, and an interrupted call runs no claude or ends the install', LIMIT, async () => {

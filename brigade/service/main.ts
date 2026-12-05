@@ -10,7 +10,8 @@ import { acpHarnesses } from './acp.ts'
 import { claudeAdapter } from './claude.ts'
 import { runEdited } from './edited.ts'
 import { CLAUDE_CODE, readSettings, VERSION } from './names.ts'
-import { startService } from './service.ts'
+import { openFiles } from './files.ts'
+import { logEnds, startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
 
 const [role, folder, address] = process.argv.slice(2)
@@ -21,7 +22,7 @@ if (role === 'launch') {
   const settings = readSettings(folder)
   const harnesses = new Map([...acpHarnesses(settings, folder), [CLAUDE_CODE, claudeAdapter()]])
   const service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses })
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => void service?.close())
+  logEnds(process, openFiles(folder).error, () => service?.close())
   await service?.done
   process.exit(0)
 } else if (role === 'edited') {

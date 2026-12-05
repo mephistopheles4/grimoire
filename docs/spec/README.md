@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0030-start-says-whether-it-started](0030-start-says-whether-it-started.md) — a draft: when a background start gives no job id, the service looks for the session, its worktree and its branch, and answers started or not started for sure where it can, and names the one check where it cannot
 - [0029-incantation-creature](0029-incantation-creature.md) — a draft: the creature of the owner's website lives under the Incantation page and follows the voice state, the mic and Claude's own voice, which the listener now measures
 - [0028-voice-page-in-a-browser](0028-voice-page-in-a-browser.md) — a draft: the Incantation page opens beside a Claude Code chat when voice starts, in the Browser pane or the default browser, on the listener that the chat already runs
 - [0027-errors-after-an-edit](0027-errors-after-an-edit.md) — a draft: after an agent's edit of a TypeScript, JavaScript or Python file, hooks of Claude Code, Codex and Antigravity have the Brigade service tell the agent which errors the edit brought, and an edit that brings none says nothing

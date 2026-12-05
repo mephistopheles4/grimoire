@@ -3,7 +3,7 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { NOT_STARTED } from '../start.ts'
+import { NONE_STARTED, NOT_STARTED } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
 
 export const REFUSALS = {
@@ -192,6 +192,7 @@ export const FAILED = {
   start: 'the harness did not start it',
   abandoned: 'the call was interrupted before the harness started it',
   claude: NOT_STARTED,
+  none: NONE_STARTED,
   signIn: 'the harness did not start it: the owner may have to sign in to it',
   model: 'its harness does not offer that model',
   effort: 'its harness does not offer that effort for that model',
