@@ -519,10 +519,10 @@ log and the flag, which the owner reviews after the fact; the log rests on
 the decision files, whose planting by a branch's code, a steered session or a tool fed
 outside input is still an open issue of the threat model. A 3 it sets, or a 2 with a goal, carries its goal, which is
 cleaned, held to 300 characters and not screened for
-secrets; both sit in the module's memory, never in plugin state, and a
-compaction keeps them. Any slider press, another mode command, a
-reload, a clear or a resume the engine reports, or a read under another
-session id ends it. The
+secrets; both sit in the module's memory and, since 0.281.0 (spec 0030), in the
+level's plugin state record, so a compaction and a reload of the plugin keep them. Any
+slider press, another mode command, a clear or a resume the engine reports, or a
+read under another session id ends it. The
 mod offers a fifth tool, `read_autonomy`, wherever it offers `set_roster`:
 it takes no input, answers the level in force, a 3 with the time of its press,
 skips the permission prompt, refuses a subagent's call and every verdict
@@ -531,18 +531,20 @@ session since its last reload, and otherwise the level in force, since 0.88.0 wh
 shown or not; a deny rule for `mcp__grimoire__read_autonomy` removes it.
 **The level is the last one a press or a command set, kept in plugin state** as
 `autonomy`, this session's id and its level, never in a file; a value that is not
-1, 2 or 3 reads as 1, and a reload of the mod finds a stored level above 1, resets
-it to 1 and logs a Pane entry. From 0.116.0 (issue 504) to 0.185.0 the level was
+1, 2 or 3 reads as 1. Since 0.281.0 the record also holds how the level was set,
+a 3's press time or a command's time, and a command's goal; a reload of the mod
+puts them back when each passes the check a press or a command applies, and a
+record that fails, or one an older version wrote, resets to 1 with a Pane entry. From 0.116.0 (issue 504) to 0.185.0 the level was
 held in the module's memory; before 0.116.0 the mod compared the stored copy with
 the last press, set the level to 1 and logged an alarm ("Not from a press"); an
 old log's alarm still reads and draws. The level in force is 1 while a reset's Pane entry
 waits to be logged, and for a 3 with no press time. A press that raises the
 level first logs what waits, then an Owner entry in the session's own log, and
 the raise does not happen if either cannot be written; a lowering always
-happens. Each new lead session starts at 1; a reload of the mod, a clear and a
-resume reset a level above 1 to 1, the same session id included, and a showing
-of the pane no longer does. A reload writes a Pane entry; a clear or a resume
-writes none. Since 0.116.0 a compaction of the lead's main conversation keeps
+happens. Each new lead session starts at 1; a clear and a resume reset a level
+above 1 to 1, the same session id included, and a showing of the pane no longer
+does. A reload of the mod keeps the level (since 0.281.0); one that cannot put it
+back writes a Pane entry, and a clear or a resume writes none. Since 0.116.0 a compaction of the lead's main conversation keeps
 the level, whether a press or a command set it, with no Pane entry (before 0.116.0 it
 reset a pressed level; old logs hold that entry). The compaction hook reads
 only who is compacting, the compaction's trigger and whether it was skipped,

@@ -6,22 +6,9 @@ Request: GRIM-186. It changes what a module reload does to the autonomy level, w
 
 Tier: Standard. No label of the sensitive list matches: the level is not auth, crypto or a data migration. It loosens a rule that ends level 3, so the owner decides the trade-off (S2).
 
-<!-- toc -->
-
-- [S1. What it is for](#s1-what-it-is-for)
-- [S2. Trade-off](#s2-trade-off)
-- [S3. What a reload keeps](#s3-what-a-reload-keeps)
-- [S4. What still ends the level](#s4-what-still-ends-the-level)
-- [S5. How it is built](#s5-how-it-is-built)
-- [S6. Claims](#s6-claims)
-- [S7. Questions for the owner](#s7-questions-for-the-owner)
-- [S8. Not in this version](#s8-not-in-this-version)
-
-<!-- /toc -->
-
 ## S1. What it is for
 
-**Objective.** A plugin update reloads the Brigade mod. Today that reload ends the lead's level: a stored 2 or 3 goes back to 1, with a Pane entry, and the goal a `/brigade turbo <goal>` or `/brigade auto <goal>` gave is gone. The owner presses the slider and types the goal again.
+**Objective.** A plugin update reloads the Brigade mod. Before 0.281.0 that reload ended the lead's level: a stored 2 or 3 goes back to 1, with a Pane entry, and the goal a `/brigade turbo <goal>` or `/brigade auto <goal>` gave is gone. The owner presses the slider and types the goal again.
 
 The owner's words: "How do I make sure you stay on turbo after a plugin update? I don't think it's necessary to put you back on manual."
 
@@ -42,7 +29,7 @@ The plugin update is the case the owner hit. A `/reload-plugins` with no update 
 
 **Data.** A command's goal (the owner's typed words, cleaned and held to 300 characters, not screened for secrets) moves from module memory into plugin state. The threat model's row for the voice binding says plugin state is in the session's memory, not on disk; the older row for the old folder list calls it lasting. Either way, other plugins can read it; that is outside the threat model's scope, as for every other key the mod keeps there. The goal is already in the lead's transcript, as the command's reply and as `read_autonomy`'s answer, so it reaches no new reader outside other plugins.
 
-**A rewritten 3.** Today a 3 written into plugin state by another plugin never counts, because the press time is in module memory. After this change, a 3 with its press time written into plugin state counts after the next reload. Other plugins are outside the threat model's scope, so no guard is added against them ("A guard names its attacker"); this is noted, not built.
+**A rewritten 3.** Before 0.281.0 a 3 written into plugin state by another plugin never counts, because the press time is in module memory. After this change, a 3 with its press time written into plugin state counts after the next reload. Other plugins are outside the threat model's scope, so no guard is added against them ("A guard names its attacker"); this is noted, not built.
 
 **Driver.** The owner's words above. No business driver in AGENTS.md covers it. The side taken is the owner's: keep the level. Q1 asks the owner to confirm it.
 
@@ -76,7 +63,7 @@ The plugin update is the case the owner hit. A `/reload-plugins` with no update 
 2. **A reload restores, then checks.** At `session.start`, in place of `resetLevel($, 'reload')`, the mod reads the session id first and sets `lastLevelSid` to it, so the first `levelSid` read does not drop the restored command. It then reads the record for this id and puts the press time and the command (time and goal) back into module memory, but only when every field passes the same checks the press and the command apply on the way in: the level is 1, 2 or 3; a time, when present, is a whole number of milliseconds inside the Date range, and one is required for a 3 and for a command; the goal is a string of at most 300 characters that the command's cleaning leaves as it is. A pressed 2 has no time and passes. A restored 3 sets `levelNoted`, so the ended form of the level-3 note follows once it ends. A record that fails any check resets the level to 1 with a Pane entry, as a reload does today. Every write to `autonomy` (a press, a command, a reset) writes the whole record, so no path drops a field.
 3. **The process mark, dropped.** The draft had a value that stays the same through a reload of the mod in one process and differs in a new process, such as `performance.timeOrigin`. The build found `performance.timeOrigin` undefined in the mod's runtime (the engine's plugin test runner), so it took this item's fallback: no mark is kept, and a resume's start hook (S5.4) and a new session id are the only ends of a level across processes. A record an older version wrote has no `by` field and resets.
 4. **A clear and a resume** go on emptying the record (`resetPressed`), and a new id goes on dropping other ids' records (`forgetOtherLevels`).
-5. **The words that say a reload ends the level** change: `read_autonomy`'s description ("a reload, a clear and a resume end it"), its command answer ("ends at a slider press, another mode command, a reload, a clear or a resume"), the head-chef skill and contract where they say so, the pane's doc (`docs/brigade-pane.md`, the paragraph on the level), and the threat model rows in `docs/security/brigade.md` for plugin state `autonomy`, `read_autonomy`, the slider's entries, the band's Dismiss and the mode commands. CONTEXT.md's "Pane" source becomes "a level reset at a reload of the mod that could not keep it".
+5. **The words that say a reload ends the level** change: `read_autonomy`'s description ("a reload, a clear and a resume end it"), its command answer ("ends at a slider press, another mode command, a reload, a clear or a resume"), the head-chef skill and contract where they say so, the pane's doc (`docs/brigade-pane.md`, the paragraph on the level), the threat model rows in `docs/security/brigade.md` for session start, plugin state `autonomy`, `read_autonomy`, the slider's entries and the mode commands, and the level passage in `SECURITY.md`. CONTEXT.md's "Pane" source becomes "a level reset at a reload of the mod that could not keep it".
 
 ## S6. Claims
 
@@ -86,7 +73,7 @@ The plugin update is the case the owner hit. A `/reload-plugins` with no update 
 - **C4.** A record whose time, goal or `by` fails its check, or one an older version wrote, seeded in the test, resets to 1 at a reload with a Pane entry; a seeded record that passes is put back.
 - **C5.** With the pane open, after a reload that kept a 3, the level-3 note is added at the next lead turn and carries a command's goal, and the band's line shows again if it was dismissed.
 - **C6.** With the pane closed at the reload, `read_autonomy` answers 1, as today; once `/brigade` opens the pane, it answers the kept level.
-- **C7.** The tests of claims 10 and 11 (spec 402) that expect a reload to reset are changed to C1 and C4. The claim 11 tests of a Pane entry that cannot be written seed a record that fails its check before the reload, so they still check the warning line and the order of the Pane and Owner entries. No other test of the level changes its expectation.
+- **C7.** The tests of claims 10 and 11 (spec 402) that expect a reload to reset are changed to C1 and C4. The claim 11 tests of a Pane entry that cannot be written seed a record that fails its check before the reload, so they still check the warning line and the order of the Pane and Owner entries. The other level tests whose expectations change are the ones S5.5's words reach (the description, the answers, the command's reply), the two that said a goal never reaches plugin state, which now allow it in the level's record alone (S2, "Data"), 504 C1, whose reload now meets a record it cannot put back, and claim 22, whose reload now keeps the 3 and shows its line again (C5).
 
 C1 and C2 are the issue's "a plugin update keeps the level"; C3 is its "a clear still ends it". The build adds an end-to-end step in the running CLI and reports each result: `/brigade turbo <goal>`, then a real plugin update (a version bump of the local plugin, installed and reloaded), then read the level; `/reload-plugins`, read it again; `/clear`, read it again; and a restart of Claude Code that resumes the same id, then read it again (expect 1).
 

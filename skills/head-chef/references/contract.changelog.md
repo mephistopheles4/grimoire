@@ -196,6 +196,7 @@ Rows before 0.9.0 come from the old contract, rewritten in 0.9.0. They name its 
 | 2.33.0 | the merge date | *Proposed.* GRIM-131. The owner can also lower the level in the Brigade panel in a browser, which `/brigade browser` opens, and can raise it nowhere there. The head chef runs no `/brigade` command at all, so not that one either. It gets no new tool. | Spec 0021, S5.6. | roles; schedules: "Words", "Autonomy levels" | — |
 | 2.34.0 | the merge date | *Proposed.* GRIM-165. The owner can raise the level and set its goal in the Brigade panel in a browser too, where they could only lower it. The head chef gets no new tool. | Spec 0021, S4.4, and the audit on GRIM-164, row 4, which the owner approved. | roles; schedules: "Words", "Autonomy levels" | — |
 | 2.35.0 | the merge date | *Proposed.* GRIM-166. In Codex the Brigade panel's buttons work from the first moment, and a new mark from Codex no longer turns them off. So the lead need not call a tool for them, and "The buttons in Codex" is taken out. | The audit on GRIM-164, rows 7 and 8, which the owner approved. | roles; schedules: "Leading from the Antigravity or the Codex app" | — |
+| 2.36.0 | the merge date | *Proposed.* GRIM-186. A reload of the plugin, as an update brings, keeps the level and its goal; a clear and a resume still reset it to 1. The head chef gets no new tool. | Spec 0030, Q1 and Q2 answered A (the owner's ask, relayed by the lead). | schedules: "Autonomy levels" | — |
 
 **1.0.0: issue 450's 100 rows.**
 

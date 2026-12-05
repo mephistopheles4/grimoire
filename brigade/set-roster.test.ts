@@ -8236,6 +8236,12 @@ test('0030 C4: a record that passes its check is put back; one an older version 
     await w.clock.advance(5000)
     expect(ownEntries(w).filter(e => e === RELOADED).length).toBe(++resets)
   }
+  // A pressed 2 keeps no time, but one with a time that is not whole resets too.
+  rewrite(w, 2, { by: 'press', at: 0.5 })
+  await reloadMod($, w)
+  expect((await readLevel($)).text).toBe(LEVEL_1)
+  await w.clock.advance(5000)
+  expect(ownEntries(w).filter(e => e === RELOADED).length).toBe(++resets)
 })
 
 test('0030 C5: after a reload that kept a command 3, the next turn stores its note with the goal, and the ended form follows its end', async ($, on) => {
@@ -8247,6 +8253,16 @@ test('0030 C5: after a reload that kept a command 3, the next turn stores its no
   await press($, 'level-1')
   await turn($)
   expect(levelNotes(w)).toEqual([COMMAND_NOTE, LEVEL3_ENDED_NOTE])
+})
+
+test('0030 C5: a 3 a reload kept and that ends before any turn still gives the ended form once', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  await command3($, w)
+  await reloadMod($, w)
+  await press($, 'level-1')
+  await turn($)
+  await turn($)
+  expect(levelNotes(w)).toEqual([LEVEL3_ENDED_NOTE])
 })
 
 test('0030 C6: with the pane closed at a reload, read_autonomy answers 1, and the kept level once /brigade opens the pane', async ($, on) => {
@@ -8868,14 +8884,12 @@ test('claim 22: Dismiss hides the level-3 line until a new press of 3, a compact
   await b.press({ key: `l3dismiss-${second}` })
   await compactNow($)
   expect(await b.find({ type: 'Text', text: BAND_3(second) })).toBeDefined()
-  // A reload resets the level; the next 3 shows its line.
+  // A reload keeps the 3 (spec 0030, C5) and shows its line again, at its own press time.
   await b.press({ key: `l3dismiss-${second}` })
+  expect(await bandTexts(b)).toEqual([])
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await w.clock.settle()
-  await w.clock.advance(1000)
-  const fourth = w.clock.now()
-  await press($, 'level-3')
-  expect(await b.find({ type: 'Text', text: BAND_3(fourth) })).toBeDefined()
+  expect(await bandTexts(b)).toEqual([BAND_3(second)])
 })
 
 test('claim 22: a Dismiss pressed under another session id hides nothing', async ($, on) => {
@@ -11550,14 +11564,7 @@ test("504 C1: a pressed 3 answers the press string, before and after a compactio
     await press($, 'level-3')
     expect((await readLevel($)).text).toBe(PRESSED_3(w.clock.now()))
   }
-  // A reload keeps the pressed 3 (spec 0030) and logs nothing.
-  const kept = w.clock.now()
-  await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
-  await w.clock.settle()
-  await w.clock.advance(15000)
-  expect((await readLevel($)).text).toBe(PRESSED_3(kept))
-  expect(ownEntries(w).at(-1)).toBe('owner 3 Turbo · Moved in the pane · level 1')
-  // A reload that cannot put back a stored 3 logs its Pane entry.
+  // A reload that cannot put back a stored 3 logs its Pane entry; one that can is 0030 C1.
   rewrite(w, 3)
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await w.clock.settle()

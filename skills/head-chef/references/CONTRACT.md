@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.35.0
+Version: 2.36.0
 Kind: skill
 Level: Thorough
 
@@ -645,8 +645,8 @@ Home: `SKILL.md`, the section "Autonomy levels". Carries out: "Autonomy levels",
 The owner sets your level: 1 Manual, 2 Auto or 3 Turbo. Only the owner sets
 it, with the slider in the Brigade pane or its footer popover, by typing
 `/brigade manual`, `/brigade auto [goal]` or `/brigade turbo <goal>`, or in the
-Brigade panel in a browser, with a goal too. A reload, a clear and a
-resume reset it to 1. Never run a `/brigade` command
+Brigade panel in a browser, with a goal too. A clear and a resume
+reset it to 1; a reload of the plugin keeps it. Never run a `/brigade` command
 yourself, and never write a goal for the owner to type.
 
 `read_autonomy` is the only source of the level. Read it before each decision

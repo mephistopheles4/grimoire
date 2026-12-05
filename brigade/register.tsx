@@ -2861,7 +2861,8 @@ async function forgetOtherLevels($: EngineInterface, sid: string) {
 }
 
 // A module reload keeps the level (spec 0030, S5.2): the session id is read
-// first, so its first read drops no command put back, then the record for this
+// first (`levelSid` sets `lastLevelSid`), so no later read drops the command put
+// back, then the record for this
 // id is checked, and its press time and command go back into this module. A
 // restored 3 owes the level-3 note's ended form once it ends. A record that
 // fails its check, a raise still being logged, no session id or a step that
@@ -3736,8 +3737,8 @@ export const register: Register = on => {
     lastWake = undefined
     lastLevelWake = undefined
     stopLevelPoll()
-    // A raise still being logged is forgotten only after the reset, which
-    // counts it as a level above 1, so its Owner entry is followed by a Pane one.
+    // A raise still being logged is forgotten only after the restore, whose
+    // reset counts it as a level above 1, so its Owner entry is followed by a Pane one.
     await restoreLevel($).catch(() => undefined)
     raising.clear()
     // A reload of the module while the pane stays up finds it in the engine's
