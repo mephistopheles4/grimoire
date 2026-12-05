@@ -323,7 +323,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
 
   function untold(who: Caller): DispatchRecord[] {
     const told = (who.toldOfLeft ??= new Set())
-    // A lead with a conversation keeps its members by it, so they are never another lead's to take.
+    // A lead key with a `:` names a conversation as well, and that lead keeps its members by it, so they are never another lead's to take.
     const left = [...members.values()].map(({ record }) => record).filter(record => record.leadGone && isLive(record) && !record.lead.includes(':') && !told.has(record.id))
     for (const { id } of left) told.add(id)
     return left.filter(record => !left.some(({ id }) => id === record.starter))
