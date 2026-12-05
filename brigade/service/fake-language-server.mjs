@@ -26,13 +26,14 @@
 //   //says <text>   what the problems of that line say
 //   //fix <json>    the fixes of that line's problems, and //all <json> those of the whole file, in a list (`actionsOf` has their fields)
 //   //edit <path>   an edit at the start of that file when this one moves. The address of a file is taken as it stands
-//   //meanwhile <json>  files with their texts, by full path, that another program writes while the server looks for fixes or for what a move changes. null removes one
+//   //also-bad      the line's problems are there twice, the second time with another message
+//   //meanwhile <json>  files with their texts, by full path, that another program writes while the server looks for fixes or for what a move changes
 //   SLOW            the problems of that text are answered once a file `go` lies in the tools folder
 //   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 
 import child, { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -110,6 +111,8 @@ export function serve(language, native) {
   let client;
   let ofWorkspace;
   const later = new Map();
+  const first = new Map();
+  const checked = new Map();
   let last;
 
   const write = message => {
@@ -164,9 +167,10 @@ export function serve(language, native) {
       }
       const needed = word.source.includes('BAD') ? [...line.matchAll(/(?<=\/\/needs )\w+/g)].filter(([name]) => named(name).length === 0) : [];
       const message = /\/\/says (.+?)\r?$/.exec(line)?.[1] ?? 'This is\nBAD.';
-      return [...line.matchAll(word), ...needed].map(({ 0: found, index }) => {
+      return [...line.matchAll(word), ...needed].flatMap(({ 0: found, index }) => {
         const on = range(at, index, found.length);
-        return { message, range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] ?? 1 };
+        const one = { message, range: found === 'LONG' ? { start: on.start, end: { line: at + 1, character: 0 } } : on, severity: SEVERITY[found] ?? 1 };
+        return line.includes('//also-bad') ? [one, { ...one, message: 'Also bad.' }] : [one];
       });
     });
   const released = async uri => {
@@ -222,7 +226,7 @@ export function serve(language, native) {
 
   const meanwhile = () => {
     for (const line of [...open.values()].flatMap(text => text.split('\n')))
-      for (const [path, text] of Object.entries(JSON.parse(/\/\/meanwhile (\{.+\})\r?$/.exec(line)?.[1] ?? '{}'))) text === null ? rmSync(path) : writeFileSync(path, text);
+      for (const [path, text] of Object.entries(JSON.parse(/\/\/meanwhile (\{.+\})\r?$/.exec(line)?.[1] ?? '{}'))) writeFileSync(path, text);
   };
   const FIRST = range(0, 0, 0);
   /**
@@ -232,11 +236,11 @@ export function serve(language, native) {
    *   at      a text at the start of other files: { path: text }
    *   later   the edit comes when the fix is asked for by itself, with "no" never
    *   makes   it would also make that file
-   *   only    just for the problem on this word
+   *   only    just for the problem with this message
    * Beside each edit, the server of TypeScript 6 has a command that would do the same.
    */
   const actionsOf = (uri, text, kind, problem) =>
-    JSON.parse(text).filter(({ only }) => !only || only === problem?.word).map(({ title, put, top = [], at = {}, later: isLater, makes, command }) => {
+    JSON.parse(text).filter(({ only }) => !only || only === problem?.message).map(({ title, put, top = [], at = {}, later: isLater, makes, command }) => {
       const own = [...(put === undefined ? [] : [{ range: problem.range, newText: put }]), ...top.map(newText => ({ range: FIRST, newText }))];
       const all = [[uri, own], ...Object.entries(at).map(([path, newText]) => [addressOf(path), [{ range: FIRST, newText }]])].filter(([, edits]) => edits.length > 0);
       const documentChanges = all.map(([uri, edits]) => ({ textDocument: { uri, version: 1 }, edits }));
@@ -247,6 +251,9 @@ export function serve(language, native) {
       later.set(later.size, isLater === 'no' ? undefined : edit);
       return { title, kind, data: later.size - 1, ...beside };
     });
+
+  /** TypeScript's server has edits only for a client that says this. */
+  const commandsOnly = actions => (client.codeAction?.codeActionLiteralSupport ? actions : actions.map(({ title, command }) => ({ title, command })));
 
   const methods = {
     initialize: params => {
@@ -262,6 +269,7 @@ export function serve(language, native) {
     'textDocument/didOpen': ({ textDocument }) => {
       if (open.has(textDocument.uri)) log({ openedTwice: textDocument.uri });
       open.set(textDocument.uri, textDocument.text);
+      first.set(textDocument.uri, textDocument.text);
       last = textDocument.uri;
     },
     'textDocument/didChange': ({ textDocument, contentChanges }) => void open.set(textDocument.uri, contentChanges[0].text),
@@ -337,15 +345,22 @@ export function serve(language, native) {
       meanwhile();
       const lines = linesOf(open.get(uri));
       const listed = (line, name) => new RegExp(`//${name} (\\[.+\\])\\r?$`).exec(line)?.[1] ?? '[]';
-      if (only.includes('source')) return lines.flatMap(line => actionsOf(uri, listed(line, 'all'), 'source.fake'));
+      // Until version 6 has checked a file that has changed, it goes by the problems it knew before, whatever it is asked.
+      const old = native || checked.get(uri) === open.get(uri) ? undefined : linesOf(checked.get(uri) ?? '').flatMap(line => actionsOf(uri, listed(line, 'fix'), 'quickfix', { range: FIRST }));
+      checked.set(uri, open.get(uri));
+      if (only.some(kind => kind.startsWith('source'))) {
+        const whole = lines.flatMap(line => actionsOf(uri, listed(line, 'all'), 'source.organizeImports.fake'));
+        const fromOld = !native && only.includes('source') ? actionsOf(uri, '[{"title":"From old problems","top":["?"]}]', 'source.fixAll.ts') : [];
+        return commandsOnly([...(old ?? []), ...whole, ...fromOld]);
+      }
+      if (old) return commandsOnly(old);
       // It knows a problem by its place, code and message.
       const same = (one, { range, code, message }) => JSON.stringify([range, native ? 7 : 1, one.message]) === JSON.stringify([one.range, code, message]);
       const known = [...problems(uri), ...problems(uri, /\bWORSE\b/g)];
-      return diagnostics.flatMap(asked => {
+      return commandsOnly(diagnostics.flatMap(asked => {
         const problem = known.find(one => same(one, asked));
-        const { line, character } = asked.range.start;
-        return problem ? actionsOf(uri, listed(lines[line], 'fix'), 'quickfix', { ...problem, word: /^\w+/.exec(lines[line].slice(character))?.[0] }) : [];
-      });
+        return problem ? actionsOf(uri, listed(lines[asked.range.start.line], 'fix'), 'quickfix', problem) : [];
+      }));
     },
     'codeAction/resolve': action => {
       const edit = later.get(action.data);
@@ -358,7 +373,9 @@ export function serve(language, native) {
       const [from, to] = [oldUri, newUri].map(uri => fileURLToPath(uri));
       const changes = {};
       const add = (uri, range, newText) => (changes[uri] ??= []).push({ range, newText });
-      for (const [uri, text] of open) {
+      for (const [uri, now] of open) {
+        // Version 7 knows a file of another project by its first text.
+        const text = native && uri !== oldUri ? first.get(uri) : now;
         const path = fileURLToPath(uri);
         text.split('\n').forEach((line, at) => {
           const found = /from '(\.[^']*)'/.exec(line);
@@ -371,8 +388,6 @@ export function serve(language, native) {
         });
       }
       for (const [, path] of open.get(oldUri).matchAll(/\/\/edit (.+?)\r?$/gm)) add(addressOf(path), FIRST, '!');
-      const settings = join(root, 'tsconfig.json');
-      if (existsSync(settings) && readFileSync(settings, 'utf8').includes(`"${basename(from)}"`)) add(pathToFileURL(settings).href, FIRST, ' ');
       if (!native) return { changes };
       return Object.keys(changes).length > 0 ? { documentChanges: Object.entries(changes).map(([uri, edits]) => ({ textDocument: { uri, version: null }, edits })) } : null;
     },

@@ -11,18 +11,24 @@ import type { Position, Range } from './lsp.ts'
 import type { Place, Problem } from './problems.ts'
 
 export type Fix = { title: string; changes: Changes }
-type Action = { title?: unknown; edit?: unknown; data?: unknown }
+type Action = { title?: unknown; kind?: unknown; edit?: unknown; data?: unknown }
 
 const MAX_TITLE = 300
+const IMPORTS = ['source.organizeImports', 'source.sortImports', 'source.removeUnusedImports']
+
+const isSix = ({ typescript }: Ready) => typescript?.isNative === false
 
 const positionOf = ({ line, column }: Place): Position => ({ line: line - 1, character: column - 1 })
 
 /** The fixes of problems that start at one place. */
 export async function fixesAt(file: string, problems: Problem[], server: Ready): Promise<Fix[]> {
   const found: Fix[] = []
+  // Until it has checked a changed file, version 6 takes the problems it knew before in place of those it is given.
+  // It waits for that check before it answers, so the next answer is right.
+  if (isSix(server)) await offered(file, { start: positionOf(problems[0].start), end: positionOf(problems[0].end) }, ['quickfix'], [], server)
   for (const { start, end, code, text: message } of problems) {
     const range = { start: positionOf(start), end: positionOf(end) }
-    found.push(...(await offered(file, range, { diagnostics: [{ range, code, message }], only: ['quickfix'] }, server)))
+    found.push(...(await offered(file, range, ['quickfix'], [{ range, code, message }], server)))
   }
   return unmistakable(found)
 }
@@ -31,16 +37,18 @@ export async function fixesAt(file: string, problems: Problem[], server: Ready):
 export async function fixesOfFile(file: string, text: string, server: Ready): Promise<Fix[]> {
   const lines = text.split(lineEndsOf(server))
   const range = { start: { line: 0, character: 0 }, end: { line: lines.length - 1, character: lines.at(-1)!.length } }
-  return unmistakable(await offered(file, range, { diagnostics: [], only: ['source'] }, server))
+  // Version 6 makes its others from the problems that it knew before, and has the same fixes at each problem.
+  return unmistakable(await offered(file, range, isSix(server) ? IMPORTS : ['source'], [], server))
 }
 
-async function offered(file: string, range: Range, context: object, server: Ready): Promise<Fix[]> {
+async function offered(file: string, range: Range, kinds: string[], diagnostics: object[], server: Ready): Promise<Fix[]> {
   const can = server.can.codeActionProvider as { resolveProvider?: boolean } | boolean | undefined
   if (!can) return []
-  const actions = ((await server.ask('textDocument/codeAction', { textDocument: { uri: pathToFileURL(file).href }, range, context })) ?? []) as Action[]
+  const actions = ((await server.ask('textDocument/codeAction', { textDocument: { uri: pathToFileURL(file).href }, range, context: { diagnostics, only: kinds } })) ?? []) as Action[]
   const fixes: Fix[] = []
   for (const action of actions) {
-    if (typeof action.title !== 'string') continue
+    // Version 6 gives others too.
+    if (typeof action.title !== 'string' || !kinds.some(kind => `${action.kind}.`.startsWith(`${kind}.`))) continue
     const isLater = action.edit === undefined && action.data !== undefined && typeof can === 'object' && can.resolveProvider
     const changes = editsOf(isLater ? await editLater(action, server) : action.edit)
     if (changes && changes.size > 0) fixes.push({ title: action.title.replace(/\s+/g, ' ').slice(0, MAX_TITLE), changes })

@@ -13,7 +13,7 @@ import type { Changes, Edit, Write } from './edits.ts'
 import { openFiles } from './files.ts'
 import { fixesAt, fixesOfFile } from './fixes.ts'
 import type { Fix } from './fixes.ts'
-import { isLanguage, languageOf, lineEndsOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
+import { isCovered, isLanguage, languageOf, lineEndsOf, openLanguageServers, projectRoot, textOf } from './language-servers.ts'
 import type { Language, NotRun, Ready } from './language-servers.ts'
 import { isLocal, localPath } from './local-files.ts'
 import { NoAnswer, pathOf } from './lsp.ts'
@@ -134,7 +134,7 @@ type Found = Location & { name?: string; says?: string }
 type CallItem = { name: string; kind: number; uri: string; selectionRange: Range }
 
 /** One call that passed its checks. `worktree` is the file's checkout, the caller's own or another. It and `file` are real paths. `typescript` is what the project has, and `own` is the same when this call may run it. `place` is where a move goes. */
-export type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; place?: string; args: Args }
+export type Asked = { worktree: string; isOwn: boolean; file: string; root: string; language: Language; typescript?: Typescript; own?: Typescript; place?: string; isMove?: boolean; args: Args }
 
 const MAX_LINES = 200
 const MAX_LINE = 200
@@ -185,9 +185,9 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
     const isKind = !('kind' in properties) || (typeof args.kind === 'string' && Object.hasOwn(KINDS, args.kind))
     const isName = !('name' in properties) || (typeof args.name === 'string' && args.name !== '')
     const isFix = !('title' in properties) || (typeof args.title === 'string' && (args.line === undefined ? args.column === undefined : isCount(args.line) && isCount(args.column)))
-    const isMove = !('new_path' in properties) || typeof args.new_path === 'string'
+    const isPlace = !('new_path' in properties) || typeof args.new_path === 'string'
     const isSymbol = !('symbol' in properties) || (isCount(args.line) && typeof args.symbol === 'string' && args.symbol !== '' && (args.occurrence === undefined || isCount(args.occurrence)))
-    if (!isKnown || typeof args.file !== 'string' || !isKind || !isName || !isSymbol || !isFix || !isMove || !['undefined', 'boolean'].includes(typeof args.fixes)) return refuse(CODE_REFUSALS.input)
+    if (!isKnown || typeof args.file !== 'string' || !isKind || !isName || !isSymbol || !isFix || !isPlace || !['undefined', 'boolean'].includes(typeof args.fixes)) return refuse(CODE_REFUSALS.input)
 
     const { file, worktree, isOwn } = fileOf(args.file, reach.own)
     const language = languageOf(file) ?? refuse(CODE_REFUSALS.language)
@@ -202,13 +202,16 @@ export function openCode({ folder, settings, reachOf, home = homedir() }: { fold
       if (!isOwn && !reach.app) return refuse(CODE_REFUSALS.noList, top)
       if (!isOwn && !isTrusted(worktree, reach.app!, home)) return refuse(CODE_REFUSALS.untrusted, top)
     }
-    const place = tool === 'code_move' ? newPlace(args.new_path as string, reach.own, { file, worktree, root, language }) : undefined
+    // An app can keep such a folder from its own chat, as Codex keeps `.codex`, and the service is in no sandbox.
+    if (['code_fix', 'code_move'].includes(tool) && !isCovered(file, worktree)) return refuse(CODE_REFUSALS.leftOut)
+    const isMove = tool === 'code_move'
+    const place = isMove ? newPlace(args.new_path as string, reach.own, { file, worktree, root, language }) : undefined
     const typescript = language === 'typescript' ? typescriptOf(root, worktree) : undefined
     // An agent that the owner named can have Claude Code inside.
     const isClaudeCode = who.client === CLAUDE_CODE && !who.host && (!who.member || who.member.record.harness === CLAUDE_CODE)
     const asker = { isClaudeCode, folder: who.folder, own: reach.own }
     const own = typescript?.program && mayRun(worktree, asker, home) ? typescript : undefined
-    return { worktree, isOwn, file, root, language, typescript, own, place, args }
+    return { worktree, isOwn, file, root, language, typescript, own, place, isMove, args }
   }
 
   const named = ({ worktree }: Asked, path: string) => relative(worktree, path).split(sep).join('/')

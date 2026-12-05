@@ -172,7 +172,7 @@ export function newPlace(given: string, own: string | undefined, { file, worktre
     return refuse(CODE_REFUSALS.newPath)
   }
   const isOdd = rest.split(sep).some(part => ODD_PART.test(part))
-  if (isOdd || languageOf(place) !== language || !isCovered(place, root) || projectRoot(place, worktree, language) !== root) return refuse(CODE_REFUSALS.newPath)
+  if (isOdd || languageOf(place) !== language || !isCovered(place, worktree) || projectRoot(place, worktree, language) !== root) return refuse(CODE_REFUSALS.newPath)
   return lstatSync(place, { throwIfNoEntry: false }) && !isRespelled(file, place) ? refuse(CODE_REFUSALS.taken) : place
 }
 

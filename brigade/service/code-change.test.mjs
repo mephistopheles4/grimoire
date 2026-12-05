@@ -120,11 +120,29 @@ test('claim 25: a title that is not offered at that place changes nothing and is
 
 test('S7.1: two fixes at one place with one title are one when their edits are the same, and none when they differ', async () => {
   const fixes = [{ title: 'Same', top: ['x'] }, { title: 'Same', top: ['x'] }, { title: 'Differs', put: 'x' }, { title: 'Differs', put: 'y' }];
-  // Two problems that start at one place, of which each has a fix of its own.
-  const both = [{ title: 'Shared', top: ['z'] }, { title: 'Own', put: 'w' }];
-  write({ 'tsconfig.json': '{}', 'a.ts': `BAD //fix ${json(fixes)}\nBAD //needs BAD //fix ${json(both)}` });
-  assert.match(await list('a.ts'), /\na\.ts:1:1 [^\n]+\n {2}fix: Same\na\.ts:2:1 /);
+  // Two problems that start at one place, each with a fix of its own.
+  const both = [{ title: 'Shared', top: ['z'] }, { title: 'First', put: 'v', only: 'This is\nBAD.' }, { title: 'Second', put: 'w', only: 'Also bad.' }];
+  write({ 'tsconfig.json': '{}', 'a.ts': `BAD //fix ${json(fixes)}\nBAD //also-bad //fix ${json(both)}` });
+  assert.equal(await list('a.ts'), ['a.ts has 3 problems.', 'a.ts:1:1 error: This is BAD. (1)', '  fix: Same', 'a.ts:2:1 error: This is BAD. (1)', 'a.ts:2:1 error: Also bad. (1)', '  fix: Shared', '  fix: First', '  fix: Second'].join('\n'));
   assert.equal(await fix('Differs', { line: 1, column: 1 }), refused('notOffered', 'It offers:\nSame'));
+  assert.match(await fix('Second', { line: 2, column: 1 }), /^Applied Second/);
+  assert.match(read('a.ts'), /\nw \/\/also-bad/);
+});
+
+test('claims 24 and 25: the fixes of the whole file are there right after it changed, and those of a problem only at its place', async () => {
+  const text = `BAD //fix ${json([{ title: 'Repair', put: 'x' }])}\n//all ${json([{ title: 'Whole', top: ['!'] }])}`;
+  write({ 'tsconfig.json': '{}', 'a.ts': text });
+  assert.match(await list('a.ts'), /\n {2}fix: Repair\n/);
+  write({ 'a.ts': `\n${text}` });
+  assert.equal(await fix('Repair'), refused('notOffered', 'It offers:\nWhole'));
+  write({ 'a.ts': `\n\n${text}` });
+  assert.match(await fix('Whole'), /^Applied Whole/);
+});
+
+test('code_diagnostics with fixes stops at 200 lines and counts the problems that it leaves out', async () => {
+  write({ 'tsconfig.json': '{}', 'a.ts': `BAD //fix ${json([{ title: 'Do', put: 'x' }])}\n`.repeat(130) });
+  const lines = (await list('a.ts')).split('\n');
+  assert.deepEqual([lines.length, lines[0], lines.at(-1)], [202, 'a.ts has 130 problems.', '30 more are left out.']);
 });
 
 test('claim 26: a fix that is a command is neither listed nor run, nor one that would make a file', async () => {
@@ -182,11 +200,24 @@ for (const version of ['6', '7']) {
     assert.match(await move('lib/c.ts', 'lib/C.ts'), /^Moved lib\/c\.ts to lib\/C\.ts\./);
     assert.deepEqual(readdirSync(join(repo, 'lib')).sort(), ['C.ts', 'alone.ts']);
     assert.match(read('a.ts'), /from '\.\/lib\/C'/);
-    assert.equal(servers(), before);
+    // A move with TypeScript 7 has a server of its own.
+    const soFar = servers();
+    assert.equal(soFar, before + (version === '7' ? 1 : 0));
     assert.match(await lead.call('code_find', { file: 'a.ts', name: 'c' }), /\nlib\/C\.ts:1:14 [^\n]*$/);
-    assert.equal(servers(), before + 1);
+    assert.equal(servers(), soFar + 1);
   });
 }
+
+test('claim 27: TypeScript 7 changes an import at its place also after its file has changed, and in a second move', async () => {
+  write({ 'tsconfig.json': '{}', 'a.ts': 'export const a = 1\n', 'use.ts': "import { a } from './a'\n" });
+  useSeven();
+  await lead.call('code_find', { file: 'a.ts', name: 'a' });
+  write({ 'use.ts': `// a new line\n${read('use.ts')}` });
+  assert.match(await move('a.ts', 'lib/b.ts'), /^Moved/);
+  assert.equal(read('use.ts'), "// a new line\nimport { a } from './lib/b'\n");
+  assert.match(await move('lib/b.ts', 'c.ts'), /^Moved/);
+  assert.equal(read('use.ts'), "// a new line\nimport { a } from './c'\n");
+});
 
 test('claim 27: in Python nothing is moved, and the answer says why', async () => {
   write({ 'pyproject.toml': '', 'a.py': 'foo = 1', 'b.py': 'from a import foo' });
@@ -208,6 +239,14 @@ test('claim 28: a move goes to no place that is taken, of another language or pr
   for (const path of bad) await changesNothing(() => move('a.ts', path), refused('newPath'), path);
   assert.deepEqual(readdirSync(outside), []);
   await changesNothing(() => move('a.ts', 1), refused('input'));
+  // A folder that an app can keep from its chat, with a project of its own in it.
+  write({ '.codex/package.json': '{}', '.codex/hook.ts': `BAD //fix ${json([{ title: 'Do', put: 'x' }])}`, 'node_modules/p/package.json': '{}' });
+  for (const file of ['.codex/hook.ts', 'node_modules/p/x.ts']) {
+    await changesNothing(() => move(file, 'sub/hook.ts'), refused('leftOut'), file);
+    await changesNothing(() => move(file, join(dirname(file), 'y.ts')), refused('leftOut'), file);
+    await changesNothing(() => fix('Do', { line: 1, column: 1 }, file), refused('leftOut'), file);
+  }
+  assert.match(await list('.codex/hook.ts'), /\n {2}fix: Do/);
   // One that is in another project and goes to this one.
   await changesNothing(() => move('sub/x.ts', 'x.ts'), refused('newPath'));
 });
@@ -228,7 +267,7 @@ for (const [what, by] of Object.entries(BY)) {
   test(`claim 28: a ${what} changes nothing when one file is outside, linked, changed meanwhile, or one that the server was never given`, async () => {
     const outside = join(work, `outside-${count}`);
     write({ 'x.ts': 'foo', 'hard.ts': 'foo' }, outside);
-    write({ 'tsconfig.json': '{}', 'real/y.ts': 'foo', 'other/.git': 'gitdir: elsewhere', 'other/z.ts': 'foo', 'node_modules/p/i.ts': 'foo', 'big.ts': `foo${' '.repeat(1024 * 1024)}`, 'ok.ts': 'foo', 'latin.ts': Buffer.from([0x66, 0xe9]), '../up.ts': 'foo' });
+    write({ 'tsconfig.json': '{}', 'real/y.ts': 'foo', 'other/.git': 'gitdir: elsewhere', 'other/z.ts': 'foo', 'node_modules/p/i.ts': 'foo', 'big.ts': `foo${' '.repeat(1024 * 1024)}`, 'ok.ts': 'foo', 'latin.ts': Buffer.from([0x66, 0xe9]) });
     symlinkSync(outside, join(repo, 'out'), 'junction');
     symlinkSync(join(repo, 'real'), join(repo, 'in'), 'junction');
     linkSync(join(outside, 'hard.ts'), join(repo, 'hard.ts'));
@@ -298,6 +337,10 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
   const outside = join(work, `outside-${count}`);
   write({ 'ok.ts': 'theirs' }, outside);
   // Between the look at a path and its opening, the folder becomes a link to one outside.
+  const swapBack = () => {
+    rmSync(join(repo, 'lib'));
+    fs.renameSync(join(repo, 'was'), join(repo, 'lib'));
+  };
   const swapped = async (flag, call) => {
     const own = fs.openSync;
     let isSwapped = false;
@@ -306,6 +349,10 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
         isSwapped = true;
         fs.renameSync(join(repo, 'lib'), join(repo, 'was'));
         symlinkSync(outside, join(repo, 'lib'), 'junction');
+        const file = own(...args);
+        // Then the path is right again, and what is open is the file outside.
+        if (flag === 'r+') swapBack();
+        return file;
       }
       return own(...args);
     };
@@ -317,8 +364,7 @@ test('claim 28: a file that is another one once it is open changes nothing, a ne
       syncBuiltinESMExports();
     }
     assert.ok(isSwapped);
-    rmSync(join(repo, 'lib'));
-    fs.renameSync(join(repo, 'was'), join(repo, 'lib'));
+    if (flag === 'wx') swapBack();
     assert.deepEqual(readdirSync(outside), ['ok.ts']);
     assert.equal(readFileSync(join(outside, 'ok.ts'), 'utf8'), 'theirs');
   };

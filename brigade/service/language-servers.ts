@@ -171,8 +171,8 @@ export type Ready = {
   sendAgain(paths: string[]): void
 }
 
-/** `own` is the project's own TypeScript, when this call may run it. */
-export type Project = { worktree: string; root: string; language: Language; own?: Typescript }
+/** `own` is the project's own TypeScript, when this call may run it. `isMove` is for a call that moves a file. */
+export type Project = { worktree: string; root: string; language: Language; own?: Typescript; isMove?: boolean }
 
 export type LanguageServers = {
   /** Runs `work` with the project's server, which it starts first when none runs. After `ms` the answer is `slow`, and the work goes on. */
@@ -388,8 +388,11 @@ export function openLanguageServers({ tools, settings, failed }: { tools: string
     const typescript = language === 'typescript' ? (own ?? servicesTypescript()) : undefined
     const project = [worktree, root, language, typescript?.folder].join('\0')
     const around = typescript?.isNative ? await lookAround(worktree) : { files: new Map<string, string>(), modules: [] }
+    // Version 7 has the edits for a moved file from the first text that it was given of a file of
+    // another project. So a move gets a server of its own, and the next call another one.
+    const isAlone = asked.isMove === true && typescript?.isNative === true
     // pyright asks where the packages are once, and version 7 is not told of them, so a new one starts when they have changed.
-    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules])].join('\0')
+    const key = [project, environment?.stamp, typescript && idOf(typescript), typescript?.isNative && installsOf([...modulesOf(root, worktree), ...around.modules]), isAlone && ++uses].join('\0')
     const server = servers.get(key) ?? start(key, project, asked, environment, typescript)
     if (typeof server === 'string') return { not: server }
     server.calls++

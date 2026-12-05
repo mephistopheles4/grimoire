@@ -157,6 +157,7 @@ export const CODE_REFUSALS = {
   noMarker: 'the code tools are off for this file: no folder from its own up to the top of its worktree holds a tsconfig.json or a package.json, or for Python a pyproject.toml',
   symbol: 'symbol: not on that line as a whole word, or not that often',
   newName: 'new_name: not an identifier of the language, or only one of it and the symbol starts with #',
+  leftOut: 'file: nothing was changed, because the code tools fix and move no file in a folder that they leave out, such as node_modules, or one whose name starts with a dot. Reading it works',
   newPath: 'new_path: the file can move only to a full path, or one from the top of your own worktree, in the same project, with an ending of the same language. No link may lead out of the checkout there, and no folder of it may be one that the code tools leave out, such as node_modules, one whose name starts with a dot, or a checkout of its own',
   taken: 'new_path: something is there already, so nothing was moved',
   noMove: 'nothing was moved, because the language server for this language does not say which imports a moved file changes',
