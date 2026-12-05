@@ -43,7 +43,7 @@ Tier: Standard for S3 and S4. S5 opens the local port from a new press, so it ta
 
 `brigade/view-model.mjs`: an ES module of plain functions and constant tables, with no import, no Node and no DOM. Three places use it:
 
-1. The mod imports it (`import { … } from './view-model.mjs'`). The engine loads a plugin file named `.mjs` as an ES module (the types file, lines 24-27). The root `tsconfig.json` sets `allowJs`, so the type check reads the file; its functions carry JSDoc types (`@param`, `@returns`, `@typedef`), and no declaration file is added.
+1. The mod imports it (`import { … } from './view-model.mjs'`). The engine loads a plugin file named `.mjs` as an ES module (the types file, lines 24-27). Its types are in `brigade/view-model.d.mts` beside it, which the plugin's strict validation reads (it reads no JavaScript), and its functions also carry JSDoc types for a reader of the page.
 2. The service imports it (`../view-model.mjs`). Node 24 loads it as is.
 3. The page gets it through `brigade/panel/assemble.ts`, which puts the file into the page's script wrapped as `const viewModel = (() => { … return { … } })();`, each `export ` dropped and every exported name returned. It goes after the adapter and `draw.js` and before `panel.js`, in both `assemblePage` and `assembleBrowserPage`. The page's policy hashes the whole script as today. `assemble.ts` refuses a file with any `import`, or an `export` in any form but `export const` and `export function` at the start of a line.
 

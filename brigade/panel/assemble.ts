@@ -21,7 +21,8 @@ const hash = (text: string) => createHash('sha256').update(text).digest('base64'
  *  S3.1), as a script: `const <name> = (() => { … return { … } })();`. It may hold no `import`, and
  *  an `export` only as `export const` or `export function` at the start of a line. */
 export function wrapModule(text: string, name: string): string {
-  const code = (part: string) => part.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')
+  // A comment opens with `//` after a space or at the line's start, so the `//` of an address in a string hides nothing.
+  const code = (part: string) => part.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1')
   if (/\bimport\b/.test(code(text))) throw new Error(`${name}: a shared module may import nothing.`)
   const names: string[] = []
   const body = text.replace(/^export (const|function) ([A-Za-z_$][\w$]*)/gm, (_, kind, found) => {

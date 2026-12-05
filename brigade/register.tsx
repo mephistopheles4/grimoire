@@ -257,7 +257,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { LEVEL_LINES } from './view-model.mjs'
+import { LEVEL_LINES, canDismiss, isBack } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 import {
   registerWriter, writerEpoch, writerSession,
@@ -393,7 +393,7 @@ const waitHiddenOf = (cards: readonly { title: string; since?: number }[]): Read
 function pruneWaitDismissed(cards: readonly Card[], moves: Moves) {
   for (const [title, since] of [...waitDismissed]) {
     const c = cards.find(x => x.title === title)
-    if (c === undefined || c.since !== since || !isIdle(c, moves)) waitDismissed.delete(title)
+    if (c === undefined || isBack({ word: 'idle', since }, { word: isIdle(c, moves) ? 'idle' : c.status, since: c.since })) waitDismissed.delete(title)
   }
 }
 // The pane's rows: the roster's cards, then the members with no card. A row's place is its index here.
@@ -4857,7 +4857,7 @@ export const register: Register = on => {
       // each opens downward from its opener, one at a time, on every card (issue 598).
       const pop = { top: 1 }
       const canSplit = toolSession(c) !== undefined
-      const items = [...(canOpen ? [['openlink', 'Open']] : []), ...(canSplit ? [['split', 'Split']] : []), ...(ended ? [] : [['dismiss', 'Dismiss'] as const])] as const
+      const items = [...(canOpen ? [['openlink', 'Open']] : []), ...(canSplit ? [['split', 'Split']] : []), ...(!ended && canDismiss(markLook.word, 'desktop') ? [['dismiss', 'Dismiss'] as const] : [])] as const
       // One menu item (#513 S5; the approved prototype): a round clear border, one soft hover on
       // the item and no other, and a press layer over the whole row.
       const menuItem = (verb: string, label: string) => (
@@ -4928,16 +4928,17 @@ export const register: Register = on => {
           </Box>
         )
       // The actions: in the terminal always shown; an idle card has
-      // no Dismiss there. Desktop has the menu instead.
+      // no Dismiss there (canDismiss, spec 0032 S3.3). Desktop has the menu instead.
+      const offersDismiss = canDismiss(markLook.word, 'terminal')
       const actions =
-        pointer ? null : canOpen || !needs ? (
+        pointer ? null : canOpen || offersDismiss ? (
           <Box flexShrink={0} flexDirection="row" columnGap={1}>
             {canOpen && (
               <Button key={keyFor('open', i, c.title)} plain dimColor onPress={noop}>
                 Open
               </Button>
             )}
-            {!needs && (
+            {offersDismiss && (
               <Button key={keyFor('dismiss', i, c.title)} plain dimColor onPress={noop}>
                 Dismiss
               </Button>
@@ -4997,7 +4998,7 @@ export const register: Register = on => {
                     </Text>
                   </Box>
                 )}
-                {pointer && ended && dismissButton(i, c.title)}
+                {pointer && ended && canDismiss(markLook.word, 'desktop') && dismissButton(i, c.title)}
                 {pointer && menuButton}
               </Box>
               {!pointer && (

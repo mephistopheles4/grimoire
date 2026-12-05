@@ -32,7 +32,7 @@ test('C2: a shared file with an import is refused', () => {
 });
 
 test('C2: an export in any form but export const or export function at the start of a line is refused', () => {
-  for (const text of ['const y = 1\nexport { y }\n', 'export default 1\n', '  export const y = 1\n', 'export let y = 1\n', 'export class Y {}\n']) {
+  for (const text of ['const y = 1\nexport { y }\n', 'export default 1\n', '  export const y = 1\n', 'export let y = 1\n', 'export class Y {}\n', "export const u = 'http://x'; export default 1\n"]) {
     assert.throws(() => wrapModule(text, 'm'), /exports only by/, text);
   }
   assert.deepEqual(runInNewContext(`${wrapModule('// export, import: words in a comment\nexport const y = 1\nexport function z() { return y }\n', 'm')}; m.z()`), 1);
@@ -51,6 +51,7 @@ test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
   assert.deepEqual(vm.lookOf({ word: 'working', group: 'working', member: { state: 'failed' } }), { word: 'failed', group: 'working' });
   assert.deepEqual(vm.lookOf({ word: 'idle', group: 'working', member: { state: 'not answering' } }), { word: 'not answering', group: 'working' });
   assert.deepEqual(vm.lookOf({ word: 'working', group: 'working', member: { state: 'stopped' } }), { word: 'stopped', group: 'finished' });
+  assert.deepEqual(vm.lookOf({ word: 'idle', group: 'working', member: { state: 'done' } }), { word: 'done', group: 'finished' });
   assert.deepEqual(vm.lookOf({ word: 'done', group: 'finished', member: { state: 'failed' }, settings: 'x' }), { word: 'done', group: 'finished' });
   assert.deepEqual(vm.lookOf({ word: undefined, group: undefined, member: { state: 'failed' } }), { word: 'failed', group: 'working' });
 });
@@ -71,6 +72,7 @@ test('C3: a dismissed card shows again when it works or waits again (S3.3, 5)', 
   assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'idle', since: 1 }), false);
   assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'idle', since: 2 }), true);
   assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'working' }), true);
+  assert.equal(vm.isBack({ word: 'idle', since: 1 }, { word: 'done', since: 1 }), true);
   assert.equal(vm.isBack({ word: 'working' }, { word: 'working' }), false);
   assert.equal(vm.isBack({ word: 'working' }, { word: 'idle' }), true);
   for (const was of ['done', 'stopped', 'failed']) {
@@ -82,8 +84,11 @@ test('C3: a dismissed card shows again when it works or waits again (S3.3, 5)', 
 
 test("C3: the levels' names, and one line each in the panel's words (S3.3, 6)", () => {
   assert.deepEqual(vm.LEVEL_NAMES, { 1: 'Manual', 2: 'Auto', 3: 'Turbo' });
-  assert.equal(vm.LEVEL_LINES[1], 'The lead asks you on every decision.');
-  assert.match(vm.LEVEL_LINES[3], /Only the app's own prompts and guardrails stop it\.$/);
+  assert.deepEqual(vm.LEVEL_LINES, {
+    1: 'The lead asks you on every decision.',
+    2: 'The lead decides and logs each decision. What your instructions file keeps for you waits here as a to-do.',
+    3: "The lead decides everything toward your goal, also what your instructions file keeps for you. Only the app's own prompts and guardrails stop it.",
+  });
 });
 
 test('C3: a reset in its long form for the pane and its short form for the panel (S3.3, 7)', () => {
@@ -106,11 +111,15 @@ test("C3: an age, with the pane's checks (S3.3, 8)", () => {
 
 test('C3: no copy of the shared rules is left in the pane or the panel', () => {
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-  const defines = (text, name) => new RegExp(`(^|\\n)\\s*(export\\s+)?(const|let|function)\\s+${name}\\b`).test(text);
+  const defines = (text, name) => new RegExp(`(^|\\n)\\s*(export\\s+)?(const|let|var|function)\\s+${name}\\b`).test(text);
   for (const path of ['../brigade/view.ts', '../brigade/register.tsx']) {
     for (const name of ['STATUS', 'LEVEL_LINES', 'ageText', 'resetsIn', 'statusOf']) assert.equal(defines(read(path), name), false, `${name} in ${path}`);
   }
   const panel = read('../brigade/panel/panel.js');
   for (const name of ['lookOf', 'CAN_GO', 'isBack', 'LEVELS', 'SAYS', 'age', 'lasting']) assert.equal(defines(panel, name), false, `${name} in panel.js`);
-  assert.equal(/'Done · stopped'|'Done and stopped'/.test(read('../brigade/view.ts') + panel), false);
+  // Code only: a comment may name a group.
+  const sources = (read('../brigade/view.ts') + panel).replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
+  for (const title of [...vm.SESSION_GROUPS.values(), 'Done · stopped']) {
+    for (const mark of ["'", '"', '`']) assert.equal(sources.includes(`${mark}${title}${mark}`), false, `${mark}${title}${mark}`);
+  }
 });
