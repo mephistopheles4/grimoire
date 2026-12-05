@@ -721,13 +721,15 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
   // On Windows a killed program can still finish its last rename or unlink after it reads as
-  // ended, so the real folder can move between finding it and reading it: find and read again.
+  // ended. So the real folder, at inner or aside, can move between finding it and reading it:
+  // find and read again.
   let left;
   await until('the real folder is visible and read', () => {
     for (const path of ['inner', 'aside'].map(name => join(temp, name))) {
+      // A link is no directory here: read through it, outside's same names would pass.
       if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) continue;
       try {
-        left = readdirSync(path).length;
+        left =readdirSync(path).length;
         return true;
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
