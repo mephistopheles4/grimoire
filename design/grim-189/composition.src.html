@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GRIM-189 — three compositions for grimoire's help site</title>
+<style>
+/*FONTS*/
+</style>
+<style>
+/*VELLUM*/
+</style>
+<style>
+/* ---------- the decision page itself ---------- */
+*{box-sizing:border-box}
+html{background:var(--vl-ground);color:var(--vl-ink)}
+body{margin:0;font-family:var(--vl-font-prose);font-size:var(--vl-t-body);line-height:1.5}
+::selection{background:var(--vl-ink);color:var(--vl-paper)}
+:focus-visible{outline:var(--vl-rule-thin) solid var(--vl-structure);outline-offset:2px}
+a{color:var(--vl-structure);text-underline-offset:3px}
+.page{max-width:1400px;margin:0 auto;padding:var(--vl-s5) var(--vl-s4) var(--vl-s7)}
+.page-head{border:var(--vl-rule-bold) solid var(--vl-ink);background:var(--vl-paper);padding:var(--vl-s4);display:grid;grid-template-columns:1fr auto;gap:var(--vl-s3) var(--vl-s5);align-items:end}
+.page-head h1{font-family:var(--vl-font-heading);font-weight:700;font-size:var(--vl-t-h2);line-height:1.08;margin:0;text-wrap:balance}
+.page-head p{margin:0;max-width:68ch}
+.page-head dl{margin:0;display:grid;grid-template-columns:auto auto;border:var(--vl-rule-hair) solid var(--vl-ink)}
+.page-head dt,.page-head dd{margin:0;padding:var(--vl-s1) var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);font-size:var(--vl-t-annot)}
+.page-head dt{font-family:var(--vl-font-mono);text-transform:uppercase;letter-spacing:var(--vl-track-label);color:var(--vl-ink-70);border-right:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.page-head .how{grid-column:1/-1;border-top:var(--vl-rule-hair) solid var(--vl-ink-30);padding-top:var(--vl-s3)}
+
+.card{margin-top:var(--vl-s6);border:var(--vl-rule-bold) solid var(--vl-ink);background:var(--vl-paper)}
+.card-head{display:grid;grid-template-columns:auto 1fr auto;gap:var(--vl-s2) var(--vl-s4);align-items:baseline;padding:var(--vl-s3) var(--vl-s4);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.card-letter{font-family:var(--vl-font-display);font-size:3rem;line-height:.9}
+.card-head h2{font-family:var(--vl-font-heading);font-weight:700;font-size:var(--vl-t-h3);margin:0}
+.card-meta{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);color:var(--vl-ink-70);text-align:right}
+.card-thesis{grid-column:2/-1;margin:0;max-width:72ch}
+.card-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--vl-s4);padding:var(--vl-s4)}
+.card-phones{grid-column:1/-1;display:grid;grid-template-columns:auto auto 1fr;gap:var(--vl-s4);align-items:start}
+.card-notes{margin:0;padding:0;list-style:none;border-top:var(--vl-rule-thin) solid var(--vl-ink)}
+.card-notes li{padding:var(--vl-s2) 0;border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);max-width:60ch}
+.card-notes strong{font-family:var(--vl-font-heading)}
+.card-pick{grid-column:1/-1;margin:0;padding:var(--vl-s2) var(--vl-s4);border-top:var(--vl-rule-thin) solid var(--vl-ink);background:var(--vl-wash-neutral);font-size:var(--vl-t-annot)}
+
+.frame{margin:0}
+.frame figcaption{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);padding-bottom:var(--vl-s1)}
+.frame-win{border:var(--vl-rule-thin) solid var(--vl-ink);overflow:auto;background:var(--vl-paper);box-shadow:var(--vl-shadow-panel)}
+.frame--desk .frame-win{height:820px}
+.frame--desk .vp{width:1280px;zoom:.465}
+.frame--phone .frame-win{height:760px;width:calc(390px * .6 + 18px)}
+.frame--phone .vp{width:390px;zoom:.6}
+
+@media (max-width:1100px){
+  .card-body{grid-template-columns:1fr}
+  .card-phones{grid-template-columns:auto auto}
+  .card-notes{grid-column:1/-1}
+  .frame--desk .frame-win{overflow-x:auto}
+}
+
+/* ---------- shared inside a sketched site ---------- */
+.site{container-type:inline-size;background:var(--vl-paper);color:var(--vl-ink);font-family:var(--vl-font-prose);font-size:16px;line-height:1.5;min-height:100%}
+.site h1,.site h2,.site h3{font-family:var(--vl-font-heading);font-weight:700;margin:0;text-wrap:balance}
+.site p{margin:0}
+.site a{color:var(--vl-structure);text-decoration-color:var(--vl-ink-55)}
+.site code,.site .mono{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+.site svg.mk{width:24px;height:24px;flex:none;display:block}
+.cmd{display:block;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);background:var(--vl-paper-tech);border:var(--vl-rule-hair) solid var(--vl-ink-30);padding:var(--vl-s2) var(--vl-s3);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--vl-ink)}
+.cmd b{font-weight:400;color:var(--vl-ink-70);user-select:none}
+.fig{display:block;width:100%;height:auto;background:var(--vl-paper)}
+.stamp{display:inline-block;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase;border:var(--vl-rule-hair) solid currentColor;padding:1px 6px;white-space:nowrap}
+.stamp--normal{color:var(--vl-normal);background:var(--vl-wash-normal)}
+.stamp--caution{color:var(--vl-caution);background:var(--vl-wash-caution)}
+.stamp--quiet{color:var(--vl-ink-70)}
+
+/* ========== A — drawing register ========== */
+.a{padding:var(--vl-s4)}
+.a-sheet{border:var(--vl-rule-bold) solid var(--vl-ink);display:grid;grid-template-columns:28px 1fr 28px;grid-template-rows:28px 1fr 28px}
+.a-ticks{display:flex;margin:0;padding:0;list-style:none;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70)}
+.a-ticks li{flex:1;display:grid;place-items:center;border-left:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.a-ticks li:first-child{border-left:0}
+.a-ticks--top{grid-column:2;border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.a-ticks--bottom{grid-column:2;grid-row:3;border-top:var(--vl-rule-thin) solid var(--vl-ink)}
+.a-ticks--left,.a-ticks--right{flex-direction:column;grid-row:2}
+.a-ticks--left{grid-column:1;border-right:var(--vl-rule-thin) solid var(--vl-ink)}
+.a-ticks--right{grid-column:3;border-left:var(--vl-rule-thin) solid var(--vl-ink)}
+.a-ticks--left li,.a-ticks--right li{border-left:0;border-top:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.a-ticks--left li:first-child,.a-ticks--right li:first-child{border-top:0}
+.a-field{grid-column:2;grid-row:2;padding:var(--vl-s4);display:flex;flex-direction:column;gap:var(--vl-s4);min-width:0}
+.a-mast{display:grid;grid-template-columns:auto 1fr auto;gap:var(--vl-s4);align-items:end;border-bottom:var(--vl-rule-bold) solid var(--vl-ink);padding-bottom:var(--vl-s3)}
+.a-mast .mk{width:56px;height:56px}
+.a-word{font-family:var(--vl-font-display);font-size:4.0625rem;line-height:.96;letter-spacing:.02em;text-transform:uppercase}
+.a-tag{font-family:var(--vl-font-heading);font-weight:600;font-size:1.1875rem;margin-top:var(--vl-s1)}
+.tb{display:grid;grid-template-columns:auto auto;border:var(--vl-rule-thin) solid var(--vl-ink);font-size:var(--vl-t-annot);align-self:stretch}
+.tb dt,.tb dd{margin:0;padding:4px var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.tb dt{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);text-transform:uppercase;letter-spacing:var(--vl-track-label);color:var(--vl-ink-70);border-right:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.tb dd{font-family:var(--vl-font-mono);overflow-wrap:anywhere;min-width:0}
+.tb dt:nth-last-of-type(1),.tb dd:nth-last-of-type(1){border-bottom:0}
+.a-lead{font-size:1.1875rem;max-width:62ch}
+.a-split{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--vl-s4);align-items:start}
+.a-split>h2{grid-column:1/-1;font-size:var(--vl-t-h3)}
+.reg{width:100%;border-collapse:collapse;border-top:var(--vl-rule-thin) solid var(--vl-ink)}
+.reg th{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);font-weight:500;text-transform:uppercase;letter-spacing:var(--vl-track-label);color:var(--vl-ink-70);text-align:left;padding:var(--vl-s1) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.reg td{padding:var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);vertical-align:top}
+.reg td:first-child{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);white-space:nowrap}
+.reg .nm{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-heading);font-weight:700;white-space:nowrap}
+.reg .nm .mk{width:20px;height:20px}
+.reg .ex{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70);overflow-wrap:anywhere}
+.reg tr.on td{background:var(--vl-wash-structure);border-top:var(--vl-rule-thin) solid var(--vl-structure);border-bottom:var(--vl-rule-thin) solid var(--vl-structure)}
+.a-plate{border:var(--vl-rule-thin) solid var(--vl-ink);position:sticky;top:0}
+.a-plate figcaption{border-top:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2);font-size:var(--vl-t-annot)}
+.a-plate figcaption b{font-family:var(--vl-font-mono);font-weight:500;display:block;font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);color:var(--vl-ink-70)}
+.a-plate{margin:0}
+/* A doc */
+.a-doc{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--vl-s5)}
+.a-menu{font-size:var(--vl-t-annot);border-right:var(--vl-rule-hair) solid var(--vl-ink-30);padding-right:var(--vl-s3)}
+.a-menu ol{list-style:none;margin:0;padding:0}
+.a-menu li{display:grid;grid-template-columns:44px 1fr;padding:6px 0;border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12)}
+.a-menu li span:first-child{font-family:var(--vl-font-mono);color:var(--vl-ink-70)}
+.a-menu li.on{font-weight:700;background:var(--vl-wash-structure);outline:var(--vl-rule-thin) solid var(--vl-structure)}
+.a-menu .home{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-display);text-transform:uppercase;letter-spacing:.02em;margin-bottom:var(--vl-s3)}
+.a-body{display:flex;flex-direction:column;gap:var(--vl-s3);max-width:720px}
+.a-body h1{font-size:var(--vl-t-h1);line-height:1.05;display:flex;gap:var(--vl-s2);align-items:center}
+.a-body h1 .no{font-family:var(--vl-font-mono);font-weight:400;font-size:var(--vl-t-h3);color:var(--vl-ink-70)}
+.a-body h1 .mk{width:44px;height:44px}
+.a-body .say{font-family:var(--vl-font-heading);font-weight:600;font-size:1.1875rem}
+.a-body h2{font-size:var(--vl-t-h3);margin-top:var(--vl-s2)}
+.a-body figure{margin:0;border:var(--vl-rule-thin) solid var(--vl-ink)}
+.a-body figcaption{border-top:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2);font-size:var(--vl-t-annot)}
+.a-foot{display:flex;justify-content:flex-end}
+.a-foot .tb{grid-template-columns:auto auto auto auto}
+@container (max-width:600px){
+  .a{padding:0}
+  .a-sheet{display:block;border-width:0}
+  .a-ticks{display:none}
+  .a-field{padding:var(--vl-s3);gap:var(--vl-s3)}
+  .a-mast{grid-template-columns:auto 1fr}
+  .a-mast .mk{width:40px;height:40px}
+  .a-word{font-size:2.25rem}
+  .a-tag{font-size:1rem}
+  .a-mast .tb{grid-column:1/-1;grid-template-columns:auto 1fr}
+  .a-lead{font-size:1rem}
+  .a-split{grid-template-columns:1fr}
+  .a-plate{display:none}
+  .reg thead{display:none}
+  .reg tr{display:grid;grid-template-columns:52px 1fr;border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);padding:var(--vl-s1) 0}
+  .reg td{border:0;padding:2px var(--vl-s1)}
+  .reg td:nth-child(3),.reg td:nth-child(4){grid-column:2}
+  .reg tr.on{background:var(--vl-wash-structure);outline:var(--vl-rule-thin) solid var(--vl-structure)}
+  .reg tr.on td{border:0;background:none}
+  .a-doc{grid-template-columns:1fr;gap:var(--vl-s3)}
+  .a-menu{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);padding:0 0 var(--vl-s2)}
+  .a-menu ol{display:none}
+  .a-menu .crumb{display:block}
+  .a-body h1{font-size:2rem}
+  .a-body h1 .mk{width:32px;height:32px}
+  .a-foot .tb{grid-template-columns:auto 1fr}
+}
+.a-menu .crumb{display:none;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+
+/* ========== B — host-first install console ========== */
+.b-top{display:flex;align-items:center;gap:var(--vl-s4);padding:var(--vl-s2) var(--vl-s4);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.b-top .brand{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-display);text-transform:uppercase;letter-spacing:.02em;font-size:1.25rem}
+.b-top nav{display:flex;gap:var(--vl-s3);margin-left:auto;font-size:var(--vl-t-annot);font-weight:600}
+.b-top nav a{color:var(--vl-ink);text-decoration:none}
+.b-top nav a.on{border-bottom:var(--vl-rule-bold) solid var(--vl-ink)}
+.b-band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--vl-s4) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
+.b-band h1{font-size:2.75rem;line-height:1.05;color:var(--vl-deep-ink)}
+.b-band .sub{margin-top:var(--vl-s2);max-width:52ch}
+.b-seg{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;margin-top:var(--vl-s4);border:var(--vl-rule-thin) solid var(--vl-deep-line)}
+.b-seg span{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:.06em;padding:var(--vl-s2) var(--vl-s3);border-left:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.b-seg span:first-child{border-left:0}
+.b-seg span.on{background:var(--vl-deep-ink);color:var(--vl-deep)}
+.b-out{display:flex;flex-direction:column;gap:var(--vl-s3)}
+.b-out .cmd{background:var(--vl-paper-tech);font-size:.9375rem;padding:var(--vl-s3)}
+.b-get{list-style:none;margin:0;padding:0;border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.b-get li{display:flex;justify-content:space-between;gap:var(--vl-s2);padding:var(--vl-s1) 0;border-bottom:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.b-get .yes{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);border:var(--vl-rule-hair) solid var(--vl-deep-line);padding:1px 6px}
+.b-sec{padding:var(--vl-s5) var(--vl-s4);display:flex;flex-direction:column;gap:var(--vl-s3)}
+.b-sec>h2{font-size:var(--vl-t-h2)}
+.b-mx{width:100%;border-collapse:collapse;border:var(--vl-rule-thin) solid var(--vl-ink)}
+.b-mx th,.b-mx td{border:var(--vl-rule-hair) solid var(--vl-ink-30);padding:var(--vl-s2);vertical-align:top;text-align:left}
+.b-mx thead th{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);font-weight:500;letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.b-mx thead th.on{background:var(--vl-ink);color:var(--vl-paper)}
+.b-mx tbody th{width:40%;font-weight:400}
+.b-mx .nm{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-heading);font-weight:700}
+.b-mx .nm .mk{width:20px;height:20px}
+.b-mx .why{font-size:var(--vl-t-annot);color:var(--vl-ink-80);margin-top:2px}
+.b-mx td.on{background:var(--vl-wash-neutral)}
+.b-cap{font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
+.b-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:var(--vl-rule-thin) solid var(--vl-ink)}
+.b-strip a{display:flex;flex-direction:column;color:var(--vl-ink);text-decoration:none;border-left:var(--vl-rule-thin) solid var(--vl-ink)}
+.b-strip a:first-child{border-left:0}
+.b-strip .t{padding:var(--vl-s2);border-top:var(--vl-rule-thin) solid var(--vl-ink);font-weight:600}
+.b-strip .t code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere}
+/* B doc */
+.b-host{display:flex;gap:var(--vl-s2);align-items:center;padding:var(--vl-s1) var(--vl-s4);background:var(--vl-deep);color:var(--vl-deep-ink);font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+.b-host .pick{border:var(--vl-rule-hair) solid var(--vl-deep-line);padding:2px var(--vl-s2)}
+.b-doc{display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:var(--vl-s5);padding:var(--vl-s5) var(--vl-s4)}
+.b-menu{font-size:var(--vl-t-annot)}
+.b-menu h3{font-family:var(--vl-font-mono);font-weight:500;font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);margin:var(--vl-s3) 0 var(--vl-s1)}
+.b-menu h3:first-child{margin-top:0}
+.b-menu ul{list-style:none;margin:0;padding:0;border-top:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.b-menu li{padding:5px var(--vl-s1);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12)}
+.b-menu li.on{background:var(--vl-ink);color:var(--vl-paper);font-weight:600}
+.b-main{display:flex;flex-direction:column;gap:var(--vl-s3);max-width:68ch}
+.b-main h1{font-size:var(--vl-t-h1);line-height:1.05;display:flex;gap:var(--vl-s2);align-items:center}
+.b-main h1 .mk{width:40px;height:40px}
+.b-main .say{font-family:var(--vl-font-heading);font-weight:600;font-size:1.1875rem}
+.b-main h2{font-size:var(--vl-t-h3);margin-top:var(--vl-s2)}
+.b-main figure{margin:0;border:var(--vl-rule-thin) solid var(--vl-ink)}
+.b-main figcaption{border-top:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2);font-size:var(--vl-t-annot)}
+.b-rail{border:var(--vl-rule-bold) solid var(--vl-ink);padding:var(--vl-s3);display:flex;flex-direction:column;gap:var(--vl-s2);align-self:start;position:sticky;top:0}
+.b-rail h2{font-size:1.125rem}
+.b-rail p{font-size:var(--vl-t-annot)}
+@container (max-width:600px){
+  .b-top{padding:var(--vl-s2) var(--vl-s3)}
+  .b-top nav a:not(.keep){display:none}
+  .b-band{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3);gap:var(--vl-s3)}
+  .b-band h1{font-size:2rem}
+  .b-seg{grid-template-columns:1fr 1fr}
+  .b-seg span:nth-child(3){border-left:0}
+  .b-seg span:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
+  .b-sec{padding:var(--vl-s4) var(--vl-s3)}
+  .b-sec>h2{font-size:1.5rem}
+  .b-mx thead{display:none}
+  .b-mx,.b-mx tbody,.b-mx tr,.b-mx th,.b-mx td{display:block;width:auto}
+  .b-mx tr{border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+  .b-mx th,.b-mx td{border:0;padding:var(--vl-s1) var(--vl-s2)}
+  .b-mx td:not(.on){display:none}
+  .b-mx td.on::before{content:"Claude Code plugin: ";font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70)}
+  .b-strip{grid-template-columns:1fr}
+  .b-strip a{border-left:0;border-top:var(--vl-rule-thin) solid var(--vl-ink)}
+  .b-strip a:first-child{border-top:0}
+  .b-host{padding:var(--vl-s1) var(--vl-s3)}
+  .b-doc{grid-template-columns:1fr;padding:var(--vl-s3);gap:var(--vl-s3)}
+  .b-menu{display:none}
+  .b-rail{order:-1;position:static}
+  .b-main h1{font-size:2rem}
+  .b-main h1 .mk{width:32px;height:32px}
+}
+
+/* ========== C — plate atlas ========== */
+.c-mast{display:grid;grid-template-columns:auto 1fr auto;gap:var(--vl-s3);align-items:end;padding:var(--vl-s5) var(--vl-s4) var(--vl-s3);border-bottom:var(--vl-rule-bold) solid var(--vl-ink)}
+.c-mast .mk{width:64px;height:64px}
+.c-word{font-family:var(--vl-font-display);font-size:5.5rem;line-height:.9;text-transform:uppercase;letter-spacing:.02em}
+.c-mast .tag{font-family:var(--vl-font-heading);font-weight:600;font-size:1.25rem;max-width:22ch;text-align:right}
+.c-intro{padding:var(--vl-s3) var(--vl-s4);display:flex;justify-content:space-between;gap:var(--vl-s4);align-items:baseline;border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.c-intro p{max-width:62ch}
+.c-intro a{white-space:nowrap;font-weight:600}
+.c-plate{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.c-plate.flip{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.c-plate.flip .c-art{order:2;border-right:0;border-left:var(--vl-rule-thin) solid var(--vl-ink)}
+.c-art{padding:var(--vl-s4);border-right:var(--vl-rule-thin) solid var(--vl-ink);background:var(--vl-ground)}
+.c-art svg{box-shadow:var(--vl-shadow-sheet)}
+.c-cap{padding:var(--vl-s4);display:flex;flex-direction:column;gap:var(--vl-s2)}
+.c-cap .pl{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
+.c-cap h2{font-size:var(--vl-t-h2);line-height:1.08;display:flex;gap:var(--vl-s2);align-items:center}
+.c-cap h2 .mk{width:32px;height:32px}
+.c-cap .say{font-family:var(--vl-font-heading);font-weight:600}
+.c-cap .go{margin-top:auto;font-weight:600}
+.c-cap .go code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro)}
+.c-install{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--vl-s4);padding:var(--vl-s5) var(--vl-s4);background:var(--vl-deep);color:var(--vl-deep-ink)}
+.c-install h2{font-size:var(--vl-t-h2);color:var(--vl-deep-ink)}
+.c-install .cmds{display:flex;flex-direction:column;gap:var(--vl-s2)}
+.c-install .lbl{font-size:var(--vl-t-annot)}
+/* C doc */
+.c-bar{display:flex;align-items:center;gap:var(--vl-s2);padding:var(--vl-s2) var(--vl-s4);border-bottom:var(--vl-rule-thin) solid var(--vl-ink);font-size:var(--vl-t-annot)}
+.c-bar .brand{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-display);text-transform:uppercase;font-size:1.125rem;letter-spacing:.02em}
+.c-bar nav{margin-left:auto;display:flex;gap:var(--vl-s3)}
+.c-bar nav a{color:var(--vl-ink);text-decoration:none;font-weight:600}
+.c-bar nav a.on{border-bottom:var(--vl-rule-bold) solid var(--vl-ink)}
+.c-hero{background:var(--vl-ground);padding:var(--vl-s4);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.c-hero svg{box-shadow:var(--vl-shadow-sheet)}
+.c-hero figcaption{display:flex;justify-content:space-between;gap:var(--vl-s3);padding-top:var(--vl-s2);font-size:var(--vl-t-annot)}
+.c-hero{margin:0}
+.c-head{padding:var(--vl-s4) var(--vl-s4) 0;display:flex;flex-direction:column;gap:var(--vl-s1)}
+.c-head h1{font-size:var(--vl-t-h1);line-height:1.05;display:flex;gap:var(--vl-s2);align-items:center}
+.c-head h1 .mk{width:40px;height:40px}
+.c-head .say{font-family:var(--vl-font-heading);font-weight:600;font-size:1.1875rem}
+.c-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--vl-s5);padding:var(--vl-s4)}
+.c-two h2{font-size:var(--vl-t-h3);margin-bottom:var(--vl-s1)}
+.c-more{padding:0 var(--vl-s4) var(--vl-s5)}
+.c-more h2{font-size:var(--vl-t-h3);margin-bottom:var(--vl-s2)}
+.c-thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vl-s3)}
+.c-thumbs a{color:var(--vl-ink);text-decoration:none;border:var(--vl-rule-thin) solid var(--vl-ink)}
+.c-thumbs span{display:block;padding:var(--vl-s1) var(--vl-s2);border-top:var(--vl-rule-thin) solid var(--vl-ink);font-size:var(--vl-t-annot);font-weight:600}
+.c-thumbs code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere}
+@container (max-width:600px){
+  .c-mast{grid-template-columns:auto 1fr;padding:var(--vl-s4) var(--vl-s3) var(--vl-s2)}
+  .c-mast .mk{width:40px;height:40px}
+  .c-word{font-size:2.5rem}
+  .c-mast .tag{grid-column:1/-1;text-align:left;font-size:1rem;max-width:none}
+  .c-intro{flex-direction:column;padding:var(--vl-s3)}
+  .c-plate,.c-plate.flip{grid-template-columns:1fr}
+  .c-plate.flip .c-art{order:0;border-left:0}
+  .c-art{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2)}
+  .c-cap{padding:var(--vl-s3)}
+  .c-cap h2{font-size:1.5rem}
+  .c-install{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3)}
+  .c-install h2{font-size:1.5rem}
+  .c-bar{padding:var(--vl-s2) var(--vl-s3)}
+  .c-bar nav a:not(.keep){display:none}
+  .c-hero{padding:var(--vl-s2)}
+  .c-hero figcaption{flex-direction:column;gap:2px}
+  .c-head{padding:var(--vl-s3) var(--vl-s3) 0}
+  .c-head h1{font-size:2rem}
+  .c-two{grid-template-columns:1fr;padding:var(--vl-s3);gap:var(--vl-s3)}
+  .c-more{padding:0 var(--vl-s3) var(--vl-s4)}
+  .c-thumbs{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Schematic figures standing in for the live example pages. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="fig-box" viewBox="0 0 480 300">
+      <rect x="0" y="0" width="480" height="300" fill="var(--vl-paper)" stroke="var(--vl-ink)" stroke-width="2"/>
+      <rect x="0" y="0" width="480" height="30" fill="var(--vl-deep)"/>
+      <rect x="12" y="11" width="120" height="8" fill="var(--vl-deep-ink)"/>
+      <g stroke="var(--vl-ink-30)" stroke-width="1" fill="none">
+        <rect x="20" y="50" width="440" height="200"/>
+        <line x1="120" y1="50" x2="120" y2="250"/>
+        <line x1="20" y1="90" x2="460" y2="90"/><line x1="20" y1="130" x2="460" y2="130"/>
+        <line x1="20" y1="170" x2="460" y2="170"/><line x1="20" y1="210" x2="460" y2="210"/>
+        <line x1="205" y1="50" x2="205" y2="250"/><line x1="290" y1="50" x2="290" y2="250"/><line x1="375" y1="50" x2="375" y2="250"/>
+      </g>
+      <g fill="var(--vl-ink-70)">
+        <rect x="30" y="66" width="70" height="8"/><rect x="30" y="106" width="60" height="8"/><rect x="30" y="146" width="76" height="8"/><rect x="30" y="186" width="54" height="8"/><rect x="30" y="226" width="66" height="8"/>
+      </g>
+      <rect x="128" y="56" width="70" height="28" fill="var(--vl-ink)"/>
+      <rect x="213" y="96" width="70" height="28" fill="var(--vl-ink)"/>
+      <rect x="128" y="136" width="70" height="28" fill="var(--vl-normal)"/>
+      <rect x="298" y="176" width="70" height="28" fill="var(--vl-caution)"/>
+      <rect x="383" y="216" width="70" height="28" fill="var(--vl-ink)"/>
+      <g stroke="var(--vl-structure)" stroke-width="1.5" fill="none">
+        <path d="M163 84 V100 H213"/><path d="M248 124 V176 H298"/>
+      </g>
+      <g fill="var(--vl-ink-55)"><rect x="20" y="266" width="200" height="6"/><rect x="20" y="280" width="140" height="6"/></g>
+    </symbol>
+    <symbol id="fig-track" viewBox="0 0 480 300">
+      <rect x="0" y="0" width="480" height="300" fill="var(--vl-paper)" stroke="var(--vl-ink)" stroke-width="2"/>
+      <rect x="0" y="0" width="480" height="30" fill="var(--vl-deep)"/>
+      <rect x="12" y="11" width="140" height="8" fill="var(--vl-deep-ink)"/>
+      <g fill="none" stroke="var(--vl-ink)" stroke-width="1.5">
+        <rect x="30" y="60" width="90" height="34"/><rect x="190" y="60" width="90" height="34"/><rect x="350" y="60" width="100" height="34"/>
+        <rect x="110" y="150" width="90" height="34"/><rect x="270" y="150" width="90" height="34"/>
+        <rect x="190" y="235" width="90" height="34"/>
+      </g>
+      <g fill="none" stroke="var(--vl-structure)" stroke-width="1.5">
+        <path d="M120 77 H190"/><path d="M280 77 H350"/><path d="M75 94 V167 H110"/><path d="M235 94 V150"/><path d="M200 167 H270"/><path d="M315 184 V252 H280"/>
+      </g>
+      <path d="M75 94 V167 H110 M200 167 H270 M315 184 V252 H280" fill="none" stroke="var(--vl-caution)" stroke-width="2"/>
+      <rect x="270" y="150" width="90" height="34" fill="var(--vl-wash-caution)" stroke="var(--vl-caution)" stroke-width="2"/>
+      <circle cx="315" cy="167" r="4" fill="var(--vl-caution)"/>
+    </symbol>
+    <symbol id="fig-form" viewBox="0 0 480 300">
+      <rect x="0" y="0" width="480" height="300" fill="var(--vl-ground)"/>
+      <rect x="70" y="26" width="340" height="262" fill="var(--vl-paper)" stroke="var(--vl-ink-30)" transform="rotate(-2 240 157)"/>
+      <rect x="60" y="16" width="340" height="262" fill="var(--vl-paper)" stroke="var(--vl-ink)" stroke-width="2"/>
+      <rect x="80" y="36" width="160" height="12" fill="var(--vl-ink)"/>
+      <g fill="var(--vl-ink-55)"><rect x="80" y="66" width="290" height="6"/><rect x="80" y="80" width="250" height="6"/><rect x="80" y="124" width="280" height="6"/><rect x="80" y="182" width="230" height="6"/><rect x="80" y="196" width="270" height="6"/></g>
+      <rect x="80" y="96" width="150" height="16" fill="var(--vl-wash-caution)" stroke="var(--vl-caution)" stroke-width="1.5"/>
+      <rect x="80" y="144" width="200" height="16" fill="var(--vl-wash-caution)" stroke="var(--vl-caution)" stroke-width="1.5"/>
+      <rect x="80" y="236" width="90" height="22" fill="var(--vl-ink)"/>
+    </symbol>
+    <symbol id="fig-pane" viewBox="0 0 480 300">
+      <rect x="0" y="0" width="480" height="300" fill="var(--vl-paper)" stroke="var(--vl-ink)" stroke-width="2"/>
+      <rect x="0" y="0" width="480" height="30" fill="var(--vl-deep)"/>
+      <g fill="var(--vl-deep-ink)"><rect x="12" y="11" width="60" height="8"/><rect x="90" y="11" width="60" height="8"/><rect x="168" y="11" width="60" height="8"/></g>
+      <g stroke="var(--vl-ink-30)"><line x1="0" y1="80" x2="480" y2="80"/><line x1="0" y1="130" x2="480" y2="130"/><line x1="0" y1="180" x2="480" y2="180"/><line x1="0" y1="230" x2="480" y2="230"/></g>
+      <g fill="var(--vl-ink-70)"><rect x="40" y="50" width="150" height="9"/><rect x="40" y="100" width="120" height="9"/><rect x="40" y="150" width="170" height="9"/><rect x="40" y="200" width="110" height="9"/></g>
+      <circle cx="22" cy="54" r="5" fill="var(--vl-normal)"/><circle cx="22" cy="104" r="5" fill="var(--vl-caution)"/><circle cx="22" cy="154" r="5" fill="var(--vl-normal)"/><circle cx="22" cy="204" r="5" fill="var(--vl-ink-55)"/>
+      <g fill="none" stroke="var(--vl-ink)"><rect x="360" y="44" width="96" height="20"/><rect x="360" y="94" width="96" height="20"/><rect x="360" y="144" width="96" height="20"/></g>
+      <rect x="40" y="254" width="400" height="4" fill="var(--vl-ink-30)"/><rect x="40" y="254" width="240" height="4" fill="var(--vl-ink)"/><rect x="274" y="248" width="12" height="16" fill="var(--vl-ink)"/>
+    </symbol>
+    <symbol id="fig-voice" viewBox="0 0 480 300">
+      <rect x="0" y="0" width="480" height="300" fill="var(--vl-paper)" stroke="var(--vl-ink)" stroke-width="2"/>
+      <g fill="var(--vl-ink-55)"><rect x="30" y="40" width="300" height="8"/><rect x="30" y="56" width="260" height="8"/><rect x="150" y="96" width="300" height="8"/><rect x="190" y="112" width="260" height="8"/><rect x="30" y="152" width="280" height="8"/></g>
+      <rect x="0" y="236" width="480" height="64" fill="var(--vl-deep)"/>
+      <g fill="var(--vl-deep-ink)">
+        <rect x="40" y="262" width="4" height="12"/><rect x="50" y="256" width="4" height="24"/><rect x="60" y="250" width="4" height="36"/><rect x="70" y="258" width="4" height="20"/><rect x="80" y="252" width="4" height="32"/><rect x="90" y="260" width="4" height="16"/><rect x="100" y="254" width="4" height="28"/><rect x="110" y="262" width="4" height="12"/>
+        <rect x="140" y="264" width="140" height="8"/>
+      </g>
+      <circle cx="440" cy="268" r="10" fill="none" stroke="var(--vl-deep-ink)" stroke-width="2"/><circle cx="440" cy="268" r="4" fill="var(--vl-caution)"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="page">
+  <header class="page-head">
+    <div>
+      <h1>GRIM-189 — three compositions for grimoire's help site</h1>
+      <p style="margin-top:var(--vl-s2)">Vellum is fixed: the same paper, ink, faces and rules in all three. Only the structure differs: what the home page leads with, how a reader moves between pages, and where the gallery sits. Real copy from the README; the example pages are drawn as schematics.</p>
+    </div>
+    <dl>
+      <dt>Item</dt><dd>GRIM-189</dd>
+      <dt>Stage</dt><dd>Design · composition</dd>
+      <dt>Frames</dt><dd>home + eagle-eye page, desktop 1280 and phone 390</dd>
+      <dt>Date</dt><dd>6 Dec 2026</dd>
+    </dl>
+    <p class="how"><strong>How to pick:</strong> reply A, B or C, or steer one ("A, but with B's host picker"). Each frame scrolls. Picking a sketch approves its composition; the build matches it.</p>
+  </header>
+
+  <!-- ============================== A ============================== -->
+  <section class="card" aria-labelledby="ca">
+    <div class="card-head">
+      <span class="card-letter" aria-hidden="true">A</span>
+      <h2 id="ca">Drawing register</h2>
+      <span class="card-meta">The roll · lead structure</span>
+      <p class="card-thesis">The site is a set of drawings. The home page is the sheet register: every page has a sheet number, a line saying when to reach for it, and its live example. A skill page is one sheet, with the zone border and a titleblock that names the sheet, its source file and the next sheet.</p>
+    </div>
+    <div class="card-body">
+      <figure class="frame frame--desk"><figcaption>Home · desktop 1280</figcaption><div class="frame-win"><div class="vp" data-tpl="a-home"></div></div></figure>
+      <figure class="frame frame--desk"><figcaption>eagle-eye page · desktop 1280</figcaption><div class="frame-win"><div class="vp" data-tpl="a-doc"></div></div></figure>
+      <div class="card-phones">
+        <figure class="frame frame--phone"><figcaption>Home · phone</figcaption><div class="frame-win"><div class="vp" data-tpl="a-home"></div></div></figure>
+        <figure class="frame frame--phone"><figcaption>eagle-eye · phone</figcaption><div class="frame-win"><div class="vp" data-tpl="a-doc"></div></div></figure>
+        <ul class="card-notes">
+          <li><strong>Leads with</strong> the whole set at once: eight rows a reader scans in seconds, with the example page beside the row in focus.</li>
+          <li><strong>Moves by</strong> sheet number. The register stays at the left of every page, so the gallery, install and each skill are one click apart.</li>
+          <li><strong>Gallery</strong> is sheet X-00, and each skill's row links its example by the page name the READMEs already use.</li>
+          <li><strong>Phone:</strong> the zone border drops, the titleblock becomes a strip, the register stacks.</li>
+          <li><strong>Risk:</strong> sheet numbers are a new vocabulary; they must never be the only label.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== B ============================== -->
+  <section class="card" aria-labelledby="cb">
+    <div class="card-head">
+      <span class="card-letter" aria-hidden="true">B</span>
+      <h2 id="cb">Host-first install console</h2>
+      <span class="card-meta">Dealt structure</span>
+      <p class="card-thesis">The first question is which agent you use, because that decides what you get: skill folders only, or the Brigade pane and the mic band too. The home page answers it in a deep band with a host picker, then shows the five skills against the four ways to install. The pick follows the reader onto every skill page.</p>
+    </div>
+    <div class="card-body">
+      <figure class="frame frame--desk"><figcaption>Home · desktop 1280</figcaption><div class="frame-win"><div class="vp" data-tpl="b-home"></div></div></figure>
+      <figure class="frame frame--desk"><figcaption>eagle-eye page · desktop 1280</figcaption><div class="frame-win"><div class="vp" data-tpl="b-doc"></div></div></figure>
+      <div class="card-phones">
+        <figure class="frame frame--phone"><figcaption>Home · phone</figcaption><div class="frame-win"><div class="vp" data-tpl="b-home"></div></div></figure>
+        <figure class="frame frame--phone"><figcaption>eagle-eye · phone</figcaption><div class="frame-win"><div class="vp" data-tpl="b-doc"></div></div></figure>
+        <ul class="card-notes">
+          <li><strong>Leads with</strong> the install, set for the reader's agent, with what that install does and does not give.</li>
+          <li><strong>Moves by</strong> a left doc menu, as the pact's site does, with the host pick kept in a strip above every page.</li>
+          <li><strong>Gallery</strong> comes third on the home page, as three example pages, and has its own menu entry.</li>
+          <li><strong>Phone:</strong> the picker wraps to two rows, the matrix shows only the picked host, the install box moves above the prose.</li>
+          <li><strong>Risk:</strong> the matrix cells must match each host's install doc exactly; they are guesses in this sketch.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== C ============================== -->
+  <section class="card" aria-labelledby="cc">
+    <div class="card-head">
+      <span class="card-letter" aria-hidden="true">C</span>
+      <h2 id="cc">Plate atlas</h2>
+      <span class="card-meta">Dealt structure</span>
+      <p class="card-thesis">Show the work before explaining it. The home page is an atlas of five plates, one per skill, each a real page the skill drew, framed large with its caption beside it. Install closes the atlas. A skill page opens on its plate, then explains.</p>
+    </div>
+    <div class="card-body">
+      <figure class="frame frame--desk"><figcaption>Home · desktop 1280</figcaption><div class="frame-win"><div class="vp" data-tpl="c-home"></div></div></figure>
+      <figure class="frame frame--desk"><figcaption>eagle-eye page · desktop 1280</figcaption><div class="frame-win"><div class="vp" data-tpl="c-doc"></div></div></figure>
+      <div class="card-phones">
+        <figure class="frame frame--phone"><figcaption>Home · phone</figcaption><div class="frame-win"><div class="vp" data-tpl="c-home"></div></div></figure>
+        <figure class="frame frame--phone"><figcaption>eagle-eye · phone</figcaption><div class="frame-win"><div class="vp" data-tpl="c-doc"></div></div></figure>
+        <ul class="card-notes">
+          <li><strong>Leads with</strong> proof: the eagle-eye box about publishing this repository, at full width, before any prose.</li>
+          <li><strong>Moves by</strong> scrolling plate to plate; a top bar holds Skills, Install, Gallery and GitHub.</li>
+          <li><strong>Gallery</strong> is the atlas's long form; each skill page ends with its other plates and their page names.</li>
+          <li><strong>Phone:</strong> each plate goes full width with its caption underneath.</li>
+          <li><strong>Risk:</strong> incantation and head-chef have no drawn page to show; their plates need screenshots or a short video.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============================== templates ============================== -->
+
+<template id="a-home">
+<div class="site a"><div class="a-sheet">
+  <ol class="a-ticks a-ticks--top"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li></ol>
+  <ol class="a-ticks a-ticks--left"><li>A</li><li>B</li><li>C</li><li>D</li></ol>
+  <div class="a-field">
+    <header class="a-mast">
+      {{mark:grimoire}}
+      <div><div class="a-word">grimoire</div><p class="a-tag">A spellbook of agent skills for AI. Cast wisely.</p></div>
+      <dl class="tb"><dt>Set</dt><dd>grimoire</dd><dt>Sheets</dt><dd>8</dd><dt>Rev</dt><dd>main · 6 Dec 2026</dd><dt>Source</dt><dd>github.com/mephistopheles4/grimoire</dd></dl>
+    </header>
+    <p class="a-lead">A <strong>skill</strong> is a folder of instructions your coding agent reads when the moment calls for it — a reference book it knows when to open. Grimoire holds five.</p>
+    <div class="a-split">
+      <h2>Sheet register</h2>
+      <table class="reg">
+        <thead><tr><th>No.</th><th>Sheet</th><th>Reach for it when</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td>I-01</td><td class="nm">Install</td><td>you want the skills in your agent; the plugin adds the Brigade pane.</td><td class="ex">npx skills@latest add</td></tr>
+          <tr><td>S-01</td><td><span class="nm">{{mark:incantation}} incantation</span></td><td>you would rather talk a problem through than type it.</td><td class="ex">—</td></tr>
+          <tr><td>S-02</td><td><span class="nm">{{mark:head-chef}} head-chef</span></td><td>you want work to run in another session, or want to lead several at once.</td><td class="ex">the Brigade pane</td></tr>
+          <tr><td>S-03</td><td><span class="nm">{{mark:contract}} contract</span></td><td>you want a skill, an agent or a CLAUDE.md of your own and have never written one.</td><td class="ex">skills-contract-examples-release-notes.html</td></tr>
+          <tr class="on"><td>S-04</td><td><span class="nm">{{mark:eagle-eye}} eagle-eye</span></td><td>three or more decisions are open and one choice changes what is possible in another.</td><td class="ex">docs-decisions-publish-eagle-eye.html</td></tr>
+          <tr><td>S-05</td><td><span class="nm">{{mark:groundtrack}} groundtrack</span></td><td>a plan is made or the work is done and someone else has to understand it.</td><td class="ex">skills-groundtrack-examples-pr-313.html</td></tr>
+          <tr><td>X-00</td><td class="nm">Gallery</td><td>you want to see one before you install anything.</td><td class="ex">/grimoire/gallery</td></tr>
+          <tr><td>R-01</td><td class="nm">Where it works</td><td>you need to know what it runs and what it needs.</td><td class="ex">—</td></tr>
+        </tbody>
+      </table>
+      <figure class="a-plate">
+        <svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg>
+        <figcaption><b>FIG. S-04 · LIVE PAGE</b>The decision to publish this repository. Click an option and watch it recolour. <a href="#">docs-decisions-publish-eagle-eye.html</a></figcaption>
+      </figure>
+    </div>
+  </div>
+  <ol class="a-ticks a-ticks--right"><li>A</li><li>B</li><li>C</li><li>D</li></ol>
+  <ol class="a-ticks a-ticks--bottom"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li></ol>
+</div></div>
+</template>
+
+<template id="a-doc">
+<div class="site a"><div class="a-sheet">
+  <ol class="a-ticks a-ticks--top"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li></ol>
+  <ol class="a-ticks a-ticks--left"><li>A</li><li>B</li><li>C</li><li>D</li></ol>
+  <div class="a-field">
+    <div class="a-doc">
+      <nav class="a-menu" aria-label="Sheet register">
+        <div class="home">{{mark:grimoire}} grimoire</div>
+        <span class="crumb">grimoire / S-04 eagle-eye · next S-05</span>
+        <ol>
+          <li><span>I-01</span><span>Install</span></li>
+          <li><span>S-01</span><span>incantation</span></li>
+          <li><span>S-02</span><span>head-chef</span></li>
+          <li><span>S-03</span><span>contract</span></li>
+          <li class="on"><span>S-04</span><span>eagle-eye</span></li>
+          <li><span>S-05</span><span>groundtrack</span></li>
+          <li><span>X-00</span><span>Gallery</span></li>
+          <li><span>R-01</span><span>Where it works</span></li>
+        </ol>
+      </nav>
+      <article class="a-body">
+        <h1>{{mark:eagle-eye}} eagle-eye <span class="no">S-04</span></h1>
+        <p class="say">A decision is made once it has been seen against the whole system.</p>
+        <h2>Reach for it when</h2>
+        <p>Three or more decisions are open and one choice changes what is possible in another: picking the cheap database changes what the deployment can be, which changes who can be on call. Asked one at a time, those questions hide the thing you need to see.</p>
+        <figure>
+          <svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg>
+          <figcaption>FIG. S-04.1 — the decision to publish this repository, live. <a href="#">docs-decisions-publish-eagle-eye.html</a></figcaption>
+        </figure>
+        <h2>What it draws</h2>
+        <p>A <strong>morphological box</strong> — one row per decision, one cell per option, an edge wherever two options rule each other out or require each other — then a page that reads any configuration back. Not for two independent choices.</p>
+        <h2>Install</h2>
+        <code class="cmd"><b>$ </b>npx skills@latest add mephistopheles4/grimoire</code>
+        <div class="a-foot"><dl class="tb"><dt>Sheet</dt><dd>S-04</dd><dt>Skill</dt><dd>eagle-eye</dd><dt>Source</dt><dd>skills/eagle-eye/README.md</dd><dt>Next</dt><dd>S-05 groundtrack</dd></dl></div>
+      </article>
+    </div>
+  </div>
+  <ol class="a-ticks a-ticks--right"><li>A</li><li>B</li><li>C</li><li>D</li></ol>
+  <ol class="a-ticks a-ticks--bottom"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li></ol>
+</div></div>
+</template>
+
+<template id="b-home">
+<div class="site">
+  <header class="b-top">
+    <span class="brand">{{mark:grimoire}} grimoire</span>
+    <nav><a href="#" class="on keep">Install</a><a href="#">Skills</a><a href="#" class="keep">Gallery</a><a href="#">GitHub</a></nav>
+  </header>
+  <section class="b-band">
+    <div>
+      <h1>A spellbook of agent skills for AI. Install it for the agent you use.</h1>
+      <p class="sub">Five skills today. Skill folders work with any agent; the plugin also brings the Brigade pane and the mic band.</p>
+      <div class="b-seg" role="radiogroup" aria-label="Your agent"><span class="on">Claude Code</span><span>Codex</span><span>Antigravity</span><span>Any agent</span></div>
+    </div>
+    <div class="b-out">
+      <code class="cmd"><b>$ </b>claude plugin marketplace add mephistopheles4/grimoire
+<b>$ </b>claude plugin install grimoire@mephistopheles4</code>
+      <ul class="b-get">
+        <li><span>The five skills</span><span class="yes">YES</span></li>
+        <li><span>The Brigade pane and <code>/brigade</code></span><span class="yes">YES</span></li>
+        <li><span>incantation's mic band</span><span class="yes">YES</span></li>
+        <li><span>head-chef needs <code>node</code> 24 on your PATH</span><span class="yes">CHECK</span></li>
+      </ul>
+    </div>
+  </section>
+  <section class="b-sec">
+    <h2>Five skills, and what each install gives</h2>
+    <table class="b-mx">
+      <thead><tr><th>Skill</th><th class="on">Claude Code plugin</th><th>Codex plugin</th><th>Antigravity plugin</th><th>npx skills</th></tr></thead>
+      <tbody>
+        <tr><th><span class="nm">{{mark:incantation}} incantation</span><p class="why">A familiar at your shoulder. Think out loud together.</p></th><td class="on">skill + mic band</td><td>skill</td><td>skill, via <code>/incantation</code></td><td>skill</td></tr>
+        <tr><th><span class="nm">{{mark:head-chef}} head-chef</span><p class="why">Lead the sessions; let them do the work.</p></th><td class="on">skill + Brigade pane</td><td>skill</td><td>skill + Brigade panel</td><td>skill, no pane</td></tr>
+        <tr><th><span class="nm">{{mark:contract}} contract</span><p class="why">Agree the terms first. The prompt is build output.</p></th><td class="on">skill</td><td>skill</td><td>skill</td><td>skill</td></tr>
+        <tr><th><span class="nm">{{mark:eagle-eye}} eagle-eye</span><p class="why">A decision is made once it has been seen against the whole system.</p></th><td class="on">skill</td><td>skill</td><td>skill</td><td>skill</td></tr>
+        <tr><th><span class="nm">{{mark:groundtrack}} groundtrack</span><p class="why">A reader who did not write a change cannot see its shape.</p></th><td class="on">skill</td><td>skill</td><td>skill</td><td>skill</td></tr>
+      </tbody>
+    </table>
+    <p class="b-cap">Cells are placeholders in this sketch; the build takes them from each host's install section.</p>
+  </section>
+  <section class="b-sec">
+    <h2>See one before you install anything</h2>
+    <div class="b-strip">
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="eagle-eye page"><use href="#fig-box"/></svg><span class="t">The decision to publish this repository<code>docs-decisions-publish-eagle-eye.html</code></span></a>
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="groundtrack page"><use href="#fig-track"/></svg><span class="t">A pull request, stepped through<code>skills-groundtrack-examples-pr-313.html</code></span></a>
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="contract page"><use href="#fig-form"/></svg><span class="t">An interview for release notes<code>skills-contract-examples-release-notes.html</code></span></a>
+    </div>
+  </section>
+</div>
+</template>
+
+<template id="b-doc">
+<div class="site">
+  <header class="b-top">
+    <span class="brand">{{mark:grimoire}} grimoire</span>
+    <nav><a href="#" class="keep">Install</a><a href="#" class="on">Skills</a><a href="#" class="keep">Gallery</a><a href="#">GitHub</a></nav>
+  </header>
+  <div class="b-host">Your agent: <span class="pick">Claude Code ▾</span> · commands on this page are for the Claude Code plugin</div>
+  <div class="b-doc">
+    <nav class="b-menu" aria-label="Docs">
+      <h3>Start</h3><ul><li>Install</li><li>Where it works</li></ul>
+      <h3>Skills</h3><ul><li>incantation</li><li>head-chef</li><li>contract</li><li class="on">eagle-eye</li><li>groundtrack</li></ul>
+      <h3>See</h3><ul><li>Gallery</li><li>The Brigade pane</li></ul>
+    </nav>
+    <article class="b-main">
+      <h1>{{mark:eagle-eye}} eagle-eye</h1>
+      <p class="say">A decision is made once it has been seen against the whole system.</p>
+      <h2>Reach for it when</h2>
+      <p>Three or more decisions are open and one choice changes what is possible in another: picking the cheap database changes what the deployment can be, which changes who can be on call. Asked one at a time, those questions hide the thing you need to see.</p>
+      <h2>What it draws</h2>
+      <p>A <strong>morphological box</strong> — one row per decision, one cell per option, an edge wherever two options rule each other out or require each other — then a page that reads any configuration back. Not for two independent choices.</p>
+      <figure>
+        <svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg>
+        <figcaption>Live: the decision to publish this repository. <a href="#">docs-decisions-publish-eagle-eye.html</a></figcaption>
+      </figure>
+    </article>
+    <aside class="b-rail">
+      <h2>Install eagle-eye</h2>
+      <code class="cmd"><b>$ </b>claude plugin marketplace add mephistopheles4/grimoire
+<b>$ </b>claude plugin install grimoire@mephistopheles4</code>
+      <p>Installs all five skills.</p>
+    </aside>
+  </div>
+</div>
+</template>
+
+<template id="c-home">
+<div class="site">
+  <header class="c-mast">
+    {{mark:grimoire}}
+    <div class="c-word">grimoire</div>
+    <p class="tag">A spellbook of agent skills for AI. Cast wisely.</p>
+  </header>
+  <div class="c-intro">
+    <p>A <strong>skill</strong> is a folder of instructions your coding agent reads when the moment calls for it. Grimoire holds five. Each plate below is a page one of them drew.</p>
+    <a href="#">Install →</a>
+  </div>
+  <section class="c-plate">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg></div>
+    <div class="c-cap">
+      <span class="pl">Plate I · live page</span>
+      <h2>{{mark:eagle-eye}} eagle-eye</h2>
+      <p class="say">A decision is made once it has been seen against the whole system.</p>
+      <p>The decision to publish this repository. Click an option and watch it recolour. eagle-eye wrote it, about itself.</p>
+      <a class="go" href="#">Open the page<code>docs-decisions-publish-eagle-eye.html</code></a>
+    </div>
+  </section>
+  <section class="c-plate flip">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of a groundtrack page"><use href="#fig-track"/></svg></div>
+    <div class="c-cap">
+      <span class="pl">Plate II · live page</span>
+      <h2>{{mark:groundtrack}} groundtrack</h2>
+      <p class="say">A reader who did not write a change cannot see its shape.</p>
+      <p>A pull request, stepped through: what calls what, what each part hands back, and where it can break.</p>
+      <a class="go" href="#">Open the page<code>skills-groundtrack-examples-pr-313.html</code></a>
+    </div>
+  </section>
+  <section class="c-plate">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of a contract page"><use href="#fig-form"/></svg></div>
+    <div class="c-cap">
+      <span class="pl">Plate III · live page</span>
+      <h2>{{mark:contract}} contract</h2>
+      <p class="say">Agree the terms first. The prompt is build output.</p>
+      <p>An interview, one question at a time, written down as the contract a skill is generated from.</p>
+      <a class="go" href="#">Open the page<code>skills-contract-examples-release-notes.html</code></a>
+    </div>
+  </section>
+  <section class="c-plate flip">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the Brigade pane"><use href="#fig-pane"/></svg></div>
+    <div class="c-cap">
+      <span class="pl">Plate IV · screenshot</span>
+      <h2>{{mark:head-chef}} head-chef</h2>
+      <p class="say">Lead the sessions; let them do the work.</p>
+      <p>The Brigade pane: one row per session, the pull requests, the decisions the lead took, and a slider for how far it may go on its own.</p>
+    </div>
+  </section>
+  <section class="c-plate">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of incantation's mic band"><use href="#fig-voice"/></svg></div>
+    <div class="c-cap">
+      <span class="pl">Plate V · screenshot or video</span>
+      <h2>{{mark:incantation}} incantation</h2>
+      <p class="say">A familiar at your shoulder. Think out loud together.</p>
+      <p>You talk with your session. It says a change back before it makes one and acts on your yes.</p>
+    </div>
+  </section>
+  <section class="c-install">
+    <div><h2>Install</h2><p style="margin-top:var(--vl-s2)">Works with any agent. The plugin adds the Brigade pane and the mic band.</p></div>
+    <div class="cmds">
+      <span class="lbl">Any agent</span>
+      <code class="cmd"><b>$ </b>npx skills@latest add mephistopheles4/grimoire</code>
+      <span class="lbl">Claude Code plugin</span>
+      <code class="cmd"><b>$ </b>claude plugin marketplace add mephistopheles4/grimoire
+<b>$ </b>claude plugin install grimoire@mephistopheles4</code>
+    </div>
+  </section>
+</div>
+</template>
+
+<template id="c-doc">
+<div class="site">
+  <header class="c-bar">
+    <span class="brand">{{mark:grimoire}} grimoire</span>
+    <nav><a href="#" class="on keep">Skills</a><a href="#" class="keep">Install</a><a href="#">Gallery</a><a href="#">GitHub</a></nav>
+  </header>
+  <figure class="c-hero">
+    <svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg>
+    <figcaption><span>Plate I — the decision to publish this repository. Click an option and watch it recolour.</span><a href="#">Open full page · docs-decisions-publish-eagle-eye.html</a></figcaption>
+  </figure>
+  <div class="c-head">
+    <h1>{{mark:eagle-eye}} eagle-eye</h1>
+    <p class="say">A decision is made once it has been seen against the whole system.</p>
+  </div>
+  <div class="c-two">
+    <section><h2>Reach for it when</h2><p>Three or more decisions are open and one choice changes what is possible in another: picking the cheap database changes what the deployment can be, which changes who can be on call. Asked one at a time, those questions hide the thing you need to see.</p></section>
+    <section><h2>What it draws</h2><p>A <strong>morphological box</strong> — one row per decision, one cell per option, an edge wherever two options rule each other out or require each other — then a page that reads any configuration back. Not for two independent choices.</p>
+    <code class="cmd" style="margin-top:var(--vl-s3)"><b>$ </b>npx skills@latest add mephistopheles4/grimoire</code></section>
+  </div>
+  <section class="c-more">
+    <h2>More plates from eagle-eye</h2>
+    <div class="c-thumbs">
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" aria-hidden="true"><use href="#fig-box"/></svg><span>eagle-eye, about itself<code>skills-eagle-eye-examples-eagle-eye-skill.html</code></span></a>
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" aria-hidden="true"><use href="#fig-box"/></svg><span>A portable skill<code>docs-decisions-portable-skill.html</code></span></a>
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" aria-hidden="true"><use href="#fig-box"/></svg><span>Publishing this repository<code>docs-decisions-publish-eagle-eye.html</code></span></a>
+    </div>
+  </section>
+</div>
+</template>
+
+<script>
+for (const vp of document.querySelectorAll('.vp[data-tpl]')) {
+  vp.append(document.getElementById(vp.dataset.tpl).content.cloneNode(true));
+}
+</script>
+</body>
+</html>
