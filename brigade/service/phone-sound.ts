@@ -1,0 +1,156 @@
+// The service's end of the phone pipe (docs/spec/0034-incantation-from-a-phone.md, S8.2 and S8.3): the
+// phone that holds the mic, its samples up to the listener, and the listener's lines down to it. The
+// listener makes the pipe and writes its name and token to `run/phone` in its run folder; this joins it
+// when a phone presses **Use this phone**, and sends the token first. Sound passes through memory only.
+//
+// Each message is a type byte, a 4-byte length (big-endian) and its bytes, as skills/incantation/scripts/phone.mjs reads them.
+
+import { readFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import type { Socket } from 'node:net'
+import { join } from 'node:path'
+
+/** What the listener sends down: a line to play, or one to stop. */
+export type Down = { wav: Buffer; line: number } | { stop: number }
+
+export type PhoneSound = {
+  /** The phone `id` holds the mic now, its lines named by `tag`. False when voice is off at the PC. */
+  take(id: string, tag: string): Promise<boolean>
+  /** One frame of 16 kHz mono 16-bit samples, from the phone that holds the mic; from any other, nothing. */
+  samples(id: string, frame: Buffer): void
+  /** The phone has played a line to its end, or could not. */
+  played(id: string, line: number, isPlayed: boolean): void
+  /** That phone lets go of the mic (S8.3): its press, its socket closing, or its disconnection. */
+  leave(id: string): void
+  /** Which phone holds the mic, if one does. */
+  holder(): string | undefined
+  close(): void
+}
+
+/** The largest line the listener sends down: a WAV of a long reply. Anything longer closes the pipe. */
+const MAX_DOWN = 32 * 1024 * 1024
+const PIPE = /^\\\\\.\\pipe\\grimoire-phone-[0-9a-f]{32}$/
+const SOCKET = /[\\/]phone-[0-9a-f]{8}\.sock$/
+
+export const messageOf = (type: string, body: Buffer = Buffer.alloc(0)): Buffer => {
+  const head = Buffer.alloc(5)
+  head.write(type, 0, 'latin1')
+  head.writeUInt32BE(body.length, 1)
+  return Buffer.concat([head, body])
+}
+const lineOf = (line: number) => {
+  const b = Buffer.alloc(4)
+  b.writeUInt32BE(line >>> 0)
+  return b
+}
+
+/** The listener's pipe and token, from the run folder, or undefined while no listener runs. */
+function pipeOf(home: string): { pipe: string; token: Buffer } | undefined {
+  try {
+    const given = JSON.parse(readFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), 'utf8')) as { pipe?: unknown; token?: unknown }
+    if (typeof given.pipe !== 'string' || typeof given.token !== 'string' || !/^[0-9a-f]{64}$/.test(given.token)) return undefined
+    if (!PIPE.test(given.pipe) && !(SOCKET.test(given.pipe) && given.pipe.startsWith(join(home, '.grimoire', 'incantation', 'run')))) return undefined
+    return { pipe: given.pipe, token: Buffer.from(given.token, 'hex') }
+  } catch {
+    return undefined
+  }
+}
+
+export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
+  home: string
+  /** Sends what the listener sent down to the phone `id`. */
+  down(id: string, what: Down): void
+  /** The listener's end closed while `id` held the mic: voice ended at the PC (S8.5). */
+  ended(id: string): void
+  connectMs?: number
+}): PhoneSound {
+  let pipe: Socket | undefined
+  let holder: string | undefined
+  let isClosed = false
+
+  /** One join at a time: two takes at once share it. */
+  let joining: Promise<Socket | undefined> | undefined
+  function join(): Promise<Socket | undefined> {
+    if (pipe && !pipe.destroyed) return Promise.resolve(pipe)
+    joining ??= joinNow().finally(() => (joining = undefined))
+    return joining
+  }
+
+  function joinNow(): Promise<Socket | undefined> {
+    const at = pipeOf(home)
+    if (!at) return Promise.resolve(undefined)
+    return new Promise(resolve => {
+      const socket = connect(at.pipe)
+      const late = setTimeout(() => socket.destroy(), connectMs)
+      socket.on('error', () => {})
+      socket.once('close', () => {
+        clearTimeout(late)
+        resolve(undefined)
+        if (pipe !== socket) return
+        pipe = undefined
+        const was = holder
+        holder = undefined
+        if (was !== undefined && !isClosed) ended(was)
+      })
+      socket.once('connect', () => {
+        clearTimeout(late)
+        socket.write(messageOf('k', at.token))
+        pipe = socket
+        read(socket)
+        resolve(socket)
+      })
+    })
+  }
+
+  function read(socket: Socket): void {
+    let held: Buffer = Buffer.alloc(0)
+    socket.on('data', (chunk: Buffer) => {
+      held = held.length ? Buffer.concat([held, chunk]) : chunk
+      while (held.length >= 5) {
+        const length = held.readUInt32BE(1)
+        if (length > MAX_DOWN) return void socket.destroy()
+        if (held.length < 5 + length) return
+        const type = String.fromCharCode(held[0]!)
+        const body = held.subarray(5, 5 + length)
+        held = held.subarray(5 + length)
+        if (body.length < 4) return void socket.destroy()
+        const line = body.readUInt32BE(0)
+        if (type === 'w') {
+          // A line with no phone to play it fails at once, and the listener goes on.
+          if (holder === undefined) socket.write(messageOf('f', lineOf(line)))
+          else down(holder, { wav: Buffer.from(body.subarray(4)), line })
+        } else if (type === 'x') {
+          if (holder !== undefined) down(holder, { stop: line })
+        } else return void socket.destroy()
+      }
+    })
+  }
+
+  return {
+    async take(id, tag) {
+      const socket = await join()
+      if (!socket || isClosed) return false
+      holder = id
+      socket.write(messageOf('t', Buffer.from(tag, 'utf8')))
+      return true
+    },
+    samples(id, frame) {
+      if (id === holder && frame.length % 2 === 0 && pipe && !pipe.destroyed) pipe.write(messageOf('s', frame))
+    },
+    played(id, line, isPlayed) {
+      if (id === holder && pipe && !pipe.destroyed) pipe.write(messageOf(isPlayed ? 'p' : 'f', lineOf(line)))
+    },
+    leave(id) {
+      if (id !== holder) return
+      holder = undefined
+      if (pipe && !pipe.destroyed) pipe.write(messageOf('l'))
+    },
+    holder: () => holder,
+    close() {
+      isClosed = true
+      holder = undefined
+      pipe?.destroy()
+      pipe = undefined
+    },
+  }
+}

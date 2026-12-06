@@ -253,6 +253,8 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
     certificate: phoneOptions?.certificate ?? openPhoneCertificate(place.folder),
     page: phoneVoicePage(),
+    // The listener's run folder names its pipe there (S8.2).
+    home: home ?? homedir(),
     answerPage: body => voice.page(body),
     failed: openFiles(place.folder).error,
     // Every chat's band draws the switch from this file (S4.6).
