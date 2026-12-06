@@ -277,7 +277,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './reminder.ts'
 import {
-  heardFrom, landed as quietLanded, newWatch, quietCheck, released as quietReleased, sentTo,
+  heardFrom, landed as quietLanded, newWatch, quietCheck, recordRows, released as quietReleased, sentTo,
 // @ts-ignore TS5097: Node needs the extension.
 } from './quiet.ts'
 import {
@@ -666,11 +666,13 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     // against this poll's rows, and a member idle with no report since the
     // lead's last message hands the lead one fixed note, not awaited.
     // A card is noted only once its submit lands with no drop, and only a
-    // complete read counts a missing row as a session gone.
+    // complete read counts a missing row as a session gone. A Codex or
+    // Antigravity member has no session file, so its dispatch record stands
+    // in for one (S13).
     if (files !== undefined) quietRows = matched
     if (files?.complete === true) {
       try {
-        const q = quietCheck(watch, cards, matched, now)
+        const q = quietCheck(watch, cards, recordRows(watch, cards, matched, records.members, records.complete, now), now)
         if (q !== undefined) {
           void Promise.resolve($.prompt.submit({ text: q.text }))
             .then(r => {

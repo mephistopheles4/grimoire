@@ -24,6 +24,7 @@ pair reads the diff at Test (the lead's pick, decision 124).
 - [S10. Out of scope](#s10-out-of-scope)
 - [S11. Build order](#s11-build-order)
 - [S12. Needs the owner](#s12-needs-the-owner)
+- [S13. Members the Brigade service runs (GRIM-221)](#s13-members-the-brigade-service-runs-grim-221)
 
 <!-- /toc -->
 
@@ -391,3 +392,63 @@ submit lands, and other plugins' hooks.
   `main`.
 - **The waiting-timer departure** (S9, first point) and the security reading
   (S6): at Test, with the security pair's report.
+
+## S13. Members the Brigade service runs (GRIM-221)
+
+Tier: Standard, non-sensitive route. A Codex or Antigravity member has no
+session file and never sends the lead a cross-session report, so the watch
+above never sees it stop. The Brigade service's dispatch record already holds
+its state, and the pane already reads the records each poll
+(`brigade/dispatch.ts`). This section feeds those records to the same check.
+
+**What changes.**
+
+1. Each poll, after `matchRows`, each roster card with no session row whose
+   member (`memberOf`) runs on another harness than Claude Code gets one row
+   built from its record: status `idle` while the record's state is `idle`,
+   `done` or `failed`, else the state itself (`starting`, `working`,
+   `waiting`, `stopped`), which S4 step 2 never notes; `updatedAt` is the
+   record's `stateAt`. A `stopped` member is the lead's own doing, so it is
+   not noted.
+2. While that row is `idle`, the card's window start (S2) is at least
+   `stateAt - 1`. Each time the member goes idle again opens a new window, so
+   each turn it ends is noted once, after the grace. The lead's messages to
+   such a member go through the service's `send`, which no hook sees, and the
+   member's own words stay in the service, so no report closes the window.
+3. When the dispatch records could not all be read, a card that had such a row
+   at the last complete read gets status `?`: neither noted nor counted as
+   gone. A card whose record leaves a complete read is gone, as in S4.
+4. The note names such members with the rest. When it names one, it ends with
+   one more sentence:
+
+   ```text
+   Read what a member the Brigade service runs wrote with the service's `read` before you ask it.
+   ```
+
+The rows exist only for the check; the cards, the hooks' matching and the
+pane's drawing are unchanged. The watch keeps one more set in module memory,
+the titles given such a row at the last complete read; no tool reads it
+(AGENTS.md rule: no head-chef contract change). The note still holds only
+checked titles and counts; the `docs/security/brigade.md` rows widen from
+"session" to "session or dispatch record".
+
+**Claims.**
+
+- **C12.** A `working` card whose Codex or Antigravity member's record went
+  `idle`, `done` or `failed` gets one note, after the grace from `stateAt`,
+  ending with the `read` sentence; none while `starting`, `working`,
+  `waiting` or `stopped`; a Claude Code member's record adds no row. Test:
+  `tests/brigade-quiet.test.mjs`.
+- **C13.** The member's next idle, at a later `stateAt`, is noted once more;
+  the same idle is not noted twice. Same file.
+- **C14.** An incomplete read of the records notes nothing for a card that had
+  a record row, and does not count it gone. Same file.
+- **C15.** The pane passes the poll's records to the check. Covered by C10's
+  check and plugin test; the live check is C16.
+- **C16.** Live: a lead with the pane open gets one note within about 2.5
+  minutes of a Codex member finishing its turn. The owner's check.
+
+**Trade-offs.** A member that goes idle, asks a permission and goes idle
+again gets a second note: an extra note over a missed stop, as in S9. A
+member whose service went silent (`not answering`) is not noted; its card
+already says so.
