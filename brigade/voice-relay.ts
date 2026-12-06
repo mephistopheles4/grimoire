@@ -68,13 +68,19 @@ export const HEARD_WHILE_WORKING = '(heard while you worked)'
 /** What the chat is told when a reload took the binding up again and no listener is there. */
 export const ENDED_AT_RELOAD = `${LABEL} listener error ended (voice has stopped; type /incantation to start it again)`
 
-/** One short line per delivery: the tag, then its lines joined, `timing:` left out, `plays` kept. */
+/** A phone's speaker, as the listener's `from` line gives it (docs/spec/0034-incantation-from-a-phone.md, S9.1). */
+const FROM_LINE = /^from (\[voice from [\p{L}\p{N} -]{1,32} on "[\p{L}\p{N} -]{1,32}"\])$/u
+/** The delivery's tag: a phone's, when the listener named one, else `[voice]`, the owner's at this computer. */
+const tagOfDelivery = (out: string): string =>
+  out.split('\n').map(l => FROM_LINE.exec(l.trimEnd())?.[1]).find(tag => tag !== undefined) ?? LABEL
+
+/** One short line per delivery: the tag, then its lines joined, `timing:` and the speaker left out, `plays` kept. */
 export const relayText = (out: string): string => {
   const lines = out
     .split('\n')
     .map(l => l.trimEnd())
-    .filter(l => l && !l.startsWith('timing:'))
-  return lines.length ? `${LABEL} ${lines.join(' · ')}` : ''
+    .filter(l => l && !l.startsWith('timing:') && !FROM_LINE.test(l))
+  return lines.length ? `${tagOfDelivery(out)} ${lines.join(' · ')}` : ''
 }
 
 /** A delivery worth a turn: something heard, or a notice the session must act on. */
@@ -82,17 +88,18 @@ export const worthATurn = (out: string): boolean =>
   /^(Heard|interrupted|stt-dropped|say-failed|dropped|mic-muted|mic-unmuted|ready|mic-fallback|progress-due|stopped|listener error (?!waiting|ended))/m.test(out)
 
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
+// The first keeps its own tag, and a phone's line keeps its tag: a phone's words never come under `[voice]` alone (0034, S9.1).
 export const joinPending = (items: readonly string[]): string =>
-  items.length === 1 ? items[0]! : `${LABEL} ${items.map(t => t.replace(/^\[voice\] /, '')).join(' | then: ')}`
+  items.length === 1 ? items[0]! : [items[0]!, ...items.slice(1).map(t => t.replace(/^\[voice\] /, ''))].join(' | then: ')
 
 const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
-/** The person's words in a delivery, each with its tag, in order: notices are not words (0035, S3.1). */
+/** The person's words in a delivery, each with its tag (a phone's, 0034 S9.1), in order: notices are not words (0035, S3.1). */
 export const heardOf = (out: string): string[] =>
   out
     .split('\n')
     .map(l => HEARD_LINE.exec(l.trimEnd())?.[1])
     .filter((words): words is string => words !== undefined)
-    .map(words => `${LABEL} ${words.replace(/\\(["\\])/g, '$1')}`)
+    .map(words => `${tagOfDelivery(out)} ${words.replace(/\\(["\\])/g, '$1')}`)
 
 /** A delivery that is only `progress-due`: the one kind the mod may speak for. */
 export const onlyProgress = (out: string): boolean => {

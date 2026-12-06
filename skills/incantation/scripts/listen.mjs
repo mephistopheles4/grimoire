@@ -40,6 +40,7 @@ import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
+import { TAG, micPath, openPhonePipe } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
 class Stop extends Error {
@@ -112,6 +113,7 @@ const WAIT_LINE = new RegExp(
   [
     '^(?:',
     'Heard(?: \\(after reply\\))?: "(?:[^"\\\\\\n]|\\\\["\\\\])*"',
+    '|from \\[voice from [\\p{L}\\p{N} -]{1,32} on "[\\p{L}\\p{N} -]{1,32}"\\]',
     '|timing: wait \\d{1,5} stt \\d{1,6}',
     '|plays \\d{1,4}',
     '|ready \\d{1,6} voice [A-Za-z0-9-]{1,64}',
@@ -121,6 +123,7 @@ const WAIT_LINE = new RegExp(
     `|listener error (?:${REASONS.join('|')})`,
     ')$',
   ].join(''),
+  'u',
 );
 export const waitLines = out =>
   String(out)
@@ -211,7 +214,8 @@ export async function stopRecorder(child, exited, { platform = process.platform,
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
 // the knobs. The command line passes only `home`, and `pipe` (its input and
-// output) when a holder started it. Resolves { done, stop } once
+// output) when a holder started it. `source` opens the phone pipe (phone.mjs,
+// docs/spec/0034, S8.3): by default on Windows only, and none when it is null. Resolves { done, stop } once
 // it is listening; rejects with { reason } when it cannot start. `done`
 // resolves with the reason it ended.
 export async function startListener(options = {}) {
@@ -325,6 +329,10 @@ export async function startListener(options = {}) {
     let joinTimer = null;
     let heartbeat = null;
     let commandTimer = null;
+    let phoneQuiet = null; // a phone that holds the mic and sends nothing this long is lost
+    let noMicTimer = null; // the beat while no mic is heard
+    let phoneGone = () => {};
+    let useThisMic = () => {};
     let lastState = '';
     // The replies this listener plays itself (T18): the one playing, the says
     // accepted and not yet finished, and a count that a barge-in or a stop moves on,
@@ -355,11 +363,21 @@ export async function startListener(options = {}) {
       while (spoken.length > 3) spoken.shift();
     };
     const recentSpoken = () => spoken.filter(s => Date.now() - s.at < 30_000).map(s => s.text);
+    // Whose mic is heard (docs/spec/0034, S8.3): `pc`, the recorder; `phone`, the phone that holds the mic,
+    // through the pipe, and its lines play there; `none`, the phone left and the PC's mic stays closed
+    // until the person unmutes it here. `phoneTag` names that phone's speaker (S9.1).
+    let micFrom = 'pc';
+    let phoneTag = null;
+    let phonePipe = null;
+    // Who muted: `person`, or `phone` when the phone was lost. A phone's turn still being transcribed then goes on.
+    let mutedBy = 'person';
     const player = {
       available: rawPlayer.available,
       name: rawPlayer.name,
       // `heard` is what sounds; `wav`, the line without its lift, is the canceller's reference.
       play(wav, heard = wav) {
+        // While a phone holds the mic its lines play there; the phone's browser takes them out of what it hears (S8.4).
+        if (micFrom === 'phone' && phonePipe?.isJoined()) return phonePipe.play(heard);
         if (stream) return stream.play(wav, heard);
         const handle = rawPlayer.play(heard);
         if (!handle) return handle;
@@ -509,6 +527,10 @@ export async function startListener(options = {}) {
       for (const s of idlers) s.end('idle-timeout\n');
       idlers.clear();
       clearInterval(commandTimer);
+      clearTimeout(phoneQuiet);
+      clearInterval(noMicTimer);
+      phonePipe?.close();
+      rmSync(micPath(home), { force: true });
       if (lastState) rmSync(statusPath(home), { force: true });
       if (lastState) rmSync(voicePath(home), { force: true });
       spinner?.stop();
@@ -563,6 +585,12 @@ export async function startListener(options = {}) {
       let dropped = 0;
       if (queue.ready(now)) {
         const taken = queue.take(now);
+        // One speaker a delivery (docs/spec/0034, S9.1): a phone's turns come under its tag, and the
+        // turns of another speaker wait for the next delivery.
+        const speaker = taken.turns[0]?.tag ?? null;
+        const other = taken.turns.findIndex(t => (t.tag ?? null) !== speaker);
+        if (other > 0) queue.items = [...taken.turns.splice(other), ...queue.items];
+        if (speaker) lines.push(`from ${speaker}`);
         for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText));
         lines.push(`timing: wait ${settings.endOfSpeechMs} stt ${Math.round(sttMs)}`);
         // Lines the listener played since the last delivery: the skill counts a
@@ -597,15 +625,19 @@ export async function startListener(options = {}) {
     // The person's mute, and nobody else's (T11). The mic stays open either way:
     // while muted a turn is still transcribed here, on this machine, only to
     // catch "unmute", and nothing else reaches the session.
-    const setMuted = muted => {
+    // A phone that was lost mutes too (docs/spec/0034, S8.3), with `by` 'phone': what it said before it went still counts.
+    // Unmuted here after that, the PC's mic opens again; nothing a phone sends opens it.
+    const setMuted = (muted, by = 'person') => {
       if (muted === userMuted) return;
       userMuted = muted;
+      mutedBy = by;
       notices.delete(muted ? 'mic-unmuted' : 'mic-muted');
       notices.set(muted ? 'mic-muted' : 'mic-unmuted', true);
-      if (muted) {
+      if (muted && by === 'person') {
         queue.items = [];
         joiner.take();
       }
+      if (!muted && micFrom === 'none') useThisMic();
       armIdle();
       writeStatus();
       serve();
@@ -763,7 +795,7 @@ export async function startListener(options = {}) {
         return serve();
       }
       sttFails = 0;
-      if (userMuted) {
+      if (userMuted && !(mutedBy === 'phone' && turn.tag)) {
         // A holder speaks for a model that may not undo the mute. So near one of its lines the
         // word is not taken, whatever the line said: it can be that line, heard back.
         if (isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
@@ -805,6 +837,7 @@ export async function startListener(options = {}) {
       workingUntil = null;
       const item = {
         text,
+        tag: turn.tag ?? null,
         afterReply: turn.afterReply,
         exempt: turn.firstAfterReply || passes,
         at: Date.now(),
@@ -1097,6 +1130,7 @@ export async function startListener(options = {}) {
     // What a listener that was killed left behind goes before this one can be reached.
     saveShown();
     rmSync(typedPath(home), { force: true });
+    rmSync(micPath(home), { force: true });
     writeWhole(listenFile(home), JSON.stringify({ port: server.address().port, token: token.toString('hex') }));
 
     // Warm in the background; `ready` goes to the next waiter.
@@ -1119,24 +1153,34 @@ export async function startListener(options = {}) {
       () => finish('warm'),
     );
 
-    child = recorder.spawn(recorder.path, captureArgs(platform, listing.row, device.id));
-    childExited = new Promise(r => child.once('exit', r));
-    child.on('error', () => finish('recorder'));
-    child.on('exit', () => finish('recorder'));
     const size = frameBytes(knobs);
     const silentFrames = Math.ceil(knobs.silentStartMs / knobs.frameMs);
+    const zero = Buffer.alloc(size);
     let framesSeen = 0;
     let anySound = false;
     let carry = Buffer.alloc(0);
     // Frames reach the gate in order, through the echo canceller while it runs
-    // (`clean` is the cleaned frame, `raw` the one the mic gave).
+    // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
+    // pass no canceller: its browser has its own (docs/spec/0034, S8.4).
     let aecChain = Promise.resolve();
     let aecPending = 0;
-    const onFrame = (clean, raw) => {
+    // A frame with no mic in it (the phone's own mute sends silence, and no mic at all while the
+    // phone has left): the player and the reference go on, and the gate is not fed, so the room's
+    // level it keeps is not dragged down to nothing.
+    const quietFrame = () => {
       if (finished) return;
-      for (const e of gate.frame(clean, clock(), aec.active ? raw : null, speech ? speech(clean) : true)) {
+      turnHold.tick(clock(), gate.hearing);
+      checkProgress();
+      const lineLevel = lineLevels.shift() ?? -Infinity;
+      meter.add(playing ? lineLevel : -100, clock(), userMuted);
+      writeStatus();
+    };
+    const onFrame = (clean, raw, tag = null) => {
+      if (finished) return;
+      for (const e of gate.frame(clean, clock(), aec.active && tag === null ? raw : null, speech ? speech(clean) : true)) {
         if (e.type === 'turn') {
           if (!e.cut) earlyCue();
+          e.tag = tag;
           turnHold.offer(e, clock());
         }
         else if (e.type === 'barge') bargeIn();
@@ -1154,30 +1198,139 @@ export async function startListener(options = {}) {
       meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), userMuted);
       writeStatus();
     };
-    child.stdout.on('data', d => {
+    // One frame from the mic that is heard: the PC's (`tag` null) or a phone's.
+    const takeFrame = (frame, tag) => {
+      stream?.pump(knobs.frameMs); // the mic's clock paces the player and the reference
+      const ref = refFeed.take(frame.length / 2);
+      const isPc = tag === null;
+      if (!isPc && aecPending === 0 && !gate.hearing && frame.every(b => b === 0)) return void quietFrame();
+      // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
+      if ((!aec.active || !isPc) && aecPending === 0) return void onFrame(frame, frame, tag);
+      aecPending++;
+      aecChain = aecChain
+        .then(() => (isPc && aec.active ? aec.process(frame, ref) : frame))
+        .then(clean => onFrame(clean, frame, tag), () => onFrame(frame, frame, tag))
+        .finally(() => aecPending--);
+    };
+    const feed = (d, tag) => {
       carry = carry.length ? Buffer.concat([carry, d]) : d;
       while (carry.length >= size && !finished) {
         const frame = Buffer.from(carry.subarray(0, size));
         carry = carry.subarray(size);
-        if (!anySound) {
+        if (tag === null && !anySound) {
           framesSeen++;
           if (frame.some(b => b !== 0)) anySound = true;
           else if (framesSeen >= silentFrames) return void finish('mic');
         }
-        stream?.pump(knobs.frameMs); // the mic's clock paces the player and the reference
-        const ref = refFeed.take(frame.length / 2);
-        // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
-        if (!aec.active && aecPending === 0) {
-          onFrame(frame, frame);
-          continue;
-        }
-        aecPending++;
-        aecChain = aecChain
-          .then(() => aec.process(frame, ref))
-          .then(clean => onFrame(clean, frame), () => onFrame(frame, frame))
-          .finally(() => aecPending--);
+        takeFrame(frame, tag);
       }
-    });
+    };
+
+    // The PC's mic: the recorder, opened at the start and again when the person unmutes here after a phone left.
+    const openRecorder = () => {
+      const made = recorder.spawn(recorder.path, captureArgs(platform, listing.row, device.id));
+      child = made;
+      childExited = new Promise(r => made.once('exit', r));
+      const lost = () => {
+        if (child === made) finish('recorder');
+      };
+      made.on('error', lost);
+      made.on('exit', lost);
+      framesSeen = 0;
+      anySound = false;
+      carry = Buffer.alloc(0);
+      made.stdout.on('data', d => {
+        if (child === made && micFrom === 'pc') feed(d, null);
+      });
+    };
+    // Closed while a phone holds the mic, so the PC's mic is not open (docs/spec/0034, S8.3).
+    const closeRecorder = () => {
+      const [was, exited] = [child, childExited];
+      child = null;
+      childExited = null;
+      if (was) void stopRecorder(was, exited, { platform });
+    };
+
+    // While no mic is heard, a beat stands in for the mic's clock, so a line still plays to its end.
+    const QUIET_BEAT = 3;
+    const beatWithoutMic = () => {
+      clearInterval(noMicTimer);
+      noMicTimer = setInterval(() => {
+        for (let i = 0; i < QUIET_BEAT; i++) {
+          stream?.pump(knobs.frameMs);
+          refFeed.take(size / 2);
+          quietFrame();
+        }
+      }, knobs.frameMs * QUIET_BEAT);
+    };
+    const writeMic = word => {
+      try {
+        if (word) writeWhole(micPath(home), `${word}\n`);
+        else rmSync(micPath(home), { force: true });
+      } catch {
+        // A convenience for the band, like the status word.
+      }
+    };
+    // A turn open when the mic changes hands ends with the mic it began on, so no words go under another name.
+    const endTurn = tag => {
+      for (let i = 0; gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) takeFrame(zero, tag);
+    };
+    const armPhoneQuiet = () => {
+      clearTimeout(phoneQuiet);
+      phoneQuiet = setTimeout(phoneGone, knobs.phoneQuietMs);
+    };
+    // **Use this phone** (S8.3): the recorder stops, and the phone's frames are heard under its tag.
+    const phoneTakes = tag => {
+      if (finished || !TAG.test(tag)) return;
+      if (micFrom === 'pc') {
+        endTurn(null);
+        closeRecorder();
+      } else if (micFrom === 'phone' && tag !== phoneTag) endTurn(phoneTag);
+      clearInterval(noMicTimer);
+      micFrom = 'phone';
+      phoneTag = tag;
+      carry = Buffer.alloc(0);
+      writeMic('phone');
+      armPhoneQuiet();
+      setMuted(false);
+      writeStatus(true);
+    };
+    const phoneSamples = body => {
+      if (finished || micFrom !== 'phone') return;
+      armPhoneQuiet();
+      feed(body, phoneTag);
+    };
+    // The phone left, closed, went still for phoneQuietMs, or the service went: the listener mutes,
+    // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7).
+    phoneGone = () => {
+      if (finished || micFrom !== 'phone') return;
+      clearTimeout(phoneQuiet);
+      endTurn(phoneTag);
+      micFrom = 'none';
+      phoneTag = null;
+      carry = Buffer.alloc(0);
+      writeMic('left');
+      beatWithoutMic();
+      setMuted(true, 'phone');
+      writeStatus(true);
+    };
+    useThisMic = () => {
+      clearInterval(noMicTimer);
+      micFrom = 'pc';
+      writeMic(null);
+      openRecorder();
+    };
+
+    openRecorder();
+    const openSource = options.source !== undefined ? options.source : platform === 'win32' ? openPhonePipe : null;
+    if (openSource) {
+      try {
+        phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, samples: phoneSamples, leave: () => phoneGone(), lost: () => phoneGone() } });
+      } catch {
+        phonePipe = null; // no phone this time; the PC's mic works as before
+      }
+      if (finished) phonePipe?.close();
+    }
 
     parentTimer = setInterval(() => {
       if (currentPpid() !== parentPid || !parentAlive(parentPid)) finish('ended');

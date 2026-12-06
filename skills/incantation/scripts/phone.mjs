@@ -1,0 +1,170 @@
+// The listener's end of the phone pipe (docs/spec/0034-incantation-from-a-phone.md, S8.2 and S8.3).
+// Node built-ins only.
+//
+// The Brigade service brings a phone's sound here and takes this listener's lines to the phone. The
+// listener makes the pipe at its start, with a name and a 256-bit token that are new each time, and
+// writes both to `run/phone`, which it deletes when it ends. The service reads that file, joins the
+// pipe and sends the token first. Nothing is written to a client before its token matches, and one
+// whose first message is not the token, or that sends nothing in time, is dropped.
+//
+// Each message is a type byte, a 4-byte length (big-endian) and its bytes:
+//   up, service to listener     k token (32 bytes), t take (the tag of S9.1), s samples (16 kHz mono
+//                               16-bit), l leave, p played and f failed (4-byte line id)
+//   down, listener to service   w wav (4-byte line id, then the WAV), x stop (4-byte line id)
+//
+// It keeps no sound, word or tag in a file. Only the newest authenticated client is heard.
+
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { runDir, writeWhole } from './lib.mjs';
+
+/** Where the pipe's name and token are, while the listener runs. */
+export const phonePath = home => join(runDir(home), 'phone');
+/** One word for the band while the PC's mic is not the one heard: `phone` (a phone holds it) or `left` (the phone left, and the PC's mic stays closed until the owner unmutes it here). */
+export const micPath = home => join(runDir(home), 'mic');
+
+/** The largest message the listener takes: one frame of samples is 3200 bytes, a tag far less. */
+export const MAX_UP = 64 * 1024;
+/** What a tag from the service must be (S9.1): the names hold letters, digits, spaces and hyphens only. */
+export const TAG = /^\[voice from [\p{L}\p{N} -]{1,32} on "[\p{L}\p{N} -]{1,32}"\]$/u;
+
+/** One message on the pipe. */
+export const messageOf = (type, body = Buffer.alloc(0)) => {
+  const head = Buffer.alloc(5);
+  head.write(type, 0, 'latin1');
+  head.writeUInt32BE(body.length, 1);
+  return Buffer.concat([head, body]);
+};
+const idOf = id => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(id >>> 0);
+  return b;
+};
+
+/** Reads messages off a stream, each at most `max` bytes, read from its header and refused before it is read. */
+export function readMessages(socket, take, { max = MAX_UP, refused = () => socket.destroy() } = {}) {
+  let held = Buffer.alloc(0);
+  socket.on('data', chunk => {
+    held = held.length ? Buffer.concat([held, chunk]) : chunk;
+    while (held.length >= 5) {
+      const length = held.readUInt32BE(1);
+      if (length > max) return refused();
+      if (held.length < 5 + length) return;
+      const type = String.fromCharCode(held[0]);
+      const body = Buffer.from(held.subarray(5, 5 + length));
+      held = held.subarray(5 + length);
+      if (take(type, body) === false) return;
+    }
+  });
+}
+
+/** The pipe's address: a named pipe on Windows, a socket in the run folder elsewhere (for the tests; the feature is Windows only, S4.8). */
+const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${hex}` : join(runDir(home), `phone-${hex.slice(0, 8)}.sock`));
+
+/**
+ * Makes the pipe and writes `run/phone`. `on` hears the client that holds it:
+ * take(tag), samples(buffer), leave(), and lost() when it closes. Resolves { play, close, isJoined }.
+ */
+export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, on }) {
+  const token = randomBytes(32);
+  const address = addressOf(home, platform, randomBytes(16).toString('hex'));
+  let client = null;
+  let nextId = 1;
+  const lines = new Map(); // line id -> settle(outcome)
+  const settleAll = outcome => {
+    for (const settle of lines.values()) settle(outcome);
+    lines.clear();
+  };
+
+  const server = createServer(socket => {
+    socket.on('error', () => {});
+    let isMine = false;
+    const late = setTimeout(() => socket.destroy(), handshakeMs);
+    socket.once('close', () => {
+      clearTimeout(late);
+      if (client !== socket) return;
+      client = null;
+      settleAll('failed');
+      on.lost();
+    });
+    readMessages(socket, (type, body) => {
+      if (!isMine) {
+        if (type !== 'k' || body.length !== token.length || !timingSafeEqual(body, token)) {
+          socket.destroy();
+          return false;
+        }
+        isMine = true;
+        clearTimeout(late);
+        // The newest client is the one heard: a service that restarted joins again.
+        const old = client;
+        client = socket;
+        if (old) {
+          settleAll('failed');
+          old.destroy();
+          on.lost();
+        }
+        return;
+      }
+      if (client !== socket) return false;
+      if (type === 's') return void on.samples(body);
+      if (type === 't') {
+        const tag = body.toString('utf8');
+        if (!TAG.test(tag)) return void socket.destroy();
+        return void on.take(tag);
+      }
+      if (type === 'l') return void on.leave();
+      if ((type === 'p' || type === 'f') && body.length === 4) {
+        const id = body.readUInt32BE(0);
+        lines.get(id)?.(type === 'p' ? 'ended' : 'failed');
+        lines.delete(id);
+        return;
+      }
+      socket.destroy();
+      return false;
+    });
+  });
+  server.on('error', () => {});
+  rmSync(address, { force: true }); // a socket file left by a killed listener (not on Windows)
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(address, resolve);
+  });
+  writeWhole(phonePath(home), JSON.stringify({ pipe: address, token: token.toString('hex') }));
+
+  return {
+    isJoined: () => client !== null,
+    /** One line to the phone: { done, stop }, as the listener's own player gives, or null with no service joined. */
+    play(wav) {
+      if (!client || !Buffer.isBuffer(wav)) return null;
+      const id = nextId++;
+      const to = client;
+      let settle;
+      const done = new Promise(resolve => {
+        settle = outcome => {
+          lines.delete(id);
+          resolve(outcome);
+        };
+      });
+      lines.set(id, settle);
+      to.write(messageOf('w', Buffer.concat([idOf(id), wav])));
+      return {
+        done,
+        stop() {
+          if (!lines.has(id)) return;
+          if (!to.destroyed) to.write(messageOf('x', idOf(id)));
+          settle('killed');
+        },
+      };
+    },
+    close() {
+      settleAll('failed');
+      client?.destroy();
+      client = null;
+      server.close();
+      rmSync(phonePath(home), { force: true });
+      if (platform !== 'win32') rmSync(address, { force: true });
+    },
+  };
+}

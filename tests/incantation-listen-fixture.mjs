@@ -132,6 +132,8 @@ export function rig(options = {}) {
       dip: options.dip,
       aec: options.aec,
       pipe: options.pipe,
+      // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike.
+      source: options.source ?? null,
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),
