@@ -47,6 +47,8 @@ export type Service = {
   pullRequests: PullRequests
   /** Here for the tests. */
   web: Web
+  /** Here for the tests. */
+  voice: VoiceBrowser
 }
 
 export type ServiceOptions = {
@@ -216,6 +218,7 @@ export async function startService({ place, version, settings, harnesses = new M
     done,
     pullRequests,
     web,
+    voice,
     close: () => {
       end('closed')
       return done

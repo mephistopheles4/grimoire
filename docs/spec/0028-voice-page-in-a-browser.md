@@ -41,7 +41,7 @@ It is nearly a switch. The page and the safe way to open it are there. What is m
 
 ## S2. One listener, one mic
 
-Voice in Claude Code stays as it is: the session starts `listen.mjs`, and the mod's relay brings the words into the chat, also in the middle of work. **The page opens no mic, starts no listener and carries no heard word.** It is a second face of the band, on the same files.
+Voice in Claude Code stays as it is: the session starts `listen.mjs`, and the mod's relay brings the words into the chat, also in the middle of work. **The page opens no mic, starts no listener and carries no heard word.** (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): the page of the chat that holds voice shows its heard lines, which the service holds in memory only.) It is a second face of the band, on the same files.
 
 | The page | Uses | There today |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Like the band, the page shows the one listener of this computer, also when Codex
 3. **New file `brigade/voice/browser.ts`** answers five of the page's calls and refuses every other name: `voice_view`, `voice_mute`, `voice_stop`, `voice_start` and `voice_next`. `voice_view` gives `on` with a fresh reading, and else `ready`.
 4. **`voice_next` brings no line here.** The page keeps one such call open for up to 10 seconds at a time, also when its tab is hidden. It is how the service knows that a page is there, and how the page hears at once that voice has started. These calls do not hold up a restart of the service.
 5. **What the page says differently in a browser:**
-   - There is no **Last heard**. Heard words are in the mod's memory and the chat alone, and the chat is beside the page.
+   - There is no **Last heard**. Heard words are in the mod's memory and the chat alone, and the chat is beside the page. (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): the heard lines are in one list with the spoken ones, and there is still no **Last heard**.)
    - It brings no lines to the chat (`canSend()` is false), so closing it ends nothing. Each sentence that says that closing the tab stops the mic gets other words: `Closing this page does not stop the mic.`
    - When its sign-in has ended: `This page has ended. Press Open page in the chat's mic band, or type /incantation browser.`
 6. After voice ends the page shows **Voice is ready** again, with no reason. The chat has the reason.
@@ -141,7 +141,7 @@ The mod answers the three commands itself, and the model gets no turn. A page co
 
 **Checks:** `athanor run check`, `athanor run plugin-test`, `athanor run validate`, `athanor run scan -- skills/incantation`, and `node --test brigade/voice/server.test.mjs brigade/service/web.test.mjs`.
 
-**Never:** a second listener or a mic that the page opens, a heard word in a file or in the service, a change to `web.ts`.
+**Never:** a second listener or a mic that the page opens, a heard word in a file or in the service, a change to `web.ts`. (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): a heard word may be in the service's memory, for the chat that holds voice, and still never in a file.)
 
 ## S9. Claims
 
@@ -151,7 +151,7 @@ The mod answers the three commands itself, and the model gets no turn. A page co
 4. A voice start opens one page. A voice start with a page that is there opens none, and that page shows the new voice within a second. With `/incantation browser off` a voice start opens none, also in a new chat, and the button still does.
 5. In Claude Desktop the page opens in the Browser pane. Without its tool, or when that refuses, it opens in the default browser, once. A page that cannot be opened changes nothing in voice.
 6. The Brigade panel and this page are open at the same time. A token of one is refused by the other, and so is every call that S3 does not name.
-7. No heard word is in the service, in an answer to the page or in a file.
+7. No heard word is in the service, in an answer to the page or in a file. (Replaced by [spec 0035](0035-voice-page-shows-who-said-what.md), S7, claims 4 to 6.)
 8. In Codex and Antigravity the page does what it did: its tests pass unchanged.
 9. Live, with the owner: they start voice, the page opens beside the chat, they talk, mute, unmute and stop, and start again from the page.
 

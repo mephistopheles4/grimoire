@@ -584,6 +584,52 @@ test('claim 1: in a browser the page shows the state, the loudness and what the 
   assert.ok(find('Stop voice'));
 });
 
+// --- what was said, by whom and from where (docs/spec/0035-voice-page-shows-who-said-what.md, whose S7 numbers these claims) ---
+
+const chatSaid = text => ({ from: 'chat', who: 'Chat', text });
+const youSaid = text => ({ from: 'mic', who: 'You', text });
+const phoneSaid = (who, text, phone = 'Pixel') => ({ from: 'phone', who, phone, text });
+const TALK = [
+  chatSaid('Hi. I am listening.'),
+  youSaid('Look at the tide table.'),
+  phoneSaid('Sam', 'Fix it where the page reads it.'),
+  phoneSaid('Lina', 'Check the berth planner too.'),
+  youSaid('Open a pull request.'),
+  chatSaid('It is open.'),
+];
+
+test('0035 claim 2: in a browser one list says who said each line and where, the newest last', async () => {
+  const { seen, root } = await openInBrowser(listening({ lines: TALK }));
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat was said'
+    + 'Chat:Hi. I am listening.YouPC mic:Look at the tide table.Samphone:Fix it where the page reads it.Linaphone:Check the berth planner too.YouPC mic:Open a pull request.Chat:It is open.');
+  assert.deepEqual(root.querySelectorAll('.lines').map(node => node.getAttribute('aria-label')), ['What was said']);
+  assert.deepEqual(root.querySelectorAll('path').filter(node => node.closest('.who')).map(node => node.getAttribute('d').slice(0, 6)), ['M2.4 3', 'M8 1.8', 'M5.2 1', 'M5.2 1', 'M8 1.8', 'M2.4 3']);
+});
+
+test('0035 claim 3: the newest line of each speaker is in full text, and two people on phones are two speakers', async () => {
+  const { root } = await openInBrowser(listening({ lines: [...TALK, phoneSaid('You', 'From my phone.', 'Mine'), phoneSaid('Sam Lee', 'One.', 'x'), phoneSaid('Sam', 'Two.', 'Lee x')] }));
+  assert.deepEqual(root.querySelectorAll('li').filter(node => node.closest('.talk')).map(node => node.getAttribute('class')), ['', '', 'newest', 'newest', 'newest', 'newest', 'newest', 'newest', 'newest']);
+});
+
+test('0035 claim 3: a new heard line is followed like a spoken one, also when the list is full', async () => {
+  const { server, passed, seen, page } = await openInBrowser(listening({ lines: TALK }));
+  page.window.innerHeight = -100; // the newest line is out of sight
+  server.view = listening({ lines: [...TALK, youSaid('One more.')] });
+  await passed(500);
+  assert.match(seen(), /One more\.1 newer line$/);
+  const full = Array.from({ length: 40 }, (_, n) => youSaid(`line ${n}`));
+  server.view = listening({ lines: full });
+  await passed(500);
+  server.view = listening({ lines: [...full.slice(1), youSaid('line 40')] });
+  await passed(500);
+  assert.match(seen(), /line 40\.?42 newer lines$/);
+});
+
+test('0035 claim 7: a view with no list draws what it drew before', async () => {
+  const { seen } = await openInBrowser(listening({ said: ['Hi. I am listening.'] }));
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat the chat saidHi. I am listening.');
+});
+
 test('claim 2: the presses in a browser call for what they say, and none of them says that closing the page stops the mic', async () => {
   const { app, server, press, seen, callsOf } = await openInBrowser(listening());
   await press('Mute the mic');

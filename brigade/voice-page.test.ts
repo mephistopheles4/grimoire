@@ -46,6 +46,12 @@ function world(on: On, { hasPane = false } = {}) {
     skills: [] as object[], // the commands that went on to the skill
     toasts: [] as string[],
     end: undefined as undefined | (() => void), // ends the listener
+    outs: [] as string[], // what the listener's next waits print, in order
+    wake: undefined as undefined | (() => void), // a wait looks at `outs` again
+    heard: [] as Record<string, unknown>[], // the heard calls the service got, without the config folder
+    service: 'answers' as 'answers' | 'errs' | 'throws' | 'gone', // how the service takes a heard call
+    refuse: 0, // the engine refuses this many submits
+    submits: [] as string[],
   }
   w.clock = mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
@@ -62,22 +68,40 @@ function world(on: On, { hasPane = false } = {}) {
     return { value: undefined } as any
   })
   on('process.spawn', async function* () {
-    await new Promise<void>(done => (w.end = done))
-    yield { stream: 'stdout', text: 'stopped\n' }
+    const out = await new Promise<string>(done => {
+      w.end = () => done('stopped\n')
+      w.wake = () => void (w.outs.length && done(w.outs.shift()!))
+      w.wake()
+    })
+    yield { stream: 'stdout', text: out }
     return { value: { code: 0, signal: null } } as any
   })
-  on('prompt.submit', (_$, e: any) => ({ text: e.text }))
+  on('prompt.submit', (_$, e: any) => {
+    w.submits.push(e.text)
+    if (w.refuse > 0) {
+      w.refuse--
+      return { drop: 'busy' } as any
+    }
+    return { text: e.text }
+  })
+  on('turn.start', (_$, e: any) => ({ turnId: e.turnId }))
+  on('turn.abort', () => undefined as any)
   on('tool.list', () => ({ value: w.tools.map(name => ({ name, description: '', mcp: true })) }) as any)
   on('tool.call', (_$, e: any) => {
     if (e.tool !== PANE_TOOL && e.tool !== SHOW_TOOL) return { result: { stdout: 'ok' } } as any
     w.called.push({ tool: e.tool, ...(e.url === undefined ? {} : { url: e.url }), ...(e.pane === undefined ? {} : { pane: e.pane }) })
     return (e.tool === w.refuses ? { deny: 'no' } : { result: 'ok' }) as any
   })
-  on('mcp.connect', () => ({ value: { isConnected: true, server: SERVER } }) as any)
+  on('mcp.connect', () => ({ value: w.service === 'gone' ? { isConnected: false, reason: 'failed', message: 'gone' } : { isConnected: true, server: SERVER } }) as any)
   on('mcp.call', (_$, e: any) => {
     const { config, voice } = e.args.engine ?? {}
     if (voice === undefined) return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
+    if (voice.heard) {
+      w.heard.push(voice.heard)
+      if (w.service === 'throws') throw new Error('the service fell over')
+      return { value: { content: [{ type: 'text', text: w.service === 'errs' ? 'boom' : '{}' }], isError: w.service === 'errs' } } as any
+    }
     w.asked.push(voice)
     const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
@@ -115,6 +139,12 @@ async function startVoice($: any, w: World) {
   await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
   w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
   await pass(w, 2250)
+}
+/** The listener's next wait prints this. */
+async function hear(w: World, out: string) {
+  w.outs.push(out)
+  w.wake?.()
+  await settle()
 }
 async function stopVoice(w: World) {
   w.files.delete(LEVELS)
@@ -304,6 +334,80 @@ describe('the Incantation page', () => {
     ask(before)
     await pass(w, 2250)
     expect(w.skills.length).toBe(2)
+    await finish($, w, band)
+  })
+  test('0035 claim 10: each heard line goes to the service once, in order, when the chat takes the turn, and the end of voice says so', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    await hear(w, 'Heard: "Look at \\"the\\" tide table, C:\\\\tides."\nHeard (after reply): "and the planner"\ntiming: wait 12 stt 340\nplays 1\n')
+    expect(w.submits.length).toBe(1)
+    expect(w.heard).toEqual([
+      { session: w.sid, text: '[voice] Look at "the" tide table, C:\\tides.' },
+      { session: w.sid, text: '[voice] and the planner' },
+    ])
+    await hear(w, 'interrupted\nHeard: "and the pier"\nmic-muted\n')
+    expect(w.heard.slice(2)).toEqual([{ session: w.sid, text: '[voice] and the pier' }])
+    w.heard.length = 2
+    await hear(w, 'mic-muted\n')
+    await hear(w, 'dropped 2\n')
+    expect(w.heard.length).toBe(2)
+    await stopVoice(w)
+    expect(w.heard.slice(2)).toEqual([{ session: w.sid, ended: true }])
+    await finish($, w, band)
+  })
+
+  test('0035 claim 10: a turn refused twice sends its lines once it is taken, and one dropped after its last try sends none', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.refuse = 2
+    await hear(w, 'Heard: "first"\n')
+    expect(w.heard).toEqual([])
+    await pass(w, 1000)
+    expect(w.heard).toEqual([])
+    await pass(w, 1000)
+    expect(w.heard).toEqual([{ session: w.sid, text: '[voice] first' }])
+    w.refuse = 1000
+    await hear(w, 'Heard: "never taken"\n')
+    for (let n = 0; n < 21; n++) await pass(w, 1000)
+    expect(w.submits.filter(text => text.includes('never taken')).length).toBe(20)
+    expect(w.heard).toEqual([{ session: w.sid, text: '[voice] first' }])
+    w.refuse = 0
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('0035 claim 10: lines heard while the chat works go when they ride a tool result', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    await $.turn.start({ text: '', turnId: 't1' } as any)
+    await hear(w, 'Heard: "while you work"\n')
+    expect(w.heard).toEqual([])
+    const r: any = await $.tool.call({ tool: 'Bash', command: 'ls' } as any)
+    expect(String(r.context)).toContain('while you work')
+    await settle()
+    expect(w.heard).toEqual([{ session: w.sid, text: '[voice] while you work' }])
+    await $.turn.complete({ turnId: 't1', reason: 'answer', answer: '', durationMs: 1, isAborted: false } as any)
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('0035 claim 9: whatever the service does, every heard turn reaches the chat', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    for (const service of ['errs', 'throws', 'gone'] as const) {
+      w.service = service
+      await hear(w, `Heard: "said while the service ${service}"\n`)
+      expect(w.submits.at(-1)).toBe(`[voice] Heard: "said while the service ${service}"`)
+    }
+    w.service = 'answers'
+    await hear(w, 'Heard: "and after"\n')
+    expect(w.submits.at(-1)).toBe('[voice] Heard: "and after"')
+    expect(w.heard.at(-1)).toEqual({ session: w.sid, text: '[voice] and after' })
+    await stopVoice(w)
     await finish($, w, band)
   })
 })
