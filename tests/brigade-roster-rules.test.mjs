@@ -485,6 +485,49 @@ for (const [os, s] of Object.entries(shapes)) {
   }
 }
 
+// --- the archive's parts (spec 0036, S3) ----------------------------------------
+//
+// <data>/brigade/archive/<session id>.<n>.json, n a whole number from 1. A
+// refusal of the file itself says so, so the writer skips that part; one on
+// the way to the folder does not.
+
+for (const [os, s] of Object.entries(shapes)) {
+  const ID = 'grimoire-inline';
+  const at = (...p) => s.join(s.config, ...p);
+  const BRIGADE = at('plugins', 'data', ID, 'brigade');
+  const FOLDER = s.join(BRIGADE, 'archive');
+  const all = (over = {}) => ({
+    [s.config]: dir(s.config),
+    [at('plugins')]: dir(at('plugins')),
+    [at('plugins', 'data')]: dir(at('plugins', 'data')),
+    [at('plugins', 'data', ID)]: dir(at('plugins', 'data', ID)),
+    [BRIGADE]: dir(BRIGADE),
+    [FOLDER]: dir(FOLDER),
+    ...over,
+  });
+  const place = (table, n = 1, sid = SID) => roster.placeArchive(s.config, ID, sid, n, statFrom(table));
+
+  test(`${os}: an archive part sits in brigade/archive as <session id>.<n>.json, and a refused file is marked as the file's`, async () => {
+    const two = s.join(FOLDER, `${SID}.2.json`);
+    assert.deepEqual(await place(all(), 2), { file: two });
+    assert.deepEqual(await place(all({ [two]: file(two, 70) }), 2), { file: two, existing: { size: 70 } });
+    assert.deepEqual(await place(all({ [two]: dir(two) }), 2), { refused: 'path: the archive path is not a plain file', ofFile: true });
+    assert.equal((await place(all({ [two]: { failed: 'EPERM' } }), 2)).ofFile, true);
+    const folder = await place(all({ [FOLDER]: file(FOLDER) }), 2);
+    assert.deepEqual(folder, { refused: 'path: archive is not a folder' });
+  });
+
+  test(`${os}: an archive part's number and session id are checked before any stat`, async () => {
+    for (const [n, sid] of [[0, SID], [-1, SID], [1.5, SID], ['1', SID], [1e10, SID], [NaN, SID], [1, 'not-an-id'], [1, `${SID}.2`]]) {
+      const log = [];
+      const r = await roster.placeArchive(s.config, ID, sid, n, statFrom(all(), log));
+      assert.match(r.refused, /^path: /, String(n));
+      assert.equal(r.ofFile, undefined);
+      assert.deepEqual(log, []);
+    }
+  });
+}
+
 for (const [os, s] of Object.entries(shapes)) {
   test(`${os}: the plan file of all sessions sits in brigade itself, under the roster's path rule`, async () => {
     const folders = ['plugins', 'data', 'grimoire-inline', 'brigade'].map((_, index, all) => s.join(s.config, ...all.slice(0, index + 1)));
