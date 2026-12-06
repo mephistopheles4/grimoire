@@ -93,6 +93,12 @@ export const commandFile = (home: string): string => runFile(home, 'command')
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 
+/** `phone` while a phone holds the mic, `left` once it left; no file is the PC's own mic (docs/spec/0034-incantation-from-a-phone.md, S8.3). */
+export const micFile = (home: string): string => runFile(home, 'mic')
+export const PHONE_LEFT = "The phone left. Unmute here to use this PC's mic."
+/** The band's line for what run/mic holds: only a phone that left has one. */
+export const micNote = (text: unknown): string | null => (typeof text === 'string' && text.trim() === 'left' ? PHONE_LEFT : null)
+
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 

@@ -11,6 +11,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
 import { browserVoicePage, KEY_MARK, phoneVoicePage, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
@@ -1031,6 +1032,35 @@ async function openWithMic({ guest = false, answers = {} } = {}) {
   const calls = tool => sent.filter(one => one.path === '/call' && one.body.tool === tool);
   return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls };
 }
+
+/** The worklet of /worklet.js, run at `rate` with the frames it posts kept. */
+function worklet(rate) {
+  const posted = [];
+  const scope = { sampleRate: rate };
+  scope.AudioWorkletProcessor = class { constructor() { this.port = { postMessage: data => posted.push(new Int16Array(data)) }; } };
+  scope.registerProcessor = (name, made) => Object.assign(scope, { name, made });
+  runInNewContext(phoneVoicePage().worklet, scope);
+  return { processor: new scope.made(), posted, name: scope.name };
+}
+
+test('S8.1: the worklet turns the phone\'s mic into 16 kHz 16-bit samples in frames of 100 ms, averaging each span', () => {
+  const { processor, posted, name } = worklet(48_000);
+  assert.equal(name, 'grimoire-mic');
+  // 100 ms at 48 kHz, in the 128-sample blocks a browser gives: a level of a half, then a ramp of three.
+  const input = new Float32Array(4800).fill(0.5);
+  input.set([0.1, 0.2, 0.3], 0);
+  for (let at = 0; at < input.length; at += 128) processor.process([[input.subarray(at, at + 128)]]);
+  assert.equal(posted.length, 1, 'one frame of 1600 samples');
+  assert.equal(posted[0].length, 1600);
+  assert.equal(posted[0][0], 6553, 'the first sample is the mean of the first three');
+  assert.equal(posted[0][1], 16383);
+  // A rate that is not a whole multiple still gives 16 000 samples a second: 4500 samples at 44.1 kHz are one frame and a little.
+  const odd = worklet(44_100);
+  odd.processor.process([[new Float32Array(4500).fill(-1)]]);
+  assert.equal(odd.posted.length, 1);
+  assert.equal(odd.posted[0][5], -0x8000, 'full scale down is the lowest sample');
+  assert.equal(processor.process([[]]), true, 'no input keeps it running');
+});
 
 /** A line as the computer sends it down: the line number in 4 bytes, then the WAV. */
 const lineDown = (line, wav) => {
