@@ -1144,9 +1144,10 @@ async function dismissFlagged($: EngineInterface) {
 // fixed `gh pr list` a minute for the cards that name no repository, and the
 // same argument list for the repositories the cards name, taking turns (issue 408), with that
 // checked owner/name as GH_REPO in the run's environment, so no roster text,
-// number or title reaches the poll's command line. A pill press runs the other
-// list, `gh pr view <number> --web` (issue 513, S2), whose number is the one
-// checked value on its command line. The answers, and the numbers known
+// number or title reaches the poll's command line. A to-do's pull request link
+// press runs the other list, `gh pr view <number> --web` (issue 560), whose number
+// is the one checked value on its command line; a pill press runs no `gh`
+// (GRIM-204). The answers, and the numbers known
 // to be merged, stay in the module for the session and never enter plugin
 // state; a reload starts them over. `gh`'s error text is never read, shown or stored.
 
@@ -1701,7 +1702,7 @@ type OpenerWords = { none: string; failed: (program: string) => string; done?: (
 // host is proven below) given one address as one argument, with no shell, for at
 // most 15 s, one press per address at a time. The address is a link the caller
 // built from constants and a checked id: the card app link, a Codex member's chat,
-// or (the-pact#580) a Linear item's page.
+// (the-pact#580) a Linear item's page, or (GRIM-204) a pill's pull request page.
 async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
   if (linking.has(app)) return
   linking.add(app)
@@ -1733,32 +1734,29 @@ async function hostOpen($: EngineInterface, app: string, words: OpenerWords) {
   }
 }
 
-// A pill press (issue 513, S2): `gh pr view <number> --web`, built by
-// `ghViewRun` from the card's number and the repository `prRepo` gives,
-// after the same host check the poll takes. The card is found again by place
-// and title; one that moved, or has no link, does nothing. Any failure shows
-// the one fixed toast, with none of `gh`'s text.
+// A pill press (issue 513, S2; GRIM-204): the pull request's github.com page,
+// built by `prUrl` from the card's checked number and the repository `prRepo`
+// gives, goes to the host opener Open in app uses (`hostOpen`), as one argument
+// with no shell. No `gh` runs, so no `gh` login stands between the press and the
+// page: Claude Code hands its own environment to the mod's runs, and a `gh` set
+// up there for another identity can fail every run. The card is found again by
+// place and title; one that moved, or has no link, does nothing. A failed start
+// or no opener shows the one fixed toast; a finished run shows nothing, as
+// explorer.exe exits 1 even when it hands the page on.
 const PILL_FAILED = 'Could not open the pull request'
 async function openPill($: EngineInterface, c: Card) {
   const number = prNumber(c)
   const repo = prRepo(c, prAnswer(c, ghAnswers, namedAnswers()), ghRepo)
-  if (number === undefined || repo === undefined || prUrl(repo, number) === undefined) return
-  const run = ghViewRun(number, repo)
-  try {
-    if (run === undefined || !(await hostTold($))) throw new Error('no run')
-    const ran = await $.process.run([...run.argv], run.init)
-    if (ran.exitCode !== 0) throw new Error('failed')
-  } catch {
-    $.ui.toast(PILL_FAILED)
-  }
+  const page = number === undefined || repo === undefined ? undefined : prUrl(repo, number)
+  if (page === undefined) return
+  await hostOpen($, page, { none: PILL_FAILED, failed: () => PILL_FAILED })
 }
 
 // A to-do's pull request link press on Desktop (issues 560 and the-pact#580): the pill's
-// route, `gh pr view <number> --web`, built by `ghViewRun` from the link's
+// old route, `gh pr view <number> --web`, built by `ghViewRun` from the link's
 // parse, with the repository behind a constant github.com host, after the same
 // host check. No `gh` run opens an issue: an issue link is the engine's Link,
-// with no press. One press per to-do at a time (the pill has no such guard;
-// this one is keyed on the to-do's id). Failure is a refused or failed start, a
+// with no press. One press per to-do at a time, keyed on the to-do's id. Failure is a refused or failed start, a
 // non-zero exit or a timeout, and shows the one fixed toast.
 const LINK_FAILED = 'Could not open the page'
 const visiting = new Set<string>()
