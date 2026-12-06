@@ -5,7 +5,7 @@
 //
 // The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
 // only, for that chat's own page (docs/spec/0035-voice-page-shows-who-said-what.md, S3). No heard word
-// goes to a file, a log, an error or any answer but that page's `voice_view`.
+// goes to a file, a log, an error or any answer but that page's `voice_view`: never to a phone's.
 
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
@@ -22,7 +22,9 @@ export type VoiceBrowser = {
   call(who: Caller, engine: Args, meta: unknown): Promise<Answer>
   /** How many calls of the page a restart waits for: not those that only wait for voice to start or end. */
   answering(): number
-  /** Answers one call of the page as this computer's page has it, for the phone listener, which says what a phone may call (docs/spec/0034-incantation-from-a-phone.md, S7.6). */
+  /** Answers one call of a phone's page, for the phone listener, which says what a phone may call
+   *  (docs/spec/0034-incantation-from-a-phone.md, S7.6): as this computer's page has it, without the
+   *  heard lines and without the switch. */
   page(body: unknown): Promise<object>
   close(): void
   /** How many lines the list holds. Here for the tests. */
@@ -110,7 +112,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
 
   const web = openWeb({
     page: browserVoicePage(),
-    answer: answerPage,
+    answer: body => answerPage(body, false),
     opener: { ...opener, open: async link => (takeLink ? takeLink(link) : opener.open(link)) },
     answered,
     ended: () => [...waiting].forEach(end => end()),
@@ -142,9 +144,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
 
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
 
-  /** Answers when voice is no longer as the page knows it, and at the latest after `NEXT_MS`. */
-  function next(isOn: unknown): Promise<PageAnswer> {
-    seenAt = Date.now()
+  /** Answers when voice is no longer as the page knows it, and at the latest after `NEXT_MS`. A phone's
+   *  wait is not this computer's page: it keeps no page counted as there, and no restart waits less for it. */
+  function next(isOn: unknown, isPhone: boolean): Promise<PageAnswer> {
+    if (!isPhone) seenAt = Date.now()
     return new Promise(done => {
       const end = () => {
         clearInterval(looks)
@@ -155,32 +158,33 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
       const look = () => void (isOnNow() !== isOn && end())
       const looks = setInterval(look, LOOK_MS)
       const patience = setTimeout(end, NEXT_MS)
-      waiting.add(end)
+      if (!isPhone) waiting.add(end)
       look()
     })
   }
 
-  function view(): PageAnswer {
+  function view(isPhone: boolean): PageAnswer {
     const mic = readMic(home)
     if (!mic) {
       lines = []
       return { data: { state: 'ready' } }
     }
-    // Only the page that the holder opened gets the list (0035, S3.6).
-    const isHolders = isSame(pageOpener, holder)
+    // Only the page that the holder opened gets the list (0035, S3.6); a phone never does, as it holds
+    // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
+    const isHolders = !isPhone && isSame(pageOpener, holder)
     if (isHolders) add()
     return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines }), missed: [], notices: [] } }
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
-  async function answerPage(body: unknown): Promise<PageAnswer> {
+  async function answerPage(body: unknown, isPhone = false): Promise<PageAnswer> {
     const { tool, inputs } = (body ?? {}) as Args
     const { act, isOn } = (inputs ?? {}) as Args
     switch (tool) {
       case 'voice_next':
-        return next(isOn)
+        return next(isOn, isPhone)
       case 'voice_view':
-        return view()
+        return view(isPhone)
       case 'voice_mute':
         // The listener does it a moment later, and the page sees that at a next look.
         return 'refused' in writeMicCommand(act, home) ? { refused: VOICE_PAGE_SAYS.unmuted } : { data: {} }
@@ -268,7 +272,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: body => ((body as Args | null)?.tool === 'voice_multiplayer' ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body)),
+    page: body => ((body as Args | null)?.tool === 'voice_multiplayer' ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true)),
     close: () => {
       lines = []
       web.close()

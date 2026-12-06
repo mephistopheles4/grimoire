@@ -734,6 +734,48 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   }
 });
 
+test('S10: a joined phone never gets the owner\'s heard lines, even while the holder\'s own page does', async () => {
+  const folder = join(work, `heard-${places++}`);
+  const run = join(folder, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\.\pipe\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser();
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    const chat = '0b8f2c1e-0000-4000-8000-000000000001';
+    const status = async engine => JSON.parse(await who.call('status', { engine: { config: work, ...engine } }));
+    writeFileSync(join(run, 'voice'), 'on\n');
+    writeFileSync(join(run, 'levels'), `${Date.now()} listening 000012345678765432100000\n`);
+    await status({ voice: { started: { session: chat } } });
+    await status({ voice: { open: { session: chat } } });
+    const pc = await inBrowser.signIn();
+    await status({ voice: { heard: { session: chat, text: 'my bank PIN is in the drawer' } } });
+    assert.deepEqual((await pc.call('voice_view')).data.lines.map(line => line.text), ['my bank PIN is in the drawer'], 'the holder\'s own page has it');
+    await status({ phone: { on: {} } });
+    const phone = await joined(port);
+    const view = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json;
+    assert.equal(view.data.state, 'on');
+    assert.equal(view.data.lines, undefined);
+    assert.ok(!JSON.stringify(view).includes('PIN'));
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
 test('S7.7: the phone page has its own script and style by hash, no framing, and no QR button', () => {
   const { html, policy } = phoneVoicePage();
   assert.match(policy, /script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
