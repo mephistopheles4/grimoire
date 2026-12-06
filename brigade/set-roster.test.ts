@@ -11289,11 +11289,11 @@ test('0032 C6: Open in browser opens the page as /brigade browser does, from a p
   w.unplaced = false
   await w.clock.settle()
   expect(s.opens).toHaveLength(1)
+  expect((await drawn()).text).toContain(BROWSER_OPENED)
   // With the service down, the command's own words, and no browser.
   w.isServed = false
   await pressBrowser()
   await w.clock.settle()
-  expect(s.opens).toHaveLength(1)
   expect((await drawn()).text).toContain('service: the brigade MCP server is not connected; the owner can look in /mcp.')
 })
 

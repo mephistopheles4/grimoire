@@ -3272,13 +3272,16 @@ const isBrowserProof = (proof: unknown): proof is BrowserProof =>
   ((proof as { via?: unknown }).via === 'composer' || ((proof as { via?: unknown }).via === 'press' && (proof as { placed?: unknown }).placed === true))
 
 /** Opens the panel in a browser for the owner, as `/brigade browser` always
- *  has, and gives the words to show them. Any proof but the two above opens
- *  nothing and gives none. */
+ *  has, and gives the words to show them. The proof is a tag its two callers
+ *  write once their own check has passed: `isTypedHere` for the command, the
+ *  placed check for the press. Any other value opens nothing and gives none. */
 async function openInBrowser($: EngineInterface, proof: unknown): Promise<string | undefined> {
   if (!isBrowserProof(proof)) return undefined
   // A pane that is shown stays as it is, its search and its tab included. A
-  // press came from a placed pane, so only the command opens one.
-  if (proof.via === 'composer' && (timers.length === 0 || (await paneListed($))?.isPlaced !== true)) {
+  // press comes from a placed pane, but one whose reads have not started yet
+  // (a late offer) is opened here as the command opens it, or the seat would
+  // be given up at once below.
+  if (timers.length === 0 || (await paneListed($))?.isPlaced !== true) {
     lateOffer = false
     const { opened, offer } = await openPane($, true)
     if (offer === 'offered') await wakeLead($)
@@ -4138,7 +4141,7 @@ export const register: Register = on => {
     // Open in browser (spec 0032, S5): the same proof of the owner as a raise
     // of the level, the pane listed and placed, or the press opens nothing.
     if (e.element === 'browser') {
-      if ((await paneListed($).catch(() => undefined))?.isPlaced === true) {
+      if (await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)) {
         browserSaid = await openInBrowser($, { via: 'press', placed: true })
         await redraw($)
       }
