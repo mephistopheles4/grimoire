@@ -1,0 +1,563 @@
+{
+  "title": "How grimoire's help site is set up",
+  "eyebrow": "GRIM-189 · site setup · 6 December 2026",
+  "problem": "grimoire gets a new help site on GitHub Pages, built with Astro, with the gallery inside it. This box decides where the site's source lives, how a change reaches the live site, and what a grimoire install then carries. A plugin install copies this repository's main branch, so a file on main goes to every user's machine. About ten links in the READMEs point at gallery page names, and they must keep working. While this stays open, the build cannot start and the old gallery stays as it is.",
+  "who": "The owner, who reviews and merges the site's changes, and every person who installs grimoire or follows a README link.",
+  "when": "Before the build starts. The composition sketches do not wait for it.",
+  "dims": [
+    {
+      "id": "src",
+      "name": "Where the site source lives",
+      "question": "Which repository and branch hold the site's Astro source?",
+      "problem": "The site source is the Astro project: its pages, layouts, styles and npm package list. It must live in some git repository and branch. The place decides who reviews it, which checks run on it, and whether installs copy it. The owner asked to see the options before a separate repository is made.",
+      "opts": [
+        {
+          "id": "src-repo",
+          "label": "A separate repository, for example mephistopheles4/grimoire-site.",
+          "short": "Separate repository",
+          "src": "GRIM-189 description; lead's first pick"
+        },
+        {
+          "id": "src-main",
+          "label": "A folder on this repository's main branch, for example site/.",
+          "short": "Folder on main",
+          "src": "Head chef, 6 December"
+        },
+        {
+          "id": "src-branch",
+          "label": "A separate branch in this repository, for example site, with only the site source on it.",
+          "short": "Site branch here",
+          "chosen": true,
+          "src": "Head chef, 6 December"
+        },
+        {
+          "id": "src-shared",
+          "label": "One repository shared with the pact's site, so both sites use one doc layout.",
+          "short": "Shared with the pact",
+          "src": "GRIM-189 description"
+        },
+        {
+          "id": "src-none",
+          "label": "No site source. Keep today's generator script and only restyle its index page.",
+          "short": "No new source",
+          "strawman": true,
+          "src": "strawman: none"
+        }
+      ]
+    },
+    {
+      "id": "stack",
+      "name": "What builds the pages",
+      "question": "Which tool turns the source into the static site?",
+      "problem": "A static site is plain HTML files that GitHub Pages serves. Astro is a site builder that runs on Node and installs npm packages. The current gallery uses a Node script with no packages. The head chef kept Astro unless this box shows a reason to change.",
+      "opts": [
+        {
+          "id": "stack-astro",
+          "label": "Astro, built to plain static pages, as the pact's site is.",
+          "short": "Astro",
+          "chosen": true,
+          "src": "Head chef, decision 356"
+        },
+        {
+          "id": "stack-script",
+          "label": "A Node script with no npm packages, grown from scripts/build-pages.mjs.",
+          "short": "Script, no packages",
+          "src": "Current repository"
+        },
+        {
+          "id": "stack-hand",
+          "label": "Pages written by hand as HTML files.",
+          "short": "HTML by hand",
+          "strawman": true,
+          "src": "strawman: by hand"
+        }
+      ]
+    },
+    {
+      "id": "deploy",
+      "name": "How the site goes live",
+      "question": "Which workflow builds the site and puts it on GitHub Pages?",
+      "problem": "GitHub Pages serves a site for one repository. It takes the files from a workflow that runs in that same repository, or from a branch of that repository. Today this repository's pages workflow builds the gallery and deploys it.",
+      "opts": [
+        {
+          "id": "deploy-here",
+          "label": "This repository's pages workflow builds the site and deploys it with the GitHub Pages actions, as it does today.",
+          "short": "This repo's workflow",
+          "chosen": true,
+          "src": ".github/workflows/pages.yml"
+        },
+        {
+          "id": "deploy-push",
+          "label": "Another repository's workflow builds the site and pushes the files to a branch of this repository that Pages serves.",
+          "short": "Push from elsewhere",
+          "src": "argued alternative for a separate repository"
+        },
+        {
+          "id": "deploy-own",
+          "label": "The site's own repository turns on its own GitHub Pages site.",
+          "short": "Site repo's own Pages",
+          "src": "argued alternative for a separate repository"
+        }
+      ]
+    },
+    {
+      "id": "addr",
+      "name": "The site's address",
+      "question": "At which address do readers find the site?",
+      "problem": "The address today is mephistopheles4.github.io/grimoire/. The plugin manifest names it as the homepage, and the READMEs link to pages under it. A GitHub project site's address takes the repository's name.",
+      "opts": [
+        {
+          "id": "addr-keep",
+          "label": "Keep mephistopheles4.github.io/grimoire/.",
+          "short": "Keep the address",
+          "chosen": true,
+          "src": ".claude-plugin/plugin.json homepage"
+        },
+        {
+          "id": "addr-domain",
+          "label": "A custom domain, for example a name under aymandiab.com.",
+          "short": "Custom domain",
+          "src": "GRIM-189, open questions"
+        },
+        {
+          "id": "addr-new",
+          "label": "The address of the site's own repository, for example mephistopheles4.github.io/grimoire-site/.",
+          "short": "New github.io path",
+          "src": "follows from the site repository's own Pages"
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "name": "The old gallery addresses",
+      "question": "What happens to the page names the READMEs link to?",
+      "problem": "The gallery has about fifteen pages, each named from its source path, for example docs-decisions-publish-eagle-eye.html. About ten links in README.md and the skill READMEs point at these names. Copies of those READMEs already exist on users' machines and cannot be changed.",
+      "opts": [
+        {
+          "id": "links-same",
+          "label": "Each gallery page keeps its name at the site root.",
+          "short": "Same names at root",
+          "src": "Head chef: keep the deep-linked addresses working"
+        },
+        {
+          "id": "links-stub",
+          "label": "The gallery moves under a new path, and each old name becomes a small page that sends the reader to the new one.",
+          "short": "Moved, with redirects",
+          "src": "argued"
+        },
+        {
+          "id": "links-break",
+          "label": "The gallery moves, and the old names stop working.",
+          "short": "Let old links break",
+          "strawman": true,
+          "src": "strawman: none; owner's set, 6 December",
+          "chosen": true
+        }
+      ]
+    },
+    {
+      "id": "docs",
+      "name": "Where the help text is written",
+      "question": "Where does the text of the skill pages come from?",
+      "problem": "Each skill already has a README in this repository, and the main README describes all five. The help pages can show that text, or carry their own. Two copies of one text drift apart unless something keeps them the same.",
+      "opts": [
+        {
+          "id": "docs-render",
+          "label": "The build reads the READMEs and docs from this repository's main branch and renders them as the help pages.",
+          "short": "Rendered from READMEs",
+          "src": "GRIM-189: only the docs it renders come from here"
+        },
+        {
+          "id": "docs-own",
+          "label": "The help pages are written in the site source, apart from the READMEs.",
+          "short": "Written for the site",
+          "strawman": true,
+          "src": "strawman: opposite; owner's set, 6 December",
+          "chosen": true
+        },
+        {
+          "id": "docs-mix",
+          "label": "The home and install pages are written for the site. Each skill page renders that skill's README.",
+          "short": "Site intro, README body",
+          "src": "argued"
+        }
+      ]
+    },
+    {
+      "id": "tie",
+      "name": "Which site version a deploy uses",
+      "question": "When the site and the docs live apart, which commit of the site source does a deploy build?",
+      "problem": "When the site source and the docs live in two places, a deploy must pick one commit of each. The docs come from main. The site source can come from its newest commit, or from a commit that main names and a pull request moves. When both live on main, one commit holds both.",
+      "opts": [
+        {
+          "id": "tie-newest",
+          "label": "Each deploy builds the newest commit of the site source with the newest docs on main.",
+          "short": "Newest of each",
+          "src": "argued"
+        },
+        {
+          "id": "tie-pinned",
+          "label": "Main names one commit of the site source. A pull request on main moves it to a new commit.",
+          "short": "Pinned, moved by PR",
+          "src": "Lead's first pick (option a); owner's set, 6 December",
+          "chosen": true
+        },
+        {
+          "id": "tie-one",
+          "label": "The site source and the docs are in the same commit on main.",
+          "short": "Same commit",
+          "src": "follows from a folder on main"
+        }
+      ]
+    },
+    {
+      "id": "carry",
+      "name": "What a grimoire install may carry",
+      "question": "May the site's source go to users' machines with each install?",
+      "problem": "A Claude Code plugin install copies the whole main branch twice: a marketplace copy, and a cache copy per version. The cache copy of version 0.280.0 on this machine is 15 MB and holds docs, tests and evals. The skills command copies only the skill folders. The owner raised this cost.",
+      "opts": [
+        {
+          "id": "carry-none",
+          "label": "An install carries nothing new for the site.",
+          "short": "Nothing new",
+          "chosen": true,
+          "src": "Owner, raised in GRIM-189"
+        },
+        {
+          "id": "carry-source",
+          "label": "An install also carries the site source and its npm package list.",
+          "short": "Site source too",
+          "strawman": true,
+          "src": "strawman: opposite"
+        }
+      ]
+    }
+  ],
+  "rel": {
+    "src-repo": {
+      "why": "A new public repository holds only the site. It gets its own issues, pull requests and checks. Making it is a public act that the owner does.",
+      "rel": [
+        [
+          "tie-one",
+          "conf",
+          "The site source and the docs are in two repositories, so no single commit can hold both.",
+          "argued"
+        ]
+      ],
+      "notes": [
+        "The repository's own checks, such as athanor, zizmor and the skill scan, would need to be set up again there."
+      ]
+    },
+    "src-main": {
+      "why": "The site sits beside the skills on main. One pull request can change a skill and its help page together.",
+      "rel": [
+        [
+          "carry-none",
+          "conf",
+          "The Claude Code marketplace copy on this machine holds the whole main tree, so a folder on main goes to every plugin install.",
+          "measured",
+          "~/.claude/plugins/marketplaces/mephistopheles4 and cache/mephistopheles4/grimoire/0.280.0, read 6 December"
+        ],
+        [
+          "tie-one",
+          "req",
+          "The site source and the docs are in one tree, so each commit of main holds one version of both.",
+          "argued"
+        ]
+      ],
+      "notes": [
+        "Astro on main would add the first npm package list to a repository that has no package.json at its root today."
+      ]
+    },
+    "src-branch": {
+      "why": "A branch in this repository holds only the site source and has its own history. Pull requests, checks and issues stay in one repository, and no new repository is made.",
+      "rel": [
+        [
+          "tie-one",
+          "conf",
+          "The site source is on its own branch, so a commit on main does not hold it.",
+          "argued"
+        ],
+        [
+          "deploy-own",
+          "conf",
+          "The branch is in this repository, so no other repository serves the site.",
+          "argued"
+        ],
+        [
+          "deploy-here",
+          "req",
+          "Only a workflow in this repository can deploy to its Pages site without a credential from elsewhere, so the branch is built here.",
+          "argued"
+        ]
+      ],
+      "notes": [
+        "Measured on this machine: the Claude Code marketplace copy is a shallow clone that fetches only main. A site branch is not in it.",
+        "Not measured: how the Codex and Antigravity plugin installs clone the repository. If one of them fetches every branch, the branch's files reach that install's git data, though not its working files.",
+        "Branch protection, Dependabot and the CI checks must name the site branch as well as main."
+      ]
+    },
+    "src-shared": {
+      "why": "One repository holds the pact's site and grimoire's site, so both can use one doc layout.",
+      "rel": [
+        [
+          "tie-one",
+          "conf",
+          "The site source is in another repository, so no single commit holds it and grimoire's docs.",
+          "argued"
+        ]
+      ],
+      "notes": [
+        "The pact's site lives in the-pact repository and deploys to Cloudflare. Sharing it means grimoire's build checks out the-pact.",
+        "The owner asked for a new look, so a shared layout gives less than the original ask expected."
+      ]
+    },
+    "src-none": {
+      "why": "Nothing new is built. The index page gets the new look, and the gallery stays a list of pages.",
+      "rel": [
+        [
+          "stack-astro",
+          "conf",
+          "With no new source, there is no Astro project to build.",
+          "argued"
+        ],
+        [
+          "docs-render",
+          "conf",
+          "Today's generator renders artifact files, not READMEs, so no help page comes from a README.",
+          "argued"
+        ],
+        [
+          "docs-mix",
+          "conf",
+          "Today's generator renders artifact files, not READMEs, so no help page comes from a README.",
+          "argued"
+        ]
+      ]
+    },
+    "stack-astro": {
+      "why": "The pact's site uses Astro, and its doc plumbing from PACT-180 can be used again. Astro needs npm packages, so the source carries a package list and a lock file."
+    },
+    "stack-script": {
+      "why": "A Node script with no packages keeps the repository free of npm packages. The script must then do the work Astro does: layouts, menus, Markdown to HTML.",
+      "notes": [
+        "A Markdown renderer with no packages must be written and kept by hand."
+      ]
+    },
+    "stack-hand": {
+      "why": "Each page is an HTML file written by hand. No build runs.",
+      "rel": [
+        [
+          "docs-render",
+          "conf",
+          "A page written by hand does not read the READMEs, so no page is rendered from them.",
+          "argued"
+        ],
+        [
+          "docs-mix",
+          "conf",
+          "A page written by hand does not read the READMEs, so no skill page renders its README.",
+          "argued"
+        ]
+      ]
+    },
+    "deploy-here": {
+      "why": "This repository's pages workflow already has the Pages permissions on its deploy job. It can check out a public repository or another branch with no extra credential.",
+      "rel": [
+        [
+          "addr-new",
+          "conf",
+          "This repository's Pages site is served under /grimoire/, not under another repository's name.",
+          "sourced",
+          "GitHub Pages docs: a project site's address is <owner>.github.io/<repository>"
+        ]
+      ]
+    },
+    "deploy-push": {
+      "why": "The site's repository builds the site and pushes the files into a branch of grimoire that Pages serves.",
+      "notes": [
+        "It needs a credential that can write to grimoire, kept in the other repository's secrets. That is a new place where a leak gives write access to grimoire.",
+        "Only a separate or shared repository needs it. When the source is in this repository, this repository's own workflow can build it."
+      ]
+    },
+    "deploy-own": {
+      "why": "The site's own repository turns on Pages. grimoire's Pages site is then retired or left to send readers on.",
+      "rel": [
+        [
+          "addr-new",
+          "req",
+          "A project site is served under its repository name, so a separate repository gets a new address without a custom domain.",
+          "sourced",
+          "GitHub Pages docs: a project site's address is <owner>.github.io/<repository>"
+        ]
+      ],
+      "notes": [
+        "Through its new address, the site's own Pages site also rules out the old page names at /grimoire/. The two edges together state it; no direct edge is added."
+      ]
+    },
+    "addr-keep": {
+      "why": "No link, manifest or bookmark changes."
+    },
+    "addr-domain": {
+      "why": "A name such as one under aymandiab.com. GitHub Pages supports a custom domain on a project site.",
+      "notes": [
+        "Not checked: whether GitHub sends the old github.io/grimoire/ path on to the custom domain. If it does not, old links need the redirect pages of the 'moved, with redirects' option."
+      ]
+    },
+    "addr-new": {
+      "why": "The address that a separate repository's own Pages site gets.",
+      "rel": [
+        [
+          "links-same",
+          "conf",
+          "The README links are absolute addresses under /grimoire/, so pages at a new path do not answer them.",
+          "argued"
+        ]
+      ]
+    },
+    "links-same": {
+      "why": "Each gallery page keeps its file name at the root of the site, so every old link works with no redirect."
+    },
+    "links-stub": {
+      "why": "The gallery can move under a path such as /gallery/. Each old name becomes a small page that sends the reader on.",
+      "notes": [
+        "About fifteen small pages to keep. A redirect page on GitHub Pages is an HTML page with a refresh tag; Pages has no server-side redirects."
+      ]
+    },
+    "links-break": {
+      "why": "The gallery moves and the old names are dropped.",
+      "notes": [
+        "Chosen by the owner on 6 December, over the earlier direction to keep the old names. The in-repository README links are fixed in the same change; installed copies keep the old links until they update."
+      ]
+    },
+    "docs-render": {
+      "why": "One text for each skill. The README is the source, and the site shows it.",
+      "notes": [
+        "README links are written relative to the repository, for example skills/eagle-eye. The build must rewrite them to site addresses or to GitHub."
+      ]
+    },
+    "docs-own": {
+      "why": "The site carries its own text. It can be written for the web reader, but it must be kept in step with the READMEs by hand.",
+      "notes": [
+        "Not ruled out by an edge. Its cost is a second copy of each skill text, kept in step by hand."
+      ]
+    },
+    "docs-mix": {
+      "why": "The home and install pages are written for the site. Each skill page renders its README, so the skill text has one source.",
+      "notes": [
+        "Same link rewrite as rendering every page from the READMEs."
+      ]
+    },
+    "tie-newest": {
+      "why": "A deploy runs on a push to main and on a push to the site source, and builds the newest of each.",
+      "notes": [
+        "With a separate repository, a push there does not start grimoire's workflow without a credential or a schedule. With a branch here, the same workflow can run on pushes to both branches."
+      ]
+    },
+    "tie-pinned": {
+      "why": "Main names the site commit to build. Each site change takes a second pull request on main to move the pin, and that pull request is the review point.",
+      "rel": [
+        [
+          "src-main",
+          "conf",
+          "On main, the site source and the docs are one tree, so there is no second commit to pin.",
+          "argued"
+        ]
+      ]
+    },
+    "tie-one": {
+      "why": "One commit holds both the site and the docs. A skill and its help page change in one pull request."
+    },
+    "carry-none": {
+      "why": "Users' installs stay the size they are now. This is the cost the owner raised."
+    },
+    "carry-source": {
+      "why": "The site source, its package list and its lock file go to each Claude Code plugin install, in the marketplace copy and in each version's cache copy.",
+      "notes": [
+        "Not ruled out by an edge. The owner raised the install size as a cost; only a folder on main brings it."
+      ]
+    }
+  },
+  "presets": [
+    {
+      "title": "As chosen",
+      "text": "A site branch in this repository, built by this repository's workflow, at the same address.",
+      "steps": [
+        {
+          "label": "Where the source lives",
+          "open": "src"
+        },
+        {
+          "label": "What installs carry",
+          "open": "carry"
+        },
+        {
+          "label": "Back to findings",
+          "open": null,
+          "view": "findings"
+        }
+      ]
+    },
+    {
+      "title": "A folder on main",
+      "text": "Put the source on main and see what it costs the installs.",
+      "reframe": "The problem becomes whether the owner accepts a larger install for one-pull-request changes.",
+      "steps": [
+        {
+          "label": "Folder on main",
+          "set": {
+            "src": "src-main",
+            "tie": "tie-one"
+          },
+          "open": "carry"
+        }
+      ]
+    },
+    {
+      "title": "The separate repository",
+      "text": "The lead's first pick: a separate repository, pinned from main.",
+      "steps": [
+        {
+          "label": "Separate repository, pinned",
+          "set": {
+            "src": "src-repo",
+            "tie": "tie-pinned"
+          },
+          "open": "tie"
+        }
+      ]
+    },
+    {
+      "title": "Its own Pages site",
+      "text": "Let the separate repository serve itself, and see what happens to the old links.",
+      "steps": [
+        {
+          "label": "Own Pages, new path",
+          "set": {
+            "src": "src-repo",
+            "deploy": "deploy-own",
+            "addr": "addr-new",
+            "tie": "tie-pinned"
+          },
+          "open": "links"
+        }
+      ]
+    },
+    {
+      "title": "The no-build run",
+      "text": "Set the 'no new source' strawman and see what it rules out.",
+      "steps": [
+        {
+          "label": "No new source",
+          "set": {
+            "src": "src-none"
+          },
+          "open": "stack"
+        }
+      ]
+    }
+  ],
+  "suspected": [
+    "What builds the pages: Astro → What an install may carry: site source too. Dropped as weakly connected: Astro does not decide where the source lives."
+  ]
+}

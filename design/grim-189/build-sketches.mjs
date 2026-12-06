@@ -57,7 +57,7 @@ const solo = process.argv[3];
 if (solo) {
   const head = html.slice(0, html.indexOf('<main'));
   const tail = html.slice(html.indexOf('<!-- ============================== templates'));
-  for (const tpl of ['a-home', 'a-doc', 'b-home', 'b-doc', 'c-home', 'c-doc']) {
+  for (const tpl of ['a-home', 'a-doc', 'b-home', 'b-doc', 'c-home', 'c-doc', 'd-home', 'd-doc']) {
     const page = `${head}<style>body{margin:0}.vp.solo{width:100%;zoom:1}</style>\n<div class="vp solo" data-tpl="${tpl}"></div>\n${tail}`;
     const file = join(solo, `${tpl}.html`);
     writeFileSync(file, page);

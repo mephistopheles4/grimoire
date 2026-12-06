@@ -4,7 +4,7 @@ Status: draft, from the owner's accepted set (6 December 2026). The composition
 (A, B or C) is still open on Impeccable's decision page; this spec covers how
 the site is set up, not its layout.
 
-## The set the owner accepted
+## S1. The set the owner accepted
 
 From the eagle-eye box "How grimoire's help site is set up", by voice through
 the lead: "Yeah, I agree with that set. Go for it."
@@ -20,7 +20,7 @@ the lead: "Yeah, I agree with that set. Go for it."
 | Which site version a deploy uses | A commit of `site` pinned on `main`, moved by a pull request |
 | What a grimoire install may carry | Nothing new |
 
-## Why a branch, and what that rests on
+## S2. Why a branch, and what that rests on
 
 Measured on this machine, 6 December: Claude Code's marketplace copy of
 grimoire is a shallow clone that fetches only `main`, and each version's cache
@@ -30,7 +30,7 @@ with every plugin install, and a `site` branch does not.
 Not measured: how Codex and Antigravity plugin installs clone. Measure that
 before the first deploy (acceptance claim 7).
 
-## Shape
+## S3. Shape
 
 - **`site` branch.** An orphan branch. It holds the Astro project at its root:
   `package.json`, the lock file, `astro.config.*`, `src/`, `public/`. It holds
@@ -58,7 +58,7 @@ before the first deploy (acceptance claim 7).
   addresses in the same pull request that first deploys the new site. The
   plugin manifests' `homepage` stays the site root.
 
-## Acceptance claims
+## S4. Acceptance claims
 
 1. The live site serves the new home page at `mephistopheles4.github.io/grimoire/`.
 2. Every box, flightpath and interview that `scripts/build-pages.mjs` renders
@@ -77,7 +77,7 @@ before the first deploy (acceptance claim 7).
    Pages write permissions.
 9. Each command on the site works as printed for the agent it names.
 
-## Branch upkeep
+## S5. Branch upkeep
 
 - Branch protection on `site` as on `main`: pull requests only.
 - Dependabot: an `npm` entry with `target-branch: site`; the existing
@@ -85,7 +85,7 @@ before the first deploy (acceptance claim 7).
 - The checks that run on `site` pull requests: the Astro build, and zizmor
   only if `site` carries a workflow (it should not).
 
-## Trade-offs
+## S6. Trade-offs
 
 - **Install size against one-pull-request changes.** A folder on `main` would
   let a skill and its help page change together. The owner raised install size,
@@ -97,7 +97,7 @@ before the first deploy (acceptance claim 7).
   site is a second copy of each skill's README; keeping them the same is by
   hand.
 
-## Open
+## S7. Open
 
 - The composition: A, B or C, on Impeccable's decision page.
 - Who creates the `site` branch and its protection: the owner, or a session

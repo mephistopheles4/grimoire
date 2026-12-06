@@ -55,6 +55,10 @@ a{color:var(--vl-structure);text-underline-offset:3px}
   .frame--desk .frame-win{overflow-x:auto}
 }
 
+
+/* ---------- D: B's band over C's plates ---------- */
+.c-cap h2 .pl-n{font-family:var(--vl-font-mono);font-weight:500;font-size:var(--vl-t-annot);letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);margin-left:auto}
+
 /* ---------- shared inside a sketched site ---------- */
 .site{container-type:inline-size;background:var(--vl-paper);color:var(--vl-ink);font-family:var(--vl-font-prose);font-size:16px;line-height:1.5;min-height:100%}
 .site h1,.site h2,.site h3{font-family:var(--vl-font-heading);font-weight:700;margin:0;text-wrap:balance}
@@ -718,6 +722,109 @@ a{color:var(--vl-structure);text-underline-offset:3px}
   <header class="c-bar">
     <span class="brand">{{mark:grimoire}} grimoire</span>
     <nav><a href="#" class="on keep">Skills</a><a href="#" class="keep">Install</a><a href="#">Gallery</a><a href="#">GitHub</a></nav>
+  </header>
+  <figure class="c-hero">
+    <svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg>
+    <figcaption><span>Plate I — the decision to publish this repository. Click an option and watch it recolour.</span><a href="#">Open full page · docs-decisions-publish-eagle-eye.html</a></figcaption>
+  </figure>
+  <div class="c-head">
+    <h1>{{mark:eagle-eye}} eagle-eye</h1>
+    <p class="say">A decision is made once it has been seen against the whole system.</p>
+  </div>
+  <div class="c-two">
+    <section><h2>Reach for it when</h2><p>Three or more decisions are open and one choice changes what is possible in another: picking the cheap database changes what the deployment can be, which changes who can be on call. Asked one at a time, those questions hide the thing you need to see.</p></section>
+    <section><h2>What it draws</h2><p>A <strong>morphological box</strong> — one row per decision, one cell per option, an edge wherever two options rule each other out or require each other — then a page that reads any configuration back. Not for two independent choices.</p>
+    <code class="cmd" style="margin-top:var(--vl-s3)"><b>$ </b>npx skills@latest add mephistopheles4/grimoire</code></section>
+  </div>
+  <section class="c-more">
+    <h2>More plates from eagle-eye</h2>
+    <div class="c-thumbs">
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" aria-hidden="true"><use href="#fig-box"/></svg><span>eagle-eye, about itself<code>skills-eagle-eye-examples-eagle-eye-skill.html</code></span></a>
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" aria-hidden="true"><use href="#fig-box"/></svg><span>A portable skill<code>docs-decisions-portable-skill.html</code></span></a>
+      <a href="#"><svg class="fig" viewBox="0 0 480 300" aria-hidden="true"><use href="#fig-box"/></svg><span>Publishing this repository<code>docs-decisions-publish-eagle-eye.html</code></span></a>
+    </div>
+  </section>
+</div>
+</template>
+
+<template id="d-home">
+<div class="site">
+  <header class="b-top">
+    <span class="brand">{{mark:grimoire}} grimoire</span>
+    <nav><a href="#" class="on keep">Install</a><a href="#">Skills</a><a href="#" class="keep">Gallery</a><a href="#">GitHub</a></nav>
+  </header>
+  <section class="b-band">
+    <div>
+      <h1>A spellbook of agent skills for AI. Install it for the agent you use.</h1>
+      <p class="sub">Five skills today. Skill folders work with any agent; the plugin also brings the Brigade pane and the mic band.</p>
+      <div class="b-seg" role="radiogroup" aria-label="Your agent"><span class="on">Claude Code</span><span>Codex</span><span>Antigravity</span><span>Any agent</span></div>
+    </div>
+    <div class="b-out">
+      <code class="cmd"><b>$ </b>claude plugin marketplace add mephistopheles4/grimoire
+<b>$ </b>claude plugin install grimoire@mephistopheles4</code>
+      <ul class="b-get">
+        <li><span>The five skills</span><span class="yes">YES</span></li>
+        <li><span>The Brigade pane and <code>/brigade</code></span><span class="yes">YES</span></li>
+        <li><span>incantation's mic band</span><span class="yes">YES</span></li>
+        <li><span>head-chef needs <code>node</code> 24 on your PATH</span><span class="yes">CHECK</span></li>
+      </ul>
+    </div>
+  </section>
+  <div class="c-intro">
+    <p>A <strong>skill</strong> is a folder of instructions your coding agent reads when the moment calls for it. Grimoire holds five. Each plate below is a page one of them drew.</p>
+    <a href="#">All example pages →</a>
+  </div>
+  <section class="c-plate">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg></div>
+    <div class="c-cap">
+      <h2>{{mark:eagle-eye}} eagle-eye <span class="pl-n">Plate I · live page</span></h2>
+      <p class="say">A decision is made once it has been seen against the whole system.</p>
+      <p>The decision to publish this repository. Click an option and watch it recolour. eagle-eye wrote it, about itself.</p>
+      <a class="go" href="#">Open the page<code>docs-decisions-publish-eagle-eye.html</code></a>
+    </div>
+  </section>
+  <section class="c-plate flip">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of a groundtrack page"><use href="#fig-track"/></svg></div>
+    <div class="c-cap">
+      <h2>{{mark:groundtrack}} groundtrack <span class="pl-n">Plate II · live page</span></h2>
+      <p class="say">A reader who did not write a change cannot see its shape.</p>
+      <p>A pull request, stepped through: what calls what, what each part hands back, and where it can break.</p>
+      <a class="go" href="#">Open the page<code>skills-groundtrack-examples-pr-313.html</code></a>
+    </div>
+  </section>
+  <section class="c-plate">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of a contract page"><use href="#fig-form"/></svg></div>
+    <div class="c-cap">
+      <h2>{{mark:contract}} contract <span class="pl-n">Plate III · live page</span></h2>
+      <p class="say">Agree the terms first. The prompt is build output.</p>
+      <p>An interview, one question at a time, written down as the contract a skill is generated from.</p>
+      <a class="go" href="#">Open the page<code>skills-contract-examples-release-notes.html</code></a>
+    </div>
+  </section>
+  <section class="c-plate flip">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the Brigade pane"><use href="#fig-pane"/></svg></div>
+    <div class="c-cap">
+      <h2>{{mark:head-chef}} head-chef <span class="pl-n">Plate IV · screenshot</span></h2>
+      <p class="say">Lead the sessions; let them do the work.</p>
+      <p>The Brigade pane: one row per session, the pull requests, the decisions the lead took, and a slider for how far it may go on its own.</p>
+    </div>
+  </section>
+  <section class="c-plate">
+    <div class="c-art"><svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of incantation's mic band"><use href="#fig-voice"/></svg></div>
+    <div class="c-cap">
+      <h2>{{mark:incantation}} incantation <span class="pl-n">Plate V · screenshot or video</span></h2>
+      <p class="say">A familiar at your shoulder. Think out loud together.</p>
+      <p>You talk with your session. It says a change back before it makes one and acts on your yes.</p>
+    </div>
+  </section>
+  </div>
+</template>
+
+<template id="d-doc">
+<div class="site">
+  <header class="b-top">
+    <span class="brand">{{mark:grimoire}} grimoire</span>
+    <nav><a href="#" class="keep">Install</a><a href="#" class="on">Skills</a><a href="#" class="keep">Gallery</a><a href="#">GitHub</a></nav>
   </header>
   <figure class="c-hero">
     <svg class="fig" viewBox="0 0 480 300" role="img" aria-label="Schematic of the eagle-eye decision page"><use href="#fig-box"/></svg>
