@@ -524,12 +524,12 @@ container serves it at the root, with no `grimoire` folder needed.
 11. On the home page and each skill page, the browser's network log shows
     requests to `grimoire.aymandiab.com` only, and `check-dist` fails on a
     page that names another host (tested by planting one).
-12. A build sends nothing to Astro's or Cloudflare's telemetry:
+12. Telemetry is off by setting, enforced (decision 430):
     `ASTRO_TELEMETRY_DISABLED=1` and `CF_SEND_TELEMETRY=false` are set in
-    Workers Builds and in `check.yml`. `CF_SEND_TELEMETRY` comes from the
-    pact's site README; whether `cf` 1.0.0-rc.2 reads it is open. So the
-    first build log must show `cf` reporting telemetry off. If `cf` prints no
-    such line, the claim fails and stays open for the owner.
+    Workers Builds and in `check.yml`, and the preflight refuses a build
+    without them. The first production build's log shows the preflight
+    passing with both set. `cf` 1.0.0-rc.2 prints no line on telemetry, so
+    whether it reads `CF_SEND_TELEMETRY` is not shown by the log.
 13. The fork test, a later confirmation and not a gate (decision 418): a pull
     request into `site` from a fork in a second GitHub account, whose
     `deploy:preview` only echoes a marker, does not build. No Workers build
