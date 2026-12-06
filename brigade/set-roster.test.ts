@@ -13292,10 +13292,29 @@ test('0033 S5.2: once the service started again and holds no key for the pane, A
   await w.clock.settle()
   const text = await textOf(mounted)
   expect(text).not.toContain('LLLL')
-  expect(text).toContain('the Brigade service started again, and gives no key to a session it served before')
+  expect(text).toContain('Allow and Show input are off in this pane: its key no longer counts')
   expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
-  // The mod does not ask again: a key asked on that connection would not be the mod's.
-  expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
+  // The mod asks once at once, so no model has a new connection's key unraced; this one is refused.
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+  await w.clock.advance(6000)
+  await w.clock.settle()
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+})
+
+test('0033 S5.2: a pane whose connection is new and holds no key asks at once, and goes on with the new key', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  // As after the shim itself started again: the service holds no key, and gives one on the first ask.
+  s.hasKey = false
+  s.keyAsks = 0
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  await textOf(mounted)
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+  expect(s.views.length).toBe(1)
 })
 
 test('0033 claim 15: an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {

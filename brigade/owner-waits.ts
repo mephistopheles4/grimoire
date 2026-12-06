@@ -4,7 +4,7 @@
 // tests read what the pane would draw. register.tsx asks the service and draws.
 //
 // The pane draws a title, the lead's note and the line count, and the input only after a press of
-// Show input, whole (./pane-key.ts, `drawnInput`). Allow is drawn only once the whole input has
+// Show input, which needs the pane's key, whole (./pane-key.ts, `drawnInput`). Allow is drawn only once the whole input has
 // been shown for 500 ms, and only while the pane holds its key; until then it is dim text with
 // the reason, which no press reaches.
 
@@ -87,12 +87,12 @@ export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack |
 
 const LACK_SAYS: Record<KeyLack, string> = {
   asking: 'Allow is off until the Brigade service gives this pane its key.',
-  refused: "Allow is off in this pane: the Brigade service gives one key per session, and this pane's went before it asked, to another call or to this pane before it reloaded. It comes back when this session starts again.",
-  unreached: 'Allow is off in this pane: the Brigade service has not answered its ask for a key yet. It asks again.',
-  lost: 'Allow and Show input are off in this pane: the Brigade service started again, and gives no key to a session it served before. They come back when this session starts again.',
+  refused: "Allow is off in this pane: the Brigade service gives one key per session, and this pane's went before it asked, to another call or to this pane before it reloaded. This session has to start again for it.",
+  unreached: 'Allow is off in this pane: the Brigade service has not answered its ask for a key yet. The pane asks again at each poll.',
+  lost: 'Allow and Show input are off in this pane: its key no longer counts, as after the Brigade service or its connection started again, and the service gave no new one, as it does for a session it served before or a key another call asked for first. They come back when this session starts again.',
 }
 
-/** Why Show input shows nothing: the input is the key's to open. */
+/** Why Show input shows nothing: the service gives an input only to a Show input signed under the pane's key. */
 export const noViewSays = (lack: KeyLack | undefined): string => (lack === undefined ? 'The Brigade service gave no nonce for this one yet. Show input again.' : LACK_SAYS[lack].replace(/^Allow is off/, 'Allow and Show input are off'))
 
 /** What the press of an item's button is, read from its key whole. */

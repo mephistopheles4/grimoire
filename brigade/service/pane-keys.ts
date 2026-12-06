@@ -2,15 +2,17 @@
 // Claude Code lead shows the owner its members' held requests and owner's-list entries under
 // "Waiting on you", and how the owner's press there allows, denies or leaves one.
 //
-// The mod asks for a key as it loads, through `status` with an `engine` input. The service gives
-// one random key per connection, on that connection's first ask, never again on it, and counts it
-// only on that connection: a model shares its connection with its mod, and the key tells the
-// mod's presses from anything the model sends. Show input needs it too, so no input reaches a
-// caller without the key: an HMAC under it of a nonce the list gave and the item's id. A press carries no key, only an HMAC-SHA-256 under
-// it of a nonce the service gave with the input and the SHA-256 of the input the pane drew
-// (../pane-key.ts). The service counts it only when the HMAC holds over its own SHA-256 of the
-// input it holds at the press, and each nonce counts once. Keys and nonces live in memory alone,
-// for as long as the connection lasts.
+// The mod asks for a key as it loads, through `status` with an `engine` input, and again at each
+// poll until an ask reaches the service. The service gives one random key per connection, on that
+// connection's first ask, never again on it, and counts it only on that connection: a model shares
+// its connection with its mod, and the key tells the mod's presses from anything the model sends.
+// It gives none on a shim's reconnect or to an older copy (`Caller.mayKeyPane`), whose mod asks
+// for none. Show input needs the key too, so no input reaches a caller without it: an HMAC under
+// it of a nonce the list gave and the item's id. A press carries no key, only an HMAC-SHA-256
+// under it of a nonce the service gave with the input, the SHA-256 of the input the pane drew and
+// the decision (../pane-key.ts). The service counts it only when the HMAC holds over its own
+// SHA-256 of the input it holds at the press, and each nonce counts once. Keys and nonces live in
+// memory alone, for as long as the connection lasts.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { KEY_BYTES, pressMessage, viewMessage } from '../pane-key.ts'
@@ -83,10 +85,11 @@ export function openPaneKeys({ folder, members }: { folder: string; members: Pic
     const { id, nonce, mac } = given
     if (typeof id !== 'string' || typeof nonce !== 'string' || typeof mac !== 'string' || !HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.input }
     const meant = own.views.get(id)
-    // A view's nonce counts once, whatever comes of the call; the next list gives a new one.
-    if (meant !== undefined) own.views.delete(id)
     if (meant === undefined || meant !== nonce) return { refused: PANE_KEY_REFUSALS.nonce }
+    // A view's nonce goes once it is used, and not on a wrong signature: one under a 256-bit key is
+    // not guessed, and a caller with no key, which can read the list, cannot spend the pane's nonce.
     if (!holds(own.key, viewMessage(nonce, id), mac)) return { refused: PANE_KEY_REFUSALS.mac }
+    own.views.delete(id)
     const item = waiting(who).find(one => one.id === id)
     if (!item) return { refused: PANE_KEY_REFUSALS.item }
     const next = fresh()

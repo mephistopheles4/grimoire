@@ -16,4 +16,5 @@ import '../brigade/service/local-files.test.mjs';
 import '../brigade/service/mic.test.mjs';
 import '../brigade/service/pulls.test.mjs';
 import '../brigade/service/panel.test.mjs';
+import '../brigade/service/pane-keys.test.mjs';
 import '../brigade/service/web.test.mjs';

@@ -3209,6 +3209,20 @@ async function askKeyOnce($: EngineInterface) {
   }
 }
 
+/** A refusal that says the key this pane signs with is not the service's for its connection (words.ts, PANE_KEY_REFUSALS). */
+const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
+
+/** The key this pane held counts no more: the service holds none for its connection, or another
+ *  key under it. Asks once at once, and says Allow and Show input are off when that is refused. */
+async function keyGone($: EngineInterface) {
+  paneKey = undefined
+  shownInputs.clear()
+  keyReached = false
+  await askPaneKey($)
+  if (paneKey === undefined && keyReached) keyLack = 'lost'
+  await redraw($)
+}
+
 /** Lists what waits on the owner, and redraws when it changed. */
 async function pollWaits($: EngineInterface, live: () => boolean) {
   try {
@@ -3217,13 +3231,10 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     const got = await askPane($, { waiting: true })
     const list = typeof got === 'string' ? waitsOf(got) : undefined
     if (list === undefined || !live()) return
-    // The service holds no key for this connection: it started again, and the shim's new connection gets none.
-    if (!list.hasKey && paneKey !== undefined) {
-      paneKey = undefined
-      keyLack = 'lost'
-      shownInputs.clear()
-      await redraw($)
-    }
+    // The service holds no key for this connection, which is a new one: the pane asks at once, so no
+    // model has it unraced. A reconnect after the service started again gets none, nor a connection
+    // whose key a model asked first.
+    if (!list.hasKey && paneKey !== undefined) await keyGone($)
     const before = JSON.stringify(ownerWaits)
     ownerWaits = list.items
     for (const id of [...shownInputs.keys(), ...waitSaid.keys()]) {
@@ -3253,6 +3264,7 @@ async function showWait($: EngineInterface, id: string): Promise<Shown | undefin
   const got = await askPane($, { show: { id, nonce, mac: signView(paneKey, nonce, id) } })
   if (typeof got !== 'string') {
     if (got !== undefined) waitSaid.set(id, got.refused)
+    if (got !== undefined && isKeyRefusal(got.refused)) await keyGone($)
     return undefined
   }
   const shown = shownOf(got, await $.clock.now())
@@ -3290,6 +3302,7 @@ async function pressWait($: EngineInterface, act: 'show' | 'hide' | 'allow' | 'd
     const got = await askPane($, { press: { id, decision: act, nonce: shown.nonce, mac } })
     const said = typeof got === 'string' ? (JSON.parse(got) as { said?: unknown }).said : undefined
     waitNote = typeof got === 'object' ? got.refused : typeof said === 'string' ? said : 'The Brigade service did not answer, so nothing may have changed.'
+    if (typeof got === 'object' && isKeyRefusal(got.refused)) await keyGone($)
   } catch {
     waitNote = 'The Brigade service did not answer, so nothing may have changed.'
   }

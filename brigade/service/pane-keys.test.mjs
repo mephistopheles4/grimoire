@@ -11,13 +11,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hmacSha256Hex, keyOf, pressMessage, viewMessage } from '../pane-key.ts';
 import { DEFAULTS } from './names.ts';
+import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { checkout, connect, request, standIn } from './stand-in.mjs';
 import { PANE_KEY_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
-// The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel.
-process.env.CLAUDE_CONFIG_DIR = work;
+// The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel:
+// the one the service sees when called, which another suite in the same run may have set.
+const config = () => ownConfig();
 const folder = checkout(join(work, 'repo'));
 const open = [];
 let at, harness, count = 0;
@@ -45,8 +47,8 @@ async function lead(hello = { paneKey: 1 }) {
   const client = await connect(at, { folder, ...hello });
   await client.ask('initialize', {});
   let key;
-  const pane = async (given, config = work) => {
-    const text = await client.call('status', { engine: { ...(config === null ? {} : { config }), pane: given } });
+  const pane = async (given, named = config()) => {
+    const text = await client.call('status', { engine: { ...(named === null ? {} : { config: named }), pane: given } });
     const answer = text.startsWith('Refused: ') ? text : JSON.parse(text);
     if (given.key === true && answer.key) key = answer.key;
     return answer;
@@ -97,7 +99,7 @@ test('claim 17: a connection gets one key, on its first ask, never again; anothe
   // A member is no lead, and asks for nothing.
   await one.call('start', request({ folder, name: 'worker' }));
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
-  assert.equal(await member.call('status', { engine: { config: work, pane: { key: true } } }), refused(SEAT_REFUSALS.client));
+  assert.equal(await member.call('status', { engine: { config: config(), pane: { key: true } } }), refused(SEAT_REFUSALS.client));
 });
 
 test('claim 17: a press with a valid HMAC over the service\'s nonce and the SHA-256 of the input it holds allows, once, and the record names the pane', async () => {
@@ -141,6 +143,8 @@ test('claim 17: no key, a wrong key, a used nonce, another input\'s SHA-256, or 
   assert.deepEqual([listed.hasKey, listed.items], [false, []]);
   // On the mod's own connection, Show input signed with another key, or with a nonce the list never gave, shows nothing.
   assert.equal(await one.view(id, otherKey), refused(PANE_KEY_REFUSALS.mac), 'a view signed with another key');
+  // That spent nothing: the pane's own Show input still works with the nonce the list gave.
+  assert.equal((await one.view(id)).input, INPUT);
   assert.equal(await one.pane({ show: { id, nonce: 'e'.repeat(32), mac: viewMac(key, 'e'.repeat(32), id) } }), refused(PANE_KEY_REFUSALS.nonce));
   assert.equal(await press(keyless, { mac: mac(key, nonce, INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.noKey));
   // No proof of the mod, as a lead's model could send it.
