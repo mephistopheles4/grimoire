@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Gets the film ready to render. Node built-ins only.
 //
-//   node make.mjs voices   fetch the two extra voices (pinned and checked), then speak every line of
+//   node make.mjs voices   fetch the two extra voices, Preston and Micah (pinned and checked), then speak every line of
 //                          lines.json with Phonon on this machine, into assets/voice/
 //   node make.mjs page     copy the page's creature (brigade/voice/creature.js) into assets/page/
 //   node make.mjs          both
@@ -25,7 +25,7 @@ const python = join(runtime, 'py', ...(process.platform === 'win32' ? ['Scripts'
 const CATALOG = 'https://huggingface.co/gradium/phonon-voices/resolve/da6c9ec0d47be8df5c87c730a3aa97187f3229c3/';
 const EXTRA = {
   Preston: ['voices/qIxlZ7Ei8KvWlyQH.safetensors', 256136, '6e04b84d3ae8751b22bca0a4f63936f9cb648f4f2182b2d0788071ea1c0b68a1'],
-  Harper: ['voices/4SZHfMpw-p46Ywgs.safetensors', 256136, '6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123'],
+  Micah: ['voices/40QrMVgAxFiUnP9f.safetensors', 256136, '0de1098d1051686a138d068e83ff09deb5053328bc74ec9541a1fdb90bfc24da'],
 };
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');

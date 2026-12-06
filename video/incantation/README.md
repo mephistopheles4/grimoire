@@ -3,7 +3,7 @@
 A short film of one Incantation voice turn, made in
 [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0), with
 Phonon voices made on this computer. [`SCRIPT.md`](SCRIPT.md) says what each
-scene shows and says. This is a first cut for review (GRIM-197).
+scene shows and says. This is a cut for review (GRIM-197).
 
 Nothing here ships with the plugin, and nothing here takes a dependency: this
 repository refuses a `package.json` or a lockfile anywhere in its tree. So
@@ -27,7 +27,7 @@ writes `out/`. The root `.gitignore` keeps all four out of git.
 
 You need Node 24 or later, FFmpeg, and Incantation's runtime (type
 `/incantation install` in a session once). The model and Everly come from
-that runtime. `make.mjs` fetches Preston and Harper from the same pinned
+that runtime. `make.mjs` fetches Preston and Micah from the same pinned
 revision of Phonon's public voice catalog, with no token, and refuses a file
 whose size or SHA-256 differs.
 
@@ -46,7 +46,7 @@ Then, from this folder, with HyperFrames' usage notes and update checks off:
 ```bash
 export HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 HYPERFRAMES_NO_UPDATE_CHECK=1 HYPERFRAMES_NO_AUTO_INSTALL=1
 node <tools folder>/node_modules/hyperframes/bin/hyperframes.mjs lint .
-node <tools folder>/node_modules/hyperframes/bin/hyperframes.mjs render --workers 1 --quality standard -o out/incantation-first-cut.mp4
+node <tools folder>/node_modules/hyperframes/bin/hyperframes.mjs render --workers 1 --quality standard -o out/incantation.mp4
 ```
 
 Render with one worker. The creature's motion builds up frame by frame, so a

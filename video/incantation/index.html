@@ -31,6 +31,11 @@
   .tag { margin-top: 28px; font-size: 44px; color: var(--strong-soft); }
   .fine { margin-top: 44px; font-size: 26px; color: var(--soft); }
 
+  /* Where you are, and where the work is */
+  #where { position: absolute; left: 90px; top: 46px; display: flex; gap: 28px; font-size: 24px; opacity: 0; }
+  #where .you-are { color: var(--text); font-weight: 700; }
+  #where .soft { color: var(--soft); }
+
   /* The chat: a Claude Code session in a terminal, made up */
   #chat { position: absolute; left: 90px; top: 110px; width: 1040px; height: 860px; border: 1px solid var(--line); border-radius: 14px; background: #0c0f0e; overflow: hidden; }
   #chat .bar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-bottom: 1px solid var(--line); font-size: 20px; color: var(--soft); }
@@ -112,37 +117,39 @@
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="97" data-width="1920" data-height="1080">
+<div id="root" data-composition-id="main" data-start="0" data-duration="100" data-width="1920" data-height="1080">
 
-  <section id="title" class="clip full card" data-start="0" data-duration="7.4" data-track-index="0">
+  <section id="title" class="clip full card" data-start="0" data-duration="8.6" data-track-index="0">
     <div id="title-in">
       <div class="word">incantation<span class="dot">.</span></div>
       <div class="tag">A familiar at your shoulder.</div>
-      <div class="fine">A voice partner for Claude Code</div>
+      <div class="fine">Keep your work moving while you're away from the desk.</div>
     </div>
   </section>
 
-  <section id="desk" class="clip full" data-start="7" data-duration="84" data-track-index="0">
+  <section id="desk" class="clip full" data-start="8.2" data-duration="84.4" data-track-index="0">
     <div id="desk-in" class="full">
 
+      <div id="where"><span class="you-are">You: in the kitchen, making dinner</span><span class="soft">Claude Code: on the computer in the other room</span></div>
+
       <div id="chat">
-        <div class="bar"><i></i><i></i><i></i><b>claude · fix/gate-timeouts</b></div>
+        <div class="bar"><i></i><i></i><i></i><b>Claude Code</b></div>
         <div id="log">
-          <div class="me" data-at="8.1">/incantation</div>
-          <div class="reply" data-at="8.5">Starting voice. <span class="soft">The first start warms the local models.</span></div>
-          <div class="reply" data-at="12.6">Voice is on. <span class="soft">Say "that's all" to stop.</span></div>
-          <div class="heard" data-at="26.9"><span class="tagline">[voice]</span> What's failing on this branch?</div>
-          <div class="reply" data-at="42.6">Two unit tests in the gate module failed on the timeout check.<br><span class="fail">  ✗ gate › closes the turn after 30 s</span><br><span class="fail">  ✗ gate › keeps a held turn open</span></div>
-          <div class="heard" data-at="58.4"><span class="tagline">[voice]</span> No, fix the timeout check, and run the suite again.</div>
-          <div class="reply" data-at="58.9">So you want me to fix the timeout check in the gate tests, and run the suite again. Shall I?</div>
-          <div class="heard" data-at="66.6"><span class="tagline">[voice]</span> Go ahead.</div>
-          <div class="tool" data-at="67.1">Update <span class="soft">gate.mjs  +3 −2</span></div>
-          <div class="tool" data-at="68.6">Run <span class="soft">node --test</span>  <span class="ok">✓ 12 passed</span></div>
-          <div class="reply" data-at="71.5">Fixed the check, and all twelve tests passed.</div>
-          <div class="heard" data-at="79.9"><span class="tagline">[voice]</span> Thanks. File an issue to tidy the gate's timeouts later.</div>
-          <div class="tool" data-at="80.2">Filed <span class="soft">"Tidy the gate's timeouts"</span></div>
-          <div class="heard" data-at="88.1"><span class="tagline">[voice]</span> That's all.</div>
-          <div class="stopped" data-at="88.8">Stopped listening.</div>
+          <div class="me" data-at="9.6">/incantation</div>
+          <div class="reply" data-at="9.9">Starting voice. <span class="soft">The first start warms the local models.</span></div>
+          <div class="reply" data-at="14.2">Voice is on. <span class="soft">Say "that's all" to stop.</span></div>
+          <div class="heard" data-at="29.35"><span class="tagline">[voice]</span> How did the test run go?</div>
+          <div class="reply" data-at="45.1">Two tests failed, both on the same timeout.<br><span class="fail">  ✗ sync › times out after 30 s</span><br><span class="fail">  ✗ upload › times out after 30 s</span></div>
+          <div class="heard" data-at="59.7"><span class="tagline">[voice]</span> No, fix the timeout, and run them again.</div>
+          <div class="reply" data-at="60.1">So you want me to fix the timeout, and run the tests again. Shall I?</div>
+          <div class="heard" data-at="67.05"><span class="tagline">[voice]</span> Go ahead.</div>
+          <div class="tool" data-at="67.5">Update <span class="soft">sync.mjs  +3 −2</span></div>
+          <div class="tool" data-at="69">Run <span class="soft">the tests</span>  <span class="ok">✓ 12 passed</span></div>
+          <div class="reply" data-at="72.9">Fixed it, and all twelve tests passed.</div>
+          <div class="heard" data-at="80.55"><span class="tagline">[voice]</span> Thanks. File an issue to tidy the timeouts later.</div>
+          <div class="tool" data-at="80.9">Filed <span class="soft">"Tidy the timeouts"</span></div>
+          <div class="heard" data-at="88.9"><span class="tagline">[voice]</span> That's all.</div>
+          <div class="stopped" data-at="89.5">Stopped listening.</div>
         </div>
         <div id="band"><span class="pip"></span><b id="band-word">Listening</b><span class="said" id="band-said"></span></div>
         <div id="prompt"><span id="typed"></span><span id="caret"></span></div>
@@ -162,12 +169,12 @@
           <div class="said-box">
             <h3>What the chat said</h3>
             <ul id="said">
-              <li data-at="13.4">Hi. I'm listening. What shall we look at?</li>
-              <li data-at="26.9">One sec.</li>
-              <li data-at="42.8">Two unit tests in the gate module failed on the timeout check. Want the details?</li>
-              <li data-at="58.9">So you want me to fix the timeout check in the gate tests, and run the suite again. Shall I?</li>
-              <li data-at="71.6">Fixed the check, and all twelve tests passed. While I was in there, I noticed the…</li>
-              <li data-at="80.2">I'll file that as a new issue now.</li>
+              <li data-at="16.1">Hi. I'm listening. What shall we look at?</li>
+              <li data-at="29.4">One sec.</li>
+              <li data-at="45.3">Two tests failed, both on the same timeout. Want the details?</li>
+              <li data-at="60.1">So you want me to fix the timeout, and run the tests again. Shall I?</li>
+              <li data-at="73">Fixed it, and all twelve tests passed. While I was in there, I noticed the…</li>
+              <li data-at="80.9">I'll file that as a new issue now.</li>
             </ul>
           </div>
         </div>
@@ -189,7 +196,7 @@
         <div class="arrow" id="ear-a3" style="left:790px; top:360px; width:40px;"></div>
         <div class="box" id="ear-gate" style="left:836px; top:300px; width:150px; height:120px;">Loudness gate<small>not a click</small></div>
         <div class="meter" id="ear-meter" style="left:60px; top:520px;"></div>
-        <div class="note" id="ear-you" style="left:60px; top:660px;">You: "What's failing on this branch?"</div>
+        <div class="note" id="ear-you" style="left:60px; top:660px;">You: "How did the test run go?"</div>
       </div>
 
       <div class="diagram" id="d-wait">
@@ -210,7 +217,7 @@
         <div class="arrow" id="tx-a1" style="left:256px; top:365px; width:50px;"></div>
         <div class="box" id="tx-stt" style="left:312px; top:320px; width:270px; height:90px;">Parakeet<small>speech to text</small></div>
         <div class="box" id="tx-tts" style="left:312px; top:580px; width:270px; height:90px;">Phonon<small>text to speech</small></div>
-        <div class="note" id="tx-words" style="left:100px; top:450px; width:480px;">"What's failing on this branch?"</div>
+        <div class="note" id="tx-words" style="left:100px; top:450px; width:480px;">"How did the test run go?"</div>
         <div class="arrow" id="tx-a2" style="left:626px; top:365px; width:150px;"></div>
         <div class="note" id="tx-only" style="left:640px; top:318px; font-size:20px;">text only</div>
         <div class="box" id="tx-claude" style="left:784px; top:320px; width:200px; height:90px;">Claude<small>the model's provider</small></div>
@@ -223,7 +230,7 @@
     </div>
   </section>
 
-  <section id="end" class="clip full card" data-start="90.6" data-duration="6.4" data-track-index="0">
+  <section id="end" class="clip full card" data-start="92.2" data-duration="7.8" data-track-index="0">
     <div id="end-in">
       <div class="word">incantation<span class="dot">.</span></div>
       <div class="tag">Think out loud together.</div>
@@ -231,45 +238,45 @@
     </div>
   </section>
 
-  <!-- The voice: Preston narrates, Everly is Claude (the voice Incantation speaks with), Harper is you. -->
-  <audio id="n01" class="clip" src="assets/voice/n01.wav" data-start="0.8" data-duration="5.75" data-volume="1" data-track-index="2"></audio>
-  <audio id="n02" class="clip" src="assets/voice/n02.wav" data-start="7.4" data-duration="5.55" data-volume="1" data-track-index="2"></audio>
-  <audio id="c01" class="clip" src="assets/voice/c01.wav" data-start="13.4" data-duration="3.24" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n03" class="clip" src="assets/voice/n03.wav" data-start="17.6" data-duration="5.62" data-volume="1" data-track-index="2"></audio>
-  <audio id="y01" class="clip" src="assets/voice/y01.wav" data-start="23.8" data-duration="1.51" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="c02" class="clip" src="assets/voice/c02.wav" data-start="26.9" data-duration="0.79" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n04" class="clip" src="assets/voice/n04.wav" data-start="28.2" data-duration="6.25" data-volume="1" data-track-index="2"></audio>
-  <audio id="n05" class="clip" src="assets/voice/n05.wav" data-start="35" data-duration="7.18" data-volume="1" data-track-index="2"></audio>
-  <audio id="c03" class="clip" src="assets/voice/c03.wav" data-start="42.8" data-duration="4.70" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n06" class="clip" src="assets/voice/n06.wav" data-start="48" data-duration="5.38" data-volume="1" data-track-index="2"></audio>
-  <audio id="y02" class="clip" src="assets/voice/y02.wav" data-start="54" data-duration="2.92" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="c04" class="clip" src="assets/voice/c04.wav" data-start="58.9" data-duration="4.79" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="y03" class="clip" src="assets/voice/y03.wav" data-start="64.3" data-duration="0.76" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="n07" class="clip" src="assets/voice/n07.wav" data-start="66" data-duration="5.03" data-volume="1" data-track-index="2"></audio>
-  <audio id="c05" class="clip" src="assets/voice/c05.wav" data-start="71.6" data-duration="3.76" data-fade-out="0.06" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="y04" class="clip" src="assets/voice/y04.wav" data-start="75" data-duration="3.35" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="c06" class="clip" src="assets/voice/c06.wav" data-start="80.2" data-duration="1.93" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n08" class="clip" src="assets/voice/n08.wav" data-start="82.6" data-duration="3.89" data-volume="1" data-track-index="2"></audio>
-  <audio id="y05" class="clip" src="assets/voice/y05.wav" data-start="87" data-duration="0.67" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="n09" class="clip" src="assets/voice/n09.wav" data-start="89" data-duration="4.71" data-volume="1" data-track-index="2"></audio>
+  <!-- The voice: Preston narrates, Everly is Claude (the voice Incantation speaks with), Micah is you. -->
+  <audio id="n01" class="clip" src="assets/voice/n01.wav" data-start="0.8" data-duration="6.88" data-volume="1" data-track-index="2"></audio>
+  <audio id="n02" class="clip" src="assets/voice/n02.wav" data-start="8.8" data-duration="6.91" data-volume="1" data-track-index="2"></audio>
+  <audio id="c01" class="clip" src="assets/voice/c01.wav" data-start="16.1" data-duration="3.24" data-volume="0.9" data-track-index="3"></audio>
+  <audio id="n03" class="clip" src="assets/voice/n03.wav" data-start="20.2" data-duration="5.62" data-volume="1" data-track-index="2"></audio>
+  <audio id="y01" class="clip" src="assets/voice/y01.wav" data-start="26.4" data-duration="1.39" data-volume="0.9" data-track-index="4"></audio>
+  <audio id="c02" class="clip" src="assets/voice/c02.wav" data-start="29.4" data-duration="0.79" data-volume="0.9" data-track-index="3"></audio>
+  <audio id="n04" class="clip" src="assets/voice/n04.wav" data-start="30.7" data-duration="6.25" data-volume="1" data-track-index="2"></audio>
+  <audio id="n05" class="clip" src="assets/voice/n05.wav" data-start="37.5" data-duration="7.18" data-volume="1" data-track-index="2"></audio>
+  <audio id="c03" class="clip" src="assets/voice/c03.wav" data-start="45.3" data-duration="4.02" data-volume="0.9" data-track-index="3"></audio>
+  <audio id="n06" class="clip" src="assets/voice/n06.wav" data-start="49.9" data-duration="5.38" data-volume="1" data-track-index="2"></audio>
+  <audio id="y02" class="clip" src="assets/voice/y02.wav" data-start="55.9" data-duration="2.30" data-volume="0.9" data-track-index="4"></audio>
+  <audio id="c04" class="clip" src="assets/voice/c04.wav" data-start="60.1" data-duration="4.05" data-volume="0.9" data-track-index="3"></audio>
+  <audio id="y03" class="clip" src="assets/voice/y03.wav" data-start="64.8" data-duration="0.71" data-volume="0.9" data-track-index="4"></audio>
+  <audio id="n07" class="clip" src="assets/voice/n07.wav" data-start="67.4" data-duration="5.03" data-volume="1" data-track-index="2"></audio>
+  <audio id="c05" class="clip" src="assets/voice/c05.wav" data-start="73" data-duration="3.56" data-fade-out="0.06" data-volume="0.9" data-track-index="3"></audio>
+  <audio id="y04" class="clip" src="assets/voice/y04.wav" data-start="76.2" data-duration="2.84" data-volume="0.9" data-track-index="4"></audio>
+  <audio id="c06" class="clip" src="assets/voice/c06.wav" data-start="80.9" data-duration="1.93" data-volume="0.9" data-track-index="3"></audio>
+  <audio id="n08" class="clip" src="assets/voice/n08.wav" data-start="83.4" data-duration="3.89" data-volume="1" data-track-index="2"></audio>
+  <audio id="y05" class="clip" src="assets/voice/y05.wav" data-start="87.8" data-duration="0.59" data-volume="0.9" data-track-index="4"></audio>
+  <audio id="n09" class="clip" src="assets/voice/n09.wav" data-start="89.8" data-duration="7.13" data-volume="1" data-track-index="2"></audio>
 </div>
 
 <script>
   'use strict';
   // The page's state through the film: [time, state word]. 'off' before voice starts and after it ends.
   const STATES = [
-    [0, 'off'], [8.5, 'starting'], [12.6, 'listening'], [13.4, 'speaking'], [16.7, 'listening'],
-    [23.8, 'hearing'], [25.35, 'listening'], [26.85, 'thinking'], [42.8, 'speaking'], [47.55, 'listening'],
-    [54, 'hearing'], [56.95, 'listening'], [58.45, 'thinking'], [58.9, 'speaking'], [63.75, 'listening'],
-    [64.3, 'hearing'], [65.1, 'listening'], [66.6, 'working'], [71.6, 'speaking'], [75, 'hearing'],
-    [78.4, 'listening'], [79.9, 'thinking'], [80.2, 'speaking'], [82.2, 'listening'], [87, 'hearing'],
-    [87.7, 'listening'], [88.2, 'stopping'], [88.8, 'off'],
+    [0, 'off'], [9.9, 'starting'], [14.2, 'listening'], [16.1, 'speaking'], [19.4, 'listening'],
+    [26.4, 'hearing'], [27.85, 'listening'], [29.35, 'thinking'], [45.3, 'speaking'], [49.4, 'listening'],
+    [55.9, 'hearing'], [58.25, 'listening'], [59.7, 'thinking'], [60.1, 'speaking'], [64.2, 'listening'],
+    [64.8, 'hearing'], [65.55, 'listening'], [67.05, 'working'], [73, 'speaking'], [76.56, 'hearing'],
+    [79.1, 'listening'], [80.55, 'thinking'], [80.9, 'speaking'], [82.9, 'listening'], [87.8, 'hearing'],
+    [88.45, 'listening'], [88.9, 'stopping'], [89.5, 'off'],
   ];
   const WORDS = { starting: 'Starting', listening: 'Listening', hearing: 'Hearing', thinking: 'Thinking', working: 'Working', speaking: 'Speaking', stopping: 'Stopping' };
   const MIC = { starting: 'The mic is opening', stopping: 'The mic is off' };
   const PIP = { listening: '#5c99db', hearing: '#5fbf74', thinking: '#e8bd4f', working: '#ea8d48', speaking: '#a274e0', starting: '#a3a9b4', stopping: '#a3a9b4' };
-  const PAGE_IN = 8.5;
-  const TYPE = ['/incantation', 7.2, 8.0]; // what is typed, from, to
+  const PAGE_IN = 9.9;
+  const TYPE = ['/incantation', 8.6, 9.4]; // what is typed, from, to
 
   const stateAt = t => STATES.reduce((s, [at, w]) => (t >= at ? w : s), 'off');
 
@@ -353,8 +360,8 @@
       const lvl = loudness(t - (63 - i) / 30);
       b.style.height = `${8 + 80 * lvl}px`;
     });
-    $('wait-quiet-fill').style.width = `${Math.max(0, Math.min(1, (t - 25.31) / 1.5)) * 100}%`;
-    $('wait-hold-fill').style.width = `${Math.max(0, Math.min(1, (t - 31.0) / 2.5)) * 100}%`;
+    $('wait-quiet-fill').style.width = `${Math.max(0, Math.min(1, (t - 27.79) / 1.5)) * 100}%`;
+    $('wait-hold-fill').style.width = `${Math.max(0, Math.min(1, (t - 33.5) / 2.5)) * 100}%`;
 
     if (creature) {
       filmMs = t * 1000;
@@ -371,44 +378,45 @@
 
   // Scene 1: the title.
   tl.fromTo('#title-in', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }, 0.2);
-  tl.to('#title-in', { opacity: 0, duration: 0.5 }, 6.7);
-  // Scene 2: the desk comes in, chat first, then the page as voice starts.
-  tl.fromTo('#chat', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.6, ease: 'power3.out' }, 7.0);
-  tl.fromTo('#page', { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.7, ease: 'power3.out' }, 8.4);
+  tl.to('#title-in', { opacity: 0, duration: 0.5 }, 7.9);
+  // Scene 2: the desk comes in, chat first, then where you are, then the page as voice starts.
+  tl.fromTo('#chat', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.6, ease: 'power3.out' }, 8.4);
+  show('#where', 8.6);
+  tl.fromTo('#page', { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.7, ease: 'power3.out' }, 9.9);
   // Scene 3: what listens. The chat steps back while a diagram stands over it.
-  tl.to('#chat', { opacity: 0.12, duration: 0.5 }, 17.3);
-  tl.to('#d-ear', { opacity: 1, duration: 0.4 }, 17.4);
-  show('#ear-mic', 17.8);
-  show('#ear-a1', 19.6, 0.3); show('#ear-aec', 19.8);
-  show('#ear-a2', 21.4, 0.3); show('#ear-vad', 21.6);
-  show('#ear-a3', 22.2, 0.3); show('#ear-gate', 22.4);
-  show('#ear-you', 23.8);
-  hide('#d-ear', 25.4);
+  tl.to('#chat', { opacity: 0.12, duration: 0.5 }, 19.9);
+  tl.to('#d-ear', { opacity: 1, duration: 0.4 }, 20.0);
+  show('#ear-mic', 20.4);
+  show('#ear-a1', 22.2, 0.3); show('#ear-aec', 22.4);
+  show('#ear-a2', 23.8, 0.3); show('#ear-vad', 24.0);
+  show('#ear-a3', 24.6, 0.3); show('#ear-gate', 24.8);
+  show('#ear-you', 26.4);
+  hide('#d-ear', 27.85);
   // Scene 4: the turn's clock.
-  tl.to('#d-wait', { opacity: 1, duration: 0.4 }, 25.4);
-  show('#wait-speech', 25.4, 0.3); show('#wait-quiet', 25.5, 0.3);
-  show('#wait-spin', 26.85, 0.3);
-  show('#wait-hold', 30.9);
-  show('#wait-never', 33.2);
-  hide('#d-wait', 34.7);
+  tl.to('#d-wait', { opacity: 1, duration: 0.4 }, 27.85);
+  show('#wait-speech', 27.85, 0.3); show('#wait-quiet', 27.95, 0.3);
+  show('#wait-spin', 29.35, 0.3);
+  show('#wait-hold', 33.4);
+  show('#wait-never', 35.7);
+  hide('#d-wait', 37.2);
   // Scene 5: words, not audio.
-  tl.to('#d-text', { opacity: 1, duration: 0.4 }, 34.9);
-  show('#tx-pc', 35.0); show('#tx-mic', 35.3);
-  show('#tx-a1', 35.6, 0.3); show('#tx-stt', 35.8);
-  show('#tx-words', 37.0);
-  show('#tx-a2', 38.2, 0.4); show('#tx-only', 38.3); show('#tx-claude', 38.6);
-  show('#tx-tts', 39.6);
-  show('#tx-stays', 40.4);
-  hide('#d-text', 42.3);
-  tl.to('#chat', { opacity: 1, duration: 0.5 }, 42.3);
+  tl.to('#d-text', { opacity: 1, duration: 0.4 }, 37.4);
+  show('#tx-pc', 37.5); show('#tx-mic', 37.8);
+  show('#tx-a1', 38.1, 0.3); show('#tx-stt', 38.3);
+  show('#tx-words', 39.5);
+  show('#tx-a2', 40.7, 0.4); show('#tx-only', 40.8); show('#tx-claude', 41.1);
+  show('#tx-tts', 42.1);
+  show('#tx-stays', 42.9);
+  hide('#d-text', 44.8);
+  tl.to('#chat', { opacity: 1, duration: 0.5 }, 44.8);
   // Scene 7: say it back, then a clear yes.
-  show('#f-say', 59.2); hide('#f-say', 64.1);
-  show('#f-yes', 64.6); hide('#f-yes', 70.8);
+  show('#f-say', 60.4); hide('#f-say', 64.8);
+  show('#f-yes', 65.2); hide('#f-yes', 72.3);
   // Scene 8: talking over it.
-  show('#f-over', 75.4); hide('#f-over', 81.8);
+  show('#f-over', 76.6); hide('#f-over', 82.6);
   // Scene 9: the desk goes, the end card comes.
-  tl.fromTo('#end-in', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }, 90.8);
-  tl.set({}, {}, 97);
+  tl.fromTo('#end-in', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }, 92.4);
+  tl.set({}, {}, 100);
 
   window.__timelines = window.__timelines || {};
   window.__timelines['main'] = tl;
