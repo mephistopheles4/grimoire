@@ -22,3 +22,10 @@ evals/results/
 # rule 6 of scripts/check.mjs refuses one a branch un-ignores (issue 366).
 .npmrc
 .yarnrc.yml
+# The Incantation explainer (video/incantation): what make.mjs and HyperFrames
+# write. Voices, copies and renders are made again from the tracked files.
+video/incantation/.cache/
+video/incantation/assets/voice/
+video/incantation/assets/page/
+video/incantation/out/
+video/incantation/.hyperframes/
