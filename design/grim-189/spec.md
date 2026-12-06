@@ -123,7 +123,7 @@ export default defineConfig({
 | --- | --- |
 | `build` | `astro build && node scripts/check-dist.mjs dist` |
 | `build:ci` | `node scripts/preflight.mjs && npm ci --ignore-scripts --no-audit --no-fund && npm audit signatures && npm audit --audit-level=high && npm run build` |
-| `deploy` | `cf deploy ./dist` |
+| `deploy` | `node scripts/predeploy.mjs && rm -rf node_modules .cloudflare && npm ci --ignore-scripts --no-audit --no-fund && cf deploy ./dist` (decision 406) |
 | `deploy:preview` | `npm run build:ci && cf previews deploy ./dist` |
 | `deploy:check` | `cf deploy ./dist --dry-run` |
 | `test` | `node --test scripts/` |
@@ -241,7 +241,7 @@ They are written in `site`'s README, as the pact's are in its README.
 | Root directory | the repository root of `site`: empty, or `/` |
 | API token | the one Workers Builds creates when the Worker is connected to GitHub (decision 394) |
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
-| Deploy command | `npm run deploy` |
+| Deploy command | `git diff --quiet HEAD && npm run deploy` (decision 406) |
 | Enable Preview Builds | off at first; on only after the fork gate passes (S7, claim 13) |
 | Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
@@ -261,8 +261,17 @@ owner accepted that reach (decision 394). The README records which token it
 is, by name, never its value.
 
 **Who sees the token.** The Build command unsets `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID`, so the npm tree doesn't see the token in a production
-build. The Deploy command still gets the token: `cf deploy` needs it. A
+`CLOUDFLARE_ACCOUNT_ID`, so code in a production build can't read the token
+from its own environment. That alone doesn't keep the npm tree from it: the
+Build and Deploy commands share one container, and package code that ran in
+the build could leave files the Deploy command then runs with the token. So
+the Deploy command first has `git diff` show no tracked file changed, which
+covers `package.json`, `cloudflare.config.ts` and the scripts. Then
+`scripts/predeploy.mjs` refuses an untracked file, an `.npmrc`, `.env*` or
+`npm-shrinkwrap.json` in the checkout, an npmrc outside it that npm would read,
+and a `dist/` that `check-dist` refuses. Then `deploy` installs again from the
+lock file with no package script before `cf deploy` (decision 406). The
+Deploy command still gets the token: `cf deploy` needs it. A
 preview runs the pushed branch's own `deploy:preview`, which builds and
 deploys in one command, so a preview build does see it. S3.10 names the risk
 left.
@@ -377,7 +386,15 @@ One pull request on `main`, after the new site is live (S7):
   default account-wide reach. Cloudflare's build runner holds it. The production Build command unsets it;
   the Deploy command and every preview build see it.
 - **The risk left.** A compromised package, or a pushed branch's scripts, in a
-  preview build can use the token. The token reaches the pact's Worker too,
+  preview build can use the token. In a production build, the deploy guard of
+  S3.6 stops files the build leaves behind, but not two things (decision
+  406). A process the build leaves running, or code that reads an ancestor
+  process's environment through `/proc` under the same user, could reach the
+  token, since `env -u` strips it from the build command only. And a change
+  the build makes to node, npm or git outside the checkout would run at
+  deploy. The preflight lists the `CLOUDFLARE_*` names, never values, in each
+  ancestor process's environment, so the first build log shows whether the
+  `/proc` path is open (claim 8). The token reaches the pact's Worker too,
   since both sites are on the same account. `--ignore-scripts`, the
   preflight, `npm audit signatures` and `check-dist` don't stop that. The
   owner accepted this, with one account for both sites (decisions 393, 394).
@@ -491,7 +508,11 @@ container serves it at the root, with no `grimoire` folder needed.
    and one with a planted `.npmrc` fails the same way. The first build log
    also names, never values, any `CLOUDFLARE_*` variables visible to the
    build command; with the S3.6 Build command, `CLOUDFLARE_API_TOKEN` and
-   `CLOUDFLARE_ACCOUNT_ID` are not among them.
+   `CLOUDFLARE_ACCOUNT_ID` are not among them. It also names those in each
+   ancestor process's environment; any listed there is recorded as the
+   `/proc` path of S3.10 being open, for the owner. A deploy after a build
+   that changed a tracked file, or left an untracked file or an npmrc,
+   is refused.
 9. `check.yml` passes zizmor with no finding, keeps no credentials on its
    checkout, and runs `npm run deploy:check` after the build. It fails on a
    stub that differs from what `scripts/stubs.mjs` writes, and on any other
@@ -659,3 +680,9 @@ its own:
   gate.
 - **Boundaries and account:** approved, one Cloudflare account (the lead,
   decision 393).
+- **The deploy guard** (the lead, decision 406, from the security pair on
+  GRIM-206's build): the Deploy command checks with git and
+  `scripts/predeploy.mjs`, then installs again from the lock file, before
+  `cf deploy`. What it leaves is in S3.10's risk left. A build with no
+  secret and a separate deploy with a scoped token is offered to the owner
+  and not taken here.
