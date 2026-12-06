@@ -501,8 +501,7 @@ field for a reason, so `scripts/check.mjs` would have to grow a rule requiring
 one, the way it already holds the SkillSpector baselines.
 
 **Its findings are fixed, not suppressed.** The checkouts in `check.yml` set
-`persist-credentials: false`. `pages.yml`, which held the last write
-permissions, was removed when the help site moved to Cloudflare (GRIM-208).
+`persist-credentials: false`.
 
 **Stricter personas are not adopted.** `--persona=pedantic` adds twelve style
 findings, and one asks for a behaviour change: a concurrency group cancels runs
