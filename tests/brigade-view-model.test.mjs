@@ -123,3 +123,40 @@ test('C3: no copy of the shared rules is left in the pane or the panel', () => {
     for (const mark of ["'", '"', '`']) assert.equal(sources.includes(`${mark}${title}${mark}`), false, `${mark}${title}${mark}`);
   }
 });
+
+// --- C5: the Sessions tab, decided once (S4) -------------------------------------------
+
+const ROWS = [
+  { item: 'a', word: 'working', group: 'working' },
+  { item: 'b', word: 'done', group: 'finished' },
+  { item: 'c', word: 'idle', group: 'working' },
+  { item: 'd', word: undefined, group: undefined },
+  { item: 'e', word: 'failed', group: 'working' },
+];
+
+test('C5: the Sessions tree has its three groups in order, with titles, counts and rows in the order given, and a row of no known group in none', () => {
+  const tree = vm.sessionsView({ surface: 'desktop', rows: ROWS, todos: [{}, { done: true }, { ticked: true }], hidden: 2 });
+  assert.deepEqual(tree.groups.map(({ key, title, count }) => [key, title, count]), [['waiting', 'Waiting on you', 1], ['working', 'Working', 3], ['finished', 'Done and stopped', 1]]);
+  assert.deepEqual(tree.groups[1].rows.map(({ item }) => item), ['a', 'c', 'e']);
+  assert.deepEqual(tree.groups[2].rows.map(({ item }) => item), ['b']);
+  assert.equal(tree.hidden, 2);
+});
+
+test('C5: the pane and the panel take their Sessions groups from the tree, not from a grouping of their own', () => {
+  const code = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
+  const pane = code('../brigade/register.tsx');
+  const panel = code('../brigade/panel/panel.js');
+  assert.match(pane, /sessionsView\(\{/);
+  assert.match(pane, /const working = rowsIn\('working'\)/);
+  assert.match(pane, /sessionGroup\('waiting'\)\?\.count/);
+  assert.match(panel, /sessionsView\(\{ surface: 'panel'/);
+  assert.equal(/=>\s*look\.group\s*[!=]==/.test(panel), false, 'panel.js filters cards by group itself');
+});
+
+test('C5: Waiting on you counts the open to-dos and the requests a surface gives, and each surface keeps its empty hints', () => {
+  assert.equal(vm.sessionsView({ surface: 'panel', rows: [], todos: [{}, {}], requests: 3 }).groups[0].count, 5);
+  const hints = surface => vm.sessionsView({ surface, rows: [] }).groups.map(({ hint }) => hint);
+  assert.deepEqual(hints('desktop'), ['Decisions and reviews.', 'No session is working.', 'Sessions the owner closed.']);
+  assert.deepEqual(hints('terminal'), hints('desktop'));
+  assert.deepEqual(hints('panel'), ['Nothing. Permissions and to-dos show here.', 'No session is working.', '']);
+});

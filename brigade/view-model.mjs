@@ -32,6 +32,31 @@
  * @property {string | undefined} group
  * @typedef {object} Form
  * @property {boolean} [short]
+ * @typedef {object} SessionRow One row the caller has, with its look.
+ * @property {unknown} item
+ * @property {string | undefined} word
+ * @property {string | undefined} group
+ * @typedef {object} Todo
+ * @property {boolean} [done]
+ * @property {boolean} [ticked]
+ * @typedef {object} SessionsInput
+ * @property {Surface} surface
+ * @property {SessionRow[]} rows
+ * @property {Todo[]} [todos]
+ * @property {number} [requests]
+ * @property {number} [hidden]
+ * @typedef {object} SessionsTree
+ * @property {SessionsGroup[]} groups
+ * @property {number} hidden
+ * @typedef {object} SessionsGroup
+ * @property {string} key
+ * @property {string} title
+ * @property {number} count
+ * @property {string} hint
+ * @property {ShownRow[]} rows
+ * @typedef {object} ShownRow
+ * @property {unknown} item
+ * @property {string | undefined} word
  * @typedef {'desktop' | 'terminal' | 'panel'} Surface
  * @typedef {1 | 2 | 3} Level
  */
@@ -76,6 +101,38 @@ export const SESSION_GROUPS = new Map([
   ['working', 'Working'],
   ['finished', 'Done and stopped'],
 ])
+
+/** What an empty Sessions group says, on the pane (Desktop and the terminal)
+ *  and on the panel: each surface's own words, kept here in one table
+ *  (spec 0032, S4). The panel's finished group is not drawn when empty.
+ *  @type {Readonly<Record<'pane' | 'panel', Readonly<Record<string, string>>>>} */
+export const SESSION_HINTS = {
+  pane: { waiting: 'Decisions and reviews.', working: 'No session is working.', finished: 'Sessions the owner closed.' },
+  panel: { waiting: 'Nothing. Permissions and to-dos show here.', working: 'No session is working.', finished: '' },
+}
+
+/** The Sessions tab, decided once for both surfaces (spec 0032, S4): its three
+ *  groups in order, each with its title, count and empty hint, the rows of
+ *  Working and Done and stopped in the order given, and the count Waiting on
+ *  you shows. Whether a row offers Dismiss is `canDismiss`, which each surface
+ *  asks where it draws the button. A row is the
+ *  caller's own value, carried as `item`, so each surface draws its own row;
+ *  a row of no known group (a card of no known status) is in none (S3.3, 2).
+ *  `hidden` is how many rows the surface's own dismissed list keeps out.
+ *  @param {SessionsInput} input
+ *  @returns {SessionsTree} */
+export function sessionsView({ surface, rows, todos = [], requests = 0, hidden = 0 }) {
+  const hints = SESSION_HINTS[surface === 'panel' ? 'panel' : 'pane']
+  /** @param {string} key */
+  const of = key => rows
+    .filter(row => row.group === key)
+    .map(row => ({ item: row.item, word: row.word }))
+  const waiting = requests + todos.filter(todo => !todo.done && !todo.ticked).length
+  const group = (key, count, list) => ({ key, title: SESSION_GROUPS.get(key) ?? '', count, hint: hints[key] ?? '', rows: list })
+  const working = of('working')
+  const finished = of('finished')
+  return { groups: [group('waiting', waiting, []), group('working', working.length, working), group('finished', finished.length, finished)], hidden }
+}
 
 /** @type {Readonly<Record<Surface, readonly string[]>>} */
 const DISMISSABLE = {

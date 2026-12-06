@@ -257,7 +257,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { LEVEL_LINES, canDismiss, isBack } from './view-model.mjs'
+import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 import {
   registerWriter, writerEpoch, writerSession,
@@ -4429,7 +4429,22 @@ export const register: Register = on => {
     const all = paneRows(cards, now)
     const awayRows = awayTitles(awayNow, all, members, now)
     const hidden = new Set([...dismissedNow, ...awayRows])
-    const { working, finished } = groupCards(all, hidden, moves, waitHidden)
+    // Which card is hidden and where a moved one goes stay the pane's (its stores, its
+    // poll); the Sessions groups, their order and Dismiss come from the shared view (spec 0032, S4).
+    const placed = groupCards(all, hidden, moves, waitHidden)
+    const sessions = sessionsView({
+      surface: pointer ? 'desktop' : 'terminal',
+      rows: (['working', 'finished'] as const).flatMap(group =>
+        placed[group].map(p => ({ item: p, word: (movedLook(p.c, moves) ?? statusOf((p.c as { status?: unknown }).status))?.word, group })),
+      ),
+      // A to-do done or ticking is out of Waiting on you, by the pane's own lists.
+      todos: todos.map(t => ({ done: waitingCount([t], done, ticks) === 0 })),
+      hidden: awayRows.length,
+    })
+    const sessionGroup = (key: string) => sessions.groups.find(g => g.key === key)
+    const rowsIn = (key: string) => sessionGroup(key)?.rows.map(r => r.item) ?? []
+    const working = rowsIn('working')
+    const finished = rowsIn('finished')
     // The open popover, read again through its fixed shape. It draws only for
     // a card still drawn in the group it opened in (issue 513, S5).
     const popped = pointer && view === 'sessions' ? popoverOf(await read($, popover)) : undefined
@@ -4447,7 +4462,7 @@ export const register: Register = on => {
     const open = todos.map((t, i) => ({ t, i })).filter(({ t }) => !ticked.has(t.id))
     // Waiting on you holds the owner's to-dos alone (issue 545, row 11; issue 581): an idle
     // card draws in Working, so this never claims a reason it lacks.
-    const waiting = waitingCount(todos, done, ticks)
+    const waiting = sessionGroup('waiting')?.count ?? 0
     // The count on the left of the top row, the status strip and the to-do bar:
     // numbers only, from the statuses and the to-do, done and ticking lists.
     const shown = working.length + finished.length
@@ -4535,7 +4550,7 @@ export const register: Register = on => {
     )
     const hint = (key: string) => (
       <Box paddingX={3} paddingY={1}>
-        <Text dimColor>{GROUP_HINTS.get(key) ?? ''}</Text>
+        <Text dimColor>{sessionGroup(key)?.hint ?? GROUP_HINTS.get(key) ?? ''}</Text>
       </Box>
     )
     // A group's section bar: a fold arrow, the name and the count. A rounded
@@ -4545,7 +4560,8 @@ export const register: Register = on => {
     // `act` is a button of its own at the bar's right end.
     const groupHead = (key: string, count: number, note = '', act: JSX.Element | null = null) => {
       const arrow = folds.has(key) ? '▸' : '▾'
-      const name = GROUP_NAMES.get(key) ?? ''
+      // A Sessions group's title from the shared view; the other tabs' from their own table.
+      const name = sessionGroup(key)?.title ?? GROUP_NAMES.get(key) ?? ''
       const scope = `bar-${key}`
       return terminal ? (
         <Box marginTop={1} columnGap={1}>
@@ -5885,7 +5901,7 @@ export const register: Register = on => {
             {awayRows.length > 0 && (
               <Box marginTop={1}>
                 <Button key="showdismissed" plain dimColor onPress={noop}>
-                  {`Show ${awayRows.length} dismissed`}
+                  {`Show ${sessions.hidden} dismissed`}
                 </Button>
               </Box>
             )}

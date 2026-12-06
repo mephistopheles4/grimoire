@@ -9,7 +9,7 @@ import {
 } from './decisions.ts'
 import type { Meter, Pair, Sample, UsageCategory, UsageLimit, UsageSnapshot, Warmth } from './types'
 // The rules both the pane and the panel draw by (docs/spec/0032-brigade-shared-view.md, S3).
-import { SESSION_GROUPS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
+import { SESSION_GROUPS, SESSION_HINTS, STATUS, ageText, resetsIn, statusOf } from './view-model.mjs'
 
 export { STATUS, ageText, resetsIn, statusOf }
 
@@ -807,9 +807,7 @@ export const GROUP_NAMES: ReadonlyMap<string, string> = new Map([
 
 /** The quiet line an empty group shows. */
 export const GROUP_HINTS: ReadonlyMap<string, string> = new Map([
-  ['waiting', 'Decisions and reviews.'],
-  ['working', 'No session is working.'],
-  ['finished', 'Sessions the owner closed.'],
+  ...Object.entries(SESSION_HINTS.pane),
   ['pr-open', 'No open pull requests.'],
   ['pr-draft', 'No draft pull requests.'],
   ['pr-merged', 'Nothing merged yet.'],
