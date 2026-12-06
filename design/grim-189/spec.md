@@ -153,11 +153,7 @@ before the first deploy (acceptance claim 7).
 - **Composition:** the owner locked direction D on Impeccable's decision page,
   6 December: B's install banner over C's plates (`design/grim-189/`,
   `d-home`). The plate number sits inside each plate's heading.
-- **Pages in the first deploy:** all five skill pages, the home page, install
-  and the gallery (recommended; the first deploy already breaks the old gallery
-  addresses, so a partial site leaves skills with no page). Open until the owner
-  confirms.
-- **Security review:** the npm install in the Pages build is a new code path
-  the threat model names. The security pair on S3 and S5 is offered; it is a
-  third lens pair this round, past the limit of two, so it comes to the owner as
-  a trade-off.
+- **Pages in the first deploy:** the full site: home, install, all five skill
+  pages and the gallery (the lead, decision 366).
+- **Security review:** the security pair (adversarial-lens, data-lens) runs on
+  S3 and S5 before approval (the lead, decision 366, taking the third pair).
