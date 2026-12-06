@@ -840,7 +840,7 @@ test('S10: a joined phone never gets the owner\'s heard lines, even while the ho
   const folder = join(work, `heard-${places++}`);
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
-  const place = { folder, address: process.platform === 'win32' ? `\\.\pipe\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
   const port = await freePort();
   const config = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = work;
