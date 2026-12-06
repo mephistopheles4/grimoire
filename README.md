@@ -84,7 +84,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` |
 | Enable Preview Builds | on (decision 418) |
-| Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
+| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped, then this command, which builds again with the preflight before `cf previews deploy` |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
 | Build variable, no install of Cloudflare's own | `SKIP_DEPENDENCY_INSTALL` = `1` |
@@ -95,7 +95,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 
 **What the deploy checks.** Workers Builds runs the Build and Deploy commands in one container, so package code that ran in the build could leave files for the deploy to run with the token. The Deploy command first has git show that no tracked file changed. `scripts/predeploy.mjs`, now known to be as committed, then refuses an untracked file, an `.npmrc`, `.env*` or `npm-shrinkwrap.json` in the checkout, an npmrc outside it that npm would read, and a `dist/` that `check-dist` refuses. `npm run deploy` then removes `node_modules/` and `.cloudflare/`, installs again from the lock file with no package script, and deploys. It doesn't stop a process the build left running, which could read the deploy's environment, or a change to node, npm or git outside the checkout. The preflight lists the `CLOUDFLARE_*` names each ancestor process holds, so the first build log shows whether the build could have read the token there.
 
-**Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. None of the listed paths exists on `main`, so its pushes build nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder.
+**Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. None of the listed paths exists on `main`, so its pushes build nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder. Cloudflare skips the path match, and builds, when a push holds no file change (such as a new branch cut from `main` with no commits of its own), or 20 or more commits, or 3,000 or more changed files. On `main`'s tree such a build stops at once: both commands are `npm run`, and `main` has no `package.json`.
 
 **`SKIP_DEPENDENCY_INSTALL`** turns off the install Workers Builds runs before the build command, which would run before the preflight with package scripts on. If Workers Builds ignores it, set `npm_config_ignore_scripts=true` instead: the preflight then reports a bad lock file after Cloudflare's install, not before it.
 
