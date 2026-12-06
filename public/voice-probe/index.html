@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Voice probe (throwaway, GRIM-213)</title>
+<body style="font:18px system-ui;margin:1.2em;max-width:40em">
+<h1>Voice probe</h1>
+<p>A throwaway test page. It talks only to the PC named in this address, on your Wi-Fi. Nothing is recorded.</p>
+<p>Secure page: <b id="sec"></b><br>PC: <b id="pc"></b><br>Local network permission: <b id="lna">unknown</b></p>
+<p><button id="wt" style="font-size:20px;padding:.6em 1em">1. Try WebTransport</button></p>
+<p><button id="rtc" style="font-size:20px;padding:.6em 1em">2. Try WebRTC</button></p>
+<p><button id="stop" style="font-size:20px;padding:.6em 1em">Stop</button></p>
+<pre id="out" style="white-space:pre-wrap"></pre>
+<script>
+const out = [], show = (t) => { out.push(new Date().toLocaleTimeString() + '  ' + t); document.getElementById('out').textContent = out.join('\n') }
+const f = Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
+document.getElementById('sec').textContent = String(window.isSecureContext)
+document.getElementById('pc').textContent = f.a ? f.a + ' (ports ' + f.w + ', ' + f.r + ')' : 'missing: scan the QR at the PC'
+const hexBytes = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)))
+const colonHex = (h) => h.toUpperCase().match(/../g).join(':')
+let stopAll = () => {}
+document.getElementById('stop').onclick = () => { stopAll(); show('stopped') }
+
+async function lnaState() {
+  for (const name of ['local-network-access', 'local-network']) {
+    try { const p = await navigator.permissions.query({ name }); document.getElementById('lna').textContent = name + ': ' + p.state; return } catch (e) {}
+  }
+  document.getElementById('lna').textContent = 'no such permission in this browser'
+}
+lnaState()
+
+// The mic, as 16-bit mono frames handed to send(); stops with stopAll.
+async function micTo(send, label) {
+  const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+  const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(s); const node = ctx.createScriptProcessor(2048, 1, 1)
+  let n = 0
+  node.onaudioprocess = (e) => {
+    const x = e.inputBuffer.getChannelData(0), b = new Int16Array(x.length)
+    for (let i = 0; i < x.length; i++) b[i] = Math.max(-1, Math.min(1, x[i])) * 32767
+    send(new Uint8Array(b.buffer)); if (++n % 50 === 0) show(label + ': ' + n + ' frames sent')
+  }
+  src.connect(node); node.connect(ctx.destination)
+  show(label + ': mic on at ' + ctx.sampleRate + ' Hz. Say a few words.')
+  const prev = stopAll; stopAll = () => { prev(); node.disconnect(); s.getTracks().forEach((t) => t.stop()); ctx.close() }
+}
+
+document.getElementById('wt').onclick = async () => {
+  if (!('WebTransport' in window)) return show('WebTransport: not in this browser')
+  try {
+    show('WebTransport: connecting')
+    const t = new WebTransport('https:' + '//' + f.a + ':' + f.w + '/probe', { serverCertificateHashes: [{ algorithm: 'sha-256', value: hexBytes(f.h) }] })
+    await t.ready; show('WebTransport: connected'); lnaState()
+    const w = (await t.createUnidirectionalStream()).getWriter()
+    await micTo((b) => w.write(b).catch(() => {}), 'WebTransport')
+    const prev = stopAll; stopAll = () => { prev(); try { t.close() } catch (e) {} }
+  } catch (e) { show('WebTransport: failed, ' + (e && (e.name + ' ' + e.message))); lnaState() }
+}
+
+document.getElementById('rtc').onclick = async () => {
+  try {
+    show('WebRTC: connecting')
+    const u = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('')
+    const pc = new RTCPeerConnection(); const dc = pc.createDataChannel('sound', { ordered: false, maxRetransmits: 0 })
+    pc.onconnectionstatechange = () => { show('WebRTC: ' + pc.connectionState); lnaState() }
+    const offer = await pc.createOffer()
+    const sdp = offer.sdp.replace(/^a=ice-ufrag:.*$/m, 'a=ice-ufrag:' + u).replace(/^a=ice-pwd:.*$/m, 'a=ice-pwd:' + u)
+    await pc.setLocalDescription({ type: 'offer', sdp })
+    await pc.setRemoteDescription({ type: 'answer', sdp: ['v=0', 'o=- 0 0 IN IP4 ' + f.a, 's=-', 'c=IN IP4 ' + f.a, 't=0 0', 'a=ice-lite',
+      'm=application ' + f.r + ' UDP/DTLS/SCTP webrtc-datachannel', 'a=mid:0', 'a=setup:passive', 'a=ice-ufrag:' + u, 'a=ice-pwd:' + u,
+      'a=fingerprint:sha-256 ' + colonHex(f.h), 'a=sctp-port:5000', 'a=max-message-size:262144',
+      'a=candidate:1467250027 1 UDP 1467250027 ' + f.a + ' ' + f.r + ' typ host', 'a=end-of-candidates', ''].join('\r\n') })
+    dc.onopen = () => { show('WebRTC: channel open'); micTo((b) => { if (dc.readyState === 'open') dc.send(b) }, 'WebRTC') }
+    const prev = stopAll; stopAll = () => { prev(); pc.close() }
+  } catch (e) { show('WebRTC: failed, ' + (e && (e.name + ' ' + e.message))) }
+}
+</script>
+</body>
+</html>
