@@ -19,7 +19,7 @@ name from any other server is none of this skill's.
 
 `<skill base>` below is this skill's base directory, the path shown above as "Base directory for this
 skill". Run every script by `<skill base>/scripts/<name>`, never by a path relative to the working
-folder. Run `setup.mjs` only in `/incantation install`, but for its `name`, as Start and the greeting say.
+folder. Run `setup.mjs` only in `/incantation install`, except `setup.mjs name`, which Start and Rename run.
 
 ## What good looks like
 
@@ -137,21 +137,16 @@ Do each step in order and stop at the first failure.
 
 1. **Node.** If `node` is not on the path, print the README's Node line and stop.
 2. **A running listener.** Run `node <skill base>/scripts/listen.mjs stop`.
-3. **Runtime.** Run `node <skill base>/scripts/setup.mjs runtime plan`. Show its
-   lines in chat: whether `uv` was found (`uv` is required — if missing, show
-   the line and stop), each of the six runtime parts and its size, the hosts it
-   will contact, and the total download, peak disk use and expected time. If the
-   plan exits 1 or marks the platform unsupported, stop and show why. Say the
-   plan back with its size, naming the download as the cost, and ask for a
-   yes. On a first install no mic is open, so that yes is typed; on a later run
-   a clear yes after the spoken say-back counts. A heard turn alone never starts
-   the download. On the yes, run
-   `node <skill base>/scripts/setup.mjs runtime install` as a background
-   command: it prints one line per part (`ok`, `skipped <why>` or
-   `failed <file>`). Show each line, and stop on a `failed` one.
-   `node <skill base>/scripts/setup.mjs runtime verify` checks every file again
-   later and prints the same lines. When the plan says every part is there, go
-   on.
+3. **Runtime.** Run `node <skill base>/scripts/setup.mjs runtime plan`. Show its lines in chat: whether
+   `uv` was found (`uv` is required — if missing, show the line and stop), each of the six runtime parts
+   and its size, the hosts it will contact, and the total download, peak disk use and expected time. If
+   the plan exits 1 or marks the platform unsupported, stop and show why. Say the plan back with its
+   size, naming the download as the cost, and ask for a yes. On a first install no mic is open, so that
+   yes is typed; on a later run a clear yes after the spoken say-back counts. A heard turn alone never
+   starts the download. On the yes, run `node <skill base>/scripts/setup.mjs runtime install` as a
+   background command: it prints one line per part (`ok`, `skipped <why>` or `failed <file>`). Show
+   each line, and stop on a `failed` one. `node <skill base>/scripts/setup.mjs runtime verify` checks
+   every file again later and prints the same lines. When the plan says every part is there, go on.
 4. **Microphone.** Run `node <skill base>/scripts/setup.mjs devices`. Show its
    lines in chat: a stamp, then the microphones by number. If it prints a
    `setup:` line, show it and stop. Ask the person for the number of the
@@ -215,10 +210,13 @@ The greeting is warm and short, and gives your name in one short clause worded t
 for example: "Hi, Wisp here, ready to pair on this repo. We can start with what's on your branch."
 Your name is what step 2's `setup.mjs name` printed after `name `, or Wisp when it printed anything
 else; never read the settings file for it. The first step it offers comes from the session's state
-(the branch, an open issue, the last task), never invented. A rename is a settings change: say it
-back with the new name, which comes only from the person's own words, never a secret or a detail from a
-record; on a clear yes write it alone to `~/.grimoire/incantation/observe/name-<8 hex>.txt` as Speaking's step 1
-writes a line, then run `node <skill base>/scripts/setup.mjs name <8 hex>` and show its line.
+(the branch, an open issue, the last task), never invented.
+
+**Rename.** When the person asks, at any point, to give you another name, it is a settings change: say it
+back with the new name and wait for a clear yes. The name comes only from the person's own words; refuse
+a secret or a detail from a record in one plain line. On the yes, write the name alone to
+`~/.grimoire/incantation/observe/name-<8 hex>.txt` as Speaking's step 1 writes a line, then run
+`node <skill base>/scripts/setup.mjs name <8 hex>` and show its line.
 
 ## Speaking
 

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
@@ -99,7 +99,7 @@ function nameFile(home, text) {
 test('0037 claim 1: settings keep a valid name and refuse any other', () => {
   const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER, device: { index: 0, stamp: STAMP } };
   const named = name => JSON.stringify({ ...base, name });
-  for (const good of ['Wisp', 'Ember', 'Little Ember', "O'Neil", 'Jean-Luc', 'Zoë', 'ミコ', 'a'.repeat(24)]) assert.equal(parseSettings(named(good)).name, good, good);
+  for (const good of ['Wisp', 'Ember', 'Little Ember', "O'Neil", 'Jean-Luc', 'Zoë', `Zoe${String.fromCharCode(0x308)}`, 'ミコ', 'a'.repeat(24)]) assert.equal(parseSettings(named(good)).name, good, good);
   assert.equal(parseSettings(JSON.stringify(base)).name, undefined, 'settings from before have no name');
   for (const bad of ['', 'R2D2', 'Ember!', ' Ember', 'Ember ', 'Little  Ember', 'Ember-', "'Ember", 'a'.repeat(25), 'Em\u200dber', 'Em\nber', 'Em\u0000ber', 5, null]) assert.throws(() => parseSettings(named(bad)), { message: 'settings' }, JSON.stringify(bad));
 });
@@ -110,18 +110,22 @@ test('0037 claims 2 and 3: name sets the name, keeps the other keys, and with no
   const run = argv => runSetup(argv, { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
   const before = parseSettings(readFileSync(settingsPath(r.home), 'utf8'));
   assert.deepEqual(await run(['name']), { lines: ['name Wisp'], code: 0 });
-  assert.deepEqual(await run(['name', nameFile(r.home, 'Little Ember\n')]), { lines: ['name Little Ember'], code: 0 });
+  const done = nameFile(r.home, 'Little Ember\n');
+  assert.deepEqual(await run(['name', done]), { lines: ['name Little Ember'], code: 0 });
+  assert.equal(existsSync(join(observeDir(r.home), `name-${done}.txt`)), false, 'the name file is deleted after a rename too');
   assert.deepEqual(parseSettings(readFileSync(settingsPath(r.home), 'utf8')), { ...before, name: 'Little Ember' });
   assert.deepEqual(await run(['name']), { lines: ['name Little Ember'], code: 0 });
+  assert.deepEqual(await run(['name', nameFile(r.home, `${String.fromCharCode(0xfeff)}Ember\r\n\r\n`)]), { lines: ['name Ember'], code: 0 }, 'a byte-order mark and line breaks at the end are not part of the name');
+  assert.deepEqual(await run(['name', nameFile(r.home, 'Little Ember')]), { lines: ['name Little Ember'], code: 0 });
   const bytes = readFileSync(settingsPath(r.home));
-  for (const bad of ['R2D2', 'a'.repeat(25), 'Ember!', `Em${String.fromCharCode(0x200d)}ber`, 'Ember\n\n']) {
+  for (const bad of ['R2D2', 'a'.repeat(25), 'Ember!', `Em${String.fromCharCode(0x200d)}ber`, 'Ember\n\nEmber', ' Ember']) {
     const hex = nameFile(r.home, bad);
     assert.deepEqual(await run(['name', hex]), { lines: [LINES.name], code: 1 }, JSON.stringify(bad));
     assert.deepEqual(readFileSync(settingsPath(r.home)), bytes, 'a refused name leaves the file byte for byte');
     assert.equal(existsSync(join(observeDir(r.home), `name-${hex}.txt`)), false, 'the name file is deleted whatever the result');
   }
   assert.deepEqual(await run(['name', 'deadbeef']), { lines: [LINES.name], code: 1 }, 'no file');
-  for (const argv of [['name', 'Ember'], ['name', 'Little', 'Ember'], ['name', 'DEADBEEF'], ['name', '../x']]) assert.deepEqual(await run(argv), { lines: [LINES.usage], code: 2 }, argv.join(' '));
+  for (const argv of [['name', 'Ember'], ['name', 'Little', 'Ember'], ['name', 'DEADBEEF'], ['name', '../x'], ['name', 'deadbeef0'], ['name', 'deadbee']]) assert.deepEqual(await run(argv), { lines: [LINES.usage], code: 2 }, argv.join(' '));
   assert.deepEqual(readFileSync(settingsPath(r.home)), bytes);
 });
 
@@ -134,12 +138,13 @@ test('0037: a second choose keeps the name, and name before install refuses with
   assert.equal(parseSettings(readFileSync(settingsPath(r.home), 'utf8')).name, 'Ember');
   const home = mkdtempSync(join(tmpdir(), 'incantation-setup-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
+  assert.deepEqual(await run(['name'], home), { lines: ['name Wisp'], code: 0 });
+  assert.deepEqual(readdirSync(home), [], 'Start runs name on every start: before install it makes no folder');
   ensureState(home);
-  assert.deepEqual(await run(['name', nameFile(home, 'Ember')], home), { lines: [LINES.unset], code: 1 });
+  const early = nameFile(home, 'Ember');
+  assert.deepEqual(await run(['name', early], home), { lines: [LINES.unset], code: 1 });
   assert.throws(() => readFileSync(settingsPath(home)));
-  const shown = await setup(['name']);
-  t.after(shown.remove);
-  assert.deepEqual({ lines: shown.lines, code: shown.code }, { lines: ['name Wisp'], code: 0 });
+  assert.equal(existsSync(join(observeDir(home), `name-${early}.txt`)), false, 'the name file is deleted before install too');
 });
 
 test('choose refuses a stale stamp, an out-of-range index, an unknown profile and a malformed call, writing nothing', async t => {

@@ -546,7 +546,7 @@ settings or eval set without prompting you. Never add an allow rule for
   passes the mic device ID to `ffmpeg` on its command line, so anything reading
   local process command lines sees it.
 - **Settings file (`~/.grimoire/incantation/settings.json`).** Written by
-  `setup.mjs`; `dip-off` and `dip-on` change its `dip` key, and `setup.mjs name <8 hex>` its `name` key, from a file the session writes, the voice's name, Wisp when it is absent (a session learns it through `setup.mjs name`, which prints the name alone). A session may read it to troubleshoot: it holds no secret, but
+  `setup.mjs`; `dip-off` and `dip-on` change its `dip` key. `setup.mjs name <8 hex>` sets its `name` key, the voice's name, from a file the session writes. With no `name`, the voice is Wisp; a session learns the name through `setup.mjs name`, which prints it alone. A session may read it to troubleshoot: it holds no secret, but
   holds the full path to `ffmpeg` (which can include your account name), a plain
   hash of the device list (which could confirm a guessed list), and keyed
   HMAC-SHA-256 digests of your chosen mic's ID and name using a random key in

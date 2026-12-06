@@ -124,8 +124,10 @@ test('setup.mjs is run in the Install section, and elsewhere only for the name (
   assert.match(install, /scripts\/setup\.mjs devices/);
   assert.match(install, /scripts\/setup\.mjs profiles/);
   assert.match(install, /scripts\/setup\.mjs choose <index> <stamp> <profile id>/);
-  const outside = text.replace(install, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`, but for its `name`, as Start and the greeting say\./, '');
-  assert.deepEqual([...outside.matchAll(/setup\.mjs[^`\n]*/g)].map(m => m[0]).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), []);
+  const start = section('## Start', '## Speaking');
+  const outside = text.replace(install, '').replace(start, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`, except `setup\.mjs name`, which Start and Rename run\./, '');
+  assert.equal(/setup\.mjs/.test(outside), false);
+  assert.deepEqual([...start.matchAll(/setup\.mjs[^`\n]*/g)].map(m => m[0]).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), []);
   assert.match(install, /setup\.mjs runtime plan`/);
   assert.match(install, /runtime install`/);
   const runtime = flat(section('3. **Runtime.**', '4. **Microphone.**'));
@@ -170,11 +172,12 @@ test('0037 claim 4: the greeting gives the name in one clause, read in the setup
   assert.match(start, /\*\*Setup check\.\*\*.*in parallel, `node <skill base>\/scripts\/setup\.mjs name` \(see the greeting\)/);
   assert.match(start, /gives your name in one short clause/);
   assert.match(start, /`setup\.mjs name` printed after `name `, or Wisp when it printed anything else; never read the settings file for it/);
-  assert.match(start, /A rename is a settings change: say it back with the new name, which comes only from the person's own words, never a secret or a detail from a record; on a clear yes write it alone to `~\/\.grimoire\/incantation\/observe\/name-<8 hex>\.txt`/);
+  assert.match(start, /\*\*Rename\.\*\* When the person asks, at any point, to give you another name, it is a settings change: say it back with the new name and wait for a clear yes\. The name comes only from the person's own words; refuse a secret or a detail from a record in one plain line\. On the yes, write the name alone to `~\/\.grimoire\/incantation\/observe\/name-<8 hex>\.txt`/);
   assert.match(start, /then run `node <skill base>\/scripts\/setup\.mjs name <8 hex>` and show its line/);
   const apps = readFileSync(join(SKILL, 'references', 'apps.md'), 'utf8');
   assert.match(apps, /\| The greeting \|[^\n]*Your name here is Wisp/);
   assert.match(apps, /A rename[^\n]*Claude Code chat/);
+  assert.doesNotMatch(apps, /A rename[^\n]*terminal/, 'the command takes no typed name, so the page sends no one to a terminal');
 });
 
 test('the guard runs before the listener, the relay holds the wait before the greeting, and the signs are printed', () => {

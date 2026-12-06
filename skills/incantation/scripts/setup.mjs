@@ -32,7 +32,7 @@ export const LINES = {
   failed: 'setup: could not save the settings.',
   saved: 'setup: saved. Run /incantation in a session.',
   name: "setup: that name can't be used. Use 1 to 24 letters, with one space, hyphen or apostrophe between words.",
-  unset: 'setup: there are no settings yet. Run /incantation install first.',
+  unset: 'setup: there are no usable settings yet. Run /incantation install first.',
 };
 
 // Every fresh `choose` writes this engine.
@@ -107,10 +107,11 @@ function nameCommand(args, home) {
     const st = lstatSync(path);
     if (st.isFile() && !st.isSymbolicLink() && st.size <= 256) text = readFileSync(path, 'utf8');
   } catch {
-    // not there
+    // missing or unreadable: refused below as no name
   }
   rmSync(path, { force: true });
-  const name = text?.replace(/\r?\n$/, '');
+  // A file tool may add a byte-order mark or line breaks at the end; neither is part of the name.
+  const name = text?.replace(/^\uFEFF/, '').replace(/[\r\n]+$/, '');
   if (!isName(name)) return { lines: [LINES.name], code: 1 };
   try {
     writeName(home, name);
@@ -128,13 +129,14 @@ export async function runSetup(argv, o) {
   const platform = o.platform ?? process.platform;
   const [command, ...args] = argv;
   if (!['devices', 'profiles', 'choose', 'runtime', 'name'].includes(command)) return { lines: [LINES.usage], code: 2 };
+  // Start runs `name` on every start, so it makes no folder: before install it writes nothing.
+  if (command === 'name') return nameCommand(args, o.home);
   try {
     ensureState(o.home);
   } catch {
     return { lines: [LINES.state], code: 1 };
   }
   if (command === 'runtime') return runtimeCommand(args, o, platform);
-  if (command === 'name') return nameCommand(args, o.home);
   const engine = o.engine ?? (await loadEngine(FRESH_ENGINE, { home: o.home, platform, arch: o.arch ?? process.arch }));
   const recorderOf = () => resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   const listOf = async recorder => listDevices({ recorder, platform, run: o.list ?? runListing(runDir(o.home)) });
