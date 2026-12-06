@@ -27,7 +27,7 @@ import { statRejection } from './roster.ts'
 import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
 import { NO_SERVICE, startOutcome, startRefusal, startRun } from './start-run.ts'
 import { stopAnswer } from './stop.ts'
-import { hmacSha256Hex, keyOf } from './pane-key.ts'
+import { hmacSha256Hex, keyOf, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -13177,20 +13177,29 @@ const PANE_KEY = 'ab'.repeat(32)
 const WAIT_ID = '0123456789abcdef'
 const LONG_LINE = 'L'.repeat(1500)
 // A 1,500-character line, a carriage return, an escape sequence and a bidirectional override.
-const WAIT_INPUT = `${LONG_LINE}\nrm -rf build\r\necho \u001b[31mred\u001b[0m ‮txt.exe`
+const WAIT_INPUT = `${LONG_LINE}\nrm -rf build\r\necho \u001b[31mred\u001b[0m ‮txt.exe \\u{202E}`
 const waitItem = (over: Record<string, unknown> = {}) => ({ id: WAIT_ID, is: 'request', member: 'f'.repeat(32), name: 'worker', kind: 'execute', title: 'Run the build', lines: 3, length: WAIT_INPUT.length, isCut: false, isKept: true, ...over })
 
-// A service for the pane's key: one key on the first ask, the list, an input with a fresh nonce at each show, and the presses kept.
+// A service for the pane's key: one key on the first ask; the list, with a nonce for Show input while the key is held;
+// the input only for a view signed with the key, with a fresh nonce for a press; and the presses kept.
+// `hasKey` false stands for a service that started again and holds no key for this connection.
 function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown> } = {}) {
-  const s = { presses: [] as any[], nonces: [] as string[], keyAsks }
+  const s = { presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false }
+  let view = 0
+  const viewNonce = () => `a${String(view).padStart(31, '0')}`
   w.pane = (given, config) => {
     if (config !== CONFIG) return 'Refused: not the mod.'
-    if (given.key === true) return s.keyAsks++ === 0 ? { key: PANE_KEY } : 'Refused: this connection was given its key already.'
-    if (given.waiting === true) return { hasKey: true, items: [waitItem(item)] }
-    if (given.show === WAIT_ID) {
-      const nonce = String(s.nonces.length + 1).padStart(32, '0')
-      s.nonces.push(nonce)
-      return { id: WAIT_ID, input: WAIT_INPUT, isCut: item.isCut === true, isKept: true, nonce }
+    if (given.key === true) return s.keyAsks++ === 0 ? ((s.hasKey = true), { key: PANE_KEY }) : 'Refused: this connection was given its key already.'
+    if (given.waiting === true) return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) })] }
+    if (given.show !== undefined) {
+      const { id, nonce, mac } = given.show as Record<string, string>
+      if (!s.hasKey) return 'Refused: this connection holds no key.'
+      if (id !== WAIT_ID || nonce !== viewNonce() || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, viewMessage(nonce, id))) return 'Refused: not signed.'
+      view++
+      s.views.push(nonce)
+      const next = String(s.nonces.length + 1).padStart(32, '0')
+      s.nonces.push(next)
+      return { id: WAIT_ID, input: WAIT_INPUT, isCut: item.isCut === true, isKept: true, nonce: next }
     }
     if (given.press !== undefined) return s.presses.push(given.press), { said: 'Allowed request 0123456789abcdef of worker, once.' }
     return 'Refused: no.'
@@ -13235,6 +13244,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(text).toContain('echo \\u{1B}[31mred\\u{1B}[0m \\u{202E}txt.exe')
     for (const raw of ['\r', '\u001b', '‮']) expect(text.includes(raw)).toBe(false)
     expect(text).toContain('4 hidden characters')
+    // Text typed to look like an escape is drawn so it cannot pass for one: its backslash is an escape itself.
+    expect(text).toContain('txt.exe \\u{5C}u{202E}')
     // Not yet: the input has been drawn for less than 500 ms.
     expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
     await w.clock.advance(600)
@@ -13250,7 +13261,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test('0033 claim 17: a pane the service refused a key draws no Allow and says why, and its Deny counts for nothing', async ($, on) => {
+test('0033 claim 17: a pane the service refused a key draws no Allow and says why, shows no input, and its Deny counts for nothing', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
   // Asked once, refused, and never asked again on this load.
   expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
@@ -13258,13 +13269,33 @@ test('0033 claim 17: a pane the service refused a key draws no Allow and says wh
   await w.clock.advance(600)
   await w.clock.settle()
   const text = await textOf(mounted)
-  expect(text).toContain(LONG_LINE)
-  expect(text).toContain('Allow is off in this pane: the Brigade service gives one key per session')
+  expect(text).not.toContain('LLLL')
+  expect(text).toContain('Allow and Show input are off in this pane: the Brigade service gives one key per session')
+  expect(w.paneCalls.some(c => c.show !== undefined)).toBe(false)
   expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
   await press($, `wait-deny-${WAIT_ID}`)
   await w.clock.settle()
   expect(s.presses).toEqual([])
   expect(await textOf(mounted)).toContain('this pane holds no key')
+})
+
+test('0033 S5.2: once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  await textOf(mounted)
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+  // The shim's new connection: the service holds no key for it, and gives none.
+  s.hasKey = false
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  const text = await textOf(mounted)
+  expect(text).not.toContain('LLLL')
+  expect(text).toContain('the Brigade service started again, and gives no key to a session it served before')
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
+  // The mod does not ask again: a key asked on that connection would not be the mod's.
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
 })
 
 test('0033 claim 15: an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {
@@ -13283,4 +13314,20 @@ test('0033 claim 15: an input cut when held has no Allow, and a press on a pane 
   await press($, `wait-deny-${WAIT_ID}`)
   await w.clock.settle()
   expect(s.presses.map(p => p.decision)).toEqual(['deny'])
+})
+
+test('0033 claim 15: Allow on a pane not placed sends nothing, and counts once the pane is placed', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  w.unplaced = true
+  await press($, `wait-allow-${WAIT_ID}`)
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(s.presses).toEqual([])
+  w.unplaced = false
+  await press($, `wait-allow-${WAIT_ID}`)
+  await w.clock.settle()
+  expect(s.presses.map(p => p.decision)).toEqual(['allow'])
 })

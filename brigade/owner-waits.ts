@@ -9,7 +9,7 @@
 // the reason, which no press reaches.
 
 // @ts-ignore TS5097: Node needs the extension.
-import { hmacSha256Hex, inputDigest, pressMessage } from './pane-key.ts'
+import { hmacSha256Hex, inputDigest, pressMessage, viewMessage } from './pane-key.ts'
 
 /** One request or entry as the service lists it, with no input. */
 export type Waiting = {
@@ -25,14 +25,17 @@ export type Waiting = {
   isKept: boolean
   note?: string
   why?: 'passed' | 'timed out'
+  /** The nonce the next Show input signs, given only to a connection with the key. */
+  view?: string
 }
 
 /** One input the service showed, and when the pane first drew it. */
 export type Shown = { input: string; nonce?: string; isCut: boolean; isKept: boolean; at: number }
 
 /** Why this pane holds no key: none was asked yet, the service refused it (given to another call
- *  first, or to this pane before a reload), or the service could not be asked. */
-export type KeyLack = 'asking' | 'refused' | 'unreached'
+ *  first, or to this pane before a reload), the service could not be asked yet, or the service
+ *  started again and holds no key for this session. */
+export type KeyLack = 'asking' | 'refused' | 'unreached' | 'lost'
 
 /** How long Allow stays off after the whole input is drawn (spec 0020's gate). */
 export const SHOW_MS = 500
@@ -52,9 +55,9 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[] } |
         typeof one === 'object' && one !== null && text(one.id) && ID.test(one.id) && (one.is === 'request' || one.is === 'entry') &&
         text(one.member, 64) && text(one.name, 200) && text(one.kind, 200) && text(one.title) && count(one.lines) && count(one.length) &&
         typeof one.isCut === 'boolean' && typeof one.isKept === 'boolean' && (one.note === undefined || text(one.note, 1000)) &&
-        (one.why === undefined || one.why === 'passed' || one.why === 'timed out'),
+        (one.why === undefined || one.why === 'passed' || one.why === 'timed out') && (one.view === undefined || (text(one.view, 64) && ID.test(one.view))),
     )
-    return { hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }) })) }
+    return { hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
   } catch {
     return undefined
   }
@@ -85,8 +88,12 @@ export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack |
 const LACK_SAYS: Record<KeyLack, string> = {
   asking: 'Allow is off until the Brigade service gives this pane its key.',
   refused: "Allow is off in this pane: the Brigade service gives one key per session, and this pane's went before it asked, to another call or to this pane before it reloaded. It comes back when this session starts again.",
-  unreached: 'Allow is off in this pane: the Brigade service did not give it its key when the session started. It comes back when this session starts again.',
+  unreached: 'Allow is off in this pane: the Brigade service has not answered its ask for a key yet. It asks again.',
+  lost: 'Allow and Show input are off in this pane: the Brigade service started again, and gives no key to a session it served before. They come back when this session starts again.',
 }
+
+/** Why Show input shows nothing: the input is the key's to open. */
+export const noViewSays = (lack: KeyLack | undefined): string => (lack === undefined ? 'The Brigade service gave no nonce for this one yet. Show input again.' : LACK_SAYS[lack].replace(/^Allow is off/, 'Allow and Show input are off'))
 
 /** What the press of an item's button is, read from its key whole. */
 export type WaitPress = { act: 'show' | 'hide' | 'allow' | 'deny' | 'leave'; id: string }
@@ -100,6 +107,9 @@ export function parseWaitKey(key: string): WaitPress | undefined {
 
 /** The HMAC a press carries: under the pane's key, of the nonce, the SHA-256 of the input drawn and the decision. */
 export const signPress = (key: Uint8Array, nonce: string, input: string, decision: string): string => hmacSha256Hex(key, pressMessage(nonce, inputDigest(input), decision))
+
+/** The HMAC a Show input carries: under the pane's key, of the list's nonce for the item and its id. */
+export const signView = (key: Uint8Array, nonce: string, id: string): string => hmacSha256Hex(key, viewMessage(nonce, id))
 
 /** The words under an item's title: its member, kind and line count, and for an entry why it is there. */
 export function factsOf(item: Waiting): string {

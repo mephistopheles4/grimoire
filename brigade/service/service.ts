@@ -132,6 +132,7 @@ export async function startService({ place, version, settings, harnesses = new M
       if (!who) {
         if (message?.brigade !== 'hello') return void socket.destroy()
         who = members.caller(message)
+        who.mayKeyPane = message.paneKey === 1 && message.again !== true
         send(socket, { brigade: 'welcome', version, hosts: ['codex'] })
       } else if (message?.brigade === 'client') {
         who.host = message.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined

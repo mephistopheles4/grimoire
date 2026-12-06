@@ -943,6 +943,7 @@ test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4: a page 
   const first = await inBrowser(web, lead);
   assert.equal((await first.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
   assert.equal((await first.snapshot({ lead: A })).requests[0].detailLoaded, true);
+  assert.equal((await first.snapshot({ lead: A })).requests[0].canAllow, false, 'a page in a browser draws no Allow (spec 0033, S5.2)');
   says(await allow(first), PANEL_REFUSALS.browserAllow);
   const second = await inBrowser(web, lead);
   assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false, "what one page loaded is not another's");

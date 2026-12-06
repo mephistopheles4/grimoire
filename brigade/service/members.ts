@@ -118,6 +118,10 @@ export type Caller = {
   hasPage?: boolean
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
+  /** Its shim said it is a first connection, from a copy whose mod asks for the pane's key as it
+   *  loads (spec 0033, S5.2). Only such a connection may get a key: on a reconnect, or from an older
+   *  copy, the mod asks for none, so a key asked there is not the mod's. */
+  mayKeyPane?: boolean
   /** It initialized on this connection, or was told of its older copy in an answer. */
   isGreeted?: boolean
   /** The members whose lead has gone that it was told it can take back, by id. */

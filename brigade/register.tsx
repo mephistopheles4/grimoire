@@ -262,7 +262,7 @@ import {
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, parseWaitKey, shownOf, signPress, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, noViewSays, parseWaitKey, shownOf, signPress, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -3185,9 +3185,17 @@ async function askPane($: EngineInterface, given: Record<string, unknown>): Prom
 /** Whether this load's ask for the key reached the service: then the service has counted it, and it is never asked again. */
 let keyReached = false
 
+/** The ask under way, so that a second caller waits for it and sends none of its own. */
+let keyAsk: Promise<void> | undefined
+
 /** Asks for this connection's key, once per load: again only when the last ask never reached the service. */
-async function askPaneKey($: EngineInterface) {
-  if (keyReached) return
+function askPaneKey($: EngineInterface): Promise<void> {
+  if (keyReached) return Promise.resolve()
+  keyAsk ??= askKeyOnce($).finally(() => (keyAsk = undefined))
+  return keyAsk
+}
+
+async function askKeyOnce($: EngineInterface) {
   paneKey = undefined
   keyLack = 'asking'
   try {
@@ -3204,9 +3212,18 @@ async function askPaneKey($: EngineInterface) {
 /** Lists what waits on the owner, and redraws when it changed. */
 async function pollWaits($: EngineInterface, live: () => boolean) {
   try {
+    // An ask that never reached the service is sent again, so the model's chance to ask first does not last the session.
+    if (!keyReached) await askPaneKey($)
     const got = await askPane($, { waiting: true })
     const list = typeof got === 'string' ? waitsOf(got) : undefined
     if (list === undefined || !live()) return
+    // The service holds no key for this connection: it started again, and the shim's new connection gets none.
+    if (!list.hasKey && paneKey !== undefined) {
+      paneKey = undefined
+      keyLack = 'lost'
+      shownInputs.clear()
+      await redraw($)
+    }
     const before = JSON.stringify(ownerWaits)
     ownerWaits = list.items
     for (const id of [...shownInputs.keys(), ...waitSaid.keys()]) {
@@ -3221,9 +3238,19 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
   }
 }
 
-/** Shows one input whole, with the service's nonce for a press on it. */
+/** Shows one input whole, with the service's nonce for a press on it. Only the key opens it: the
+ *  pane signs the list's nonce for the item, which is used once. */
 async function showWait($: EngineInterface, id: string): Promise<Shown | undefined> {
-  const got = await askPane($, { show: id })
+  if (ownerWaits.find(w => w.id === id)?.view === undefined) await pollWaits($, () => true)
+  const item = ownerWaits.find(w => w.id === id)
+  if (paneKey === undefined || item?.view === undefined) {
+    waitSaid.set(id, noViewSays(paneKey === undefined ? (keyLack ?? 'asking') : undefined))
+    return undefined
+  }
+  const nonce = item.view
+  ownerWaits = ownerWaits.map(w => (w.id === id ? { ...w, view: undefined } : w))
+  waitSaid.delete(id)
+  const got = await askPane($, { show: { id, nonce, mac: signView(paneKey, nonce, id) } })
   if (typeof got !== 'string') {
     if (got !== undefined) waitSaid.set(id, got.refused)
     return undefined

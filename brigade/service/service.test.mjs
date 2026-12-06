@@ -245,7 +245,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   const member = shim(at, { member: 'abc123' });
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
-  assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, member: 'abc123' });
+  assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, paneKey: 1, member: 'abc123' });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
   await until('the last message arrives', () => seen.length === 4);
@@ -256,6 +256,8 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   ]);
   assert.match((await member.ask('cut')).error.message, /ended before it answered/);
   assert.deepEqual((await member.ask('ping')).result, {});
+  // The next service hears that one served this session before, so it gives no pane's key (spec 0033, S5.2).
+  assert.deepEqual(seen.filter(line => line.includes('"hello"')).map(line => JSON.parse(line).again), [undefined, true]);
   await member.close();
   await new Promise(done => server.close(done));
 });

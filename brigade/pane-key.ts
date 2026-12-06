@@ -18,6 +18,10 @@ export const KEY_BYTES = 32
 /** What a press signs: the nonce, the SHA-256 of the input drawn, and what it decides. */
 export const pressMessage = (nonce: string, digest: string, decision: string): string => `${nonce}\n${digest}\n${decision}`
 
+/** What a Show input signs: the word, the nonce the list gave for the item, and its id. No press
+ *  message starts with `show`, as a nonce is hex, so neither can stand in for the other. */
+export const viewMessage = (nonce: string, id: string): string => `show\n${nonce}\n${id}`
+
 /** The SHA-256 of an input as the service holds it, in hex. */
 export const inputDigest = (input: string): string => sha256Hex(input)
 
@@ -51,18 +55,23 @@ export type Piece = { text: string; isEscape: boolean }
  *  and a plain space. Each is drawn as an escape. */
 const HIDDEN = /(?![\n ])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Z}\p{Default_Ignorable_Code_Point}⠀]/gu
 
+/** What is drawn as an escape: a hidden character, and a backslash the input wrote before `u{`,
+ *  so that text typed to look like an escape does not pass for one where colour does not show. */
+const ESCAPED = new RegExp(`${HIDDEN.source}|\\\\(?=u\\{)`, 'gu')
+
 /** An input drawn whole: one list of pieces per line feed, nothing cut,
  *  collapsed or taken out, and every hidden character as `\u{…}`, so the text
- *  drawn holds every character of the input. `hidden` counts the escapes. */
+ *  drawn holds every character of the input. `hidden` counts the hidden characters,
+ *  not the backslashes drawn as `\u{5C}`. */
 export function drawnInput(input: string): { lines: Piece[][]; hidden: number } {
   let hidden = 0
   const lines = input.split('\n').map(line => {
     const pieces: Piece[] = []
     let at = 0
-    for (const { 0: char, index } of line.matchAll(HIDDEN)) {
+    for (const { 0: char, index } of line.matchAll(ESCAPED)) {
       if (index > at) pieces.push({ text: line.slice(at, index), isEscape: false })
       pieces.push({ text: `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`, isEscape: true })
-      hidden++
+      if (char !== '\\') hidden++
       at = index + char.length
     }
     if (at < line.length) pieces.push({ text: line.slice(at), isEscape: false })
