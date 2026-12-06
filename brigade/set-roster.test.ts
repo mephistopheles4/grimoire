@@ -13171,6 +13171,29 @@ test('spec 0006 C8: a member whose session file vanishes is noted once', async (
   expect(quietNotes(seen).length).toBe(1)
 })
 
+test("spec 0006 C15: the poll hands the check the service's records: a carded Codex member and one with no card are noted when their turns end", async ($, on) => {
+  const w = sendingWorld(on)
+  const seen = submits(on)
+  w.dirs(SERVICE_RECORDS)
+  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'working', stateAt: w.clock.now() })
+  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'working', stateAt: w.clock.now() })
+  await start($)
+  await brigade($)
+  await call($, roster(card('cx-carded')))
+  liveRows(w, [])
+  await w.clock.advance(10000)
+  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: w.clock.now() })
+  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'done', stateAt: w.clock.now() })
+  await w.clock.advance(110000)
+  expect(quietNotes(seen)).toEqual([])
+  await w.clock.advance(20000)
+  expect(quietNotes(seen).map(e => e.text)).toEqual([
+    'Brigade (plugin note): cx-carded, cx-alone went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
+  ])
+  await w.clock.advance(300000)
+  expect(quietNotes(seen).length).toBe(1)
+})
+
 // --- spec 0033, S5.2: Waiting on you by the pane's key ---------------------------------
 
 const PANE_KEY = 'ab'.repeat(32)

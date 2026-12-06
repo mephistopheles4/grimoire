@@ -668,11 +668,12 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     // A card is noted only once its submit lands with no drop, and only a
     // complete read counts a missing row as a session gone. A Codex or
     // Antigravity member has no session file, so its dispatch record stands
-    // in for one (S13).
+    // in for one, with or without a roster card (S13).
     if (files !== undefined) quietRows = matched
     if (files?.complete === true) {
       try {
-        const q = quietCheck(watch, cards, recordRows(watch, cards, matched, records.members, records.complete, now), now)
+        const served = recordRows(watch, cards, matched, records.members, records.complete, now)
+        const q = quietCheck(watch, served.cards, served.rows, now)
         if (q !== undefined) {
           void Promise.resolve($.prompt.submit({ text: q.text }))
             .then(r => {
