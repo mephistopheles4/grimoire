@@ -15,6 +15,8 @@ That is the dry run: the build Cloudflare runs, then `cf deploy ./dist --dry-run
 
 `npm test` runs the tests of the build's own checks. They need no install.
 
+One exception (the owner, decision 424): `node_modules/.bin/cf` alone may run on the owner's machine, under the owner's Cloudflare sign-in. Run it only from a clean clone at `site`'s head, after `npm ci --ignore-scripts` and both `npm audit` steps have passed in the container. Never run `npm install`, `npm run` or a build there. The risk the rule guards against stays: every package `cf` loads can read that sign-in and act on the whole Cloudflare account.
+
 ## What is where
 
 - **Pages** are in `src/pages/`: the home page, install, one page per skill, the example pages, and the page for a wrong address.
