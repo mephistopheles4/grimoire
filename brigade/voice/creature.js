@@ -441,7 +441,8 @@ void main() {
         const low = isHigh ? room.y + room.h - near * 0.4 : H - near;
         return { x: W / 2 + (random() - 0.5) * (wide - 2 * near), y: top + random() * max(1, low - top) };
       };
-      if (!body.roam || w.listening + w.hearing + w.working < 0.02) {
+      // While it hears it does not wander, so its wandering starts again from where it is (0035, S4.3).
+      if (!body.roam || w.listening + w.working < 0.02) {
         body.roam = { x: head.x, y: head.y, way: Math.atan2(head.y - next.y, head.x - next.x), to: place(), left: 5, sway: 0, swayTo: 0, swayLeft: 0 };
       }
       const r = body.roam;
@@ -473,7 +474,9 @@ void main() {
 
     function step(dt) {
       let total = 0;
-      for (const name of STATES) total += weight[name] += (Number(name === state) - weight[name]) * (1 - exp(-dt * 3.6));
+      // Into thinking it changes at under half the pace, so its way back to the middle is slow (0035, S4.2).
+      const blend = state === 'thinking' ? 1.5 : 3.6;
+      for (const name of STATES) total += weight[name] += (Number(name === state) - weight[name]) * (1 - exp(-dt * blend));
       for (const name of STATES) weight[name] /= total;
       const s = sizes();
       const w = weight;
@@ -514,7 +517,10 @@ void main() {
       const around = min(room.h * 0.34, 92);
       const broad = mix(1, 3.8, s.flat) * long;
       const coil = { x: m.x + cos(body.turn) * around * broad * winding, y: m.y + (sin(body.turn) * around * winding) / long };
-      const lap = isStill ? { x: W / 2 + sin(2 * body.lap) * min(W, 640) * 0.31, y: mix(room.y, H, 0.5) - cos(body.lap) * (H - room.y) * 0.36 } : roam(dt, s, level);
+      const wander = isStill ? { x: W / 2 + sin(2 * body.lap) * min(W, 640) * 0.31, y: mix(room.y, H, 0.5) - cos(body.lap) * (H - room.y) * 0.36 } : roam(dt, s, level);
+      // While it hears, its head stays at the place it speaks from, and the rest of it reacts as before (0035, S4.1).
+      const pin = isStill ? 0 : (rest > 0.001 ? w.hearing / rest : 0);
+      const lap = { x: mix(wander.x, m.x, pin), y: mix(wander.y, m.y, pin) };
       const free = loose > 0.001 ? w.thinking / loose : 0;
       const idle = loose > 0.001 ? rest / loose : 0;
       const poses = body.at.map((_, i) => {
@@ -532,7 +538,8 @@ void main() {
       });
       const held = ease(1 - loose, 0.08, 0.85);
       const to = { x: mix(mix(lap.x, coil.x, free), poses[0].x, held), y: mix(mix(lap.y, coil.y, free), poses[0].y, held) };
-      const stiff = mix(9, 11, free);
+      // A softer spring while it is still on its way into thinking, which firms up as it gets there (0035, S4.2).
+      const stiff = mix(9, 11, free) * (state === 'thinking' ? mix(0.5, 1, ease(w.thinking, 0.6, 0.98)) : 1);
       body.v.x += ((to.x - head.x) * stiff * stiff - 2 * stiff * body.v.x) * dt;
       body.v.y += ((to.y - head.y) * stiff * stiff - 2 * stiff * body.v.y) * dt;
       head.x += body.v.x * dt;

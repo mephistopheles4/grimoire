@@ -135,10 +135,23 @@ export const SEAT_REFUSALS = {
   session: 'session: not an id that a Claude Code session can have in the panel',
   seat: 'seat: this connection has none with that key',
   state: 'input: not what the Brigade mod sends',
+  /** A heard line from any mod but the one whose chat holds voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.3). */
+  holder: 'heard: this connection and chat do not hold voice',
   refused: "the lead's session does not take that press",
   level: "the lead's level or goal is not what you set: look again",
   /** The panel says this as it is. */
   unheard: "The lead's session did not answer, so nothing changed.",
+} as const
+
+/** The refusals of the pane's key and its presses (docs/spec/0033-brigade-permission-policy.md, S5.2). */
+export const PANE_KEY_REFUSALS = {
+  given: 'this connection was given its key already, and gets none again',
+  noKey: 'this connection holds no key, so its presses count for nothing',
+  nonce: 'nonce: not one the service gave this connection, or one used already',
+  mac: 'the press is not signed with this connection\'s key over what the service holds',
+  decision: 'decision: allow or deny for a held request, allow or leave for an entry',
+  item: 'that request or entry is not waiting on the owner among your members',
+  input: 'input: not what the Brigade mod sends',
 } as const
 
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
@@ -212,6 +225,10 @@ export const POLICY_SAYS = {
   ownerDenied: 'The owner denied this. Go another way, or stop and say in your report what you need.',
   /** An ACP member's next message after a denial: the title is its own, the reason is the lead's or one above. */
   denied: (title: string, reason: string, isLeads: boolean) => (isLeads ? `Your lead denied ${title}. Its reason, in its own words: ${reason}` : `${title} was denied. ${reason}`),
+  /** What a Claude Code member reads as its call's result when its lead passed the request to the owner. The service can send it no message, so the owner's later allow runs only when it makes the call again. */
+  passedHere: 'Your lead passed this to the owner, who may be away. Go on with what does not need it. If you need it later, make the same call again: it runs if the owner has allowed it by then.',
+  /** A Claude Code member's result of the call it was denied (S4.3): the lead's reason marked as its own words, or the service's or the owner's words. */
+  deniedHere: (reason: string, isLeads: boolean) => (isLeads ? `Your lead denied this. Its reason, in its own words: ${reason}` : reason),
   allowed: (title: string) => `The owner allowed ${title}. Run it again now.`,
 } as const
 

@@ -12,7 +12,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULTS } from '../service/names.ts';
 import { startService } from '../service/service.ts';
 import { browser, connect } from '../service/stand-in.mjs';
-import { VOICE_PAGE_SAYS } from '../service/words.ts';
+import { SEAT_REFUSALS, VOICE_PAGE_SAYS } from '../service/words.ts';
+import { addedTo } from './browser.ts';
 
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 const OTHER = '0b8f2c1e-0000-4000-8000-000000000002';
@@ -210,4 +211,202 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
   assert.equal(why, 'restart');
   assert.ok(ms < 4000, `${ms} ms`);
   await waits;
+});
+
+// --- Spec 0035: the heard lines of the chat that holds voice (S3). Its claims are 0035's S7. ---
+
+const SPOKEN = lines => JSON.stringify({ from: 0, lines });
+const chatLine = text => ({ from: 'chat', who: 'Chat', text });
+const micLine = text => ({ from: 'mic', who: 'You', text });
+
+/** A service whose mod holds voice in CHAT, with a page that mod opened and a listener on. */
+async function holding() {
+  const served = await serve();
+  const { mod, signIn, on, run } = served;
+  on();
+  await mod({ started: { session: CHAT } });
+  await mod({ open: { session: CHAT } });
+  const page = await signIn();
+  const spoken = lines => writeFileSync(join(run, 'spoken'), SPOKEN(lines));
+  const heard = (text, session = CHAT) => mod({ heard: { session, text } });
+  const lines = async () => (await page.call('voice_view')).data.lines;
+  /** The mod of another chat, on a connection of its own. */
+  const stranger = async () => {
+    const other = await connect(served.place, { folder: work });
+    open.push(() => other.close?.());
+    return async voice => JSON.parse(await other.call('status', { engine: { config: work, voice } }));
+  };
+  return { ...served, page, spoken, heard, lines, stranger };
+}
+
+test('0035 claim 1: heard and spoken lines are in the order they were said, the newest last', async () => {
+  const { spoken, heard, lines } = await holding();
+  spoken(['Hi. I am listening.']);
+  assert.deepEqual(await heard('[voice] Look at the tide table.'), {});
+  spoken(['Hi. I am listening.', 'It is off by an hour.']);
+  assert.deepEqual(await heard('[voice] Fix it where the page reads it.'), {});
+  spoken(['Hi. I am listening.', 'It is off by an hour.', 'Fixed.']);
+  assert.deepEqual(await lines(), [chatLine('Hi. I am listening.'), micLine('Look at the tide table.'), chatLine('It is off by an hour.'), micLine('Fix it where the page reads it.'), chatLine('Fixed.')]);
+});
+
+test('0035 claim 1: a full list of spoken lines that drops its first one adds only the new one', async () => {
+  const { spoken, heard, lines } = await holding();
+  const twenty = Array.from({ length: 20 }, (_, n) => `Line ${n}.`);
+  spoken(twenty);
+  await heard('[voice] next');
+  spoken([...twenty.slice(1), 'Line 20.']);
+  const got = await lines();
+  assert.equal(got.length, 22);
+  assert.deepEqual(got.slice(-2), [micLine('next'), chatLine('Line 20.')]);
+});
+
+test('0035 claim 1: what was said before this voice started is not in the list', async () => {
+  const { spoken, run, mod, lines } = await holding();
+  spoken(['From an earlier voice.']);
+  await mod({ started: { session: CHAT } });
+  writeFileSync(join(run, 'spoken'), SPOKEN(['From an earlier voice.', 'Hello again.']));
+  assert.deepEqual(await lines(), [chatLine('Hello again.')]);
+});
+
+test('0035 claim 2: the tag says who said a line and where, and a broken tag is a mic line with its whole text', async () => {
+  const { heard, lines } = await holding();
+  await heard('[voice] from the room');
+  await heard('[voice from the owner on "Pixel 8"] from my phone');
+  await heard('[voice from Sam Lee-Ward on "Sam 2"] the table comes from the office');
+  await heard('[voice from <b>x</b> on "p"] broken');
+  await heard('no tag at all');
+  assert.deepEqual(await lines(), [
+    micLine('from the room'),
+    { from: 'phone', who: 'You', phone: 'Pixel 8', text: 'from my phone' },
+    { from: 'phone', who: 'Sam Lee-Ward', phone: 'Sam 2', text: 'the table comes from the office' },
+    micLine('[voice from <b>x</b> on "p"] broken'),
+    micLine('no tag at all'),
+  ]);
+});
+
+test('0035 S3.4: the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {
+  const { heard, lines } = await holding();
+  for (let n = 0; n < 45; n++) await heard(`[voice] ${n}`);
+  await heard(`[voice] ${'x'.repeat(5000)}`);
+  const got = await lines();
+  assert.equal(got.length, 40);
+  assert.equal(got[0].text, '6');
+  assert.equal(got.at(-1).text.length, 4000);
+});
+
+test('0035 claim 5: a heard call from another connection that names the holder\'s chat is refused, and its words reach no list', async () => {
+  const { heard, lines, service, stranger } = await holding();
+  await heard('[voice] mine');
+  const other = await stranger();
+  const refused = await other({ heard: { session: CHAT, text: '[voice] planted' } });
+  assert.deepEqual(refused, { refused: SEAT_REFUSALS.holder });
+  assert.deepEqual(await other({ heard: { session: CHAT, ended: true } }), { refused: SEAT_REFUSALS.holder });
+  assert.deepEqual(await heard('[voice] also planted', OTHER), { refused: SEAT_REFUSALS.holder });
+  assert.deepEqual(await lines(), [micLine('mine')]);
+  assert.equal(service.voice.heardCount(), 1);
+});
+
+test('0035 claim 5: a page opened by the holder gets no lines once another chat has started voice', async () => {
+  const { heard, lines, page, stranger, service } = await holding();
+  await heard('[voice] before');
+  assert.equal((await lines()).length, 1);
+  await (await stranger())({ started: { session: OTHER } });
+  const { data } = await page.call('voice_view');
+  assert.equal(data.lines, undefined);
+  assert.equal(data.heard, '');
+  assert.equal(service.voice.heardCount(), 0, 'a new holder empties the list');
+});
+
+test('0035 claim 5: a page that another chat opened gets no lines, and one the holder opens again does', async () => {
+  const { heard, signIn, mod, stranger } = await holding();
+  await heard('[voice] words');
+  const other = await stranger();
+  await other({ open: { session: OTHER } });
+  const theirs = await signIn();
+  assert.equal((await theirs.call('voice_view')).data.lines, undefined);
+  await other({ open: { session: CHAT } });
+  const named = await signIn();
+  assert.equal((await named.call('voice_view')).data.lines, undefined, 'a page asked for on another connection, in the holder\'s name');
+  await mod({ open: { session: CHAT } });
+  const mine = await signIn();
+  assert.deepEqual((await mine.call('voice_view')).data.lines, [micLine('words')]);
+});
+
+test('0035 claim 6: the list is empty after ended, after a new start in the same chat, and when no listener is found', async () => {
+  const { heard, mod, on, off, page, service } = await holding();
+  await heard('[voice] one');
+  assert.equal(service.voice.heardCount(), 1);
+  assert.deepEqual(await mod({ heard: { session: CHAT, ended: true } }), {});
+  assert.equal(service.voice.heardCount(), 0);
+  await heard('[voice] stop');
+  assert.equal(service.voice.heardCount(), 0, 'a line the relay sends after its end, while the mic is still there, is kept nowhere');
+  await mod({ started: { session: CHAT } });
+  await heard('[voice] two');
+  assert.equal(service.voice.heardCount(), 1);
+  await mod({ started: { session: CHAT } });
+  assert.equal(service.voice.heardCount(), 0);
+  await heard('[voice] three');
+  off();
+  await page.call('voice_view');
+  assert.equal(service.voice.heardCount(), 0);
+  on();
+  await heard('[voice] four');
+  off();
+  await heard('[voice] five');
+  assert.equal(service.voice.heardCount(), 0, 'a heard call with no listener keeps nothing');
+});
+
+test('0035 S3.4: no engine.voice answer holds a heard word', async () => {
+  const { heard, mod, service } = await holding();
+  // Each call is made while the list holds the word, `started` (which empties it) last.
+  for (const voice of [{ isThere: { session: CHAT } }, { open: { session: CHAT, isInPane: true } }, { heard: { session: CHAT, text: 7 } }, { heard: { session: CHAT } }, { heard: { session: CHAT, text: '[voice] again' } }, { started: { session: CHAT } }]) {
+    assert.deepEqual(await heard('[voice] the word is marmalade'), {});
+    assert.ok(service.voice.heardCount() > 0);
+    assert.ok(!JSON.stringify(await mod(voice)).includes('marmalade'), JSON.stringify(voice));
+  }
+});
+
+test('0035 claim 4: an error inside the heard path leaves no heard word in any file the service writes', async t => {
+  const { heard, place } = await holding();
+  const marker = 'MARKER-ON-A-HEARD-LINE';
+  const slice = String.prototype.slice;
+  t.mock.method(String.prototype, 'slice', function (...args) {
+    if (args[0] === 0 && args[1] === 4000 && slice.call(this, 0).includes(marker)) throw new Error(`could not cut ${this}`);
+    return slice.apply(this, args);
+  });
+  let answer;
+  try {
+    answer = await heard(`[voice] ${marker}`);
+  } finally {
+    t.mock.restoreAll();
+  }
+  assert.ok(answer.refused, 'the error was forced');
+  assert.ok(!JSON.stringify(answer).includes(marker));
+  const found = [];
+  const look = folder => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) look(path);
+      else if (entry.isFile() && readFileSync(path, 'latin1').includes(marker)) found.push(path);
+    }
+  };
+  look(place.folder);
+  assert.match(readFileSync(join(place.folder, 'service.log'), 'utf8'), /voice heard/, 'the failure itself is logged');
+  assert.deepEqual(found, []);
+});
+
+test('0035 S3.5: the service\'s copy of addedTo counts as the page does', () => {
+  const full = Array.from({ length: 20 }, (_, n) => String(n));
+  const cases = [
+    [[], [], 0],
+    [[], ['a'], 1],
+    [['a'], ['a'], 0],
+    [['a'], ['a', 'b'], 1],
+    [['a', 'b'], ['a', 'b', 'c', 'd'], 2],
+    [full, [...full.slice(1), '20'], 1],
+    [full, [...full.slice(3), 'x', 'y', 'z'], 3],
+    [['a', 'b', 'c'], ['z'], 1],
+    [['a', 'a'], ['a', 'a', 'a'], 1],
+  ];
+  for (const [before, after, added] of cases) assert.equal(addedTo(before, after), added, `${before} -> ${after}`);
 });

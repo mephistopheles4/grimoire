@@ -13,9 +13,11 @@ import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
+import { PERMISSION_REQUEST } from '../start.ts'
 import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
+import type { PaneKeys } from './pane-keys.ts'
 import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import type { PhoneCalls } from './phone-calls.ts'
@@ -91,7 +93,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; voice: VoiceBrowser; phone: PhoneCalls },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser; phone: PhoneCalls },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -139,6 +141,11 @@ export async function answer(
     case 'tools/call': {
       // Ahead of all that sorts a call by whose it is: it acts for no lead.
       if (params.name === ERRORS_SINCE_EDIT) return result({ content: (await service.edits.call(who, params.arguments, params._meta)).map(text => ({ type: 'text', text })) })
+      // So is a Claude Code member's permission hook (spec 0033, S3.1). No content decides nothing, and the call goes on as with no hook.
+      if (params.name === PERMISSION_REQUEST) {
+        const decision = await service.members.permission(who, params.arguments, signal)
+        return result({ content: decision === undefined ? [] : [{ type: 'text', text: decision }] })
+      }
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       const isPanel = panelTools(who).some(({ name }) => name === params.name)
       if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
@@ -155,6 +162,8 @@ export async function answer(
       // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
       const engine = args.engine as Args | null | undefined
       if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
+      // And for Waiting on you in its pane, by the pane's key. ./pane-keys.ts says whose it takes.
+      if (name === 'status' && engine?.pane !== undefined) return result(toResult(await service.paneKeys.call(who, engine, signal, params._meta)))
       // And for the Incantation page in a browser.
       if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
       // And for phone access (docs/spec/0034-incantation-from-a-phone.md, S4.1).

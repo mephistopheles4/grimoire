@@ -385,9 +385,10 @@ Its Chrome test has the page in a sandboxed frame, with a stand-in app round it,
 `tests/incantation-creature.test.mjs` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mjs`.
 `brigade/service/web.test.mjs` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
 tests run the page in headless Chrome, and are skipped or fail where the one above does.
+`brigade/service/pane-keys.test.mjs` drives the pane's key (spec 0033, S5.2) over the pipe: the key's ask, the list, Show input and a press, each signed or not, as the mod and a model would send them. What the pane draws of it, from `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/set-roster.test.ts`.
 `tests/brigade-service.test.mjs` imports them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
-mod's nine modules above, `brigade/browser-panel.ts` and `brigade/start-run.ts` to erasable syntax (no enums, namespaces or parameter properties), so
+mod's nine modules above, `brigade/browser-panel.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, to erasable syntax (no enums, namespaces or parameter properties), so
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
 brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
 tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are
@@ -402,7 +403,7 @@ page saved to its store. Those keys and the saved entry are the page's seam.
 **Two more gates for the mod's `set_roster` tool.** CI fetches Claude Code in
 one place only, `check.yml`, and that is not the publishing
 path: its jobs have `contents: read`, hold no token or secret, write nothing,
-and the `pages` workflow does not depend on them. The first gate runs there,
+and nothing on `main` publishes. The first gate runs there,
 as a step of the `windows` job and of the Linux `check` job. Run it yourself before you push a
 change to `brigade/`, if you like, with `athanor run plugin-test`, and the
 service's and voice server's tests with `athanor run brigade`. The tests'

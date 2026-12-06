@@ -24,9 +24,10 @@ import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 import { RECORDED } from './recorded-stats.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
-import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
+import { baseSentence, DESCRIPTION as START_DESCRIPTION, MEMBER_SETTINGS, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
 import { NO_SERVICE, startOutcome, startRefusal, startRun } from './start-run.ts'
 import { stopAnswer } from './stop.ts'
+import { hmacSha256Hex, keyOf, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -266,6 +267,9 @@ type World = ReturnType<typeof makeFs> & {
   service?: ($: any, e: any) => unknown
   /** What the service says of this chat's copy, for the pane. */
   copy: Record<string, unknown>
+  /** The service's answer to a call for Waiting on you by the pane's key: an object said as JSON, a string refused. With none, every such call is refused. */
+  pane?: (given: any, config: unknown) => unknown
+  paneCalls: any[]
   procs: string[][]
   env: Record<string, string>
   failEnv: boolean
@@ -440,6 +444,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     watchCalls: [] as { argv: string[]; init: any }[],
     watchExit: 0,
     copy: {},
+    paneCalls: [],
     holdWatch: false,
     releaseWatch: () => {},
     watchOut: {} as Record<string, string>,
@@ -669,6 +674,11 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       const shown = await w.top?.tool.call({ tool: `mcp__plugin_grimoire_brigade__${e.tool}`, ...e.args })
       if (shown?.deny !== undefined) return { deny: `refused: ${shown.deny}` }
       if (e.args.engine?.copy === true) return { value: { content: [{ type: 'text', text: JSON.stringify(w.copy) }], isError: false } }
+      if (e.args.engine?.pane !== undefined) {
+        w.paneCalls.push(e.args.engine.pane)
+        const given = w.pane?.(e.args.engine.pane, e.args.engine.config) ?? 'Refused: no key here.'
+        return { value: { content: [{ type: 'text', text: typeof given === 'string' ? given : JSON.stringify(given) }], isError: typeof given === 'string' } }
+      }
       return (w.service ?? service)($, e) as any
     }
     w.order.push('mcp')
@@ -10874,7 +10884,7 @@ test('578 C2/C4: a note that passes rides as the last argv element behind the to
   expect(r.ok).toBe(true)
   expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
   expect(runs()[2]).toEqual([
-    exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high',
+    exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high', '--settings', MEMBER_SETTINGS,
     `Your work is issue 543 on mephistopheles4/grimoire, in the project's tracker. Send your questions and reports to Head chef. Head chef, not the owner, adds: ${note}`,
   ])
   expect(sets).toEqual([])
@@ -13159,4 +13169,184 @@ test('spec 0006 C8: a member whose session file vanishes is noted once', async (
   expect(String(quietNotes(seen)[0].text)).toContain('build-q went idle or stopped')
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)
+})
+
+// --- spec 0033, S5.2: Waiting on you by the pane's key ---------------------------------
+
+const PANE_KEY = 'ab'.repeat(32)
+const WAIT_ID = '0123456789abcdef'
+const LONG_LINE = 'L'.repeat(1500)
+// A 1,500-character line, a carriage return, an escape sequence and a bidirectional override.
+const WAIT_INPUT = `${LONG_LINE}\nrm -rf build\r\necho \u001b[31mred\u001b[0m ‮txt.exe \\u{202E}`
+const waitItem = (over: Record<string, unknown> = {}) => ({ id: WAIT_ID, is: 'request', member: 'f'.repeat(32), name: 'worker', kind: 'execute', title: 'Run the build', lines: 3, length: WAIT_INPUT.length, isCut: false, isKept: true, ...over })
+
+// A service for the pane's key: one key on the first ask; the list, with a nonce for Show input while the key is held;
+// the input only for a view signed with the key, with a fresh nonce for a press; and the presses kept.
+// `hasKey` false stands for a service that started again and holds no key for this connection.
+function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown> } = {}) {
+  const s = { presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false }
+  let view = 0
+  const viewNonce = () => `a${String(view).padStart(31, '0')}`
+  w.pane = (given, config) => {
+    if (config !== CONFIG) return 'Refused: not the mod.'
+    if (given.key === true) return s.keyAsks++ === 0 ? ((s.hasKey = true), { key: PANE_KEY }) : 'Refused: this connection was given its key already.'
+    if (given.waiting === true) return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) })] }
+    if (given.show !== undefined) {
+      const { id, nonce, mac } = given.show as Record<string, string>
+      if (!s.hasKey) return 'Refused: this connection holds no key.'
+      if (id !== WAIT_ID || nonce !== viewNonce() || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, viewMessage(nonce, id))) return 'Refused: not signed.'
+      view++
+      s.views.push(nonce)
+      const next = String(s.nonces.length + 1).padStart(32, '0')
+      s.nonces.push(next)
+      return { id: WAIT_ID, input: WAIT_INPUT, isCut: item.isCut === true, isKept: true, nonce: next }
+    }
+    if (given.press !== undefined) return s.presses.push(given.press), { said: 'Allowed request 0123456789abcdef of worker, once.' }
+    return 'Refused: no.'
+  }
+  return s
+}
+async function waitPane(on: On, $: any, surface: 'terminal' | 'desktop', over: Parameters<typeof keyService>[1] = {}) {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(SEEDED) } })
+  })
+  const s = keyService(w, over)
+  // The session starts, with the transcript that names the config folder, and the mod loads: it asks for its key.
+  await start($)
+  await $.session.start({ cwd: 'C:\\work' })
+  await brigade($)
+  await w.clock.settle()
+  mounted = await $.ui.mount({ plugin: 'grimoire', surface, component: 'Pane', requestId: 'brigade', props: PANE_PROPS })
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  return { w, s }
+}
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`0033 claim 15, ${surface}: Waiting on you draws a request with no input before Show input, then every character of it, and Allow only 500 ms after`, async ($, on) => {
+    const { w, s } = await waitPane(on, $, surface)
+    // The key was asked for once, as the mod loaded, with the mod's own config folder.
+    expect(w.paneCalls[0]).toEqual({ key: true })
+    let text = await textOf(mounted)
+    // The request and the roster's one open to-do.
+    expect(text).toContain('Waiting on you 2')
+    expect(text).toContain('worker · Run the build')
+    expect(text).toContain('execute · 3 lines · waiting')
+    expect(text).not.toContain('rm -rf')
+    expect(text).not.toContain('LLLL')
+    expect(text).toContain('Show the input to allow it.')
+    expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
+    await press($, `wait-show-${WAIT_ID}`)
+    text = await textOf(mounted)
+    expect(text).toContain(LONG_LINE)
+    expect(text).toContain('rm -rf build\\u{D}')
+    expect(text).toContain('echo \\u{1B}[31mred\\u{1B}[0m \\u{202E}txt.exe')
+    for (const raw of ['\r', '\u001b', '‮']) expect(text.includes(raw)).toBe(false)
+    expect(text).toContain('4 hidden characters')
+    // Text typed to look like an escape is drawn so it cannot pass for one: its backslash is an escape itself.
+    expect(text).toContain('txt.exe \\u{5C}u{202E}')
+    // Not yet: the input has been drawn for less than 500 ms.
+    expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
+    await w.clock.advance(600)
+    await w.clock.settle()
+    await textOf(mounted)
+    expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+    await press($, `wait-allow-${WAIT_ID}`)
+    await w.clock.settle()
+    // The press carries the nonce and an HMAC under the key of the input drawn, never the key.
+    expect(s.presses).toEqual([{ id: WAIT_ID, decision: 'allow', nonce: s.nonces[0], mac: hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, `${s.nonces[0]}\n${sha256Hex(WAIT_INPUT)}\nallow`) }])
+    expect(JSON.stringify(w.paneCalls).includes(PANE_KEY)).toBe(false)
+    expect(await textOf(mounted)).toContain('Allowed request 0123456789abcdef of worker, once.')
+  })
+}
+
+test('0033 claim 17: a pane the service refused a key draws no Allow and says why, shows no input, and its Deny counts for nothing', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
+  // Asked once, refused, and never asked again on this load.
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(1)
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  const text = await textOf(mounted)
+  expect(text).not.toContain('LLLL')
+  expect(text).toContain('Allow and Show input are off in this pane: the Brigade service gives one key per session')
+  expect(w.paneCalls.some(c => c.show !== undefined)).toBe(false)
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
+  await press($, `wait-deny-${WAIT_ID}`)
+  await w.clock.settle()
+  expect(s.presses).toEqual([])
+  expect(await textOf(mounted)).toContain('this pane holds no key')
+})
+
+test('0033 S5.2: once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  await textOf(mounted)
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+  // The shim's new connection: the service holds no key for it, and gives none.
+  s.hasKey = false
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  const text = await textOf(mounted)
+  expect(text).not.toContain('LLLL')
+  expect(text).toContain('Allow and Show input are off in this pane: its key no longer counts')
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
+  // The mod asks once at once, so no model has a new connection's key unraced; this one is refused.
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+  await w.clock.advance(6000)
+  await w.clock.settle()
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+})
+
+test('0033 S5.2: a pane whose connection is new and holds no key asks at once, and goes on with the new key', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  // As after the shim itself started again: the service holds no key, and gives one on the first ask.
+  s.hasKey = false
+  s.keyAsks = 0
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(w.paneCalls.filter(c => c.key === true).length).toBe(2)
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  await textOf(mounted)
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+  expect(s.views.length).toBe(1)
+})
+
+test('0033 claim 15: an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop', { item: { isCut: true } })
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  expect(await textOf(mounted)).toContain('Too long to show whole')
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeUndefined()
+  w.unplaced = true
+  await press($, `wait-deny-${WAIT_ID}`)
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(s.presses).toEqual([])
+  w.unplaced = false
+  await press($, `wait-deny-${WAIT_ID}`)
+  await w.clock.settle()
+  expect(s.presses.map(p => p.decision)).toEqual(['deny'])
+})
+
+test('0033 claim 15: Allow on a pane not placed sends nothing, and counts once the pane is placed', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  w.unplaced = true
+  await press($, `wait-allow-${WAIT_ID}`)
+  await w.clock.advance(5000)
+  await w.clock.settle()
+  expect(s.presses).toEqual([])
+  w.unplaced = false
+  await press($, `wait-allow-${WAIT_ID}`)
+  await w.clock.settle()
+  expect(s.presses.map(p => p.decision)).toEqual(['allow'])
 })

@@ -38,7 +38,7 @@ The owner's words: "I think the creature on my website looks much better. Use it
    | State | Shape |
    | --- | --- |
    | Listening | It wanders about the page |
-   | Hearing | It draws out thin, and each loud moment of the mic runs along it from head to tail |
+   | Hearing | It draws out thin, and each loud moment of the mic runs along it from head to tail. Its head stays at the top middle ([spec 0035](0035-voice-page-shows-who-said-what.md), S4) |
    | Thinking | It turns in on itself and coils |
    | Working | It stretches out and travels fast |
    | Speaking | It gathers in one place, swells with Claude's voice, and rings run out from it |

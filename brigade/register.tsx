@@ -261,6 +261,12 @@ import {
 } from './view.ts'
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { allowOf, factsOf, noViewSays, parseWaitKey, shownOf, signPress, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { drawnInput, keyOf } from './pane-key.ts'
 import {
   registerWriter, writerEpoch, writerSession,
 // @ts-ignore TS5097: Node needs the extension.
@@ -1527,6 +1533,7 @@ async function arm($: EngineInterface) {
       $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => tellBrowser($)))),
       $.clock.every(GH_MS, () => void (live() && askGh($, live, true))),
       $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
+      $.clock.every(WAITS_MS, () => void (live() && pollWaits($, live))),
     ]
     await update($, armed, () => true)
     await update($, folded, () => STARTS_FOLDED)
@@ -1537,6 +1544,7 @@ async function arm($: EngineInterface) {
     // Not awaited: a slow gh must not hold up the /brigade reply, the skill's text or the tool's offer.
     if (live()) void askGh($, live, false)
     if (live()) void askCopy($, live)
+    if (live()) void pollWaits($, live)
     return
   }
   await update($, armed, () => true)
@@ -3111,7 +3119,7 @@ async function askService($: EngineInterface, tool: 'start' | 'stop', args: Part
 // seat in it. From then on the mod tells the service what the pane shows, on the pane's own
 // ticks and when it has changed, and fetches what the owner presses. It stays the only writer:
 // a press goes the way of the same press in the pane. The key of the seat is in this module alone.
-// With no seat only askCopy calls the service, once a minute.
+// With no seat only askCopy calls the service, once a minute, besides Waiting on you's calls below.
 
 type Seat = {
   key: string
@@ -3148,6 +3156,167 @@ async function askCopy($: EngineInterface, live: () => boolean) {
   } catch {
     // Claude Code did not pass the call on: the next one asks again.
   }
+}
+
+// --- Waiting on you: the owner's presses by the pane's key (docs/spec/0033-brigade-permission-policy.md, S5.2) ---
+//
+// As it loads, before the session takes a prompt, the mod asks the service for this connection's
+// key, which the service gives once per connection and never again on it. The key is in this
+// module alone: a reload loses it, and the service then refuses a second one, so the pane says
+// Allow is off until the session starts again. While the pane is open the mod lists its members'
+// held requests and owner's-list entries, asks for an input only on a press of Show input, and
+// signs each press with an HMAC under the key (./owner-waits.ts). No model sees any of it.
+
+let paneKey: Uint8Array | undefined
+let keyLack: KeyLack | undefined = 'asking'
+let ownerWaits: Waiting[] = []
+/** The inputs shown, by request or entry id, each with its nonce for one press. */
+const shownInputs = new Map<string, Shown>()
+/** Why an input could not be shown, by item, until it goes from the list. */
+const waitSaid = new Map<string, string>()
+/** What the service said of the last press, under the group until the next one. */
+let waitNote: string | undefined
+const WAITS_MS = 3000
+
+/** One `status` call of the mod's for its pane: the answer's text, a refusal, or undefined when it did not reach the service. */
+async function askPane($: EngineInterface, given: Record<string, unknown>): Promise<string | { refused: string } | undefined> {
+  const at = await where($)
+  if ('error' in at) return undefined
+  const server = await $.mcp.connect('brigade')
+  if (!server.isConnected) return undefined
+  const answer = await $.mcp.call(server.server, 'status', { engine: { config: at.config, pane: given } })
+  const text = (answer.content as { text?: unknown }[] | undefined)?.[0]?.text
+  if (typeof text !== 'string') return undefined
+  return answer.isError ? { refused: text } : text
+}
+
+/** Whether this load's ask for the key reached the service: then the service has counted it, and it is never asked again. */
+let keyReached = false
+
+/** The ask under way, so that a second caller waits for it and sends none of its own. */
+let keyAsk: Promise<void> | undefined
+
+/** Asks for this connection's key, once per load: again only when the last ask never reached the service. */
+function askPaneKey($: EngineInterface): Promise<void> {
+  if (keyReached) return Promise.resolve()
+  keyAsk ??= askKeyOnce($).finally(() => (keyAsk = undefined))
+  return keyAsk
+}
+
+async function askKeyOnce($: EngineInterface) {
+  paneKey = undefined
+  keyLack = 'asking'
+  try {
+    const got = await askPane($, { key: true })
+    keyReached = got !== undefined
+    const key = typeof got === 'string' ? keyOf(JSON.parse(got).key) : undefined
+    paneKey = key
+    keyLack = key !== undefined ? undefined : typeof got === 'object' ? 'refused' : 'unreached'
+  } catch {
+    keyLack = 'unreached'
+  }
+}
+
+/** A refusal that says the key this pane signs with is not the service's for its connection (words.ts, PANE_KEY_REFUSALS). */
+const isKeyRefusal = (said: string) => said.includes("connection's key") || said.includes('holds no key')
+
+/** The key this pane held counts no more: the service holds none for its connection, or another
+ *  key under it. Asks once at once, and says Allow and Show input are off when that is refused. */
+async function keyGone($: EngineInterface) {
+  paneKey = undefined
+  shownInputs.clear()
+  keyReached = false
+  await askPaneKey($)
+  if (paneKey === undefined && keyReached) keyLack = 'lost'
+  await redraw($)
+}
+
+/** Lists what waits on the owner, and redraws when it changed. */
+async function pollWaits($: EngineInterface, live: () => boolean) {
+  try {
+    // An ask that never reached the service is sent again, so the model's chance to ask first does not last the session.
+    if (!keyReached) await askPaneKey($)
+    const got = await askPane($, { waiting: true })
+    const list = typeof got === 'string' ? waitsOf(got) : undefined
+    if (list === undefined || !live()) return
+    // The service holds no key for this connection, which is a new one: the pane asks at once, so no
+    // model has it unraced. A reconnect after the service started again gets none, nor a connection
+    // whose key a model asked first.
+    if (!list.hasKey && paneKey !== undefined) await keyGone($)
+    const before = JSON.stringify(ownerWaits)
+    ownerWaits = list.items
+    for (const id of [...shownInputs.keys(), ...waitSaid.keys()]) {
+      if (!ownerWaits.some(w => w.id === id)) {
+        shownInputs.delete(id)
+        waitSaid.delete(id)
+      }
+    }
+    if (JSON.stringify(ownerWaits) !== before) await redraw($)
+  } catch {
+    // The next tick asks again.
+  }
+}
+
+/** Shows one input whole, with the service's nonce for a press on it. Only the key opens it: the
+ *  pane signs the list's nonce for the item, which is used once. */
+async function showWait($: EngineInterface, id: string): Promise<Shown | undefined> {
+  if (ownerWaits.find(w => w.id === id)?.view === undefined) await pollWaits($, () => true)
+  const item = ownerWaits.find(w => w.id === id)
+  if (paneKey === undefined || item?.view === undefined) {
+    waitSaid.set(id, noViewSays(paneKey === undefined ? (keyLack ?? 'asking') : undefined))
+    return undefined
+  }
+  const nonce = item.view
+  ownerWaits = ownerWaits.map(w => (w.id === id ? { ...w, view: undefined } : w))
+  waitSaid.delete(id)
+  const got = await askPane($, { show: { id, nonce, mac: signView(paneKey, nonce, id) } })
+  if (typeof got !== 'string') {
+    if (got !== undefined) waitSaid.set(id, got.refused)
+    if (got !== undefined && isKeyRefusal(got.refused)) await keyGone($)
+    return undefined
+  }
+  const shown = shownOf(got, await $.clock.now())
+  if (shown !== undefined) shownInputs.set(id, shown)
+  return shown
+}
+
+/** A press on an item's button. Allow, Deny and Leave need the pane placed, as a raise of the level does, and each signs the input the pane drew. */
+async function pressWait($: EngineInterface, act: 'show' | 'hide' | 'allow' | 'deny' | 'leave', id: string) {
+  const item = ownerWaits.find(w => w.id === id)
+  if (item === undefined) return
+  if (act === 'hide') {
+    shownInputs.delete(id)
+    return redraw($)
+  }
+  if (act === 'show') {
+    await showWait($, id)
+    await redraw($)
+    // Allow comes on once the input has been drawn for SHOW_MS.
+    $.clock.after(SHOW_MS + 50, () => void redraw($))
+    return
+  }
+  if (!(await placedWithin($, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true))) return
+  if ((act === 'deny' && item.is !== 'request') || (act === 'leave' && item.is !== 'entry')) return
+  const shown = act === 'allow' ? shownInputs.get(id) : (shownInputs.get(id) ?? (await showWait($, id)))
+  if (act === 'allow' && !allowOf(item, shown, keyLack, await $.clock.now()).canAllow) return
+  if (paneKey === undefined || shown?.nonce === undefined) {
+    waitNote = 'Nothing changed: this pane holds no key, so the service counts none of its presses.'
+    return redraw($)
+  }
+  const mac = signPress(paneKey, shown.nonce, shown.input, act)
+  // The nonce counts once: a press after this one asks for a fresh one.
+  shownInputs.set(id, { ...shown, nonce: undefined })
+  try {
+    const got = await askPane($, { press: { id, decision: act, nonce: shown.nonce, mac } })
+    const said = typeof got === 'string' ? (JSON.parse(got) as { said?: unknown }).said : undefined
+    waitNote = typeof got === 'object' ? got.refused : typeof said === 'string' ? said : 'The Brigade service did not answer, so nothing may have changed.'
+    if (typeof got === 'object' && isKeyRefusal(got.refused)) await keyGone($)
+  } catch {
+    waitNote = 'The Brigade service did not answer, so nothing may have changed.'
+  }
+  shownInputs.delete(id)
+  await pollWaits($, () => true)
+  await redraw($)
 }
 
 /** Whether the service answered a call of this seat as it should. If not, the seat is over, and so are its calls. */
@@ -3771,6 +3940,12 @@ export const register: Register = on => {
     $.session.id().then(id => writerSession(id), () => undefined)
     // After a reload Incantation's relay goes on with the listener this session started.
     void relayStart($).catch(() => undefined)
+    // The pane's key, asked for first, so that no turn of a model runs before it (spec 0033,
+    // S5.2). A service that does not answer within 10 s leaves the pane with no Allow.
+    let keyTimer: Timer | undefined
+    await Promise.race([askPaneKey($), new Promise<void>(res => (keyTimer = $.clock.after(10000, () => res())))]).catch(() => undefined)
+    keyTimer?.cancel()
+    if (keyLack === 'asking') keyLack = 'unreached'
     await $.command.register({
       name: 'brigade',
       description:
@@ -3819,6 +3994,9 @@ export const register: Register = on => {
   // pane is open; registering a name again replaces it.
   on('classic.SessionStart', async ($, e, next) => {
     writerSession(e.session_id)
+    // Where session.start could not name the config folder yet, the key is asked for here,
+    // with the transcript's path that names it; an ask that reached the service is never repeated.
+    if (!keyReached) await askPaneKey($).catch(() => undefined)
     // The lead with the old id leaves the panel in a browser.
     if (browserSeat !== undefined) $.clock.after(0, () => void tellBrowser($))
     // Any clear or resume resets a pressed level and ends every command 3, the
@@ -4180,6 +4358,12 @@ export const register: Register = on => {
       }
       return { element: e.element }
     }
+    // Waiting on you's buttons (spec 0033, S5.2), matched whole: the act and the id the service gave.
+    const wait = parseWaitKey(e.element)
+    if (wait !== undefined) {
+      await pressWait($, wait.act, wait.id)
+      return { element: e.element }
+    }
     // A pair card's keys name both entries (spec 448 S4), matched whole before a lone card's.
     const pair = parsePairKey(e.element)
     if (pair !== undefined) {
@@ -4507,6 +4691,8 @@ export const register: Register = on => {
       ),
       // A to-do done or ticking is out of Waiting on you, by the pane's own lists.
       todos: todos.map(t => ({ done: waitingCount([t], done, ticks) === 0 })),
+      // The members' held requests and owner's-list entries, which the service lists (spec 0033, S5.2).
+      requests: ownerWaits.length,
       hidden: awayRows.length,
     })
     const sessionGroup = (key: string) => sessions.groups.find(g => g.key === key)
@@ -4528,8 +4714,9 @@ export const register: Register = on => {
     const selected = [...picks].filter(t => pickable.has(t)).length
     // A ticked to-do stays in the list, crossed out, until the sweep moves it.
     const open = todos.map((t, i) => ({ t, i })).filter(({ t }) => !ticked.has(t.id))
-    // Waiting on you holds the owner's to-dos alone (issue 545, row 11; issue 581): an idle
-    // card draws in Working, so this never claims a reason it lacks.
+    // Waiting on you holds the members' requests that wait on the owner and the owner's to-dos
+    // (issue 545, row 11; issue 581; spec 0033, S5.2): an idle card draws in Working, so this
+    // never claims a reason it lacks.
     const waiting = sessionGroup('waiting')?.count ?? 0
     // The count on the left of the top row, the status strip and the to-do bar:
     // numbers only, from the statuses and the to-do, done and ticking lists.
@@ -5281,6 +5468,75 @@ export const register: Register = on => {
 
     // A to-do: its checkbox (its own key), its text and, for one that names a
     // session the pane can open, Open.
+    // A text of a member's, its input above all, drawn whole (spec 0033, S5.2): every character,
+    // no cut or collapse, each hidden one as an escape in the error colour, a line per line feed.
+    const whole = (raw: string, key: string, dim = false) =>
+      drawnInput(raw).lines.map((pieces, n) => (
+        <Text key={`${key}-${n}`} wrap="wrap" dimColor={dim}>
+          {pieces.length === 0
+            ? ' '
+            : pieces.map((p, m) =>
+                p.isEscape ? (
+                  <Text key={`${key}-${n}-${m}`} color="error">
+                    {p.text}
+                  </Text>
+                ) : (
+                  p.text
+                ),
+              )}
+        </Text>
+      ))
+    // A held request or a list entry under Waiting on you: who and what, the lead's note, the
+    // facts, then the input on Show input, and Allow only once that input has been shown whole.
+    const waitRow = (w: Waiting) => {
+      const shown = shownInputs.get(w.id)
+      const allow = allowOf(w, shown, keyLack, now)
+      const hidden = shown === undefined ? 0 : drawnInput(shown.input).hidden
+      return (
+        <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
+          {whole(`${w.name} · ${w.title}`, `wt-${w.id}`)}
+          {w.note !== undefined && whole(`The lead's note: ${w.note}`, `wn-${w.id}`, true)}
+          <Text dimColor wrap="wrap">
+            {factsOf(w)}
+          </Text>
+          {shown !== undefined && (
+            <Box flexDirection="column" marginTop={terminal ? 0 : 'sm'} borderStyle={terminal ? undefined : 'round'} paddingX={terminal ? 0 : 'sm'}>
+              {whole(shown.input, `wi-${w.id}`)}
+              {hidden > 0 && (
+                <Text color="error" wrap="wrap">
+                  {`${hidden} hidden ${hidden === 1 ? 'character' : 'characters'}, each drawn as \\u{…} in this colour.`}
+                </Text>
+              )}
+            </Box>
+          )}
+          <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+            {w.isKept && (
+              <Button key={waitKey(shown === undefined ? 'show' : 'hide', w.id)} plain dimColor onPress={noop}>
+                {shown === undefined ? 'Show input' : 'Hide input'}
+              </Button>
+            )}
+            {allow.canAllow ? (
+              <Button key={waitKey('allow', w.id)} variant="primary" onPress={noop}>
+                {w.is === 'request' ? 'Allow once' : 'Allow with a one-time pass'}
+              </Button>
+            ) : null}
+            <Button key={waitKey(w.is === 'request' ? 'deny' : 'leave', w.id)} onPress={noop}>
+              {w.is === 'request' ? 'Deny' : 'Leave'}
+            </Button>
+          </Box>
+          {!allow.canAllow && (
+            <Text dimColor wrap="wrap">
+              {allow.why}
+            </Text>
+          )}
+          {waitSaid.has(w.id) && (
+            <Text color="warning" wrap="wrap">
+              {waitSaid.get(w.id)}
+            </Text>
+          )}
+        </Box>
+      )
+    }
     const todoRow = ({ t, i }: { t: (typeof todos)[number]; i: number }) => {
       const isTicked = crossed.has(t.id)
       // A to-do's link (issue 560), parsed again at each draw from the roster as read: what is
@@ -5936,6 +6192,16 @@ export const register: Register = on => {
                 draw in Working. Each bar counts the reports its
                 cards sent, so a fold never hides one without a sign. */}
             {groupHead('waiting', waiting, undefined)}
+            {!folds.has('waiting') && (ownerWaits.length > 0 || waitNote !== undefined) && (
+              <Box flexDirection="column" rowGap={terminal ? 0 : 1} marginTop={terminal ? 0 : 1}>
+                {ownerWaits.map(waitRow)}
+                {waitNote !== undefined && (
+                  <Text dimColor wrap="wrap">
+                    {waitNote}
+                  </Text>
+                )}
+              </Box>
+            )}
             {!folds.has('waiting') &&
               (open.length > 0 ? (
                 terminal ? (
@@ -5946,7 +6212,7 @@ export const register: Register = on => {
                   </Box>
                 )
               ) : (
-                hint('waiting')
+                ownerWaits.length === 0 && hint('waiting')
               ))}
             {groupHead('working', working.length, reportNote(reportCount(working.flatMap(({ c }) => senders(c.title)), inbox)))}
             {!folds.has('working') && (working.length > 0 ? rows(working.map(card), 'working') : hint('working'))}
