@@ -300,6 +300,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './phone-commands.ts'
 import {
+  registerPhoneBand,
+// @ts-ignore TS5097: Node needs the extension.
+} from './phone-band.tsx'
+import {
   registerRelay, relayStart, relayTurnStart,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
@@ -3755,6 +3759,8 @@ export const register: Register = on => {
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
   registerPhoneCommands(on)
+  // Network access on, above the prompt in every chat while phone access is on.
+  registerPhoneBand(on)
 
   on('session.start', async ($, e, next) => {
     // The usage summary writer's clock and session: the engine's epoch and

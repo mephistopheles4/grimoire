@@ -228,3 +228,63 @@ export function advanceLine(line: Line, stamp: number, digits: string, ms: numbe
   if (Math.abs(t - stamp) > 2 * ms) t = stamp
   return { t, stamp, digits }
 }
+
+// Phone access (docs/spec/0034-incantation-from-a-phone.md, S4.6): while its switch is on, the
+// Brigade service writes run/phone, and every chat's band draws one line of it. No file is a switch
+// that is off.
+
+/** What the service writes while phone access is on: its address or why nothing listens, and who has joined. */
+export const phoneFile = (home: string): string => runFile(home, 'phone')
+
+export type PhoneWhy = 'public' | 'adapter' | 'unread' | 'unsupported' | 'port' | 'expired' | 'certificate' | 'renew'
+export type PhoneBand = { link?: string; why?: PhoneWhy; endsAt?: number; joined: { person: string; phone: string }[] }
+
+const WHYS: readonly unknown[] = ['public', 'adapter', 'unread', 'unsupported', 'port', 'expired', 'certificate', 'renew']
+const BAND_NAME = /^[\p{L}\p{N} -]{1,32}$/u
+const BAND_LINK = /^https:\/\/[0-9A-Za-z.:[\]-]{1,80}\/$/
+
+/** The file's text as the band's line, or null for any other shape. */
+export function parsePhoneBand(text: unknown): PhoneBand | null {
+  if (typeof text !== 'string' || text.length > 8192) return null
+  let given: { link?: unknown; why?: unknown; endsAt?: unknown; joined?: unknown }
+  try {
+    given = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (typeof given !== 'object' || given === null || !Array.isArray(given.joined) || given.joined.length > 32) return null
+  const joined: PhoneBand['joined'] = []
+  for (const one of given.joined as { person?: unknown; phone?: unknown }[]) {
+    if (typeof one?.person !== 'string' || typeof one?.phone !== 'string' || !BAND_NAME.test(one.person) || !BAND_NAME.test(one.phone)) return null
+    joined.push({ person: one.person, phone: one.phone })
+  }
+  const why = WHYS.includes(given.why) ? (given.why as PhoneWhy) : undefined
+  const link = typeof given.link === 'string' && BAND_LINK.test(given.link) ? given.link : undefined
+  if (why === undefined && link === undefined) return null
+  const endsAt = typeof given.endsAt === 'number' && Number.isFinite(given.endsAt) ? given.endsAt : undefined
+  return { ...(link ? { link } : {}), ...(why ? { why } : {}), ...(endsAt !== undefined ? { endsAt } : {}), joined }
+}
+
+/** Why nothing listens, in the band's and the reply's words (S4.4, S5.4, S5.5). */
+export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
+  public: 'This network is not marked Private in Windows. Nothing listens.',
+  adapter: 'Phone access needs one Wi-Fi or Ethernet network.',
+  unread: 'Windows did not say which network this is. Nothing listens.',
+  unsupported: 'Phone access works on Windows only for now.',
+  port: 'The phone port is in use. Nothing listens.',
+  expired: 'The phone certificate has ended. Nothing listens. Type /incantation phone renew.',
+  certificate: 'The phone certificate could not be made or read. Nothing listens. Type /incantation phone renew.',
+  renew: "This computer's address changed. Type /incantation phone renew, then each phone goes past the warning once more.",
+}
+
+const RENEW_MS = 30 * 24 * 60 * 60 * 1000
+
+/** The band's lines: `Network access on` with the address and who has joined, or why nothing listens; then what to do. */
+export function phoneBandLines(band: PhoneBand, now: number): string[] {
+  if (band.why || !band.link) return [`Network access on. ${PHONE_WHY_SAYS[band.why ?? 'unread']}`]
+  const who = band.joined.length === 0 ? 'No phone has joined.' : band.joined.map(({ person, phone }) => `${person} joined on "${phone}"`).join(' · ')
+  const lines = [`Network access on: ${band.link} · ${who}`]
+  if (band.joined.length === 0) lines.push('If Windows asks about Node, allow it on Private networks only.')
+  if (band.endsAt !== undefined && band.endsAt - now < RENEW_MS) lines.push(`The phone certificate ends on ${new Date(band.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.`)
+  return lines
+}

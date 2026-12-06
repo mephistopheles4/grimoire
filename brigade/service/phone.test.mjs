@@ -23,6 +23,7 @@ import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { connect } from './stand-in.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
+import { phoneFile } from '../mic-view.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -708,6 +709,8 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.ok(await isRefused(ask(port, '/')));
     const on = await mod({ on: {} });
     assert.equal(on.link, `https://${ADDRESS}:${port}/`);
+    const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
+    assert.deepEqual(band(), { link: on.link, endsAt: CERT.endsAt, joined: [] }, 'S4.6: the band file');
     const page = await ask(port, '/', { method: 'GET' });
     assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
     assert.match(page.text, /Join this voice session|connectHost/);
@@ -718,7 +721,9 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_start', inputs: {} }) })).json, { refused: PHONE_SAYS.call });
     const listed = await mod({ status: {} });
     assert.deepEqual(listed.phones.map(({ person, phone: name }) => [person, name]), [['Maya', 'Pixel']]);
+    assert.deepEqual(band().joined, [{ person: 'Maya', phone: 'Pixel' }], 'S4.6: names alone, no address or key');
     assert.deepEqual(await mod({ off: {} }), { isOn: false, endsAt: CERT.endsAt, sha256: CERT.sha256, phones: [] });
+    assert.equal(existsSync(phoneFile(folder)), false, 'S4.6: no band file while off');
     assert.ok(await isRefused(ask(port, '/')));
   } finally {
     who.close?.();

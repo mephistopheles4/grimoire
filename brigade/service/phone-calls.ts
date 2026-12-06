@@ -2,6 +2,9 @@
 // switch, the list of joined phones, Disconnect and **This is me**. Only a Claude Code session's own
 // mod may make them; the mod lets them through only when the owner typed them at this computer.
 
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { phoneFile } from '../mic-view.ts'
 import type { Answer, Args, Caller } from './members.ts'
 import type { PhoneAccess, PhoneStatus } from './phone.ts'
 import { refusalOf } from './seats.ts'
@@ -44,4 +47,23 @@ export function openPhoneCalls(access: PhoneAccess, failed: (what: string, probl
       }
     },
   }
+}
+
+/** The band's file (S4.6): what `status` says while the switch is on, with names alone, and no file while it is off. Written whole by a rename. */
+export function writePhoneBand(home: string, status: PhoneStatus | undefined): void {
+  const path = phoneFile(home)
+  if (!status?.isOn) {
+    rmSync(path, { force: true })
+    return
+  }
+  mkdirSync(dirname(path), { recursive: true })
+  const band = {
+    ...(status.link ? { link: status.link } : {}),
+    ...(status.why ? { why: status.why } : {}),
+    ...(status.endsAt !== undefined ? { endsAt: status.endsAt } : {}),
+    joined: status.phones.map(({ person, phone }) => ({ person, phone })),
+  }
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, JSON.stringify(band))
+  renameSync(temp, path)
 }

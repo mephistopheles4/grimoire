@@ -10,6 +10,11 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
+  PHONE_WHY_SAYS,
+// @ts-ignore TS5097: Node needs the extension.
+} from './mic-view.ts'
+import type { PhoneWhy } from './mic-view.ts'
+import {
   engineAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
@@ -23,7 +28,7 @@ import {
 export type PhoneStatus = {
   isOn: boolean
   link?: string
-  why?: 'public' | 'adapter' | 'unread' | 'unsupported' | 'port' | 'expired' | 'certificate' | 'renew'
+  why?: PhoneWhy
   endsAt?: number
   sha256?: string
   phones: { id: string; person: string; phone: string; mine: boolean; address: string; seenAt: number }[]
@@ -61,17 +66,8 @@ export const PHONE_COMMAND_SAYS = {
   none: 'No phone has joined.',
 } as const
 
-/** Why nothing listens, in the band's words (S4.4, S5.4, S5.5). */
-export const WHY_SAYS: { [why in NonNullable<PhoneStatus['why']>]: string } = {
-  public: 'This network is not marked Private in Windows. Nothing listens.',
-  adapter: 'Phone access needs one Wi-Fi or Ethernet network.',
-  unread: 'Windows did not say which network this is. Nothing listens.',
-  unsupported: 'Phone access works on Windows only for now.',
-  port: 'The phone port is in use. Nothing listens.',
-  expired: 'The phone certificate has ended. Nothing listens. Type /incantation phone renew.',
-  certificate: 'The phone certificate could not be made or read. Nothing listens. Type /incantation phone renew.',
-  renew: "This computer's address changed. Type /incantation phone renew, then each phone goes past the warning once more.",
-}
+/** Why nothing listens, as the band says it (S4.4, S5.4, S5.5). */
+export const WHY_SAYS = PHONE_WHY_SAYS
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

@@ -29,10 +29,11 @@ import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser } from '../voice/browser.ts'
+import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
 import { openPhoneAccess } from './phone.ts'
 import type { PhoneAccess, PhoneOptions } from './phone.ts'
-import { openPhoneCalls } from './phone-calls.ts'
+import { openPhoneCalls, writePhoneBand } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import { openPhoneCertificate } from './phone-certificate.ts'
 import { interfacesNow, readNetwork } from './phone-network.ts'
@@ -193,6 +194,11 @@ export async function startService({ place, version, settings, harnesses = new M
     web.close()
     voice.close()
     phone.close()
+    try {
+      writePhoneBand(home ?? homedir(), undefined)
+    } catch {
+      // The next start writes it again.
+    }
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
       server.close(() => finish(why))
@@ -223,6 +229,14 @@ export async function startService({ place, version, settings, harnesses = new M
     page: phoneVoicePage(),
     answerPage: body => voice.page(body),
     failed: openFiles(place.folder).error,
+    // Every chat's band draws the switch from this file (S4.6).
+    changed: () => {
+      try {
+        writePhoneBand(home ?? homedir(), phone.status())
+      } catch (problem) {
+        openFiles(place.folder).error('phone band', problem)
+      }
+    },
   })
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
