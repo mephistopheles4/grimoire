@@ -118,7 +118,7 @@ export async function answer(
       ]
       return result({
         protocolVersion: protocolOf(params),
-        capabilities: { tools: {}, ...(hasPanel(who) ? { resources: {} } : {}) },
+        capabilities: { tools: { listChanged: true }, ...(hasPanel(who) ? { resources: {} } : {}) },
         serverInfo: { name: SERVER_NAME, version: service.version },
         ...(notes.length > 0 ? { instructions: notes.join(' ') } : {}),
       })

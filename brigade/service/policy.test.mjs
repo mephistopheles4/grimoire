@@ -115,9 +115,12 @@ test('claim 4: the lead\'s reason is one paragraph of 1 to 500 characters, and i
   const lead = await app();
   await run(lead, 'worker');
   const { id, given } = asks('worker');
-  for (const reason of [undefined, '', '   ', 'x'.repeat(501), 'One.\n\nTwo.', 'One.\r\rTwo.', 'One.\u2029Two.', '\u200B\u200B', 7]) {
-    assert.equal(await lead.call('answer', { request: id, decision: 'deny', ...(reason === undefined ? {} : { reason }) }), `Refused: ${REFUSALS.reason}.`, JSON.stringify(reason));
+  for (const reason of ['', '   ', 'x'.repeat(501), 'One.\n\nTwo.', 'One.\r\rTwo.', 'One.\u2029Two.', '\u200B\u200B', 7]) {
+    assert.equal(await lead.call('answer', { request: id, decision: 'deny', reason }), `Refused: ${REFUSALS.reason}.`, JSON.stringify(reason));
   }
+  // A deny with no reason at all may come from a tool list an older service gave, which had none (GRIM-224).
+  assert.equal(await lead.call('answer', { request: id, decision: 'deny' }), `Refused: ${REFUSALS.noReason}.`);
+  assert.match(REFUSALS.noReason, /^reason: .* an older Brigade service's list: reconnect/);
   assert.equal(await lead.call('answer', { request: id, decision: 'owner', note: 'n'.repeat(301) }), `Refused: ${REFUSALS.note}.`);
   assert.deepEqual(given, []);
   assert.match(await lead.call('answer', { request: id, decision: 'deny', reason: ` ${'x'.repeat(500)}\n` }), /^Denied request/);
@@ -173,6 +176,40 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   await new Promise(done => setTimeout(done, 500));
   assert.deepEqual(second.given, [false]);
   assert.equal(JSON.parse(readFileSync(listFile(), 'utf8')).length, 1);
+});
+
+test('GRIM-224: a member\'s entries go from the owner\'s list when it ends, and the others stay', async () => {
+  await serve({ answerMs: 300 });
+  const lead = await app();
+  await run(lead, 'worker');
+  await run(lead, 'other');
+  for (const name of ['worker', 'other']) harness.members.get(name).events.state('idle');
+  const timed = asks('worker');
+  await until(() => timed.given.length > 0);
+  await lead.call('answer', { request: asks('other').id, decision: 'owner' });
+  assert.deepEqual((await lead.snapshot()).ownerList.map(({ name, why }) => [name, why]), [['worker', 'timed out'], ['other', 'passed']]);
+  assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ name }) => name), ['other']);
+  assert.deepEqual((await lead.snapshot()).ownerList.map(({ name }) => name), ['other']);
+  assert.equal((await seen(lead)).worker.ownerList, undefined);
+  assert.match(logOf('service.log'), /owner list: the entries of a member that ended went/);
+});
+
+test('GRIM-224: at the start, the entries of a member whose record has ended go, and a live member\'s stay', async () => {
+  const records = join(at.folder, 'records');
+  mkdirSync(records, { recursive: true });
+  const record = (id, state) => ({
+    id, name: id.slice(0, 4), harness: 'stand-in', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', id.slice(0, 4)), issue: 'GRIM-1', starter: 'c-1', lead: 'c-1', leadGone: true, depth: 1,
+    state, stateAt: Date.now(), heartbeat: Date.now(), answered: [],
+  });
+  const [ended, done, live] = ['e'.repeat(32), 'd'.repeat(32), 'f'.repeat(32)];
+  writeFileSync(join(records, `${ended}.json`), JSON.stringify({ ...record(ended, 'failed'), reason: 'crash' }));
+  writeFileSync(join(records, `${done}.json`), JSON.stringify(record(done, 'done')));
+  writeFileSync(join(records, `${live}.json`), JSON.stringify(record(live, 'working')));
+  const listed = (id, member) => ({ id, member, name: member.slice(0, 4), lead: 'c-1', harness: 'stand-in', kind: 'execute', lines: 1, isCut: false, why: 'timed out', at: Date.now() - 1 });
+  writeFileSync(listFile(), JSON.stringify([listed('of-ended', ended), listed('of-done', done), listed('of-live', live)]));
+  await serve();
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id }) => id), ['of-live']);
 });
 
 test('claim 9: the owner\'s Allow on an entry sends the message of S5.3, and passes the same member, tool and input once', async () => {
@@ -277,7 +314,8 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
   // A second entry with the same input, so one stays on the list after the Allow.
-  await lead.call('answer', { request: asks('worker').id, decision: 'owner' });
+  const second = asks('worker').id;
+  await lead.call('answer', { request: second, decision: 'owner' });
   await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
   await first.close();
   // Passes live in memory alone: nothing the service wrote holds one's digest.
@@ -286,10 +324,9 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   assert.ok(!written(at.folder).some(text => text.includes(digest)));
   await serve();
   lead = await app();
-  // The list stays (S3.6); the member did not, and passes go with the service's memory.
-  const [left] = JSON.parse(readFileSync(listFile(), 'utf8'));
-  assert.notEqual(left.id, id);
-  assert.equal(refusal(await lead.press('panel_answer_entry', { entry: left.id, decision: 'allow' })), `Refused: ${REFUSALS.entry}.`, 'the lead of that member has gone with its connection');
+  // The member ended with the service, so its entries went with it (GRIM-224), and passes go with the service's memory.
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')), []);
+  assert.equal(refusal(await lead.press('panel_answer_entry', { entry: second, decision: 'allow' })), `Refused: ${REFUSALS.entry}.`);
 });
 
 test('claim 12: the record keeps no reason text, and the logs no input, title, reason or note, a failed call\'s included', async () => {
@@ -320,7 +357,8 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   const id = 'a'.repeat(32);
   const old = {
     id, name: 'old', harness: 'stand-in', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', 'old'), issue: 'GRIM-1', starter: 'c-1', lead: 'c-1', leadGone: true, depth: 1,
-    state: 'failed', stateAt: Date.now(), heartbeat: Date.now(), reason: 'crash',
+    // Live, as a member that outlives the service is: an ended member's entries go at the start (GRIM-224).
+    state: 'waiting', stateAt: Date.now(), heartbeat: Date.now(),
     request: { id: 'r1', kind: 'execute', title: 'Old', input: 'a\nb', inputLength: 3, options: ['Allow'] },
     answered: [{ id: 'r0', answer: 'allow', at: 1, who: 'c-1' }],
   };
@@ -340,7 +378,7 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   assert.deepEqual([fromBefore.id, fromBefore.title, fromBefore.input, fromBefore.isKept, fromBefore.canAllow], ['of-old', '', '', false, false]);
   assert.equal(refusal(await lead.press('panel_answer_entry', { entry: 'of-old', decision: 'allow' })), `Refused: ${REFUSALS.notKept}.`);
   const shown = (await seen(lead)).old;
-  assert.deepEqual([shown.state, shown.answered[0].who, shown.request.lines, shown.request.inputLength], ['failed', 'c-1', 2, 3]);
+  assert.deepEqual([shown.state, shown.answered[0].who, shown.request.lines, shown.request.inputLength], ['waiting', 'c-1', 2, 3]);
   assert.ok(Date.parse(shown.request.deadline) > Date.now(), 'a missing deadline is 5 minutes after the load');
 
   await run(lead, 'one');
