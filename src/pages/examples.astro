@@ -8,7 +8,7 @@ import '../styles/doc.css';
 const bySkill = SKILLS.map(s => ({ ...s, pages: Object.entries(EXAMPLES).filter(([, e]) => e.skill === s.slug) })).filter(s => s.pages.length);
 const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ');
 ---
-<Page title="Example pages · grimoire" description="Pages grimoire's skills have drawn: eagle-eye's decision grids, groundtrack's call graphs and a contract interview. Each opens on its own, with nothing to install." current="Examples">
+<Page title="Example pages · grimoire" description="Pages grimoire's skills have drawn: a contract interview, eagle-eye's decision grids and groundtrack's call graphs. Each opens on its own, with nothing to install." current="Examples">
   <main id="content">
     <div class="head">
       <h1>Example pages</h1>

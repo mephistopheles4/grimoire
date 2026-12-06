@@ -18,7 +18,7 @@ const cmds = id => host(id).commands;
         <h2>Claude Code</h2>
         <pre class="cmd">{cmds('claude').map((c, i) => <Fragment><b>$ </b>{c}{i ? '' : '\n'}</Fragment>)}</pre>
         <p>The plugin gives you the five skills, the Brigade pane with <code>/brigade</code>, and incantation’s mic band. Inside Claude Code you can type the same as <code>/plugin marketplace add mephistopheles4/grimoire</code> and <code>/plugin install grimoire@mephistopheles4</code>.</p>
-        <p>A plugin’s skills carry its name: <code>/grimoire:eagle-eye</code>, <code>/grimoire:head-chef</code>, and so on. head-chef needs <code>node</code> 24 on your PATH.</p>
+        <p>A plugin’s skills carry its name: <code>/grimoire:incantation</code>, <code>/grimoire:head-chef</code>, and so on. head-chef needs <code>node</code> 24 on your PATH.</p>
         <p class="note">Don’t open a Claude Code session in the plugin’s install folder. It holds a hook meant for people working on grimoire, and a session opened there loads it. From any other folder it never loads.</p>
       </section>
       <section id="codex">
@@ -40,7 +40,7 @@ const cmds = id => host(id).commands;
       <section id="any-agent">
         <h2>Any agent</h2>
         <pre class="cmd"><b>$ </b>{cmds('any')[0]}</pre>
-        <p>That is the <a href="https://github.com/vercel-labs/skills"><code>skills</code> installer</a>. It copies the five skill folders into Claude Code, Cursor, Codex, Gemini CLI, Copilot, Windsurf, Zed, opencode and about seventy more agents. The skills keep their plain names: <code>/eagle-eye</code>, <code>/head-chef</code>.</p>
+        <p>That is the <a href="https://github.com/vercel-labs/skills"><code>skills</code> installer</a>. It copies the five skill folders into Claude Code, Cursor, Codex, Gemini CLI, Copilot, Windsurf, Zed, opencode and about seventy more agents. The skills keep their plain names: <code>/incantation</code>, <code>/head-chef</code>.</p>
         <p>Skill folders carry no pane and no mic band. To get those, install the plugin for your agent.</p>
         <h3>Pinned to one commit</h3>
         <p>For a copy that changes only when you choose, give the full 40-character commit SHA:</p>

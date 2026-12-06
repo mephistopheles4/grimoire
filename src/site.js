@@ -81,11 +81,29 @@ export const EXAMPLES = {
 export const gallery = name => url(`gallery/${name}`);
 
 /**
- * The five skills, in plate order. `plate` is the picture on the home page and at the top of the skill's page;
+ * The five skills, in plate order: the order main's README lists them in. `plate` is the picture on the home page and at the top of the skill's page;
  * `sheet` is a drawing that explains the page the skill makes.
  * `kind` says honestly what a picture is: a live page, a drawing of one, or a card.
  */
 export const SKILLS = [
+  {
+    slug: 'incantation',
+    say: 'A familiar at your shoulder. Think out loud together.',
+    plate: { src: 'plates/incantation-timeline.svg', w: 1600, h: 1040, kind: 'drawing', alt: 'One voice turn as a timeline: the mic hears you, local models transcribe, Claude answers, a local voice speaks it' },
+    plateText: 'You talk with your session. It says a change back before it makes one and acts on your yes.',
+  },
+  {
+    slug: 'head-chef',
+    say: 'Lead the sessions; let them do the work.',
+    plate: { src: 'plates/head-chef-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The head-chef card: lead the sessions; let them do the work' },
+    plateText: 'One Claude Desktop session leads. It starts the others, relays between them, and cleans up on your yes. The Brigade pane shows them all.',
+  },
+  {
+    slug: 'contract',
+    say: 'Agree the terms first. The prompt is build output.',
+    plate: { src: 'plates/contract-release-notes.webp', w: 1440, h: 900, kind: 'live page', alt: 'The contract interview for a release-notes skill: an offer letter with the job’s terms underlined to agree, and a count of terms answered', page: 'skills-contract-examples-release-notes.html' },
+    plateText: 'An interview, one question at a time, written down as the contract a skill is generated from.',
+      },
   {
     slug: 'eagle-eye',
     say: 'A decision is made once it has been seen against the whole system.',
@@ -101,25 +119,7 @@ export const SKILLS = [
     plateText: 'A pull request, stepped through: what calls what, what each part hands back, and where it can break.',
     sheet: { src: 'plates/groundtrack-sheet.svg', w: 1600, h: 2394, alt: 'A drawing of the groundtrack page on the greet example, each region numbered in a parts list, with the rail, the files tab, the contract tab, the tree and the tests layer drawn as separate views' },
     sheetText: 'The page on the worked example, every region numbered, and every pane it hides until you click.',
-  },
-  {
-    slug: 'contract',
-    say: 'Agree the terms first. The prompt is build output.',
-    plate: { src: 'plates/contract-release-notes.webp', w: 1440, h: 900, kind: 'live page', alt: 'The contract interview for a release-notes skill: an offer letter with the job’s terms underlined to agree, and a count of terms answered', page: 'skills-contract-examples-release-notes.html' },
-    plateText: 'An interview, one question at a time, written down as the contract a skill is generated from.',
-      },
-  {
-    slug: 'head-chef',
-    say: 'Lead the sessions; let them do the work.',
-    plate: { src: 'plates/head-chef-card.svg', w: 1280, h: 640, kind: 'card', alt: 'The head-chef card: lead the sessions; let them do the work' },
-    plateText: 'One Claude Desktop session leads. It starts the others, relays between them, and cleans up on your yes. The Brigade pane shows them all.',
-  },
-  {
-    slug: 'incantation',
-    say: 'A familiar at your shoulder. Think out loud together.',
-    plate: { src: 'plates/incantation-timeline.svg', w: 1600, h: 1040, kind: 'drawing', alt: 'One voice turn as a timeline: the mic hears you, local models transcribe, Claude answers, a local voice speaks it' },
-    plateText: 'You talk with your session. It says a change back before it makes one and acts on your yes.',
-  },
+  }
 ];
 
 export const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
