@@ -24,6 +24,7 @@ function world(on: On) {
     asked: [] as Record<string, unknown>[],
     skills: [] as object[],
     status: { isOn: false, phones: [] as object[] } as Record<string, unknown>,
+    why: undefined as string | undefined, // why nothing listens once on
   }
   mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : undefined }))
@@ -37,7 +38,7 @@ function world(on: On) {
     if (phone === undefined) return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     w.asked.push(phone)
-    if (phone.on) w.status = { isOn: true, link: LINK, phones: [], endsAt: Date.now() + 300 * 86400000 }
+    if (phone.on) w.status = w.why ? { isOn: true, why: w.why, phones: [] } : { isOn: true, link: LINK, phones: [], endsAt: Date.now() + 300 * 86400000 }
     if (phone.off || phone.erase) w.status = { isOn: false, phones: [] }
     return { value: { content: [{ type: 'text', text: JSON.stringify(w.status) }], isError: false } } as any
   })
@@ -97,7 +98,7 @@ describe('phone access at the PC', () => {
   test('S4.4: when nothing listens, the reply says why', async ($, on) => {
     const w = world(on)
     await chat($, w)
-    on('mcp.call', () => ({ value: { content: [{ type: 'text', text: JSON.stringify({ isOn: true, why: 'public', phones: [] }) }], isError: false } }) as any)
+    w.why = 'public'
     expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on, but ${WHY_SAYS.public}`)
   })
 
