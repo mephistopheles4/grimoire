@@ -3,15 +3,25 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.0.0"
+    "node": "^24"
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/check-dist.mjs dist",
+    "build:ci": "node scripts/preflight.mjs && npm ci --ignore-scripts --no-audit --no-fund && npm audit signatures && npm audit --audit-level=high && npm run build",
     "preview": "astro preview",
-    "test": "node --test scripts/lock-hosts.test.mjs"
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "deploy": "node scripts/predeploy.mjs && rm -rf node_modules .cloudflare && npm ci --ignore-scripts --no-audit --no-fund && cf deploy ./dist",
+    "deploy:preview": "npm run build:ci && cf previews deploy ./dist",
+    "deploy:check": "cf deploy ./dist --dry-run"
   },
   "dependencies": {
     "astro": "7.4.13"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.2"
+  },
+  "overrides": {
+    "ws": "8.23.0"
   }
 }

@@ -1,10 +1,10 @@
 import { defineConfig } from 'astro/config';
 
-// grimoire's help site, served by GitHub Pages under the repository's path.
+// grimoire's help site, served by Cloudflare Workers static assets at its own address.
 // No integrations: no analytics, no font service. Every page loads only its own files.
 export default defineConfig({
-  site: 'https://mephistopheles4.github.io',
-  base: '/grimoire',
+  site: 'https://grimoire.aymandiab.com',
+  base: '/',
   output: 'static',
   outDir: 'dist',
   trailingSlash: 'always',

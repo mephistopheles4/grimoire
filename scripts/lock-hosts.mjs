@@ -5,9 +5,9 @@
 //
 //   node scripts/lock-hosts.mjs [package-lock.json]
 //
-// The same check runs in the pages workflow on main (GRIM-189, spec S3 step 4).
-// This copy guards pull requests into site; the copy on main is the one a
-// deploy trusts.
+// There is no copy on main. scripts/preflight.mjs runs this check at the start
+// of every build, on Cloudflare's runner and in check.yml, so this is the check
+// a deploy runs (GRIM-189, spec S3.5).
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

@@ -1,13 +1,14 @@
 # The check on a pull request into site (GRIM-189, spec S5).
 #
 # A pull request runs the workflows of its own merge commit, so nothing on main
-# can check it; this file does. It guards against mistakes. A hostile pull
-# request can change this file too, so the pin review on main and the pages
-# workflow's own checks are what stand against one.
+# can check it; this file does. The ruleset on site requires it before a merge,
+# and a merge into site is what deploys. It guards against mistakes. A hostile
+# pull request can change this file too, so the review of the site pull request
+# is what stands against one.
 #
-# Order matters: the workflow audit and the lock-host check run before any
-# package from the npm tree is on the runner, and the install runs no package
-# script.
+# Order matters in the build job: the workflow audit and the preflight run
+# before any package from the npm tree is on the runner, and the install runs
+# no package script. The gallery job runs no npm package at all.
 
 name: check
 
@@ -17,34 +18,25 @@ on:
 permissions:
   contents: read
 
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+  CF_SEND_TELEMETRY: 'false'
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    env:
-      ASTRO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # An .npmrc could point the install at another registry or carry a token;
-      # an .env file could carry a secret into the build. Neither belongs here.
-      - name: Refuse .npmrc and .env files
-        run: |
-          found=$(find . -path ./.git -prune -o \( -name .npmrc -o -name '.env*' \) -print)
-          if [ -n "$found" ]; then
-            echo "refused: these files must not be on site:"
-            echo "$found"
-            exit 1
-          fi
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
-      # The same pin as main's zizmor.yml. Dependabot does not watch it: the
+      # The same pin as main's zizmor.yml. Nothing updates it on its own: the
       # scanner arrives through a run: line.
       - name: Install zizmor
         run: |
@@ -62,14 +54,74 @@ jobs:
             exit 1
           fi
 
-      - name: Check the lock file's hosts
-        run: node scripts/lock-hosts.mjs package-lock.json
+      # Refuses an .npmrc or .env file and a lock entry from anywhere but the
+      # npm registry, as the first command of every Cloudflare build does.
+      - name: Preflight
+        run: node scripts/preflight.mjs
 
-      - name: Test the lock-host check
-        run: node --test scripts/lock-hosts.test.mjs
+      - name: Test the build's own checks
+        run: npm test
 
       - name: Install, running no package script
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # The same audits build:ci runs, so a pull request that would fail the
+      # deploy build fails here first.
+      - name: Audit the packages
+        run: |
+          npm audit signatures
+          npm audit --audit-level=high
+
+      # astro build, then scripts/check-dist.mjs over dist/.
       - name: Build
         run: npm run build
+
+      # Needs no account and uploads nothing.
+      - name: Deploy dry run
+        run: npm run deploy:check
+
+  # public/gallery/ must be exactly what main's renderer makes at gallery.ref
+  # (spec S3.4, claim 2). Its own job, so main's checkout never sits beside the
+  # site's npm tree, and nothing here runs a package.
+  gallery:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: gallery.ref is a full commit
+        run: |
+          if ! grep -qxE '[0-9a-f]{40}' gallery.ref || [ "$(wc -l < gallery.ref)" -ne 1 ]; then
+            echo "gallery.ref must hold one line: the full 40-hex SHA of a commit on main"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main-src
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: The gallery is main's render at gallery.ref
+        run: |
+          ref=$(cat gallery.ref)
+          if ! git -C main-src merge-base --is-ancestor "$ref" HEAD; then
+            echo "gallery.ref ${ref} is not a commit on main"
+            exit 1
+          fi
+          tree=$(mktemp -d)
+          git -C main-src archive "$ref" | tar -x -C "$tree"
+          (cd "$tree" && node scripts/build-pages.mjs > /dev/null)
+          if ! diff -r --exclude='*.webp' "$tree/site" public/gallery; then
+            echo "public/gallery/ differs from main's render at ${ref}; run scripts/gallery-refresh.mjs"
+            exit 1
+          fi
+          echo "public/gallery/ is main's render at ${ref}"
