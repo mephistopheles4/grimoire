@@ -131,6 +131,17 @@ export const SEAT_REFUSALS = {
   unheard: "The lead's session did not answer, so nothing changed.",
 } as const
 
+/** The refusals of the pane's key and its presses (docs/spec/0033-brigade-permission-policy.md, S5.2). */
+export const PANE_KEY_REFUSALS = {
+  given: 'this connection was given its key already, and gets none again',
+  noKey: 'this connection holds no key, so its presses count for nothing',
+  nonce: 'nonce: not one the service gave this connection, or one used already',
+  mac: 'the press is not signed with this connection\'s key over what the service holds',
+  decision: 'decision: allow or deny for a held request, allow or leave for an entry',
+  item: 'that request or entry is not waiting on the owner among your members',
+  input: 'input: not what the Brigade mod sends',
+} as const
+
 /** The refusals of the panel's mic buttons (GRIM-111, S5). */
 export const MIC_REFUSALS = {
   command: 'command: mute, unmute or stop',

@@ -602,13 +602,17 @@
     return (kept[part] = { given, count, node: h('span', { class: 'raw' }, kids) });
   }
 
-  function request(one, index) {
+  /** A held request, or with `isEntry` an entry of the owner's list, already denied (spec 0033, S5.2).
+   *  Allow shows only where the service says it may (`canAllow`): never on a page in a browser, nor
+   *  for an input cut when held or not kept since the service started again. */
+  function request(one, index, isEntry = false) {
     const { id, name, fullLength } = one;
     const place = `request ${id}`;
     const loaded = ui.loaded.get(id);
     const input = loaded ?? one.input;
     const isWhole = input.length >= fullLength; // what this page has, whatever `detailLoaded` says (P6)
-    const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole);
+    const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole) || one.isCut === true || (isEntry && one.isKept === false);
+    const mayAllow = one.canAllow !== false;
     const [title, kind, body] = [plainly(id, 'title', one.title), plainly(id, 'kind', one.kind), plainly(id, 'input', input, !isWhole)];
     const hidden = title.count + kind.count + body.count;
     const isSet = isStill(id);
@@ -616,6 +620,12 @@
 
     const answer = (decision, word) => () => {
       if (standing().get(id)?.page !== still.get(id)?.page) return render(); // They moved after the last drawing.
+      if (isEntry) {
+        return press(place, word, 'panel_answer_entry', { entry: id, decision }, () => {
+          if (decision === 'leave') leaves('requests', id, index, `Left. ${name} is not told.`);
+          else speak(`${name} has a one-time pass for this, for 24 hours.`);
+        });
+      }
       press(place, word, 'panel_answer_request', { request: id, decision }, () => {
         if (decision === 'deny') leaves('requests', id, index, `Denied. If ${name} goes idle, the lead can tell it what to do instead.`);
         else speak(`Allowed once for ${name}.`);
@@ -625,20 +635,30 @@
       ui.loaded.set(id, data.input);
       wanted = `request-${id}`;
     });
-    const deny = () => button(doing === 'Denying' ? doing : 'Deny', answer('deny', 'Denying'), { key: 'deny', off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
+    const [no, noWord, noing] = isEntry ? ['leave', 'Leave', 'Leaving'] : ['deny', 'Deny', 'Denying'];
+    const deny = () => button(doing === noing ? doing : noWord, answer(no, noing), { key: no, off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
+    const why = one.why === 'passed' ? 'The lead passed it to you; it was denied.' : 'Nobody answered it in time; it was denied.';
 
     return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
       h('div', { class: 'row' },
-        h('h4', { id: `who-${id}`, class: 'grow any' }, `${name} asks for permission`),
+        h('h4', { id: `who-${id}`, class: 'grow any' }, isEntry ? `${name} asked for permission` : `${name} asks for permission`),
         loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
       h('p', { class: 'any' }, title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
+      isEntry && h('p', { key: 'why', class: 'small soft' }, why),
+      isEntry && one.note && h('p', { key: 'note', class: 'small any' }, "The lead's note: ", plainly(id, 'note', one.note).node),
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
       hidden > 0 && h('p', { key: 'hidden', class: 'small bad' }, `${counted(hidden, 'hidden character')}, drawn in red where ${hidden === 1 ? 'it stands' : 'they stand'}.`),
       h('div', { key: 'buttons', class: 'row', 'data-request': id },
-        !isLost && button(doing === 'Allowing' ? doing : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isWaiting(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
+        !isLost && mayAllow && button(doing === 'Allowing' ? doing : isEntry ? 'Allow with a one-time pass' : 'Allow once', answer('allow', 'Allowing'), { key: 'allow', off: !isSet || isWaiting(place) || !isWhole, firm: true, look: 'button main', 'aria-describedby': `who-${id}` }),
         !isLost && !isWhole && button(doing === 'Loading' ? doing : `Show all ${many(fullLength)}`, loadAll, { key: 'all', off: isWaiting(place) }),
         deny()),
-      isLost ? small('The service did not keep its end, so nobody can read all of it. You can only deny it.') : !isWhole && small('You can allow it once all of it is shown.'),
+      isEntry && one.isKept === false
+        ? small('Its input was not kept when the service started again, so nobody can be shown it. You can only leave it.')
+        : isLost
+          ? small(`Too long to show whole: nobody can read all of it. You can only ${noWord.toLowerCase()} it.`)
+          : !mayAllow
+            ? small('A page in a browser cannot allow: allow it in the Brigade pane or in the app.')
+            : !isWhole && small('You can allow it once all of it is shown.'),
       noteAt(place));
   }
 
@@ -842,7 +862,8 @@
   }
 
   const todoMarks = () => snap.todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined }));
-  const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: snap.requests.length }).groups[0].count;
+  const entries = () => snap.ownerList ?? []; // an older service sends none
+  const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: snap.requests.length + entries().length }).groups[0].count;
 
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
@@ -856,7 +877,7 @@
       surface: 'panel',
       rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
       todos: todoMarks(),
-      requests: requests.length,
+      requests: requests.length + entries().length,
       hidden: snap.cards.length - cards.length,
     });
     const [, working, finished] = view.groups.map(({ rows }) => rows.map(({ item }) => item));
@@ -867,7 +888,7 @@
       dismiss(chosen);
       close();
     });
-    const asked = listed('requests', requests.map(request), requests.map(({ id }) => id));
+    const asked = listed('requests', [...requests.map((one, index) => request(one, index)), ...entries().map((one, index) => request(one, requests.length + index, true))], [...requests, ...entries()].map(({ id }) => id));
     const gone = view.hidden;
     const showAll = () => {
       ui.dismissed.clear();
