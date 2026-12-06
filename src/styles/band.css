@@ -1,5 +1,5 @@
 /* B's install banner, on the deep ground. */
-.band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--vl-s4) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
+.band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--gutter) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
 .band h1,.band h2{font-size:2.75rem;line-height:1.05;color:var(--vl-deep-ink)}
 .band .sub{margin-top:var(--vl-s2);max-width:52ch}
 .band a{color:var(--vl-deep-ink)}

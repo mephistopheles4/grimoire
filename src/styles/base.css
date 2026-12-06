@@ -4,6 +4,8 @@
 @font-face{font-family:"Public Sans";font-weight:400 700;font-display:swap;src:url(../../vendor/vellum/fonts/public-sans-latin.woff2) format("woff2")}
 @font-face{font-family:"Chivo Mono";font-weight:400 600;font-display:swap;src:url(../../vendor/vellum/fonts/chivo-mono-latin.woff2) format("woff2")}
 
+/* Content sits in a centred column of --page; full-width grounds and rules stay full width. */
+:root{--page:1280px;--gutter:max(var(--vl-s4),calc((100% - var(--page)) / 2))}
 *{box-sizing:border-box}
 html{background:var(--vl-paper);color:var(--vl-ink)}
 body{margin:0;font-family:var(--vl-font-prose);font-size:16px;line-height:1.5;min-height:100vh;display:flex;flex-direction:column}
@@ -23,7 +25,7 @@ svg.mk{width:24px;height:24px;flex:none;display:block}
 .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 
 /* The header: B's top bar. */
-.top{display:flex;align-items:center;gap:var(--vl-s4);padding:var(--vl-s2) var(--vl-s4);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.top{display:flex;align-items:center;gap:var(--vl-s4);padding:var(--vl-s2) var(--gutter);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
 .top .brand{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-display);text-transform:uppercase;letter-spacing:.02em;font-size:1.25rem;color:var(--vl-ink);text-decoration:none}
 .top nav{display:flex;gap:var(--vl-s3);margin-left:auto;font-size:var(--vl-t-annot);font-weight:600}
 .top nav a{color:var(--vl-ink);text-decoration:none;border-bottom:var(--vl-rule-bold) solid transparent}
@@ -39,7 +41,7 @@ svg.mk{width:24px;height:24px;flex:none;display:block}
 /* A picture on its ground, like a sheet on a table. */
 .fig{display:block;width:100%;height:auto;background:var(--vl-paper);box-shadow:var(--vl-shadow-sheet)}
 
-.foot{border-top:var(--vl-rule-bold) solid var(--vl-ink);padding:var(--vl-s4);display:flex;flex-direction:column;gap:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-80)}
+.foot{border-top:var(--vl-rule-bold) solid var(--vl-ink);padding:var(--vl-s4) var(--gutter);display:flex;flex-direction:column;gap:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-80)}
 .foot p{max-width:80ch}
 
 @media (max-width:640px){

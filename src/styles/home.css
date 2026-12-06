@@ -1,9 +1,9 @@
 /* C's plates under B's band: a picture on one side, what it is on the other, alternating. */
-.intro{padding:var(--vl-s3) var(--vl-s4);display:flex;justify-content:space-between;gap:var(--vl-s4);align-items:baseline;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);scroll-margin-top:var(--vl-s2)}
+.intro{padding:var(--vl-s3) var(--gutter);display:flex;justify-content:space-between;gap:var(--vl-s4);align-items:baseline;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);scroll-margin-top:var(--vl-s2)}
 .intro p{max-width:62ch}
 .intro a{white-space:nowrap;font-weight:600}
 
-.plate{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.plate{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border-bottom:var(--vl-rule-thin) solid var(--vl-ink);padding-inline:var(--gutter)}
 .plate.flip{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .plate.flip .art{order:2;border-right:0;border-left:var(--vl-rule-thin) solid var(--vl-ink)}
 .art{padding:var(--vl-s4);border-right:var(--vl-rule-thin) solid var(--vl-ink);background:var(--vl-ground);display:flex;align-items:center}
@@ -22,7 +22,7 @@
 
 @media (max-width:640px){
   .intro{flex-direction:column;padding:var(--vl-s3)}
-  .plate,.plate.flip{grid-template-columns:1fr}
+  .plate,.plate.flip{grid-template-columns:1fr;padding-inline:0}
   .plate.flip .art{order:0;border-left:0}
   .art{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2)}
   .cap{padding:var(--vl-s3)}
