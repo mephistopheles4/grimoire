@@ -100,7 +100,7 @@ function createMultiplayer(given) {
         h('span', { class: 'line' }, link),
         h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, copied ? 'Copied' : 'Copy')),
       state.code && h('p', { key: 'join-code', class: 'join-code' }, 'Code ', h('span', { class: 'line' }, state.code)),
-      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. The phone warns about the certificate once: go past it to join."));
+      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. The phone warns about the certificate about once a week: go past it to join."));
   }
 
   function body() {
