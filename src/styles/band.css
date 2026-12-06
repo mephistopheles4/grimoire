@@ -50,3 +50,9 @@
 
 /* One command a line; a wrapped command hangs under its own text, not under the prompt. */
 .cmd .ln{display:block;padding-left:2ch;text-indent:-2ch}
+/* One click on a command selects all of it, ready to copy; the prompt is never part of it. */
+.cmd .c{user-select:all;-webkit-user-select:all;cursor:copy}
+/* "Copied", over the command box's corner, while the band's copy script says so; empty, it takes no room. */
+.out{position:relative}
+.copied{position:absolute;top:var(--vl-s1);right:var(--vl-s1);margin:0;padding:1px 6px;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase;background:var(--vl-deep);color:var(--vl-deep-ink)}
+.copied:empty{display:none}

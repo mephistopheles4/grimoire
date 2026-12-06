@@ -1,7 +1,7 @@
 /* The site's motion, in one file. It is drawn from Vellum's world: a plate is a sheet on a table, a command is
    ink along a rule. Every resting state is the finished page, so a browser that runs none of
    this shows the same site. Motion that moves anything waits for prefers-reduced-motion: no-preference; the
-   reduced path keeps colour and fades, which still say what changed. Still CSS only: the site has no script. */
+   reduced path keeps colour and fades, which still say what changed. All of it is CSS: the site's one script copies a band command and moves nothing. */
 :root{--mo-out:cubic-bezier(.16,1,.3,1);--mo-fast:150ms;--mo-lift:0 14px 28px -10px rgb(19 32 42/.32),0 3px 8px rgb(19 32 42/.12)}
 
 /* Feedback: links, the header and the cards answer the pointer at Vellum's own pace, never by a snap. */
@@ -24,6 +24,7 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 @keyframes mo-fade{from{opacity:0}}
 .out .ln{animation:mo-fade 150ms var(--vl-ease) both}
 .out .after{animation:mo-fade 150ms var(--vl-ease) both}
+.copied{animation:mo-fade 150ms var(--vl-ease)}
 
 /* The focal moment: a plate on the home page becomes its skill's page. The picture carries across and settles
    as the page's hero; the rest of the page crossfades. Back goes the other way. A browser without
@@ -46,11 +47,11 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
   :is(.art a,.hero>a,.sheet a):hover .fig,
   .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
 
-  .out .ln{animation:mo-ink 220ms var(--mo-out) both}
-  .out .ln:nth-child(2){animation-delay:40ms}
+  .out .ln{animation:mo-ink 300ms var(--mo-out) both}
+  .out .ln:nth-child(2){animation-delay:60ms}
 }
 
-/* Subtly alive, still with no script (a sketch for the owner, step 3 of GRIM-215). The command waits with a caret
+/* Subtly alive, in CSS alone (a sketch for the owner, step 3 of GRIM-215). The command waits with a caret
    that blinks four times, under five seconds, then stays lit; and each plate settles onto its table as it scrolls in.
    Both rest as the finished page: the caret lit, the plate in place. A browser without scroll-driven animations
    shows the plates still. */
