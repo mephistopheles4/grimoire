@@ -565,7 +565,7 @@ test('spec 0033 claims 1, 2 and 10: a member\'s prompt shows to its lead with no
   assert.deepEqual(records()[0].answered.map(({ answer, who }) => [answer, who]), [['deny', 'lead'], ['allow', 'owner']]);
 });
 
-test('spec 0033 claim 10: a call from a lead, another harness\'s member or a stranger decides nothing and holds no request', LIMIT, async () => {
+test('spec 0033 claim 10: a call from a lead, another harness\'s member, a stranger or a program that gives a member\'s id decides nothing; a member\'s own call holds its request whatever session it names', LIMIT, async () => {
   const other = standIn();
   await serve({}, [['stand-in', other]]);
   const lead = await appLead();
@@ -597,7 +597,7 @@ test('spec 0033 claim 16: a request nobody answers is denied by the service befo
   const { ownerList } = await statusOf(lead);
   assert.deepEqual(ownerList.map(({ kind, why }) => [kind, why]), [['Bash', 'timed out']]);
 
-  // Passed to the owner, it is denied at once with the words of S4.4.
+  // Passed to the owner, it is denied at once with the Claude Code words that stand in for S4.4's, since the service can send it no message.
   const passed = hook(member, JSON.stringify({ file_path: 'C:\\x.txt' }), 'Write');
   await until(() => records()[0].request !== undefined);
   assert.equal(records()[0].request.title, 'Write: C:\\x.txt');

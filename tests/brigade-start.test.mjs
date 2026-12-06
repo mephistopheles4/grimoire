@@ -107,7 +107,7 @@ test('C3: the prompt is exactly the fixed sentence and one line', () => {
 
 // --- C1, C4: the argv -------------------------------------------------------
 
-test('C1, C4: the start argv is the fixed one, and no other flag or permission mode can come with any input', () => {
+test('C1, C4: the start argv is the fixed one with the fixed member settings, and no other flag or permission mode can come with any input', () => {
   const argv = S.startArgv(GOOD, 'C:\\tools\\claude.exe');
   assert.deepEqual(argv, [
     'C:\\tools\\claude.exe', '--bg', '--remote-control', 'build-543', '-n', 'build-543', '-w', 'build-543',

@@ -202,7 +202,7 @@ export const POLICY_SAYS = {
   ownerDenied: 'The owner denied this. Go another way, or stop and say in your report what you need.',
   /** An ACP member's next message after a denial: the title is its own, the reason is the lead's or one above. */
   denied: (title: string, reason: string, isLeads: boolean) => (isLeads ? `Your lead denied ${title}. Its reason, in its own words: ${reason}` : `${title} was denied. ${reason}`),
-  /** The same for a Claude Code member, which the service can send no message: the owner's later allow runs only when it calls again. */
+  /** What a Claude Code member reads as its call's result when its lead passed the request to the owner. The service can send it no message, so the owner's later allow runs only when it makes the call again. */
   passedHere: 'Your lead passed this to the owner, who may be away. Go on with what does not need it. If you need it later, make the same call again: it runs if the owner has allowed it by then.',
   /** A Claude Code member's result of the call it was denied (S4.3): the lead's reason marked as its own words, or the service's or the owner's words. */
   deniedHere: (reason: string, isLeads: boolean) => (isLeads ? `Your lead denied this. Its reason, in its own words: ${reason}` : reason),

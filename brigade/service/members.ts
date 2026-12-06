@@ -39,7 +39,7 @@ export type Ask = {
   title: string
   input: string
   options: string[]
-  /** How many lines its text holds, where the input is not that text as it stands. Without it, the input's own line count. */
+  /** The line count to show when the input is not plain text, such as a Claude Code request's one line of JSON (see textLinesOf). Without it, the input's own line count. */
   lines?: number
   /**
    * Gives the answer once. False when the request offers no option for that, and then nothing was answered.
@@ -669,14 +669,13 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     showAsk(member)
   }
 
-  // A Claude Code member's permission request (spec 0033, S3.1). The connection is the member's by S3.5 of spec 0017,
-  // whatever the input names; to any other caller it answers nothing and holds no request.
+  // A Claude Code member's permission request (spec 0033, S3.1); to any other caller it answers nothing and holds no request.
   function permission(who: Caller, args: unknown, signal: AbortSignal): Promise<string | undefined> {
     const { member } = who
     const { tool, input } = (args ?? {}) as Args
     // Taken for the member by its launch folder alone: an id is what another program would give to pass for it.
     const isOwn = member !== undefined && !who.isNamed && who.isOpen && member.record.harness === CLAUDE_CODE && !hasEnded(who)
-    // Past a few open at once it holds no more, and Claude Code's backstop denies the call.
+    // Past MAX_OPEN_ASKS open at once it holds no more, and Claude Code's backstop denies the call.
     const isFull = member !== undefined && member.asks.length >= MAX_OPEN_ASKS
     if (!isOwn || isFull || signal.aborted || typeof tool !== 'string' || tool === '') return Promise.resolve(undefined)
     // The hook gives it as a string of JSON, as it came, and that string is what a pass's digest covers.
