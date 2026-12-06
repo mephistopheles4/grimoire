@@ -140,9 +140,10 @@ or type `/brigade` to open it.
   mode, or under an allow rule, it states the command in chat first); with none named it removes nothing and says what
   stays. Whether a removal can be undone, and what it keeps, is that
   cleaner's own promise. The lead removes no worktree or branch itself and
-  never runs `claude rm`; to remove a stopped session for good, you run
-  `claude rm <id>` by hand, which deletes the worktree with whatever is left
-  in it. A wrong card is undone by recreating its worktree with
+  never runs `claude rm` itself. A cleaner your instructions name may take a
+  stopped session off the session list once its worktree has gone; where none
+  does, you run `claude rm <id>` by hand, which deletes the worktree with
+  whatever is left in it. A wrong card is undone by recreating its worktree with
   `git worktree add` from its remote branch or the tip the cleaner printed,
   then unarchiving or attaching the session. At level 3 your user-level
   instructions file decides cleanup, as it does merges.
