@@ -2,16 +2,16 @@
 // S3): its roster, ticks, decision log, marks and autonomy level, in a folder named by
 // its conversation's id. The shapes and their rules are the mod's own. Every read and
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
-// Nothing here is pruned.
+// Nothing here is pruned but a decision archive's entries the owner read (spec 0036, S5).
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
-  addMarks, appendEntry, changedTodos, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES, LEVEL_REPLIES,
-  logAnswer, mapInput, markAllSet, markKey, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, ownerEntry, paneEntry, reviewCards, serializeLog, serializeMarks,
-  SHAPE_TAIL, TODO_WAIT_RULE, todosHaveOpenWaits, withLeadFlags,
+  addMarks, appendEntry, archiveMove, changedTodos, checkArchive, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES,
+  LEVEL_REPLIES, logAnswer, mapInput, markAllSet, markKey, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, ownerEntry, paneEntry, pruneArchive,
+  reviewCards, serializeArchive, serializeLog, serializeMarks, SHAPE_TAIL, TODO_WAIT_RULE, todosHaveOpenWaits, withArchive, withLeadFlags,
 } from '../decisions.ts'
-import type { DecisionLog, Level, MarksFile, MarkState, ReadLog } from '../decisions.ts'
+import type { ArchivePart, DecisionLog, Level, MarksFile, MarkState, ReadLog } from '../decisions.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, serialize, SESSION_ID, stampSince } from '../roster.ts'
 import { folderSpelling } from '../start.ts'
 import type { Pair, Roster } from '../types'
@@ -113,7 +113,10 @@ const MAX_BYTES = {
   autonomy: 8 * 1024,
   meta: 8 * 1024,
 }
-type File = keyof typeof MAX_BYTES
+// A part of the decision archive (spec 0036, S3) is `archive-<n>`, n from 1.
+type File = keyof typeof MAX_BYTES | `archive-${number}`
+const capOf = (file: File): number => (file.startsWith('archive-') ? MAX_ARCHIVE_BYTES : MAX_BYTES[file as keyof typeof MAX_BYTES])
+const partFile = (n: number): File => `archive-${n}`
 
 export const isLine = (max: number) => (v: unknown) => typeof v === 'string' && v !== '' && oneLine(v, max) === v
 const isWorkspace = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_WORKSPACE && 'value' in folderSpelling(v, PLATFORM)
@@ -178,7 +181,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     try {
       const found = statSync(path, { throwIfNoEntry: false })
       if (!found) return undefined
-      if (!found.isFile() || found.size > MAX_BYTES[file]) return 'unusable'
+      if (!found.isFile() || found.size > capOf(file)) return 'unusable'
       const checked = check(readFileSync(path, 'utf8'))
       return 'value' in checked ? checked.value : 'unusable'
     } catch {
@@ -195,7 +198,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     const path = pathOf(lead, file)
     try {
       const body = JSON.stringify(value)
-      if (Buffer.byteLength(body) > MAX_BYTES[file]) throw new Error('The file is too large.')
+      if (Buffer.byteLength(body) > capOf(file)) throw new Error('The file is too large.')
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, body)
       return true
@@ -314,6 +317,8 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in appended) return appended
     const text = serializeLog(appended.value.log)
     if ('error' in text) return text
+    // Spec 0036 S4: what moved goes to the archive first, then the log is written.
+    if (appended.value.moved.length > 0 && !saveMoved(lead, appended.value.moved, appended.value.log, read)) return { error: LEAD_REFUSALS.unwritten }
     if (!save(lead, 'decisions', appended.value.log)) return { error: LEAD_REFUSALS.unwritten }
     // For the order of `all`: a lead may log and keep no roster.
     saveMeta(lead, {})
@@ -335,16 +340,52 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return { value: logAnswer(base, notes, appended.value) }
   }
 
-  // A lead's log and the owner's marks on it, as the mod's rules take them.
+  // --- the decision archive (spec 0036) ---
+
+  /** The archive's parts, from 1 up to the first that is missing; one that fails its check, as no part. */
+  function archive(lead: string): { n: number; part: ArchivePart | undefined }[] {
+    const found: { n: number; part: ArchivePart | undefined }[] = []
+    for (let n = 1; ; n++) {
+      const got = load(lead, partFile(n), checkArchive)
+      if (got === undefined) return found
+      found.push({ n, part: got === 'unusable' ? undefined : got })
+    }
+  }
+
+  const readParts = (lead: string) => archive(lead).flatMap(({ n, part }) => (part === undefined ? [] : [{ n, part }]))
+
+  function savePart(lead: string, n: number, part: ArchivePart): boolean {
+    return !('error' in serializeArchive(part)) && save(lead, partFile(n), part)
+  }
+
+  // The moved entries into the newest part, or past its caps or when it is damaged, a new one (S4.5).
+  function saveMoved(lead: string, moved: DecisionLog['entries'], log: DecisionLog, read: ReadonlyMap<string, MarkState>): boolean {
+    const last = archive(lead).at(-1)
+    const write = archiveMove(last?.part, moved, { next: log.next, project: log.project, read, sid: lead })
+    if (write.newest !== undefined && last !== undefined && !savePart(lead, last.n, write.newest)) return false
+    return write.added === undefined || savePart(lead, (last?.n ?? 0) + 1, write.added)
+  }
+
+  // A lead's log, its archive and the owner's marks on them, as the mod's rules take them.
   function marked(lead: string) {
     const log = decisions(lead)
     if ('error' in log) return log
     const file = marks(lead)
     if ('error' in file) return file
-    const entries = log.value?.entries ?? []
-    const logs = log.value ? [{ sid: lead, writer: '', log: log.value }] : []
-    const known = new Set(entries.map(({ id, at }) => markKey(lead, id, at)))
-    return { value: { logs, file: file.value, known } }
+    const parts = readParts(lead)
+    const logs = withArchive(lead, '', log.value, parts)
+    const known = new Set(logs.flatMap(one => one.log.entries.map(({ id, at }) => markKey(lead, id, at))))
+    return { value: { logs, file: file.value, known, parts } }
+  }
+
+  // Each part that holds an entry just marked loses what the owner read (S5); a failed write changes nothing.
+  function pruneParts(lead: string, parts: readonly { n: number; part: ArchivePart }[], keys: ReadonlySet<string>, file: MarksFile): void {
+    const read = mergeMarks([file], Date.now())
+    for (const { n, part } of parts) {
+      if (!part.entries.some(({ id, at }) => keys.has(markKey(lead, id, at)))) continue
+      const pruned = pruneArchive(part, read, lead)
+      if (pruned !== part && !savePart(lead, n, pruned)) files.error('lead archive prune', undefined)
+    }
   }
 
   function review(lead: string): Checked<{ logs: ReadLog[]; states: ReadonlyMap<string, MarkState> }> {
@@ -365,7 +406,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   function mark(lead: string, state: MarkState, entries: readonly { id: string; at: number }[], isBulk = false): Checked<true> {
     const now = marked(lead)
     if ('error' in now) return now
-    const { logs, file, known } = now.value
+    const { logs, file, known, parts } = now.value
     const keys = new Set(entries.map(({ id, at }) => markKey(lead, id, at)))
     if (keys.size === 0 || ![...keys].every(key => known.has(key))) return { error: LEAD_REFUSALS.entry }
     const at = Date.now()
@@ -374,7 +415,9 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if (isBulk && dropsLiveMark(file, next, [], known, keys, at)) return { error: LEAD_REFUSALS.marksFull }
     const text = serializeMarks(next)
     if ('error' in text) return { error: LEAD_REFUSALS.marksFull }
-    return save(lead, 'marks', next) ? { value: true } : { error: LEAD_REFUSALS.unwritten }
+    if (!save(lead, 'marks', next)) return { error: LEAD_REFUSALS.unwritten }
+    pruneParts(lead, parts, keys, next)
+    return { value: true }
   }
 
   function markAllRead(lead: string, hash: string): Checked<true> {
