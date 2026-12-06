@@ -24,8 +24,8 @@
 # been installed beside, which is what CONTRIBUTING.md promises of it. Claude
 # Code and the speech runtime are fetched after, outside the checkout.
 #
-# **Not on the publishing path.** `contents: read`, no secret, and pages.yml
-# does not depend on this workflow.
+# **Not on the publishing path.** `contents: read` and no secret. Nothing on
+# main publishes: the help site deploys from the site branch.
 
 name: check
 

@@ -34,9 +34,9 @@ pane it hides until you click. The second is the tour's walk through one run.
   <img src="../../docs/brand/example-greet-sheet-2.svg" width="100%" alt="The greet tour, stop by stop: the page at each move that changes, with the region the stop explains framed and what the reader sees there written under it">
 </p>
 
-[demo]: https://mephistopheles4.github.io/grimoire/skills-groundtrack-examples-pr-313.html
-[complex]: https://mephistopheles4.github.io/grimoire/docs-examples-realtime-shadows.html
-[tour]: https://mephistopheles4.github.io/grimoire/skills-groundtrack-examples-greet.html
+[demo]: https://grimoire.aymandiab.com/gallery/skills-groundtrack-examples-pr-313.html
+[complex]: https://grimoire.aymandiab.com/gallery/docs-examples-realtime-shadows.html
+[tour]: https://grimoire.aymandiab.com/gallery/skills-groundtrack-examples-greet.html
 
 ## Use it
 

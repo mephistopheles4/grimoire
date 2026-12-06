@@ -866,7 +866,7 @@ switched on right now. If that matters to you, check the settings themselves.
 | SkillSpector's `scan` job as a required check | a SkillSpector finding blocks a merge |
 | zizmor's `audit` job as a required check | a workflow finding blocks a merge |
 | The plugin validator, a step of the required `check` job | a manifest or skill the schema rejects blocks a merge |
-| Pages, built from Actions | what the `pages` workflow deploys to a public URL |
+| The help site, from the `site` branch | Cloudflare Workers Builds deploys a reviewed merge into `site` to `grimoire.aymandiab.com`; nothing on `main` publishes. GitHub Pages serves only the old addresses' redirect stubs from `site`'s `docs/` until it is turned off |
 
 [`.github/dependabot.yml`](.github/dependabot.yml) is in the tree and asks for
 weekly `github-actions` updates. Those are version updates. Security updates
