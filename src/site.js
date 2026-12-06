@@ -9,7 +9,7 @@ import groundtrack from './marks/groundtrack.svg?raw';
 export const GITHUB = 'https://github.com/mephistopheles4/grimoire';
 export const BLOB = `${GITHUB}/blob/main/`;
 
-/** A path inside the site, with the base in front: url('install/') is /grimoire/install/. */
+/** A path inside the site, with the base in front: url('install/') is /install/. */
 export const url = (path = '') => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 
 export const MARKS = { grimoire, incantation, 'head-chef': headChef, contract, 'eagle-eye': eagleEye, groundtrack };

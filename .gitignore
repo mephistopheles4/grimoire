@@ -1,5 +1,5 @@
 # grimoire's help site (GRIM-189). This branch holds only the Astro project.
-# See design/grim-189/spec.md on main for how it is built and deployed.
+# README.md says how it is built and deployed.
 node_modules/
 dist/
 .astro/
@@ -7,3 +7,6 @@ dist/
 .npmrc
 *.local.*
 .DS_Store
+.claude-plugin/types/
+Thumbs.db
+.cloudflare/
