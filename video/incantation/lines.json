@@ -1,0 +1,29 @@
+{
+  "voices": {
+    "narrator": "Preston",
+    "claude": "Everly",
+    "you": "Harper"
+  },
+  "lines": [
+    { "id": "n01", "who": "narrator", "text": "You're deep in a branch, and your hands are busy. What if you could just ask your coding session, out loud?" },
+    { "id": "n02", "who": "narrator", "text": "Type slash incantation. It warms up its voice on your own machine, and opens the mic." },
+    { "id": "c01", "who": "claude", "text": "Hi. I'm listening. What shall we look at?" },
+    { "id": "y01", "who": "you", "text": "What's failing on this branch?" },
+    { "id": "n03", "who": "narrator", "text": "Every thirty milliseconds, it strips out the echo of its own voice, and checks that you are really speaking." },
+    { "id": "c02", "who": "claude", "text": "One sec." },
+    { "id": "n04", "who": "narrator", "text": "When you pause, it waits a moment. If you sound unfinished, it waits longer. It never cuts you off sooner." },
+    { "id": "n05", "who": "narrator", "text": "Parakeet turns your words into text, right on your computer. Only the text goes to Claude. No audio leaves your machine." },
+    { "id": "c03", "who": "claude", "text": "Two unit tests in the gate module failed on the timeout check. Want the details?" },
+    { "id": "n06", "who": "narrator", "text": "Claude answers out loud, one short fact at a time, and Phonon speaks it, locally too." },
+    { "id": "y02", "who": "you", "text": "No, fix the timeout check, and run the suite again." },
+    { "id": "c04", "who": "claude", "text": "So you want me to fix the timeout check in the gate tests, and run the suite again. Shall I?" },
+    { "id": "y03", "who": "you", "text": "Go ahead." },
+    { "id": "n07", "who": "narrator", "text": "Anything that changes your work, it says back first, and it acts only on a clear yes." },
+    { "id": "c05", "who": "claude", "text": "Fixed the check, and all twelve tests passed. While I was in there, I noticed the" },
+    { "id": "y04", "who": "you", "text": "Thanks. File an issue to tidy the gate's timeouts later." },
+    { "id": "c06", "who": "claude", "text": "I'll file that as a new issue now." },
+    { "id": "n08", "who": "narrator", "text": "Talk over it at any time. It stops at once, and listens." },
+    { "id": "y05", "who": "you", "text": "That's all." },
+    { "id": "n09", "who": "narrator", "text": "Say that's all, and the mic closes. Incantation. Think out loud together." }
+  ]
+}
