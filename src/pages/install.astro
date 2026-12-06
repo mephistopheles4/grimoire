@@ -28,7 +28,7 @@ const cmds = id => host(id).commands;
         <p>In the app, a chat that loads head-chef leads, with the Brigade panel beside it. To talk with a chat by voice, type <code>$incantation</code> and send the sentence its page shows. The command line has no panel and no voice.</p>
         <p>It needs <code>node</code> 24 on the Codex app’s PATH. It was built with the Codex desktop app on Windows; the app on macOS is untried.</p>
         <h3>Update and remove</h3>
-        <p>To update, close the app, run <code>codex plugin marketplace upgrade mephistopheles4</code>, and open it again. To remove it, run <code>codex plugin remove grimoire@mephistopheles4</code> and <code>codex plugin marketplace remove mephistopheles4</code>, then restart the app.</p>
+        <p>To update, close the app, run <code>codex plugin marketplace upgrade mephistopheles4</code>, and open it again. To remove it, run <code>codex plugin remove grimoire@mephistopheles4</code> and <code>codex plugin marketplace remove mephistopheles4</code>, take grimoire’s two hooks out of <code>hooks.json</code> if you added them for <a href={`${BLOB}README.md#errors-after-an-edit`}>errors after an edit</a>, then restart the app.</p>
         <p>Before a lead starts Codex sessions, read <a href={`${BLOB}README.md#install`}>what Codex members need</a>, and what reaches OpenAI.</p>
       </section>
       <section id="antigravity">

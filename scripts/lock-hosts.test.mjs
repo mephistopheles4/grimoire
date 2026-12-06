@@ -1,13 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { lockProblems } from './lock-hosts.mjs';
 
 const ok = { resolved: 'https://registry.npmjs.org/a/-/a-1.0.0.tgz', integrity: 'sha512-AAAA' };
 const lock = packages => ({ lockfileVersion: 3, packages: { '': { name: 'site' }, ...packages } });
 
-test('the committed lock file passes', () => {
-  assert.deepEqual(lockProblems(JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))), []);
+test('the script exits 1 on a lock from another host', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lock-hosts-'));
+  const file = join(dir, 'package-lock.json');
+  writeFileSync(file, JSON.stringify(lock({ 'node_modules/a': { ...ok, resolved: 'https://evil.example/a-1.0.0.tgz' } })));
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('./lock-hosts.mjs', import.meta.url)), file], { encoding: 'utf8' });
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /evil\.example/);
 });
 
 test('a registry entry with sha512 passes', () => {
