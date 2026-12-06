@@ -209,6 +209,8 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
+  /** The members `held` counts that have a name yet, and whether each wrote what its lead has not read. */
+  holding(): { name: string; hasUnread: boolean }[]
   /**
    * The signal ends a start or an install of the mod's own start tool, and nothing else.
    * `meta` is the request's `_meta`. `whoOverride` is for a press in the Brigade panel: the record names the owner for an answer, and a stop reaches every member under the lead. No caller sends it.
@@ -1180,6 +1182,8 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     return [poll]
   })
 
+  const holds = () => [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m)))
+
   return {
     caller,
     async permission(who, args, signal) {
@@ -1194,7 +1198,8 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     leadOf,
     left,
     reachOf,
-    held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
+    held: () => begun + holds().length,
+    holding: () => holds().map(({ record, unread }) => ({ name: record.name, hasUnread: unread !== '' })),
     messages: id => members.get(id)?.kept ?? files.messages(id),
     ownerEntries: () => ownerList.entries(),
     leftBy,
