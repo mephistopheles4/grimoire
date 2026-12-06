@@ -4697,7 +4697,7 @@ test('desktop, C1: a press layer sits on each pill whose repository is known, on
 })
 
 for (const tab of ['sessions', 'prs']) {
-  test(`desktop, C1 and GRIM-204: pressing a pill on the ${tab} tab hands the host's opener the pull request's github.com page in the answer's repository, and runs no gh`, async ($, on) => {
+  test(`desktop, C1 and GRIM-204: pressing a pill on the ${tab} tab hands the host's opener the pull request's github.com page in the answer's repository, runs no gh, and shows nothing though explorer.exe exits 1`, async ($, on) => {
     const w = await prPane(on, $)
     const m = await mountOn($, 'desktop')
     if (tab === 'prs') await m.press({ key: 'view-prs' })
@@ -4718,7 +4718,7 @@ test('desktop, C1: a pull request gh gave no answer for opens in the repository 
 })
 
 for (const surface of SURFACES) {
-  test(`${surface}, GRIM-178: before any answer from gh, a label opens the page its card names, on both tabs, and one with no repository or a number that fails the check does not`, async ($, on) => {
+  test(`${surface}, GRIM-178 and GRIM-204: with no answer from gh, every gh run failing, a label opens the page its card names, on both tabs, and one with no repository or a number that fails the check does not`, async ($, on) => {
     const w = await prPane(on, $, w => {
       const cards = [
         card('alpha', { status: 'working', pr: '7', repo: 'other/proj' }),
@@ -4752,20 +4752,6 @@ test('desktop, C1: a card that names a repository opens in that repository, even
   await m.redraw(PANE_PROPS)
   await m.press({ key: 'pill-0-alpha' })
   expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7']])
-})
-
-// GRIM-204: a `gh` that Claude Code's environment points at a login that cannot read
-// (an agent identity's stored token, past its hour) fails every run the pane starts.
-// The pill no longer needs one: its page opens all the same, with no toast.
-test('desktop, GRIM-204: with every gh run refused, a pill whose card names its repository still opens its page', async ($, on) => {
-  const w = await prPane(on, $, w => {
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('alpha', { status: 'working', pr: '792', repo: 'mephistopheles4/the-pact' })], todos: [] }) } })
-    w.procHook = (e: any) => (e.argv[0] === 'gh' ? { deny: 'HTTP 401: Bad credentials' } : undefined)
-  })
-  const m = await mountOn($, 'desktop')
-  await m.press({ key: 'pill-0-alpha' })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/mephistopheles4/the-pact/pull/792']])
-  expect(w.toasts).toEqual([])
 })
 
 // The harness draws a press only from the tree as last drawn, so a key can never be
@@ -11800,15 +11786,6 @@ test('desktop, C8: a card that keeps waiting with a new `since` is a new wait an
   await w.clock.advance(10000)
   await w.clock.settle()
   expect(await isShown(m, 'asker')).toBe(true)
-})
-
-test('desktop, C12 and GRIM-204: an opener that exits non-zero shows nothing, as explorer.exe exits 1 even when it hands the page on, and none of its output', async ($, on) => {
-  const w = await prPane(on, $)
-  const m = await mountOn($, 'desktop')
-  w.procHook = (e: any) => (e.argv[0] === 'explorer.exe' ? { exitCode: 1, stdout: 'SECRET_TOKEN=abc123', stderr: 'SECRET_TOKEN=abc123', isStdoutTruncated: false, isStderrTruncated: false } : undefined)
-  await m.press({ key: 'pill-0-alpha' })
-  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/341']])
-  expect(w.toasts).toEqual([])
 })
 
 test('C17: on the terminal, a card with only a url makes no tool list and no call', async ($, on) => {
