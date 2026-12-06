@@ -35,6 +35,14 @@ node scripts/gallery-refresh.mjs <path to the main checkout>
 
 It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It runs no npm package. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request.
 
+## Old addresses
+
+The gallery used to be served by GitHub Pages at `mephistopheles4.github.io/grimoire/`, and installed copies of grimoire's READMEs still link there. `docs/` holds a redirect stub for each of those addresses, which Pages serves from this branch for six months (decision 391). Each stub sends its reader to the same page under `https://grimoire.aymandiab.com/gallery/`. `index.html` and `404.html` send them to the home page. A stub runs no script, loads nothing and asks not to be indexed.
+
+`node scripts/stubs.mjs` writes `docs/` from `public/gallery/`'s file names; run it after a gallery refresh. `docs/` is not under `public/` and not a watched path, so it never reaches the Worker.
+
+The owner sets Pages under Settings, then Pages: source "Deploy from a branch", branch `site`, folder `/docs`. Six months later, Pages goes off, and `docs/` and `scripts/stubs.mjs` can go.
+
 ## Checks
 
 The build checks itself, since Workers Builds runs only the commands it is given:
@@ -43,7 +51,7 @@ The build checks itself, since Workers Builds runs only the commands it is given
 - **The install** runs once, with `--ignore-scripts`, then `npm audit signatures` and `npm audit --audit-level=high`. Remove `node_modules/` before building again in the container.
 - **`scripts/check-dist.mjs`** runs after `astro build`, over every text file in `dist/`, gallery included: no request to another host, no home path (`main`'s rule), no absolute path of a build machine, and every internal link resolves.
 
-`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out. The ruleset on `site` requires it before a merge.
+`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out, and that `docs/` holds exactly what `scripts/stubs.mjs` writes. The ruleset on `site` requires it before a merge.
 
 `check-dist` runs in the same build as the package code, which could rewrite it, and a hostile pull request can change `check.yml` too. The review of the `site` pull request is what stands against those.
 
