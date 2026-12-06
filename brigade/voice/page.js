@@ -25,6 +25,8 @@
   const creature = createCreature(document.getElementById('creature'));
   const typed = host.app === 'codex' ? '$incantation' : '/incantation';
   const isBrowser = host.app === undefined;
+  // Multiplayer voice: only on the page a Claude Code chat opened at this computer, whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1).
+  const multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function' ? createMultiplayer({ h, fill, call: host.call, render: () => render() }) : undefined;
 
   // --- what the page knows ---
 
@@ -406,7 +408,9 @@
         word !== 'starting' && [
           signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off }),
           signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off })],
+        multi?.button(),
         signButton('stop', 'Stop voice', stop, {})),
+      multi?.notice(),
       noteAt('mutes'), noteAt('stop'));
   }
 

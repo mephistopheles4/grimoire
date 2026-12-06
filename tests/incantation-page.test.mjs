@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
-import { browserVoicePage, KEY_MARK, voicePage } from '../brigade/voice/page.ts';
+import { browserVoicePage, KEY_MARK, phoneVoicePage, voicePage } from '../brigade/voice/page.ts';
 import { connection, relay } from '../brigade/voice/stand-in.mjs';
 import { REFUSED } from '../brigade/voice/tools.ts';
 import { openDocument, settle } from './page-stand-in.mjs';
@@ -557,7 +557,13 @@ async function openInBrowser(view, options = {}) {
     voice_mute: () => ({ data: {} }),
     voice_stop: () => ({ data: {} }),
     voice_start: () => ({ data: {} }),
+    // Multiplayer voice (docs/spec/0034-incantation-from-a-phone.md): what the service says of phone access, and what a press makes it.
+    voice_multiplayer: ({ isOn }) => {
+      if (typeof isOn === 'boolean') server.multi = isOn ? { isOn, link: 'https://192.168.1.23:47613/', joined: [] } : { isOn, joined: [] };
+      return { data: server.multi };
+    },
   };
+  server.multi = { isOn: false, joined: [] };
   const kept = new Map();
   const around = (window, app) => Object.assign(window, {
     sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
@@ -577,10 +583,10 @@ const listening = (more = {}) => on({ heard: '', ...more });
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());
   assert.match(browserVoicePage().html, /<canvas id="creature"/, '0029 claim 2: the creature has its canvas here too');
-  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat the chat saidHi. I am listening.');
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceStop voiceWhat the chat saidHi. I am listening.');
   server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
   await passed(500);
-  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMute the micUnmute the voiceStop voiceWhat the chat saidHi. I am listening.Two tests failed.');
+  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMute the micUnmute the voiceMultiplayer voiceStop voiceWhat the chat saidHi. I am listening.Two tests failed.');
   assert.ok(find('Stop voice'));
 });
 
@@ -600,7 +606,7 @@ const TALK = [
 
 test('0035 claim 2: in a browser one list says who said each line and where, the newest last', async () => {
   const { seen, root } = await openInBrowser(listening({ lines: TALK }));
-  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat was said'
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceStop voiceWhat was said'
     + 'Chat:Hi. I am listening.YouPC mic:Look at the tide table.Samphone:Fix it where the page reads it.Linaphone:Check the berth planner too.YouPC mic:Open a pull request.Chat:It is open.');
   assert.deepEqual(root.querySelectorAll('.lines').map(node => node.getAttribute('aria-label')), ['What was said']);
   assert.deepEqual(root.querySelectorAll('path').filter(node => node.closest('.who')).map(node => node.getAttribute('d').slice(0, 6)), ['M2.4 3', 'M8 1.8', 'M5.2 1', 'M5.2 1', 'M8 1.8', 'M2.4 3']);
@@ -627,7 +633,7 @@ test('0035 claim 3: a new heard line is followed like a spoken one, also when th
 
 test('0035 claim 7: a view with no list draws what it drew before', async () => {
   const { seen } = await openInBrowser(listening({ said: ['Hi. I am listening.'] }));
-  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceStop voiceWhat the chat saidHi. I am listening.');
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceStop voiceWhat the chat saidHi. I am listening.');
 });
 
 test('claim 2: the presses in a browser call for what they say, and none of them says that closing the page stops the mic', async () => {
@@ -832,4 +838,61 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   assert.equal(new Set(pictures).size, 3, '0029 claim 2: the picture moves');
   const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'elsewhere' } }]);
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
+});
+
+// --- multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6) ---
+
+const popOf = page => page.getElementById('multiplayer');
+const pressIn = async (node, label) => {
+  const button = node.all().find(one => one.tag === 'button' && (one.textContent === label || one.getAttribute('aria-label') === label || one.getAttribute('class') === label));
+  assert.ok(button, `no "${label}" in: ${node.textContent}`);
+  button.onclick({ detail: 1, preventDefault() {} });
+  await settle();
+};
+
+test('S4.1: the QR button opens the popup with the warning and the switch off, and one press turns multiplayer on and shows the code, the address and who has joined', async () => {
+  const { server, page, press, find, seen, callsOf } = await openInBrowser(listening());
+  assert.ok(find('Multiplayer voice'));
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  assert.equal(pop.isOpen, true);
+  assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi can join while it is on\.They open one address on their phone, with no PIN, and talk to this session\.Their words steer the chat, and the chat can run commands on this PC\./);
+  const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
+  assert.equal(toggle.getAttribute('aria-checked'), 'false');
+  assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
+  await pressIn(pop, 'switch');
+  assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: true });
+  assert.equal(toggle.getAttribute('aria-checked'), 'true');
+  const code = pop.all().find(node => node.tag === 'svg');
+  assert.equal(code.getAttribute('viewBox'), '0 0 37 37', 'version 3, with its quiet zone');
+  assert.match(code.kids[0].getAttribute('d'), /^(M\d+ \d+h1v1h-1z)+$/);
+  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopyScan it with the phone's camera\..*JoinedNobody yet\./);
+  assert.match(seen(), /Multiplayer is on\. People on this Wi-Fi can join this session at https:\/\/192\.168\.1\.23:47613\/ and talk to it\. Nobody has joined yet\.Turn off/, 'S4.6: the page says so too');
+  assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
+  server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: '\u202eevil', phone: 'x' }] };
+  pop.hidePopover();
+  pop.showPopover();
+  await settle();
+  assert.match(pop.textContent, /JoinedMaya on “Pixel 8”/);
+  assert.ok(!pop.all().some(node => node.tag === 'button' && node.textContent === 'Disconnect'), 'Disconnect stays a typed command (S4.1)');
+  await press('Turn off');
+  assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: false });
+  assert.doesNotMatch(seen(), /Multiplayer is on/);
+});
+
+test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {
+  const { server, page, press } = await openInBrowser(listening());
+  server.multi = { isOn: true, why: 'public', joined: [] };
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  assert.match(pop.textContent, /This network is not marked Private in Windows, so nothing listens\./);
+  assert.ok(!pop.all().some(node => node.tag === 'svg'));
+});
+
+test('S4.1: the app\'s page and a phone\'s page have no QR button and no multiplayer at all', async () => {
+  assert.doesNotMatch(scriptOf(voicePage()), /function createMultiplayer|voice_multiplayer/);
+  assert.doesNotMatch(phoneVoicePage().html, /function createMultiplayer|voice_multiplayer/);
+  const { find } = await openPage(on());
+  assert.equal(find('Multiplayer voice'), undefined);
 });

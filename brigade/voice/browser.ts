@@ -36,7 +36,12 @@ export type VoiceBrowserOptions = {
   failed(what: string, problem: unknown): void
   /** Here for the tests. */
   home?: string
+  /** Multiplayer voice for this computer's page (docs/spec/0034-incantation-from-a-phone.md, S4.1): what it is now, or it turned on or off, as the page draws it. */
+  multiplayer?(isOn: boolean | undefined): Promise<Multiplayer>
 }
+
+/** What the popup draws of phone access: names alone, no address or key of a phone. */
+export type Multiplayer = { isOn: boolean; link?: string; why?: string; joined: { person: string; phone: string }[] }
 
 /** How long a page's call waits for voice to start or end, and how often it looks. */
 const NEXT_MS = 9 * 1000
@@ -84,7 +89,7 @@ export function heardLine(text: string): Line {
   return { from: 'mic', who: 'You', text }
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -183,6 +188,10 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
         return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
       case 'voice_start':
         return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
+      case 'voice_multiplayer':
+        // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
+        if (!multiplayer || (isOn !== undefined && typeof isOn !== 'boolean')) return { refused: VOICE_PAGE_SAYS.tool }
+        return { data: await multiplayer(isOn as boolean | undefined) }
       default:
         return { refused: VOICE_PAGE_SAYS.tool }
     }
@@ -259,7 +268,7 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: answerPage,
+    page: body => ((body as Args | null)?.tool === 'voice_multiplayer' ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body)),
     close: () => {
       lines = []
       web.close()

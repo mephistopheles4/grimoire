@@ -5,12 +5,20 @@ import {
   homeFrom, parsePhoneBand, phoneBandLines, phoneFile,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
+import {
+  relayBound,
+// @ts-ignore TS5097: Node needs the extension.
+} from './voice-relay.ts'
 
 // Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): while the
 // switch is on, a line above the prompt says `Network access on` with the address and who has joined,
 // or why nothing listens. It reads run/phone, which the Brigade service writes, every 2 seconds, and
 // draws whether or not voice is on. No file is a switch that is off, and no line. The names are
 // what each person typed; no lead tool reads the line.
+//
+// When the switch turns on by any route but a command typed in this chat, which says so in its own
+// reply, the chat that holds voice gets one note in its conversation (S4.6): the popup's switch is a
+// press on that chat's page.
 
 /** How often the file is read. */
 export const PHONE_BAND_MS = 2000
@@ -19,6 +27,19 @@ export const PHONE_BAND_MS = 2000
 const bandAtom = atom({ plugin: 'grimoire', key: 'phoneBand' } as const, '')
 
 let timer: Timer | undefined
+// Whether a read has been made: the switch that was already on when the mod started is no news.
+let hasRead = false
+// When a command typed in this chat turned it on.
+let typedOnAt = -Infinity
+const TYPED_MS = 10_000
+
+/** A command typed in this chat has just turned it on, and its reply says so. */
+export function markTypedOn(now: number): void {
+  typedOnAt = now
+}
+
+/** The conversation's note when multiplayer turns on (S4.6). */
+export const onNote = (link: string): string => `Multiplayer is on. People on this Wi-Fi can join this session at ${link} and talk to it. Type /incantation phone off to stop it.`
 let beat = -Infinity
 let starting = false
 
@@ -32,7 +53,14 @@ async function readBand($: EngineInterface, home: string) {
     // A file that will not read mid-rename changes nothing; one that is gone is off.
     if (!/ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e))) return
   }
-  if (raw !== (await read($, bandAtom))) await update($, bandAtom, () => raw)
+  const was = String(await read($, bandAtom))
+  if (raw === was) return void (hasRead = true)
+  await update($, bandAtom, () => raw)
+  const isNews = hasRead && parsePhoneBand(was) === null
+  hasRead = true
+  const band = parsePhoneBand(raw)
+  if (!isNews || band?.link === undefined || !relayBound() || Number(await $.clock.now()) - typedOnAt < TYPED_MS) return
+  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `Brigade (plugin note): ${onNote(band.link)}` }] } })
 }
 
 // The reads start at the first draw, as the mic band's do, and start again when their beat has gone quiet.

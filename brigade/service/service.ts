@@ -226,7 +226,19 @@ export async function startService({ place, version, settings, harnesses = new M
   web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
   paneKeys = openPaneKeys({ folder: place.folder, members })
-  voice = openVoiceBrowser({ opener, home, answered: endOrWait, failed: openFiles(place.folder).error })
+  voice = openVoiceBrowser({
+    opener, home, answered: endOrWait, failed: openFiles(place.folder).error,
+    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page.
+    multiplayer: async isOn => {
+      const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
+      return {
+        isOn: status.isOn,
+        ...(status.link ? { link: status.link } : {}),
+        ...(status.why ? { why: status.why } : {}),
+        joined: status.phones.map(({ person, phone: name }) => ({ person, phone: name })),
+      }
+    },
+  })
   // Phone access (docs/spec/0034-incantation-from-a-phone.md): off until the owner's switch is on, and then on one Private network only.
   phone = openPhoneAccess({
     folder: place.folder,

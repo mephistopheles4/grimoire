@@ -16,7 +16,8 @@ const script = () => read('creature.js') + read('page.js')
 export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sharedScript() + script(), read('page.html'))
 
 /** The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it. */
-export const browserVoicePage = () => assembleBrowserPage(sharedStyle() + read('page.css'), browserScript() + script(), read('browser.html'))
+export const browserVoicePage = () =>
+  assembleBrowserPage(sharedStyle() + read('page.css') + read('multiplayer.css'), browserScript() + read('qr.js') + read('multiplayer.js') + script(), read('browser.html'))
 
 /** The same page for a phone (docs/spec/0034-incantation-from-a-phone.md, S3.4): its own way out, which joins first, in place of the sign-in of a link. */
 export const phoneVoicePage = () =>

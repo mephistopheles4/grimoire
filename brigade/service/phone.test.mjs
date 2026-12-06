@@ -18,11 +18,12 @@ import { COOKIE, KEY_HEADER, openPhoneAccess } from './phone.ts';
 import { openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
-import { PHONE_SAYS } from './words.ts';
+import { PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
-import { connect } from './stand-in.mjs';
+import { browser, connect } from './stand-in.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
+import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
@@ -742,4 +743,57 @@ test('S7.7: the phone page has its own script and style by hash, no framing, and
   assert.ok(!html.includes("'/sign-in'"));
   assert.match(html, /translate="no"/);
   assert.match(html, /autocomplete: 'off'/);
+});
+
+test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phone that makes it is refused, and the page gets names alone', async () => {
+  const folder = join(work, `toggle-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-toggle-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser('win32');
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
+    const { call } = await inBrowser.signIn();
+    assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, joined: [] } });
+    assert.ok(await isRefused(ask(port, '/')));
+    const on = await call('voice_multiplayer', { isOn: true });
+    assert.deepEqual(on, { data: { isOn: true, link: `https://${ADDRESS}:${port}/`, joined: [] } });
+    const phone = await joined(port);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined, [{ person: 'Maya', phone: 'Pixel' }], 'names alone: no address, id or key');
+    // The same call from a phone: refused by the listener, and by the page answer it is given.
+    for (const inputs of [{ isOn: false }, {}]) {
+      assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs }) })).json, { refused: PHONE_SAYS.call });
+    }
+    assert.equal((await call('voice_multiplayer')).data.isOn, true, 'a phone turned nothing off');
+    assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, joined: [] } });
+    assert.ok(await isRefused(ask(port, '/')));
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('S4.1: the voice browser hands the phone listener a page answer that refuses the toggle, whatever it is asked', async () => {
+  let asked = 0;
+  const voice = openVoiceBrowser({ opener: { open: async () => 'opened' }, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
+  try {
+    for (const inputs of [{}, { isOn: true }, { isOn: false }]) assert.deepEqual(await voice.page({ tool: 'voice_multiplayer', inputs }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.equal(asked, 0);
+  } finally {
+    voice.close();
+  }
 });

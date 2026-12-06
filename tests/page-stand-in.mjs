@@ -47,6 +47,13 @@ class Element {
   // It draws no pictures. A test that wants one gives its own.
   getContext() { return null; }
   scrollIntoView() {}
+  append(...nodes) { for (const node of nodes) this.insertBefore(node, null); }
+  addEventListener(name, act) { (this.listeners ??= new Map()).set(name, [...(this.listeners.get(name) ?? []), act]); }
+  // A popover, as multiplayer.js uses one: open or not, and its toggle event.
+  matches(selector) { return selector === ':popover-open' ? Boolean(this.isOpen) : this.is(selector); }
+  togglePopover() { this.isOpen ? this.hidePopover() : this.showPopover(); }
+  showPopover() { this.isOpen = true; for (const act of this.listeners?.get('toggle') ?? []) act({ newState: 'open' }); }
+  hidePopover() { this.isOpen = false; for (const act of this.listeners?.get('toggle') ?? []) act({ newState: 'closed' }); }
   // Each element stands 10 lower than the one before it, so a new one above moves it.
   getBoundingClientRect() { return { left: 0, top: this.page.body.all().indexOf(this) * 10 - this.page.window.scrollY, width: 0, height: 0 }; }
 }
@@ -78,9 +85,11 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   const window = {
     parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x, y) { window.scrollY = y; },
     matchMedia: () => ({ matches: false }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
-    ResizeObserver: class { observe() {} }, innerHeight: 500, getComputedStyle: () => ({ lineHeight: '19px' }),
+    ResizeObserver: class { observe() {} }, innerHeight: 500, innerWidth: 800, TextEncoder, getComputedStyle: () => ({ lineHeight: '19px' }),
     setTimeout: (act, ms, ...given) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
     clearTimeout: id => clock.timers.delete(id),
+    // No page here repeats on its own but multiplayer.js's look, which a test does by opening the popup.
+    setInterval: () => 0,
     Date: class extends Date {
       constructor(...given) { super(...(given.length ? given : [clock.now])); }
       static now() { return clock.now; }

@@ -15,6 +15,10 @@ import {
 } from './mic-view.ts'
 import type { PhoneWhy } from './mic-view.ts'
 import {
+  markTypedOn,
+// @ts-ignore TS5097: Node needs the extension.
+} from './phone-band.tsx'
+import {
   engineAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
@@ -117,6 +121,7 @@ async function ask($: EngineInterface, phone: object): Promise<PhoneStatus | { r
 export async function replyTo($: EngineInterface, asked: PhoneCommand, now = Date.now()): Promise<string> {
   const refusal = (given: { refused: string }) => (given.refused.endsWith('.') ? given.refused : `${given.refused}.`)
   if (asked.act === 'on' || asked.act === 'off' || asked.act === 'renew') {
+    if (asked.act === 'on') markTypedOn(Number(await $.clock.now()))
     const given = await ask($, { [asked.act]: {} })
     return 'refused' in given ? refusal(given) : asked.act === 'off' ? PHONE_COMMAND_SAYS.off : onSays(given, now)
   }
