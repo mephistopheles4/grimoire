@@ -47,6 +47,7 @@ const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
 const START_AGAIN = 'Its worktree and branch stay, so start it again under another name.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
+const FROM_SERVICE = 'A message from the Brigade service:'
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
 export function acpHarnesses({ agents }: Settings, data: string, home = homedir()): Map<string, Adapter> {
@@ -259,7 +260,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     await release()
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
-  const send = async (message: string) => prompt(`${FROM_SESSION}\n\n${message}`)
+  const send = async (message: string, isService = false) => prompt(`${isService ? FROM_SERVICE : FROM_SESSION}\n\n${message}`)
 
   // Told before the agent has opened, so that a service that crashes meanwhile
   // leaves a record of what it ran.
@@ -502,10 +503,17 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
       title: words(title),
       input: JSON.stringify({ rawInput, locations, content }, null, 2),
       options: options.map(option => words(option.name)),
+      // A deny always lands (docs/spec/0033-brigade-permission-policy.md, S4.2): reject once, else
+      // reject always, else the turn is cancelled. An allow is once, never always.
       answer(allow) {
-        const option = options.find(option => option.kind === (allow ? 'allow_once' : 'reject_once'))
+        const kinds = allow ? ['allow_once'] : ['reject_once', 'reject_always']
+        const option = kinds.map(kind => options.find(option => option.kind === kind)).find(Boolean)
         if (option) write({ id, result: { outcome: { outcome: 'selected', optionId: option.optionId } } })
-        return option !== undefined
+        else if (!allow) {
+          if (agent.session) agent.notify('session/cancel', { sessionId: agent.session })
+          write({ id, result: { outcome: { outcome: 'cancelled' } } })
+        }
+        return option !== undefined || !allow
       },
     })
   }

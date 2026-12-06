@@ -15,7 +15,13 @@ export const REFUSALS = {
   member: 'member: not the id or the name of a member',
   notYours: 'you did not start that member and did not take it over',
   message: 'message: not text, or empty',
-  decision: 'decision: allow or deny',
+  decision: 'decision: deny, with a reason, or owner, to pass it to the owner',
+  leadAllows: "Only the owner allows a member's request. Deny it with a reason, or pass it to the owner",
+  reason: 'reason: what the member should do instead, 1 to 500 characters in one paragraph',
+  note: 'note: text of at most 300 characters',
+  entryDecision: 'decision: allow or leave',
+  entry: "entry: not on the owner's list of a member this lead leads",
+  noPass: 'its input was cut when held, or names no raw input, so no pass can cover it: it can only be left',
   harness: 'harness: not one this service can start',
   input: 'input: exactly harness, name, repository, issue, model, effort, lead and folder, and optionally note',
   config: "service: the Brigade service runs with another Claude Code config folder than this session's. It ends ten minutes after the last session with the plugin closes, when no member needs it",
@@ -76,6 +82,7 @@ export const PANEL_REFUSALS = {
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
+  browserAllow: 'the Brigade panel in a browser cannot allow: a model can drive that page. Allow it from the pane or the panel in the app',
   noChat: 'this member has no chat that the Codex app on this computer can open',
   unopened: 'the Codex app could not be opened on this machine',
 } as const
@@ -181,6 +188,19 @@ export const CODE_REFUSALS = {
   unfit: 'an edit does not fit the text of its file, so nothing was changed',
   unwritten: 'a file could not be written, so every file is as it was',
   halfWritten: 'a file could not be written, and not every other could be put back: look at what changed',
+} as const
+
+/** What the service tells a member and its lead of a permission request (docs/spec/0033-brigade-permission-policy.md, S4 and S5.3). */
+export const POLICY_SAYS = {
+  /** The reason of a request the lead passed to the owner. */
+  passed: 'Your lead passed this to the owner, who may be away. Go on with what does not need it. You will get a message if the owner allows it.',
+  /** The reason of a request nobody answered. */
+  timedOut: 'Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.',
+  /** The reason of the owner's own Deny. */
+  ownerDenied: 'The owner denied this. Go another way, or stop and say in your report what you need.',
+  /** An ACP member's next message after a denial: the title is its own, the reason is the lead's or one above. */
+  denied: (title: string, reason: string, isLeads: boolean) => (isLeads ? `Your lead denied ${title}. Its reason, in its own words: ${reason}` : `${title} was denied. ${reason}`),
+  allowed: (title: string) => `The owner allowed ${title}. Run it again now.`,
 } as const
 
 /** What a lead that names no conversation is told, once, of members whose lead has gone (S3.6). */

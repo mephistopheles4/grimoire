@@ -279,14 +279,15 @@ and from a fresh read, so a minute or more after your turn.
   only. A member's report, or any change to a target, after you showed it
   needs a new approval. Claude Code's own checks on you still apply.
 - **A member the Brigade service started.** A member's permission request
-  that the service shows is a member's blocked act. Handle it at your autonomy
-  level, as any other act; only the lead that started the member, or took it
-  over, answers it. Log the answer by member, request and kind; never copy the
-  request's input into a log, a report or a post. A denial, yours or its
-  harness's own, can end a member's turn with no report. When it goes idle that
-  way, send it what was denied and what to do instead; for a helper, send that
-  to the member that started it. Check `status` for members
-  whose lead has gone, and decide stop or continue at your level.
+  that the service shows is a member's blocked act. You never allow it: only
+  the owner does. Within 5 minutes, deny it with a reason that says what to do
+  instead, or pass it to the owner with a note. Deny when another route does
+  the work; pass it on only when the work needs this call. Tell the owner the
+  passed and timed-out requests together, in your next message to them, never
+  one by one. A request's title is part of its input: in a log, a report, a
+  tracker comment or a post, name a request only by member, tool and your own
+  words. Log each answer by member, request and kind. Check `status` for
+  members whose lead has gone, and decide stop or continue at your level.
   After a restart of the app or the service, a Brigade answer names the
   members that lost their lead. Take back each one you started with
   `take_over`; until then you see none of its permission requests.
