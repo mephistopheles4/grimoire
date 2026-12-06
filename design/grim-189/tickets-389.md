@@ -59,8 +59,9 @@ nothing changes on `main`. Replaces the earlier plan of a pages workflow on
 
 **Depends on:** GRIM-205 (PR 836) merged into `site`.
 
-**After merge, by the owner:** create the build token by hand, then connect
-the Worker with Workers Builds, with the settings table and preview builds
+**After merge, by the owner:** connect
+the Worker to GitHub with Workers Builds, which makes its own token (decision
+394), with the settings table and preview builds
 off (spec S7 steps 1 to 5). The first production deploy happens then; its
 log is checked for claim 8.
 

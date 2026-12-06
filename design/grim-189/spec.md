@@ -239,7 +239,7 @@ They are written in `site`'s README, as the pact's are in its README.
 | Git repository | `mephistopheles4/grimoire` |
 | Git branch (production) | `site` |
 | Root directory | the repository root of `site`: empty, or `/` |
-| API token | the build token made by hand (below), never the one Cloudflare offers to create |
+| API token | the one Workers Builds creates when the Worker is connected to GitHub (decision 394) |
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
 | Deploy command | `npm run deploy` |
 | Enable Preview Builds | off at first; on only after the fork gate passes (S7, claim 13) |
@@ -253,10 +253,12 @@ They are written in `site`'s README, as the pact's are in its README.
 Workers Builds keeps build variables per trigger. Each variable above is set
 on both the production and the preview trigger.
 
-**The build token.** The owner creates it by hand, separate from the pact's.
-Its scopes are Account Settings read, Workers Scripts edit, and Workers Routes
-edit on the `aymandiab.com` zone only. It has no KV, no R2 and no all-zones
-scope. The README records which token it is, by name, never its value.
+**The build token.** It is the token Workers Builds creates when the owner
+connects the Worker to GitHub, the same way as the pact's (decision 394). Its
+default reach is wide: Workers Scripts, KV and R2 edit on the account, and
+Workers Routes edit on every zone, so it reaches the pact's Worker too. The
+owner accepted that reach (decision 394). The README records which token it
+is, by name, never its value.
 
 **Who sees the token.** The Build command unsets `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`, so the npm tree doesn't see the token in a production
@@ -371,15 +373,14 @@ One pull request on `main`, after the new site is live (S7):
   `cf deploy` to production. Only people with push access can push a branch.
   Cloudflare documents no fork behaviour for Workers Builds, so preview builds
   stay off until the fork gate passes (claim 13).
-- **The build token.** It is the hand-made token of S3.6: Account Settings
-  read, Workers Scripts edit, Workers Routes edit on the `aymandiab.com` zone.
-  Cloudflare's build runner holds it. The production Build command unsets it;
+- **The build token.** It is Workers Builds' own token of S3.6, with its
+  default account-wide reach. Cloudflare's build runner holds it. The production Build command unsets it;
   the Deploy command and every preview build see it.
 - **The risk left.** A compromised package, or a pushed branch's scripts, in a
   preview build can use the token. The token reaches the pact's Worker too,
   since both sites are on the same account. `--ignore-scripts`, the
   preflight, `npm audit signatures` and `check-dist` don't stop that. The
-  owner accepts this, or gives grimoire its own Cloudflare account (S8).
+  owner accepted this, with one account for both sites (decisions 393, 394).
 - **Cloudflare's pull-request comments** show the account's workers.dev
   subdomain and links into the dashboard. Accepted: neither grants access.
 - **Workers Builds deploys without waiting for `check.yml`**, as in the pact.
@@ -415,8 +416,9 @@ One pull request on `main`, after the new site is live (S7):
   - "Open issues": the build token on Cloudflare's runner, its scope, and the
     risk left: a compromised package, or a pushed branch's
     scripts, in a preview build can use the token, and it reaches the pact's
-    Worker on the same account. The owner accepts this, or gives grimoire its
-    own Cloudflare account.
+    Worker on the same account. The owner accepted this reach, and one
+    account for both sites (decisions 393, 394). The env strip in the Build
+    command, claim 8 and the fork gate (claim 13) stay as the controls.
   - "Data off the machine": the repository's contents to Cloudflare, through
     its GitHub app; npm registry requests from Cloudflare's runner and from a
     containerised local build. Astro and `cf` telemetry are off.
@@ -551,7 +553,8 @@ container serves it at the root, with no `grimoire` folder needed.
   publish before `check.yml` passes. Taken because the owner asked for a
   preview link per pull request and the pact works this way; the preflight in
   `build:ci` narrows it (S3.10). A preview build also holds the deploy token,
-  and the scope is every pushed branch. Both are open for the owner (S8).
+  and the scope is every pushed branch. The owner accepted both (S8, decision
+  394), with the fork gate before previews.
 - **No pin against a second review.** The pin made each publish a second,
   deliberate pull request on `main`. Without it, a merge into `site` publishes.
   Taken because the owner chose the pact's model; the ruleset and the merge
@@ -572,14 +575,14 @@ In this order. None of them needs a token in GitHub.
 2. **The zone.** `aymandiab.com` is already in that account, since
    `pact.aymandiab.com` is served from it. Confirm no DNS record named
    `grimoire` exists; the first deploy creates it.
-3. **The build token.** Create it by hand, separate from the pact's, with the
-   scopes in S3.6 and nothing more: no KV, no R2, no all-zones scope. Record
-   in `site`'s README which token it is, by name.
+3. **The build token.** Nothing by hand. Workers Builds creates it at the
+   GitHub connection in step 4, as for the pact (decision 394). Record in
+   `site`'s README which token it is, by name.
 4. **Connect the Worker, after GRIM-206's pull request merges into `site`.**
    Workers & Pages, then Create, then Import a repository. Add
    `mephistopheles4/grimoire` to the Cloudflare GitHub app's repository list
    (it already has the pact's). Enter the settings in S3.6 before the first
-   build runs, with the build token from step 3 and preview builds off.
+   build runs, with Workers Builds' own token and preview builds off.
    Connecting earlier would build a `site` with no `cloudflare.config.ts`, and
    `cf` would set the Worker up itself. The first build log is checked for
    claim 8: no `CLOUDFLARE_*` token name visible to the build command.
@@ -635,25 +638,24 @@ its own:
     `site`.
 - **Security review:** the security pair (adversarial-lens, data-lens) ran on
   S3.5, S3.7, S3.8 and S3.10 before approval. Its fixes are folded in, and
-  its reports sit beside this spec as `lens-adversarial.md` and
-  `lens-data.md`. F1 and F2 were blocking in both. What remains for the owner
-  is the boundary approval at the workflow's step 5 (Cloudflare's build
-  runner, which holds a deploy token, and public previews of unmerged work)
-  and the preview choice
-  below.
+  its reports sit beside this spec as `lens-adversarial-389.md` and
+  `lens-data-389.md`. F1 and F2 were blocking in both. The boundary approval at the
+  workflow's step 5 (Cloudflare's build runner, which holds a deploy token,
+  and public previews of unmerged work) is given, with one account (the
+  lead, decision 393).
 
-### Open, for the owner
+### Decided after the security pair
 
-- **The wider preview scope.** Decision 389 asked for a preview per pull
-  request into `site`. Workers Builds publishes every pushed branch that
-  touches a watched path, with or without a pull request.
-- **The token risk left in previews.** A compromised package, or a pushed
-  branch's scripts, in a preview build can use the deploy token, and it
-  reaches the pact's Worker on the same account. The choices:
-  - keep previews and accept the risk;
-  - keep previews only after the fork gate passes (claim 13);
-  - turn previews off.
-  A separate Cloudflare account for grimoire narrows the reach under any of
-  them, at the cost of a second account.
-- This sets Security against Functional suitability. Decision 389 is the
-  driver: the owner asked for previews.
+- **The build token** (the owner, decision 394, by voice: "We don't have to
+  complicate things. When we create the website, I'm going to connect the
+  workers to the GitHub directly. And we could use the same configuration to
+  enable previews. It's okay if the pact could see the same thing."): Workers
+  Builds' own token from the GitHub connection, not a hand-made scoped one.
+  The owner accepted that it reaches the pact's Worker on the same account.
+- **Previews:** on, with the same configuration as the pact, once the fork
+  gate passes (claim 13). Every pushed branch that touches a watched path is
+  published at a public link, wider than a preview per pull request.
+- **What stays:** the env strip in the Build command, claim 8 and the fork
+  gate.
+- **Boundaries and account:** approved, one Cloudflare account (the lead,
+  decision 393).
