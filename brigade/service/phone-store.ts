@@ -36,11 +36,14 @@ const MAX_NAME = 32
 /** Letters, digits, spaces and hyphens only, so a name cannot close the tag or pass as an instruction of its own (S9.1). */
 const NAME = /^[\p{L}\p{N} -]*$/u
 
-/** A name as typed, trimmed and with its spaces run together, or null when it holds anything else or is too long. */
+/** The names that would make a line's tag read as the owner's, in any case (S9.1). */
+const RESERVED = new Set(['the owner', 'owner', 'you'])
+
+/** A name as typed, trimmed and with its spaces run together, or null when it holds anything else, is too long or is reserved. */
 export function nameOf(typed: unknown): string | null {
   if (typeof typed !== 'string') return null
   const name = typed.normalize('NFC').trim().replace(/ {2,}/g, ' ')
-  return name.length <= MAX_NAME && NAME.test(name) ? name : null
+  return name.length <= MAX_NAME && NAME.test(name) && !RESERVED.has(name.toLowerCase()) ? name : null
 }
 
 /** What starts each line a phone says (S9.1). Only a phone the owner marked speaks as the owner. */

@@ -440,8 +440,10 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   assert.equal(nameOf('  Maya  Lin '), 'Maya Lin');
   assert.equal(nameOf('Zoë-2'), 'Zoë-2');
   for (const bad of ['a"b', 'x]', 'line\nbreak', 'a'.repeat(33), 'zero​width', 'right‮left', 7]) assert.equal(nameOf(bad), null, String(bad));
+  for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ']) assert.equal(nameOf(owner), null, `${owner}: its tag would read as the owner's`);
   const { port } = await serve();
   assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya]', phone: 'P' }) })).json, { refused: PHONE_SAYS.name });
+  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'the owner', phone: 'P' }) })).json, { refused: PHONE_SAYS.name });
   const guest = await joined(port, '', '');
   assert.deepEqual([guest.answer.json.person, guest.answer.json.phone, guest.answer.json.isGuest], ['Guest 1', 'Phone', true]);
   assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');

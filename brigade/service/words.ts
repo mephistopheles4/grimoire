@@ -121,7 +121,7 @@ export const VOICE_PAGE_SAYS = {
 
 /** What a phone is told (docs/spec/0034-incantation-from-a-phone.md, S7.8): fixed lines only. */
 export const PHONE_SAYS = {
-  name: 'A name may hold only letters, digits, spaces and hyphens, up to 32.',
+  name: 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters, and may not be "the owner" or "you".',
   full: 'As many phones have joined as this computer takes. Ask the owner to disconnect one.',
   call: 'The Incantation page has no such call on a phone.',
   unmute: 'Unmute the mic at the computer.',

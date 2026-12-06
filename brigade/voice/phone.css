@@ -6,3 +6,4 @@
 .join .bad { margin-top: 10px; }
 .join .button { margin-top: 16px; min-height: 44px; }
 .join + #page { display: none; }
+.join .hint { margin-top: 8px; }

@@ -77,7 +77,7 @@ flowchart LR
 
 1. **The Brigade service serves the phone**, on a second listener beside the page of spec 0028, in a new file `brigade/service/phone.ts`. It holds the certificate, the joined phones and the checks.
 2. **The listener stays the only thing that hears.** It gets a new mic source, `phone`, and a new player that sends each WAV back. Both run over a named pipe (S8.2).
-3. **The chat.** A phone talks to the one listener of this computer, so its words go to the chat that has voice on, and to no other. With voice off in every chat, the page says `Voice is off. Start it in a chat at the PC.` and **Use this phone** is off. The phone cannot start voice (S7.6).
+3. **The chat.** A phone talks to the one listener of this computer, so its words go to the chat that has voice on, and to no other. With voice off in every chat, the page says `Voice is off. Start it in a chat at the computer.` and **Use this phone** is off. The phone cannot start voice (S7.6).
 4. **The page is the same page** as in spec 0028 (`page.js`, `page.css`), with one more part for a phone: **Join**, with the person's name and the phone's, **Use this phone**, and the code that takes the mic and plays the WAVs.
 5. **Words stay where they are.** Samples and WAVs pass through the service's memory and are never written. Heard words are made in the listener alone, as today. Spec 0028's rule "no heard word in the service" stands. Its rule "no mic that the page opens" changes: a phone page may open the phone's mic, and only after a press on that phone.
 

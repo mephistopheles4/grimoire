@@ -54,12 +54,13 @@ function connectHost() {
         el('p', {}, 'Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.'),
         el('label', { for: 'join-person' }, 'Your name'), person,
         el('label', { for: 'join-phone' }, "This phone's name"), phone,
+        el('p', { class: 'hint' }, 'Leave your name empty to join as a guest.'),
         said, button);
       form.addEventListener('submit', async event => {
         event.preventDefault();
         const names = { person: person.value.trim(), phone: phone.value.trim() };
         if (!NAME.test(names.person) || !NAME.test(names.phone)) {
-          said.textContent = 'A name may hold only letters, digits, spaces and hyphens, up to 32.';
+          said.textContent = 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters.';
           return;
         }
         button.setAttribute('aria-disabled', 'true');
@@ -88,7 +89,7 @@ function connectHost() {
   async function ask(tool, inputs) {
     if (key === undefined) return { hasEnded: true };
     // A phone cannot start voice: say so here, as the listener refuses it.
-    if (tool === 'voice_start') return { refused: 'Voice is off. Start it in a chat at the PC.' };
+    if (tool === 'voice_start') return { refused: 'Voice is off. Start it in a chat at the computer.' };
     try {
       const answer = await post('/call', { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });
       const given = answer.ok ? await answer.json() : {};
