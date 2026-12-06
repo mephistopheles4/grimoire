@@ -478,8 +478,8 @@ files you ask for:
   that only reads, gets the open ones' checks, merge state, target branch, and reviews'
   authors and states, so the pane can hand the lead a note when one needs something
   (since 0.218.0). That is at most 12 runs a minute,
-  which use your GitHub sign-in: your own `gh` login, on purpose, even when
-  Claude Code's environment points `gh` at an agent identity's folder. Each run
+  which use your GitHub sign-in: your own `gh` login, on purpose, whatever folder
+  Claude Code's environment names for `gh` (an agent identity's, say). Each run
   sets `GH_CONFIG_DIR` back to the folder `gh` picks for you, so the repositories a
   lead's roster names can be any you can read (GRIM-204). Since 0.144.0 a quick-action button on
   Desktop reads your prompt box once, only to see whether it is blank, and then

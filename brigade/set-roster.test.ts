@@ -4764,7 +4764,7 @@ test('desktop, C1: a card that names a repository opens in that repository, even
 // The harness draws a press only from the tree as last drawn, so a key can never be
 // stale here (#477 names the same limit). What it can show is C2's other half: the
 // press reads the roster as it is now, never the number or repository the key was drawn with.
-test('desktop, GRIM-204 C2: with no folder for the owner\'s own gh, the pane runs no gh and says the details are unavailable', async ($, on) => {
+test('desktop, GRIM-204 C2 and C1: with no folder for the owner\'s own gh, the pane runs no gh and says the details are unavailable; once XDG_CONFIG_HOME is set, the next poll reads its gh folder', async ($, on) => {
   const w = await prPane(on, $, w => {
     w.env = { ...WINDOWS }
   })
@@ -4772,6 +4772,10 @@ test('desktop, GRIM-204 C2: with no folder for the owner\'s own gh, the pane run
   await m.press({ key: 'view-prs' })
   expect(w.procs.filter(p => p[0] === 'gh')).toEqual([])
   expect(await textOf(m)).toContain('PR details unavailable')
+  w.env = { ...WINDOWS, XDG_CONFIG_HOME: 'C:\\fake\\xdg', APPDATA: FAKE_APPDATA }
+  await w.clock.advance(60000)
+  await w.clock.settle()
+  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_CONFIG_DIR: 'C:\\fake\\xdg\\gh' } })
 })
 
 test('desktop, C2: a press finds its card again in the current roster, by place and title', async ($, on) => {

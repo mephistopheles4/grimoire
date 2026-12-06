@@ -868,6 +868,8 @@ test('GRIM-204 C1: the owner\'s own gh folder follows gh\'s order: XDG_CONFIG_HO
   const win = { windows: true, xdg: undefined, appData: 'C:\\fake\\AppData\\Roaming', home: 'C:\\fake\\home' };
   assert.equal(ownGhConfig(win), 'C:\\fake\\AppData\\Roaming\\GitHub CLI');
   assert.equal(ownGhConfig({ ...win, xdg: 'C:\\fake\\xdg' }), 'C:\\fake\\xdg\\gh');
+  // A trailing separator is dropped before the folder's own name.
+  assert.equal(ownGhConfig({ ...win, xdg: 'C:\\fake\\xdg\\' }), 'C:\\fake\\xdg\\gh');
   assert.equal(ownGhConfig({ ...win, appData: undefined }), 'C:\\fake\\home\\.config\\gh');
   const posix = { windows: false, xdg: undefined, appData: '/fake/appdata', home: '/fake/home' };
   assert.equal(ownGhConfig(posix), '/fake/home/.config/gh');
@@ -888,6 +890,7 @@ test('GRIM-204 C2: no folder when none is set, or a value is not an absolute pat
   }
   // A bad XDG_CONFIG_HOME is no folder: gh would use it, so nothing below it stands in.
   assert.equal(ownGhConfig({ windows: false, xdg: 'relative', appData: undefined, home: '/fake/home' }), undefined);
+  assert.equal(ownGhConfig({ windows: true, xdg: 'relative', appData: 'C:\\fake\\AppData', home: 'C:\\fake\\home' }), undefined);
 });
 
 test('GRIM-204 C3: a run with the owner\'s folder sets GH_CONFIG_DIR over its own variables and changes nothing else', () => {
