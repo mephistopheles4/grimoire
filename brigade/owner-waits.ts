@@ -1,0 +1,109 @@
+// "Waiting on you" in the Brigade pane (docs/spec/0033-brigade-permission-policy.md, S5.2): the
+// held requests and owner's-list entries of this lead's members, as the service lists them for
+// the pane's key (./service/pane-keys.ts). Plain TypeScript with no engine import, so the view
+// tests read what the pane would draw. register.tsx asks the service and draws.
+//
+// The pane draws a title, the lead's note and the line count, and the input only after a press of
+// Show input, whole (./pane-key.ts, `drawnInput`). Allow is drawn only once the whole input has
+// been shown for 500 ms, and only while the pane holds its key; until then it is dim text with
+// the reason, which no press reaches.
+
+// @ts-ignore TS5097: Node needs the extension.
+import { hmacSha256Hex, inputDigest, pressMessage } from './pane-key.ts'
+
+/** One request or entry as the service lists it, with no input. */
+export type Waiting = {
+  id: string
+  is: 'request' | 'entry'
+  member: string
+  name: string
+  kind: string
+  title: string
+  lines: number
+  length: number
+  isCut: boolean
+  isKept: boolean
+  note?: string
+  why?: 'passed' | 'timed out'
+}
+
+/** One input the service showed, and when the pane first drew it. */
+export type Shown = { input: string; nonce?: string; isCut: boolean; isKept: boolean; at: number }
+
+/** Why this pane holds no key: none was asked yet, the service refused it (given to another call
+ *  first, or to this pane before a reload), or the service could not be asked. */
+export type KeyLack = 'asking' | 'refused' | 'unreached'
+
+/** How long Allow stays off after the whole input is drawn (spec 0020's gate). */
+export const SHOW_MS = 500
+
+/** The longest id the pane keys a button by: the service's ids are 16 hex digits. */
+const ID = /^[0-9a-f]{1,64}$/
+const text = (v: unknown, max = 100000) => typeof v === 'string' && v.length <= max
+const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+
+/** The list from the service's answer, or undefined for one of no known shape. */
+export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[] } | undefined {
+  try {
+    const { hasKey, items } = JSON.parse(answer)
+    if (typeof hasKey !== 'boolean' || !Array.isArray(items)) return undefined
+    const kept = items.filter(
+      (one: Waiting) =>
+        typeof one === 'object' && one !== null && text(one.id) && ID.test(one.id) && (one.is === 'request' || one.is === 'entry') &&
+        text(one.member, 64) && text(one.name, 200) && text(one.kind, 200) && text(one.title) && count(one.lines) && count(one.length) &&
+        typeof one.isCut === 'boolean' && typeof one.isKept === 'boolean' && (one.note === undefined || text(one.note, 1000)) &&
+        (one.why === undefined || one.why === 'passed' || one.why === 'timed out'),
+    )
+    return { hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }) })) }
+  } catch {
+    return undefined
+  }
+}
+
+/** One shown input from the service's answer, stamped with the time it is drawn from. */
+export function shownOf(answer: string, at: number): Shown | undefined {
+  try {
+    const { input, nonce, isCut, isKept } = JSON.parse(answer)
+    if (!text(input, 200000) || typeof isCut !== 'boolean' || typeof isKept !== 'boolean' || (nonce !== undefined && !(text(nonce, 64) && ID.test(nonce)))) return undefined
+    return { input, ...(nonce === undefined ? {} : { nonce }), isCut, isKept, at }
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether Allow is drawn for one item now, and if not, the words in its place and when to look again. */
+export function allowOf(item: Waiting, shown: Shown | undefined, lack: KeyLack | undefined, now: number): { canAllow: true } | { canAllow: false; why: string; againIn?: number } {
+  if (item.isCut || shown?.isCut === true) return { canAllow: false, why: 'Too long to show whole: it was cut when held, so it cannot be allowed. Deny or leave it.' }
+  if (!item.isKept || shown?.isKept === false) return { canAllow: false, why: 'Its input was not kept when the Brigade service started again, so nobody can be shown it. Leave it.' }
+  if (lack !== undefined) return { canAllow: false, why: LACK_SAYS[lack] }
+  if (shown === undefined) return { canAllow: false, why: 'Show the input to allow it.' }
+  if (shown.nonce === undefined) return { canAllow: false, why: LACK_SAYS.unreached }
+  const left = shown.at + SHOW_MS - now
+  return left > 0 ? { canAllow: false, why: 'Read it all first.', againIn: left } : { canAllow: true }
+}
+
+const LACK_SAYS: Record<KeyLack, string> = {
+  asking: 'Allow is off until the Brigade service gives this pane its key.',
+  refused: "Allow is off in this pane: the Brigade service gives one key per session, and this pane's went before it asked, to another call or to this pane before it reloaded. It comes back when this session starts again.",
+  unreached: 'Allow is off in this pane: the Brigade service did not give it its key when the session started. It comes back when this session starts again.',
+}
+
+/** What the press of an item's button is, read from its key whole. */
+export type WaitPress = { act: 'show' | 'hide' | 'allow' | 'deny' | 'leave'; id: string }
+
+export const waitKey = (act: WaitPress['act'], id: string): string => `wait-${act}-${id}`
+
+export function parseWaitKey(key: string): WaitPress | undefined {
+  const found = /^wait-(show|hide|allow|deny|leave)-([0-9a-f]{1,64})$/.exec(key)
+  return found ? { act: found[1] as WaitPress['act'], id: found[2] as string } : undefined
+}
+
+/** The HMAC a press carries: under the pane's key, of the nonce, the SHA-256 of the input drawn and the decision. */
+export const signPress = (key: Uint8Array, nonce: string, input: string, decision: string): string => hmacSha256Hex(key, pressMessage(nonce, inputDigest(input), decision))
+
+/** The words under an item's title: its member, kind and line count, and for an entry why it is there. */
+export function factsOf(item: Waiting): string {
+  const lines = `${item.lines} ${item.lines === 1 ? 'line' : 'lines'}`
+  const why = item.why === 'passed' ? 'the lead passed it to you, denied' : item.why === 'timed out' ? 'nobody answered in time, denied' : 'waiting'
+  return `${item.kind} · ${lines} · ${why}`
+}

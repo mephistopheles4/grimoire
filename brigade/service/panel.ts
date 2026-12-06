@@ -298,7 +298,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     })
   }
 
-  function shownRequests({ who, lead, asked, sources }: Asker) {
+  function shownRequests({ who, lead, asked, sources, isBrowser }: Asker) {
     const before = asked.get(lead)
     const now = Date.now()
     const own = sources.members.of(who.connection, lead)
@@ -313,6 +313,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       fullLength: inputLength,
       detailLoaded: next.get(id)?.isLoaded ?? false,
       firstSeenAt: next.get(id)?.firstSeenAt,
+      // A page in a browser, which a model can drive, has no Allow, and nothing allows an input cut when held (spec 0033, S5.2).
+      canAllow: !isBrowser && inputLength <= input.length,
     }))
   }
 

@@ -1,7 +1,7 @@
 // The pane's key (docs/spec/0033-brigade-permission-policy.md, S5.2), the service's part, through
 // its pipe: a Claude Code lead's mod asks for one key on its connection, lists what waits on the
 // owner, is shown an input with a nonce, and presses with an HMAC under the key. The claim numbers
-// are that spec's S10. What the pane draws is in tests/brigade-pane-waiting.test.mjs.
+// are that spec's S10. What the pane draws is tested in brigade/set-roster.test.ts, and the panels in tests/brigade-panel.test.mjs.
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -334,7 +334,7 @@ test('claim 9: the owner answers a request once, and allows a long one only afte
   await run(lead, 'worker');
   const short = waitsOn('worker', 'x'.repeat(2000));
   const [{ firstSeenAt, ...asked }] = (await lead.snapshot()).requests;
-  assert.deepEqual(asked, { id: short.request, member: recordOf('worker').id, name: 'worker', kind: 'execute', title: 'Run', options: ['Allow once', 'Reject'], input: 'x'.repeat(2000), fullLength: 2000, detailLoaded: false });
+  assert.deepEqual(asked, { id: short.request, member: recordOf('worker').id, name: 'worker', kind: 'execute', title: 'Run', options: ['Allow once', 'Reject'], input: 'x'.repeat(2000), fullLength: 2000, detailLoaded: false, canAllow: true });
   await new Promise(done => setTimeout(done, 5));
   assert.equal((await lead.snapshot()).requests[0].firstSeenAt, firstSeenAt);
   isRefused(await lead.press('panel_answer_request', { request: short.request, decision: 'always' }), REFUSALS.decision);

@@ -9,6 +9,7 @@
 // the request or entry, the SHA-256 of the input the pane drew, and the press's
 // decision.
 
+// @ts-ignore TS5097: Node needs the extension.
 import { sha256Bytes, sha256Hex } from './decisions.ts'
 
 /** The key's length in bytes, and so its hex text's in characters, twice that. */
