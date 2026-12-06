@@ -50,10 +50,15 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
   :is(.art a,.hero>a,.sheet a):hover .fig,
   .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
 
-  /* backwards, not both: once written, a line keeps no clip, which would cut its command's focus ring. */
-  /* Typing: 480 ms a line on a curve that starts and settles softly, the second line taking over as the first ends. */
+  /* Typing: 480 ms a line on a curve that starts and settles softly, the second line taking over as the first ends.
+     backwards, not both: once written, a line keeps no clip, which would cut its command's focus ring. */
   .out .ln{animation:mo-ink 480ms cubic-bezier(.33,0,.2,1) backwards}
   .out .ln:nth-child(2){animation-delay:400ms}
+  /* As the typing ends, the rule over the list draws left to right. The list's own top border stands aside for it
+     (transparent, so nothing shifts), and a line of the same weight takes its place and draws. */
+  @keyframes mo-rule{from{scale:0 1}}
+  .out .get{position:relative;border-top-color:transparent}
+  .out .get::before{content:"";position:absolute;inset:calc(-1 * var(--vl-rule-hair)) 0 auto;height:var(--vl-rule-hair);background:var(--vl-deep-line);transform-origin:left;animation:mo-rule 360ms var(--mo-out) backwards;animation-delay:var(--mo-typed)}
   /* Then the boxes: the note under the commands, then each row of what the install gives, 70 ms apart. */
   .out .after,.out .get li{animation:mo-row 280ms var(--mo-out) backwards}
   .out .after{animation-delay:var(--mo-typed)}
