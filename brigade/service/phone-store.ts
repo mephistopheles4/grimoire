@@ -158,6 +158,8 @@ export function openPhoneStore(folder: string): PhoneStore {
     clear() {
       phones = []
       write()
+      // A set-aside file holds names and addresses no one can use: off removes it too.
+      rmSync(join(folder, BAD_FILE), { force: true })
     },
     erase() {
       phones = []

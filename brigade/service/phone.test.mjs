@@ -15,7 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
-import { openPhoneCertificate } from './phone-certificate.ts';
+import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
@@ -579,6 +579,8 @@ test('S6.4: a phones.json that does not read is set aside, and everyone joins ag
   assert.deepEqual(store.list(), []);
   assert.ok(existsSync(join(folder, 'phones.json.bad')));
   assert.ok(!existsSync(join(folder, 'phones.json')));
+  store.clear();
+  assert.ok(!existsSync(join(folder, 'phones.json.bad')), 'off keeps no names or addresses no one can use');
 });
 
 // --- claim 9: disconnect, off and erase ---
@@ -706,7 +708,8 @@ test('claim 3: the certificate is made with no secret on a command line or in a 
   assert.match(run.script, /ECDSA_nistP256/);
   // What is kept in the clear is not secret.
   const kept = readFileSync(join(folder, 'phone-cert.json'), 'utf8');
-  assert.deepEqual(JSON.parse(kept), { address: '192.168.1.23', name: 'pc', endsAt: 1900000000000, sha256: sha });
+  assert.deepEqual(JSON.parse(kept), { for: networkMark({ address: '192.168.1.23', name: 'pc' }), endsAt: 1900000000000, sha256: sha });
+  assert.ok(!kept.includes('192.168') && !kept.includes('pc"'), 'claim 8: no address or name of this computer');
   assert.ok(!kept.includes(passphrase));
 });
 
@@ -714,7 +717,7 @@ test('claim 3: the certificate is unwrapped from raw standard output into memory
   const folder = join(work, 'cert-load');
   mkdirSync(folder);
   for (const file of ['phone-cert.bin', 'phone-pass.bin']) writeFileSync(join(folder, file), 'wrapped');
-  writeFileSync(join(folder, 'phone-cert.json'), JSON.stringify({ address: '192.168.1.23', name: 'pc', endsAt: 5, sha256: 'cd'.repeat(32) }));
+  writeFileSync(join(folder, 'phone-cert.json'), JSON.stringify({ for: networkMark({ address: '192.168.1.23', name: 'pc' }), endsAt: 5, sha256: 'cd'.repeat(32) }));
   const pfx = randomBytes(700);
   const length = Buffer.alloc(4);
   length.writeUInt32BE(pfx.length);

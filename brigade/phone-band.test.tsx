@@ -132,6 +132,15 @@ describe('the note in the conversation', () => {
     await w.clock.advance(PHONE_BAND_MS)
     await settle()
     expect(w.notes.length).toBe(1)
+    // Nothing listens for a while, then it does again: that is news once more.
+    w.files.set(PHONE, JSON.stringify({ why: 'unread', joined: [] }))
+    await w.clock.advance(PHONE_BAND_MS)
+    await settle()
+    expect(w.notes.length).toBe(1)
+    w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
+    await w.clock.advance(PHONE_BAND_MS)
+    await settle()
+    expect(w.notes.length).toBe(2)
     // Voice ends, and the chat with it, as a chat's own end.
     w.end?.()
     await settle()

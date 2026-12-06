@@ -13,7 +13,7 @@ import {
 // Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): while the
 // switch is on, a line above the prompt says `Network access on` with the address and who has joined,
 // or why nothing listens. It reads run/network, which the Brigade service writes, every 2 seconds, and
-// draws whether or not voice is on. No file is a switch that is off, and no line. The names are
+// draws whether or not voice is on. With no file the switch is off, and the band draws no line. The names are
 // what each person typed; no lead tool reads the line.
 //
 // When the switch turns on by any route but a command typed in this chat, which says so in its own
@@ -58,7 +58,8 @@ async function readBand($: EngineInterface, home: string) {
   const was = String(await read($, bandAtom))
   if (raw === was) return void (hasRead = true)
   await update($, bandAtom, () => raw)
-  const isNews = hasRead && parsePhoneBand(was) === null
+  // News when nothing listened before: the switch was off, or on with a reason why nothing listened.
+  const isNews = hasRead && parsePhoneBand(was)?.link === undefined
   hasRead = true
   const band = parsePhoneBand(raw)
   if (!isNews || band?.link === undefined || !relayBound() || Number(await $.clock.now()) - typedOnAt < TYPED_MS) return

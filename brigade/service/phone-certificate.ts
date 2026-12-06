@@ -6,7 +6,7 @@
 // child on its standard input, and comes back, with the PFX, as raw bytes on its standard output.
 
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Certificate } from './phone.ts'
@@ -92,14 +92,18 @@ function runScript(start: Start, script: string, input: string): Promise<Buffer 
   })
 }
 
-type Facts = { address: string; name: string; endsAt: number; sha256: string }
+/** What the certificate was made for, kept as a hash: no address or name of this computer stays in a file (S13, claim 8). */
+export const networkMark = (network: { address: string; name: string }): string => createHash('sha256').update(`${network.address}
+${network.name}`).digest('hex')
+
+type Facts = { for: string; endsAt: number; sha256: string }
 
 export function openPhoneCertificate(folder: string, start: Start = spawn as unknown as Start): Certificate {
   const factsFile = join(folder, CERT_FACTS)
   const readFacts = (): Facts | undefined => {
     try {
       const facts = JSON.parse(readFileSync(factsFile, 'utf8')) as Facts
-      return typeof facts.address === 'string' && typeof facts.name === 'string' && Number.isFinite(facts.endsAt) && /^[0-9a-f]{64}$/.test(facts.sha256) ? facts : undefined
+      return typeof facts.for === 'string' && /^[0-9a-f]{64}$/.test(facts.for) && Number.isFinite(facts.endsAt) && /^[0-9a-f]{64}$/.test(facts.sha256) ? facts : undefined
     } catch {
       return undefined
     }
@@ -110,7 +114,7 @@ export function openPhoneCertificate(folder: string, start: Start = spawn as unk
       const facts = readFacts()
       if (!facts || !existsSync(join(folder, PFX_BLOB)) || !existsSync(join(folder, PASS_BLOB))) return { refused: 'none' }
       // The phone would warn of a name that is not in it: the band asks for a renew (S5.4).
-      if (facts.address !== network.address || facts.name !== network.name) return { refused: 'other' }
+      if (facts.for !== networkMark(network)) return { refused: 'other' }
       const out = await runScript(start, unwrapScript(folder), '')
       if (!out || out.length < 4) return { refused: 'failed' }
       const length = out.readUInt32BE(0)
@@ -125,7 +129,7 @@ export function openPhoneCertificate(folder: string, start: Start = spawn as unk
       const out = await runScript(start, makeScript(folder, network.name, network.address), `${passphrase}\n`)
       const said = /^(\d+) ([0-9a-f]{64})\s*$/.exec(out?.toString('utf8') ?? '')
       if (!said) return false
-      writeFileSync(factsFile, JSON.stringify({ address: network.address, name: network.name, endsAt: Number(said[1]), sha256: said[2] }))
+      writeFileSync(factsFile, JSON.stringify({ for: networkMark(network), endsAt: Number(said[1]), sha256: said[2] }))
       return true
     },
     erase() {
