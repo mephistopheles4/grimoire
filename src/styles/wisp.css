@@ -1,0 +1,9 @@
+/* Wisp, as on the pact's site (its site/src/styles/wisp.css). On the paper its canvas lies over the page and only
+   darkens it, so ink stays ink. The install band is the pact's dark conversation: it stands above that canvas, and
+   has a second one of its own, under its words, where Wisp glows instead; the light command box stands above the
+   glow, as the pact's gate button does, so Wisp works behind it. It never takes the pointer. */
+.wisp{position:fixed;inset:0;z-index:30;width:100%;height:100%;pointer-events:none;mix-blend-mode:multiply}
+.band{z-index:31;isolation:isolate;clip-path:inset(0)}
+.band>.wisp-night{z-index:0;mix-blend-mode:normal}
+.band>:not(.wisp-night){position:relative;z-index:1}
+@media print,(forced-colors:active){.wisp{display:none}}
