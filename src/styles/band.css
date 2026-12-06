@@ -1,0 +1,41 @@
+/* B's install banner, on the deep ground. */
+.band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--vl-s4) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
+.band h1,.band h2{font-size:2.75rem;line-height:1.05;color:var(--vl-deep-ink)}
+.band .sub{margin-top:var(--vl-s2);max-width:52ch}
+.band a{color:var(--vl-deep-ink)}
+.seg-label{margin-top:var(--vl-s4);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
+.seg{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;margin-top:var(--vl-s1);border:var(--vl-rule-thin) solid var(--vl-deep-line)}
+.seg label{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:.06em;padding:var(--vl-s2) var(--vl-s3);border-left:var(--vl-rule-hair) solid var(--vl-deep-line);cursor:pointer}
+.seg label:first-child{border-left:0}
+.seg label:hover{background:color-mix(in srgb,var(--vl-deep-ink) 12%,transparent)}
+
+.outs{display:flex;flex-direction:column}
+.out{display:none;flex-direction:column;gap:var(--vl-s3)}
+.out .cmd{font-size:.9375rem;padding:var(--vl-s3)}
+.out .after{font-size:var(--vl-t-annot)}
+.get{list-style:none;margin:0;padding:0;border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.get li{display:flex;justify-content:space-between;align-items:center;gap:var(--vl-s2);padding:var(--vl-s1) 0;border-bottom:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.get .yes{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);border:var(--vl-rule-hair) solid var(--vl-deep-line);padding:1px 6px}
+.get .no{opacity:.7}
+
+/* The picked agent: its label filled, its commands shown. One rule per host, as the inputs come first. */
+#host-claude:checked~.pitch label[for="host-claude"],
+#host-codex:checked~.pitch label[for="host-codex"],
+#host-antigravity:checked~.pitch label[for="host-antigravity"],
+#host-any:checked~.pitch label[for="host-any"]{background:var(--vl-deep-ink);color:var(--vl-deep)}
+#host-claude:focus-visible~.pitch label[for="host-claude"],
+#host-codex:focus-visible~.pitch label[for="host-codex"],
+#host-antigravity:focus-visible~.pitch label[for="host-antigravity"],
+#host-any:focus-visible~.pitch label[for="host-any"]{outline:var(--vl-rule-thin) solid var(--vl-deep-ink);outline-offset:2px}
+#host-claude:checked~.outs [data-host="claude"],
+#host-codex:checked~.outs [data-host="codex"],
+#host-antigravity:checked~.outs [data-host="antigravity"],
+#host-any:checked~.outs [data-host="any"]{display:flex}
+
+@media (max-width:640px){
+  .band{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3);gap:var(--vl-s3)}
+  .band h1,.band h2{font-size:2rem}
+  .seg{grid-template-columns:1fr 1fr}
+  .seg label:nth-child(3){border-left:0}
+  .seg label:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
+}

@@ -1,0 +1,36 @@
+---
+import Page from '../layouts/Page.astro';
+import InstallBand from '../components/InstallBand.astro';
+import { SKILLS, NUMERALS, MARKS, url, gallery } from '../site.js';
+import '../styles/home.css';
+
+const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ');
+---
+<Page title="grimoire · a spellbook of agent skills" description="Five agent skills for Claude Code, Codex, Antigravity and any agent that reads skill folders: voice, a lead for your sessions, a contract for your own skills, and two that draw what you can only hold in your head.">
+  <main id="content">
+    <InstallBand>
+      <Fragment slot="title">A spellbook of agent skills for AI. Install it for the agent you use.</Fragment>
+      <Fragment slot="sub">Five skills today. Skill folders work with any agent; the plugin also brings the Brigade pane and the mic band. <a href={url('install/')}>Every way to install, and what each needs</a>.</Fragment>
+    </InstallBand>
+    <div class="intro" id="skills">
+      <p>A <strong>skill</strong> is a folder of instructions your coding agent reads when the moment calls for it. grimoire holds five. Each plate below shows what one of them makes.</p>
+      <a href={url('examples/')}>All example pages →</a>
+    </div>
+    {SKILLS.map((s, i) => (
+      <section class:list={['plate', { flip: i % 2 === 1 }]} aria-labelledby={`plate-${s.slug}`}>
+        <div class="art">
+          <a href={url(`${s.slug}/`)} tabindex="-1" aria-hidden="true"><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt="" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" /></a>
+        </div>
+        <div class="cap">
+          <h2 id={`plate-${s.slug}`}><Fragment set:html={mark(s.slug)} /><a href={url(`${s.slug}/`)}>{s.slug}</a> <span class="pl-n">Plate {NUMERALS[i]} · {s.plate.kind}</span></h2>
+          <p class="say">{s.say}</p>
+          <p>{s.plateText}</p>
+          <p class="go">
+            <a href={url(`${s.slug}/`)}>How {s.slug} works</a>
+            {s.plate.page && <a href={gallery(s.plate.page)}>Open the page<code>{s.plate.page}</code></a>}
+          </p>
+        </div>
+      </section>
+    ))}
+  </main>
+</Page>

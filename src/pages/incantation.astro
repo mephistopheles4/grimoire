@@ -1,0 +1,33 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url, BLOB } from '../site.js';
+---
+<Skill slug="incantation" description="incantation lets you talk with your coding session by voice. It says a change back before it makes one, and hears and speaks with models that run on your own machine.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>You would rather talk a problem through than type it: pair with your session while your hands are on something else, and let it speak up only when something needs you.</p>
+  </section>
+  <section>
+    <h2>What it does</h2>
+    <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back before it makes one, and acts on your yes. Talk over it and it stops.</p>
+    <p>It works in Claude Code, the Antigravity app and the Codex app. <a href={`${BLOB}skills/incantation/README.md`}>Its README opens with a video</a> of a session.</p>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <ol>
+      <li>Install <code>node</code> 24, <code>ffmpeg</code> with <code>ffplay</code> beside it, and <code>uv</code>. Let your terminal or app use the microphone.</li>
+      <li>Install grimoire as a <a href={url('install/')}>plugin</a>, then type <code>/incantation install</code>. It downloads about 1 GB of speech models, after it shows you the plan. Pick your microphone and a voice.</li>
+      <li>Type <code>/incantation</code> in a session. Say “that’s all” to stop.</li>
+    </ol>
+    <p>In the Antigravity app, type <code>/incantation</code> in a chat. In the Codex app, type <code>$incantation</code> and send the sentence its page shows.</p>
+  </section>
+  <section>
+    <h2>What stays on your machine</h2>
+    <p>Hearing and speaking run on your own CPU: Parakeet hears, Phonon speaks, and no audio leaves your machine. What it hears goes to your model’s provider as text, the same as typing.</p>
+    <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
+  </section>
+  <section class="wide">
+    <h2>Tell the people near you</h2>
+    <p class="note">While it runs, the microphone stays open. Tell people within its reach that it is listening. A muted mic sends nothing. The skill is told to open the mic only when you ask with <code>/incantation</code>; the plugin does not enforce that.</p>
+  </section>
+</Skill>

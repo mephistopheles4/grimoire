@@ -1,0 +1,31 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url, BLOB } from '../site.js';
+---
+<Skill slug="head-chef" description="head-chef makes one Claude Desktop session the lead of the others: it starts them, relays between them and cleans them up on your yes. The Brigade pane shows them all.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>You run many sessions on one or more pieces of work, and you keep doing the same things by hand: starting a session, handing it its task, passing work from one to another, cleaning it up. head-chef does those, so you can keep to the bigger picture and step in where you need to.</p>
+    <p>Not for work in the same session.</p>
+  </section>
+  <section>
+    <h2>What it does</h2>
+    <p>One Claude Desktop session becomes the <strong>lead</strong>. It starts each session with the model and effort set and points it to its issue, which holds the brief. It takes the sessions’ reports, relays between them, and cleans a session up when you say so in chat.</p>
+    <p>Every session it starts is one you can talk to yourself, at any time. It never counts a message from another session as your yes.</p>
+  </section>
+  <section>
+    <h2>The Brigade pane</h2>
+    <p><code>/brigade</code> opens it: one row per session, the pull requests, the decisions the lead took, and a slider for how far the lead may go on its own. It comes with the Claude Code plugin. The Codex and Antigravity apps have a Brigade panel of their own.</p>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <p>In Claude Desktop, ask for work to run elsewhere, for example <em>“start a session to build ticket 4 of issue 312, Sonnet medium”</em>. Or type:</p>
+    <pre class="cmd"><b>$ </b>/head-chef</pre>
+    <p>It needs Claude Code, Claude Desktop, git, the GitHub command line <code>gh</code> signed in, and <code>node</code> 24 on your PATH.</p>
+  </section>
+  <section class="wide">
+    <h2>Before you install</h2>
+    <p class="note">A session cannot tell a forged sender from the lead. And the lead acts on your own words in its chat: it can merge, close, edit or label an issue or pull request, file an issue and post a comment. A warning above the prompt says so before its first start. Read <a href={`${BLOB}skills/head-chef/README.md`}>head-chef’s README</a> first.</p>
+    <p>Install grimoire as a <a href={url('install/')}>Claude Code plugin</a> to get the skill, the pane and the warning together. A skill-folder install gives the skill alone: no pane, no warning band, and no background start.</p>
+  </section>
+</Skill>

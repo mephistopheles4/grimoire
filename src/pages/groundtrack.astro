@@ -1,0 +1,28 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url } from '../site.js';
+---
+<Skill slug="groundtrack" description="groundtrack turns a plan or a finished change into a call graph you can step through: what calls what, what each part hands back, where it breaks and what it needs.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>A plan is made, or the work is done, and someone else has to understand it. A change arrives as a list of files. A plan arrives as a list of tickets. Neither says what calls what, what each part hands back, where it can break, or what it needs in order to work.</p>
+  </section>
+  <section>
+    <h2>What it draws</h2>
+    <p>One call graph, with recorded runs through it. Every part carries three channels: what flows out of it, where it breaks, and what it needs.</p>
+    <p>The page is one file you can step a cursor across. groundtrack also prints the same graph as an indented tree when you ask.</p>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <pre class="cmd"><b>$ </b>/groundtrack &lt;a plan, a change, a path&gt;</pre>
+    <p>With the Claude Code plugin the name is <code>/grimoire:groundtrack</code>.</p>
+  </section>
+  <section>
+    <h2>Not for a conversation</h2>
+    <p>groundtrack checks its graph against something that lasts: a plan, a diff, a folder. A conversation leaves nothing to check against, so it stays out of one.</p>
+  </section>
+  <section class="wide">
+    <h2>What it runs and sends</h2>
+    <p>It writes its page as a file on your machine, with no outside request. <a href={url('install/')}>Install grimoire</a> to get it; every route carries groundtrack.</p>
+  </section>
+</Skill>

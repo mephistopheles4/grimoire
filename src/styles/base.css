@@ -1,0 +1,49 @@
+/* What every page shares. Colours, type and rules come from Vellum; the faces ship with the site. */
+@font-face{font-family:"Archivo Black";font-weight:400;font-display:swap;src:url(../../vendor/vellum/fonts/archivo-black-400-latin.woff2) format("woff2")}
+@font-face{font-family:"Archivo";font-weight:600 700;font-display:swap;src:url(../../vendor/vellum/fonts/archivo-latin.woff2) format("woff2")}
+@font-face{font-family:"Public Sans";font-weight:400 700;font-display:swap;src:url(../../vendor/vellum/fonts/public-sans-latin.woff2) format("woff2")}
+@font-face{font-family:"Chivo Mono";font-weight:400 600;font-display:swap;src:url(../../vendor/vellum/fonts/chivo-mono-latin.woff2) format("woff2")}
+
+*{box-sizing:border-box}
+html{background:var(--vl-paper);color:var(--vl-ink)}
+body{margin:0;font-family:var(--vl-font-prose);font-size:16px;line-height:1.5;min-height:100vh;display:flex;flex-direction:column}
+body>main{flex:1}
+::selection{background:var(--vl-ink);color:var(--vl-paper)}
+:focus-visible{outline:var(--vl-rule-thin) solid var(--vl-structure);outline-offset:2px}
+h1,h2,h3{font-family:var(--vl-font-heading);font-weight:700;margin:0;text-wrap:balance}
+p{margin:0}
+a{color:var(--vl-structure);text-decoration-color:var(--vl-ink-55);text-underline-offset:3px}
+a:hover{text-decoration-color:currentColor}
+code{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+img{max-width:100%;height:auto}
+svg.mk{width:24px;height:24px;flex:none;display:block}
+
+.skip{position:absolute;left:var(--vl-s2);top:-100px;background:var(--vl-ink);color:var(--vl-paper);padding:var(--vl-s1) var(--vl-s2);z-index:2}
+.skip:focus{top:var(--vl-s2)}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* The header: B's top bar. */
+.top{display:flex;align-items:center;gap:var(--vl-s4);padding:var(--vl-s2) var(--vl-s4);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.top .brand{display:flex;gap:var(--vl-s1);align-items:center;font-family:var(--vl-font-display);text-transform:uppercase;letter-spacing:.02em;font-size:1.25rem;color:var(--vl-ink);text-decoration:none}
+.top nav{display:flex;gap:var(--vl-s3);margin-left:auto;font-size:var(--vl-t-annot);font-weight:600}
+.top nav a{color:var(--vl-ink);text-decoration:none;border-bottom:var(--vl-rule-bold) solid transparent}
+.top nav a:hover{border-bottom-color:var(--vl-ink-30)}
+.top nav a[aria-current="page"]{border-bottom-color:var(--vl-ink)}
+
+/* A command to copy. The prompt sign is not part of the selection. */
+.cmd{display:block;margin:0;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);background:var(--vl-paper-tech);border:var(--vl-rule-hair) solid var(--vl-ink-30);padding:var(--vl-s2) var(--vl-s3);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--vl-ink)}
+.cmd b{font-weight:400;color:var(--vl-ink-70);user-select:none}
+
+.stamp{display:inline-block;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase;border:var(--vl-rule-hair) solid currentColor;padding:1px 6px;white-space:nowrap}
+
+/* A picture on its ground, like a sheet on a table. */
+.fig{display:block;width:100%;height:auto;background:var(--vl-paper);box-shadow:var(--vl-shadow-sheet)}
+
+.foot{border-top:var(--vl-rule-bold) solid var(--vl-ink);padding:var(--vl-s4);display:flex;flex-direction:column;gap:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-80)}
+.foot p{max-width:80ch}
+
+@media (max-width:640px){
+  .top{padding:var(--vl-s2) var(--vl-s3);gap:var(--vl-s2)}
+  .top nav a:not(.keep){display:none}
+  .foot{padding:var(--vl-s3)}
+}

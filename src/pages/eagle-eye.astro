@@ -1,0 +1,36 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url } from '../site.js';
+---
+<Skill slug="eagle-eye" description="eagle-eye draws coupled decisions as a morphological box: one row per decision, one cell per option, an edge where two options rule each other out or need each other.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>Three or more decisions are open and one choice changes what is possible in another. Picking the cheap database changes what the deployment can be, which changes who can be on call. Asked one at a time, those questions hide the thing you need to see.</p>
+    <p>Two independent choices never earn a box, and eagle-eye stays out when you ask for the quick route.</p>
+  </section>
+  <section>
+    <h2>What it draws</h2>
+    <p>A <strong>morphological box</strong>: one row per decision, one cell per option, and an <strong>edge</strong> between two options that rule each other out or need each other. Every edge says why, and whether it is measured, sourced or argued, so you can see when a confident answer rests on three guesses.</p>
+    <p>Then it writes a page that reads any set of choices back. Click an option and watch the grid recolour.</p>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <pre class="cmd"><b>$ </b>/eagle-eye &lt;topic&gt;</pre>
+    <p>With the Claude Code plugin the name is <code>/grimoire:eagle-eye</code>. Or let it offer: on three or more open decisions where two are coupled, it says how many it sees and asks before it builds a box.</p>
+  </section>
+  <section>
+    <h2>What the page points at</h2>
+    <ul>
+      <li>A row joined to your changes that you never opened.</li>
+      <li>The weakest edge your choice depends on: check that one first.</li>
+      <li>The option with the most edges, where a change moves the most.</li>
+      <li>A weak option put in on purpose that nothing rules out yet.</li>
+    </ul>
+  </section>
+  <section class="wide">
+    <h2>What it runs and sends</h2>
+    <p>The page is a file on your machine. eagle-eye opens it in your browser through a small server at <code>127.0.0.1</code>, so the page can send to your agent and your agent can read it; nothing else on the network can reach it, and it stops when the work does.</p>
+    <p>An optional audit sends the box’s text to TypeSafe, directly or through OpenRouter. It runs only when you set <code>TYPESAFE_API_KEY</code> or <code>OPENROUTER_API_KEY</code>, and eagle-eye shows a dry run and asks you first. Each request is charged to your key.</p>
+    <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries eagle-eye.</p>
+  </section>
+</Skill>

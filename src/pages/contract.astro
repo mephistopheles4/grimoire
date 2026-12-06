@@ -1,0 +1,30 @@
+---
+import Skill from '../layouts/Skill.astro';
+import { url } from '../site.js';
+---
+<Skill slug="contract" description="contract interviews you, one question at a time, and writes your answers down as a contract. Your skill, agent or CLAUDE.md is then generated from that contract.">
+  <section>
+    <h2>Reach for it when</h2>
+    <p>You want a skill, an agent or a CLAUDE.md of your own and have never written one. Or you keep pasting the same prompt and editing it when it goes wrong, and nobody can say any more which line holds which decision.</p>
+    <p>Not for a one-off prompt.</p>
+  </section>
+  <section>
+    <h2>What it does</h2>
+    <p>It works like a hiring interview. It asks one question at a time and writes your answers down as a contract: what the job is, why you are hiring, what good work looks like, the duties and the stops, the tools, the house rules and the house style.</p>
+    <p>Then it generates the file from the contract and validates it with <code>claude plugin validate --strict</code>. When the file goes wrong, you change the contract and generate it again. It never installs what it builds.</p>
+  </section>
+  <section>
+    <h2>Use it</h2>
+    <pre class="cmd"><b>$ </b>/contract &lt;the skill or agent you want&gt;</pre>
+    <p>With the Claude Code plugin the name is <code>/grimoire:contract</code>. It also steps in when you ask for a reusable skill or agent, or for a change to one that has a contract.</p>
+  </section>
+  <section>
+    <h2>Read it before you use it</h2>
+    <p>A skill, agent or CLAUDE.md someone shared is code from someone else. Read it, and its contract, before you use it.</p>
+  </section>
+  <section class="wide">
+    <h2>What it runs and keeps</h2>
+    <p>The interview page opens in your browser through a small server at <code>127.0.0.1</code>, so its button can send to your agent; nothing else on the network can reach it, and it stops when the work does. The page keeps your answers in the browser until you press <strong>Reset</strong>. Drafts sit in a scratch folder until the skill deletes them at the hand-back.</p>
+    <p><a href={url('install/')}>Install grimoire</a> to get it; every route carries contract.</p>
+  </section>
+</Skill>
