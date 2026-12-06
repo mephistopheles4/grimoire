@@ -388,14 +388,14 @@ test('claim 5: a subagent may call no steering tool, also when it names its pare
   const lead = await connect(at, { folder });
   await run(lead, 'worker', from(A));
   const { request: waiting, given } = waitsOn('worker');
-  const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'allow' } };
+  const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'deny', reason: 'Go another way.' } };
   for (const params of [from(B, A), { _meta: { [ROOT]: A } }]) {
     for (const tool of ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over']) {
       assert.match(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), /^Refused: a subagent/, tool);
     }
   }
   assert.deepEqual([given, harness.members.size], [[], 1]);
-  assert.match(await lead.call('answer', args.answer, from(A)), /^Answered allow/);
+  assert.match(await lead.call('answer', args.answer, from(A)), /^Denied request/);
 });
 
 test('claim 6: two conversations on one connection steer their own members alone, and both lose them with it', async () => {
@@ -411,7 +411,7 @@ test('claim 6: two conversations on one connection steer their own members alone
   for (const params of [from(B), {}]) {
     assert.deepEqual((await seen(app, params)).ofa, { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
     assert.match(await app.call('status', { request: waiting }, params), /^Refused: request/);
-    assert.match(await app.call('answer', { request: waiting, decision: 'allow' }, params), /^Refused: you did not start/);
+    assert.match(await app.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, params), /^Refused: you did not start/);
     for (const tool of ['send', 'read', 'wait', 'stop']) assert.match(await app.call(tool, { member: 'ofa', message: 'x' }, params), /^Refused: you did not start/, tool);
     assert.match(await app.call('take_over', { member: 'ofa' }, params), /^Refused: that member's lead is still connected/);
   }
@@ -442,14 +442,14 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
   await members.close();
 });
 
-test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as its connection\'s', async () => {
+test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s (docs/spec/0033-brigade-permission-policy.md, S4.6)', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
   const app = members.caller({ folder });
   const call = (tool, args, who) => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);
   await call('start', request({ folder, name: 'ofa' }));
-  await call('answer', { request: waitsOn('ofa').request, decision: 'deny', who: 'owner', whoOverride: 'owner' });
+  await call('answer', { request: waitsOn('ofa').request, decision: 'deny', reason: 'Go another way.', who: 'owner', whoOverride: 'owner' });
   await call('answer', { request: waitsOn('ofa').request, decision: 'allow' }, 'owner');
-  assert.deepEqual(recordOf('ofa').answered.map(({ who }) => who), [app.connection, 'owner']);
+  assert.deepEqual(recordOf('ofa').answered.map(({ who }) => who), ['lead', 'owner']);
   await members.close();
 });
 

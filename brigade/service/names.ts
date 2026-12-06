@@ -68,9 +68,13 @@ export type Settings = {
   helloMs: number
   /** How long one install of a language server may take. The settings file does not change it. */
   installMs: number
+  /** How long a member's permission request waits for an answer before the service denies it (docs/spec/0033-brigade-permission-policy.md, S4.5). The settings file does not change it. */
+  answerMs: number
+  /** How long the owner's one-time pass lasts (docs/spec/0033-brigade-permission-policy.md, S5.3). The settings file does not change it. */
+  passMs: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
