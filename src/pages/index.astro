@@ -19,7 +19,7 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
     {SKILLS.map((s, i) => (
       <section class:list={['plate', { flip: i % 2 === 1 }]} aria-labelledby={`plate-${s.slug}`}>
         <div class="art">
-          <a href={url(`${s.slug}/`)} tabindex="-1" aria-hidden="true"><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt="" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" /></a>
+          <a href={url(`${s.slug}/`)} tabindex="-1" aria-hidden="true"><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt="" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" data-vt={s.slug} /></a>
         </div>
         <div class="cap">
           <h2 id={`plate-${s.slug}`}><Fragment set:html={mark(s.slug)} /><a href={url(`${s.slug}/`)}>{s.slug}</a> <span class="pl-n">Plate {NUMERALS[i]} · {s.plate.kind}</span></h2>

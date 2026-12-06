@@ -1,0 +1,61 @@
+/* The site's motion, in one file. It is drawn from Vellum's world: a plate is a sheet on a table, a command is
+   ink along a rule, an answer is a stamp. Every resting state is the finished page, so a browser that runs none of
+   this shows the same site. Motion that moves anything waits for prefers-reduced-motion: no-preference; the
+   reduced path keeps colour and fades, which still say what changed. Still CSS only: the site has no script. */
+:root{--mo-out:cubic-bezier(.16,1,.3,1);--mo-fast:150ms;--mo-lift:0 14px 28px -10px rgb(19 32 42/.32),0 3px 8px rgb(19 32 42/.12)}
+
+/* Feedback: links, the header and the cards answer the pointer at Vellum's own pace, never by a snap. */
+a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-fast) var(--vl-ease)}
+.top nav a{transition:border-bottom-color var(--mo-fast) var(--vl-ease)}
+.more li a{transition:background-color var(--mo-fast) var(--vl-ease)}
+.seg label{transition:background-color 120ms var(--vl-ease),color 120ms var(--vl-ease)}
+.seg label:active{background:color-mix(in srgb,var(--vl-deep-ink) 22%,transparent)}
+
+/* A plate lifts off its table when the pointer is on anything that opens its skill. The link stays still; only
+   its sheet moves, so the target never slides out from under the pointer. */
+.fig{transition:transform 160ms var(--vl-ease),box-shadow 160ms var(--vl-ease)}
+:is(.art a,.hero>a,.sheet a):hover .fig,
+.plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{box-shadow:var(--mo-lift);transition-duration:240ms;transition-timing-function:var(--mo-out)}
+
+/* The band: picking an agent writes its commands out, line by line, then stamps what that install gives.
+   Each pick shows a different block, and a block that comes back from display:none plays its animation again. */
+@keyframes mo-ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes mo-stamp{from{opacity:0;transform:scale(1.35)}60%{opacity:1}}
+@keyframes mo-fade{from{opacity:0}}
+.out .ln{animation:mo-fade 150ms var(--vl-ease) both}
+.out .after,.get li>span:first-child{animation:mo-fade 200ms var(--vl-ease) both}
+
+/* The focal moment: a plate on the home page becomes its skill's page. The picture carries across and settles
+   as the page's hero; the rest of the page crossfades. Back goes the other way. A browser without cross-document view transitions just opens the page. */
+@view-transition{navigation:auto}
+/* Only the picture is named. The names live here, not in a style attribute, which the pages' content security
+   policy refuses: one line per skill in SKILLS (site.js), so a new skill gets its line here. The header has no
+   name, since on a scrolled page it would fly in from above; it crossfades with the rest. */
+[data-vt=incantation]{view-transition-name:plate-incantation}
+[data-vt=head-chef]{view-transition-name:plate-head-chef}
+[data-vt=contract]{view-transition-name:plate-contract}
+[data-vt=eagle-eye]{view-transition-name:plate-eagle-eye}
+[data-vt=groundtrack]{view-transition-name:plate-groundtrack}
+::view-transition-group(*){animation-duration:.42s;animation-timing-function:var(--mo-out)}
+::view-transition-old(root){animation-duration:.18s}
+::view-transition-new(root){animation-duration:.3s;animation-delay:.08s}
+
+@media (prefers-reduced-motion:no-preference){
+  html{scroll-behavior:smooth}
+  :is(.art a,.hero>a,.sheet a):hover .fig,
+  .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
+
+  .out .ln{animation:mo-ink 340ms var(--mo-out) both}
+  .out .ln:nth-child(2){animation-delay:70ms}
+  .out .after{animation-delay:160ms}
+  .get li>span:first-child{animation-delay:calc(180ms + var(--i,0) * 50ms)}
+  .get .yes{animation:mo-stamp 260ms var(--mo-out) calc(260ms + var(--i,0) * 60ms) both}
+  .get li:nth-child(2){--i:1}.get li:nth-child(3){--i:2}.get li:nth-child(4){--i:3}.get li:nth-child(5){--i:4}
+}
+
+/* Reduced motion: nothing flies. The page underneath crossfades, quickly, and the pictures stay where they are. */
+@media (prefers-reduced-motion:reduce){
+  [data-vt][data-vt]{view-transition-name:none}
+  ::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:.15s;animation-delay:0s}
+}
+@media print{*,::before,::after{animation:none!important;transition:none!important}}
