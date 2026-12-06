@@ -180,7 +180,8 @@ line and the owner sets it in that session.
   - Your line and your message carry no path, session id, command line or
     text from the run's output.
 - With the pane closed, nothing watches for a quiet member: tell the owner
-  once. A member waiting at a permission
+  once. A member the Brigade service started shows its permission requests
+  in `status` and `wait`. Any other member waiting at a permission
   prompt may not go idle, and you will not notice it; the member's own chat
   shows the prompt. For a background member, that chat is its card's link in
   the Brigade pane, its row in the claude.ai session list, or `claude attach

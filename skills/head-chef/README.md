@@ -116,9 +116,10 @@ or type `/brigade` to open it.
   on that session's issue it starts a fresh session from the record on the
   issue, and asks you to stop the old one. It can wake such a session on
   purpose (since 2.17.0): on its own judgment at Turbo, otherwise on your
-  words, logged as a flagged decision. A session
-  waiting at a permission prompt may not go idle, so the lead may not notice
-  it; that session's own chat shows the prompt.
+  words, logged as a flagged decision. A member the
+  Brigade service started shows its permission requests to the lead; any
+  other session waiting at a permission prompt may not go idle, so the lead
+  may not notice it, and that session's own chat shows the prompt.
 - **Approves plans and closes sessions in plain text.** A session's "spec
   ready" report asks the lead to approve; the lead answers "approved" or
   "revise: ...". The go-ahead on a spec is as your user-level instructions file says. To close a session, the lead asks it to wrap up: commit,
