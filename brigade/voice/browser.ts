@@ -18,6 +18,8 @@ export type VoiceBrowser = {
   call(who: Caller, engine: Args, meta: unknown): Promise<Answer>
   /** How many calls of the page a restart waits for: not those that only wait for voice to start or end. */
   answering(): number
+  /** Answers one call of the page as this computer's page has it, for the phone listener, which says what a phone may call (docs/spec/0034-incantation-from-a-phone.md, S7.6). */
+  page(body: unknown): Promise<object>
   close(): void
 }
 
@@ -145,6 +147,7 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
       }
     },
     answering: () => web.answering() - waiting.size,
+    page: answerPage,
     close: () => web.close(),
   }
 }

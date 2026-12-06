@@ -19,6 +19,10 @@ import { openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { PHONE_SAYS } from './words.ts';
+import { DEFAULTS } from './names.ts';
+import { startService } from './service.ts';
+import { connect } from './stand-in.mjs';
+import { phoneVoicePage } from '../voice/page.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -678,4 +682,59 @@ test('claim 3: on Windows the certificate is made, kept wrapped, served from mem
   assert.equal(peer.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
   const left = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Subject -eq 'CN=grimoiretest.local' }).Count"], { encoding: 'utf8' });
   assert.equal(left.trim(), '0');
+});
+
+// --- the service: the mod's calls, and a phone's call reaching the voice page's answers ---
+
+test('claim 11, S4.1: in the service, phone access is off until the mod turns it on, and a joined phone sees the page as the PC does', async () => {
+  const folder = join(work, `service-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    assert.deepEqual(await mod({ status: {} }), { isOn: false, phones: [] });
+    assert.ok(await isRefused(ask(port, '/')));
+    const on = await mod({ on: {} });
+    assert.equal(on.link, `https://${ADDRESS}:${port}/`);
+    const page = await ask(port, '/', { method: 'GET' });
+    assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
+    assert.match(page.text, /Join this voice session|connectHost/);
+    assert.ok(!page.text.includes('/sign-in'));
+    const phone = await joined(port);
+    const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
+    assert.deepEqual(view.json, { data: { state: 'ready' } });
+    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_start', inputs: {} }) })).json, { refused: PHONE_SAYS.call });
+    const listed = await mod({ status: {} });
+    assert.deepEqual(listed.phones.map(({ person, phone: name }) => [person, name]), [['Maya', 'Pixel']]);
+    assert.deepEqual(await mod({ off: {} }), { isOn: false, endsAt: CERT.endsAt, sha256: CERT.sha256, phones: [] });
+    assert.ok(await isRefused(ask(port, '/')));
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('S7.7: the phone page has its own script and style by hash, no framing, and no QR button', () => {
+  const { html, policy } = phoneVoicePage();
+  assert.match(policy, /script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(html, /function connectHost\(\)/);
+  assert.match(html, /canShare: false/);
+  assert.ok(!html.includes("'/sign-in'"));
+  assert.match(html, /translate="no"/);
+  assert.match(html, /autocomplete: 'off'/);
 });

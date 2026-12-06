@@ -18,6 +18,7 @@ import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
 import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
+import type { PhoneCalls } from './phone-calls.ts'
 import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
 import type { Message } from './wire.ts'
 import { leftToTakeBack, refusalText } from './words.ts'
@@ -90,7 +91,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; voice: VoiceBrowser },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; voice: VoiceBrowser; phone: PhoneCalls },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -156,6 +157,8 @@ export async function answer(
       if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
       // And for the Incantation page in a browser.
       if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
+      // And for phone access (docs/spec/0034-incantation-from-a-phone.md, S4.1).
+      if (name === 'status' && engine?.phone !== undefined) return result(toResult(await service.phone.call(who, engine, params._meta)))
       // And its question for the pane: what the owner reads of this chat's copy.
       if (name === 'status' && engine?.copy !== undefined) return result(said(JSON.stringify(who.olderCopy ? { said: chatCopyIsOld(who.olderCopy) } : {})))
       const given = toResult(await (isCode ? service.code.call(name, who, args) : service.members.call(name, who, args, signal, params._meta)))

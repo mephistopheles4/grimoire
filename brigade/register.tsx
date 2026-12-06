@@ -296,6 +296,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
+  registerPhoneCommands,
+// @ts-ignore TS5097: Node needs the extension.
+} from './phone-commands.ts'
+import {
   registerRelay, relayStart, relayTurnStart,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
@@ -3749,6 +3753,8 @@ export const register: Register = on => {
   registerMic(on)
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
+  // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
+  registerPhoneCommands(on)
 
   on('session.start', async ($, e, next) => {
     // The usage summary writer's clock and session: the engine's epoch and

@@ -72,9 +72,11 @@ export type Settings = {
   answerMs: number
   /** How long the owner's one-time pass lasts (docs/spec/0033-brigade-permission-policy.md, S5.3). The settings file does not change it. */
   passMs: number
+  /** The fixed port that phones open while phone access is on (docs/spec/0034-incantation-from-a-phone.md, S4.5). */
+  phonePort: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000, phonePort: 47613 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
@@ -108,5 +110,6 @@ export function readSettings(folder: string): Settings {
     maxMembers: limit('maxMembers'),
     maxHeld: limit('maxHeld'),
     agents: Object.fromEntries(Object.entries(given.agents ?? {}).filter(isAgent)),
+    phonePort: Number.isSafeInteger(given.phonePort) && (given.phonePort as number) >= 1024 && (given.phonePort as number) <= 65535 ? (given.phonePort as number) : DEFAULTS.phonePort,
   }
 }
