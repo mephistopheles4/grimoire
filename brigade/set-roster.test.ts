@@ -11258,6 +11258,45 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
   expect((await typedBrowser($)).text).toBe('The Brigade service did not answer, so a browser may or may not have opened. Try again.')
 })
 
+// docs/spec/0032-brigade-shared-view.md, C6: Open in browser in a lead's pane.
+test('0032 C6: Open in browser opens the page as /brigade browser does, from a placed pane alone, says the failure, and is drawn on Windows alone', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+  })
+  putRecord(w, 1, { name: 'claude-member', harness: 'claude-code', state: 'working' })
+  const s = browserService(w, $)
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  const pressBrowser = () => m.press({ key: 'browser' })
+  const drawn = async () => {
+    return { hasButton: (await m.findAll({})).some((n: Drawn) => n.props.key === 'browser'), text: await textOf(m) }
+  }
+  expect((await drawn()).hasButton).toBe(ON_WINDOWS)
+  if (!ON_WINDOWS) return
+  await pressBrowser()
+  await w.clock.settle()
+  expect(s.opens).toEqual([{ open: { session: SID } }])
+  expect((await drawn()).text).toContain(BROWSER_OPENED)
+  // A press on a pane the engine does not list, or lists but does not place, opens nothing.
+  w.unlisted = true
+  await pressBrowser()
+  w.unlisted = false
+  w.unplaced = true
+  await pressBrowser()
+  w.unplaced = false
+  await w.clock.settle()
+  expect(s.opens).toHaveLength(1)
+  expect((await drawn()).text).toContain(BROWSER_OPENED)
+  // With the service down, the command's own words, and no browser.
+  w.isServed = false
+  await pressBrowser()
+  await w.clock.settle()
+  expect((await drawn()).text).toContain('service: the brigade MCP server is not connected; the owner can look in /mcp.')
+})
+
 test('GRIM-173: the pane says that this chat is older than the service from its opening and while it is so, and nothing for an equal copy', async ($, on) => {
   const w = world(on)
   const old = 'Brigade 0.262.0 is out of date: update the grimoire plugin, then restart Claude.'
