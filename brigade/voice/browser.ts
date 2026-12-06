@@ -1,7 +1,11 @@
 // The Incantation page of a Claude Code chat, in a browser on this computer
 // (docs/spec/0028-voice-page-in-a-browser.md). The Brigade service answers it, on a web server and
 // a sign-in of its own. It shows and switches the listener that a chat started, as the mod's band
-// does and by the same files. It starts no listener, opens no mic and knows no heard word.
+// does and by the same files. It starts no listener and opens no mic.
+//
+// The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
+// only, for that chat's own page (docs/spec/0035-voice-page-shows-who-said-what.md, S3). No heard word
+// goes to a file, a log, an error or any answer but that page's `voice_view`.
 
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
@@ -19,6 +23,8 @@ export type VoiceBrowser = {
   /** How many calls of the page a restart waits for: not those that only wait for voice to start or end. */
   answering(): number
   close(): void
+  /** How many lines the list holds. Here for the tests. */
+  heardCount(): number
 }
 
 export type VoiceBrowserOptions = {
@@ -38,6 +44,44 @@ const THERE_MS = 10 * 1000
 
 type PageAnswer = { data: object } | { refused: string }
 
+/** One line of the list, as the page gets it (0035, S3.6). */
+export type Line = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
+/** Who holds voice, or opened the page: a mod's connection and its chat. */
+type Chat = { connection: string; chat: string }
+
+/** The newest lines the list keeps, and the most of one line (0035, S3.4). */
+const MAX_LINES = 40
+const MAX_TEXT = 4000
+/** The newest spoken lines the listener keeps, as the page's MAX_SAID. */
+const MAX_SAID = 20
+
+/** How many of the lines said are new. Only a full list drops its first ones. The page's own rule, `addedTo` in page.js. */
+export function addedTo(before: readonly string[], after: readonly string[]): number {
+  for (let added = 0; added < after.length; added++) {
+    const kept = after.slice(0, after.length - added)
+    const isWhole = kept.length === before.length || after.length === MAX_SAID
+    if (isWhole && kept.length <= before.length && kept.every((line, n) => line === before[before.length - kept.length + n])) return added
+  }
+  return after.length
+}
+
+/** A name of spec 0034, S6.1: letters, digits, spaces and hyphens. */
+const NAME = String.raw`[\p{L}\p{N}][\p{L}\p{N} -]{0,39}`
+const TAGS: [RegExp, (m: RegExpExecArray) => Omit<Line, 'text'>][] = [
+  [/^\[voice\] ([^]*)$/u, () => ({ from: 'mic', who: 'You' })],
+  [new RegExp(`^\\[voice from the owner on "(${NAME})"\\] ([^]*)$`, 'u'), m => ({ from: 'phone', who: 'You', phone: m[1]! })],
+  [new RegExp(`^\\[voice from (${NAME}) on "(${NAME})"\\] ([^]*)$`, 'u'), m => ({ from: 'phone', who: m[1]!, phone: m[2]! })],
+]
+
+/** Who said a heard line and where, from the tag it came in with (0035, S3.7). A tag that matches none is a mic line with its whole text. */
+export function heardLine(text: string): Line {
+  for (const [tag, who] of TAGS) {
+    const m = tag.exec(text)
+    if (m) return { ...who(m), text: m[m.length - 1]! }
+  }
+  return { from: 'mic', who: 'You', text }
+}
+
 export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
@@ -47,6 +91,13 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
   const waiting = new Set<() => void>()
   /** Takes the next link in place of the browser. */
   let takeLink: ((link: string) => void) | undefined
+  /** The chat that holds voice: the connection and chat of the mod's last `started` (0035, S3.3). */
+  let holder: Chat | undefined
+  /** Who asked for the page that is open now. */
+  let pageOpener: Chat | undefined
+  /** What was said in this voice, the newest last, and the spoken lines as last read. */
+  let lines: Line[] = []
+  let spokenSeen: string[] = []
 
   const web = openWeb({
     page: browserVoicePage(),
@@ -59,7 +110,28 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
 
   // --- the page's calls (S3) ---
 
-  const isOnNow = () => readMic(home) !== null
+  /** Whether a listener is there. With none, the list is emptied (0035, S3.4). */
+  const isOnNow = () => {
+    const isOn = readMic(home) !== null
+    if (!isOn) lines = []
+    return isOn
+  }
+
+  function forget(): void {
+    lines = []
+    spokenSeen = readSpoken(home)
+  }
+
+  /** Adds the spoken lines that are new since the last read, then the line given (0035, S3.5). */
+  function add(line?: Line): void {
+    const spoken = readSpoken(home)
+    const added = addedTo(spokenSeen, spoken)
+    spokenSeen = spoken
+    const said = spoken.slice(spoken.length - added).map((text): Line => ({ from: 'chat', who: 'Chat', text }))
+    lines = [...lines, ...said, ...(line ? [line] : [])].slice(-MAX_LINES)
+  }
+
+  const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
 
   /** Answers when voice is no longer as the page knows it, and at the latest after `NEXT_MS`. */
   function next(isOn: unknown): Promise<PageAnswer> {
@@ -81,7 +153,14 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
 
   function view(): PageAnswer {
     const mic = readMic(home)
-    return { data: mic ? { state: 'on', mic, heard: '', said: readSpoken(home), missed: [], notices: [] } : { state: 'ready' } }
+    if (!mic) {
+      lines = []
+      return { data: { state: 'ready' } }
+    }
+    // Only the page that the holder opened gets the list (0035, S3.6).
+    const isHolders = isSame(pageOpener, holder)
+    if (isHolders) add()
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines }), missed: [], notices: [] } }
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
@@ -107,31 +186,60 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
 
   // --- the mod's calls (S5) ---
 
-  async function open(isInPane: boolean): Promise<BrowserAnswer> {
+  async function open(isInPane: boolean, asker: Chat): Promise<BrowserAnswer> {
     let link: string | undefined
     takeLink = isInPane ? given => void (link = given) : undefined
     const opened = await web.open('')
+    // Each open ends the page before, so the new one is the asker's.
+    pageOpener = asker
     if (opened === 'opened') seenAt = Date.now()
     return link === undefined ? { said: VOICE_PAGE_SAYS[opened] } : { link }
   }
 
   // One after another, as the link of one could else go where the other's belongs.
   let opening: Promise<unknown> = Promise.resolve()
-  function openInTurn(isInPane: boolean): Promise<BrowserAnswer> {
-    const mine = opening.then(() => open(isInPane))
+  function openInTurn(isInPane: boolean, asker: Chat): Promise<BrowserAnswer> {
+    const mine = opening.then(() => open(isInPane, asker))
     opening = mine.catch(() => {})
     return mine
   }
 
-  async function answerMod(who: Caller, engine: Args, meta: unknown): Promise<BrowserAnswer | { refused: string }> {
+  /** A heard line, or the end of voice, from the holder's mod. Its answer is fixed and holds no heard word (0035, S3.4). */
+  function hear(asker: Chat, heard: NonNullable<VoiceInput['heard']>): object {
+    if (!isSame(asker, holder)) return { refused: SEAT_REFUSALS.holder }
+    if (heard.ended === true) {
+      forget()
+      return {}
+    }
+    if (typeof heard.text !== 'string') return { refused: SEAT_REFUSALS.state }
+    if (!isOnNow()) return {}
+    try {
+      const line = heardLine(heard.text)
+      add({ ...line, text: line.text.slice(0, MAX_TEXT) })
+    } catch {
+      // What went wrong is not logged: it could quote the words.
+      failed('voice heard', 'a heard line could not be kept')
+      return { refused: REFUSALS.service }
+    }
+    return {}
+  }
+
+  async function answerMod(who: Caller, engine: Args, meta: unknown): Promise<BrowserAnswer | object> {
     const why = refusalOf(who, engine, meta)
     if (why) return { refused: why }
-    const { open: wanted, started, isThere } = (engine.voice ?? {}) as VoiceInput
-    const session = (wanted ?? started ?? isThere)?.session
+    const { open: wanted, started, isThere, heard } = (engine.voice ?? {}) as VoiceInput
+    const session = (wanted ?? started ?? isThere ?? heard)?.session
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
+    const asker = { connection: who.connection, chat: session }
+    if (heard) return hear(asker, heard)
     // A chat that only asks whether a page is there has started nothing.
     if (wanted || started) chat = session
-    if (wanted) return openInTurn(wanted.isInPane === true)
+    if (started) {
+      // A new holder, or a new voice of the same chat: the list starts empty (0035, S3.4).
+      holder = asker
+      forget()
+    }
+    if (wanted) return openInTurn(wanted.isInPane === true, asker)
     return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS }
   }
 
@@ -145,6 +253,10 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
       }
     },
     answering: () => web.answering() - waiting.size,
-    close: () => web.close(),
+    close: () => {
+      lines = []
+      web.close()
+    },
+    heardCount: () => lines.length,
   }
 }

@@ -125,6 +125,8 @@ export const SEAT_REFUSALS = {
   session: 'session: not an id that a Claude Code session can have in the panel',
   seat: 'seat: this connection has none with that key',
   state: 'input: not what the Brigade mod sends',
+  /** A heard line from any mod but the one whose chat holds voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.3). */
+  holder: 'heard: this connection and chat do not hold voice',
   refused: "the lead's session does not take that press",
   level: "the lead's level or goal is not what you set: look again",
   /** The panel says this as it is. */

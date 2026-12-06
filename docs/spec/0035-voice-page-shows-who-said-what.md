@@ -1,6 +1,6 @@
 # Spec: the voice page shows who said what, and the creature attends while it hears
 
-Status: Draft, revision 3. The owner approved the design on the final prototype: "This looks perfect. I love it. Let's do it." That covers the list's look, its words, the creature and heard words on the page. Revision 2 takes in the data-lens's findings (D1 to D7) and GRIM-213's tag; revision 3 takes in the spec pair's. Each finding and what was done with it are on GRIM-214. Not built. In force when the owner merges it.
+Status: Approved by the lead, revision 3, being built; the owner was told of the lead's approval. The owner approved the design on the final prototype: "This looks perfect. I love it. Let's do it." That covers the list's look, its words, the creature and heard words on the page. Revision 2 takes in the data-lens's findings (D1 to D7) and GRIM-213's tag; revision 3 takes in the spec pair's. Each finding and what was done with it are on GRIM-214. In force when the owner merges it.
 
 Request: GRIM-214. It changes [spec 0028](0028-voice-page-in-a-browser.md): S2's "carries no heard word", the first point of S3.5, S8's **Never** and claim 7 of S9. It changes the Hearing row of [spec 0029](0029-incantation-creature.md), S2, and how the creature goes into thinking. Phone lines come from spec 0034, `0034-incantation-from-a-phone.md` on its own branch and not yet merged; this spec reads their tag (S3.7) and builds nothing of the phone.
 

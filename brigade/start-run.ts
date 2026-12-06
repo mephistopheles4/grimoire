@@ -70,7 +70,13 @@ export type BrowserInput =
  * in place of a browser, or whether one is there. `started` also makes this chat the one that
  * **Start listening** asks, as voice has started in it. `isThere` changes nothing.
  */
-export type VoiceInput = { open?: { session: string; isInPane?: boolean }; started?: { session: string }; isThere?: { session: string } }
+export type VoiceInput = {
+  open?: { session: string; isInPane?: boolean }
+  started?: { session: string }
+  isThere?: { session: string }
+  /** One heard line of the chat that holds voice, or the end of its voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.2). */
+  heard?: { session: string; text?: string; ended?: true }
+}
 
 /** What a lead's pane shows. A list that the mod cannot read is left out. */
 export type LeadState = {
