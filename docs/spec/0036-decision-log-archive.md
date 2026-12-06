@@ -1,6 +1,6 @@
 # Spec: a full decision log archives, and never drops the lead to level 1
 
-Status: Draft, revision 3, after the spec pair's second and final round. In force when the
+Status: Approved by the lead, revision 3, built; the owner was told of the lead's approval. Revision 3 takes in the spec pair's second and final round. In force when the
 owner merges it.
 
 Request: an item on team GRIM. The owner, by voice on 2026-12-06, after a lead's

@@ -12,6 +12,7 @@
   const HALF_SECOND = 500;
   const SECOND = 1000;
   const MAX_SAID = 20;
+  const MAX_LINES = 40; // of what was said, in a browser (I33)
   /** What has to stay free under the part that never scrolls away, for the lines said. */
   const FREE = 90;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
@@ -28,7 +29,7 @@
   // --- what the page knows ---
 
   const ACTIVE = ['starting', 'on', 'closing'];
-  const nothing = () => ({ heard: '', said: [], missed: [] });
+  const nothing = () => ({ heard: '', said: [], missed: [], lines: [] });
 
   let view; // the newest answer of voice_view
   let words = nothing(); // what was heard and said. The server gives no word of it after the end, so it is kept here (I13).
@@ -167,11 +168,12 @@
     if (given.state === 'starting' || given.state === 'on') {
       if (given.mic) [mic, micAt] = [given.mic, Date.now()];
       else if (Date.now() - micAt >= SECOND) mic = undefined;
-      const added = addedTo(words.said, given.said);
+      // I33: every new line of the list counts.
+      const added = given.lines ? addedTo(words.lines, given.lines, MAX_LINES, isSameLine) : addedTo(words.said, given.said);
       count += added;
       if (isEndInSight()) isAtEnd ||= added > 0;
       else newer += added;
-      words = { heard: given.heard, said: given.said, missed: given.missed };
+      words = { heard: given.heard, said: given.said, missed: given.missed, lines: given.lines ?? [] };
       for (const text of warnings(given)) {
         const isOneMore = text === LOST && given.missed.length > (was?.missed?.length ?? 0);
         if (warnings(was).includes(text) && !isOneMore) continue;
@@ -182,15 +184,18 @@
     if (given.state === 'over' && was && was.state !== 'over') speak(whyOver(given.why));
   }
 
-  /** How many of the lines said are new. Only a full list drops its first ones. */
-  function addedTo(before, after) {
+  /** How many of the lines said are new. Only a full list drops its first ones. The Brigade service has a copy (browser.ts). */
+  function addedTo(before, after, max = MAX_SAID, isSame = (one, other) => one === other) {
     for (let added = 0; added < after.length; added++) {
       const kept = after.slice(0, after.length - added);
-      const isWhole = kept.length === before.length || after.length === MAX_SAID;
-      if (isWhole && kept.length <= before.length && kept.every((line, n) => line === before[before.length - kept.length + n])) return added;
+      const isWhole = kept.length === before.length || after.length === max;
+      if (isWhole && kept.length <= before.length && kept.every((line, n) => isSame(line, before[before.length - kept.length + n]))) return added;
     }
     return after.length;
   }
+  /** One speaker: who, from where, on which phone (I33). */
+  const speaker = line => JSON.stringify([line.from, line.who, line.phone ?? '']);
+  const isSameLine = (one, other) => speaker(one) === speaker(other) && one.text === other.text;
 
   // --- the presses ---
 
@@ -446,6 +451,33 @@
     h('h3', {}, 'What the chat said'),
     h('ul', { id: 'said', role: 'list' }, words.said.map((line, n) => h('li', { key: count - words.said.length + n }, spoken(line)))));
 
+  // --- what was said, by whom and from where, in a browser (I33 to I35) ---
+
+  const SOURCE_SIGNS = {
+    mic: 'M8 1.8a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7v2.5',
+    phone: 'M5.2 1.6h5.6a1 1 0 0 1 1 1v10.8a1 1 0 0 1-1 1H5.2a1 1 0 0 1-1-1V2.6a1 1 0 0 1 1-1M7 12.2h2',
+    chat: 'M2.4 3.2h11.2v7.4H7.2l-3 2.6v-2.6H2.4z',
+  };
+  const FROM = { mic: 'PC mic', phone: 'phone' };
+  const sourceSign = from => h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: SOURCE_SIGNS[from] ?? SOURCE_SIGNS.mic }));
+  /** Who said it and where it came from: `You · PC mic`, `Sam · phone`, `Chat`. The dot is drawn. */
+  const whoLabel = line => [
+    sourceSign(line.from),
+    h('span', { class: 'name' }, line.who),
+    line.from !== 'chat' && h('span', { class: 'from' }, FROM[line.from] ?? FROM.mic),
+  ];
+  const hasList = () => words.said.length > 0 || words.lines.length > 0;
+  const talk = () => words.lines.length > 0 && h('section', { key: 'said', class: 'said talk' },
+    h('h3', {}, 'What was said'),
+    h('ul', { id: 'said', role: 'list' }, words.lines.map((line, n) => {
+      const isNewest = words.lines.findLastIndex(other => speaker(other) === speaker(line)) === n;
+      const isLost = line.from !== 'chat' && words.missed.includes(line.text);
+      return h('li', { key: count - words.lines.length + n, class: [isNewest && 'newest', isLost && 'lost'].filter(Boolean).join(' ') },
+        h('p', { class: 'who small' }, whoLabel(line), h('span', { class: 'unseen' }, ':')),
+        spoken(line.text),
+        isLost && h('p', { class: 'small warn lost-mark' }, icon('warning'), 'May not have reached the chat'));
+    })));
+
   const showNewer = () => newer > 0 && button(`${newer} newer ${newer === 1 ? 'line' : 'lines'}`, () => {
     isAtEnd = true;
     render();
@@ -515,7 +547,7 @@
     band(),
     h('div', { key: 'rest', class: 'rest' },
       notices(), view.state !== 'starting' && !isBrowser && (words.heard || view.state === 'on') && heard(),
-      h('div', { key: 'lines', class: 'lines', ...(words.said.length > 0 && { tabindex: '0', role: 'region', 'aria-label': 'What the chat said' }) }, said(), showNewer(), fold())),
+      h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, words.lines.length > 0 ? talk() : said(), showNewer(), fold())),
   ];
   const hasBand = () => isActive() && host.isDocked() && !isEnded;
 

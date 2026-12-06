@@ -51,6 +51,17 @@
 .said li { padding: 7px 0; border-top: 1px solid var(--line); color: var(--soft); }
 .said li:first-child { border-top: 0; padding-top: 2px; }
 .said li:last-child { color: var(--text); }
+/* What was said, in a browser (I33 to I35): who and where on a small line over the words, and the newest line of each speaker in full text. */
+.talk li { padding: 9px 0; }
+.said.talk li:last-child { color: var(--soft); }
+.said.talk li.newest { color: var(--text); }
+.talk .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; line-height: 18px; color: var(--soft); }
+.talk .who .icon, .talk .lost-mark .icon { width: 14px; height: 14px; }
+.talk .name { font-weight: 600; color: var(--text); }
+.talk li:not(.newest) .name { color: var(--soft); }
+.talk .from::before { content: '·'; margin-right: 5px; }
+.talk .lost-mark { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+.talk li.lost .words { text-decoration: underline dotted var(--warn-line); text-underline-offset: 4px; }
 .newer { position: sticky; bottom: 10px; display: block; margin: 0 auto 10px; background: var(--ground); }
 .notice > .grow > .words { margin-top: 4px; color: var(--text); }
 .start { padding: 18px var(--side) 20px; }
