@@ -153,7 +153,7 @@ and a small server there gives it. Know who can read such a page:
 then copies your answers, and you paste them in chat. The link also ends by itself
 after 30 minutes with no tab and no waiting agent, and after 12 hours with no use.
 
-[An example page](https://mephistopheles4.github.io/grimoire/skills-contract-examples-release-notes.html)
+[An example page](https://grimoire.aymandiab.com/gallery/skills-contract-examples-release-notes.html)
 shows a made-up skill's interview; it keeps nothing.
 
 ## Fix the contract, not the file

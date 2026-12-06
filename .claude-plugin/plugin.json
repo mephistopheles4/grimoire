@@ -6,7 +6,7 @@
     "name": "Ayman Diab",
     "url": "https://github.com/mephistopheles4"
   },
-  "homepage": "https://mephistopheles4.github.io/grimoire/",
+  "homepage": "https://grimoire.aymandiab.com/",
   "repository": "https://github.com/mephistopheles4/grimoire",
   "license": "MIT",
   "types": "./brigade/types/index.d.ts",

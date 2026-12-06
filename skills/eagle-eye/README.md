@@ -37,8 +37,8 @@ tour's walk.
   <img src="../../docs/brand/eagle-eye-skill-sheet-2.svg" width="100%" alt="The eagle-eye tour, stop by stop: the page at each stop that changes it, with the region the stop explains framed and what the reader sees there written under it">
 </p>
 
-[demo]: https://mephistopheles4.github.io/grimoire/
-[tour]: https://mephistopheles4.github.io/grimoire/skills-eagle-eye-examples-eagle-eye-skill.html
+[demo]: https://grimoire.aymandiab.com/gallery/
+[tour]: https://grimoire.aymandiab.com/gallery/skills-eagle-eye-examples-eagle-eye-skill.html
 
 ## Use it
 
