@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { PHONE_WHY_SAYS, parsePhoneBand, phoneBandLines, phoneFile } from './mic-view.ts'
 import { PHONE_BAND_MS, onNote } from './phone-band.tsx'
 
-// Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): run/phone
+// Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): run/network
 // appears, changes and goes, as the Brigade service writes it, and the band follows within one read.
 // Runs under `claude plugin test .`, with the files in memory and the test's clock.
 

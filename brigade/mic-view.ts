@@ -230,11 +230,11 @@ export function advanceLine(line: Line, stamp: number, digits: string, ms: numbe
 }
 
 // Phone access (docs/spec/0034-incantation-from-a-phone.md, S4.6): while its switch is on, the
-// Brigade service writes run/phone, and every chat's band draws one line of it. No file is a switch
+// Brigade service writes run/network, and every chat's band draws one line of it. No file is a switch
 // that is off.
 
 /** What the service writes while phone access is on: its address or why nothing listens, and who has joined. */
-export const phoneFile = (home: string): string => runFile(home, 'phone')
+export const phoneFile = (home: string): string => runFile(home, 'network')
 
 export type PhoneWhy = 'public' | 'adapter' | 'unread' | 'unsupported' | 'port' | 'expired' | 'certificate' | 'renew'
 export type PhoneBand = { link?: string; why?: PhoneWhy; endsAt?: number; joined: { person: string; phone: string }[] }
