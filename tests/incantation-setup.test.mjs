@@ -3,11 +3,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
-import { deviceDigest, parseSettings, readKey, ensureState, settingsPath, writeDip } from '../skills/incantation/scripts/lib.mjs';
+import { deviceDigest, observeDir, parseSettings, readKey, ensureState, settingsPath, writeDip } from '../skills/incantation/scripts/lib.mjs';
 import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { PARTS, platformKey, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { LINES, runSetup } from '../skills/incantation/scripts/setup.mjs';
@@ -86,6 +87,59 @@ test('settings with a mic id or name that is not a digest, or an extra key, are 
   assert.doesNotThrow(() => parseSettings(device({ index: 0, stamp: STAMP })), 'settings from before');
   assert.doesNotThrow(() => parseSettings(device({ index: 0, stamp: STAMP, id: 'a'.repeat(64), name: 'b'.repeat(64) })));
   for (const bad of [{ id: 'Desk Mic One' }, { name: 'a'.repeat(63) }, { id: 'A'.repeat(64) }, { id: 5 }, { other: 'x' }]) assert.throws(() => parseSettings(device({ index: 0, stamp: STAMP, ...bad })), { message: 'settings' }, JSON.stringify(bad));
+});
+
+// Writes a new name file as the session does with its file tool, and gives its 8 hex digits.
+function nameFile(home, text) {
+  const hex = randomBytes(4).toString('hex');
+  writeFileSync(join(observeDir(home), `name-${hex}.txt`), text);
+  return hex;
+}
+
+test('0037 claim 1: settings keep a valid name and refuse any other', () => {
+  const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER, device: { index: 0, stamp: STAMP } };
+  const named = name => JSON.stringify({ ...base, name });
+  for (const good of ['Wisp', 'Ember', 'Little Ember', "O'Neil", 'Jean-Luc', 'Zoë', 'ミコ', 'a'.repeat(24)]) assert.equal(parseSettings(named(good)).name, good, good);
+  assert.equal(parseSettings(JSON.stringify(base)).name, undefined, 'settings from before have no name');
+  for (const bad of ['', 'R2D2', 'Ember!', ' Ember', 'Ember ', 'Little  Ember', 'Ember-', "'Ember", 'a'.repeat(25), 'Em\u200dber', 'Em\nber', 'Em\u0000ber', 5, null]) assert.throws(() => parseSettings(named(bad)), { message: 'settings' }, JSON.stringify(bad));
+});
+
+test('0037 claims 2 and 3: name sets the name, keeps the other keys, and with no name prints the current one', async t => {
+  const r = await setup(['choose', '1', STAMP, 'everly']);
+  t.after(r.remove);
+  const run = argv => runSetup(argv, { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  const before = parseSettings(readFileSync(settingsPath(r.home), 'utf8'));
+  assert.deepEqual(await run(['name']), { lines: ['name Wisp'], code: 0 });
+  assert.deepEqual(await run(['name', nameFile(r.home, 'Little Ember\n')]), { lines: ['name Little Ember'], code: 0 });
+  assert.deepEqual(parseSettings(readFileSync(settingsPath(r.home), 'utf8')), { ...before, name: 'Little Ember' });
+  assert.deepEqual(await run(['name']), { lines: ['name Little Ember'], code: 0 });
+  const bytes = readFileSync(settingsPath(r.home));
+  for (const bad of ['R2D2', 'a'.repeat(25), 'Ember!', `Em${String.fromCharCode(0x200d)}ber`, 'Ember\n\n']) {
+    const hex = nameFile(r.home, bad);
+    assert.deepEqual(await run(['name', hex]), { lines: [LINES.name], code: 1 }, JSON.stringify(bad));
+    assert.deepEqual(readFileSync(settingsPath(r.home)), bytes, 'a refused name leaves the file byte for byte');
+    assert.equal(existsSync(join(observeDir(r.home), `name-${hex}.txt`)), false, 'the name file is deleted whatever the result');
+  }
+  assert.deepEqual(await run(['name', 'deadbeef']), { lines: [LINES.name], code: 1 }, 'no file');
+  for (const argv of [['name', 'Ember'], ['name', 'Little', 'Ember'], ['name', 'DEADBEEF'], ['name', '../x']]) assert.deepEqual(await run(argv), { lines: [LINES.usage], code: 2 }, argv.join(' '));
+  assert.deepEqual(readFileSync(settingsPath(r.home)), bytes);
+});
+
+test('0037: a second choose keeps the name, and name before install refuses without writing', async t => {
+  const r = await setup(['choose', '1', STAMP, 'everly']);
+  t.after(r.remove);
+  const run = (argv, home = r.home) => runSetup(argv, { home, pathValue: BIN, startDir: home, fs, list: async () => LISTING, engine });
+  await run(['name', nameFile(r.home, 'Ember')]);
+  await run(['choose', '0', STAMP, 'everly']);
+  assert.equal(parseSettings(readFileSync(settingsPath(r.home), 'utf8')).name, 'Ember');
+  const home = mkdtempSync(join(tmpdir(), 'incantation-setup-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  ensureState(home);
+  assert.deepEqual(await run(['name', nameFile(home, 'Ember')], home), { lines: [LINES.unset], code: 1 });
+  assert.throws(() => readFileSync(settingsPath(home)));
+  const shown = await setup(['name']);
+  t.after(shown.remove);
+  assert.deepEqual({ lines: shown.lines, code: shown.code }, { lines: ['name Wisp'], code: 0 });
 });
 
 test('choose refuses a stale stamp, an out-of-range index, an unknown profile and a malformed call, writing nothing', async t => {

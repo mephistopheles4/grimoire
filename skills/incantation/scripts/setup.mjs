@@ -7,17 +7,20 @@
 //   node setup.mjs profiles                             the speech runtime's profiles, by id
 //   node setup.mjs choose <index> <stamp> <profile id>  checks all three, pins ffmpeg, writes the settings
 //   node setup.mjs runtime plan | install | verify      the speech runtime (docs/spec/0001, S5.9)
+//   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (docs/spec/0037)
 
+import { lstatSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { findUv, installRuntime, planRuntime, verifyRuntime } from './runtime/install.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
-import { SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanText, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanText, isName, observeDir, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 export const LINES = {
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify',
+  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify | name [<8 hex>]',
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder. See README step 1.',
   devices: 'setup: ffmpeg listed no microphone. See README step 4.',
   stale: 'setup: the microphone list changed since you listed it. Run setup.mjs devices again.',
@@ -28,6 +31,8 @@ export const LINES = {
   state: "setup: the ~/.grimoire/incantation folder cannot be used: part of it is missing or cannot be made or read, or a file and a folder stand in each other's place. See README step 3.",
   failed: 'setup: could not save the settings.',
   saved: 'setup: saved. Run /incantation in a session.',
+  name: "setup: that name can't be used. Use 1 to 24 letters, with one space, hyphen or apostrophe between words.",
+  unset: 'setup: there are no settings yet. Run /incantation install first.',
 };
 
 // Every fresh `choose` writes this engine.
@@ -68,14 +73,52 @@ const runListing = cwd => (file, args) =>
     }),
   );
 
-// Was the dip turned off? Read on its own, since settings from an older setup may
-// be refused as a whole.
-function dipOff(home) {
+// The keys a fresh choose keeps: the dip turned off, and the voice's name. Read on
+// their own, since settings from an older setup may be refused as a whole.
+function kept(home) {
+  let old;
   try {
-    return JSON.parse(readText(settingsPath(home)))?.dip === false;
+    old = JSON.parse(readText(settingsPath(home)));
   } catch {
-    return false;
+    return {};
   }
+  return { ...(old?.dip === false ? { dip: false } : {}), ...(isName(old?.name) ? { name: old.name } : {}) };
+}
+
+// `setup.mjs name [<8 hex>]` (0037, S4): with nothing more, the current name;
+// with 8 hex digits, the new name from observe/name-<8 hex>.txt, a file the
+// session wrote with its file tool, so the person's words never reach a shell.
+// The file is read once and deleted whatever the result; the name is checked,
+// then written, every other key kept.
+function nameCommand(args, home) {
+  if (!args.length) {
+    let name = DEFAULT_NAME;
+    try {
+      name = readSettings(home).name ?? DEFAULT_NAME;
+    } catch {
+      // No settings yet, or settings out of range: the greeting uses the default.
+    }
+    return { lines: [`name ${name}`], code: 0 };
+  }
+  if (args.length !== 1 || !/^[0-9a-f]{8}$/.test(args[0])) return { lines: [LINES.usage], code: 2 };
+  const path = join(observeDir(home), `name-${args[0]}.txt`);
+  let text = null;
+  try {
+    const st = lstatSync(path);
+    if (st.isFile() && !st.isSymbolicLink() && st.size <= 256) text = readFileSync(path, 'utf8');
+  } catch {
+    // not there
+  }
+  rmSync(path, { force: true });
+  const name = text?.replace(/\r?\n$/, '');
+  if (!isName(name)) return { lines: [LINES.name], code: 1 };
+  try {
+    writeName(home, name);
+  } catch (e) {
+    if (e?.message === 'settings') return { lines: [LINES.unset], code: 1 };
+    throw e;
+  }
+  return { lines: [`name ${name}`], code: 0 };
 }
 
 // Everything a test replaces comes in through `o`: the platform, the PATH
@@ -84,13 +127,14 @@ function dipOff(home) {
 export async function runSetup(argv, o) {
   const platform = o.platform ?? process.platform;
   const [command, ...args] = argv;
-  if (!['devices', 'profiles', 'choose', 'runtime'].includes(command)) return { lines: [LINES.usage], code: 2 };
+  if (!['devices', 'profiles', 'choose', 'runtime', 'name'].includes(command)) return { lines: [LINES.usage], code: 2 };
   try {
     ensureState(o.home);
   } catch {
     return { lines: [LINES.state], code: 1 };
   }
   if (command === 'runtime') return runtimeCommand(args, o, platform);
+  if (command === 'name') return nameCommand(args, o.home);
   const engine = o.engine ?? (await loadEngine(FRESH_ENGINE, { home: o.home, platform, arch: o.arch ?? process.arch }));
   const recorderOf = () => resolveRecorder({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   const listOf = async recorder => listDevices({ recorder, platform, run: o.list ?? runListing(runDir(o.home)) });
@@ -117,7 +161,7 @@ export async function runSetup(argv, o) {
   // The mic is kept as keyed digests of its id and name, never as text (S13.5);
   // the key is made at the first choose and stays, so older digests keep matching.
   const key = ensureKey(o.home);
-  const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...(dipOff(o.home) ? { dip: false } : {}) };
+  const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...kept(o.home) };
   for (const [k, v] of Object.entries(settings)) if (!SETTINGS_KEYS[k](v)) return { lines: [LINES.usage], code: 2 };
   writeWhole(settingsPath(o.home), `${JSON.stringify(settings, null, 2)}\n`);
   return { lines: [LINES.saved], code: 0 };
