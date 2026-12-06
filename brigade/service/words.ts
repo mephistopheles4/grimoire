@@ -18,6 +18,7 @@ export const REFUSALS = {
   decision: 'decision: deny, with a reason, or owner, to pass it to the owner',
   leadAllows: "Only the owner allows a member's request. Deny it with a reason, or pass it to the owner",
   ownerOnly: "only the owner answers an entry on the owner's list",
+  notKept: "the input of this entry was not kept after the service restarted, so it cannot be shown or allowed: it can only be left",
   reason: 'reason: what the member should do instead, 1 to 500 characters in one paragraph',
   note: 'note: text of at most 300 characters',
   entryDecision: 'decision: allow or leave',

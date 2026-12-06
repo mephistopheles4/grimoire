@@ -939,6 +939,8 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
       files.noted({ what: 'leave', surface: 'app panel', member: found.member })
       return { text: `Left the entry of ${member.record.name}.` }
     }
+    // An entry from before a restart has no input in memory, so nothing can show it whole.
+    if (found.input === undefined) return { refused: REFUSALS.notKept }
     if (found.isCut || (found.harness !== CLAUDE_CODE && !hasRawInput(found.input))) return { refused: REFUSALS.noPass }
     if (!isLive(member.record) || member.stopping) return { refused: REFUSALS.ended }
     ownerList.take(found.id)

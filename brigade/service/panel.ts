@@ -232,7 +232,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
         if (!entry) return { refused: REFUSALS.entry }
         if (args.decision === 'allow' && isBrowser) return { refused: PANEL_REFUSALS.browserAllow }
         const isLoaded = asked.get(lead)?.get(entry.id)?.isLoaded
-        if (args.decision === 'allow' && entry.input.length > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
+        if (args.decision === 'allow' && (entry.input ?? '').length > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
         return steer(OWNER_ENTRY, { entry: args.entry, decision: args.decision })
       }
       default: {
@@ -286,12 +286,14 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       ofLead.set(id, seen)
       return {
         id, member, name, kind, title, lines, why, at, ...(note ? { note } : {}),
-        input: input.slice(0, MAX_SHOWN_INPUT),
-        fullLength: input.length,
+        // An entry from before a restart has no input: the service keeps none on disk.
+        input: (input ?? '').slice(0, MAX_SHOWN_INPUT),
+        fullLength: (input ?? '').length,
         isCut,
+        isKept: input !== undefined,
         detailLoaded: seen.isLoaded,
         firstSeenAt: seen.firstSeenAt,
-        canAllow: !isCut && !isBrowser,
+        canAllow: !isCut && !isBrowser && input !== undefined,
       }
     })
   }
@@ -317,7 +319,8 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   function detail({ lead, asked }: Asker, own: readonly DispatchRecord[], request: unknown): PanelAnswer {
     const held = requestsOf(own).find(one => one.request.id === request)?.request
     const listed = held ? undefined : entriesOf(own).find(({ id }) => id === request)
-    const found = held ?? (listed && { id: listed.id, input: listed.input, inputLength: listed.isCut ? listed.input.length + 1 : listed.input.length })
+    const input = listed?.input ?? ''
+    const found = held ?? (listed && { id: listed.id, input, inputLength: listed.isCut ? input.length + 1 : input.length })
     if (!found) return { refused: REFUSALS.request }
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead.set(found.id, { firstSeenAt: Date.now(), ...ofLead.get(found.id), isLoaded: true }))

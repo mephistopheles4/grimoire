@@ -285,7 +285,7 @@ and from a fresh read, so a minute or more after your turn.
   the work; pass it on only when the work needs this call. Tell the owner the
   passed and timed-out requests together, in your next message to them, never
   one by one. A request's title is part of its input: in a log, a report, a
-  tracker comment or a post, name a request only by member, tool and your own
+  tracker comment or a post, name a request only by member, kind and your own
   words. Log each answer by member, request and kind. Check `status` for
   members whose lead has gone, and decide stop or continue at your level.
   After a restart of the app or the service, a Brigade answer names the
