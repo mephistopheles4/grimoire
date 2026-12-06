@@ -3,7 +3,7 @@
 // in the home folder.
 
 import { createHmac, randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
 
 // The state folder and the two inside it (docs/spec/0001, S5.5, and its
@@ -68,36 +68,9 @@ export function ensureFolder(path, { create = true } = {}) {
   throw new Error('state');
 }
 
-// The drafts before this one kept their files in ~/.incantation. The first run
-// that finds that folder and no new one moves it to ~/.grimoire/incantation, so
-// the owner takes no extra step (T2). Only a plain folder, never a link, inside
-// the real home, and never over a folder already there. A move that fails (a
-// listener of the old build still holds a file on Windows) leaves both as they
-// are, and the run goes on to find no settings. Returns true when it moved.
-export function migrateOldState(home, options = {}) {
-  const old = join(home, '.incantation');
-  try {
-    const st = lstatSync(old);
-    if (st.isSymbolicLink() || !st.isDirectory()) return false;
-    if (!inside(realpathSync(home), realpathSync(old))) return false;
-    try {
-      lstatSync(stateDir(home));
-      return false; // a new folder is there: the old one is left alone
-    } catch (e) {
-      if (e.code !== 'ENOENT') return false;
-    }
-    ensureFolder(grimoireDir(home), options);
-    renameSync(old, stateDir(home));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // The whole state tree, in order, so no file is written before its folder is
 // there.
 export function ensureState(home, options = {}) {
-  migrateOldState(home, options);
   for (const p of [stateDir(home), runDir(home), observeDir(home)]) ensureFolder(p, options);
 }
 
@@ -182,7 +155,6 @@ export function parseSettings(text) {
 // belongs; Error('settings') when the file is missing or out of range.
 export function readSettings(home, options = {}) {
   let text;
-  migrateOldState(home, options);
   // Nothing there at all is a machine where setup has not run.
   try {
     lstatSync(stateDir(home));

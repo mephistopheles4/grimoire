@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -153,39 +153,6 @@ test('the state check follows a link or junction in place of the folder, takes a
   rmSync(join(file.home, '.grimoire', 'incantation', 'run'), { recursive: true });
   writeFileSync(join(file.home, '.grimoire', 'incantation', 'run'), 'x');
   assert.equal(await guard(file), LINES.state, 'a file where a folder belongs');
-});
-
-test('T2: the first run moves an old ~/.incantation to ~/.grimoire/incantation, settings and all, and goes on; a folder already at the new place is never overwritten', async t => {
-  const f = fixture();
-  t.after(f.remove);
-  const fresh = join(f.home, '.grimoire', 'incantation');
-  const old = join(f.home, '.incantation');
-  renameSync(fresh, old); // the shape the owner's machine has: settings, run/ and observe/ in the old place
-  rmSync(join(f.home, '.grimoire'), { recursive: true, force: true });
-  assert.equal(await guard(f), 'ok', 'the old settings are found where they were moved');
-  assert.equal(existsSync(old), false);
-  assert.equal(existsSync(join(fresh, 'settings.json')), true);
-  assert.equal(existsSync(join(fresh, 'run')) && existsSync(join(fresh, 'observe')), true);
-  // Both folders present: the old one is left alone.
-  mkdirSync(old);
-  writeFileSync(join(old, 'settings.json'), 'old');
-  assert.equal(await guard(f), 'ok');
-  assert.equal(readFileSync(join(old, 'settings.json'), 'utf8'), 'old');
-});
-
-test('T2: an old ~/.incantation that is a link is never moved', async t => {
-  const f = fixture();
-  t.after(f.remove);
-  const outside = mkdtempSync(join(tmpdir(), 'incantation-outside-'));
-  t.after(() => rmSync(outside, { recursive: true, force: true }));
-  const fresh = join(f.home, '.grimoire', 'incantation');
-  renameSync(fresh, join(outside, 'incantation'));
-  rmSync(join(f.home, '.grimoire'), { recursive: true, force: true });
-  linkFolder(join(outside, 'incantation'), join(f.home, '.incantation'));
-  // Nothing is moved into place, so the new folder is simply not there: settings
-  // missing, and the install that follows makes a fresh folder.
-  assert.equal(await guard(f), LINES.settings);
-  assert.equal(existsSync(fresh), false);
 });
 
 test('the command line exits 1 on a failed check, and prints only its fixed line', async t => {
