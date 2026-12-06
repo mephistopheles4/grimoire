@@ -36,14 +36,28 @@ const MAX_NAME = 32
 /** Letters, digits, spaces and hyphens only, so a name cannot close the tag or pass as an instruction of its own (S9.1). */
 const NAME = /^[\p{L}\p{N} -]*$/u
 
-/** The names that would make a line's tag read as the owner's, in any case (S9.1). */
-const RESERVED = new Set(['the owner', 'owner', 'you'])
+/** The names that would make a line's tag read as the owner's, as letters alone, in any case (S9.1). */
+const RESERVED = new Set(['theowner', 'owner', 'you'])
+/** Latin with Cyrillic or Greek in one name: the mix a lookalike of "the owner" needs (S9.1). */
+const LATIN = /\p{Script=Latin}/u
+const LOOKALIKE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}]/u
+/** Cyrillic and Greek letters that look like the Latin ones of the reserved names. */
+const LOOKS_LATIN: Record<string, string> = { а: 'a', е: 'e', һ: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', ѡ: 'w', ԝ: 'w', п: 'n', г: 'r', ο: 'o', υ: 'u', ν: 'v', τ: 't', η: 'n', ε: 'e', ω: 'w' }
 
-/** A name as typed, trimmed and with its spaces run together, or null when it holds anything else, is too long or is reserved. */
+/** A name as letters alone, lower case, with each lookalike letter read as the Latin one it looks like. */
+const lettersOf = (name: string) =>
+  [...name.toLowerCase()].map(letter => LOOKS_LATIN[letter] ?? letter).filter(letter => /\p{L}/u.test(letter)).join('')
+
+/**
+ * A name as typed, folded to one form (NFKC, so wide letters read as plain ones), trimmed and with its spaces run together;
+ * or null when it holds anything else, is too long, mixes Latin with Cyrillic or Greek, or reads as a reserved name.
+ */
 export function nameOf(typed: unknown): string | null {
   if (typeof typed !== 'string') return null
-  const name = typed.normalize('NFC').trim().replace(/ {2,}/g, ' ')
-  return name.length <= MAX_NAME && NAME.test(name) && !RESERVED.has(name.toLowerCase()) ? name : null
+  const name = typed.normalize('NFKC').trim().replace(/ {2,}/g, ' ')
+  if (name.length > MAX_NAME || !NAME.test(name)) return null
+  if (LATIN.test(name) && LOOKALIKE_SCRIPTS.test(name)) return null
+  return RESERVED.has(lettersOf(name)) ? null : name
 }
 
 /** What starts each line a phone says (S9.1). Only a phone the owner marked speaks as the owner. */

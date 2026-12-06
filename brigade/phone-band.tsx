@@ -11,7 +11,7 @@ import {
 } from './voice-relay.ts'
 
 // Phone access in every chat's band (docs/spec/0034-incantation-from-a-phone.md, S4.6): while the
-// switch is on, a line above the prompt says `Network access on` with the address and who has joined,
+// switch is on, a line above the prompt says `Multiplayer is on` with the address and who has joined,
 // or why nothing listens. It reads run/network, which the Brigade service writes, every 2 seconds, and
 // draws whether or not voice is on. With no file the switch is off, and the band draws no line. The names are
 // what each person typed; no lead tool reads the line.

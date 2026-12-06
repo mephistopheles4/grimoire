@@ -116,7 +116,7 @@ function qrFixed(version, size) {
 }
 
 test('a code reads back as its text, for addresses of every length up to version 10, with each mask', () => {
-  const texts = ['https://192.168.1.23:47613/', 'https://10.0.0.5:1024/', 'a', `https://192.168.100.200:47613/${'x'.repeat(150)}`, 'Zoë'];
+  const texts = ['https://192.168.1.23:47613/', 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'https://192.168.100.200:47613/#join=ABCD-EFGH', 'https://10.0.0.5:1024/', 'a', `https://192.168.100.200:47613/${'x'.repeat(150)}`, 'Zoë'];
   for (const text of texts) {
     for (const mask of [undefined, 0, 3, 7]) assert.equal(readBack(qr.qrModules(text, mask)), text, `${text.length} ${mask}`);
   }

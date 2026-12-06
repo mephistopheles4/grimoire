@@ -5,7 +5,7 @@
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { X509Certificate, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
@@ -260,7 +260,7 @@ test('S5.5: an ended certificate listens nowhere, and with none one is made', as
 
 // --- claim 4: both halves of a joined phone's key ---
 
-test('S6.1: Join needs the code: none, a wrong one or an old one is refused, and it is taken in any case, with or without its hyphen', async () => {
+test('S6.1: Join needs the code: none or a wrong one is refused, and it is taken in any case, with or without its hyphen', async () => {
   const { access, port } = await serve();
   const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', ...(code === undefined ? {} : { code }) }) });
   for (const bad of [undefined, '', 'ABCD-EFGJ', 'ABCDEFGH1', 7]) assert.deepEqual((await join(bad)).json, { refused: PHONE_SAYS.code }, String(bad));
@@ -282,7 +282,22 @@ test('S6.1: a new code at each on, of 40 random bits that are not easily taken f
   const first = access.joinCode();
   await access.off();
   await access.on();
-  assert.notEqual(access.joinCode(), first);
+  const second = access.joinCode();
+  assert.notEqual(second, first);
+  const { port } = access.listening();
+  const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code }) });
+  assert.deepEqual((await join(first)).json, { refused: PHONE_SAYS.code }, 'the code of an earlier on');
+  assert.ok(typeof (await join(second)).json.key === 'string');
+});
+
+test('S6.1: an address that sends ten wrong codes in a minute is refused before its code is checked, and a minute on it may try again', async () => {
+  const { port, held } = await serve();
+  const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code }) });
+  for (const tail of ['AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AJ', 'AK', 'AL']) assert.deepEqual((await join(`ABCD-EF${tail}`)).json, { refused: PHONE_SAYS.code });
+  assert.deepEqual((await join(CODE)).json, { refused: PHONE_SAYS.tries }, 'even the right code, so a guess past the limit learns nothing');
+  assert.ok(held.counted.includes('refused: tries'));
+  held.now += 60 * 1000;
+  assert.ok(typeof (await join(CODE)).json.key === 'string');
 });
 
 test('claim 4: Join with the code gives the two halves of a key: a Secure, HttpOnly, SameSite=Strict cookie and one for the page', async () => {
@@ -430,12 +445,14 @@ test('claim 5: more than 64 KiB of samples a second closes the socket', async ()
 });
 
 test('claim 5: pings count toward the 64 KiB a second', async () => {
-  const { port } = await serve();
+  const { port, held } = await serve();
   const phone = await joined(port);
   const { socket } = await socketOf(port, phone);
   socket.on('data', () => {});
-  socket.write(Buffer.concat(Array.from({ length: 600 }, () => clientFrame(0x9, Buffer.alloc(125)))));
+  // Samples just under the limit, then ten pings: only the pings take it over, and their pongs are too few to be left unread.
+  socket.write(Buffer.concat([clientFrame(0x2, Buffer.alloc(64 * 1024 - 100)), ...Array.from({ length: 10 }, () => clientFrame(0x9, Buffer.alloc(125)))]));
   await closed(socket);
+  assert.ok(held.counted.includes('refused: rate'), held.counted.join(', '));
 });
 
 test('claim 4: a phone holds one live socket ticket: asking again ends the one before', async () => {
@@ -474,11 +491,13 @@ test('claim 5: a connection that stalls in its handshake, or in its headers, is 
     const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done(socket));
     socket.on('error', () => {});
   });
+  const slowStarted = Date.now();
   slow.write(['GET / HTTP/1.1', 'Host: '].join('\r\n'));
   await closed(slow);
+  assert.ok(Date.now() - slowStarted < 5000, 'the headers wait');
 });
 
-test('claim 5: a ninth connection, or a third from one address, is refused', async () => {
+test('claim 5: a third connection from one address is refused', async () => {
   const { port } = await serve();
   const open = () =>
     new Promise(done => {
@@ -518,7 +537,11 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   assert.equal(nameOf('  Maya  Lin '), 'Maya Lin');
   assert.equal(nameOf('Zoë-2'), 'Zoë-2');
   for (const bad of ['a"b', 'x]', 'line\nbreak', 'a'.repeat(33), 'zero​width', 'right‮left', 7]) assert.equal(nameOf(bad), null, String(bad));
-  for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ']) assert.equal(nameOf(owner), null, `${owner}: its tag would read as the owner's`);
+  for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ', 'the-owner', 'theowner', 'ｔｈｅ ｏｗｎｅｒ', 'the оwner', 'оwnеr', 'уоu', 'ΟWNER'])
+    assert.equal(nameOf(owner), null, `${owner}: its tag would read as the owner's`);
+  for (const fine of ['Youssef', 'Owner-Lee', 'Мария', 'Ελένη', 'Tom 2']) assert.equal(nameOf(fine), fine, fine);
+  assert.equal(nameOf('Ｍａｙａ'), 'Maya', 'wide letters are read as plain ones');
+  assert.equal(nameOf('Mаya'), null, 'Latin with Cyrillic in one name');
   const { port } = await serve();
   assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya]', phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.name });
   assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'the owner', phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.name });
@@ -753,16 +776,9 @@ test('claim 3: on Windows the certificate is made, kept wrapped, served from mem
     assert.ok(!blob.includes(loaded.tls.pfx.subarray(0, 64)));
     assert.ok(!blob.includes(Buffer.from(loaded.tls.passphrase)));
   }
-  const server = https.createServer(loaded.tls, (_q, r) => r.end('ok')).listen(0, ADDRESS);
-  await new Promise(done => server.once('listening', done));
-  const peer = await new Promise((done, failed) => {
-    const socket = tls.connect({ host: ADDRESS, port: server.address().port, rejectUnauthorized: false, servername: 'grimoiretest.local' }, () => {
-      done(socket.getPeerX509Certificate());
-      socket.end();
-    });
-    socket.on('error', failed);
-  });
-  server.close();
+  // The PFX and passphrase load as Node's TLS loads them, and the certificate is read from that context:
+  // no connection, so no certificate check is turned off.
+  const peer = new X509Certificate(tls.createSecureContext(loaded.tls).context.getCertificate());
   assert.equal(peer.subjectAltName, `DNS:grimoiretest.local, IP Address:${ADDRESS}`);
   assert.equal(peer.fingerprint256.replace(/:/g, '').toLowerCase(), loaded.sha256);
   assert.equal(peer.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');

@@ -277,7 +277,8 @@ export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
   renew: "This computer's address changed. Type /incantation phone renew; each phone then goes past the warning once more.",
 }
 
-const RENEW_MS = 30 * 24 * 60 * 60 * 1000
+/** How near its end the phone certificate is when the band and the on reply say to renew it. */
+export const RENEW_MS = 30 * 24 * 60 * 60 * 1000
 
 /** The band's lines: `Multiplayer is on` with the address and who has joined, or why nothing listens; then what to do. */
 export function phoneBandLines(band: PhoneBand, now: number): string[] {

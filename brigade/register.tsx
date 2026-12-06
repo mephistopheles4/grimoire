@@ -4044,7 +4044,7 @@ export const register: Register = on => {
   registerVoicePage(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
   registerPhoneCommands(on)
-  // Network access on, above the prompt in every chat while phone access is on.
+  // Multiplayer is on, above the prompt in every chat while the switch is on.
   registerPhoneBand(on)
 
   on('session.start', async ($, e, next) => {

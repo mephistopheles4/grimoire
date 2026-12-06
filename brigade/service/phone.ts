@@ -34,7 +34,7 @@ export type Certificate = {
 /** Why nothing listens while the switch is on (S4.4, S5.5). */
 export type Why = Extract<Network, { refused: string }>['refused'] | 'port' | 'expired' | 'certificate' | 'renew'
 
-/** What the band and `/incantation phones` show. Names and addresses go to this computer's own band alone (S10). */
+/** What the band and `/incantation phones` show. Addresses go to this computer's own band alone; names also go to the note and the phones reply, which reach the model's provider (S10). */
 export type PhoneStatus = {
   isOn: boolean
   /** The address to open on a phone, while something listens. */
@@ -70,7 +70,7 @@ export type PhoneOptions = {
   /** Makes the join code at each `on`. Here for the tests. */
   newCode?(): string
   /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. */
-  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number }
+  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; wrongCodes?: number }
 }
 
 export type PhoneAccess = {
@@ -113,6 +113,9 @@ const MAX_FRAME = 64 * 1024
 /** RFC 6455, 5.5: a control frame carries at most 125 bytes. */
 const MAX_CONTROL = 125
 const MAX_PER_SECOND = 64 * 1024
+/** Wrong join codes one address may send in a minute; past it, its joins are refused before the code is checked (S6.1). */
+const MAX_WRONG_CODES = 10
+const WRONG_CODES_MS = 60 * 1000
 
 /** What a phone may call (S7.6). `voice_start` is not here: a phone cannot start voice. */
 const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute', 'voice_stop'])
@@ -216,6 +219,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   /** One `on`, `off` or check at a time. */
   let turn: Promise<unknown> = Promise.resolve()
   const tickets = new Map<string, { id: string; cookie: Buffer; until: number }>()
+  /** Wrong join codes by the address that sent them, for the last minute (S6.1). */
+  const wrongCodes = new Map<string, { count: number; since: number }>()
   const sockets = new Map<string, Set<Duplex>>()
   const connections = new Set<Socket>()
 
@@ -388,15 +393,25 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   }
 
   async function joinPhone({ person, phone, code: typed }: { person?: unknown; phone?: unknown; code?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const from = request.socket.remoteAddress ?? ''
+    const at = now()
+    for (const [address, tried] of wrongCodes) if (tried.since + WRONG_CODES_MS <= at) wrongCodes.delete(address)
+    const tried = wrongCodes.get(from)
+    if (tried && tried.count >= (options.limits?.wrongCodes ?? MAX_WRONG_CODES)) {
+      counted('refused: tries')
+      return replyJson(response, { refused: PHONE_SAYS.tries })
+    }
     const given = codeOf(typed)
     if (code === undefined || given === undefined || !same(sha(given), sha(code))) {
+      if (tried) tried.count += 1
+      else wrongCodes.set(from, { count: 1, since: at })
       counted('refused: code')
       return replyJson(response, { refused: PHONE_SAYS.code })
     }
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
     if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
-    const joined = store.join(personName, phoneName, request.socket.remoteAddress ?? '', now())
+    const joined = store.join(personName, phoneName, from, at)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
     changed()
     const { phone: record, key } = joined

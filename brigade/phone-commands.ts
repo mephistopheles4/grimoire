@@ -11,6 +11,7 @@ import {
 } from './roster.ts'
 import {
   PHONE_WHY_SAYS,
+  RENEW_MS,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { PhoneWhy } from './mic-view.ts'
@@ -27,7 +28,7 @@ import {
 // Phone access, as the owner switches it at this computer (docs/spec/0034-incantation-from-a-phone.md,
 // S4.1): `/incantation phone on`, `off`, `renew` and `erase`, `/incantation phones`, and Disconnect and
 // This is me by the number that list gives. The mod answers each itself, and the model gets no turn.
-// Each counts only as the owner typed it here: `mayCommand` is the one gate, which P6 may change.
+// Each counts only as the owner typed it here: `mayCommand` is the one gate (S4.1).
 
 /** What the service answers of phone access. */
 export type PhoneStatus = {
@@ -57,8 +58,8 @@ export function phoneCommand(args: unknown): PhoneCommand | undefined {
 
 /**
  * The one gate of S4.1: a command counts only when the owner pressed Enter at this computer's prompt,
- * origin `composer`, and not `sdk`, `bridge` or any other kind. P6 measures what a phone and Remote
- * Control send; until it has run, claim 2 stays open, and this is the place it changes.
+ * origin `composer`, and not `sdk`, `bridge` or any other kind. P6 found a command typed at this
+ * computer comes as `composer` and one from Remote Control as `bridge`, so the gate holds as written (S4.1, P6).
  */
 export const mayCommand = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'composer'
 
@@ -71,13 +72,12 @@ export const PHONE_COMMAND_SAYS = {
   none: 'No phone has joined.',
 } as const
 
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The notice when multiplayer is on (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
   if (!status.isOn) return PHONE_COMMAND_SAYS.off
   if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}`
-  const ends = status.endsAt !== undefined && status.endsAt - now < 30 * DAY_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
+  const ends = status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
   return `${onNote(status.link)}${ends}`
 }
 

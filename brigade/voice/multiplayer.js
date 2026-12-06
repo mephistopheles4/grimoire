@@ -75,7 +75,8 @@ function createMultiplayer(given) {
   async function copy() {
     if (!state.link) return;
     try {
-      await navigator.clipboard.writeText(joinLink());
+      // The address alone: a clipboard can be synced off this computer, so the code stays out of it (S10).
+      await navigator.clipboard.writeText(state.link);
       copied = true;
       redraw();
       setTimeout(() => {

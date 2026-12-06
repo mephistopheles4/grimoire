@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -568,6 +568,7 @@ async function openInBrowser(view, options = {}) {
   const around = (window, app) => Object.assign(window, {
     sessionStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), clear: () => kept.clear() },
     location: { hash: '#the-code' }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
+    navigator: { platform: 'Win32', clipboard: { writeText: async text => (server.copied = text) } },
     fetch: async (path, { body }) => {
       const { tool, inputs } = JSON.parse(body);
       const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
@@ -866,8 +867,11 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(toggle.getAttribute('aria-checked'), 'true');
   const code = pop.all().find(node => node.tag === 'svg');
   assert.equal(code.getAttribute('viewBox'), '0 0 37 37', 'version 3, with its quiet zone');
-  assert.match(code.kids[0].getAttribute('d'), /^(M\d+ \d+h1v1h-1z)+$/);
-  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopyCode ABCD-EFGHScan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
+  const qr = new Function(`${readFileSync(new URL('../brigade/voice/qr.js', import.meta.url), 'utf8')}; return { qrModules, qrPath };`)();
+  assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
+  await pressIn(pop, 'Copy');
+  assert.equal(server.copied, 'https://192.168.1.23:47613/', 'S10: Copy puts the address alone in the clipboard, which can be synced off this computer');
+  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHScan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
   assert.match(seen(), /Multiplayer is on\. People on this Wi-Fi who have the code can join this session at https:\/\/192\.168\.1\.23:47613\/ and talk to it\. Nobody has joined yet\.Turn off/, 'S4.6: the page says so too');
   assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
   server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: '\u202eevil', phone: 'x' }] };
