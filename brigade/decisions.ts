@@ -46,6 +46,9 @@ export type DecisionEntry = {
 
 /** A session's decision log file. `next` only ever goes up, so an id is never reused. */
 export type DecisionLog = { kind: 'decisions'; v: 1; next: number; project: string | null; entries: DecisionEntry[] }
+/** One part of a session's decision archive (spec 0036, S3): a log's fields
+ *  with its own kind, holding entries moved out of the log. */
+export type ArchivePart = Omit<DecisionLog, 'kind'> & { kind: 'archive' }
 
 /** A mark's state: read, flagged (and so read), or unflagged (read, not flagged). */
 export type MarkState = 'read' | 'flagged' | 'unflagged'
@@ -56,6 +59,9 @@ export type MarksFile = { kind: 'marks'; v: 1; marks: Mark[] }
 
 export const MAX_ENTRIES = 500
 export const MAX_LOG_BYTES = 256 * 1024
+/** An archive part's caps (spec 0036, S3); the number of parts has none. */
+export const MAX_ARCHIVE_ENTRIES = 2000
+export const MAX_ARCHIVE_BYTES = 1024 * 1024
 export const MAX_MARKS = 2000
 // 256 KiB since 0.89.0 (spec 444 q14): one Mark all as read press adds up to 500
 // marks, and the 2,000-mark count fits beside them for the entry ids that
@@ -442,6 +448,18 @@ function checkEntry(i: number, v: unknown): Checked<DecisionEntry> {
  *  `next`, and an `answers` that names an earlier entry, waiting if it is
  *  still there, and answered by no other. */
 export function checkLog(raw: string): Checked<DecisionLog> {
+  const c = checkFile(raw, 'decisions')
+  return 'error' in c ? c : { value: { ...c.value, kind: 'decisions' } }
+}
+
+/** An archive part's text (spec 0036, S3), held to `checkLog`'s rules with
+ *  the kind `archive`, so a log never reads as a part, nor a part as a log. */
+export function checkArchive(raw: string): Checked<ArchivePart> {
+  const c = checkFile(raw, 'archive')
+  return 'error' in c ? c : { value: { ...c.value, kind: 'archive' } }
+}
+
+function checkFile(raw: string, kind: 'decisions' | 'archive'): Checked<Omit<DecisionLog, 'kind'>> {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -451,7 +469,7 @@ export function checkLog(raw: string): Checked<DecisionLog> {
   if (!isRecord(parsed)) return { error: 'the decision log is not an object' }
   const keys = Object.keys(parsed)
   if (keys.length !== 5 || !['kind', 'v', 'next', 'project', 'entries'].every(k => keys.includes(k))) return { error: 'the decision log does not have exactly its five fields' }
-  if (parsed.kind !== 'decisions' || parsed.v !== 1) return { error: 'the file is not a decision log of version 1' }
+  if (parsed.kind !== kind || parsed.v !== 1) return { error: kind === 'decisions' ? 'the file is not a decision log of version 1' : 'the file is not an archive part of version 1' }
   if (!isWhole(parsed.next) || parsed.next < 1) return { error: 'the decision log\'s next is not a whole number from 1' }
   if (parsed.project !== null && (typeof parsed.project !== 'string' || !DIGEST.test(parsed.project))) return { error: 'the decision log\'s project is not a digest or null' }
   if (!Array.isArray(parsed.entries)) return { error: 'the decision log\'s entries is not a list' }
@@ -474,7 +492,7 @@ export function checkLog(raw: string): Checked<DecisionLog> {
     byId.set(e.value.id, e.value)
     entries.push(e.value)
   }
-  return { value: { kind: 'decisions', v: 1, next: parsed.next, project: parsed.project as string | null, entries } }
+  return { value: { v: 1, next: parsed.next, project: parsed.project as string | null, entries } }
 }
 
 /** A log with no entries yet. */
@@ -509,11 +527,14 @@ export type Unpaired = { unpaired?: 'none' | 'answered'; suffixed?: false }
 /** Appends one entry, stamping its id from `next`, its time and its level.
  *  Past 500 entries or 256 KiB, entries the owner has marked read and not
  *  flagged drop first, oldest first: never an unread or flagged one, a
- *  waiting one no entry answers, or an Owner, Pane or alarm one. With nothing
- *  left to drop it refuses, and the log given is never changed. An `answers`
+ *  waiting one no entry answers, or an Owner, Pane or alarm one. Still over,
+ *  the oldest Lead and Relayed entries that are no open wait and answer no
+ *  kept entry move, unread or flagged, and come back as `moved` for the
+ *  archive (spec 0036, S4). With nothing left to drop or move it refuses, and
+ *  the log given is never changed. An `answers`
  *  that names no open wait is not refused: the entry is written unpaired, with
  *  the id it named at the end of its question while there is room (spec 0011 S5). */
-export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): Checked<{ log: DecisionLog; entry: DecisionEntry } & Unpaired> {
+export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): Checked<{ log: DecisionLog; entry: DecisionEntry; moved: DecisionEntry[] } & Unpaired> {
   const c = o.fixed === true ? checkFixed(raw) : checkInput(raw)
   if ('error' in c) return c
   const f = c.value
@@ -556,17 +577,18 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
   const sizes = kept.map(e => bytes(JSON.stringify(e)))
   let total = frame + sizes.reduce((a, b) => a + b, 0) + Math.max(kept.length - 1, 0)
   const fits = () => (o.fixed === true || kept.length <= MAX_ENTRIES) && total <= MAX_LOG_BYTES
+  const answered = new Set(kept.map(e => e.answers).filter(a => a !== ''))
+  // An entry the drop and the move may take: Lead or Relayed, no open wait,
+  // and no answer to a waiting entry still kept, so that entry is never drawn
+  // as waiting again nor answered twice.
+  const loose = (e: DecisionEntry) =>
+    TOOL_SOURCES.includes(e.source) && (!e.waiting || answered.has(e.id)) && !(e.answers !== '' && kept.some(x => x.id === e.answers))
   if (!fits()) {
-    const answered = new Set(kept.map(e => e.answers).filter(a => a !== ''))
     const sid = o.sid ?? ''
     for (let i = 0; i < kept.length - 1 && !fits(); ) {
       const e = kept[i]!
       const state = o.read.get(markKey(sid, e.id, e.at))
-      // An answer stays while the waiting entry it answers does, so that
-      // entry is never drawn as waiting again nor answered twice.
-      const answering = e.answers !== '' && kept.some(x => x.id === e.answers)
-      const drops = TOOL_SOURCES.includes(e.source) && (state === 'read' || state === 'unflagged') && (!e.waiting || answered.has(e.id)) && !answering
-      if (!drops) {
+      if (!((state === 'read' || state === 'unflagged') && loose(e))) {
         i++
         continue
       }
@@ -575,13 +597,86 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
       sizes.splice(i, 1)
     }
   }
+  // Spec 0036 S4.
+  const moved: DecisionEntry[] = []
+  for (let i = 0; i < kept.length - 1 && !fits(); ) {
+    const e = kept[i]!
+    if (!loose(e)) {
+      i++
+      continue
+    }
+    moved.push(e)
+    total -= (sizes[i] ?? 0) + 1
+    kept.splice(i, 1)
+    sizes.splice(i, 1)
+  }
   if (!fits()) return { error: FULL }
   const next: DecisionLog = { ...log, next: log.next + 1, entries: kept }
-  return 'error' in serializeLog(next) ? { error: FULL } : { value: { log: next, entry, ...marked } }
+  return 'error' in serializeLog(next) ? { error: FULL } : { value: { log: next, entry, moved, ...marked } }
 }
 
-/** An append's refusal when nothing can drop: fixed words the tool answers with. */
-export const FULL = 'the decision log is full: no entry can drop'
+/** An append's refusal when nothing can drop or move (spec 0036, S7): fixed words the tool answers with. */
+export const FULL = "the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab"
+
+// --- the archive (spec 0036) ------------------------------------------------------
+
+/** An archive part as the text the writer saves, measured against its caps. */
+export function serializeArchive(part: ArchivePart): Checked<string> {
+  const t = JSON.stringify(part)
+  return bytes(t) > MAX_ARCHIVE_BYTES || part.entries.length > MAX_ARCHIVE_ENTRIES ? { error: 'the archive part is over its cap' } : { value: t }
+}
+
+/** The part without its Lead and Relayed entries the owner has marked read and
+ *  not flagged (S5); the same part when none drop. */
+export function pruneArchive(part: ArchivePart, read: ReadonlyMap<string, MarkState>, sid: string): ArchivePart {
+  const entries = part.entries.filter(e => {
+    const state = read.get(markKey(sid, e.id, e.at))
+    return !(TOOL_SOURCES.includes(e.source) && (state === 'read' || state === 'unflagged'))
+  })
+  return entries.length === part.entries.length ? part : { ...part, entries }
+}
+
+/** What a move writes (S4.5): `newest`, the newest part again, and `added`, a
+ *  new part numbered one above it; each only when it is to be written. */
+export type ArchiveWrite = { newest?: ArchivePart; added?: ArchivePart }
+
+/** The moved entries added to the newest part, once that part is pruned; a
+ *  moved entry whose id is not above the part's last one is a copy and is left
+ *  out. Past the part's caps, the moved entries open a new part. */
+export function archiveMove(
+  newest: ArchivePart | undefined,
+  moved: readonly DecisionEntry[],
+  o: { next: number; project: string | null; read: ReadonlyMap<string, MarkState>; sid: string },
+): ArchiveWrite {
+  const pruned = newest === undefined ? undefined : pruneArchive(newest, o.read, o.sid)
+  const last = Number(pruned?.entries.at(-1)?.id ?? 0)
+  const take = moved.filter(e => Number(e.id) > last)
+  const changed: ArchiveWrite = pruned !== undefined && pruned !== newest ? { newest: pruned } : {}
+  if (take.length === 0) return changed
+  const fresh: ArchivePart = { kind: 'archive', v: 1, next: o.next, project: o.project, entries: [...take] }
+  if (pruned === undefined) return { added: fresh }
+  const grown: ArchivePart = { ...pruned, next: Math.max(pruned.next, o.next), entries: [...pruned.entries, ...take] }
+  return 'error' in serializeArchive(grown) ? { ...changed, added: fresh } : { newest: grown }
+}
+
+/** A session's log and its archive parts as the tab reads them (S6): the log
+ *  first, then each part by its number, each entry once. An archived entry
+ *  whose id the log or an earlier part holds is left out. */
+export function withArchive(
+  sid: string,
+  writer: string,
+  log: DecisionLog | undefined,
+  parts: readonly { n: number; part: ArchivePart }[],
+): ReadLog[] {
+  const seen = new Set(log?.entries.map(e => e.id) ?? [])
+  const out: ReadLog[] = log === undefined ? [] : [{ sid, writer, log }]
+  for (const { n, part } of [...parts].sort((a, b) => a.n - b.n)) {
+    const entries = part.entries.filter(e => !seen.has(e.id))
+    for (const e of entries) seen.add(e.id)
+    out.push({ sid, writer, log: { ...part, kind: 'decisions', entries }, part: n })
+  }
+  return out
+}
 
 /** The ids missing below `next` that the cap rule does not explain: none when
  *  the log sits at a cap, where drops happen; else every gap. */
@@ -740,8 +835,9 @@ export function dropsLiveMark(
 
 // --- what the tab draws (S5.4) --------------------------------------------------
 
-/** One log as the pane read it: its session id, the writer's drawn name and the log. */
-export type ReadLog = { sid: string; writer: string; log: DecisionLog }
+/** One log as the pane read it: its session id, the writer's drawn name and the
+ *  log; for one of the log's archive parts (spec 0036), its number as `part`. */
+export type ReadLog = { sid: string; writer: string; log: DecisionLog; part?: number }
 /** One entry in the tab, with its log's session id and writer. */
 export type Row = { sid: string; writer: string; entry: DecisionEntry }
 

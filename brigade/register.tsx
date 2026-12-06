@@ -47,6 +47,7 @@ import {
   parseLinear,
   parseLink,
   parsePrList,
+  placeArchive,
   placeDecisions,
   placeMarks,
   placeRoster,
@@ -102,11 +103,17 @@ import type { GhPr, HostOs, LinkParts, Placed, SessionRow, StatAnswer } from './
 import {
   FULL,
   LEVEL_NAMES,
+  MAX_ARCHIVE_BYTES,
   MAX_LOG_BYTES,
   MAX_MARKS_BYTES,
   HISTORY_PAGE,
   addMarks,
   appendEntry,
+  archiveMove,
+  checkArchive,
+  pruneArchive,
+  serializeArchive,
+  withArchive,
   checkInput,
   checkAsk,
   mapInput,
@@ -169,7 +176,7 @@ import {
   messagesFile, newest, readKept,
 // @ts-ignore TS5097: Node needs the extension.
 } from './messages.ts'
-import type { DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
+import type { ArchivePart, DecisionEntry, DecisionLog, EntryInput, Level, MarkState, MarksFile, ReadLog, Row, Unpaired } from './decisions.ts'
 import {
   CACHE_CELLS,
   EMPTY_USAGE,
@@ -794,9 +801,10 @@ async function movesOf($: EngineInterface): Promise<Moves> {
 // reload starts it over, which costs one read per file. A read's error message
 // is dropped.
 
-type Kind = 'decisions' | 'marks'
-const CAPS: Record<Kind, number> = { decisions: MAX_LOG_BYTES, marks: MAX_MARKS_BYTES }
-type KindFile = DecisionLog | MarksFile
+// The decision archive's parts (spec 0036) are a third kind, each by its number.
+type Kind = 'decisions' | 'marks' | 'archive'
+const CAPS: Record<Kind, number> = { decisions: MAX_LOG_BYTES, marks: MAX_MARKS_BYTES, archive: MAX_ARCHIVE_BYTES }
+type KindFile = DecisionLog | MarksFile | ArchivePart
 // What one read of a file gave: the checked file, or undefined when it failed
 // a check.
 type KindRead = { value: KindFile | undefined }
@@ -835,20 +843,21 @@ let markFailed = false
 let marksFull = false
 let readingDecisions = false
 
-function placeKind($: EngineInterface, at: Where, kind: Kind, sid: string): Promise<Placed> {
+function placeKind($: EngineInterface, at: Where, kind: Kind, sid: string, part = 1): Promise<Placed> {
   const stat = (path: string) => statPath($, path)
+  if (kind === 'archive') return placeArchive(at.config, at.plugin, sid, part, stat)
   return kind === 'decisions' ? placeDecisions(at.config, at.plugin, sid, stat) : placeMarks(at.config, at.plugin, sid, stat)
 }
 
 // A file of a kind, placed again by the path rule for its session id, its size
 // checked before the read and its length after. No value on any failure.
-async function readKind($: EngineInterface, at: Where, kind: Kind, sid: string): Promise<KindRead> {
+async function readKind($: EngineInterface, at: Where, kind: Kind, sid: string, part?: number): Promise<KindRead> {
   try {
-    const placed = await placeKind($, at, kind, sid)
+    const placed = await placeKind($, at, kind, sid, part)
     if ('refused' in placed || placed.existing === undefined || placed.existing.size > CAPS[kind]) return { value: undefined }
     const text = String(await $.fs.read(placed.file))
     if (new TextEncoder().encode(text).length > CAPS[kind]) return { value: undefined }
-    const checked = kind === 'decisions' ? checkLog(text) : checkMarks(text)
+    const checked = kind === 'decisions' ? checkLog(text) : kind === 'archive' ? checkArchive(text) : checkMarks(text)
     if ('error' in checked) return { value: undefined }
     return { value: checked.value }
   } catch {
@@ -858,7 +867,7 @@ async function readKind($: EngineInterface, at: Where, kind: Kind, sid: string):
 
 // One listing entry the reads may take: a plain file named by a session id,
 // with its size and time.
-type Listed = { sid: string; size: number; mtimeMs: number }
+type Listed = { sid: string; size: number; mtimeMs: number; part?: number }
 
 // This session's own file of a kind, as the path rule placed it, by its own
 // stat; the folder is not listed. The tab reads its decision log and marks
@@ -875,13 +884,38 @@ async function ownKind($: EngineInterface, at: Where, kind: Kind) {
   return { refused: false as const, placed, own }
 }
 
+// The cache's key: kind and session id, and an archive part's number.
+const heldKey = (kind: Kind, sid: string, part?: number) => (part === undefined ? `${kind} ${sid}` : `${kind} ${sid} ${part}`)
+
+// This session's archive parts as the path rule places them, from 1 up to the
+// first that is missing (spec 0036, S3), each with its stat for the cache.
+// `damaged` lists the parts refused as files, so a reader skips them and a
+// writer passes them by; `refused` is a refusal on the way to the folder, or the cap on damaged parts.
+async function ownParts($: EngineInterface, at: Where) {
+  const found: (Listed & { part: number })[] = []
+  const damaged: number[] = []
+  for (let n = 1; ; n++) {
+    const placed = await placeKind($, at, 'archive', at.id, n)
+    if ('refused' in placed) {
+      // A folder whose every path fails is no archive: a hundred damaged parts in all end the walk, which then reads as refused.
+      if (placed.ofFile !== true || damaged.length >= 100) return { found, damaged, refused: true as const, last: n - 1 }
+      damaged.push(n)
+      continue
+    }
+    if (placed.existing === undefined) return { found, damaged, refused: false as const, last: n - 1 }
+    const s = await $.fs.stat(placed.file, { resolve: true }).catch(() => undefined)
+    if (s === undefined || typeof s.mtimeMs !== 'number') damaged.push(n)
+    else found.push({ sid: at.id, size: s.size, mtimeMs: s.mtimeMs, part: n })
+  }
+}
+
 // One file through the cache: read again only when its size or time moved.
 // Returns the checked file, and whether this call read it.
 async function heldFile($: EngineInterface, at: Where, kind: Kind, f: Listed) {
-  const k = `${kind} ${f.sid}`
+  const k = heldKey(kind, f.sid, f.part)
   const was = held.get(k)
   if (was !== undefined && was.size === f.size && was.mtimeMs === f.mtimeMs) return { value: was.value, fresh: false }
-  const got = await readKind($, at, kind, f.sid)
+  const got = await readKind($, at, kind, f.sid, f.part)
   held.set(k, { size: f.size, mtimeMs: f.mtimeMs, ...got })
   return { ...got, fresh: true }
 }
@@ -900,6 +934,8 @@ async function readDecisions($: EngineInterface, live: () => boolean) {
     const next: TabRead = { ...EMPTY_READ, logs: [], marks: [], sid: at.id }
     let changed = false
     const kept = new Set<string>()
+    const ahead = (entries: DecisionEntry[]) => entries.filter(e => e.at <= now + AHEAD_MS)
+    let ownLog: DecisionLog | undefined
     for (const kind of ['decisions', 'marks'] as const) {
       // The tab reads this session's own decision log and marks file alone
       // (issue 509, ADR 0017).
@@ -919,10 +955,28 @@ async function readDecisions($: EngineInterface, live: () => boolean) {
         if (!live()) return
         changed ||= got.fresh
         if (got.value === undefined) next.skipped++
-        else if (got.value.kind === 'decisions') next.logs.push({ sid: f.sid, writer: '', log: { ...got.value, entries: got.value.entries.filter(e => e.at <= now + AHEAD_MS) } })
-        else next.marks.push({ sid: f.sid, file: got.value })
+        else if (got.value.kind === 'decisions') ownLog = { ...got.value, entries: ahead(got.value.entries) }
+        else if (got.value.kind === 'marks') next.marks.push({ sid: f.sid, file: got.value })
       }
     }
+    // This session's archive parts (spec 0036, S6), drawn with its log, each entry once.
+    const p = await ownParts($, at)
+    if (!live()) return
+    next.skipped += p.damaged.length + (p.refused ? 1 : 0)
+    const parts: { n: number; part: ArchivePart }[] = []
+    for (const f of p.found) {
+      kept.add(heldKey('archive', f.sid, f.part))
+      if (f.mtimeMs > now + AHEAD_MS) {
+        next.skipped++
+        continue
+      }
+      const got = await heldFile($, at, 'archive', f)
+      if (!live()) return
+      changed ||= got.fresh
+      if (got.value?.kind === 'archive') parts.push({ n: f.part, part: { ...got.value, entries: ahead(got.value.entries) } })
+      else next.skipped++
+    }
+    next.logs = withArchive(at.id, '', ownLog, parts)
     for (const k of [...held.keys()]) {
       if (!kept.has(k)) {
         held.delete(k)
@@ -1019,9 +1073,37 @@ async function writeMarksNow($: EngineInterface, rows: readonly Row[], state: 'r
     // The tab shows the mark at once; the next read finds the file again.
     held.delete(`marks ${at.id}`)
     tabRead = { ...tabRead, marks: [...tabRead.marks.filter(m => m.sid !== at.id), { sid: at.id, file: value }] }
+    // The parts holding an entry just marked lose what the owner read (spec
+    // 0036, S5), in the log's queue; the mark stands whatever the prune does.
+    const keys = new Set(rows.map(r => markKey(r.sid, r.entry.id, r.entry.at)))
+    const touched = tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined && l.log.entries.some(e => keys.has(markKey(l.sid, e.id, e.at))))
+    if (touched.length > 0) void logTurn(() => pruneParts($, at, touched.map(l => l.part!))).catch(() => undefined)
     return true
   } catch {
     return false
+  }
+}
+
+// Each part named, read again and held to its check, without the entries the
+// owner read and did not flag, written only when that changed. A part that
+// fails anything is left as it is; the next prune tries again.
+async function pruneParts($: EngineInterface, at: Where, numbers: readonly number[]) {
+  const now = await $.clock.now()
+  const read = await readMarks($, at, now)
+  for (const n of numbers) {
+    const got = await readKind($, at, 'archive', at.id, n)
+    if (got.value?.kind !== 'archive') continue
+    const pruned = pruneArchive(got.value, read, at.id)
+    const text = serializeArchive(pruned)
+    if (pruned === got.value || 'error' in text) continue
+    const placed = await placeKind($, at, 'archive', at.id, n)
+    if ('refused' in placed) continue
+    await $.fs.write(placed.file, text.value)
+    held.delete(heldKey('archive', at.id, n))
+    tabRead = {
+      ...tabRead,
+      logs: tabRead.logs.map(l => (l.sid === at.id && l.part === n ? { ...l, log: { ...l.log, entries: l.log.entries.filter(e => pruned.entries.some(x => x.id === e.id)) } } : l)),
+    }
   }
 }
 
@@ -2407,20 +2489,51 @@ async function appendToLog($: EngineInterface, at: Where, raw: unknown, o: Appen
     log = was.value
   }
   const now = await $.clock.now()
-  // The marks are read only when the log is full and an entry must drop.
-  const opts = { at: now, level: o.level, read: new Map(), sid: at.id, fixed: o.fixed }
+  // The marks are read only when the log is full and an entry must drop or
+  // move, so a read entry drops and is never archived (spec 0036, S4.4).
+  const opts = { at: now, level: o.level, read: new Map<string, MarkState>(), sid: at.id, fixed: o.fixed }
   let r = appendEntry(log, raw, opts)
-  if ('error' in r && r.error === FULL) r = appendEntry(log, raw, { ...opts, read: await allReadMarks($, at, now) })
+  if (('error' in r && r.error === FULL) || ('value' in r && r.value.moved.length > 0)) {
+    opts.read = await allReadMarks($, at, now)
+    r = appendEntry(log, raw, opts)
+  }
   // Any other error is one the lead cannot fix by sending the call again, such as the clock's.
-  if ('error' in r) return { refused: r.error === FULL ? 'the decision log is full: review the Decisions tab' : r.error }
+  if ('error' in r) return { refused: r.error }
   const text = serializeLog(r.value.log)
-  if ('error' in text) return { refused: 'the decision log is full: review the Decisions tab' }
+  if ('error' in text) return { refused: FULL }
+  // What moved goes to the archive's newest part, or a new one (S4.5).
+  const parts = new Map(tabRead.logs.filter(l => l.sid === at.id && l.part !== undefined).map(l => [l.part!, l]))
+  const writes: { n: number; part: ArchivePart }[] = []
+  if (r.value.moved.length > 0) {
+    const p = await ownParts($, at)
+    if (p.refused) return { refused: 'path: the decision archive path failed its check' }
+    const last = p.found.at(-1)
+    let newest: ArchivePart | undefined
+    if (last !== undefined && last.part === p.last) {
+      const got = await readKind($, at, 'archive', at.id, last.part)
+      if (got.value?.kind === 'archive') newest = got.value
+    }
+    const w = archiveMove(newest, r.value.moved, { next: r.value.log.next, project: r.value.log.project, read: opts.read, sid: at.id })
+    if (w.newest !== undefined) writes.push({ n: p.last, part: w.newest })
+    if (w.added !== undefined) writes.push({ n: p.last + 1, part: w.added })
+  }
+  const texts = writes.map(({ part }) => serializeArchive(part))
+  if (texts.some(t => 'error' in t)) return { refused: FULL }
   if (o.signal?.aborted === true) return { refused: 'abandoned: the call ran out of time or was interrupted before its write' }
   if (o.progress !== undefined) o.progress.written = true
+  // The archive first, then the log (S4.6): a failure between leaves a copy, never a loss.
+  for (const [i, { n, part }] of writes.entries()) {
+    const placed = await placeKind($, at, 'archive', at.id, n)
+    if ('refused' in placed) throw new Error('The archive part could not be placed.')
+    await $.fs.write(placed.file, (texts[i] as { value: string }).value)
+    held.delete(heldKey('archive', at.id, n))
+    parts.set(n, { sid: at.id, writer: '', log: { ...part, kind: 'decisions' }, part: n })
+  }
   await $.fs.write(placed.file, text.value)
   // The tab shows the entry at once; the next read finds the file again.
   held.delete(`decisions ${at.id}`)
-  tabRead = { ...tabRead, logs: [...tabRead.logs.filter(l => l.sid !== at.id), { sid: at.id, writer: '', log: r.value.log }] }
+  const kept = [...parts.values()].map(l => ({ n: l.part!, part: { ...l.log, kind: 'archive' as const } }))
+  tabRead = { ...tabRead, logs: [...tabRead.logs.filter(l => l.sid !== at.id), ...withArchive(at.id, '', r.value.log, kept)] }
   await update($, decisionsSeen, n => ((typeof n === 'number' ? n : 0) + 1) % 1000000)
   const { log: _, ...appended } = r.value
   return appended
@@ -4656,7 +4769,7 @@ export const register: Register = on => {
     const dTotal = dDrawn.size
     const dMatching = [...dDrawn.values()].filter(r => matchesSearch(r.entry, r.writer, words)).length
     // Counted on the logs as read, before the entries out of shape are left out.
-    const dMissing = tabRead.logs.reduce((n, l) => n + missingIds(l.log), 0)
+    const dMissing = tabRead.logs.reduce((n, l) => n + (l.part === undefined ? missingIds(l.log) : 0), 0)
     const dOdd = tabRead.logs.reduce((n, l) => n + l.log.entries.filter(x => !inFixedShape(x)).length, 0)
     // The level in force for this session, and whether its reset's entry is late.
     await read($, autonomy)
@@ -5677,7 +5790,7 @@ export const register: Register = on => {
     const labelOf = (r: Row) => sourceLabel(r.entry, r.writer, r.entry.source === 'owner' && ownerWrote.has(ownerKey(r.sid, r.entry)))
     // A waiting entry's headline names its answer, as the lead records it.
     const answerOf = (r: Row): DecisionEntry | undefined =>
-      r.entry.waiting ? tabRead.logs.find(l => l.sid === r.sid)?.log.entries.find(x => x.answers === r.entry.id) : undefined
+      r.entry.waiting ? tabRead.logs.filter(l => l.sid === r.sid).flatMap(l => l.log.entries).find(x => x.answers === r.entry.id) : undefined
     const headline = (r: Row) => {
       if (!r.entry.waiting) return oneLine(r.entry.pick, 300)
       const a = answerOf(r)
