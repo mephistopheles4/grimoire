@@ -40,7 +40,7 @@ _Avoid_: decision register, audit log
 
 **Decision archive**:
 The entries a full decision log moved out unread or flagged, kept beside it in
-parts the Decisions tab still draws, until the owner reads them.
+parts the Decisions tab still draws, until the owner reads them without flagging them.
 _Avoid_: overflow, backlog
 
 **Decision source**:

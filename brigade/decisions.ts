@@ -597,8 +597,7 @@ export function appendEntry(log: DecisionLog, raw: unknown, o: AppendOptions): C
       sizes.splice(i, 1)
     }
   }
-  // Spec 0036 S4: still over, the oldest loose entries move to the archive,
-  // unread and flagged alike, so the append is never refused for them.
+  // Spec 0036 S4.
   const moved: DecisionEntry[] = []
   for (let i = 0; i < kept.length - 1 && !fits(); ) {
     const e = kept[i]!

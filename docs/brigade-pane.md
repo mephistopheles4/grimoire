@@ -159,8 +159,8 @@ marks everything under To review read in one write: every card of this
 session's log, Lead, Relayed, waiting entries and alarms, including its own
 waiting entries that no Relayed entry answers. It ignores the search: it takes everything
 under To review, whatever is typed. The label does not carry a count. A press
-takes up to 500 entries; with more under To review, the heading draws again
-and the next press takes the rest. A press marks nothing if the set
+takes up to 500 entries; each press takes up to 500 more, until To review
+is empty. A press marks nothing if the set
 changed since the pane last drew it, or if your marks file is so full that the
 write would push out marks of entries you read. A question marked read keeps
 its link, so an answer logged later still pairs with it.
@@ -170,9 +170,9 @@ Past its cap of 500 entries or 256 KiB, entries you read and did not flag drop,
 and then the oldest unread or flagged ones move to the decision archive beside
 the log, `brigade/archive/`, in parts of at most 2,000 entries and 1 MiB. The
 tab draws archived entries as this log's own, in To review, Flagged to revisit
-and History, and an archived entry you mark read leaves the archive. Open
+and History, and an archived entry you mark read and do not flag leaves the archive. Open
 questions and their answers never move. Only a log full of open questions and
-the pane's own entries still refuses, and then the lead acts at level 1 (spec
+the pane's own entries (Owner, Pane and alarm) still refuses, and then the lead acts at level 1 (spec
 0036).
 
 Since 0.91.0 a question in this lead's own log and the Relayed entry that

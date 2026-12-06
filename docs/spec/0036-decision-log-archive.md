@@ -220,7 +220,7 @@ read it, stays.
 
 - ADR 0010's caps sentence: past its cap a log moves unread and flagged entries
   to the archive, and refuses only when nothing can move.
-- ADR 0017: the pane also reads this session's own archive parts.
+- ADR 0017: the pane also reads this session's own archive parts, and Mark all as read takes up to 500 a press, drawing again for the rest.
 - `docs/brigade-pane.md`: the Mark all as read paragraph (more than 500 entries
   may sit under To review), and a sentence on the archive.
 - `docs/security/brigade.md`: the stat, read and write rows name the archive.

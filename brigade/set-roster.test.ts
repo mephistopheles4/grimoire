@@ -7079,6 +7079,35 @@ test('spec 0036 C5: an archived entry marked read leaves its part; a flagged one
   await press($, 'dnext-2-200')
   await w.clock.settle()
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+  // The flagged archived entry is drawn under Flagged to revisit.
+  expect((await textOf(mounted)).includes('Flagged to revisit 1')).toBe(true)
+})
+
+test('spec 0036 C5: a prune whose write fails leaves the mark written and the part as it was', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText([kept(3, 300)], 4))
+    w.dirs(ARCHIVE)
+    seed(w, ARCHIVE_1, JSON.stringify({ kind: 'archive', v: 1, next: 3, project: null, entries: [kept(1, 100), kept(2, 200)] }))
+  })
+  const before = w.text(ARCHIVE_1)
+  w.failWriteOnce = ARCHIVE_1
+  await press($, 'dnext-1-100')
+  await w.clock.settle()
+  expect(parsed(w, OWN_MARKS).marks.map((m: any) => [m.id, m.state])).toEqual([['1', 'read']])
+  expect(w.text(ARCHIVE_1)).toBe(before)
+})
+
+test('spec 0036 C7: a failed log write after the archive write leaves each entry drawn once', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
+    w.dirs(ARCHIVE)
+  })
+  w.failWriteOnce = LOG
+  const r = await decide($)
+  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry; act at level 1 and tell the owner.')
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+  await poll(w)
+  expect(await shows(/^1 of 500$/)).toBe(true)
 })
 
 test('claim 5: an own log that fails its strict check is never overwritten, and the refusal names no path', async ($, on) => {

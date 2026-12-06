@@ -37,7 +37,10 @@ pane holds only the current lead's log).
 
 **Since spec 0036** the tab also reads this session's own decision archive,
 `brigade/archive/<session id>.<n>.json`, the entries a full log moved there, and
-draws them as this log's own; it reads no other session's archive.
+draws them as this log's own; it reads no other session's archive. To review
+can then hold more than 500 entries, so Mark all as read takes up to 500 a
+press and the heading draws again for the rest: the sentence above on the
+log's own 500 entries no longer holds.
 
 **What stays.** The Lead hand-off card may still draw another session's
 hand-off, framed as not this session's writing (the owner's answer to Q10 on

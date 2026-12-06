@@ -1574,6 +1574,12 @@ test('0036 C3, C4: archiveMove adds to the newest part, keeps ids and marks, pru
   const over = archiveMove(partOf(many), [move], { ...o, next: MAX_ARCHIVE_ENTRIES + 2, read: new Map() });
   assert.equal(over.newest, undefined);
   assert.deepEqual(over.added.entries, [move]);
+  // Past the byte cap with few entries: serializeArchive refuses, and the moved go into a new part.
+  const big = Array.from({ length: 1200 }, (_, i) => ({ ...e5, id: String(i + 1), at: NOW + i, why: 'w'.repeat(1000) }));
+  assert.ok('error' in serializeArchive(partOf(big)));
+  const heavy = archiveMove(partOf(big), [move], { ...o, next: MAX_ARCHIVE_ENTRIES + 2, read: new Map() });
+  assert.equal(heavy.newest, undefined);
+  assert.deepEqual(heavy.added.entries, [move]);
   // Nothing to add and nothing pruned: nothing to write.
   assert.deepEqual(archiveMove(partOf([e2], 3), [e2], o), {});
 });

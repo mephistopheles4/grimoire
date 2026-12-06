@@ -2,7 +2,7 @@
 // S3): its roster, ticks, decision log, marks and autonomy level, in a folder named by
 // its conversation's id. The shapes and their rules are the mod's own. Every read and
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
-// Nothing here is pruned but a decision archive's entries the owner read (spec 0036, S5).
+// Nothing here is pruned but a decision archive's entries the owner read and did not flag (spec 0036, S5).
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'

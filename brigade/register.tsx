@@ -887,14 +887,14 @@ const heldKey = (kind: Kind, sid: string, part?: number) => (part === undefined 
 // This session's archive parts as the path rule places them, from 1 up to the
 // first that is missing (spec 0036, S3), each with its stat for the cache.
 // `damaged` lists the parts refused as files, so a reader skips them and a
-// writer passes them by; `refused` is a refusal on the way to the folder.
+// writer passes them by; `refused` is a refusal on the way to the folder, or the cap on damaged parts.
 async function ownParts($: EngineInterface, at: Where) {
   const found: (Listed & { part: number })[] = []
   const damaged: number[] = []
   for (let n = 1; ; n++) {
     const placed = await placeKind($, at, 'archive', at.id, n)
     if ('refused' in placed) {
-      // A folder whose every path fails is no archive: a hundred damaged parts in a row end the walk.
+      // A folder whose every path fails is no archive: a hundred damaged parts in all end the walk, which then reads as refused.
       if (placed.ofFile !== true || damaged.length >= 100) return { found, damaged, refused: true as const, last: n - 1 }
       damaged.push(n)
       continue
@@ -1080,7 +1080,6 @@ async function writeMarksNow($: EngineInterface, rows: readonly Row[], state: 'r
     return false
   }
 }
-
 
 // Each part named, read again and held to its check, without the entries the
 // owner read and did not flag, written only when that changed. A part that
