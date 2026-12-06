@@ -1984,6 +1984,7 @@ async function openPane($: EngineInterface, wait: boolean, reached: { open: bool
   const opened = await $.ui.open({ id: PANE, title: TITLE })
   reached.open = true
   raiseFailed = false
+  browserSaid = undefined
   let offer: Offer = 'not listed'
   if (needPlaced && !opened.isPlaced) return { opened, offer: 'not placed' as const, listed: false }
   const listed = await paneOpen($)
@@ -2448,6 +2449,8 @@ let levelTurns = 0
 // Whether the last press was a raise that could not be logged, and the line
 // the slider and the footer's popover then say.
 let raiseFailed = false
+/** What the last press on Open in browser said, until the pane opens again. */
+let browserSaid: string | undefined
 const RAISE_FAILED = 'Not changed: the decision log could not be written'
 // A goal the owner's mode command set (issue 464, spec v5 S4.1; an Auto's since
 // GRIM-54), by session id: its time, which for a 3 is also its press time, and
@@ -3254,8 +3257,28 @@ async function applyPress($: EngineInterface, press: Press | undefined): Promise
 /** `/brigade browser`: the answer to the owner. */
 async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
   if (!isTypedHere(origin)) return BROWSER_SAYS.elsewhere
-  // A pane that is shown stays as it is, its search and its tab included.
-  if (timers.length === 0 || (await paneListed($))?.isPlaced !== true) {
+  return (await openInBrowser($, { via: 'composer' })) ?? BROWSER_SAYS.failed
+}
+
+/** Who asked for the panel in a browser (docs/spec/0032-brigade-shared-view.md,
+ *  S5): the owner's typed command, which the engine stamps `composer`, or the
+ *  owner's press on Open in browser while the engine lists and places this
+ *  pane, the check a raise of the level needs. */
+type BrowserProof = { readonly via: 'composer' } | { readonly via: 'press'; readonly placed: true }
+
+const isBrowserProof = (proof: unknown): proof is BrowserProof =>
+  typeof proof === 'object' &&
+  proof !== null &&
+  ((proof as { via?: unknown }).via === 'composer' || ((proof as { via?: unknown }).via === 'press' && (proof as { placed?: unknown }).placed === true))
+
+/** Opens the panel in a browser for the owner, as `/brigade browser` always
+ *  has, and gives the words to show them. Any proof but the two above opens
+ *  nothing and gives none. */
+async function openInBrowser($: EngineInterface, proof: unknown): Promise<string | undefined> {
+  if (!isBrowserProof(proof)) return undefined
+  // A pane that is shown stays as it is, its search and its tab included. A
+  // press came from a placed pane, so only the command opens one.
+  if (proof.via === 'composer' && (timers.length === 0 || (await paneListed($))?.isPlaced !== true)) {
     lateOffer = false
     const { opened, offer } = await openPane($, true)
     if (offer === 'offered') await wakeLead($)
@@ -4110,6 +4133,15 @@ export const register: Register = on => {
       // a lowering always acts (#430's C10, from Test round 1's q3e, the
       // closing read's q4a and the scoped read's q5d).
       await pressLevel($, Number(stop[1]) as Level, async () => (await paneListed($).catch(() => undefined))?.isPlaced === true)
+      return { element: e.element }
+    }
+    // Open in browser (spec 0032, S5): the same proof of the owner as a raise
+    // of the level, the pane listed and placed, or the press opens nothing.
+    if (e.element === 'browser') {
+      if ((await paneListed($).catch(() => undefined))?.isPlaced === true) {
+        browserSaid = await openInBrowser($, { via: 'press', placed: true })
+        await redraw($)
+      }
       return { element: e.element }
     }
     // A pair card's keys name both entries (spec 448 S4), matched whole before a lone card's.
@@ -5903,6 +5935,16 @@ export const register: Register = on => {
                 <Button key="showdismissed" plain dimColor onPress={noop}>
                   {`Show ${sessions.hidden} dismissed`}
                 </Button>
+              </Box>
+            )}
+            {/* The panel in a browser is there on Windows alone (spec 0021), as
+                `/brigade browser` is; a lead's pane knows its records folder. */}
+            {recordsAt !== undefined && sepOf(recordsAt) === '\\' && (
+              <Box marginTop={1} flexDirection="column">
+                <Button key="browser" plain dimColor onPress={noop}>
+                  Open in browser
+                </Button>
+                {browserSaid !== undefined && <Text wrap="wrap">{browserSaid}</Text>}
               </Box>
             )}
             {inbox.length === 0 && (

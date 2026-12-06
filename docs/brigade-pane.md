@@ -269,11 +269,12 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 On Windows you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
 Codex app and Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code
-lead type `/brigade browser` at the prompt, on that computer. The Codex app opens none, but its chats are in the list. The
+lead press **Open in browser** at the end of the pane's **Sessions**, or type `/brigade browser` at the prompt, on that
+computer. The button answers in the pane with the command's words. The Codex app opens none, but its chats are in the list. The
 page starts on the lead that opened it, and **Change** lists the others. There is one page at a time: opening another ends
 the one before.
 
-An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade browser` in
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you press its pane's **Open in browser** or type `/brigade browser` in
 it, and is there as long as its Brigade pane is open and the page is signed in. The page shows what that pane shows of its
 cards, to-dos, level, decisions and pull requests, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
