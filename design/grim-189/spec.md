@@ -124,7 +124,7 @@ export default defineConfig({
 | `build` | `astro build && node scripts/check-dist.mjs dist` |
 | `build:ci` | `node scripts/preflight.mjs && npm ci --ignore-scripts --no-audit --no-fund && npm audit signatures && npm audit --audit-level=high && npm run build` |
 | `deploy` | `node scripts/predeploy.mjs && rm -rf node_modules .cloudflare && npm ci --ignore-scripts --no-audit --no-fund && cf deploy ./dist` (decision 406) |
-| `deploy:preview` | `npm run build:ci && cf previews deploy ./dist` |
+| `deploy:preview` | `git diff --quiet HEAD && node scripts/predeploy.mjs && rm -rf node_modules .cloudflare && npm ci --ignore-scripts --no-audit --no-fund && cf previews deploy ./dist` |
 | `deploy:check` | `cf deploy ./dist --dry-run` |
 | `test` | `node --test scripts/` |
 
@@ -243,7 +243,7 @@ They are written in `site`'s README, as the pact's are in its README.
 | Build command | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` (decision 406) |
 | Enable Preview Builds | on from the first connection (the owner, decision 418); the fork test confirms later that a fork's pull request does not build (S7, claim 13) |
-| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped, then this command, which builds again with the preflight before `cf previews deploy` |
+| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped; this command then makes the same checks as the production Deploy command (git, `predeploy.mjs`, a clean reinstall) before `cf previews deploy` |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
 | Build variable, no install of Cloudflare's own | `SKIP_DEPENDENCY_INSTALL` = `1` |
