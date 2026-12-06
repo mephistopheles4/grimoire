@@ -242,7 +242,7 @@ They are written in `site`'s README, as the pact's are in its README.
 | API token | the one Workers Builds creates when the Worker is connected to GitHub (decision 394) |
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` (decision 406) |
-| Enable Preview Builds | off at first; on only after the fork gate passes (S7, claim 13) |
+| Enable Preview Builds | on from the first connection (the owner, decision 418); the fork test confirms later that a fork's pull request does not build (S7, claim 13) |
 | Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
@@ -296,8 +296,9 @@ or `check.yml` alone does not deploy.
   review and before `check.yml`. The branch can drop the preflight, or deploy
   to production. So pushing a branch is an act at the level of publishing,
   and the `site` ruleset doesn't hold previews.
-- Preview builds stay off until the fork gate passes (claim 13): a pull
-  request from a fork must not build.
+- Preview builds are on from the first connection (the owner, decision 418).
+  Cloudflare builds no pull request from a fork, by its Pages known issue and
+  a Workers Builds report; the fork test (claim 13) confirms it later.
 - The workers.dev address of the production Worker is off.
 - Merging into `site` is a public publish: at level 3 it is a checkpoint for
   the lead, logged and flagged, as the pin merge was. Pushing a branch that
@@ -380,8 +381,9 @@ One pull request on `main`, after the new site is live (S7):
   branch is an act at the level of publishing, and the `site` ruleset doesn't
   hold previews. A branch's `deploy:preview` can drop the preflight or run
   `cf deploy` to production. Only people with push access can push a branch.
-  Cloudflare documents no fork behaviour for Workers Builds, so preview builds
-  stay off until the fork gate passes (claim 13).
+  Cloudflare builds no pull request from a fork, by its Pages known issue and
+  a Workers Builds report, so previews are on from the first connection
+  (decision 418), and the fork test (claim 13) confirms it later.
 - **The build token.** It is Workers Builds' own token of S3.6, with its
   default account-wide reach. Cloudflare's build runner holds it. The production Build command unsets it;
   the Deploy command and every preview build see it.
@@ -435,7 +437,7 @@ One pull request on `main`, after the new site is live (S7):
     scripts, in a preview build can use the token, and it reaches the pact's
     Worker on the same account. The owner accepted this reach, and one
     account for both sites (decisions 393, 394). The env strip in the Build
-    command, claim 8 and the fork gate (claim 13) stay as the controls.
+    command, claim 8 and Cloudflare building no fork (claim 13's test) stay as the controls.
   - "Data off the machine": the repository's contents to Cloudflare, through
     its GitHub app; npm registry requests from Cloudflare's runner and from a
     containerised local build. Astro and `cf` telemetry are off.
@@ -528,10 +530,11 @@ container serves it at the root, with no `grimoire` folder needed.
     pact's site README; whether `cf` 1.0.0-rc.2 reads it is open. So the
     first build log must show `cf` reporting telemetry off. If `cf` prints no
     such line, the claim fails and stays open for the owner.
-13. The fork gate, before preview builds are kept on: a pull request into
-    `site` from a fork in a second GitHub account, whose `deploy:preview` only
-    echoes a marker, does not build. No Workers build starts, and no build log
-    holds the marker. If it does build, previews stay off until that is fixed.
+13. The fork test, a later confirmation and not a gate (decision 418): a pull
+    request into `site` from a fork in a second GitHub account, whose
+    `deploy:preview` only echoes a marker, does not build. No Workers build
+    starts, and no build log holds the marker. If it does build, previews go
+    off (S3.11) until that is fixed.
 
 ## S5. Branch upkeep
 
@@ -575,7 +578,7 @@ container serves it at the root, with no `grimoire` folder needed.
   preview link per pull request and the pact works this way; the preflight in
   `build:ci` narrows it (S3.10). A preview build also holds the deploy token,
   and the scope is every pushed branch. The owner accepted both (S8, decision
-  394), with the fork gate before previews.
+  394), and previews are on from the first connection (decision 418).
 - **No pin against a second review.** The pin made each publish a second,
   deliberate pull request on `main`. Without it, a merge into `site` publishes.
   Taken because the owner chose the pact's model; the ruleset and the merge
@@ -603,7 +606,7 @@ In this order. None of them needs a token in GitHub.
    Workers & Pages, then Create, then Import a repository. Add
    `mephistopheles4/grimoire` to the Cloudflare GitHub app's repository list
    (it already has the pact's). Enter the settings in S3.6 before the first
-   build runs, with Workers Builds' own token and preview builds off.
+   build runs, with Workers Builds' own token and preview builds on (decision 418).
    Connecting earlier would build a `site` with no `cloudflare.config.ts`, and
    `cf` would set the Worker up itself. The first build log is checked for
    claim 8: no `CLOUDFLARE_*` token name visible to the build command.
@@ -612,11 +615,11 @@ In this order. None of them needs a token in GitHub.
    certificate, as it did for the pact. Check that the zone serves
    `grimoire.aymandiab.com` over HTTPS only, with HSTS as the pact's site has
    it, and put the response headers in the record.
-6. **The fork gate, before preview builds stay on** (claim 13). Turn preview
-   builds on. Before any other branch touching a watched path is pushed, open
-   a pull request into `site` from a fork in a second GitHub account, whose
-   `deploy:preview` only echoes a marker. It must not build. If it builds,
-   turn previews off again (S3.11) and keep them off until fixed.
+6. **The fork test, later** (claim 13). Previews are on from step 4 (decision
+   418). At the first preview, check that a push to a branch of `main` starts
+   no build. When a second GitHub account is at hand, open a pull request into
+   `site` from a fork in it, whose `deploy:preview` only echoes a marker. It
+   must not build. If it builds, turn previews off (S3.11) until fixed.
 7. **GitHub Pages.** After the stubs merge into `site`: Settings, Pages,
    source "Deploy from a branch", branch `site`, folder `/docs`. Six months
    later, Pages off. If the owner chooses to let old links break instead:
@@ -673,11 +676,15 @@ its own:
   enable previews. It's okay if the pact could see the same thing."): Workers
   Builds' own token from the GitHub connection, not a hand-made scoped one.
   The owner accepted that it reaches the pact's Worker on the same account.
-- **Previews:** on, with the same configuration as the pact, once the fork
-  gate passes (claim 13). Every pushed branch that touches a watched path is
+- **Previews:** on, with the same configuration as the pact, from the first
+  connection (the owner, decision 418, by voice: "Yeah, I would like to have
+  preview on right now. That way I could see pull requests that open a site
+  pull request without having to see to deploy it first."). Cloudflare builds
+  no pull request from a fork, so the fork test (claim 13) is a later
+  confirmation, not a gate. Every pushed branch that touches a watched path is
   published at a public link, wider than a preview per pull request.
 - **What stays:** the env strip in the Build command, claim 8 and the fork
-  gate.
+  test.
 - **Boundaries and account:** approved, one Cloudflare account (the lead,
   decision 393).
 - **The deploy guard** (the lead, decision 406, from the security pair on
