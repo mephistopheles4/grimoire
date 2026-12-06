@@ -897,6 +897,8 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
   async function answer(who: Acting, args: Args, whoOverride?: 'owner'): Promise<Answer> {
     const { decision } = args
     const isOwner = whoOverride === 'owner'
+    // Which of the owner's views pressed: the pane's presses come through ./pane-keys.ts.
+    const surface: Surface = args.surface === 'pane' ? 'pane' : 'app panel'
     if (decision === 'allow' && !isOwner) return { refused: REFUSALS.leadAllows }
     if (decision !== 'allow' && decision !== 'deny' && decision !== 'owner') return { refused: REFUSALS.decision }
     const member = [...members.values()].find(m => m.record.request?.id === args.request)
@@ -908,7 +910,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
 
     if (decision === 'allow') {
       if (request.inputLength > request.input.length) return { refused: REFUSALS.cut }
-      if (!settle(member, asked, true, { answer: 'allow', who: 'owner', surface: 'app panel' })) return { refused: REFUSALS.noOption }
+      if (!settle(member, asked, true, { answer: 'allow', who: 'owner', surface })) return { refused: REFUSALS.noOption }
       return { text: `Allowed request ${request.id} of ${name}, once.` }
     }
 
@@ -923,20 +925,21 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
 
     const reason = isOwner && args.reason === undefined ? POLICY_SAYS.ownerDenied : reasonOf(args.reason)
     if (reason === undefined) return { refused: REFUSALS.reason }
-    if (!settle(member, asked, false, { answer: 'deny', who: isOwner ? 'owner' : 'lead', reasonLength: [...reason].length })) return { refused: REFUSALS.noOption }
+    if (!settle(member, asked, false, { answer: 'deny', who: isOwner ? 'owner' : 'lead', ...(isOwner ? { surface } : {}), reasonLength: [...reason].length })) return { refused: REFUSALS.noOption }
     tell(member, POLICY_SAYS.denied(request.title, reason, !isOwner))
     return { text: `Denied request ${request.id} of ${name}.${member.running?.send ? ' The service sends it the reason as its next message.' : ''}` }
   }
 
   // The owner's Allow or Leave on an entry of the owner's list (S5.3 and S5.4).
-  function ownerEntry(who: Acting, { entry: id, decision }: Args): Answer {
+  function ownerEntry(who: Acting, { entry: id, decision, surface: from }: Args): Answer {
+    const surface: Surface = from === 'pane' ? 'pane' : 'app panel'
     if (decision !== 'allow' && decision !== 'leave') return { refused: REFUSALS.entryDecision }
     const found = ownerList.entries().find(entry => entry.id === id)
     const member = found && members.get(found.member)
     if (!found || !member || !leads(who, member)) return { refused: REFUSALS.entry }
     if (decision === 'leave') {
       ownerList.take(found.id)
-      files.noted({ what: 'leave', surface: 'app panel', member: found.member })
+      files.noted({ what: 'leave', surface, member: found.member })
       return { text: `Left the entry of ${member.record.name}.` }
     }
     // An entry from before a restart has no input in memory, so nothing can show it whole.
@@ -946,7 +949,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     ownerList.take(found.id)
     // Its digest is of the input the owner was shown, worked out now, never read from the file.
     passes = [...passes.filter(pass => pass.until > Date.now()), { member: found.member, kind: found.kind, digest: digestOf(found.input), until: Date.now() + settings.passMs }]
-    files.noted({ what: 'pass', surface: 'app panel', member: found.member })
+    files.noted({ what: 'pass', surface, member: found.member })
     tell(member, POLICY_SAYS.allowed(found.title))
     return { text: `Made ${member.record.name} a one-time pass for 24 hours.` }
   }

@@ -16,6 +16,7 @@ import { SERVER_NAME } from './names.ts'
 import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
+import type { PaneKeys } from './pane-keys.ts'
 import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
@@ -90,7 +91,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; voice: VoiceBrowser },
+  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -154,6 +155,8 @@ export async function answer(
       // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
       const engine = args.engine as Args | null | undefined
       if (name === 'status' && engine?.browser !== undefined) return result(toResult(await service.seats.call(who, engine, signal, params._meta)))
+      // And for Waiting on you in its pane, by the pane's key. ./pane-keys.ts says whose it takes.
+      if (name === 'status' && engine?.pane !== undefined) return result(toResult(await service.paneKeys.call(who, engine, signal, params._meta)))
       // And for the Incantation page in a browser.
       if (name === 'status' && engine?.voice !== undefined) return result(toResult(await service.voice.call(who, engine, params._meta)))
       // And its question for the pane: what the owner reads of this chat's copy.

@@ -1,0 +1,185 @@
+// The pane's key (docs/spec/0033-brigade-permission-policy.md, S5.2), the service's part, through
+// its pipe: a Claude Code lead's mod asks for one key on its connection, lists what waits on the
+// owner, is shown an input with a nonce, and presses with an HMAC under the key. The claim numbers
+// are that spec's S10. What the pane draws is in tests/brigade-pane-waiting.test.mjs.
+
+import { after, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hmacSha256Hex, keyOf, pressMessage } from '../pane-key.ts';
+import { DEFAULTS } from './names.ts';
+import { startService } from './service.ts';
+import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { PANE_KEY_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
+// The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel.
+process.env.CLAUDE_CONFIG_DIR = work;
+const folder = checkout(join(work, 'repo'));
+const open = [];
+let at, harness, count = 0;
+
+beforeEach(() => {
+  const data = join(work, `data-${count++}`);
+  at = { folder: data, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-panekey-${process.pid}-${count}` : join(data, 's') };
+  harness = standIn();
+  rmSync(join(folder, '.claude'), { recursive: true, force: true });
+});
+
+after(async () => {
+  await Promise.all(open.map(service => service.close()));
+  rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+async function serve() {
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  open.push(service);
+  return service;
+}
+
+/** A Claude Code lead's connection: `pane` is its mod's call, `call` its model's. */
+async function lead() {
+  const client = await connect(at, { folder });
+  await client.ask('initialize', {});
+  const pane = async (given, config = work) => {
+    const text = await client.call('status', { engine: { ...(config === null ? {} : { config }), pane: given } });
+    return text.startsWith('Refused: ') ? text : JSON.parse(text);
+  };
+  return { ...client, pane };
+}
+
+const recordOf = name => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name);
+const listFile = () => JSON.parse(readFileSync(join(at.folder, 'owner-list.json'), 'utf8'));
+const sha = text => createHash('sha256').update(text).digest('hex');
+const mac = (key, nonce, input, decision) => createHmac('sha256', Buffer.from(key, 'hex')).update(pressMessage(nonce, sha(input), decision)).digest('hex');
+const refused = words => `Refused: ${words}.`;
+const INPUT = JSON.stringify({ rawInput: { command: 'npm test' } });
+
+/** Makes `name` ask; `given` collects the answers it got, true for an allow. */
+function asks(name, fields = {}) {
+  const given = [];
+  harness.members.get(name).events.asks({ kind: 'execute', title: 'Run npm test', input: INPUT, options: ['Allow once', 'Deny'], answer: allow => (given.push(allow), true), ...fields });
+  return { id: recordOf(name).request?.id, given };
+}
+
+test('claim 17: a connection gets one key, on its first ask, never again; another connection gets its own', async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.equal(await one.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+  assert.equal(await one.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+  const two = await lead();
+  const other = (await two.pane({ key: true })).key;
+  assert.match(other, /^[0-9a-f]{64}$/);
+  assert.notEqual(other, key);
+  // A call with no proof of the mod, as a model could send it, gets nothing.
+  const three = await lead();
+  assert.equal(await three.pane({ key: true }, null), refused(REFUSALS.config));
+  assert.match((await three.pane({ key: true })).key, /^[0-9a-f]{64}$/, 'the refusal used up nothing');
+  // A member is no lead, and asks for nothing.
+  await one.call('start', request({ folder, name: 'worker' }));
+  const member = await connect(at, { folder, member: harness.members.get('worker').id });
+  assert.equal(await member.call('status', { engine: { config: work, pane: { key: true } } }), refused(SEAT_REFUSALS.client));
+});
+
+test('claim 17: a press with a valid HMAC over the service\'s nonce and the SHA-256 of the input it holds allows, once, and the record names the pane', async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  await one.call('start', request({ folder, name: 'worker' }));
+  const { id, given } = asks('worker');
+  const { hasKey, items } = await one.pane({ waiting: true });
+  assert.equal(hasKey, true);
+  assert.deepEqual(items.map(({ id: shown, is, title, lines, length, isCut, isKept }) => [shown, is, title, lines, length, isCut, isKept]), [[id, 'request', 'Run npm test', 1, INPUT.length, false, true]]);
+  assert.equal('input' in items[0], false, 'the list holds no input: Show input asks for it');
+  const shown = await one.pane({ show: id });
+  assert.deepEqual([shown.input, shown.isCut], [INPUT, false]);
+  assert.match(shown.nonce, /^[0-9a-f]{32}$/);
+  // The mod's own HMAC, with no Node, is Node's.
+  const signed = mac(key, shown.nonce, shown.input, 'allow');
+  assert.equal(hmacSha256Hex(keyOf(key), pressMessage(shown.nonce, sha(shown.input), 'allow')), signed);
+  assert.match((await one.pane({ press: { id, decision: 'allow', nonce: shown.nonce, mac: signed } })).said, /^Allowed request/);
+  assert.deepEqual(given, [true]);
+  const [kept] = recordOf('worker').answered;
+  assert.deepEqual([kept.answer, kept.who, kept.surface], ['allow', 'owner', 'pane']);
+  assert.equal(await one.pane({ press: { id, decision: 'allow', nonce: shown.nonce, mac: signed } }), refused(PANE_KEY_REFUSALS.nonce), 'a used nonce');
+});
+
+test('claim 17: no key, a wrong key, a used nonce, another input\'s SHA-256, or a key or nonce of another connection allows nothing and makes no pass', async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  const two = await lead();
+  const otherKey = (await two.pane({ key: true })).key;
+  const keyless = await lead();
+  await one.call('start', request({ folder, name: 'worker' }));
+  const { id, given } = asks('worker');
+  const { nonce } = await one.pane({ show: id });
+  const press = (who, fields) => who.pane({ press: { id, decision: 'allow', nonce, ...fields } });
+
+  // With no key on its connection a press counts for nothing, and the list gives no nonce to sign.
+  assert.equal((await keyless.pane({ show: id })).nonce, undefined);
+  assert.equal(await keyless.pane({ waiting: true }).then(({ hasKey }) => hasKey), false);
+  assert.equal(await press(keyless, { mac: mac(key, nonce, INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.noKey));
+  // No proof of the mod, as a lead's model could send it.
+  assert.equal(await one.pane({ press: { id, decision: 'allow', nonce, mac: mac(key, nonce, INPUT, 'allow') } }, null), refused(REFUSALS.config));
+  // Each of these uses its nonce up, so each takes a fresh one.
+  const fresh = async () => (await one.pane({ show: id })).nonce;
+  let n = await fresh();
+  assert.equal(await press(one, { nonce: n, mac: mac('00'.repeat(32), n, INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.mac), 'a wrong key');
+  assert.equal(await press(one, { nonce: n, mac: mac(key, n, INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.nonce), 'its nonce went with the wrong press');
+  n = await fresh();
+  assert.equal(await press(one, { nonce: n, mac: mac(key, n, 'another input', 'allow') }), refused(PANE_KEY_REFUSALS.mac), "another input's SHA-256");
+  n = await fresh();
+  assert.equal(await press(one, { nonce: n, mac: mac(key, n, INPUT, 'deny') }), refused(PANE_KEY_REFUSALS.mac), 'signed for another decision');
+  n = await fresh();
+  assert.equal(await press(one, { nonce: n, mac: mac(otherKey, n, INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.mac), "another connection's key");
+  n = await fresh();
+  assert.equal(await press(two, { nonce: n, mac: mac(otherKey, n, INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.nonce), "a nonce given another connection");
+  assert.equal(await press(one, { nonce: 'f'.repeat(32), mac: mac(key, 'f'.repeat(32), INPUT, 'allow') }), refused(PANE_KEY_REFUSALS.nonce), 'a nonce never given');
+  assert.deepEqual([given, recordOf('worker').state, recordOf('worker').request.id], [[], 'waiting', id]);
+
+  // The same on an entry of the owner's list: nothing passes, and the entry stays.
+  await one.call('answer', { request: id, decision: 'owner' });
+  n = await fresh();
+  assert.equal(await one.pane({ press: { id, decision: 'allow', nonce: n, mac: mac(otherKey, n, INPUT, 'allow') } }), refused(PANE_KEY_REFUSALS.mac));
+  assert.equal(listFile().length, 1);
+  const again = asks('worker');
+  assert.deepEqual(again.given, [], 'no pass was made');
+});
+
+test('claim 17: an entry\'s Allow by the pane makes a pass for the input shown; Leave takes it off; a cut input has no allow', async () => {
+  await serve();
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  await one.call('start', request({ folder, name: 'worker' }));
+  harness.members.get('worker').events.state('working');
+  const first = asks('worker');
+  await one.call('answer', { request: first.id, decision: 'owner', note: 'Looks fine to me.' });
+  const [entry] = (await one.pane({ waiting: true })).items;
+  assert.deepEqual([entry.id, entry.is, entry.note, entry.why], [first.id, 'entry', 'Looks fine to me.', 'passed']);
+  let { nonce, input } = await one.pane({ show: first.id });
+  assert.equal(await one.pane({ press: { id: first.id, decision: 'deny', nonce, mac: mac(key, nonce, input, 'deny') } }), refused(PANE_KEY_REFUSALS.decision));
+  ({ nonce, input } = await one.pane({ show: first.id }));
+  assert.match((await one.pane({ press: { id: first.id, decision: 'allow', nonce, mac: mac(key, nonce, input, 'allow') } })).said, /one-time pass/);
+  assert.equal(listFile().length, 0);
+  assert.deepEqual(asks('worker').given, [true], 'the pass allows the same input once');
+  assert.match(readFileSync(join(at.folder, 'service.log'), 'utf8'), /"what":"pass","surface":"pane"/);
+
+  const second = asks('worker', { input: JSON.stringify({ rawInput: { command: 'npm run lint' } }) });
+  await one.call('answer', { request: second.id, decision: 'owner' });
+  ({ nonce, input } = await one.pane({ show: second.id }));
+  assert.match((await one.pane({ press: { id: second.id, decision: 'leave', nonce, mac: mac(key, nonce, input, 'leave') } })).said, /^Left the entry/);
+  assert.deepEqual((await one.pane({ waiting: true })).items, []);
+
+  // An input cut when held cannot be shown whole, so nothing allows it.
+  const long = asks('worker', { input: JSON.stringify({ rawInput: { command: 'x'.repeat(200000) } }) });
+  const shown = await one.pane({ show: long.id });
+  assert.equal(shown.isCut, true);
+  assert.equal(await one.pane({ press: { id: long.id, decision: 'allow', nonce: shown.nonce, mac: mac(key, shown.nonce, shown.input, 'allow') } }), refused(REFUSALS.cut));
+  assert.deepEqual(long.given, []);
+});

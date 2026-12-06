@@ -23,6 +23,8 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { answer } from './tools.ts'
+import { openPaneKeys } from './pane-keys.ts'
+import type { PaneKeys } from './pane-keys.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
 import { openUsage } from './usage.ts'
@@ -101,6 +103,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let panel: Panel
   let web: Web
   let seats: Seats
+  let paneKeys: PaneKeys
   let voice: VoiceBrowser
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
@@ -117,6 +120,7 @@ export async function startService({ place, version, settings, harnesses = new M
       if (who) {
         members.left(who)
         seats.release(who)
+        paneKeys.release(who)
       }
       // The next service puts every level back, so one that is ending leaves the files to it.
       if (who && !ending) leads.release(who)
@@ -146,7 +150,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats, voice }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats, paneKeys, voice }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -200,6 +204,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start })
   web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
+  paneKeys = openPaneKeys({ folder: place.folder, members })
   voice = openVoiceBrowser({ opener, home, answered: endOrWait, failed: openFiles(place.folder).error })
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
