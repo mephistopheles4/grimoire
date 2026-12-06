@@ -111,11 +111,23 @@ test('C1, C4: the start argv is the fixed one, and no other flag or permission m
   const argv = S.startArgv(GOOD, 'C:\\tools\\claude.exe');
   assert.deepEqual(argv, [
     'C:\\tools\\claude.exe', '--bg', '--remote-control', 'build-543', '-n', 'build-543', '-w', 'build-543',
-    '--model', 'sonnet', '--effort', 'high',
+    '--model', 'sonnet', '--effort', 'high', '--settings', S.MEMBER_SETTINGS,
     'Your work is issue 543 on mephistopheles4/grimoire, in the project\'s tracker. Send your questions and reports to Head chef handoff.',
   ]);
-  assert.ok(!argv.some(a => /permission|dangerously|--allow|--settings|--add-dir/.test(a.replace(/^Your work.*$/, ''))));
-  assert.equal(argv.filter(a => a.startsWith('-')).length, 6);
+  const flags = argv.filter((a, n) => argv[n - 1] !== '--settings');
+  assert.ok(!flags.some(a => /permission|dangerously|--allow|--add-dir/.test(a.replace(/^Your work.*$/, ''))));
+  assert.equal(argv.filter(a => a.startsWith('-')).length, 7);
+});
+
+test('spec 0033 S3.1: the member settings are the fixed hook and backstop, one argument, with nothing of a member in them', () => {
+  assert.deepEqual(JSON.parse(S.MEMBER_SETTINGS), {
+    permissions: { denyInsteadOfPrompting: true },
+    hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'permission_request', timeout: 420, input: { session: '${session_id}', agent: '${agent_id}', tool: '${tool_name}', input: '${tool_input}' } }] }] },
+  });
+  assert.equal(S.PERMISSION_REQUEST, 'permission_request');
+  // The same for every start: no name, lead, issue or note reaches it.
+  const other = S.startArgv({ ...GOOD, name: 'other-1', issue: '77', lead: 'Someone else', note: 'Build from the spec.' }, 'claude');
+  assert.equal(other[other.indexOf('--settings') + 1], S.MEMBER_SETTINGS);
 });
 
 test('C1: the origin argv keeps -C, reads all values, and adds nothing', () => {
@@ -528,7 +540,7 @@ const ISSUE_WHY = 'issue: a GitHub issue number or a Linear identifier such as P
 
 test('the-pact#580: the start argv for a Linear identifier is the fixed one with that prompt', () => {
   const argv = S.startArgv(LINEAR('PACT-12'), 'C:\\tools\\claude.exe');
-  assert.deepEqual(argv, ['C:\\tools\\claude.exe', '--bg', '--remote-control', 'build-543', '-n', 'build-543', '-w', 'build-543', '--model', 'sonnet', '--effort', 'high', LINEAR_PLAIN]);
+  assert.deepEqual(argv, ['C:\\tools\\claude.exe', '--bg', '--remote-control', 'build-543', '-n', 'build-543', '-w', 'build-543', '--model', 'sonnet', '--effort', 'high', '--settings', S.MEMBER_SETTINGS, LINEAR_PLAIN]);
 });
 
 test('the-pact#580: a Linear start takes the note as any start does', () => {

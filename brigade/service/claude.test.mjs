@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, sep } from 'node:path';
-import { fetchSentence, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
+import { fetchSentence, mayHaveStarted, MEMBER_SETTINGS, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
@@ -111,7 +111,7 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
     ['-C', folder, 'config', '--local', '--get-all', 'remote.origin.url'],
     ['-C', folder, 'fetch', '--quiet', 'origin'],
     [
-      '--bg', '--remote-control', 'worker', '-n', 'worker', '-w', 'worker', '--model', 'opus', '--effort', 'low',
+      '--bg', '--remote-control', 'worker', '-n', 'worker', '-w', 'worker', '--model', 'opus', '--effort', 'low', '--settings', MEMBER_SETTINGS,
       'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef. Head Chef, not the owner, adds: The spec is approved.',
     ],
     ['-C', worktree('worker'), 'status', '--porcelain', '--untracked-files=no'],
@@ -376,7 +376,7 @@ test('claim 19: a member\'s record follows the state its harness lists, through 
   await serve({ maxMembers: 1 }, [], 5);
   const lead = await asLead();
   sessions = [row('ab12cd34', 'working', alive), row('99999999', 'stopped'), { kind: 'interactive', name: SECRET }];
-  await lead.call('start', fields());
+  assert.match(await lead.call('start', fields()), /^Started worker/);
   const state = () => records()[0].state;
   await look();
   assert.equal(state(), 'working');
@@ -387,12 +387,14 @@ test('claim 19: a member\'s record follows the state its harness lists, through 
   const waits = lead.call('wait', { member: 'worker' });
   // Answered after the wait has begun.
   await lead.tools();
-  sessions = [row('ab12cd34', 'blocked', alive)];
+  sessions = [row('ab12cd34', 'blocked', { pid: 7, status: 'busy' })];
   assert.match(await waits, /^Changed\.\n.*"state":"waiting"/);
   const follows = async (word, wanted) => {
     sessions = [row('ab12cd34', word, alive)];
     await until(() => state() === wanted);
   };
+  // Spec 0033 claim 8: blocked and idle is a session the backstop denied, which waits on nobody.
+  await follows('blocked', 'idle');
   await follows('done', 'done');
   // A finished member gives up its place, and can be sent back to work.
   await follows('working', 'working');
@@ -417,7 +419,7 @@ test('S5.4: a session that was stopped or removed outside the service ends its m
   await serve({ maxMembers: 1 }, [], 5);
   const lead = await asLead();
   sessions = [row('ab12cd34', 'working', alive)];
-  await lead.call('start', fields());
+  assert.match(await lead.call('start', fields()), /^Started worker/);
   answers.stop = () => printed('', 1);
   assert.equal(await lead.call('stop', { member: 'worker' }), `Refused: ${stopAnswer(undefined)}`);
   // One listing without it is not enough, however often: it takes two in a row.
@@ -445,7 +447,7 @@ test('S5.4: a finished member without a process is asked about again once it con
   await serve({}, [], 5);
   const lead = await asLead();
   sessions = [row('ab12cd34', 'done')];
-  await lead.call('start', fields());
+  assert.match(await lead.call('start', fields()), /^Started worker/);
   await until(() => records()[0].state === 'done');
   await new Promise(done => setTimeout(done, 50));
   const before = listings();
@@ -490,4 +492,121 @@ test('S5.4: a service under another config folder, whose listing has none of thi
   process.env.CLAUDE_CONFIG_DIR = own;
   await serve({}, [], 5);
   await until(() => records()[0].state === 'stopped');
+});
+
+// --- spec 0033, ticket 2: a Claude Code member's permission prompt reaches its lead ----------------------
+
+const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
+const CONVERSATION = 'antigravity.google/conversation_id';
+const ROOT = 'antigravity.google/root_conversation_id';
+const CHAT = '0a1b2c3d-0000-4000-8000-00000000000a';
+const REASON = 'Run the unit tests alone, with npm run unit.';
+const COMMAND = `npm test -- --token ${SECRET}\necho done`;
+const INPUT = JSON.stringify({ command: COMMAND, description: 'Run the tests' });
+
+/** An Antigravity lead with its in-app panel, so that the owner's press can be made: `call` is its model, `press` its page. */
+async function appLead() {
+  const client = await connect(at, { folder, version: '0.10.0' });
+  await client.ask('initialize', UI);
+  const tool = (name, args, meta) => client.ask('tools/call', { _meta: meta, name, arguments: args });
+  return {
+    ...client,
+    call: async (name, args) => (await tool(name, args, { [CONVERSATION]: CHAT, [ROOT]: CHAT })).content[0].text,
+    press: (name, args) => tool(name, args, { [CONVERSATION]: CHAT }),
+  };
+}
+/** The hook's call, as Claude Code makes it with the start's settings: the decision it gets, or undefined for none. */
+const hook = async (who, input = INPUT, tool = 'Bash') => {
+  const { content } = await who.ask('tools/call', { name: 'permission_request', arguments: { session: SESSION, agent: '', tool, input } });
+  return content.length === 0 ? undefined : JSON.parse(content[0].text).hookSpecificOutput;
+};
+const statusOf = async lead => JSON.parse((await lead.call('status', {})).split('\n')[1]);
+
+test('spec 0033 claims 1, 2 and 10: a member\'s prompt shows to its lead with no input, whole by its id, and the lead\'s deny reaches the member as its call\'s result', LIMIT, async () => {
+  await serve();
+  const lead = await appLead();
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  const member = await connect(at, { folder: worktree('worker') });
+  assert.ok(!(await member.tools()).includes('permission_request'));
+  assert.ok(!(await lead.tools()).includes('permission_request'));
+
+  const asked = Date.now();
+  const decided = hook(member);
+  await until(() => records()[0].request !== undefined);
+  assert.ok(Date.now() - asked < 2000);
+  const { state, request } = await statusOf(lead);
+  assert.equal(state, 'waiting');
+  assert.deepEqual([request.kind, request.title, request.lines, request.inputLength, request.options], ['Bash', `Bash: npm test -- --token ${SECRET} +1 lines`, 1, INPUT.length, ['Allow once', 'Deny']]);
+  assert.ok(!('input' in request));
+  assert.ok((await lead.call('status', { request: request.id })).endsWith(`\n\n${INPUT}`));
+
+  // No tool call allows, and the call waits on.
+  assert.match(await lead.call('answer', { request: request.id, decision: 'allow' }), /^Refused: /);
+  assert.match(await member.call('answer', { request: request.id, decision: 'deny', reason: REASON }), /^Refused: only a lead may call this/);
+  assert.match(await lead.call('answer', { request: request.id, decision: 'deny', reason: REASON }), /^Denied request .* It reads the reason as the result of its call\.$/);
+  assert.deepEqual(await decided, { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: `Your lead denied this. Its reason, in its own words: ${REASON}` } });
+  assert.equal(records()[0].request, undefined);
+  const log = join(at.folder, 'service.log');
+  assert.ok(!existsSync(log) || !readFileSync(log, 'utf8').includes(SECRET));
+
+  // The owner's press allows, with no change of input and no rule for later.
+  const allowed = hook(member);
+  await until(() => records()[0].request !== undefined);
+  assert.equal((await lead.press('panel_answer_request', { request: records()[0].request.id, decision: 'allow' })).isError, undefined);
+  assert.deepEqual(await allowed, { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } });
+  assert.deepEqual(records()[0].answered.map(({ answer, who }) => [answer, who]), [['deny', 'lead'], ['allow', 'owner']]);
+});
+
+test('spec 0033 claim 10: a call from a lead, another harness\'s member or a stranger decides nothing and holds no request', LIMIT, async () => {
+  const other = standIn();
+  await serve({}, [['stand-in', other]]);
+  const lead = await appLead();
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  await lead.call('start', request({ harness: 'stand-in', folder, name: 'acp' }));
+  const acp = await connect(at, { member: other.members.get('acp').id });
+  const stranger = await connect(at, { member: 'f'.repeat(32) });
+  for (const who of [lead, acp, stranger]) assert.equal(await hook(who), undefined);
+  assert.ok(records().every(record => record.request === undefined));
+  // Whatever the input names, the request is that of the connection's own member.
+  const member = await connect(at, { folder: worktree('worker') });
+  const decided = hook(member, JSON.stringify({ command: 'ls', session: 'another' }));
+  await until(() => records().some(record => record.request));
+  assert.deepEqual(records().filter(record => record.request).map(record => record.name), ['worker']);
+  await member.close();
+  // Its connection ended, so nobody can answer it, and Claude Code's backstop denies the call.
+  await until(() => records().every(record => record.request === undefined));
+  assert.equal(await Promise.race([decided, 'open']), 'open');
+});
+
+test('spec 0033 claim 16: a request nobody answers is denied by the service before the hook\'s 420 seconds, and is on the owner\'s list as timed out', LIMIT, async () => {
+  assert.ok(DEFAULTS.answerMs < JSON.parse(MEMBER_SETTINGS).hooks.PermissionRequest[0].hooks[0].timeout * 1000);
+  await serve({ answerMs: 150 });
+  const lead = await appLead();
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  const member = await connect(at, { folder: worktree('worker') });
+  assert.deepEqual(await hook(member), { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.' } });
+  const { ownerList } = await statusOf(lead);
+  assert.deepEqual(ownerList.map(({ kind, why }) => [kind, why]), [['Bash', 'timed out']]);
+
+  // Passed to the owner, it is denied at once with the words of S4.4.
+  const passed = hook(member, JSON.stringify({ file_path: 'C:\\x.txt' }), 'Write');
+  await until(() => records()[0].request !== undefined);
+  assert.equal(records()[0].request.title, 'Write: C:\\x.txt');
+  await lead.call('answer', { request: records()[0].request.id, decision: 'owner', note: 'Needs a file outside its worktree.' });
+  assert.equal((await passed).decision.message, 'Your lead passed this to the owner, who may be away. Go on with what does not need it. You will get a message if the owner allows it.');
+});
+
+test('spec 0033 S3.4: while its hook\'s call is open the member waits on it, whatever the listing says', LIMIT, async () => {
+  await serve({}, [], 5);
+  const lead = await appLead();
+  sessions = [row('ab12cd34', 'working', { pid: 7, status: 'busy' })];
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  const member = await connect(at, { folder: worktree('worker') });
+  const decided = hook(member);
+  await until(() => records()[0].request !== undefined);
+  await look(3);
+  assert.equal(records()[0].state, 'waiting');
+  await lead.call('answer', { request: records()[0].request.id, decision: 'deny', reason: REASON });
+  assert.equal((await decided).decision.behavior, 'deny');
+  await until(() => records()[0].state === 'working');
 });

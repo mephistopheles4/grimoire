@@ -1,6 +1,7 @@
 // Claude Code members (docs/spec/0017-brigade-service.md, S5): background sessions
 // of Claude Code's own, which go on without the service. Claude Code's folder trust
-// decides where one may start, and its own permission prompts are not relayed.
+// decides where one may start. Its permission prompts reach the service through a hook
+// that the start's settings add (docs/spec/0033-brigade-permission-policy.md, S3.1).
 
 import { baseSentence, fetchSentence, installAfterStart, notInstalled, startedText, worktreeBranch } from '../start.ts'
 import { startOutcome, startRefusal, startRun } from '../start-run.ts'
@@ -28,12 +29,18 @@ const STATES = new Map<unknown, Seen['state']>([
   ['stopped', 'stopped'],
 ])
 
+/**
+ * A session that the backstop denied with no hook to ask stays `blocked` with `status: idle`, though nothing
+ * waits on anyone, until its next prompt makes it `working` (spec 0033, S3.4 and P2).
+ */
+const stateOf = (row: { state?: unknown; status?: unknown }): Seen['state'] => (row.state === 'blocked' && row.status === 'idle' ? 'idle' : STATES.get(row.state))
+
 /** The background sessions of one listing, by job id. Undefined when it is no listing. Nothing else of it is kept. */
 function seenIn(listing: string): Map<string, Seen> | undefined {
   try {
     const rows: unknown = JSON.parse(listing)
     if (!Array.isArray(rows)) return undefined
-    return new Map(rows.filter(row => JOB.test(row?.id)).map(row => [row.id, { state: STATES.get(row.state), hasProcess: row.pid !== undefined }]))
+    return new Map(rows.filter(row => JOB.test(row?.id)).map(row => [row.id, { state: stateOf(row), hasProcess: row.pid !== undefined }]))
   } catch {
     return undefined
   }
