@@ -627,7 +627,7 @@ Security problems go through private reporting, not a public issue:
 
 [MIT](LICENSE). © 2026 Ayman Diab.
 
-[eagle-demo]: https://mephistopheles4.github.io/grimoire/docs-decisions-publish-eagle-eye.html
-[track-demo]: https://mephistopheles4.github.io/grimoire/skills-groundtrack-examples-pr-313.html
-[track-complex]: https://mephistopheles4.github.io/grimoire/docs-examples-realtime-shadows.html
-[gallery]: https://mephistopheles4.github.io/grimoire/
+[eagle-demo]: https://grimoire.aymandiab.com/gallery/docs-decisions-publish-eagle-eye.html
+[track-demo]: https://grimoire.aymandiab.com/gallery/skills-groundtrack-examples-pr-313.html
+[track-complex]: https://grimoire.aymandiab.com/gallery/docs-examples-realtime-shadows.html
+[gallery]: https://grimoire.aymandiab.com/gallery/

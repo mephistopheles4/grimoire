@@ -403,7 +403,7 @@ page saved to its store. Those keys and the saved entry are the page's seam.
 **Two more gates for the mod's `set_roster` tool.** CI fetches Claude Code in
 one place only, `check.yml`, and that is not the publishing
 path: its jobs have `contents: read`, hold no token or secret, write nothing,
-and the `pages` workflow does not depend on them. The first gate runs there,
+and nothing on `main` publishes. The first gate runs there,
 as a step of the `windows` job and of the Linux `check` job. Run it yourself before you push a
 change to `brigade/`, if you like, with `athanor run plugin-test`, and the
 service's and voice server's tests with `athanor run brigade`. The tests'
