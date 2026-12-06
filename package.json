@@ -12,7 +12,7 @@
     "preview": "astro preview",
     "test": "node --test \"scripts/*.test.mjs\"",
     "deploy": "node scripts/predeploy.mjs && rm -rf node_modules .cloudflare && npm ci --ignore-scripts --no-audit --no-fund && cf deploy ./dist",
-    "deploy:preview": "npm run build:ci && cf previews deploy ./dist",
+    "deploy:preview": "git diff --quiet HEAD && node scripts/predeploy.mjs && rm -rf node_modules .cloudflare && npm ci --ignore-scripts --no-audit --no-fund && cf previews deploy ./dist",
     "deploy:check": "cf deploy ./dist --dry-run"
   },
   "dependencies": {
