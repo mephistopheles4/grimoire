@@ -243,7 +243,7 @@ They are written in `site`'s README, as the pact's are in its README.
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` (decision 406) |
 | Enable Preview Builds | on from the first connection (the owner, decision 418); the fork test confirms later that a fork's pull request does not build (S7, claim 13) |
-| Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
+| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped, then this command, which builds again with the preflight before `cf previews deploy` |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
 | Build variable, no install of Cloudflare's own | `SKIP_DEPENDENCY_INSTALL` = `1` |
@@ -281,7 +281,7 @@ None of the listed paths exists on `main` (its root holds `scripts/`, `docs/`,
 `skills/` and others, but no `src/`, `public/`, `vendor/` or Astro file), so a
 push to `main` or its branches builds nothing. `scripts/*` is not used, because
 `main` has a `scripts/` folder. A change to `docs/` (the stubs), `README.md`
-or `check.yml` alone does not deploy.
+or `check.yml` alone does not deploy. Cloudflare skips the path match, and builds, when a push holds no file change (such as a new branch cut from `main` with no commits of its own), or 20 or more commits, or 3,000 or more changed files. On `main`'s tree such a build stops at once: both commands are `npm run`, and `main` has no `package.json`.
 
 ### S3.7 What deploys when
 
