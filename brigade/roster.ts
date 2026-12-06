@@ -386,10 +386,10 @@ const MAX_PR = 9999999
 
 /** The argument list the pane's poll runs. No roster text reaches it: a run for
  *  a card's repository passes the checked owner/name as GH_REPO in the run's
- *  environment, never on the command line (`ghRun`). The pill press runs a
- *  second list, `gh pr view <number> --web` (`ghViewRun`), whose one variable
- *  argument is a card's checked pull request number; a to-do pull request link
- *  press (issues 560 and the-pact#580) builds the same list. */
+ *  environment, never on the command line (`ghRun`). A to-do pull request link
+ *  press (issues 560 and the-pact#580) runs a second list, `gh pr view <number>
+ *  --web` (`ghViewRun`), whose one variable argument is the link's checked pull
+ *  request number. A pill press runs no `gh` (GRIM-204). */
 export const GH_ARGV: readonly string[] = [
   'gh',
   'pr',
@@ -413,11 +413,10 @@ export function ghRun(repo?: unknown): GhRun | undefined {
   return { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: repo } } }
 }
 
-/** A pill press (issue 513, S2) or a to-do's pull request link press (issues 560
- *  and the-pact#580): the second fixed list, `gh pr view <number> --web`, with the
+/** A to-do's pull request link press (issues 560 and the-pact#580; the pill
+ *  press used it too until GRIM-204): the second fixed list, `gh pr view <number> --web`, with the
  *  repository always set as GH_REPO, behind a constant github.com host, and the
- *  same 15-second limit. The repository is the pill's `gh` answer or the to-do
- *  link's parse. The number is on the command line and has passed `PR_NUMBER`
+ *  same 15-second limit. The repository is the to-do link's parse. The number is on the command line and has passed `PR_NUMBER`
  *  here; the repository has passed `REPO`. Either failing builds no run. The
  *  kind is the one word `pr`: no run opens an issue. */
 export function ghViewRun(number: unknown, repo: unknown, kind: unknown = 'pr'): GhRun | undefined {

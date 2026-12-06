@@ -4683,6 +4683,8 @@ async function prPane(on: On, $: any, over: (w: World) => void = () => {}) {
   return w
 }
 const viewRuns = (w: World) => w.ghCalls.filter(a => a[1] === 'pr' && a[2] === 'view')
+// GRIM-204: a pill press hands the page's address to the host's opener and runs no `gh`.
+const pageOpens = (w: World) => w.procs.filter(p => OPENERS.includes(p[0]!))
 
 test('desktop, C1: a press layer sits on each pill whose repository is known, on both tabs; C3: no arrow is drawn', async ($, on) => {
   await prPane(on, $)
@@ -4695,13 +4697,13 @@ test('desktop, C1: a press layer sits on each pill whose repository is known, on
 })
 
 for (const tab of ['sessions', 'prs']) {
-  test(`desktop, C1: pressing a pill on the ${tab} tab runs exactly gh pr view <number> --web, with GH_REPO the answer's repository behind a constant github.com host`, async ($, on) => {
+  test(`desktop, C1 and GRIM-204: pressing a pill on the ${tab} tab hands the host's opener the pull request's github.com page in the answer's repository, and runs no gh`, async ($, on) => {
     const w = await prPane(on, $)
     const m = await mountOn($, 'desktop')
     if (tab === 'prs') await m.press({ key: 'view-prs' })
     await m.press({ key: 'pill-0-alpha' })
-    expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '341', '--web']])
-    expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r' } })
+    expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/341']])
+    expect(viewRuns(w)).toEqual([])
     expect(w.toasts).toEqual([])
   })
 }
@@ -4712,8 +4714,7 @@ test('desktop, C1: a pull request gh gave no answer for opens in the repository 
   await m.press({ key: 'grp-finished' })
   expect(pillKeys(await nodes(m)).includes('pill-2-gamma')).toBe(false)
   await m.press({ key: 'pill-1-beta' })
-  expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '342', '--web']])
-  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r' } })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/342']])
 })
 
 for (const surface of SURFACES) {
@@ -4735,8 +4736,8 @@ for (const surface of SURFACES) {
     expect(openable(await nodes(m), surface)).toEqual(only)
     if (surface !== 'desktop') return
     await m.press({ key: 'pill-0-alpha' })
-    expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '7', '--web'], ['gh', 'pr', 'view', '7', '--web']])
-    expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/other/proj' } })
+    expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7'], ['explorer.exe', 'https://github.com/other/proj/pull/7']])
+    expect(viewRuns(w)).toEqual([])
     expect(w.toasts).toEqual([])
   })
 }
@@ -4750,8 +4751,21 @@ test('desktop, C1: a card that names a repository opens in that repository, even
   const m = await mountOn($, 'desktop')
   await m.redraw(PANE_PROPS)
   await m.press({ key: 'pill-0-alpha' })
-  expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '7', '--web']])
-  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/other/proj' } })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/other/proj/pull/7']])
+})
+
+// GRIM-204: a `gh` that Claude Code's environment points at a login that cannot read
+// (an agent identity's stored token, past its hour) fails every run the pane starts.
+// The pill no longer needs one: its page opens all the same, with no toast.
+test('desktop, GRIM-204: with every gh run refused, a pill whose card names its repository still opens its page', async ($, on) => {
+  const w = await prPane(on, $, w => {
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('alpha', { status: 'working', pr: '792', repo: 'mephistopheles4/the-pact' })], todos: [] }) } })
+    w.procHook = (e: any) => (e.argv[0] === 'gh' ? { deny: 'HTTP 401: Bad credentials' } : undefined)
+  })
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'pill-0-alpha' })
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/mephistopheles4/the-pact/pull/792']])
+  expect(w.toasts).toEqual([])
 })
 
 // The harness draws a press only from the tree as last drawn, so a key can never be
@@ -4766,13 +4780,13 @@ test('desktop, C2: a press finds its card again in the current roster, by place 
   const r = await call($, { cards: [card('alpha', { status: 'working', pr: '350' })], todos: [] })
   expect(r.ok).toBe(true)
   await m.press({ key: 'pill-0-alpha' })
-  expect(viewRuns(w)).toEqual([['gh', 'pr', 'view', '350', '--web']])
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/350']])
 })
 
-test('desktop, C12: a failed gh pr view shows the fixed toast and none of its output', async ($, on) => {
+test('desktop, C12: an opener that fails to start shows the fixed toast and none of its text', async ($, on) => {
   const w = await prPane(on, $)
   const m = await mountOn($, 'desktop')
-  w.procHook = (e: any) => (e.argv[2] === 'view' ? { deny: 'spawn failed: SECRET_TOKEN=abc123' } : undefined)
+  w.failRun = true
   await m.press({ key: 'pill-0-alpha' })
   expect(w.toasts).toEqual(['Could not open the pull request'])
 })
@@ -4783,6 +4797,7 @@ test('desktop, C1: a failed host check runs nothing and shows the fixed toast', 
   // A host the pane cannot prove has no gh to find.
   w.env = {}
   await m.press({ key: 'pill-0-alpha' })
+  expect(pageOpens(w)).toEqual([])
   expect(viewRuns(w)).toEqual([])
   expect(w.toasts).toEqual(['Could not open the pull request'])
 })
@@ -11787,12 +11802,13 @@ test('desktop, C8: a card that keeps waiting with a new `since` is a new wait an
   expect(await isShown(m, 'asker')).toBe(true)
 })
 
-test('desktop, C12: a gh pr view that exits non-zero shows the fixed toast and none of its output', async ($, on) => {
+test('desktop, C12 and GRIM-204: an opener that exits non-zero shows nothing, as explorer.exe exits 1 even when it hands the page on, and none of its output', async ($, on) => {
   const w = await prPane(on, $)
   const m = await mountOn($, 'desktop')
-  w.procHook = (e: any) => (e.argv[2] === 'view' ? { exitCode: 1, stdout: 'SECRET_TOKEN=abc123', stderr: 'SECRET_TOKEN=abc123', isStdoutTruncated: false, isStderrTruncated: false } : undefined)
+  w.procHook = (e: any) => (e.argv[0] === 'explorer.exe' ? { exitCode: 1, stdout: 'SECRET_TOKEN=abc123', stderr: 'SECRET_TOKEN=abc123', isStdoutTruncated: false, isStderrTruncated: false } : undefined)
   await m.press({ key: 'pill-0-alpha' })
-  expect(w.toasts).toEqual(['Could not open the pull request'])
+  expect(pageOpens(w)).toEqual([['explorer.exe', 'https://github.com/o/r/pull/341']])
+  expect(w.toasts).toEqual([])
 })
 
 test('C17: on the terminal, a card with only a url makes no tool list and no call', async ($, on) => {

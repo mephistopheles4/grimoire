@@ -470,7 +470,7 @@ files you ask for:
   page keeps your answers in the browser's storage until you press Reset.
 - **Brigade**, while its pane is open, runs `gh pr list` once a minute for the
   pull requests its rows carry (and `gh pr view <number> --web` when you press a
-  pull request pill or a to-do's pull request link; a to-do's link to an issue, or to a comment or review on an issue
+  to-do's pull request link; a pull request pill gives its github.com page to the same opener as Open in app, with no `gh` run; a to-do's link to an issue, or to a comment or review on an issue
   or pull request, is opened by the app or terminal itself, with no `gh` run; a to-do's Linear identifier opens its
   Linear page only when you set `GRIMOIRE_LINEAR_SLUG`, through the same opener as Open in app), and once a minute for each other repository a
   row names, the repositories taking turns past five. While one of those pull
