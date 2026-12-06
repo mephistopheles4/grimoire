@@ -17,14 +17,17 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 :is(.art a,.hero>a,.sheet a):hover .fig,
 .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{box-shadow:var(--mo-lift);transition-duration:240ms;transition-timing-function:var(--mo-out)}
 
-/* The band: picking an agent writes its commands out, line by line. Only the commands move, since they are what
-   changed; the list of what the install gives swaps at once, so no row the reader was reading goes blank. Each pick
-   shows a different block, and a block that comes back from display:none plays its animation again. */
+/* The band: picking an agent types its commands out, one line after the other, and only then do the boxes under
+   them come in, one after another (the owner's ask). Each pick shows a different block, and a block that comes back
+   from display:none plays its animation again. --mo-typed is when the typing ends: one line or two. */
+.out{--mo-typed:480ms}
+.out:has(.ln:nth-child(2)){--mo-typed:880ms}
 @keyframes mo-ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @keyframes mo-fade{from{opacity:0}}
+@keyframes mo-row{from{opacity:0;translate:0 6px}}
 .out .ln{animation:mo-fade 150ms var(--vl-ease) both}
 .out .after{animation:mo-fade 150ms var(--vl-ease) both}
-.copied{animation:mo-fade 150ms var(--vl-ease)}
+.copied:not(:empty){animation:mo-fade 150ms var(--vl-ease)}
 
 /* The focal moment: a plate on the home page becomes its skill's page. The picture carries across and settles
    as the page's hero; the rest of the page crossfades. Back goes the other way. A browser without
@@ -47,8 +50,18 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
   :is(.art a,.hero>a,.sheet a):hover .fig,
   .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
 
-  .out .ln{animation:mo-ink 300ms var(--mo-out) both}
-  .out .ln:nth-child(2){animation-delay:60ms}
+  /* backwards, not both: once written, a line keeps no clip, which would cut its command's focus ring. */
+  /* Typing: 480 ms a line on a curve that starts and settles softly, the second line taking over as the first ends. */
+  .out .ln{animation:mo-ink 480ms cubic-bezier(.33,0,.2,1) backwards}
+  .out .ln:nth-child(2){animation-delay:400ms}
+  /* Then the boxes: the note under the commands, then each row of what the install gives, 70 ms apart. */
+  .out .after,.out .get li{animation:mo-row 280ms var(--mo-out) backwards}
+  .out .after{animation-delay:var(--mo-typed)}
+  .out .get li:nth-child(1){animation-delay:calc(var(--mo-typed) + 60ms)}
+  .out .get li:nth-child(2){animation-delay:calc(var(--mo-typed) + 130ms)}
+  .out .get li:nth-child(3){animation-delay:calc(var(--mo-typed) + 200ms)}
+  .out .get li:nth-child(4){animation-delay:calc(var(--mo-typed) + 270ms)}
+  .out .get li:nth-child(n+5){animation-delay:calc(var(--mo-typed) + 340ms)}
 }
 
 /* Subtly alive, in CSS alone (a sketch for the owner, step 3 of GRIM-215). The command waits with a caret

@@ -24,7 +24,7 @@ const { heading: Heading = 'h1' } = Astro.props;
     {HOSTS.map(h => (
       <div class="out" data-host={h.id}>
         <pre class="cmd" aria-label={`Commands for ${h.name}`}>{h.commands.map(c => <span class="ln"><b>$ </b><span class="c">{c}</span></span>)}</pre>
-        <p class="copied" role="status"></p>
+        <p class="copied" role="status" aria-live="polite"></p>
         {h.after && <p class="after">{h.after}</p>}
         <ul class="get" aria-label={`What the ${h.name} install gives`}>
           {h.get.map(([thing, answer]) => (

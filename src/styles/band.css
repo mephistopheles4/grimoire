@@ -52,7 +52,11 @@
 .cmd .ln{display:block;padding-left:2ch;text-indent:-2ch}
 /* One click on a command selects all of it, ready to copy; the prompt is never part of it. */
 .cmd .c{user-select:all;-webkit-user-select:all;cursor:copy}
-/* "Copied", over the command box's corner, while the band's copy script says so; empty, it takes no room. */
+/* The copy script makes each command a button for the keyboard; its ring is the band's dark ground, since the
+   band's own light ring would vanish on the light command box. */
+.cmd .c:focus-visible{outline:2px solid var(--vl-deep);outline-offset:2px}
+/* "Copied", over the command box's corner, while the band's copy script says so. Empty, it shows nothing but stays
+   in the page, so a screen reader still hears it when the text arrives. */
 .out{position:relative}
 .copied{position:absolute;top:var(--vl-s1);right:var(--vl-s1);margin:0;padding:1px 6px;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase;background:var(--vl-deep);color:var(--vl-deep-ink)}
-.copied:empty{display:none}
+.copied:empty{padding:0;background:none}
