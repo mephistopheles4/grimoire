@@ -19,7 +19,7 @@ import type { Socket } from 'node:net'
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
+export type Control = { brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string; paneKey?: number; again?: boolean; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }

@@ -71,6 +71,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
   let service: net.Socket | undefined
   let connecting = false
   let restartAsked = false
+  /** Whether a service answered this shim before. */
+  let hadService = false
   /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
   let name: string | undefined
@@ -138,10 +140,13 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
         settled = true
         clearTimeout(timer)
         if (!reached) socket.destroy()
+        if (reached) hadService = true
         resolve(reached ? socket : undefined)
       }
       const timer = setTimeout(() => settle(false), GREETING_MS)
-      socket.on('connect', () => send(socket, { brigade: 'hello', version, folder: process.cwd(), ...(member ? { member } : {}) }))
+      // `paneKey`: this copy's mod asks for the pane's key as it loads; `again`: a service served this
+      // session before, so the mod asked it already and will not again (spec 0033, S5.2).
+      socket.on('connect', () => send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, ...(hadService ? { again: true } : {}), ...(member ? { member } : {}) }))
       socket.on('error', () => {})
       socket.on('close', () => {
         if (settled && service === socket) lost(ended)

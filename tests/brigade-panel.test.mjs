@@ -1155,3 +1155,41 @@ test('claim 12: in Chrome the page makes no markup from a string and runs no oth
   assert.deepEqual(run(page), ['TypeError', undefined]);
   assert.deepEqual(run(page.replace(/<meta http-equiv[^>]*>/, '')), ['made', 'ran'], 'the control: the policy is what stops them');
 });
+
+// --- spec 0033, S5.2: the owner's list under Waiting on you ---
+const entry = (input = 'npm publish', more = {}) => ({
+  ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: '2026-12-06T10:00:00.000Z', isCut: false, isKept: true, canAllow: true, ...more,
+});
+
+test('0033 claim 15: in the app an entry of the owner\'s list waits on you, with Allow after half a second and Leave', async () => {
+  const { app, seen, press, passed, isOff, callsOf } = await openPage({ ownerList: [entry()] });
+  assert.match(seen(), /tide-tables asked for permission/);
+  assert.match(seen(), /The lead passed it to you; it was denied\./);
+  assert.match(seen(), /The lead's note: Needs your eye/);
+  assert.equal(isOff('Allow with a one-time pass'), true, 'off for the first half second');
+  await passed(HALF + 20);
+  app.tools.panel_answer_entry = () => ({ said: 'ok' });
+  await press('Allow with a one-time pass');
+  assert.deepEqual(callsOf('panel_answer_entry').map(({ entry: id, decision }) => [id, decision]), [['e1', 'allow']]);
+  await press('Leave');
+  assert.deepEqual(callsOf('panel_answer_entry').map(({ decision }) => decision), ['allow', 'leave']);
+});
+
+test('0033 claim 15: an entry cut when held, or not kept since a restart, has no Allow and says why', async () => {
+  const cut = await openPage({ ownerList: [entry('x', { isCut: true, canAllow: false })] });
+  assert.equal(cut.find('Allow with a one-time pass'), undefined);
+  assert.match(cut.seen(), /You can only leave it\./);
+  const lost = await openPage({ ownerList: [entry('', { isKept: false, canAllow: false })] });
+  assert.equal(lost.find('Allow with a one-time pass'), undefined);
+  assert.match(lost.seen(), /was not kept when the service started again/);
+});
+
+test('0033 claim 15: in a browser a held request and an entry show with Deny and Leave and no Allow', async () => {
+  const opened = await openInBrowser({ requests: [request('npm test', { canAllow: false })], ownerList: [entry('npm publish', { canAllow: false })] });
+  await opened.passed(HALF + 20);
+  assert.equal(opened.find('Allow once'), undefined);
+  assert.equal(opened.find('Allow with a one-time pass'), undefined);
+  assert.ok(opened.find('Deny'));
+  assert.ok(opened.find('Leave'));
+  assert.match(opened.seen(), /A page in a browser cannot allow: allow it in the Brigade pane or in the app\./);
+});
