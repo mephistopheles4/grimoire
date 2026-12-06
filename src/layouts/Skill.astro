@@ -1,0 +1,53 @@
+---
+// A skill's page: its plate at the top, its line, then the page's own sections,
+// its example pages, and a pointer to the README that documents it in full.
+import Page from './Page.astro';
+import { SKILLS, NUMERALS, MARKS, EXAMPLES, BLOB, url, gallery } from '../site.js';
+import '../styles/doc.css';
+
+interface Props {
+  slug: string;
+  description: string;
+}
+const { slug, description } = Astro.props;
+const at = SKILLS.findIndex(s => s.slug === slug);
+const s = SKILLS[at];
+const examples = Object.entries(EXAMPLES).filter(([, e]) => e.skill === slug);
+const mark = MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ');
+---
+<Page title={`${slug} · grimoire`} description={description} current="Skills">
+  <main id="content">
+    <figure class="hero">
+      {s.plate.page
+        ? <a href={gallery(s.plate.page)}><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={`${s.plate.alt}. Opens the live page.`} /></a>
+        : <img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={s.plate.alt} />}
+      <figcaption>
+        <span>Plate {NUMERALS[at]} · {s.plate.kind}. {s.plateText}</span>
+        {s.plate.page && <a href={gallery(s.plate.page)}>Open the page<code>{s.plate.page}</code></a>}
+      </figcaption>
+    </figure>
+    <div class="head">
+      <h1><Fragment set:html={mark} />{slug}</h1>
+      <p class="say">{s.say}</p>
+    </div>
+    <div class="body">
+      <slot />
+    </div>
+    {s.sheet && (
+      <section class="sheet" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">How to read the page</h2>
+        <p>{s.sheetText}</p>
+        <a href={url(s.sheet.src)}><img class="fig" src={url(s.sheet.src)} width={s.sheet.w} height={s.sheet.h} alt={s.sheet.alt} loading="lazy" decoding="async" /></a>
+      </section>
+    )}
+    {examples.length > 0 && (
+      <section class="more" aria-labelledby="more-title">
+        <h2 id="more-title">Pages {slug} has made</h2>
+        <ul>
+          {examples.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<code>{name}</code></a></li>)}
+        </ul>
+      </section>
+    )}
+    <p class="readme">Everything else, from each setting to its known limits, is in <a href={`${BLOB}skills/${slug}/README.md`}>{slug}’s README</a>.</p>
+  </main>
+</Page>

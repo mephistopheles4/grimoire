@@ -1,0 +1,31 @@
+/* C's plates under B's band: a picture on one side, what it is on the other, alternating. */
+.intro{padding:var(--vl-s3) var(--gutter);display:flex;justify-content:space-between;gap:var(--vl-s4);align-items:baseline;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);scroll-margin-top:var(--vl-s2)}
+.intro p{max-width:62ch}
+.intro a{white-space:nowrap;font-weight:600}
+
+.plate{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border-bottom:var(--vl-rule-thin) solid var(--vl-ink);padding-inline:var(--gutter)}
+.plate.flip{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.plate.flip .art{order:2;border-right:0;border-left:var(--vl-rule-thin) solid var(--vl-ink)}
+.art{padding:var(--vl-s4);border-right:var(--vl-rule-thin) solid var(--vl-ink);background:var(--vl-ground);display:flex;align-items:center}
+.art a{display:block;width:100%}
+.cap{padding:var(--vl-s4);display:flex;flex-direction:column;gap:var(--vl-s2)}
+.cap h2{font-size:var(--vl-t-h2);line-height:1.08;display:flex;flex-wrap:wrap;gap:var(--vl-s2);align-items:center}
+.cap h2 .mk{width:32px;height:32px}
+.cap h2 a{color:var(--vl-ink);text-decoration:none}
+.cap h2 a:hover{text-decoration:underline;text-decoration-thickness:var(--vl-rule-thin)}
+/* The plate number sits inside the heading, at its end. */
+.cap h2 .pl-n{font-family:var(--vl-font-mono);font-weight:500;font-size:var(--vl-t-annot);letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);white-space:nowrap}
+.cap .say{font-family:var(--vl-font-heading);font-weight:600;line-height:1.4}
+.cap p{max-width:48ch}
+.cap .go{margin-top:var(--vl-s2);display:flex;flex-direction:column;gap:var(--vl-s2);font-weight:600}
+.cap .go code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere}
+
+@media (max-width:640px){
+  .intro{flex-direction:column;gap:var(--vl-s2);padding:var(--vl-s3)}
+  .plate,.plate.flip{grid-template-columns:1fr;padding-inline:0}
+  .plate.flip .art{order:0;border-left:0}
+  .art{border-right:0;border-bottom:0;padding:var(--vl-s2) var(--vl-s2) 0}
+  .plate{border-bottom-width:var(--vl-rule-bold)}
+  .cap{padding:var(--vl-s3)}
+  .cap h2{font-size:1.5rem}
+}

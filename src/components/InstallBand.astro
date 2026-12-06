@@ -1,0 +1,35 @@
+---
+// B's install banner: pick your agent, get its commands and what that install gives.
+// Radio buttons and CSS do the picking, so the page needs no script.
+import { HOSTS } from '../site.js';
+import '../styles/band.css';
+
+interface Props {
+  /** The heading level of the band's title: h1 on the home page. */
+  heading?: 'h1' | 'h2';
+}
+const { heading: Heading = 'h1' } = Astro.props;
+---
+<section class="band" aria-labelledby="band-title">
+  <div class="pitch">
+    <Heading id="band-title"><slot name="title" /></Heading>
+    <p class="sub"><slot name="sub" /></p>
+    <fieldset class="seg">
+      <legend class="seg-label">Your agent</legend>
+      {HOSTS.map((h, i) => <Fragment><input class="vh" type="radio" name="host" id={`host-${h.id}`} value={h.id} checked={i === 0} /><label for={`host-${h.id}`}>{h.name}</label></Fragment>)}
+    </fieldset>
+  </div>
+  <div class="outs">
+    {HOSTS.map(h => (
+      <div class="out" data-host={h.id}>
+        <pre class="cmd" aria-label={`Commands for ${h.name}`}>{h.commands.map(c => <span class="ln"><b>$ </b>{c}</span>)}</pre>
+        {h.after && <p class="after">{h.after}</p>}
+        <ul class="get" aria-label={`What the ${h.name} install gives`}>
+          {h.get.map(([thing, answer]) => (
+            <li><span>{thing}</span><span class:list={['yes', answer.toLowerCase()]}>{answer}</span></li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+</section>

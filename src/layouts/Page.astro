@@ -1,0 +1,51 @@
+---
+// Every page: Vellum, the header and the footer. No script, no outside request.
+import '../../vendor/vellum/vellum.bundle.css';
+import '../styles/base.css';
+import { MARKS, NAV, GITHUB, url } from '../site.js';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Which header link is the current page's. */
+  current?: string;
+  /** false for a page with no address of its own, such as the 404 page. */
+  index?: boolean;
+}
+const { title, description, current, index = true } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {index ? <link rel="canonical" href={canonical} /> : <meta name="robots" content="noindex" />}
+    <link rel="icon" type="image/svg+xml" href={url('favicon.svg')} />
+    <meta name="theme-color" content="#f7f8f5" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="grimoire" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="referrer" content="no-referrer" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the content</a>
+    <header class="top">
+      <a class="brand" href={url()}><Fragment set:html={MARKS.grimoire.replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ')} /><span>grimoire</span></a>
+      <nav aria-label="Site">
+        {NAV.map(({ href, name, keep }) => (
+          <a href={href} class:list={{ keep }} aria-current={name === current ? (href.includes('#') ? 'true' : 'page') : undefined}>{name}</a>
+        ))}
+      </nav>
+    </header>
+    <slot />
+    <footer class="foot">
+      <p>grimoire is made by Ayman Diab and shared under the <a href={`${GITHUB}/blob/main/LICENSE`}>MIT licence</a>. Its source, its issues and every skill’s full README are <a href={GITHUB}>on GitHub</a>.</p>
+      <p>This site sets no cookie, counts no visit and loads nothing from another site.</p>
+    </footer>
+  </body>
+</html>

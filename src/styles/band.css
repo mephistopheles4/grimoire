@@ -1,0 +1,48 @@
+/* B's install banner, on the deep ground. */
+.band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--gutter) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
+.band h1,.band h2{font-size:2.75rem;line-height:1.05;color:var(--vl-deep-ink)}
+.band .sub{margin-top:var(--vl-s2);max-width:52ch}
+.band{position:relative}
+.band a{color:var(--vl-deep-ink);text-decoration-color:color-mix(in srgb,var(--vl-deep-ink) 55%,transparent)}
+.band a:hover{text-decoration-color:currentColor}
+.band :focus-visible{outline-color:var(--vl-deep-ink)}
+.seg-label{float:left;width:100%;padding:0;margin:var(--vl-s4) 0 var(--vl-s1);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
+.seg{margin:0;padding:0;border:0;min-width:0}
+.seg::after{content:"";display:table;clear:both}
+.seg label{float:left;border:var(--vl-rule-thin) solid var(--vl-deep-line);margin-left:calc(-1 * var(--vl-rule-thin))}
+.seg label:first-of-type{margin-left:0}
+.seg label{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:.06em;padding:var(--vl-s2) var(--vl-s3);cursor:pointer}
+.seg label:hover{background:color-mix(in srgb,var(--vl-deep-ink) 12%,transparent)}
+
+.outs{display:flex;flex-direction:column}
+.out{display:none;flex-direction:column;gap:var(--vl-s3)}
+.out .cmd{font-size:.9375rem;padding:var(--vl-s3)}
+.out .after{font-size:var(--vl-t-annot)}
+.get{list-style:none;margin:0;padding:0;border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.get li{display:flex;justify-content:space-between;align-items:center;gap:var(--vl-s2);padding:var(--vl-s1) 0;border-bottom:var(--vl-rule-hair) solid var(--vl-deep-line)}
+.get .yes{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);border:var(--vl-rule-hair) solid var(--vl-deep-line);padding:1px 6px}
+.get .no{opacity:.7}
+
+/* The picked agent: its label filled, its commands shown. */
+.band:has(#host-claude:checked) label[for="host-claude"],
+.band:has(#host-codex:checked) label[for="host-codex"],
+.band:has(#host-antigravity:checked) label[for="host-antigravity"],
+.band:has(#host-any:checked) label[for="host-any"]{background:var(--vl-deep-ink);color:var(--vl-deep)}
+/* Focus: a 2px ring clear of the box, plus an inner line, so it reads on a filled label too. */
+.seg input:focus-visible+label{outline:2px solid var(--vl-deep-ink);outline-offset:3px;box-shadow:inset 0 0 0 2px var(--vl-deep)}
+.band:has(#host-claude:checked) [data-host="claude"],
+.band:has(#host-codex:checked) [data-host="codex"],
+.band:has(#host-antigravity:checked) [data-host="antigravity"],
+.band:has(#host-any:checked) [data-host="any"]{display:flex}
+
+@media (max-width:640px){
+  .band{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3);gap:var(--vl-s3)}
+  .band h1,.band h2{font-size:2rem}
+  /* Two to a row; each shares its inner edge with its neighbour, so no line doubles. */
+  .seg label{width:calc(50% + var(--vl-rule-thin) / 2);margin-left:0}
+  .seg label:nth-of-type(even){margin-left:calc(-1 * var(--vl-rule-thin))}
+  .seg label:nth-of-type(n+3){margin-top:calc(-1 * var(--vl-rule-thin))}
+}
+
+/* One command a line; a wrapped command hangs under its own text, not under the prompt. */
+.cmd .ln{display:block;padding-left:2ch;text-indent:-2ch}
