@@ -3,6 +3,7 @@ import Page from '../layouts/Page.astro';
 import InstallBand from '../components/InstallBand.astro';
 import { SKILLS, NUMERALS, MARKS, url, gallery } from '../site.js';
 import '../styles/home.css';
+import '../styles/wisp.css';
 
 const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ');
 ---
@@ -33,4 +34,8 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
       </section>
     ))}
   </main>
+  <!-- Wisp, the pact's creature: Astro bundles it into a file of the site's own, so script-src 'self' lets it in. -->
+  <script>
+    import '../scripts/wisp.js';
+  </script>
 </Page>
