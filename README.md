@@ -39,11 +39,11 @@ It writes the commit with `git archive` into an empty temporary folder and rende
 
 The build checks itself, since Workers Builds runs only the commands it is given:
 
-- **`scripts/preflight.mjs`** runs first in `build:ci`, before any install. It refuses an `.npmrc` or any `.env*` file, and a lock entry that doesn't come from the npm registry with a sha512 integrity (`scripts/lock-hosts.mjs`). It prints paths, never file content, and the names, never the values, of any `CLOUDFLARE_*` variables the build can see.
-- **The install** runs once, with `--ignore-scripts`, then `npm audit signatures` and `npm audit --audit-level=high`.
-- **`scripts/check-dist.mjs`** runs after `astro build`, over every HTML, CSS and JS file in `dist/`, gallery included: no request to another host, no home path (`main`'s rule), no absolute path of a build machine, and every internal link resolves.
+- **`scripts/preflight.mjs`** runs first in `build:ci`, before any install. It refuses an `.npmrc`, any `.env*` file, an `npm-shrinkwrap.json`, a `node_modules/` that an earlier install left, a build with `ASTRO_TELEMETRY_DISABLED` or `CF_SEND_TELEMETRY` not set to off, and a lock entry that doesn't come from the npm registry with a sha512 integrity (`scripts/lock-hosts.mjs`). It prints paths, never file content, and the names, never the values, of any `CLOUDFLARE_*` variables the build can see.
+- **The install** runs once, with `--ignore-scripts`, then `npm audit signatures` and `npm audit --audit-level=high`. Remove `node_modules/` before building again in the container.
+- **`scripts/check-dist.mjs`** runs after `astro build`, over every text file in `dist/`, gallery included: no request to another host, no home path (`main`'s rule), no absolute path of a build machine, and every internal link resolves.
 
-`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out. The ruleset on `site` requires it before a merge.
+`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out. The ruleset on `site` requires it before a merge.
 
 `check-dist` runs in the same build as the package code, which could rewrite it, and a hostile pull request can change `check.yml` too. The review of the `site` pull request is what stands against those.
 
@@ -74,7 +74,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | Root directory | empty, or `/` |
 | API token | the one Workers Builds creates when the Worker is connected to GitHub |
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
-| Deploy command | `npm run deploy` |
+| Deploy command | `git diff --quiet HEAD && npm run deploy` |
 | Enable Preview Builds | off at first; on only after the fork gate passes |
 | Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
@@ -83,7 +83,9 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | Build variable, no usage data to Cloudflare | `CF_SEND_TELEMETRY` = `false` |
 | Build variable, no usage data to Astro | `ASTRO_TELEMETRY_DISABLED` = `1` |
 
-**The build token** is Workers Builds' own, created when the owner connects the Worker to GitHub, as for the pact (decision 394). It reaches the whole account, the pact's Worker included. Its name in Cloudflare is recorded here after the connection; never its value. The Build command unsets it, so the npm tree doesn't see it in a production build. The Deploy command and every preview build do see it. No Cloudflare token goes into this repository's settings.
+**The build token** is Workers Builds' own, created when the owner connects the Worker to GitHub, as for the pact (decision 394). It reaches the whole account, the pact's Worker included. Its name in Cloudflare is recorded here after the connection; never its value. The Build command unsets it, so code that runs during a production build can't read it from its own environment. The Deploy command and every preview build see the token. No Cloudflare token goes into this repository's settings.
+
+**What the deploy checks.** Workers Builds runs the Build and Deploy commands in one container, so package code that ran in the build could leave files for the deploy to run with the token. The Deploy command first has git show that no tracked file changed. `scripts/predeploy.mjs`, now known to be as committed, then refuses an untracked file, an `.npmrc`, `.env*` or `npm-shrinkwrap.json` in the checkout, an npmrc outside it that npm would read, and a `dist/` that `check-dist` refuses. `npm run deploy` then removes `node_modules/` and `.cloudflare/`, installs again from the lock file with no package script, and deploys. It doesn't stop a process the build left running, which could read the deploy's environment, or a change to node, npm or git outside the checkout. The preflight lists the `CLOUDFLARE_*` names each ancestor process holds, so the first build log shows whether the build could have read the token there.
 
 **Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. None of the listed paths exists on `main`, so its pushes build nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder.
 
@@ -96,6 +98,8 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 Still to check, at the first deploy and preview:
 
 - that the first build log shows the preflight before the only install, that install with `--ignore-scripts`, and no `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` among the names it lists
+- which ancestor processes of the build the preflight lists with `CLOUDFLARE_*` names, which shows whether the build could read the token from them
+- that the checkout has its `.git` folder, so the Deploy command's `git diff` runs; without it the deploy fails
 - that `SKIP_DEPENDENCY_INSTALL` is honoured
 - that `cf` reports telemetry off with `CF_SEND_TELEMETRY=false`
 - that the watch paths count from the repository's root and keep `main`'s pushes from building

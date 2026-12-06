@@ -35,14 +35,26 @@ test('a page that loads anything from another host fails', () => {
     '<style>@import "https://evil.example/c.css";</style>',
     '<script>fetch("/x")</script>',
     '<script>new WebSocket("wss://evil.example")</script>',
+    '<img srcset="https://evil.example/p.png 1x">',
+    '<object data="https://evil.example/o"></object>',
+    '<svg><image href="https://evil.example/i.png"/></svg>',
+    '<meta http-equiv="refresh" content="0; url=https://evil.example/">',
+    '<script type="module">import x from "https://evil.example/m.js";</script>',
   ]) {
     assert.notDeepEqual(checkDist(dist(planted)), [], planted);
   }
 });
 
-test('a home path or a build machine path fails', () => {
-  for (const planted of ['~/.claude/skills', 'C:\\Users\\someone\\x', '/home/runner/work', 'D:/build/out', '/Users/someone/x']) {
-    assert.notDeepEqual(checkDist(dist(`<p>${planted}</p>`)), [], planted);
+// Each plant below is caught by one rule set only, so each set is held on its own.
+test("main's home-path rule fails a home path", () => {
+  for (const planted of ['~/.claude/skills', 'C%3A/Users', '<b title="/Users">x</b>']) {
+    assert.ok(checkDist(dist(`<p>${planted}</p>`)).some(p => p.endsWith('a home path')), planted);
+  }
+});
+
+test('a build machine path fails, under a home folder or not', () => {
+  for (const [planted, why] of [['D:/build/out', 'a drive letter'], ['/home/1x/work', 'a /Users or /home path']]) {
+    assert.ok(checkDist(dist(`<p>${planted}</p>`)).some(p => p.endsWith(why)), planted);
   }
 });
 

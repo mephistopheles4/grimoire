@@ -65,6 +65,13 @@ jobs:
       - name: Install, running no package script
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # The same audits build:ci runs, so a pull request that would fail the
+      # deploy build fails here first.
+      - name: Audit the packages
+        run: |
+          npm audit signatures
+          npm audit --audit-level=high
+
       # astro build, then scripts/check-dist.mjs over dist/.
       - name: Build
         run: npm run build

@@ -3,7 +3,8 @@
 //
 //   node scripts/gallery-refresh.mjs <path to a main checkout>
 //
-// The checkout's HEAD must be a commit on its origin/main. The commit is
+// The checkout's origin must be mephistopheles4/grimoire, fetched, and its HEAD a
+// commit on origin/main. The commit is
 // written with `git archive` into an empty temporary folder and main's own
 // scripts/build-pages.mjs renders it there, never in the working tree: the
 // renderer's walk reads only the root .gitignore, so a file hidden by
@@ -44,6 +45,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!repo) {
     console.error('usage: node scripts/gallery-refresh.mjs <path to a main checkout>');
     process.exit(2);
+  }
+  // "On main" is checked against the checkout's own origin, so that origin
+  // must be this repository and not a fork.
+  const origin = git(repo, 'remote', 'get-url', 'origin');
+  if (!/github\.com[:/]mephistopheles4\/grimoire(?:\.git)?\/?$/i.test(origin)) {
+    console.error("the checkout's origin is not mephistopheles4/grimoire; use a clone of it");
+    process.exit(1);
   }
   const sha = git(repo, 'rev-parse', 'HEAD');
   try {

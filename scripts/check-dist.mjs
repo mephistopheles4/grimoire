@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What a build checks after `astro build` (GRIM-189, spec S3.5), over every
-// HTML, CSS and JS file in dist/, the gallery included. `npm run build` ends
+// text file in dist/, the gallery included. `npm run build` ends
 // with it, on Cloudflare's runner and in check.yml alike.
 //
 //   node scripts/check-dist.mjs [dist]
@@ -19,11 +19,17 @@ import { fileURLToPath } from 'node:url';
 // socket. Widened for the site in three ways: an address that starts with //
 // is another host too; the site's own address is not another host, since Astro
 // writes it into each page's canonical link; and an anchor may name any https
-// host, since a link a reader clicks is not a request the page makes.
+// host, since a link a reader clicks is not a request the page makes. Also
+// widened to the other attributes and statements that load or send:
+// srcset, poster, data, ping, an SVG image or use, a meta refresh, and a
+// module import from an address.
 const OWN = 'grimoire.aymandiab.com';
 const ELSEWHERE = String.raw`["']?\s*(?:https?:)?\/\/(?!${OWN.replace(/\./g, '\\.')}(?:[/"'\s>)]|$))`;
 const OUTSIDE = [
-  [new RegExp(String.raw`\bsrc\s*=\s*` + ELSEWHERE, 'i'), 'a src from another host'],
+  [new RegExp(String.raw`\b(?:src|srcset|poster|data|ping)\s*=\s*` + ELSEWHERE, 'i'), 'a src, srcset, poster, data or ping from another host'],
+  [new RegExp(String.raw`<(?:image|use)\b[^>]*\b(?:xlink:)?href\s*=\s*` + ELSEWHERE, 'i'), 'an SVG image or use from another host'],
+  [/<meta\b[^>]*http-equiv\s*=\s*["']?refresh/i, 'a meta refresh'],
+  [new RegExp(String.raw`\bimport\b[^;'"]*?(?:\bfrom\s*)?\(?\s*` + ELSEWHERE, 'i'), 'an import from another host'],
   [new RegExp(String.raw`<link\b[^>]*\bhref\s*=\s*` + ELSEWHERE, 'i'), 'a <link> to another host'],
   [new RegExp(String.raw`url\(\s*` + ELSEWHERE, 'i'), 'a url() from another host'],
   [new RegExp(String.raw`@import\s+(?:url\(\s*)?` + ELSEWHERE, 'i'), 'an @import from another host'],
@@ -44,13 +50,18 @@ const FIXED = [
 
 // 3. No absolute path of a build machine, under a home folder or not: a drive
 // letter, /Users or /home. A drive letter is one letter, a colon and a slash
-// that is not the second slash of an address such as https://.
+// that is not the second slash of an address such as https://. The letter
+// starts a token, after a space, a quote, a bracket, `>`, `=` or `,`, so
+// minified code such as `a?b:/re/` is not read as one.
 const MACHINE = [
-  [/(?<![\w.+-])[A-Za-z]:(?:\\|\/(?!\/))/, 'a drive letter'],
+  [/(?<=^|[\s"'`(\[>=,;])[A-Za-z]:(?:\\|\/(?!\/))/, 'a drive letter'],
   [/(?<![\w.-])\/(?:Users|home)\//, 'a /Users or /home path'],
+  // Where Cloudflare's build runner works.
+  [/(?<![\w.-])\/opt\/buildhome\b/, "a path on Cloudflare's build runner"],
 ];
 
-const CHECKED = /\.(?:html|css|js|mjs)$/i;
+// Every text file the site serves: a drawing's metadata can carry a path too.
+const CHECKED = /\.(?:html|css|js|mjs|svg|json|txt|xml|webmanifest|map)$/i;
 
 /** Every file under dir, as absolute paths. */
 function walk(dir) {
