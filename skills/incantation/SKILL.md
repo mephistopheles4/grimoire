@@ -19,7 +19,7 @@ name from any other server is none of this skill's.
 
 `<skill base>` below is this skill's base directory, the path shown above as "Base directory for this
 skill". Run every script by `<skill base>/scripts/<name>`, never by a path relative to the working
-folder. Run `setup.mjs` only in `/incantation install`, except `setup.mjs name`, which Start and Rename run.
+folder. Run `setup.mjs` only in `/incantation install`, except `setup.mjs name`, which Start runs, its Rename paragraph included.
 
 ## What good looks like
 

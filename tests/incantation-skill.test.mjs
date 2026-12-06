@@ -125,7 +125,7 @@ test('setup.mjs is run in the Install section, and elsewhere only for the name (
   assert.match(install, /scripts\/setup\.mjs profiles/);
   assert.match(install, /scripts\/setup\.mjs choose <index> <stamp> <profile id>/);
   const start = section('## Start', '## Speaking');
-  const outside = text.replace(install, '').replace(start, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`, except `setup\.mjs name`, which Start and Rename run\./, '');
+  const outside = text.replace(install, '').replace(start, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`, except `setup\.mjs name`, which Start runs, its Rename paragraph included\./, '');
   assert.equal(/setup\.mjs/.test(outside), false);
   assert.deepEqual([...start.matchAll(/setup\.mjs[^`\n]*/g)].map(m => m[0]).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), []);
   assert.match(install, /setup\.mjs runtime plan`/);

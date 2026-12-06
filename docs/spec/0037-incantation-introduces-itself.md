@@ -1,6 +1,6 @@
 # Spec: incantation introduces itself as Wisp, and the person can rename it
 
-Status: A draft, revision 1, being built on the lead's go. In force when the owner merges it.
+Status: A draft, revision 2, built on the lead's go; revision 2 takes in Test round 1's findings, each on GRIM-223. In force when the owner merges it.
 
 Request: GRIM-223. It changes the greeting of `skills/incantation` (Start step 5 of its `SKILL.md`, and the greeting row of `references/apps.md`) and adds one key to its settings file.
 
