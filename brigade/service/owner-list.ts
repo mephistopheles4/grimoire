@@ -2,8 +2,8 @@
 // passed to the owner or that nobody answered in time, each already denied. The service keeps it
 // for display and never reads it as an allow. The file is read once, at the service's start; from
 // then on the list in memory is the one that counts, so a rewrite of the file changes nothing.
-// An entry's input lives in memory alone and never reaches the file, so after a restart an entry
-// has none, and no Allow.
+// An entry's input and title, which is part of the input, live in memory alone and never reach the
+// file, so after a restart an entry has neither, and no Allow.
 
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,6 +19,7 @@ export type Entry = {
   lead: string
   harness: string
   kind: string
+  /** Part of the input: in memory alone, so an entry read from the file has an empty one. */
   title: string
   lines: number
   /** The input was cut when held, so nobody can be shown all of it. */
@@ -53,7 +54,7 @@ const isEntry = shape({
   lead: text,
   harness: text,
   kind: text,
-  title: text,
+  'title?': text,
   lines: count,
   isCut: v => typeof v === 'boolean',
   'input?': text,
@@ -69,15 +70,15 @@ export function openOwnerList(folder: string, files: Pick<Files, 'error' | 'note
   try {
     const read = statSync(path).size <= MAX_FILE_BYTES ? JSON.parse(readFileSync(path, 'utf8')) : undefined
     // An entry dated later than now is no entry; the oldest first, whatever order the file has them in.
-    // An input in the file is dropped, as no file this service writes holds one.
-    if (isList(read)) list = (read as Entry[]).filter(({ at }) => at <= Date.now()).sort((a, b) => a.at - b.at).map(({ input: _, ...rest }) => rest)
+    // An input or a title in the file is dropped, as no file this service writes holds one.
+    if (isList(read)) list = (read as Entry[]).filter(({ at }) => at <= Date.now()).sort((a, b) => a.at - b.at).map(({ input: _, ...rest }) => ({ ...rest, title: '' }))
   } catch {
     // No list yet, or one that cannot be read: it starts empty.
   }
 
   function write(): void {
     try {
-      writeFileSync(path, JSON.stringify(list.map(({ input: _, ...rest }) => rest)))
+      writeFileSync(path, JSON.stringify(list.map(({ input: _, title: __, ...rest }) => rest)))
     } catch (problem) {
       files.error('owner list', problem)
     }
@@ -90,7 +91,7 @@ export function openOwnerList(folder: string, files: Pick<Files, 'error' | 'note
     write()
   }
 
-  // What expired while no service ran goes from the file now, and the file is written again with no input in it.
+  // What expired while no service ran goes from the file now, and the file is written again with no input or title in it.
   expire()
   write()
 

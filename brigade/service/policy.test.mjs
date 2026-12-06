@@ -137,10 +137,10 @@ test('claim 6: a request passed to the owner is denied at once with the reason o
   const [entry] = JSON.parse(readFileSync(listFile(), 'utf8'));
   assert.deepEqual(
     { ...entry, at: typeof entry.at },
-    { id, member: recordOf('worker').id, name: 'worker', lead: recordOf('worker').lead, harness: 'stand-in', kind: 'execute', title: 'Run npm test', lines: 1, isCut: false, note: 'It needs the network.', why: 'passed', at: 'number' },
+    { id, member: recordOf('worker').id, name: 'worker', lead: recordOf('worker').lead, harness: 'stand-in', kind: 'execute', lines: 1, isCut: false, note: 'It needs the network.', why: 'passed', at: 'number' },
   );
   // The input stays in the service's memory: the owner's panel shows it, the file never holds it.
-  assert.ok(!readFileSync(listFile(), 'utf8').includes('"input"') && !readFileSync(listFile(), 'utf8').includes('rawInput'));
+  assert.ok(!readFileSync(listFile(), 'utf8').includes('"input"') && !readFileSync(listFile(), 'utf8').includes('npm test'));
   const [inPanel] = (await lead.press('panel_snapshot')).structuredContent.ownerList;
   assert.deepEqual([inPanel.input, inPanel.isKept, inPanel.canAllow], [JSON.stringify({ rawInput: { command: 'npm test' } }), true, true]);
   const [kept] = recordOf('worker').answered;
@@ -327,7 +327,7 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   writeFileSync(join(records, `${id}.json`), JSON.stringify(old));
   // And a list with an entry a day old.
   const listed = n => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: Date.now() - n });
-  writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1), { ...listed(-DAY), id: 'later' }, { ...listed(2), id: 'of-old', member: id, name: 'old', input: SECRET }]));
+  writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1), { ...listed(-DAY), id: 'later' }, { ...listed(2), id: 'of-old', member: id, name: 'old', title: `Run ${SECRET}`, input: SECRET }]));
   await serve();
   // What expired while no service ran, and an entry dated later than now, go from the file at the start,
   // and the file is written again with no input in it.
@@ -337,7 +337,7 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   assert.match(await lead.call('take_over', { member: 'old' }), /^You are now the lead of old/);
   // An entry from before the start has no input to show, so it has no Allow and makes no pass.
   const [fromBefore] = (await lead.press('panel_snapshot')).structuredContent.ownerList;
-  assert.deepEqual([fromBefore.id, fromBefore.input, fromBefore.isKept, fromBefore.canAllow], ['of-old', '', false, false]);
+  assert.deepEqual([fromBefore.id, fromBefore.title, fromBefore.input, fromBefore.isKept, fromBefore.canAllow], ['of-old', '', '', false, false]);
   assert.equal(refusal(await lead.press('panel_answer_entry', { entry: 'of-old', decision: 'allow' })), `Refused: ${REFUSALS.notKept}.`);
   const shown = (await seen(lead)).old;
   assert.deepEqual([shown.state, shown.answered[0].who, shown.request.lines, shown.request.inputLength], ['failed', 'c-1', 2, 3]);

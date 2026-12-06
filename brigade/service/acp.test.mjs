@@ -452,7 +452,8 @@ test("0033 claim 5: a request nobody answers, a Codex file change among them, is
   await until('the reason reaches it', () => prompts().at(-1)?.endsWith('Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.'));
   assert.deepEqual(recordOf().answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
   const [entry] = JSON.parse(readFileSync(join(at.folder, 'owner-list.json'), 'utf8'));
-  assert.deepEqual([entry.why, entry.kind, entry.title], ['timed out', 'edit', 'Edit file.txt']);
+  // The file holds no title: it is part of the input, which stays in the service's memory.
+  assert.deepEqual([entry.why, entry.kind, entry.title], ['timed out', 'edit', undefined]);
 });
 
 test('S3.5: a shim the agent starts with no id, outside the worktree, is still that member', LIMIT, async () => {
