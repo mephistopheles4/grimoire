@@ -13,6 +13,7 @@ import type { Leads } from './leads.ts'
 import { LEAD_ONLY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { SERVER_NAME } from './names.ts'
+import { PERMISSION_REQUEST } from '../start.ts'
 import { panelResources, panelTools } from './panel.ts'
 import type { Panel } from './panel.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
@@ -139,6 +140,11 @@ export async function answer(
     case 'tools/call': {
       // Ahead of all that sorts a call by whose it is: it acts for no lead.
       if (params.name === ERRORS_SINCE_EDIT) return result({ content: (await service.edits.call(who, params.arguments, params._meta)).map(text => ({ type: 'text', text })) })
+      // So is a Claude Code member's permission hook (spec 0033, S3.1). No content decides nothing, and the call goes on as with no hook.
+      if (params.name === PERMISSION_REQUEST) {
+        const decision = await service.members.permission(who, params.arguments, signal)
+        return result({ content: decision === undefined ? [] : [{ type: 'text', text: decision }] })
+      }
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       const isPanel = panelTools(who).some(({ name }) => name === params.name)
       if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
