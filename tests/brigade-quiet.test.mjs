@@ -263,3 +263,95 @@ test('C4: a send to the listed name [ref] form moves the window', () => {
   assert.equal(quietCheck(w, cards, matched, 5 * GRACE_MS), undefined);
   assert.ok(quietCheck(w, cards, matched, 6 * GRACE_MS));
 });
+
+// Spec 0006 S13 (GRIM-221): a member the Brigade service runs, seen through its dispatch record.
+const { recordRows } = await import('../brigade/quiet.ts');
+const member = (name, state, stateAt, harness = 'codex') => ({ id: `id-${name}`, name, harness, repository: 'o/r', issue: '1', state, stateAt, heartbeat: stateAt });
+// One poll over the records, with these session rows: the cards and rows from them, then the check.
+const pollRecords = (w, cards, members, now, complete = true, matched = new Map()) => {
+  const { cards: all, rows } = recordRows(w, cards, matched, members, complete, now);
+  return quietCheck(w, all, rows, now);
+};
+const READ = /Before you ask a member the Brigade service runs, read what it wrote with the service's `read`\.$/;
+
+test('C12: a working card whose Codex or Antigravity member went idle, done or failed is noted once after the grace, with the read sentence', () => {
+  for (const [state, harness] of [['idle', 'codex'], ['done', 'antigravity'], ['failed', 'codex']]) {
+    const w = newWatch();
+    const cards = [card('build-1', { since: 0 })];
+    const members = [member('build-1', state, 1000, harness)];
+    assert.equal(pollRecords(w, cards, members, 1000 + GRACE_MS - 1), undefined, `${state}: not before the grace`);
+    const note = pollRecords(w, cards, members, 1000 + GRACE_MS);
+    assert.match(note, /build-1 went idle or stopped/, state);
+    assert.match(note, READ, state);
+    assert.equal(pollRecords(w, cards, members, 1000 + 10 * GRACE_MS), undefined, `${state}: once`);
+  }
+});
+
+test('C12: no note while starting, working, waiting or stopped, and a Claude Code record adds no row', () => {
+  for (const state of ['starting', 'working', 'waiting', 'stopped']) {
+    const cards = [card('build-1', { since: 0 })];
+    assert.equal(pollRecords(newWatch(), cards, [member('build-1', state, 0)], 10 * GRACE_MS), undefined, state);
+  }
+  const cards = [card('build-1', { since: 0 })];
+  assert.equal(recordRows(newWatch(), cards, new Map(), [member('build-1', 'idle', 0, 'claude-code')], true, 10 * GRACE_MS).rows.size, 0);
+  // A card with a session row keeps it, whatever the record says.
+  const own = one([['build-1', row('build-1', 'busy')]]);
+  assert.equal(recordRows(newWatch(), cards, own, [member('build-1', 'idle', 0)], true, 10 * GRACE_MS).rows.get('build-1')[0].status, 'busy');
+});
+
+test('C12: a Claude Code member named alongside one the service runs gets one note with the read sentence; alone, none', () => {
+  const cards = [card('build-1', { since: 0 }), card('build-2', { since: 0 })];
+  const idle1 = one([['build-1', row('build-1', 'idle', { updatedAt: 0 })]]);
+  const note = pollRecords(newWatch(), cards, [member('build-2', 'idle', 0)], GRACE_MS, true, idle1);
+  assert.match(note, /build-1, build-2 went idle/);
+  assert.match(note, READ);
+  assert.doesNotMatch(pollRecords(newWatch(), cards.slice(0, 1), [], GRACE_MS, true, idle1), /`read`/);
+});
+
+test('C17: a Codex member with no roster card is noted by its name once a read saw it live; one already ended at the first read is not', () => {
+  const w = newWatch();
+  assert.equal(pollRecords(w, [], [member('cx-1', 'working', 0)], 0), undefined);
+  assert.equal(pollRecords(w, [], [member('cx-1', 'idle', 1000)], 1000 + GRACE_MS - 1), undefined, 'not before the grace');
+  const note = pollRecords(w, [], [member('cx-1', 'idle', 1000)], 1000 + GRACE_MS);
+  assert.match(note, /^Brigade \(plugin note\): cx-1 went idle/);
+  assert.match(note, READ);
+  assert.equal(pollRecords(w, [], [member('cx-1', 'idle', 1000)], 1000 + 10 * GRACE_MS), undefined, 'once');
+  assert.ok(pollRecords(w, [], [member('cx-1', 'done', 20 * GRACE_MS)], 21 * GRACE_MS), 'its next turn');
+  // A reload: the member had ended before the first read.
+  assert.equal(pollRecords(newWatch(), [], [member('cx-1', 'idle', 0)], 10 * GRACE_MS), undefined, 'not seen live');
+  // A Claude Code member, a stopped one, and one a roster card holds get no card of the watch's own.
+  const w2 = newWatch();
+  const cards = [card('carded', { since: 0, status: 'idle' })];
+  const members = [member('cc', 'working', 0, 'claude-code'), member('st', 'stopped', 0), member('carded', 'working', 0)];
+  assert.deepEqual(recordRows(w2, cards, new Map(), members, true, 0).cards.map(c => c.title), ['carded']);
+});
+
+test('C13: each later idle of the member is noted once more; the same idle is not noted twice', () => {
+  const w = newWatch();
+  const cards = [card('build-1', { since: 0 })];
+  assert.ok(pollRecords(w, cards, [member('build-1', 'idle', 1000)], 1000 + GRACE_MS));
+  assert.equal(pollRecords(w, cards, [member('build-1', 'working', 5 * GRACE_MS)], 6 * GRACE_MS), undefined, 'working');
+  assert.equal(pollRecords(w, cards, [member('build-1', 'idle', 7 * GRACE_MS)], 7 * GRACE_MS + 1), undefined, 'inside the grace');
+  assert.ok(pollRecords(w, cards, [member('build-1', 'idle', 7 * GRACE_MS)], 8 * GRACE_MS), 'the next turn');
+  assert.equal(pollRecords(w, cards, [member('build-1', 'idle', 7 * GRACE_MS)], 20 * GRACE_MS), undefined, 'once');
+  // A turn so short no poll saw it working still opens a new window.
+  assert.ok(pollRecords(w, cards, [member('build-1', 'done', 30 * GRACE_MS)], 31 * GRACE_MS), 'an unseen turn');
+  // A later message from the lead keeps its window: the record's time does not move it back.
+  const idle = [member('build-1', 'idle', 40 * GRACE_MS)];
+  const { rows } = recordRows(w, cards, new Map(), idle, true, 40 * GRACE_MS);
+  sentTo(w, cards, rows, 'build-1', 41 * GRACE_MS);
+  assert.equal(pollRecords(w, cards, idle, 42 * GRACE_MS - 1), undefined, 'grace from the send');
+  assert.ok(pollRecords(w, cards, idle, 42 * GRACE_MS));
+});
+
+test('C14: an incomplete read of the records notes nothing for a card that had a record row and does not count it gone', () => {
+  const w = newWatch();
+  const cards = [card('build-1', { since: 0 })];
+  assert.equal(pollRecords(w, cards, [member('build-1', 'working', 0)], 0), undefined);
+  assert.equal(pollRecords(w, cards, [], 10 * GRACE_MS, false), undefined, 'unread');
+  assert.equal(pollRecords(w, cards, [], 20 * GRACE_MS, false), undefined, 'still unread');
+  // A record that leaves a complete read is not a gone session: a stopped member aged out of the pane's day is not noted.
+  assert.equal(pollRecords(w, cards, [member('build-1', 'stopped', 30 * GRACE_MS)], 30 * GRACE_MS), undefined, 'stopped');
+  assert.equal(pollRecords(w, cards, [], 40 * GRACE_MS), undefined, 'record gone');
+  assert.equal(pollRecords(w, cards, [], 50 * GRACE_MS), undefined, 'still not gone');
+});
