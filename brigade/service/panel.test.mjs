@@ -29,7 +29,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
 const folder = checkout(join(work, 'repo'));
@@ -748,14 +748,14 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the ten tools, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the eleven tools, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
   const allowed = OF_PAGE.filter(name => !['panel_open_plan', 'panel_open_browser', 'panel_mic_command'].includes(name));
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => !allowed.includes(one))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 10);
+  assert.equal(allowed.length, 11);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });
@@ -774,8 +774,9 @@ test('claim 8: what is pressed in a browser is done as the owner, for the chosen
   assert.equal((await page.call('panel_member_messages', { lead: A, member: recordOf('ofa').id })).data.messages[0].text, 'Done.');
   says(await page.call('panel_member_messages', { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
   for (const tool of ['panel_stop_member', 'panel_take_over']) says(await page.call(tool, { lead: A, member: recordOf('ofb').id }), REFUSALS.member);
-  await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'allow' });
-  assert.deepEqual([ofA.given, ofB.given, recordOf('ofa').answered[0].who], [[true], [], 'owner']);
+  says(await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'allow' }), PANEL_REFUSALS.browserAllow);
+  await page.call('panel_answer_request', { lead: A, request: ofA.request, decision: 'deny' });
+  assert.deepEqual([ofA.given, ofB.given, recordOf('ofa').answered[0].who], [[false], [], 'owner']);
 
   // With two connections for one conversation, the one that called for it last is the lead's.
   await newer.call('status', {}, ofModel(A));
@@ -905,8 +906,8 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   assert.deepEqual(leads.map(({ lead: id, harness: name }) => [id, name]).sort(), [[A, 'Antigravity'], [B, 'Codex']]);
   const shown = await page.snapshot({ lead: B });
   assert.deepEqual(shown.requests.map(({ name }) => name), ['ofb']);
-  await page.call('panel_answer_request', { lead: B, request: waiting.request, decision: 'allow' });
-  assert.deepEqual([waiting.given, recordOf('ofb').answered[0].who], [[true], 'owner']);
+  await page.call('panel_answer_request', { lead: B, request: waiting.request, decision: 'deny' });
+  assert.deepEqual([waiting.given, recordOf('ofb').answered[0].who], [[false], 'owner']);
   assert.equal((await page.call('panel_set_autonomy', { lead: B, level: 2 })).data.level, 2);
   assert.deepEqual((await page.call('panel_stop_member', { lead: B, member: recordOf('ofb').id })).data, { said: 'ofb is stopped.' });
 });
@@ -933,22 +934,26 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   await until(() => held()[0] === 1);
 });
 
-test('claim 10: a long request is allowed only from the page that loaded all of it', async t => {
+test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4: a page in a browser allows nothing, a request or a list entry, loaded or not', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const { request: id, given } = waitsOn('worker', 'x'.repeat(3000));
   const allow = page => page.call('panel_answer_request', { lead: A, request: id, decision: 'allow' });
-  await lead.press('panel_request_detail', { request: id });
   const first = await inBrowser(web, lead);
-  says(await allow(first), PANEL_REFUSALS.unread);
   assert.equal((await first.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
   assert.equal((await first.snapshot({ lead: A })).requests[0].detailLoaded, true);
+  says(await allow(first), PANEL_REFUSALS.browserAllow);
   const second = await inBrowser(web, lead);
-  assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false);
-  says(await allow(second), PANEL_REFUSALS.unread);
+  assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false, "what one page loaded is not another's");
+  says(await allow(second), PANEL_REFUSALS.browserAllow);
   assert.deepEqual(given, []);
-  await second.call('panel_request_detail', { lead: A, request: id });
-  assert.match((await allow(second)).data.said, /^Answered allow/);
-  assert.deepEqual(given, [true]);
+
+  // A request passed to the owner is on the list, which the page shows with no Allow, and may leave.
+  await lead.call('answer', { request: id, decision: 'owner', note: 'Needs the network.' }, ofModel(A));
+  const [entry] = (await second.snapshot({ lead: A })).ownerList;
+  assert.deepEqual([entry.id, entry.note, entry.why, entry.canAllow], [id, 'Needs the network.', 'passed', false]);
+  says(await second.call('panel_answer_entry', { lead: A, entry: id, decision: 'allow' }), PANEL_REFUSALS.browserAllow);
+  assert.deepEqual((await second.call('panel_answer_entry', { lead: A, entry: id, decision: 'leave' })).data.said, 'Left the entry of worker.');
+  assert.deepEqual((await second.snapshot({ lead: A })).ownerList, []);
 });

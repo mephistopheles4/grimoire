@@ -25,7 +25,7 @@ const TODAY = [...STEERING, 'code_diagnostics', 'code_references', 'code_symbol'
 const LOOKS = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
-const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_mic_command'];
+const OF_PANEL = [...OF_PAGE, 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_mic_command'];
 const PAGE = 'ui://brigade/panel.html';
 const GREETING = { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } };
 const PAGES = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } };
@@ -178,7 +178,7 @@ test("claim 4: a call that lacks one mark of the chat's model, or has one of som
   const lead = await codex();
   await run(lead, 'worker', ofChat(A));
   const waiting = waitsOn('worker');
-  const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'allow' }, install_language_server: { language: 'typescript' } };
+  const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'deny', reason: 'Go another way.' }, install_language_server: { language: 'typescript' } };
   for (const [calls, why] of [[BROKEN, REFUSALS.codexForm], [OF_HELPER, REFUSALS.subagent]]) {
     for (const [what, params] of Object.entries(calls)) {
       for (const tool of TODAY.filter(name => !name.startsWith('code_'))) assert.equal(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), `Refused: ${why}.`, `${tool} with ${what}`);
@@ -187,7 +187,7 @@ test("claim 4: a call that lacks one mark of the chat's model, or has one of som
   // The mod's own inputs are no way round it.
   assert.equal(await lead.call('stop', { engine: { job: '0123abcd' } }, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
   assert.deepEqual([recordOf('worker').state, recordOf('worker').answered, harness.members.size], ['waiting', [], 1]);
-  assert.match(await lead.call('answer', args.answer, ofChat(A.toUpperCase())), /^Answered allow/);
+  assert.match(await lead.call('answer', args.answer, ofChat(A.toUpperCase())), /^Denied request/);
 });
 
 test('claim 7: two chats on one connection, and two on two, see and steer their own members alone', async () => {
@@ -204,7 +204,7 @@ test('claim 7: two chats on one connection, and two on two, see and steer their 
     const lines = (await who.call('status', {}, ofChat(id))).split('\n').slice(1).map(line => JSON.parse(line));
     assert.deepEqual(lines.filter(line => line.starter === 'you').map(line => line.name), [own]);
     assert.deepEqual(lines.find(line => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
-    assert.equal(await who.call('answer', { request: waiting, decision: 'allow' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`);
+    assert.equal(await who.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`);
     assert.equal(await who.call('status', { request: waiting }, ofChat(id)), `Refused: ${REFUSALS.request}.`);
     for (const tool of ['send', 'read', 'wait', 'stop']) assert.equal(await who.call(tool, { member: 'ofa', message: 'x' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`, tool);
     assert.equal(await who.call('take_over', { member: 'ofa' }, ofChat(id)), `Refused: ${REFUSALS.leadConnected}.`);

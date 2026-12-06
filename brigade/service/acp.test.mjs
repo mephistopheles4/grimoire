@@ -86,8 +86,8 @@ const trust = value => writeFileSync(join(home, '.gemini', 'antigravity-cli', 's
 
 const harnessesOf = agents => acpHarnesses({ ...DEFAULTS, agents }, at.folder, home);
 
-async function serve(harnesses = harnessesOf({ fake: command() })) {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses });
+async function serve(harnesses = harnessesOf({ fake: command() }), settings = DEFAULTS) {
+  const service = await startService({ place: at, version: '0.0.1', settings, harnesses });
   open.push(service);
   return service;
 }
@@ -390,7 +390,7 @@ const OPTIONS = [
   { optionId: 'no', name: 'Deny', kind: 'reject_once' },
 ];
 
-test('claims 6 and 7: a request is held whole, and answered once and never for always', LIMIT, async () => {
+test('claims 6 and 7, and 0033 claim 3: a request is held whole, denied once with the reason as the next message, and never allowed by the lead', LIMIT, async () => {
   const call = { kind: 'execute', title: 'Run\nit', rawInput: { command: 'x'.repeat(3000) }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
   plan({ ask: { call, options: OPTIONS } });
   await serve();
@@ -402,33 +402,58 @@ test('claims 6 and 7: a request is held whole, and answered once and never for a
     return recordOf(name).request;
   };
   await run(lead);
-  for (const [decision, chosen] of [['allow', 'yes'], ['deny', 'no']]) {
-    const held = await ask('worker');
-    assert.deepEqual([held.kind, held.title, held.options], ['execute', 'Run it', ['Always', 'Allow', 'Never', 'Deny']]);
-    assert.deepEqual(JSON.parse(held.input), { rawInput: call.rawInput, locations: call.locations, content: call.content });
-    const status = await lead.call('status');
-    const shown = JSON.parse(status.split('\n')[1]).request;
-    assert.deepEqual([shown.input.length, shown.inputLength, 'cut' in shown], [2000, held.input.length, true]);
-    assert.ok((await lead.call('status', { request: held.id })).endsWith(held.input));
-    assert.match(await lead.call('answer', { request: 'other', decision }), /^Refused: request/);
-    assert.match(await lead.call('answer', { request: held.id, decision }), new RegExp(`^Answered ${decision}`));
-    await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes(`chose ${chosen}`));
-  }
-  assert.deepEqual(recordOf().answered.map(a => a.answer), ['allow', 'deny']);
+  const REASON = 'Run the unit tests alone, with npm run unit.';
+  const held = await ask('worker');
+  assert.deepEqual([held.kind, held.title, held.options], ['execute', 'Run it', ['Always', 'Allow', 'Never', 'Deny']]);
+  assert.deepEqual(JSON.parse(held.input), { rawInput: call.rawInput, locations: call.locations, content: call.content });
+  const shown = JSON.parse((await lead.call('status')).split('\n')[1]).request;
+  assert.deepEqual([shown.input, shown.inputLength, shown.lines], [undefined, held.input.length, held.input.split('\n').length]);
+  assert.ok((await lead.call('status', { request: held.id })).endsWith(held.input));
+  assert.match(await lead.call('answer', { request: 'other', decision: 'deny', reason: REASON }), /^Refused: request/);
+  assert.match(await lead.call('answer', { request: held.id, decision: 'allow' }), /^Refused: Only the owner allows/);
+  assert.match(await lead.call('answer', { request: held.id, decision: 'deny', reason: REASON }), /^Denied request/);
+  await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose no'));
+  // 0033 claim 3: the reason is its next message once it is idle. Antigravity and Codex members both go
+  // through this ACP adapter, so one fake agent stands for both.
+  await until('the agent has the reason', async () => prompts().at(-1)?.endsWith(`Your lead denied Run it. Its reason, in its own words: ${REASON}`));
+  assert.ok(prompts().at(-1).startsWith("A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:\n\n"));
+  assert.deepEqual(recordOf().answered.map(a => a.answer), ['deny']);
 
-  // A request between two turns leaves the member idle, as it was.
+  // A request between two turns leaves the member idle, as it was, and so it is told at once.
   await becomes('idle');
   await lead.call('send', { member: 'worker', message: 'askIdle' });
   await becomes('waiting');
-  await lead.call('answer', { request: recordOf().request.id, decision: 'deny' });
-  assert.equal(recordOf().state, 'idle');
+  await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: REASON });
+  await until('the idle agent has the reason', () => prompts().filter(text => text.endsWith(REASON)).length === 2);
 
-  // With no option for once, nothing is answered.
-  plan({ ask: { call, options: OPTIONS.filter(option => option.kind.endsWith('always')) } });
-  await run(lead, { name: 'other' });
-  const { id } = await ask('other');
-  for (const decision of ['allow', 'deny']) assert.match(await lead.call('answer', { request: id, decision }), /^Refused: the request offers no option/);
-  assert.equal(recordOf('other').state, 'waiting');
+  // 0033 S4.2: with no reject once, reject always; with neither, the turn is cancelled.
+  const cases = [['other', OPTIONS.filter(option => option.kind !== 'reject_once'), 'never'], ['third', OPTIONS.filter(option => option.kind.startsWith('allow')), 'undefined']];
+  for (const [name, options, chosen] of cases) {
+    plan({ ask: { call, options } });
+    await run(lead, { name });
+    const { id } = await ask(name);
+    assert.match(await lead.call('answer', { request: id, decision: 'deny', reason: REASON }), /^Denied request/);
+    await until(`${name} has its answer`, async () => (await lead.call('read', { member: name })).includes(`chose ${chosen}`));
+  }
+  assert.equal(got('session/cancel').length, 1);
+});
+
+test("0033 claim 5: a request nobody answers, a Codex file change among them, is denied at its deadline and is on the owner's list", LIMIT, async () => {
+  // Codex's adapter offers a file change one option alone, cancel, of kind reject_once (M6).
+  const call = { kind: 'edit', title: 'Edit file.txt', rawInput: { path: 'file.txt' }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
+  plan({ ask: { call, options: [{ optionId: 'cancel', name: 'No, and tell Codex what to do differently', kind: 'reject_once' }] } });
+  await serve(undefined, { ...DEFAULTS, answerMs: 1000 });
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose cancel'));
+  await until('the reason reaches it', () => prompts().at(-1)?.endsWith('Nobody answered within 5 minutes, so this did not run. Go another way, or stop and say in your report what you need.'));
+  assert.deepEqual(recordOf().answered.map(({ answer, who }) => [answer, who]), [['deny', 'timeout']]);
+  const [entry] = JSON.parse(readFileSync(join(at.folder, 'owner-list.json'), 'utf8'));
+  // The file holds no title: it is part of the input, which stays in the service's memory.
+  assert.deepEqual([entry.why, entry.kind, entry.title], ['timed out', 'edit', undefined]);
 });
 
 test('S3.5: a shim the agent starts with no id, outside the worktree, is still that member', LIMIT, async () => {

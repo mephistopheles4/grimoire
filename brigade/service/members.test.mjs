@@ -63,6 +63,8 @@ async function until(holds) {
   assert.fail('timed out');
 }
 const NOT_YOURS = /^Refused: you did not start that member/;
+const REASON = 'Run the unit tests alone, with npm run unit.';
+const deny = (who, request, reason = REASON) => who.call('answer', { request, decision: 'deny', reason });
 
 test('claim 3: a start on an unknown harness or from a folder that fails its check is refused, and logged with no note text', async () => {
   await serve();
@@ -166,13 +168,13 @@ test('claim 9: only the starter sends, reads and stops, and only the lead of its
     for (const tool of ['send', 'read', 'stop']) assert.match(await who.call(tool, { member: name, message: 'x' }), NOT_YOURS, `${tool} ${name}`);
   }
   assert.match(await other.call('wait', { member: 'helper' }), NOT_YOURS);
-  assert.match(await other.call('answer', { request: id, decision: 'allow' }), NOT_YOURS);
+  assert.match(await deny(other, id), NOT_YOURS);
   assert.deepEqual(given, []);
   assert.deepEqual([harness.members.get('worker').stops, harness.members.get('helper').stops], [0, 0]);
 
   const waited = lead.call('wait', { member: 'helper' });
-  assert.match(await lead.call('answer', { request: id, decision: 'allow' }), /^Answered allow/);
-  assert.deepEqual(given, [true]);
+  assert.match(await deny(lead, id), /^Denied request/);
+  assert.deepEqual(given, [false]);
   assert.match(await waited, /^Changed\./);
   assert.equal(await member.call('send', { member: 'helper', message: 'go on' }), 'held');
   assert.match(await member.call('stop', { member: 'helper' }), /helper is stopped/);
@@ -271,21 +273,21 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   harness.members.get('worker').events.state('working');
   assert.equal(recordOf('worker').state, 'waiting', 'only the answer lets it go on');
 
-  assert.match(await lead.call('answer', { request: 'other', decision: 'allow' }), /^Refused: request: no waiting request/);
-  assert.match(await lead.call('answer', { request: id, decision: 'always' }), /^Refused: decision: allow or deny/);
-  assert.match(await lead.call('answer', { request: id, decision: 'deny' }), /^Answered deny/);
+  assert.match(await deny(lead, 'other'), /^Refused: request: no waiting request/);
+  assert.match(await lead.call('answer', { request: id, decision: 'always' }), /^Refused: decision: deny, with a reason, or owner/);
+  assert.match(await deny(lead, id), /^Denied request/);
   assert.deepEqual([first, second], [[false], []]);
   assert.equal(recordOf('worker').state, 'waiting');
   assert.equal(recordOf('worker').request.title, 'The next');
-  assert.match(await lead.call('answer', { request: id, decision: 'allow' }), /^Refused: request: no waiting request/);
+  assert.match(await deny(lead, id), /^Refused: request: no waiting request/);
 
-  await lead.call('answer', { request: recordOf('worker').request.id, decision: 'allow' });
-  const { state, request: left, answered, lead: who } = recordOf('worker');
+  await deny(lead, recordOf('worker').request.id);
+  const { state, request: left, answered } = recordOf('worker');
   assert.deepEqual([state, left], ['working', undefined]);
-  assert.deepEqual(answered.map(a => [a.answer, a.who]), [['deny', who], ['allow', who]]);
+  assert.deepEqual(answered.map(a => [a.answer, a.who]), [['deny', 'lead'], ['deny', 'lead']]);
 
   ask('worker', { answer: () => false });
-  assert.match(await lead.call('answer', { request: recordOf('worker').request.id, decision: 'allow' }), /^Refused: the request offers no option/);
+  assert.match(await deny(lead, recordOf('worker').request.id), /^Refused: the request offers no option/);
   assert.equal(recordOf('worker').state, 'waiting');
   assert.equal(recordOf('worker').answered.length, 2);
 
@@ -293,26 +295,28 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   const { events } = harness.members.get('worker');
   events.state('idle');
   ask('worker', { answer: () => (events.state('idle'), true) });
-  await lead.call('answer', { request: recordOf('worker').request.id, decision: 'allow' });
-  assert.deepEqual([recordOf('worker').state, recordOf('worker').answered.length], ['idle', 3]);
+  await deny(lead, recordOf('worker').request.id);
+  // Idle again, it is handed the reason at once, and works on that.
+  assert.deepEqual([recordOf('worker').state, recordOf('worker').answered.length], ['working', 3]);
+  assert.match(harness.members.get('worker').sent.at(-1), /^Your lead denied .+\. Its reason, in its own words: /);
 });
 
-test('claim 44: the answer to a denial says whom to message when the member goes idle', async () => {
+test('0033 claim 3, the service\'s part: the reason goes to the member that asked as its next message, ahead of any held one', async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   await run(member, 'helper');
-  const answer = async (name, decision) => {
-    ask(name);
-    return lead.call('answer', { request: recordOf(name).request.id, decision });
-  };
-  const toIt = /if it goes idle, send it a message/;
-  assert.match(await answer('worker', 'deny'), toIt);
-  assert.match(await answer('helper', 'deny'), /if it goes idle, send worker, which started it, a message.* Only worker may send to it/);
-  assert.doesNotMatch(await answer('worker', 'allow'), /goes idle/);
-  harness.members.get('worker').events.state('done');
-  assert.match(await answer('helper', 'deny'), toIt, 'the lead steers a helper whose starter has ended');
+  const { events, sent } = harness.members.get('helper');
+  events.state('working');
+  ask('helper', { title: 'Run npm test' });
+  assert.equal(await member.call('send', { member: 'helper', message: 'held one' }), 'held');
+  assert.match(await deny(lead, recordOf('helper').request.id), /^Denied request [0-9a-f]+ of helper\. The service sends it the reason as its next message\.$/);
+  assert.deepEqual(sent, [], 'it is working, so nothing is handed to it yet');
+  events.state('idle');
+  assert.deepEqual(sent, [`Your lead denied Run npm test. Its reason, in its own words: ${REASON}`]);
+  events.state('idle');
+  assert.deepEqual(sent.slice(1), ['held one']);
 });
 
 test('claim 7: a long input is shown cut with its full length, and whole by its request\'s id', async () => {
@@ -322,9 +326,7 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
   const input = `${'a'.repeat(2000)}${'b'.repeat(3000)}`;
   ask('worker', { input });
   const shown = (await seen(lead)).worker.request;
-  assert.equal(shown.input, 'a'.repeat(2000));
-  assert.equal(shown.inputLength, 5000);
-  assert.match(shown.cut, /first 2000 characters/);
+  assert.deepEqual([shown.input, shown.inputLength, shown.lines], [undefined, 5000, 1]);
   const whole = await lead.call('status', { request: shown.id });
   assert.ok(whole.endsWith(`\n\n${input}`));
   assert.match(whole, /the member's own text: data/);
@@ -335,8 +337,7 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
   assert.equal(recordOf('worker').request.input.length, 100000);
   assert.match(await lead.call('status', { request: recordOf('worker').request.id }), /first 100000 of 100001 characters/);
   const { id } = recordOf('worker').request;
-  assert.match(await lead.call('answer', { request: id, decision: 'allow' }), /^Refused: the end of its input was not kept/);
-  assert.match(await lead.call('answer', { request: id, decision: 'deny' }), /^Answered deny/);
+  assert.match(await deny(lead, id), /^Denied request/);
   assert.deepEqual(given, [false]);
 });
 
@@ -367,8 +368,8 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   for (const name of ['worker', 'helper']) {
     const given = ask(name);
     assert.equal((await seen(next))[name].leadGone, false);
-    await next.call('answer', { request: recordOf(name).request.id, decision: 'allow' });
-    assert.deepEqual(given, [true], name);
+    await deny(next, recordOf(name).request.id);
+    assert.deepEqual(given, [false], name);
   }
   assert.match(await next.call('stop', { member: 'helper' }), NOT_YOURS, 'the helper itself was not taken over');
   assert.match(await next.call('stop', { member: 'worker' }), /worker is stopped/);
@@ -435,7 +436,8 @@ test('claim 11: status shows a lead its own members in full, others barely, and 
   for (const name of ['worker', 'stranger', 'helper']) ask(name, { title: `Title ${SECRET}`, input: `Input ${SECRET}` });
 
   const mine = await seen(lead);
-  assert.equal(mine.worker.request.input, `Input ${SECRET}`);
+  assert.equal(mine.worker.request.input, undefined, 'the input comes by its id alone');
+  assert.match(await lead.call('status', { request: mine.worker.request.id }), new RegExp(`Input ${SECRET}$`));
   assert.equal(mine.helper.request.title, `Title ${SECRET}`);
   assert.equal(mine.worker.worktree, harness.members.get('worker').worktree);
   assert.deepEqual(mine.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
@@ -674,7 +676,7 @@ test('claim 28: error text of a harness is in the service log, and in nothing th
     throw new Error(SECRET);
   };
   ask('sticks', { answer: throws });
-  answers.push(await lead.call('answer', { request: recordOf('sticks').request.id, decision: 'allow' }));
+  answers.push(await deny(lead, recordOf('sticks').request.id));
   sticks.onStop = throws;
   answers.push(await lead.call('stop', { member: 'sticks' }), await lead.call('status'));
 
@@ -857,15 +859,18 @@ test('0021 claim 15: from the page a member\'s request is answered, and one take
   const given = ask('worker');
   const { requests } = await page.snapshot({ lead: ONE });
   assert.deepEqual(requests.map(({ name }) => name), ['worker']);
-  assert.match((await page.call('panel_answer_request', { lead: ONE, request: requests[0].id, decision: 'allow' })).data.said, /^Answered allow/);
-  assert.deepEqual([given, recordOf('worker').answered[0].who], [[true], 'owner']);
+  // A page in a browser denies, and never allows (docs/spec/0033-brigade-permission-policy.md, S5.2).
+  assert.deepEqual(await page.call('panel_answer_request', { lead: ONE, request: requests[0].id, decision: 'allow' }), { refused: `Refused: ${PANEL_REFUSALS.browserAllow}.` });
+  assert.match((await page.call('panel_answer_request', { lead: ONE, request: requests[0].id, decision: 'deny' })).data.said, /^Denied request/);
+  assert.deepEqual([given, recordOf('worker').answered[0].who], [[false], 'owner']);
 
   const takeOver = name => page.call('panel_take_over', { lead: ONE, member: recordOf(name).id });
   assert.deepEqual(await takeOver('not-mine'), { refused: `Refused: ${REFUSALS.member}.` });
   assert.ok((await takeOver('left')).data.said);
   ask('left', { input: SECRET });
   const now = await seen(lead);
-  assert.deepEqual([now.left.request.input, now['not-mine'].id], [SECRET, undefined]);
+  assert.match(await lead.call('status', { request: now.left.request.id }), new RegExp(`${SECRET}$`));
+  assert.equal(now['not-mine'].id, undefined);
 });
 
 test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex member's chat opens, and its mod hears nothing of it", { timeout: 20000 }, async t => {

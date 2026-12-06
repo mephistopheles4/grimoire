@@ -24,6 +24,27 @@ export type Request = {
   /** How long the input was before that cut. */
   inputLength: number
   options: string[]
+  /** The harness of the member that asks (docs/spec/0033-brigade-permission-policy.md, S3.3). */
+  harness: string
+  /** When the service denies it unanswered (S4.5). */
+  deadline: number
+  /** The input's line count. */
+  lines: number
+  /** SHA-256 of the whole input as it came, cut or not. */
+  digest: string
+}
+
+/** Who answered a request: the lead, the owner, the owner's one-time pass, or the time (S4.6). A record saved before names a connection. */
+export type Answered = {
+  id: string
+  /** `owner` is a request the lead passed to the owner, which denied it at once. */
+  answer: 'allow' | 'deny' | 'owner'
+  at: number
+  who: string
+  /** For the owner's allow, where it was pressed. */
+  surface?: 'app panel' | 'pane'
+  /** For a denial with a reason, its length. The text is never kept. */
+  reasonLength?: number
 }
 
 /** The authority on one member's state. It holds no note, no Remote Control link and no error text. Times are in milliseconds. */
@@ -55,7 +76,7 @@ export type DispatchRecord = {
   /** The id a Codex member's agent gave its session. A chat with that id is the member's own, and no lead. */
   session?: string
   request?: Request
-  answered: { id: string; answer: 'allow' | 'deny'; at: number; who: string }[]
+  answered: Answered[]
 }
 
 export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(record.state)
@@ -103,8 +124,9 @@ const isRecord = shape({
   'job?': v => typeof v === 'string' && JOB.test(v),
   'config?': v => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
   'session?': isSession,
-  'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text) }),
-  answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny', at: count, who: text })),
+  // A record saved before spec 0033 has none of the last four (S3.5).
+  'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
+  answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),
 })
 
 /** One line of the start log: a start or a takeover, refused or not. */
@@ -120,6 +142,9 @@ export type StartLine = {
   outcome: string
 }
 
+/** A line of the service log that is no failure. It holds no input, title, reason or note. */
+export type Noted = { what: string; member?: string; surface?: string }
+
 export type Files = {
   /** Every dispatch record on disk. A file there that is none is left alone. */
   load(): DispatchRecord[]
@@ -132,6 +157,7 @@ export type Files = {
   started(line: StartLine): void
   /** Logs that something failed: what, for which member, and the problem's kind, text, code and place in this code, with what its program wrote last (./processes.ts). */
   error(what: string, problem: unknown, member?: string): void
+  noted(line: Noted): void
   /** Removes the records and the messages of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
 }
@@ -224,6 +250,7 @@ export function openFiles(folder: string): Files {
     },
     started: line => append(startLog, line),
     error,
+    noted: line => append(serviceLog, line),
     prune() {
       dropOldLines(startLog)
       dropOldLines(serviceLog)

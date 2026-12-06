@@ -117,8 +117,10 @@ createInterface({ input: process.stdin }).on('line', line => {
     const isFirst = turn === undefined;
     turn = id;
     if (!isFirst) {
-      const [, act, rest] = /^(\w+) ?(.*)$/.exec(params.prompt[0].text.split('\n').at(-1));
-      return acts[act](rest);
+      const last = params.prompt[0].text.split('\n').at(-1);
+      const [, act, rest] = /^(\w+) ?(.*)$/.exec(last);
+      // Any other message, such as the service's own, is said back whole.
+      return acts[act] ? acts[act](rest) : acts.say(`got ${last}`);
     }
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } });
     say('Hel');

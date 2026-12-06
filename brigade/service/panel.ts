@@ -14,6 +14,7 @@ import type { DispatchRecord } from './files.ts'
 import { metaOfChat } from './hosts.ts'
 import { goalFor, hasPanel, isLevel, isOfModel, metaOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
+import { OWNER_ENTRY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { readMic, stopMic, writeMicCommand } from './mic.ts'
 import type { Opener } from './opener.ts'
@@ -57,7 +58,7 @@ export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[wh
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_stop_member', 'panel_take_over', 'panel_open_member']
+const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member']
 /** What the owner calls each app in the list of leads. A Claude Code lead has a seat. */
 const APP_NAMES: Record<Host, string> = { antigravity: 'Antigravity', codex: 'Codex' }
 const SEAT_NAME = 'Claude Code'
@@ -82,6 +83,8 @@ export type Asker = {
   sources: Sources
   /** Takes what is pressed, for a Claude Code lead, whose mod keeps its state. */
   press?: SeatLead['press']
+  /** A page in a browser, which a model can drive, so it never allows (docs/spec/0033-brigade-permission-policy.md, S5.2). */
+  isBrowser?: boolean
 }
 
 type Parts = { folder: string; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'> }
@@ -180,10 +183,11 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const lead = args.lead as string
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
+    // Every call here comes from a page in a browser, which a Desktop model can drive, so it never allows (spec 0033, S5.2).
     const asker: Asker | undefined = who
-      ? { lead, who, meta: metaFor(who, lead), asked, sources }
+      ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.
-        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press }
+        seat && { lead, who: seat.who, meta: undefined, asked, sources: { usage, ...seat.sources }, press: seat.press, isBrowser: true }
     if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
     if (tool === 'panel_snapshot') return done({ fallbackMode: true, leads: liveLeads(), ...snapshot(asker, args) })
     return asker ? act(tool, asker, args, new AbortController().signal) : { refused: PANEL_REFUSALS.lead }
@@ -198,7 +202,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, asked, sources, press } = asker
+    const { lead, who, meta, asked, sources, press, isBrowser } = asker
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
       const answer = await members.call(act, who, given, signal, meta, 'owner')
       return 'refused' in answer ? answer : done({ said: answer.text })
@@ -223,9 +227,18 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
         return detail(asker, own, args.request)
       case 'panel_member_messages':
         return written(own, args)
+      case 'panel_answer_entry': {
+        const entry = entriesOf(own).find(({ id }) => id === args.entry)
+        if (!entry) return { refused: REFUSALS.entry }
+        if (args.decision === 'allow' && isBrowser) return { refused: PANEL_REFUSALS.browserAllow }
+        const isLoaded = asked.get(lead)?.get(entry.id)?.isLoaded
+        if (args.decision === 'allow' && (entry.input ?? '').length > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
+        return steer(OWNER_ENTRY, { entry: args.entry, decision: args.decision })
+      }
       default: {
         const waits = requestsOf(own).find(({ request }) => request.id === args.request)?.request
         if (!waits) return { refused: REFUSALS.request }
+        if (args.decision === 'allow' && isBrowser) return { refused: PANEL_REFUSALS.browserAllow }
         const isLoaded = asked.get(lead)?.get(waits.id)?.isLoaded
         if (args.decision === 'allow' && waits.inputLength > MAX_SHOWN_INPUT && !isLoaded) return { refused: PANEL_REFUSALS.unread }
         return steer('answer', { request: args.request, decision: args.decision })
@@ -258,14 +271,41 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const linearSlug = ownSlug() ?? null
     if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
     const { lead, who, sources } = asker
-    return { activeLead: lead, linearSlug, ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpen()), requests: shownRequests(asker) }
+    return { activeLead: lead, linearSlug, ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpen()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+  }
+
+  /** The entries on the owner's list of these members (spec 0033, S5.1). */
+  const entriesOf = (own: readonly DispatchRecord[]) => members.ownerEntries().filter(entry => own.some(({ id }) => id === entry.member))
+
+  // Shown as a request is, with the same rule on loading a long input before an allow. A browser page shows them with no Allow.
+  function shownEntries({ who, lead, asked, sources, isBrowser }: Asker) {
+    const ofLead = asked.get(lead) ?? new Map()
+    asked.set(lead, ofLead)
+    return entriesOf(sources.members.of(who.connection, lead)).map(({ id, member, name, kind, title, lines, isCut, input, note, why, at }) => {
+      const seen = ofLead.get(id) ?? { firstSeenAt: Date.now(), isLoaded: false }
+      ofLead.set(id, seen)
+      return {
+        id, member, name, kind, title, lines, why, at, ...(note ? { note } : {}),
+        // An entry from before a restart has no input: the service keeps none on disk.
+        input: (input ?? '').slice(0, MAX_SHOWN_INPUT),
+        fullLength: (input ?? '').length,
+        isCut,
+        isKept: input !== undefined,
+        detailLoaded: seen.isLoaded,
+        firstSeenAt: seen.firstSeenAt,
+        canAllow: !isCut && !isBrowser && input !== undefined,
+      }
+    })
   }
 
   function shownRequests({ who, lead, asked, sources }: Asker) {
     const before = asked.get(lead)
     const now = Date.now()
-    const waiting = requestsOf(sources.members.of(who.connection, lead))
-    const next = new Map(waiting.map(({ request: { id } }) => [id, before?.get(id) ?? { firstSeenAt: now, isLoaded: false }]))
+    const own = sources.members.of(who.connection, lead)
+    const waiting = requestsOf(own)
+    // What the list's entries were shown stays too: a held request becomes an entry by the same id.
+    const kept = [...waiting.map(({ request: { id } }) => id), ...entriesOf(own).map(({ id }) => id)]
+    const next = new Map(kept.map(id => [id, before?.get(id) ?? { firstSeenAt: now, isLoaded: false }]))
     asked.set(lead, next)
     return waiting.map(({ member, request: { id, kind, title, input, inputLength, options } }) => ({
       id, member: member.id, name: member.name, kind, title, options,
@@ -277,7 +317,10 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   }
 
   function detail({ lead, asked }: Asker, own: readonly DispatchRecord[], request: unknown): PanelAnswer {
-    const found = requestsOf(own).find(one => one.request.id === request)?.request
+    const held = requestsOf(own).find(one => one.request.id === request)?.request
+    const listed = held ? undefined : entriesOf(own).find(({ id }) => id === request)
+    const input = listed?.input ?? ''
+    const found = held ?? (listed && { id: listed.id, input, inputLength: listed.isCut ? input.length + 1 : input.length })
     if (!found) return { refused: REFUSALS.request }
     const ofLead = asked.get(lead) ?? new Map()
     asked.set(lead, ofLead.set(found.id, { firstSeenAt: Date.now(), ...ofLead.get(found.id), isLoaded: true }))
