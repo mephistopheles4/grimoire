@@ -1,5 +1,3 @@
-https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
-
 <p align="center">
   <img src="../../docs/brand/incantation-card.svg" width="100%" alt="incantation — a familiar at your shoulder; think out loud together">
 </p>
@@ -23,6 +21,8 @@ provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mep
 chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
 in your message. The mod does not enforce that.
+
+https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
 
 ## How a turn works
 
