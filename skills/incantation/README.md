@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
+
 <p align="center">
   <img src="../../docs/brand/incantation-card.svg" width="100%" alt="incantation — a familiar at your shoulder; think out loud together">
 </p>
@@ -18,8 +20,7 @@ Hearing and speaking run locally on your CPU inside the listener's own
 processes (`Parakeet` hears, `Phonon` speaks, nothing opens a port to the
 network), and no audio leaves your machine. What is heard reaches your model's
 provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
-chat, nudges you at permission prompts, and draws the mic band. If you
-installed the earlier `incantation@mephistopheles4` plugin, uninstall it. The
+chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
 in your message. The mod does not enforce that.
 
@@ -362,11 +363,6 @@ LFS. The downloader sends no cookie, token, or Authorization header. A program o
 your account that changes a file after install is the machine's own business, as
 with ffmpeg. The ONNX runtime inside the addon sends Microsoft usage telemetry on
 Windows (TraceLogging); nothing here turns it off.
-
-**Migration from earlier drafts.** Earlier drafts kept files in
-`~/.incantation/`. The first run of the guard, setup, or listener moves that
-folder to `~/.grimoire/incantation/`, beside eagle-eye's. A link in its place is
-never moved, and neither is a folder when the new one already exists.
 
 </details>
 
