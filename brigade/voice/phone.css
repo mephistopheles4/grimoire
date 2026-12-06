@@ -7,3 +7,10 @@
 .join .button { margin-top: 16px; min-height: 44px; }
 .join + #page { display: none; }
 .join .hint { margin-top: 8px; }
+/* The phone's mic and speaker (S8): one bar above the page. */
+.phone-mic { max-width: 640px; margin: 0 auto 12px; }
+.phone-mic label { display: block; margin-top: 8px; font-weight: 600; }
+.phone-mic .find { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; font-size: 16px; }
+.phone-mic .button { margin-top: 10px; min-height: 44px; }
+.phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
+.phone-mic [hidden] { display: none; }

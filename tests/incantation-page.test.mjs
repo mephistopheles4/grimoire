@@ -949,3 +949,192 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
   await submit();
   assert.equal(sent.find(one => one.path === '/join').body.code, 'abcd-efgh');
 });
+
+// --- the phone's mic and speaker (docs/spec/0034-incantation-from-a-phone.md, S8; claims 6 and 7) ---
+
+/**
+ * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
+ * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool.
+ */
+async function openWithMic({ guest = false, answers = {} } = {}) {
+  const sent = [];
+  const kept = new Map([['key', 'k'.repeat(22)], ...(guest ? [['guest', 'yes']] : [])]);
+  const mic = { asked: [], stopped: 0 };
+  const audio = { contexts: [], modules: [], sources: [], closed: 0 };
+  const sockets = [];
+  class FakeSocket {
+    static OPEN = 1;
+    constructor(url, protocols) {
+      Object.assign(this, { url, protocols, readyState: 1, sent: [], closed: false });
+      sockets.push(this);
+      setImmediate(() => this.onopen?.());
+    }
+    send(data) { this.sent.push(data); }
+    close() { this.closed = true; this.readyState = 3; }
+  }
+  class FakeContext {
+    constructor() {
+      audio.contexts.push(this);
+      this.destination = { node: 'speaker' };
+      this.audioWorklet = { addModule: async path => audio.modules.push(path) };
+    }
+    createGain() { return { gain: {}, connect: next => next }; }
+    createMediaStreamSource() { return { connect: next => next }; }
+    createBufferSource() {
+      const source = { connect() {}, start() { source.started = true; }, stop() { source.stopped = true; source.onended?.(); } };
+      audio.sources.push(source);
+      return source;
+    }
+    async decodeAudioData(data) {
+      if (new TextDecoder().decode(data) === 'bad') throw new Error('not a WAV');
+      return { decoded: data.byteLength };
+    }
+    async close() { audio.closed++; }
+  }
+  class FakeWorklet {
+    constructor(_, name) {
+      this.name = name;
+      this.port = {};
+      audio.worklet = this;
+    }
+    connect(next) { return next; }
+  }
+  const around = window => Object.assign(window, {
+    localStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: name => kept.delete(name) },
+    location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613' },
+    history: { replaceState() {} },
+    AbortSignal: { timeout: () => undefined },
+    navigator: { platform: 'Linux', mediaDevices: { getUserMedia: async constraints => (mic.asked.push(constraints), { getTracks: () => [{ stop: () => mic.stopped++ }] }) } },
+    AudioContext: FakeContext,
+    AudioWorkletNode: FakeWorklet,
+    WebSocket: FakeSocket,
+    ArrayBuffer,
+    DataView,
+    TextDecoder,
+    fetch: async (path, { body }) => {
+      const asked = JSON.parse(body);
+      sent.push({ path, body: asked });
+      const given = path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
+      return { status: 200, ok: true, json: async () => given };
+    },
+  });
+  const opened = await openDocument({ script: scriptOf(phoneVoicePage().html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
+  await settle();
+  const button = label => opened.page.body.all().find(node => node.tag === 'button' && node.textContent === label && !node.closest('[hidden]'));
+  const click = async label => {
+    const node = button(label);
+    assert.ok(node, `no "${label}" shown`);
+    for (const act of node.listeners.get('click')) act({});
+    for (let i = 0; i < 4; i++) await settle();
+  };
+  const bar = () => opened.page.body.all().find(node => node.tag === 'section');
+  const calls = tool => sent.filter(one => one.path === '/call' && one.body.tool === tool);
+  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls };
+}
+
+/** A line as the computer sends it down: the line number in 4 bytes, then the WAV. */
+const lineDown = (line, wav) => {
+  const bytes = new Uint8Array(4 + wav.length);
+  new DataView(bytes.buffer).setUint32(0, line);
+  bytes.set(new TextEncoder().encode(wav), 4);
+  return bytes.buffer;
+};
+
+test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with the echo canceller, and its frames go up the socket', async () => {
+  const page = await openWithMic();
+  assert.equal(page.mic.asked.length, 0, 'no mic before the press');
+  assert.match(page.bar().textContent, /sends it to its AI provider/, 'the phone says where its words go');
+  await page.click('Use this phone');
+  assert.equal(page.mic.asked.length, 1);
+  assert.deepEqual({ ...page.mic.asked[0].audio }, { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 });
+  assert.deepEqual(page.audio.modules, ['/worklet.js']);
+  assert.equal(page.audio.worklet.name, 'grimoire-mic');
+  const [socket] = page.sockets;
+  assert.equal(socket.url, 'wss://192.168.1.23:47613/socket');
+  assert.deepEqual([...socket.protocols], ['t'.repeat(43)], 'the ticket goes as the protocol, not in the address');
+  assert.equal(page.calls('phone_take').length, 1);
+  assert.ok(page.button('Stop using this phone'), 'the press is now Stop using this phone');
+  const frame = new Int16Array([1200, -1200]).buffer;
+  page.audio.worklet.port.onmessage({ data: frame });
+  assert.equal(socket.sent.at(-1), frame);
+});
+
+test('S8.3: while it holds the mic, the phone\'s mute is its own: it sends silence, and the computer is not asked', async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
+  await page.passed(3000);
+  await page.press('Mute the mic');
+  assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
+  const [socket] = page.sockets;
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [0, 0], 'silence goes up while muted');
+  await page.passed(3000);
+  assert.ok(page.find('Unmute the mic'), 'the page shows this phone muted');
+  await page.press('Unmute the mic');
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [1200, -1200]);
+  assert.equal(page.calls('voice_mute').length, 0);
+});
+
+test('claim 6: a line from the computer plays on the phone and is reported played; a stopped one is not; a bad one is reported failed', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  socket.onmessage({ data: lineDown(7, 'RIFF') });
+  await settle();
+  const [first] = page.audio.sources;
+  assert.equal(first.started, true);
+  first.onended();
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)), { played: 7 });
+  socket.onmessage({ data: lineDown(8, 'RIFF') });
+  await settle();
+  const count = socket.sent.length;
+  socket.onmessage({ data: JSON.stringify({ stop: 8 }) });
+  assert.equal(page.audio.sources[1].stopped, true);
+  assert.equal(socket.sent.length, count, 'a line the computer stopped is not reported');
+  socket.onmessage({ data: lineDown(9, 'bad') });
+  await settle();
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)), { failed: 9 });
+});
+
+test('S8.5, claim 7: voice ending at the PC, another phone taking the mic, or a lost line closes the mic here and says why', async () => {
+  for (const [what, says] of [[{ ended: true }, /Voice ended at the PC\./], [{ taken: true }, /Another phone has the mic now\./]]) {
+    const page = await openWithMic();
+    await page.click('Use this phone');
+    page.sockets[0].onmessage({ data: JSON.stringify(what) });
+    assert.match(page.bar().textContent, says);
+    assert.equal(page.mic.stopped, 1, 'the phone\'s mic is closed');
+    assert.equal(page.sockets[0].closed, true);
+    assert.ok(page.button('Use this phone'));
+  }
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  page.sockets[0].onclose();
+  assert.match(page.bar().textContent, /lost its line to the computer/);
+  assert.equal(page.mic.stopped, 1);
+});
+
+test('S8.3: Stop using this phone lets go of the mic, and a refused take closes what it opened', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  await page.click('Stop using this phone');
+  assert.equal(page.calls('phone_leave').length, 1);
+  assert.equal(page.mic.stopped, 1);
+  const off = await openWithMic({ answers: { phone_take: { refused: 'Voice is off. Start it in a chat at the computer.' } } });
+  await off.click('Use this phone');
+  assert.match(off.bar().textContent, /Voice is off\. Start it in a chat at the computer\./);
+  assert.equal(off.mic.stopped, 1);
+  assert.equal(off.sockets[0].closed, true);
+});
+
+test('S6.1, claim 13: a guest is asked Who\'s speaking? at Use this phone, and the name goes with the take', async () => {
+  const page = await openWithMic({ guest: true });
+  assert.match(page.bar().textContent, /Who's speaking\?/);
+  page.page.getElementById('phone-person').value = ' Ana ';
+  await page.click('Use this phone');
+  assert.deepEqual({ ...page.calls('phone_take')[0].body.inputs }, { person: 'Ana' });
+  assert.equal(page.kept.has('guest'), false, 'named now, so not asked again');
+  const named = await openWithMic();
+  assert.ok(named.page.getElementById('phone-person').closest('[hidden]'), 'a named person is not asked');
+});
