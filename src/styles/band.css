@@ -1,12 +1,13 @@
 /* B's install banner, on the deep ground. */
-.band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--gutter) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
-.band h1,.band h2{font-size:2.75rem;line-height:1.05;color:var(--vl-deep-ink)}
-.band .sub{margin-top:var(--vl-s2);max-width:52ch}
+/* Room around the title and between the two halves: the band is the first thing a reader sees, so it breathes. */
+.band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s7) var(--gutter) var(--vl-s6);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--vl-s5) var(--vl-s6);align-items:start}
+.band h1,.band h2{font-size:3.5rem;line-height:1;color:var(--vl-deep-ink)}
+.band .sub{margin-top:var(--vl-s4);max-width:46ch}
 .band{position:relative}
 .band a{color:var(--vl-deep-ink);text-decoration-color:color-mix(in srgb,var(--vl-deep-ink) 55%,transparent)}
 .band a:hover{text-decoration-color:currentColor}
 .band :focus-visible{outline-color:var(--vl-deep-ink)}
-.seg-label{float:left;width:100%;padding:0;margin:var(--vl-s4) 0 var(--vl-s1);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
+.seg-label{float:left;width:100%;padding:0;margin:var(--vl-s5) 0 var(--vl-s2);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
 .seg{margin:0;padding:0;border:0;min-width:0}
 .seg::after{content:"";display:table;clear:both}
 .seg label{float:left;border:var(--vl-rule-thin) solid var(--vl-deep-line);margin-left:calc(-1 * var(--vl-rule-thin))}
@@ -36,9 +37,12 @@
 .band:has(#host-any:checked) [data-host="any"]{display:flex}
 
 @media (max-width:640px){
-  .band{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3);gap:var(--vl-s3)}
-  .band h1,.band h2{font-size:2rem}
-  /* Two to a row; each shares its inner edge with its neighbour, so no line doubles. */
+  .band{grid-template-columns:1fr;padding:var(--vl-s5) var(--vl-s3) var(--vl-s4);gap:var(--vl-s4)}
+  .band h1,.band h2{font-size:2.5rem}
+}
+/* Below 1200px the four agents no longer fit one row, and the last would wrap alone. Two to a row instead; each
+   shares its inner edge with its neighbour, so no line doubles. */
+@media (max-width:1200px){
   .seg label{width:calc(50% + var(--vl-rule-thin) / 2);margin-left:0}
   .seg label:nth-of-type(even){margin-left:calc(-1 * var(--vl-rule-thin))}
   .seg label:nth-of-type(n+3){margin-top:calc(-1 * var(--vl-rule-thin))}

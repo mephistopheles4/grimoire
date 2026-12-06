@@ -18,6 +18,9 @@ export default defineConfig({
         "base-uri 'none'",
         "form-action 'none'",
       ],
+      // The one inline style Astro does not hash itself: Page.astro's opt-in to view transitions, which has to
+      // be in the page, not its stylesheet. This hash lets in that exact text and nothing else.
+      styleDirective: { hashes: ['sha256-SREix9zPMZHrSuo8zRSjb672r1gsHIh96MJuaZq6iJo='] },
     },
   },
 });
