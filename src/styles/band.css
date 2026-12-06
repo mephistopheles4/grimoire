@@ -38,7 +38,9 @@
 @media (max-width:640px){
   .band{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3);gap:var(--vl-s3)}
   .band h1,.band h2{font-size:2rem}
-  .seg label{width:50%;margin-left:0}
+  /* Two to a row; each shares its inner edge with its neighbour, so no line doubles. */
+  .seg label{width:calc(50% + var(--vl-rule-thin) / 2);margin-left:0}
+  .seg label:nth-of-type(even){margin-left:calc(-1 * var(--vl-rule-thin))}
   .seg label:nth-of-type(n+3){margin-top:calc(-1 * var(--vl-rule-thin))}
 }
 

@@ -21,7 +21,7 @@
 .cap .go code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere}
 
 @media (max-width:640px){
-  .intro{flex-direction:column;padding:var(--vl-s3)}
+  .intro{flex-direction:column;gap:var(--vl-s2);padding:var(--vl-s3)}
   .plate,.plate.flip{grid-template-columns:1fr;padding-inline:0}
   .plate.flip .art{order:0;border-left:0}
   .art{border-right:0;border-bottom:0;padding:var(--vl-s2) var(--vl-s2) 0}

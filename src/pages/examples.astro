@@ -29,5 +29,6 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
 <style>
   .head { padding-bottom: var(--vl-s4); }
   .ex-h { display: flex; gap: var(--vl-s2); align-items: center; }
-  .ex-h a { color: var(--vl-ink); }
+  .ex-h a { color: var(--vl-ink); text-decoration: none; }
+  .ex-h a:hover { text-decoration: underline; text-decoration-thickness: var(--vl-rule-thin); }
 </style>

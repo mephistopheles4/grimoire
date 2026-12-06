@@ -11,17 +11,19 @@
 .head h1{font-size:var(--vl-t-h1);line-height:1.05;display:flex;gap:var(--vl-s2);align-items:center}
 .head h1 .mk{width:40px;height:40px}
 .say{font-family:var(--vl-font-heading);font-weight:600;font-size:1.1875rem;line-height:1.4;max-width:60ch}
-.head .lede{max-width:68ch}
+.head .lede{max-width:68ch;margin-top:var(--vl-s1)}
 
 /* Sections run two to a row on a wide screen, one on a phone. */
-.body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--vl-s5);padding:var(--vl-s4) var(--gutter)}
+.body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--vl-s5);padding:var(--vl-s4) var(--gutter) var(--vl-s5)}
 .body>section{display:flex;flex-direction:column;gap:var(--vl-s2);min-width:0}
 .body>section.wide{grid-column:1/-1}
 .body h2{font-size:var(--vl-t-h3)}
 .body h3{font-size:1.0625rem;margin-top:var(--vl-s2)}
 .body p,.body li{max-width:60ch}
 .body ul,.body ol{margin:0;padding-left:1.25em;display:flex;flex-direction:column;gap:var(--vl-s1)}
-.body .note{border-left:var(--vl-rule-bold) solid var(--vl-caution);background:var(--vl-wash-caution);padding:var(--vl-s2) var(--vl-s3)}
+/* A note fills its column, as a command does; across a wide section it keeps the text measure. */
+.body .note{max-width:none;border-left:var(--vl-rule-bold) solid var(--vl-caution);background:var(--vl-wash-caution);padding:var(--vl-s2) var(--vl-s3)}
+.body .wide>.note{max-width:calc(60ch + 2 * var(--vl-s3))}
 
 .sheet{padding:0 var(--gutter) var(--vl-s5);display:flex;flex-direction:column;gap:var(--vl-s2)}
 .sheet h2,.more h2{font-size:var(--vl-t-h3)}
@@ -33,8 +35,7 @@
 .more li a:hover{background:var(--vl-wash-neutral)}
 .more li code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere;margin-top:var(--vl-s1)}
 
-.readme{padding:0 var(--gutter) var(--vl-s5)}
-.readme{text-wrap:pretty}
+.readme{padding:0 var(--gutter) var(--vl-s5);text-wrap:pretty}
 
 @media (max-width:640px){
   .hero{padding:var(--vl-s2)}
@@ -42,7 +43,7 @@
   .head{padding:var(--vl-s4) var(--vl-s3) 0}
   .head h1{font-size:2rem}
   .head h1 .mk{width:32px;height:32px}
-  .body{grid-template-columns:1fr;padding:var(--vl-s3);gap:var(--vl-s4)}
+  .body{grid-template-columns:1fr;padding:var(--vl-s3) var(--vl-s3) var(--vl-s5);gap:var(--vl-s4)}
   .sheet,.more,.readme{padding-left:var(--vl-s3);padding-right:var(--vl-s3)}
   .more ul{grid-template-columns:1fr}
 }
