@@ -465,6 +465,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     if (!isLive(record)) {
       member.held = []
       member.notices = []
+      ownerList.ended(record.id)
     }
     save(member)
     if (member.keeping) keep(member)
@@ -1027,7 +1028,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     }
 
     const reason = isOwner && args.reason === undefined ? POLICY_SAYS.ownerDenied : reasonOf(args.reason)
-    if (reason === undefined) return { refused: REFUSALS.reason }
+    if (reason === undefined) return { refused: args.reason === undefined ? REFUSALS.noReason : REFUSALS.reason }
     if (!settle(member, asked, false, { answer: 'deny', who: isOwner ? 'owner' : 'lead', ...(isOwner ? { surface } : {}), reasonLength: [...reason].length }, POLICY_SAYS.deniedHere(reason, !isOwner))) return { refused: REFUSALS.noOption }
     tell(member, POLICY_SAYS.denied(request.title, reason, !isOwner))
     const how = member.running?.send ? ' The service sends it the reason as its next message.' : member.record.harness === CLAUDE_CODE ? ' It reads the reason as the result of its call.' : ''
@@ -1144,6 +1145,8 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
       const { input, harness, deadline, lines, digest } = record.request
       record.request = { ...record.request, harness: harness ?? record.harness, deadline: deadline ?? Date.now() + settings.answerMs, lines: lines ?? linesOf(input), digest: digest ?? digestOf(input) }
     }
+    // A member that ended while no service ran leaves nothing on the owner's list.
+    if (!isLive(record)) ownerList.ended(record.id)
     // Every connection of the run that wrote the record is gone.
     if (!record.leadGone) {
       record.leadGone = true

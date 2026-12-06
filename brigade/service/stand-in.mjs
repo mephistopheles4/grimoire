@@ -88,6 +88,7 @@ export async function connect({ address }, hello) {
   const socket = net.connect(address);
   const waiting = new Map();
   const told = [];
+  const notified = [];
   let id = 0;
   const welcomed = new Promise((done, failed) => {
     socket.on('error', failed);
@@ -97,6 +98,7 @@ export async function connect({ address }, hello) {
         told.push(message.brigade);
         return done();
       }
+      if (message.id === undefined && message.method) return void notified.push(message.method);
       waiting.get(message.id)(message.result ?? message);
     });
   });
@@ -110,6 +112,8 @@ export async function connect({ address }, hello) {
   return {
     /** What the service said of itself: `welcome`, `waits` or `bye`. */
     told,
+    /** The notifications the service sent, by method. */
+    notified,
     tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),
     /** Gives up on the last call. */
     cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),

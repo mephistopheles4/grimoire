@@ -269,7 +269,7 @@ import {
 import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { allowOf, factsOf, noViewSays, parseWaitKey, shownOf, signPress, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
+import { allowOf, factsOf, headOf, noViewSays, parseWaitKey, shownOf, signPress, signView, SHOW_MS, waitKey, waitsOf } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { KeyLack, Shown, Waiting } from './owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -5598,7 +5598,7 @@ export const register: Register = on => {
       const hidden = shown === undefined ? 0 : drawnInput(shown.input).hidden
       return (
         <Box key={`wait-${w.id}`} flexDirection="column" paddingX={terminal ? 0 : 'md'}>
-          {whole(`${w.name} · ${w.title}`, `wt-${w.id}`)}
+          {whole(headOf(w), `wt-${w.id}`)}
           {w.note !== undefined && whole(`The lead's note: ${w.note}`, `wn-${w.id}`, true)}
           <Text dimColor wrap="wrap">
             {factsOf(w)}
