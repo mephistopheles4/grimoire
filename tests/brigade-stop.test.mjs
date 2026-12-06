@@ -170,9 +170,10 @@ test('C1, C2: the mod holds no window, no cleaner, no archive hook and no typed 
   assert.ok(!fs.existsSync(new URL('../brigade/cleanup.ts', import.meta.url)));
   assert.ok(!fs.existsSync(new URL('../brigade/gate.ts', import.meta.url)));
   // The cleaner's home read is gone, and so is the folders list's (issue 579): the one
-  // home-folder read left finds the Brigade service's records (spec 0017, S5.7).
+  // home-folder read left finds the Brigade service's records (spec 0017, S5.7); the other
+  // finds the owner's own gh folder for the pane's gh runs (GRIM-204).
   const reads = register.split('\n').filter(line => /\$\.env\.get\('(?:HOME|USERPROFILE)'\)/.test(line));
-  assert.deepEqual(reads.map(line => line.trim().split('(')[0]), ['const folder = recordsFolder']);
+  assert.deepEqual(reads.map(line => line.trim().split('(')[0]), ['const folder = recordsFolder', 'const home = windows ? await $.env.get']);
 });
 
 test('C2: the stop tool\'s description names no window and no clean_up', () => {
