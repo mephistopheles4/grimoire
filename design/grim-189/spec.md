@@ -240,7 +240,7 @@ They are written in `site`'s README, as the pact's are in its README.
 | Git branch (production) | `site` |
 | Root directory | the repository root of `site`: empty, or `/` |
 | API token | the one Workers Builds creates when the Worker is connected to GitHub (decision 394) |
-| Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
+| Build command | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` (decision 406) |
 | Enable Preview Builds | on from the first connection (the owner, decision 418); the fork test confirms later that a fork's pull request does not build (S7, claim 13) |
 | Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped, then this command, which builds again with the preflight before `cf previews deploy` |
