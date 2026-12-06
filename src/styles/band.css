@@ -5,10 +5,13 @@
 .band{position:relative}
 .band a{color:var(--vl-deep-ink);text-decoration-color:color-mix(in srgb,var(--vl-deep-ink) 55%,transparent)}
 .band a:hover{text-decoration-color:currentColor}
-.seg-label{margin-top:var(--vl-s4);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
-.seg{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;margin-top:var(--vl-s1);border:var(--vl-rule-thin) solid var(--vl-deep-line)}
-.seg label{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:.06em;padding:var(--vl-s2) var(--vl-s3);border-left:var(--vl-rule-hair) solid var(--vl-deep-line);cursor:pointer}
-.seg label:first-child{border-left:0}
+.band :focus-visible{outline-color:var(--vl-deep-ink)}
+.seg-label{float:left;width:100%;padding:0;margin:var(--vl-s4) 0 var(--vl-s1);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
+.seg{margin:0;padding:0;border:0;min-width:0}
+.seg::after{content:"";display:table;clear:both}
+.seg label{float:left;border:var(--vl-rule-thin) solid var(--vl-deep-line);margin-left:calc(-1 * var(--vl-rule-thin))}
+.seg label:first-of-type{margin-left:0}
+.seg label{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:.06em;padding:var(--vl-s2) var(--vl-s3);cursor:pointer}
 .seg label:hover{background:color-mix(in srgb,var(--vl-deep-ink) 12%,transparent)}
 
 .outs{display:flex;flex-direction:column}
@@ -20,26 +23,23 @@
 .get .yes{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);border:var(--vl-rule-hair) solid var(--vl-deep-line);padding:1px 6px}
 .get .no{opacity:.7}
 
-/* The picked agent: its label filled, its commands shown. One rule per host, as the inputs come first. */
-#host-claude:checked~.pitch label[for="host-claude"],
-#host-codex:checked~.pitch label[for="host-codex"],
-#host-antigravity:checked~.pitch label[for="host-antigravity"],
-#host-any:checked~.pitch label[for="host-any"]{background:var(--vl-deep-ink);color:var(--vl-deep)}
-#host-claude:focus-visible~.pitch label[for="host-claude"],
-#host-codex:focus-visible~.pitch label[for="host-codex"],
-#host-antigravity:focus-visible~.pitch label[for="host-antigravity"],
-#host-any:focus-visible~.pitch label[for="host-any"]{outline:var(--vl-rule-thin) solid var(--vl-deep-ink);outline-offset:2px}
-#host-claude:checked~.outs [data-host="claude"],
-#host-codex:checked~.outs [data-host="codex"],
-#host-antigravity:checked~.outs [data-host="antigravity"],
-#host-any:checked~.outs [data-host="any"]{display:flex}
+/* The picked agent: its label filled, its commands shown. */
+.band:has(#host-claude:checked) label[for="host-claude"],
+.band:has(#host-codex:checked) label[for="host-codex"],
+.band:has(#host-antigravity:checked) label[for="host-antigravity"],
+.band:has(#host-any:checked) label[for="host-any"]{background:var(--vl-deep-ink);color:var(--vl-deep)}
+/* Focus: a 2px ring clear of the box, plus an inner line, so it reads on a filled label too. */
+.seg input:focus-visible+label{outline:2px solid var(--vl-deep-ink);outline-offset:3px;box-shadow:inset 0 0 0 2px var(--vl-deep)}
+.band:has(#host-claude:checked) [data-host="claude"],
+.band:has(#host-codex:checked) [data-host="codex"],
+.band:has(#host-antigravity:checked) [data-host="antigravity"],
+.band:has(#host-any:checked) [data-host="any"]{display:flex}
 
 @media (max-width:640px){
   .band{grid-template-columns:1fr;padding:var(--vl-s4) var(--vl-s3);gap:var(--vl-s3)}
   .band h1,.band h2{font-size:2rem}
-  .seg{grid-template-columns:1fr 1fr}
-  .seg label:nth-child(3){border-left:0}
-  .seg label:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
+  .seg label{width:50%;margin-left:0}
+  .seg label:nth-of-type(n+3){margin-top:calc(-1 * var(--vl-rule-thin))}
 }
 
 /* One command a line; a wrapped command hangs under its own text, not under the prompt. */

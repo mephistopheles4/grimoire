@@ -30,7 +30,7 @@ svg.mk{width:24px;height:24px;flex:none;display:block}
 .top nav{display:flex;gap:var(--vl-s3);margin-left:auto;font-size:var(--vl-t-annot);font-weight:600}
 .top nav a{color:var(--vl-ink);text-decoration:none;border-bottom:var(--vl-rule-bold) solid transparent}
 .top nav a:hover{border-bottom-color:var(--vl-ink-30)}
-.top nav a[aria-current="page"]{border-bottom-color:var(--vl-ink)}
+.top nav a[aria-current]{border-bottom-color:var(--vl-ink)}
 
 /* A command to copy. The prompt sign is not part of the selection. */
 .cmd{display:block;margin:0;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);background:var(--vl-paper-tech);border:var(--vl-rule-hair) solid var(--vl-ink-30);padding:var(--vl-s2) var(--vl-s3);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--vl-ink)}

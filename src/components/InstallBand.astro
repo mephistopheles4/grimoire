@@ -11,14 +11,13 @@ interface Props {
 const { heading: Heading = 'h1' } = Astro.props;
 ---
 <section class="band" aria-labelledby="band-title">
-  {HOSTS.map((h, i) => <input class="vh" type="radio" name="host" id={`host-${h.id}`} value={h.id} checked={i === 0} />)}
   <div class="pitch">
     <Heading id="band-title"><slot name="title" /></Heading>
     <p class="sub"><slot name="sub" /></p>
-    <p class="seg-label" id="seg-label">Your agent</p>
-    <div class="seg">
-      {HOSTS.map(h => <label for={`host-${h.id}`}>{h.name}</label>)}
-    </div>
+    <fieldset class="seg">
+      <legend class="seg-label">Your agent</legend>
+      {HOSTS.map((h, i) => <Fragment><input class="vh" type="radio" name="host" id={`host-${h.id}`} value={h.id} checked={i === 0} /><label for={`host-${h.id}`}>{h.name}</label></Fragment>)}
+    </fieldset>
   </div>
   <div class="outs">
     {HOSTS.map(h => (

@@ -19,7 +19,7 @@
 .body>section.wide{grid-column:1/-1}
 .body h2{font-size:var(--vl-t-h3)}
 .body h3{font-size:1.0625rem;margin-top:var(--vl-s2)}
-.body p,.body li{max-width:62ch}
+.body p,.body li{max-width:60ch}
 .body ul,.body ol{margin:0;padding-left:1.25em;display:flex;flex-direction:column;gap:var(--vl-s1)}
 .body .note{border-left:var(--vl-rule-bold) solid var(--vl-caution);background:var(--vl-wash-caution);padding:var(--vl-s2) var(--vl-s3)}
 

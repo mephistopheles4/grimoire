@@ -24,7 +24,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="description" content={description} />
     {index ? <link rel="canonical" href={canonical} /> : <meta name="robots" content="noindex" />}
     <link rel="icon" type="image/svg+xml" href={url('favicon.svg')} />
-    <meta name="theme-color" content="#22262b" />
+    <meta name="theme-color" content="#f7f8f5" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="grimoire" />
     <meta property="og:title" content={title} />
@@ -38,7 +38,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
       <a class="brand" href={url()}><Fragment set:html={MARKS.grimoire.replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ')} /><span>grimoire</span></a>
       <nav aria-label="Site">
         {NAV.map(({ href, name, keep }) => (
-          <a href={href} class:list={{ keep }} aria-current={name === current ? 'page' : undefined}>{name}</a>
+          <a href={href} class:list={{ keep }} aria-current={name === current ? (href.includes('#') ? 'true' : 'page') : undefined}>{name}</a>
         ))}
       </nav>
     </header>
