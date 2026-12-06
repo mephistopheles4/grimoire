@@ -183,6 +183,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const lead = args.lead as string
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
+    // Every call here comes from a page in a browser, which a Desktop model can drive, so it never allows (spec 0033, S5.2).
     const asker: Asker | undefined = who
       ? { lead, who, meta: metaFor(who, lead), asked, sources, isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.

@@ -886,9 +886,11 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
 
   /** The lead's reason, as S4.1 takes it: one paragraph of 1 to 500 characters, cleaned as a title is. */
   function reasonOf(given: unknown): string | undefined {
-    if (typeof given !== 'string' || /\n\s*\n/.test(given.trim())) return undefined
-    const length = [...given.trim()].length
-    return length >= 1 && length <= MAX_REASON ? oneLine(given, MAX_REASON) : undefined
+    // A paragraph ends at two line breaks of any kind, or at a paragraph separator.
+    if (typeof given !== 'string' || /[\r\n]\s*[\r\n]|\u2029/.test(given.trim()) || [...given.trim()].length > MAX_REASON) return undefined
+    // Counted again once cleaned, so a reason of hidden characters alone is none.
+    const reason = oneLine(given, MAX_REASON)
+    return reason.length >= 1 ? reason : undefined
   }
 
   // A tool call never allows: only the owner's press does, with `whoOverride` (S4.1).
@@ -916,7 +918,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
       if (!settle(member, asked, false, { answer: 'owner', who: 'lead' })) return { refused: REFUSALS.noOption }
       listEntry(member, request, 'passed', typeof note === 'string' ? oneLine(note, MAX_NOTE) : undefined)
       tell(member, POLICY_SAYS.denied(request.title, POLICY_SAYS.passed, false))
-      return { text: `Passed request ${request.id} of ${name} to the owner. It was denied at once, so ${name} goes on, and it is on the owner's list. Tell the owner in your next message to them, with the other passed and timed-out requests.` }
+      return { text: `Passed request ${request.id} of ${name} to the owner. It was denied at once, so ${name} carries on, and it is on the owner's list. Tell the owner in your next message to them, with the other passed and timed-out requests.` }
     }
 
     const reason = isOwner && args.reason === undefined ? POLICY_SAYS.ownerDenied : reasonOf(args.reason)
@@ -941,7 +943,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     if (!isLive(member.record) || member.stopping) return { refused: REFUSALS.ended }
     ownerList.take(found.id)
     // Its digest is of the input the owner was shown, worked out now, never read from the file.
-    passes = [...passes.filter(pass => pass.until > Date.now()), { member: found.member, kind: found.kind, digest: digestOf(found.input), until: Date.now() + DAY_MS }]
+    passes = [...passes.filter(pass => pass.until > Date.now()), { member: found.member, kind: found.kind, digest: digestOf(found.input), until: Date.now() + settings.passMs }]
     files.noted({ what: 'pass', surface: 'app panel', member: found.member })
     tell(member, POLICY_SAYS.allowed(found.title))
     return { text: `Made ${member.record.name} a one-time pass for 24 hours.` }
@@ -1008,7 +1010,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     if (hasEnded(who)) return { refused: REFUSALS.callerEnded }
     if (tool === 'start') return start(who, args, signal)
     if (tool === 'answer') return answer(who, args, whoOverride)
-    if (tool === OWNER_ENTRY) return whoOverride === 'owner' ? ownerEntry(who, args) : { refused: REFUSALS.leadAllows }
+    if (tool === OWNER_ENTRY) return whoOverride === 'owner' ? ownerEntry(who, args) : { refused: REFUSALS.ownerOnly }
 
     const member = find(args.member)
     if (!member) return { refused: REFUSALS.member }

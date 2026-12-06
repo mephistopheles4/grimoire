@@ -97,6 +97,12 @@ test('claim 4: no tool call allows; the request stays held; the in-app panel\'s 
   // The press on an entry is for the panel alone, and no tool list has it.
   assert.match((await lead.ask('tools/call', { name: 'owner_entry', arguments: { entry: id, decision: 'allow' }, ...ofModel(A) })).error.message, /no such tool/);
   assert.deepEqual([given, recordOf('worker').state, recordOf('worker').request.id], [[], 'waiting', id]);
+  // A member that started a helper does not answer its requests either: the lead at the top does (spec 0017, S3.7).
+  await member.call('start', request({ folder, name: 'helper' }));
+  const helper = asks('helper');
+  assert.match(await member.call('answer', { request: helper.id, decision: 'allow' }), /^Refused: only a lead may call this/);
+  assert.equal(await lead.call('answer', { request: helper.id, decision: 'allow' }), ONLY_THE_OWNER);
+  assert.deepEqual(helper.given, []);
 
   assert.equal((await lead.press('panel_answer_request', { request: id, decision: 'allow' })).isError, undefined);
   assert.deepEqual(given, [true]);
@@ -109,7 +115,7 @@ test('claim 4: the lead\'s reason is one paragraph of 1 to 500 characters, and i
   const lead = await app();
   await run(lead, 'worker');
   const { id, given } = asks('worker');
-  for (const reason of [undefined, '', '   ', 'x'.repeat(501), 'One.\n\nTwo.', 7]) {
+  for (const reason of [undefined, '', '   ', 'x'.repeat(501), 'One.\n\nTwo.', 'One.\r\rTwo.', 'One.\u2029Two.', '\u200B\u200B', 7]) {
     assert.equal(await lead.call('answer', { request: id, decision: 'deny', ...(reason === undefined ? {} : { reason }) }), `Refused: ${REFUSALS.reason}.`, JSON.stringify(reason));
   }
   assert.equal(await lead.call('answer', { request: id, decision: 'owner', note: 'n'.repeat(301) }), `Refused: ${REFUSALS.note}.`);
@@ -245,6 +251,20 @@ test('claim 9: an entry written from outside passes only the input shown, and a 
   assert.deepEqual(asks('worker').given, [true], 'what the service held is what passes');
 });
 
+test('claim 9: a pass lasts its 24 hours and no longer', async () => {
+  await serve({ passMs: 300 });
+  const lead = await app();
+  await run(lead, 'worker');
+  harness.members.get('worker').events.state('working');
+  const { id } = asks('worker');
+  await lead.call('answer', { request: id, decision: 'owner' });
+  await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
+  await new Promise(done => setTimeout(done, 400));
+  const late = asks('worker');
+  assert.deepEqual(late.given, [], 'an expired pass allows nothing');
+  assert.equal(recordOf('worker').request.id, late.id, 'the lead sees it');
+});
+
 test('claim 9: no pass outlives a restart of the service', async () => {
   const first = await serve();
   let lead = await app();
@@ -252,12 +272,20 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   harness.members.get('worker').events.state('working');
   const { id } = asks('worker');
   await lead.call('answer', { request: id, decision: 'owner' });
+  // A second entry with the same input, so one stays on the list after the Allow.
+  await lead.call('answer', { request: asks('worker').id, decision: 'owner' });
+  await lead.press('panel_answer_entry', { entry: id, decision: 'allow' });
   await first.close();
+  // Passes live in memory alone: nothing the service wrote holds one's digest.
+  const digest = createHash('sha256').update(JSON.stringify({ rawInput: { command: 'npm test' } })).digest('hex');
+  const written = dir => readdirSync(dir, { withFileTypes: true }).flatMap(item => (item.isDirectory() ? written(join(dir, item.name)) : [readFileSync(join(dir, item.name), 'latin1')]));
+  assert.ok(!written(at.folder).some(text => text.includes(digest)));
   await serve();
   lead = await app();
   // The list stays (S3.6); the member did not, and passes go with the service's memory.
-  assert.equal(JSON.parse(readFileSync(listFile(), 'utf8')).length, 1);
-  assert.equal(refusal(await lead.press('panel_answer_entry', { entry: id, decision: 'allow' })), `Refused: ${REFUSALS.entry}.`, 'the lead of that member has gone with its connection');
+  const [left] = JSON.parse(readFileSync(listFile(), 'utf8'));
+  assert.notEqual(left.id, id);
+  assert.equal(refusal(await lead.press('panel_answer_entry', { entry: left.id, decision: 'allow' })), `Refused: ${REFUSALS.entry}.`, 'the lead of that member has gone with its connection');
 });
 
 test('claim 12: the record keeps no reason text, and the logs no input, title, reason or note, a failed call\'s included', async () => {
@@ -295,8 +323,10 @@ test('claim 14: a record saved before loads and shows; the list keeps 20 a membe
   writeFileSync(join(records, `${id}.json`), JSON.stringify(old));
   // And a list with an entry a day old.
   const listed = n => ({ id: `e${n}`, member: 'm1', name: 'one', lead: 'c-1', harness: 'stand-in', kind: 'execute', title: 'T', lines: 1, isCut: false, input: '{}', why: 'passed', at: Date.now() - n });
-  writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1)]));
+  writeFileSync(listFile(), JSON.stringify([listed(DAY + 1), listed(1), { ...listed(-DAY), id: 'later' }]));
   await serve();
+  // What expired while no service ran, and an entry dated later than now, go from the file at the start.
+  assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id: kept }) => kept), ['e1']);
   const lead = await app();
   assert.match(await lead.call('take_over', { member: 'old' }), /^You are now the lead of old/);
   const shown = (await seen(lead)).old;

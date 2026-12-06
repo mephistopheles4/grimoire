@@ -67,7 +67,8 @@ export function openOwnerList(folder: string, files: Pick<Files, 'error' | 'note
   try {
     const read = statSync(path).size <= MAX_FILE_BYTES ? JSON.parse(readFileSync(path, 'utf8')) : undefined
     // The oldest first, whatever order the file has them in.
-    if (isList(read)) list = (read as Entry[]).sort((a, b) => a.at - b.at)
+    // An entry dated later than now is no entry; the oldest first, whatever order the file has them in.
+    if (isList(read)) list = (read as Entry[]).filter(({ at }) => at <= Date.now()).sort((a, b) => a.at - b.at)
   } catch {
     // No list yet, or one that cannot be read: it starts empty.
   }
@@ -86,6 +87,9 @@ export function openOwnerList(folder: string, files: Pick<Files, 'error' | 'note
     list = kept
     write()
   }
+
+  // What expired while no service ran goes from the file now.
+  expire()
 
   return {
     entries() {

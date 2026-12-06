@@ -47,7 +47,7 @@ const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
 const START_AGAIN = 'Its worktree and branch stay, so start it again under another name.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
-const FROM_SERVICE = 'A message from the Brigade service:'
+const FROM_SERVICE = "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:"
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
 export function acpHarnesses({ agents }: Settings, data: string, home = homedir()): Map<string, Adapter> {

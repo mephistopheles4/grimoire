@@ -413,9 +413,10 @@ test('claims 6 and 7, and 0033 claim 3: a request is held whole, denied once wit
   assert.match(await lead.call('answer', { request: held.id, decision: 'allow' }), /^Refused: Only the owner allows/);
   assert.match(await lead.call('answer', { request: held.id, decision: 'deny', reason: REASON }), /^Denied request/);
   await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose no'));
-  // 0033 claim 3: the reason is its next message once it is idle.
+  // 0033 claim 3: the reason is its next message once it is idle. Antigravity and Codex members both go
+  // through this ACP adapter, so one fake agent stands for both.
   await until('the agent has the reason', async () => prompts().at(-1)?.endsWith(`Your lead denied Run it. Its reason, in its own words: ${REASON}`));
-  assert.ok(prompts().at(-1).startsWith('A message from the Brigade service:\n\n'));
+  assert.ok(prompts().at(-1).startsWith("A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:\n\n"));
   assert.deepEqual(recordOf().answered.map(a => a.answer), ['deny']);
 
   // A request between two turns leaves the member idle, as it was, and so it is told at once.
