@@ -4,13 +4,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { messageOf, micPath, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { rig, wait, tick, until } from './incantation-listen-fixture.mjs';
+import { ensureState } from '../skills/incantation/scripts/lib.mjs';
+import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
 
@@ -196,4 +200,42 @@ test('S8.2: run/phone is gone when the listener ends', async t => {
   assert.match(JSON.parse(readFileSync(phonePath(r.home), 'utf8')).token, /^[0-9a-f]{64}$/);
   await l.stop();
   assert.equal(existsSync(phonePath(r.home)), false);
+});
+
+test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak one protocol, both ways', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'phone-ends-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  ensureState(home);
+  const heard = { takes: [], samples: [], leaves: 0 };
+  const pipe = await openPhonePipe({ home, on: { take: tag => heard.takes.push(tag), samples: f => heard.samples.push(f), leave: () => heard.leaves++, lost: () => {} } });
+  t.after(() => pipe.close());
+  const downs = [];
+  const ends = [];
+  const sound = openPhoneSound({ home, down: (id, what) => downs.push({ id, what }), ended: id => ends.push(id) });
+  t.after(() => sound.close());
+  assert.equal(await sound.take('maya', TAG), true);
+  await until(() => heard.takes.length === 1);
+  assert.deepEqual(heard.takes, [TAG]);
+  sound.samples('maya', frame(800));
+  sound.samples('omar', frame(800));
+  await until(() => heard.samples.length === 1);
+  assert.deepEqual(heard.samples[0], frame(800));
+  const line = pipe.play(Buffer.from('RIFF'));
+  await until(() => downs.length === 1);
+  assert.equal(downs[0].id, 'maya');
+  assert.equal(downs[0].what.wav.toString(), 'RIFF');
+  sound.played('maya', downs[0].what.line, true);
+  assert.equal(await line.done, 'ended');
+  const cut = pipe.play(Buffer.from('RIFF2'));
+  await until(() => downs.length === 2);
+  cut.stop();
+  await until(() => downs.length === 3);
+  assert.deepEqual(downs[2].what, { stop: downs[1].what.line });
+  sound.leave('maya');
+  await until(() => heard.leaves === 1);
+  await sound.take('maya', TAG);
+  await until(() => heard.takes.length === 2);
+  pipe.close();
+  await until(() => ends.length === 1);
+  assert.deepEqual(ends, ['maya'], 'the listener ending tells the holder');
 });

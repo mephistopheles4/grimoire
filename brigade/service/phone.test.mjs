@@ -15,6 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
+import { messageOf } from './phone-sound.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
@@ -25,8 +26,6 @@ import { browser, connect } from './stand-in.mjs';
 import { phoneVoicePage } from '../voice/page.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
-import { openPhonePipe } from '../../skills/incantation/scripts/phone.mjs';
-import { ensureState } from '../../skills/incantation/scripts/lib.mjs';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -947,21 +946,77 @@ test('S4.1: the voice browser hands the phone listener a page answer that refuse
   }
 });
 
-// --- claims 6, 7 and 12: the sound (S8), with a fake phone on the socket and the listener's own pipe module ---
+// --- claims 6, 7 and 12: the sound (S8), with a fake phone on the socket and a fake listener on the pipe ---
+// The mod's tests import nothing from the skill; tests/incantation-phone.test.mjs joins this service end to
+// the listener's own pipe module.
 
-/** The listener's end of the pipe, as listen.mjs opens it, with what it heard kept for the test. */
+/**
+ * A listener's end of the pipe (S8.2), as the skill's phone.mjs makes it: it writes the pipe's name and token to
+ * run/phone, takes the token first, then `t` tag, `s` samples, `l` leave and `p`/`f` played or failed, and sends
+ * `w` (a line to play) and `x` (stop it). What it heard is kept for the test.
+ */
 async function fakeListener(home) {
-  ensureState(home);
-  const heard = { takes: [], samples: [], leaves: 0, lost: 0, at: [] };
-  const pipe = await openPhonePipe({
-    home,
-    on: {
-      take: tag => heard.takes.push(tag),
-      samples: frame => (heard.samples.push(frame), heard.at.push(performance.now())),
-      leave: () => heard.leaves++,
-      lost: () => heard.lost++,
-    },
+  const run = join(home, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  const token = randomBytes(32);
+  const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
+  const heard = { takes: [], samples: [], leaves: 0, at: [] };
+  const lines = new Map();
+  let client;
+  let next = 0;
+  const settle = (line, how) => {
+    lines.get(line)?.(how);
+    lines.delete(line);
+  };
+  const server = net.createServer(socket => {
+    let held = Buffer.alloc(0);
+    let isIn = false;
+    socket.on('error', () => {});
+    socket.on('close', () => {
+      if (client !== socket) return;
+      client = undefined;
+      for (const line of [...lines.keys()]) settle(line, 'failed');
+    });
+    socket.on('data', chunk => {
+      held = Buffer.concat([held, chunk]);
+      while (held.length >= 5) {
+        const length = held.readUInt32BE(1);
+        if (held.length < 5 + length) return;
+        const [type, body] = [String.fromCharCode(held[0]), held.subarray(5, 5 + length)];
+        held = held.subarray(5 + length);
+        if (!isIn) {
+          if (type !== 'k' || !body.equals(token)) return void socket.destroy();
+          isIn = true;
+          client?.destroy();
+          client = socket;
+        } else if (type === 't') heard.takes.push(body.toString('utf8'));
+        else if (type === 's') (heard.samples.push(Buffer.from(body)), heard.at.push(performance.now()));
+        else if (type === 'l') heard.leaves++;
+        else if (type === 'p' || type === 'f') settle(body.readUInt32BE(0), type === 'p' ? 'ended' : 'failed');
+      }
+    });
   });
+  server.listen(path);
+  await new Promise(done => server.once('listening', done));
+  writeFileSync(join(run, 'phone'), JSON.stringify({ pipe: path, token: token.toString('hex') }));
+  const id = line => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(line);
+    return b;
+  };
+  const pipe = {
+    play(wav) {
+      const line = ++next;
+      const done = new Promise(finish => lines.set(line, finish));
+      client.write(messageOf('w', Buffer.concat([id(line), wav])));
+      return { done, stop: () => (client?.write(messageOf('x', id(line))), settle(line, 'killed')) };
+    },
+    close() {
+      client?.destroy();
+      server.close();
+      rmSync(join(run, 'phone'), { force: true });
+    },
+  };
   return { pipe, heard };
 }
 
