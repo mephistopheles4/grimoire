@@ -67,6 +67,8 @@ export type PhoneOptions = {
   /** Here for the tests. */
   recheckMs?: number
   lookMs?: number
+  /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. */
+  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number }
 }
 
 export type PhoneAccess = {
@@ -104,6 +106,8 @@ const MAX_CONNECTIONS = 8
 const MAX_PER_ADDRESS = 2
 const MAX_BODY = 64 * 1024
 const MAX_FRAME = 64 * 1024
+/** RFC 6455, 5.5: a control frame carries at most 125 bytes. */
+const MAX_CONTROL = 125
 const MAX_PER_SECOND = 64 * 1024
 
 /** What a phone may call (S7.6). `voice_start` is not here: a phone cannot start voice. */
@@ -277,13 +281,14 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   if (isOn) void recheck()
 
   async function listen(address: string, tls: Tls): Promise<https.Server> {
-    const made = https.createServer({ ...tls, handshakeTimeout: HANDSHAKE_MS, requestTimeout: CALL_MS, headersTimeout: HEADERS_MS, requireHostHeader: true, connectionsCheckingInterval: 500 })
+    const { handshakeMs = HANDSHAKE_MS, headersMs = HEADERS_MS, perAddress: maxPerAddress = MAX_PER_ADDRESS } = options.limits ?? {}
+    const made = https.createServer({ ...tls, handshakeTimeout: handshakeMs, requestTimeout: CALL_MS, headersTimeout: headersMs, requireHostHeader: true, connectionsCheckingInterval: 500 })
     made.maxConnections = MAX_CONNECTIONS
     const perAddress = new Map<string, number>()
     made.on('connection', (socket: Socket) => {
       const from = socket.remoteAddress ?? ''
       const count = (perAddress.get(from) ?? 0) + 1
-      if (count > MAX_PER_ADDRESS || connections.size >= MAX_CONNECTIONS) {
+      if (count > maxPerAddress || connections.size >= MAX_CONNECTIONS) {
         counted('refused: connections')
         return void socket.destroy()
       }
@@ -351,6 +356,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const phone = phoneOf(request)
     if (!phone) return refuse(response, 401, 'key')
     if (request.url === '/ticket') {
+      // One live ticket per phone, and none past its time, so asking again and again holds no memory.
+      for (const [old, held] of tickets) if (held.id === phone.id || held.until < now()) tickets.delete(old)
       const ticket = randomBytes(32).toString('base64url')
       tickets.set(ticket, { id: phone.id, cookie: sha(cookieOf(request, COOKIE) ?? ''), until: now() + TICKET_MS })
       return replyJson(response, { ticket })
@@ -417,7 +424,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     readFrames(socket)
   }
 
-  /** Masked, unfragmented frames of at most 64 KiB, at most 64 KiB a second. Anything else closes the socket. */
+  /** Masked, unfragmented frames of at most 64 KiB, control frames of at most 125 bytes, at most 64 KiB a
+   *  second of any kind, and no more unsent answers than one frame. Anything else closes the socket. */
   function readFrames(socket: Duplex): void {
     let held = Buffer.alloc(0)
     let second = 0
@@ -451,28 +459,31 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         }
         // Read from its header, and refused before it is read.
         if (length > MAX_FRAME) return cut(1009, 'frame size')
+        if (opcode >= 0x8 && length > MAX_CONTROL) return cut(1002, 'control size')
         if (held.length < at + 4 + length) return
         const mask = held.subarray(at, at + 4)
         const payload = Buffer.from(held.subarray(at + 4, at + 4 + length))
         for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4]
         held = held.subarray(at + 4 + length)
-        if (opcode === 0x8) {
-          socket.end(frameOf(0x8, Buffer.alloc(0)))
-          return
-        }
-        if (opcode === 0x9) {
-          socket.write(frameOf(0xa, payload))
-          continue
-        }
-        if (opcode === 0xa) continue
-        if (opcode !== 0x1 && opcode !== 0x2) return cut(1003, 'frame')
         const second_ = Math.floor(now() / 1000)
         if (second_ !== second) {
           second = second_
           sent = 0
         }
-        sent += payload.length
+        sent += Math.max(payload.length, 1)
         if (sent > MAX_PER_SECOND) return cut(1008, 'rate')
+        if (opcode === 0x8) {
+          socket.end(frameOf(0x8, Buffer.alloc(0)))
+          return
+        }
+        if (opcode === 0x9) {
+          // A phone that sends pings and reads no pongs is cut before its answers pile up.
+          if (socket.writableLength > MAX_FRAME) return cut(1008, 'unread')
+          socket.write(frameOf(0xa, payload))
+          continue
+        }
+        if (opcode === 0xa) continue
+        if (opcode !== 0x1 && opcode !== 0x2) return cut(1003, 'frame')
         // Sound comes in ticket 2 of the spec. Until then a frame is read and dropped.
       }
     })

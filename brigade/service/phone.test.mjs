@@ -374,6 +374,8 @@ test('claim 5: an unmasked, fragmented or too long frame closes the socket, the 
     clientFrame(0x0, Buffer.alloc(10)),
     // Only its header is sent: it is refused by the length in it.
     clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }).subarray(0, 10),
+    // A ping longer than a control frame may be (RFC 6455, 5.5).
+    clientFrame(0x9, Buffer.alloc(126)),
   ];
   for (const frame of frames) {
     const { socket, status } = await socketOf(port, phone);
@@ -398,6 +400,55 @@ test('claim 5: more than 64 KiB of samples a second closes the socket', async ()
   const { socket } = await socketOf(port, phone);
   for (let i = 0; i < 3; i++) socket.write(clientFrame(0x2, Buffer.alloc(30 * 1024)));
   await closed(socket);
+});
+
+test('claim 5: pings count toward the 64 KiB a second', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const { socket } = await socketOf(port, phone);
+  socket.on('data', () => {});
+  socket.write(Buffer.concat(Array.from({ length: 600 }, () => clientFrame(0x9, Buffer.alloc(125)))));
+  await closed(socket);
+});
+
+test('claim 4: a phone holds one live socket ticket: asking again ends the one before', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const first = (await ask(port, '/ticket', phone)).json.ticket;
+  const second = (await ask(port, '/ticket', phone)).json.ticket;
+  assert.equal((await upgrade(port, { ticket: first, cookie: phone.cookie })).status, 401);
+  assert.equal((await upgrade(port, { ticket: second, cookie: phone.cookie })).status, 101);
+});
+
+test('claim 5: a ninth connection is refused, from any address', async () => {
+  const { port } = await serve({ limits: { perAddress: 9 } });
+  const open = () =>
+    new Promise(done => {
+      const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done({ socket, ok: true }));
+      socket.on('error', () => done({ socket, ok: false }));
+      socket.on('close', () => done({ socket, ok: false }));
+    });
+  const eight = [];
+  for (let i = 0; i < 8; i++) eight.push(await open());
+  assert.ok(eight.every(({ ok }) => ok));
+  const ninth = await open();
+  assert.equal(ninth.ok, false);
+  for (const { socket } of eight) socket.destroy();
+});
+
+test('claim 5: a connection that stalls in its handshake, or in its headers, is closed', async () => {
+  const { port } = await serve({ limits: { handshakeMs: 300, headersMs: 300 } });
+  const silent = net.connect({ host: ADDRESS, port });
+  silent.on('error', () => {});
+  const started = Date.now();
+  await closed(silent);
+  assert.ok(Date.now() - started < 5000, 'the handshake wait');
+  const slow = await new Promise(done => {
+    const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done(socket));
+    socket.on('error', () => {});
+  });
+  slow.write(['GET / HTTP/1.1', 'Host: '].join('\r\n'));
+  await closed(slow);
 });
 
 test('claim 5: a ninth connection, or a third from one address, is refused', async () => {
