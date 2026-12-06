@@ -1,6 +1,6 @@
 # Spec: Incantation from a phone on the same network
 
-Status: Draft, revision 3. Nothing is built until the owner approves this spec. Revisions 2 and 3 take in the two review rounds of the spec pair and the security pair; each finding and what was done with it are on GRIM-213.
+Status: Draft, revision 4. Nothing is built until the owner approves this spec. Revisions 2 and 3 take in the two review rounds of the spec pair and the security pair; revision 4 replaces S5 after the owner ruled out installing a CA; each finding and what was done with it are on GRIM-213.
 
 Request: GRIM-213. An idea from the owner, said by voice on 2026-12-06, as the item that the head-chef lead wrote for them says: open the Incantation page on a phone on the same Wi-Fi and talk to the chat from there. The voice keeps running on the PC, and the phone brings only the microphone and the speaker. The owner's premise, from the same item: the private network is trusted, as for a printer, a media server or a game server at home. The lead option is PIN pairing, as Moonlight pairs with Sunshine; open access on the trusted network is to be compared. "Multiplayer", where several paired people talk to the same agent, is an open question.
 
@@ -35,12 +35,12 @@ Route: Thorough, on the sensitive route. Pairing decides which device can talk t
 **What the owner does.**
 
 1. Types `/incantation phone on` at the PC. The mic band shows the address to open on the phone, and **Add a phone**.
-2. Presses **Add a phone**. For 10 minutes the PC offers its certificate on a second port. The owner installs it on the phone, and compares its fingerprint with the band's, once per phone (S5).
+2. Opens the address on the phone and goes past the browser's certificate warning, once per phone (S5.2). Nothing is installed on the phone.
 3. Opens the address on the phone, on the page with the lock, and presses **Pair**. The band shows a PIN for 2 minutes. The owner types it on the phone, with a name for the phone, then presses **Allow** in the band when it shows that name (S6).
 4. From then on: opens the page on the phone, presses **Use this phone**, and talks to the chat that has voice on. The chat's lines play on the phone.
 5. Types `/incantation phone off`, forgets a phone with `/incantation phones`, or erases everything with `/incantation phone erase`.
 
-**Driver.** The owner's premise, a trusted home network, with the least new code that keeps the owner's words the owner's. **Trade-offs:** interaction capability against security, on three points. The certificate is installed by hand once per phone (S5), because a phone opens its mic only on a secure page. Pairing takes a PIN and a press at the PC, where open access would take none (S6.8). A guest's words count less than the owner's (S9), because only the owner's words are instructions today.
+**Driver.** The owner's premise, a trusted home network, with the least new code that keeps the owner's words the owner's. **Trade-offs:** interaction capability against security, on three points. The phone goes past a certificate warning once (S5), because a phone opens its mic only on a secure page and nothing may be installed on it; the cost is trust on first use (S5.3). Pairing takes a PIN and a press at the PC, where open access would take none (S6.8). A guest's words count less than the owner's (S9), because only the owner's words are instructions today.
 
 ## S2. What the spike found
 
@@ -56,7 +56,7 @@ Route: Thorough, on the sensitive route. Pairing decides which device can talk t
 
 | | Question | Result |
 | --- | --- | --- |
-| M1 | Can Windows make a CA with name constraints, and a server certificate signed by it, with no new dependency? Can Node serve that certificate? | **Yes, measured on 2026-12-06** on Windows 11 with Node 24.22. `New-SelfSignedCertificate` made an ECDSA P-256 CA limited to one `.local` name and one IP address, and a server certificate signed by it. The CA was then removed from the store with its key. Node's `https` served the certificate from a PFX, and a client that trusted only the CA accepted the chain. The probe left no certificate in the store. The storage of S5.1 was not measured (P5) |
+| M1 | Can Windows make a CA with name constraints, and a server certificate signed by it, with no new dependency? Can Node serve that certificate? | **Yes, measured on 2026-12-06** on Windows 11 with Node 24.22. `New-SelfSignedCertificate` made an ECDSA P-256 CA limited to one `.local` name and one IP address, and a server certificate signed by it. The CA was then removed from the store with its key. Node's `https` served the certificate from a PFX, and a client that trusted only the CA accepted the chain. The probe left no certificate in the store. The storage of S5.1 was not measured (P5). Revision 4 drops the CA (S5) |
 | M2 | Is a page that the owner opened past a certificate warning a secure page, with a mic, on iPhone Safari and on Android Chrome? | Not measured: it needs the owner's phones (P1). The sources found do not agree |
 | M3 | Do iPhone and Android trust a root the owner installs, and do they honour its name constraints? | Partly sourced. iPhone: a root in a profile is trusted only after **Settings › General › About › Certificate Trust Settings**, and iOS 18 had a bug that hid it ([Apple](https://support.apple.com/102390)). Android: Chrome trusts a user-installed root, by user reports. Name constraints on a user root: not settled for either. P2 measures it |
 
@@ -92,20 +92,26 @@ flowchart LR
 
 ## S5. The certificate
 
-1. **A one-time CA.** At the first `on`, and at `renew`, the service runs one PowerShell child, with no secret on its command line:
-   - `New-SelfSignedCertificate` makes a CA with name constraints that allow only this PC's `.local` name and its current address, then a server certificate signed by it with those two names, for 397 days.
-   - The CA is removed from the store with its key (`-DeleteKey`). It can then vouch for this one certificate and for no other site, even if the PC is later broken into.
-   - The server certificate is exported as a PFX with a random passphrase that Node gives on the child's standard input. The PFX and the passphrase are each wrapped with DPAPI (`ProtectedData`, CurrentUser) into the service's state folder, and the store copy is removed with its key. No PFX or passphrase is ever written in the clear, to a temp file or to a log.
-   - At each start of the listener, one PowerShell child, run with `-NoProfile`, reads the two blobs by their fixed paths and writes the PFX and passphrase as raw bytes to its standard output stream (`[Console]::OpenStandardOutput()`), not through the pipeline, and Node reads them into memory. P5 checks this with PowerShell transcription on. If transcription still records them, a managed PC that turns it on logs the key, and S10 names that as a residual.
+The owner's ruling, in their own words, after P2's first step: "I'm not going to have people install custom certs in their phone just to use my app." So nothing is installed on a phone. The route below is the lead's pick (decision 434), narrowed by the owner: "I agree with clicking through the warning for now and we're going to see how things go and adjust."
+
+1. **Default: a self-signed certificate.** At the first `on`, and at `renew`, the service runs one PowerShell child, with no secret on its command line:
+   - `New-SelfSignedCertificate` makes an ECDSA P-256 certificate for this PC's `.local` name and its current address, for 397 days.
+   - It is exported as a PFX with a random passphrase that Node gives on the child's standard input. The PFX and the passphrase are each wrapped with DPAPI (`ProtectedData`, CurrentUser) into the service's state folder, and the store copy is removed with its key. No PFX or passphrase is ever written in the clear, to a temp file or to a log.
+   - At each start of the listener, one PowerShell child, run with `-NoProfile`, reads the two blobs and writes the PFX and passphrase as raw bytes to its standard output stream (`[Console]::OpenStandardOutput()`), and Node reads them into memory. P5 passed this, with a PowerShell transcript running.
    - Residual: any program of the owner's account can unwrap the key, a steered model with a shell included (S10).
-2. **Installed once per phone.** **Add a phone** in the band opens, for 10 minutes, a second port (`47614`, plain HTTP) that serves only the CA file at `/ca`, and no page. The band shows the CA's full SHA-256 fingerprint in groups of two hex digits, as phones show it. The band and the page give the steps for each phone:
-   - **iPhone:** download, then **Settings › Profile Downloaded**. Before **Install**, open the profile's details, compare the first eight and the last eight groups with the band, and install only when they match. Then turn on full trust in Certificate Trust Settings.
-   - **Android:** **Install a certificate › CA certificate**, then at once **Trusted credentials › User**, open it, and compare the same groups. On a mismatch, remove it there at once.
-   - The impact of a wrong CA is every website on that phone, not only this page (S10).
-3. **A new address means a new certificate.** When the PC's address changes, the page still works by the `.local` name if the phone finds it (P3). When it does not, the owner runs `/incantation phone renew`, which makes a new CA and certificate as in point 1, and installs the new CA on each phone. The band says so when the address in use is not in the certificate.
-4. **Expiry.** From 30 days before the server certificate ends, the band says `The phone certificate ends on <date>. Type /incantation phone renew.` When it has ended, nothing listens, and the band says so.
-5. **Rejected: a click past the warning** with a plain self-signed certificate. It may not give a secure page on every phone (M2), it asks the owner to click past a warning each time, and it teaches that a warning is to be clicked past. If P1 shows that it works on both phones, S14 question 2 asks the owner whether to offer it as a quick way to try the feature.
-6. **Rejected: a public certificate** for a domain that points at the PC. It needs a domain, an account with a certificate authority and a send off the machine. grimoire runs nothing on a server.
+2. **The phone clicks past the warning once.** On Android in Chrome, past the warning, the page is a secure context and the mic opens (P1). On an iPhone in Safari it is **untested**: if Safari does not keep the exception for the page, the mic or the WebSocket, the iPhone is not served, and the build checks this first (a known risk). The band shows the certificate's SHA-256, and the page shows where each browser shows it in the warning's details.
+3. **Trust on first use: what holds and what does not.** An unverified certificate is trusted the way a first SSH connection is.
+   - A device that only listens learns nothing: the traffic is TLS.
+   - **The PIN does not authenticate the connection.** On a certificate the phone cannot check, whoever answers the first visit serves the page and its script, and so reads the PIN as it is typed. No check in the page can stop that.
+   - What holds against someone who changes traffic: **Allow** shows the address the pairing came from, and the band says `Check this is your phone's address: Settings › Wi-Fi › your network › IP address.` After the first visit, the browser keeps the exception for this certificate only; a different certificate warns again, and the band and the page say `A second warning for this PC means stop: do not go past it.`
+   - Residual, for the owner (question 2): an attacker in the path at the first visit or at pairing who also sends from the phone's address can pair a client of their own and hear the chat until it is forgotten.
+4. **A new address.** By the `.local` name the page still works when the address changes, if the phone finds the name (P3). When it does not, `/incantation phone renew` makes a new certificate, and each phone clicks past once more; the band says so first, so this warning is expected.
+5. **Expiry.** From 30 days before the certificate ends, the band says `The phone certificate ends on <date>. Type /incantation phone renew.` When it has ended, nothing listens, and the band says so.
+6. **Rejected:**
+   - a CA installed on each phone, by the owner's ruling above;
+   - a certificate on a name that a vendor runs, as Plex does, because grimoire runs nothing on a server;
+   - Tailscale Funnel, because it opens the PC to the internet;
+   - shared certificates for private addresses, as local-ip.co hands out, because their private key is public.
 
 ## S6. Pairing, and forgetting a phone
 
@@ -128,7 +134,7 @@ Spec 0021's checks, made for a network:
 
 1. **Host:** exactly `<.local name>:<port>` or `<address>:<port>`, the two names in the certificate. Anything else gets 403. This stops a website that rebinds its own name to the PC's address.
 2. **Origin:** exactly `https://` and one of those two, and `Sec-Fetch-Site: same-origin`, on every call and on the WebSocket's upgrade. This stops a page of another site, in any browser on the network, from driving it. P1 also checks that the owner's phones send `Sec-Fetch-Site` on the upgrade.
-3. **Sign-in:** every call and the upgrade need both halves of a paired phone's key. The PIN call needs an open window. The CA file needs nothing, and is served only on the second port while it is open.
+3. **Sign-in:** every call and the upgrade need both halves of a paired phone's key. The PIN call needs an open window.
 4. **Limits before sign-in.** At most 8 open connections, and 2 for each address. A TLS handshake must end within 10 seconds, the headers within 10 seconds, and a call within 30 seconds. Every socket and TLS error is caught in `phone.ts`, so no request can stop the service.
 5. **Limits after sign-in.** JSON alone, at most 64 KiB, for calls. On the socket: masked frames only, no fragments, a frame's length read from its header and refused over 64 KiB before it is read, and a phone that sends more than 64 KiB of samples a second is cut off.
 6. **The calls.** A phone may call `voice_view`, `voice_next`, `voice_mute`, `voice_stop`, `phone_pair`, `phone_take` and `phone_leave`. It may not call `voice_start`. Its unmute and its **Use this phone** use the phone's mic only, and never open the PC's mic. Every other name is refused.
@@ -179,10 +185,9 @@ Whoever speaks into the owner's own phone counts as the owner, as at the PC toda
 
 | From the In side | What they want | What stops them |
 | --- | --- | --- |
-| A device on the network that is not paired: a guest on the Wi-Fi, a television, a broken camera | Talk to the chat, hear what it says, guess a PIN, stop the service | No call but the PIN form answers without a paired key, and the CA file is on its own port only while the owner offers it. The PIN form answers only in a 2-minute window that the owner opened at the PC; five wrong tries close it, and a right one still needs **Allow** (S6). Limits and timeouts before sign-in (S7.4) |
+| A device on the network that is not paired: a guest on the Wi-Fi, a television, a broken camera | Talk to the chat, hear what it says, guess a PIN, stop the service | No call but the PIN form answers without a paired key. The PIN form answers only in a 2-minute window that the owner opened at the PC; five wrong tries close it, and a right one still needs **Allow** (S6). Limits and timeouts before sign-in (S7.4) |
 | A website in any browser on the network, the phone's own included | Drive the page, read the chat's lines, open the mic | Exact Host and Origin, `SameSite=Strict`, both halves of the key, JSON alone, no framing (S7). The mic opens only on a press on the page itself |
-| Someone on the network who reads or changes traffic | Hear the owner, put words in, catch the PIN on a fake page | TLS with a certificate the phone trusts, from a CA whose key is gone (S5). A PIN read in passing pairs nothing without **Allow** at the PC. Against a fake page that relays the PIN and copies the name, the control is the padlock: the band shows the full `https://` address and says to type the PIN only there (S6.3). The key goes only to the holder of the pending ticket |
-| Someone who swaps the CA file on its plain-HTTP download | Have the phone trust their CA, for **every website on that phone** | The owner compares 16 groups of the full SHA-256 before trusting it, in the order of S5.2. The residual is an owner who does not compare |
+| Someone on the network who reads or changes traffic | Hear the owner, put words in, catch the PIN on a fake page | TLS. With the default certificate, trust is on first use (S5.3): **Allow** names the address, which the owner compares with the phone's own, and a second warning means stop. Residual for question 2: an attacker in the path at the first visit who also sends from the phone's address. A PIN read in passing pairs nothing without **Allow** at the PC. Against a fake page that relays the PIN and copies the name, the control is the padlock: the band shows the full `https://` address and says to type the PIN only there (S6.3). The key goes only to the holder of the pending ticket |
 | A laptop that moves to another network | Listen where the premise does not hold | The checks of S4.2 and S4.3, again every 30 seconds and at each change of address |
 | A model in the chat, steered by text it read | Switch phone access on, open pairing, see the PIN, pair a client of its own | The commands count only typed at this computer, with no model turn (S4.1), and the PIN is only in the seat-keyed answer (S6.2). **Residual, for the owner (question 1):** a model whose `status` call Claude Code lets through, or one with a shell, can pass for the mod and do all of this, as the threat model already says of the service's pipe. It still needs **Allow** in the band, which a model with a shell can also press. The gain over today is a key that lasts 90 days and can be carried off the machine. `/incantation phones` shows every pairing with its address |
 | A stolen or lost paired phone | Talk as the owner, hear every spoken line, read the newest 20 lines | **Forget** at the PC; a key unused for 90 days is refused. It cannot start voice or open the PC's mic (S7.6). Until it is forgotten, on the home network, it can talk, hear and read. For the owner, with question 1 |
@@ -205,29 +210,28 @@ Inward: the phone's sound, passing through the service's memory to the listener,
 
 ## S11. Probes, tickets and rollback
 
-**Probes, with the owner, on their own phones, in a throwaway folder, with no code kept.** P1, P2, P3, P5 and P6 run in one sitting before ticket 1; P4 runs before ticket 2. The session that runs them records each result on GRIM-213. A failed P2 sends the spec back to Design.
+**Probes, with the owner, on their own phones, in a throwaway folder, with no code kept.** P1 and P5 ran on 2026-12-06 (Android only); P3 and P6 run before ticket 1, and P4 before ticket 2. The session that runs them records each result on GRIM-213. An iPhone, if one is at hand, repeats P1 first.
 
 | | Question | If not |
 | --- | --- | --- |
-| P1 | Past the warning of a plain self-signed certificate, is `isSecureContext` true and does `getUserMedia` give sound, on the owner's iPhone in Safari and Android in Chrome? Do both send `Sec-Fetch-Site` on a WebSocket upgrade? | Without the first, S5.5 stays rejected and question 2 falls away. Without the second, S7.2 checks Origin alone on the upgrade |
-| P2 | With the probe CA of M1 installed and trusted, does the phone accept the server certificate by address and by `.local` name? Does it refuse a certificate for another name signed by the same CA? Where does each phone show the CA's SHA-256 before it trusts it? | Without the first, S5 fails and the spec goes back to Design. Without the second, name constraints are not relied on; deleting the CA's key still holds. The third sets the steps of S5.2 |
+| P1 | Past the warning of a self-signed certificate, is `isSecureContext` true and does `getUserMedia` give sound? Does the phone send `Sec-Fetch-Site` on a WebSocket upgrade? | **Android, Chrome, 2026-12-06: secure, mic at 48 kHz; the upgrade carried `Origin` but no `Sec-Fetch-Site`.** So S7.2 checks Origin alone on the upgrade. iPhone: untested (S5.2) |
 | P3 | Does the phone find `<pc>.local`? | The address alone, and `renew` after each change of address |
 | P4 | Does the phone's sound, at 16 kHz, give Parakeet text as good as the PC's mic for ten sentences in a quiet room, and does the answer start within S8.6's 300 ms? | A higher rate up, resampled on the PC. If the budget fails, measure 20 ms frames first; WebRTC in the listener is the fallback, with its own security-pair round. Otherwise the budget comes back to the owner |
-| P5 | Does the storage of S5.1 work: a PFX and passphrase wrapped by DPAPI, unwrapped by a PowerShell child to its raw standard output, served by Node, with no secret on a command line, in a temp file, or in a transcript when PowerShell transcription is on? | Node reads the certificate from the CurrentUser store through a PowerShell child, and S5.1 is revised |
+| P5 | Does the storage of S5.1 work: a PFX and passphrase wrapped by DPAPI, unwrapped by a PowerShell child to its raw standard output, served by Node, with no secret on a command line, in a temp file, or in a transcript when PowerShell transcription is on? | **Passed, 2026-12-06.** |
 | P6 | Which origin kind does `/incantation phone on` have when sent from a phone and through Remote Control? Does a press in the band work from Remote Control? | If either is `composer`, the commands are moved to a press in the band alone. If a press works from Remote Control, **Allow** must be told apart there, or the spec comes back to Design |
 
 **Tickets, in order,** each its own session, each with the standard review route and the security pair on its diff:
 
-1. **The phone listener** (`brigade/service/phone.ts`, the mod's commands and band lines): the switch, the interface and Private checks, the certificate and its storage, the CA port, the checks of S7, pairing with **Allow**, forgetting and erasing, `phones.json`, the WebSocket. No sound yet: a paired phone sees the page as the PC does. **Done when** claims 1 to 5, 8, 9 and 11 pass in `phone.test.mjs` and `web.test.mjs`, with the interface reader, the profile reader and the origin injected.
+1. **The phone listener** (`brigade/service/phone.ts`, the mod's commands and band lines): the switch, the interface and Private checks, the certificate and its storage, the checks of S7, pairing with **Allow**, forgetting and erasing, `phones.json`, the WebSocket. No sound yet: a paired phone sees the page as the PC does. **Done when** claims 1 to 5, 8, 9 and 11 pass in `phone.test.mjs` and `web.test.mjs`, with the interface reader, the profile reader and the origin injected.
 2. **Sound**: the listener's `source` option and phone player, the pipe, the page's worklet and player, the mute when the phone is lost. **Done when** claims 6 and 7 pass, with a fake phone on the socket, and a fake-phone test times the pipe's part of claim 12 so a later change cannot slow it unseen. Claim 12 itself is measured on the owner's phone, in P4 and in ticket 3's live check.
 3. **The docs of S10**, the skill's contract with the files made from it, and the live check with the owner. **Done when** claim 10 passes with the owner.
 4. **Multiplayer**, only after the owner's ruling on question 3 and its own security review, with a spec revision.
 
-**Rollback.** `/incantation phone off` closes the port and changes nothing else. `/incantation phone erase` removes everything the feature keeps on the PC. The CA stays on a phone until the owner removes it there; it can vouch for nothing but the erased certificate.
+**Rollback.** `/incantation phone off` closes the port and changes nothing else. `/incantation phone erase` removes everything the feature keeps on the PC. A phone keeps only its exception for the erased certificate.
 
 **Checks:** `athanor run check`, `athanor run plugin-test`, `athanor run validate`, `athanor run scan -- skills/incantation`, and the tests of `brigade/service/web.test.mjs` and a new `brigade/service/phone.test.mjs`.
 
-**Never:** a listener on `0.0.0.0`; a firewall rule that the service writes; a mic that opens with no press on its own device; the PC's mic opened from a phone; a heard word in the service or in a file; a PIN, key or passphrase in a file in the clear, an answer, a log, a command line or a transcript, but for the PIN in the mod's seat-keyed answer (S6.2) and the pipe's token in `run/phone` while one listener runs (S8.2); a CA key kept after it signed.
+**Never:** a listener on `0.0.0.0`; a firewall rule that the service writes; a mic that opens with no press on its own device; the PC's mic opened from a phone; a heard word in the service or in a file; a PIN, key or passphrase in a file in the clear, an answer, a log, a command line or a transcript, but for the PIN in the mod's seat-keyed answer (S6.2) and the pipe's token in `run/phone` while one listener runs (S8.2).
 
 ## S12. The coupled decisions
 
@@ -237,21 +241,22 @@ The decisions above change each other: who serves the phone, the switch, the cer
 
 1. With the switch off, nothing listens on any address but `127.0.0.1`. With it on, the service listens on one Ethernet or Wi-Fi interface only, and only while Windows marks its network Private. When the profile, the interface or the address changes, the listener and its sockets close within 30 seconds. On a Public network, a virtual adapter or a port in use, nothing listens and the band says why.
 2. Only a command with origin `composer`, or a press in the band, switches phone access, opens pairing, allows a pairing, forgets or erases. The same command with origin `sdk` or `bridge`, or with a model turn, does nothing, and the model gets no turn for it. (A model that passes for the mod is the residual of S10.)
-3. The CA's private key is gone after the certificate is made: no certificate or key container of the CA is in the store. The certificate names this PC's `.local` name and address, and no other name. No PFX or passphrase is in the state folder in the clear, and none is on a PowerShell command line.
+3. The certificate names this PC's `.local` name and address, and no other name, and no copy or key container of it is left in the store. No PFX or passphrase is in the state folder in the clear, and none is on a PowerShell command line. **Allow** shows the address the pairing came from, with the line that tells the owner to compare it with the phone's own; the page and the band say that a second warning means stop.
 4. Without both halves of a paired key, every call is refused but the PIN in an open window. A PIN with no open window is refused; five wrong tries close the window, and so does one right try; a right PIN pairs nothing until **Allow**, and the key then goes only to the call with its pending ticket, once. A WebSocket upgrade with the cookie alone, or a socket ticket used twice or after 30 seconds, is refused. A key unused for 90 days is refused.
 5. A request with a wrong Host, Origin or `Sec-Fetch-Site`, a body that is not JSON, a frame that is unmasked, fragmented or over 64 KiB, or a call name that S7.6 does not list, is refused. A ninth connection, or a third from one address, is refused. A handshake or header that does not end in 10 seconds is closed. No malformed request stops the service.
 6. A paired phone talks to the chat that has voice on, and to no other, and the chat's lines play on the phone. One listener runs on the PC, before and after.
 7. When the phone leaves, closes, sends nothing for 5 seconds, or the service restarts, the listener mutes, and the PC's mic stays closed until the owner unmutes it at the PC. No call from a phone opens the PC's mic or starts voice.
 8. No sound, PIN, key, passphrase, heard word, phone name, address or network name is in a file, an answer to `status`, a log or a run file, with three exceptions: the PIN is in the answer to the mod's seat-keyed call alone, and any other `status` call gets none; the pipe's token is in `run/phone` while its listener runs, and is gone when it ends; `phones.json` holds names and addresses, and only what S6.6 names.
 9. A forgotten phone is refused at once, and its open socket closes. After `erase`, none of `phones.json`, `phones.json.bad`, the two blobs or the switch is on the PC.
-10. Live, with the owner: they switch it on, install the CA and compare its fingerprint, pair a phone with **Allow**, talk from it in another room, hear the answers there, and forget it.
+10. Live, with the owner: they switch it on, go past the warning once, pair a phone with **Allow**, talk from it in another room, hear the answers there, and forget it.
 11. With the switch off, the PC page and the PC mic do what spec 0028 says: its tests pass unchanged.
 12. From the end of what the owner says to the first sound of the answer, the phone path adds no more than 300 ms to the PC path on the same chat (S8.6), measured on the owner's phone (P4, claim 10).
+13. On the default certificate, a test proxy on the network that answers as the PC with its own certificate and relays a right PIN pairs nothing until **Allow**, and **Allow** shows the proxy's address, not the phone's. The band and the page say that a second certificate warning for this PC means stop.
 
 ## S14. For the owner
 
 1. **Is it all right to add the local network as a boundary, and to send the chat's speech and lines to a paired phone,** and to draw the PIN, phone names and addresses in the mic band, which Remote Control devices also draw, on these terms: off by default; only on one Wi-Fi or Ethernet network that Windows marks Private, checked every 30 seconds; only phones you allowed at the PC; a phone you lose can talk, hear and read until you forget it at the PC, and never opens the PC's mic? And do you accept that a misled Claude with a shell, or whose `status` call is let through, could pair a client of its own, as it can already do much at this computer? Drafted: yes. The other way is a phone through a tunnel to `127.0.0.1`, which needs an app on the phone.
-2. **Installing the certificate once per phone,** with about six taps on an iPhone and a fingerprint to compare. A wrong certificate would let its maker read every website on that phone, so the comparison matters. Drafted: yes, the one-time CA of S5. If P1 passes, a quick try past the warning can be offered too, with a warning about the warning.
+2. **The certificate.** Ruled by you: nothing is installed on a phone. Ruled by you for version 1: a self-signed certificate that each phone goes past once, with trust on first use (S5.3). Do you accept the residual of S5.3: an attacker in the path at the first visit or at pairing, who also sends from the phone's address, can pair a client of their own?
 3. **Multiplayer: whose words count.** Drafted: version 1 has only your phones. A later version adds guests, whose words the agent answers but never takes as yours; a step that needs a yes is asked of you. The other ways: a guest's words count as yours, or no guests at all.
 4. **A fixed port, all day while the switch is on.** Drafted: yes, so a phone keeps a bookmark. The other way is a new port and a new address at each start, with the address shown in the band.
 5. **A PIN and a press at the PC, or open access on the trusted network.** Drafted: the PIN and **Allow** (S6.8), because open access lets any device on the Wi-Fi speak as you. The other way: any device on a Private network joins with no PIN.
@@ -259,5 +264,7 @@ The decisions above change each other: who serves the phone, the switch, the cer
 ## S15. Not in this version
 
 macOS and Linux; a phone over the internet or a tunnel; a phone app; two phones heard at once; telling voices apart; starting voice from the phone; guests (S9, a later version); a QR code for the address; the phone as the speaker while the PC keeps the mic.
+
+**Later, after version 1 shows how the click-through goes:** an opt-in public certificate for an owner with a domain, from Let's Encrypt by DNS-01 through Cloudflare, so the phone sees no warning. It needs its own spec revision and security-pair round: a Cloudflare token on the PC, a send off the machine every 60 days, and a router's DNS-rebind exception.
 
 Signed: voice-213
