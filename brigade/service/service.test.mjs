@@ -363,6 +363,18 @@ test('claim 30: with a live member the older service stays and says a restart wa
   await newer.close();
 });
 
+test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {
+  const at = place();
+  const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
+  const first = await connect(at, { folder: work });
+  assert.deepEqual((await first.ask('initialize')).capabilities.tools, { listChanged: true });
+  // A shim that a service served before reaches a new one with `again`: its session holds the old service's list.
+  const again = await connect(at, { folder: work, again: true });
+  await again.ask('tools/list');
+  assert.deepEqual([first.notified, again.notified], [[], ['notifications/tools/list_changed']]);
+  await service.close();
+});
+
 const OLD = /This session's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\./;
 const updates = text => ['claude plugin update', 'agy plugin install', 'codex plugin marketplace upgrade'].filter(command => text.includes(command));
 

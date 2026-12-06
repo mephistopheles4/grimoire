@@ -41,7 +41,7 @@ on you, Working, and Done and stopped, which starts folded and counts the report
 its sessions sent since you opened the pane. Waiting on you holds your to-dos,
 and the permission requests of the lead's Brigade members that wait on you: those
 still held, and those the lead passed to you or nobody answered in time, which
-were denied and stay for 24 hours. Each shows its member, title, the lead's note
+were denied and stay for 24 hours, or until their member ends. Each shows its member, title, the lead's note
 and line count. **Show input** draws the whole input, every hidden character as a
 red `\u{…}` escape. **Allow** comes half a second after the input is drawn, and
 never for an input too long to have been kept whole; on one already denied it gives

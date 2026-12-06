@@ -111,6 +111,14 @@ export const signPress = (key: Uint8Array, nonce: string, input: string, decisio
 /** The HMAC a Show input carries: under the pane's key, of the list's nonce for the item and its id. */
 export const signView = (key: Uint8Array, nonce: string, id: string): string => hmacSha256Hex(key, viewMessage(nonce, id))
 
+/** An item's first line: its member and title, and for an entry what became of it first, so it never reads as a prompt
+ *  still open. The service keeps no title on disk, so an entry from before its restart has none, and says so. */
+export function headOf(item: Waiting): string {
+  if (item.is === 'request') return `${item.name} · ${item.title}`
+  const title = item.title === '' ? 'its title was not kept when the Brigade service started again' : item.title
+  return `${item.why === 'passed' ? 'Passed to you' : 'Timed out'}: ${item.name} · ${title}`
+}
+
 /** The words under an item's title: its member, kind and line count, and for an entry why it is there. */
 export function factsOf(item: Waiting): string {
   const lines = `${item.lines} ${item.lines === 1 ? 'line' : 'lines'}`

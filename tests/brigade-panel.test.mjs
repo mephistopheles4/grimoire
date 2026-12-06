@@ -1184,6 +1184,16 @@ test('0033 claim 15: an entry cut when held, or not kept since a restart, has no
   assert.match(lost.seen(), /was not kept when the service started again/);
 });
 
+test('GRIM-224: an entry reads as passed or timed out, and one whose title was not kept says so', async () => {
+  const passedOne = await openPage({ ownerList: [entry()] });
+  assert.match(passedOne.seen(), /Passed to you: tide-tables asked for permission/);
+  const timedOut = await openPage({ ownerList: [entry('', { why: 'timed out', title: '', note: undefined, isKept: false, canAllow: false })] });
+  assert.match(timedOut.seen(), /Timed out: tide-tables asked for permission/);
+  assert.match(timedOut.seen(), /Nobody answered it in time; it was denied\./);
+  assert.match(timedOut.seen(), /Its title was not kept when the service started again\./);
+  assert.ok(timedOut.find('Leave'));
+});
+
 test('0033 claim 15: in a browser a held request and an entry show with Deny and Leave and no Allow', async () => {
   const opened = await openInBrowser({ requests: [request('npm test', { canAllow: false })], ownerList: [entry('npm publish', { canAllow: false })] });
   await opened.passed(HALF + 20);

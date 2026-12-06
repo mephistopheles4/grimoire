@@ -13387,6 +13387,19 @@ test('0033 claim 17: a pane the service refused a key draws no Allow and says wh
   expect(await textOf(mounted)).toContain('this pane holds no key')
 })
 
+test('GRIM-224: an entry reads as timed out or passed, and one whose title was not kept says so, with Leave', async ($, on) => {
+  await waitPane(on, $, 'desktop', { item: { is: 'entry', why: 'timed out', title: '', isKept: false } })
+  const text = await textOf(mounted)
+  expect(text).toContain('Timed out: worker · its title was not kept when the Brigade service started again')
+  expect(text).toContain('execute · 3 lines · nobody answered in time, denied')
+  expect(await mounted.find({ key: `wait-leave-${WAIT_ID}` })).toBeDefined()
+})
+
+test('GRIM-224: an entry the lead passed reads as passed to you, with its title', async ($, on) => {
+  await waitPane(on, $, 'desktop', { item: { is: 'entry', why: 'passed' } })
+  expect(await textOf(mounted)).toContain('Passed to you: worker · Run the build')
+})
+
 test('0033 S5.2: once the service started again and holds no key for the pane, Allow and Show input go, and say why', async ($, on) => {
   const { w, s } = await waitPane(on, $, 'desktop')
   await press($, `wait-show-${WAIT_ID}`)
