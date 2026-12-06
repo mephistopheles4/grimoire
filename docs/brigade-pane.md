@@ -38,8 +38,17 @@ you install. Not for work in the same session.
 started. A switch at the top shows Sessions, Pull requests or Decisions, and
 the pane opens on Sessions each time. Sessions keeps three foldable groups: Waiting
 on you, Working, and Done and stopped, which starts folded and counts the reports
-its sessions sent since you opened the pane. Waiting on you holds your to-dos
-alone. A session the lead marked idle, or a working one that is idle or waits on a
+its sessions sent since you opened the pane. Waiting on you holds your to-dos,
+and the permission requests of the lead's Brigade members that wait on you: those
+still held, and those the lead passed to you or nobody answered in time, which
+were denied and stay for 24 hours. Each shows its member, title, the lead's note
+and line count. **Show input** draws the whole input, every hidden character as a
+red `\u{…}` escape. **Allow** comes half a second after the input is drawn, and
+never for an input too long to have been kept whole; on one already denied it gives
+the member a one-time pass. **Deny** and **Leave** take it off. These work only
+with the key the Brigade service gives the pane as the session starts; without
+it, or after the service started again, the pane says so, and Allow and Show input
+come back when the session starts again. A session the lead marked idle, or a working one that is idle or waits on a
 prompt, stays under Working, marked idle, and the status strip counts it apart. A row shows a checkbox, a status
 dot, the title, the latest report's first line, the live busy or idle
 state (a row shows the session's own title) and how long the session has been in its status. Model and

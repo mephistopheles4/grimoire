@@ -334,7 +334,7 @@ test('claim 9: the owner answers a request once, and allows a long one only afte
   await run(lead, 'worker');
   const short = waitsOn('worker', 'x'.repeat(2000));
   const [{ firstSeenAt, ...asked }] = (await lead.snapshot()).requests;
-  assert.deepEqual(asked, { id: short.request, member: recordOf('worker').id, name: 'worker', kind: 'execute', title: 'Run', options: ['Allow once', 'Reject'], input: 'x'.repeat(2000), fullLength: 2000, detailLoaded: false });
+  assert.deepEqual(asked, { id: short.request, member: recordOf('worker').id, name: 'worker', kind: 'execute', title: 'Run', options: ['Allow once', 'Reject'], input: 'x'.repeat(2000), fullLength: 2000, detailLoaded: false, canAllow: true });
   await new Promise(done => setTimeout(done, 5));
   assert.equal((await lead.snapshot()).requests[0].firstSeenAt, firstSeenAt);
   isRefused(await lead.press('panel_answer_request', { request: short.request, decision: 'always' }), REFUSALS.decision);
@@ -943,6 +943,7 @@ test('claim 10, and docs/spec/0033-brigade-permission-policy.md claim 4: a page 
   const first = await inBrowser(web, lead);
   assert.equal((await first.call('panel_request_detail', { lead: A, request: id })).data.input.length, 3000);
   assert.equal((await first.snapshot({ lead: A })).requests[0].detailLoaded, true);
+  assert.equal((await first.snapshot({ lead: A })).requests[0].canAllow, false, 'a page in a browser draws no Allow (spec 0033, S5.2)');
   says(await allow(first), PANEL_REFUSALS.browserAllow);
   const second = await inBrowser(web, lead);
   assert.equal((await second.snapshot({ lead: A })).requests[0].detailLoaded, false, "what one page loaded is not another's");

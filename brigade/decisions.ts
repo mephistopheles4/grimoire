@@ -1140,8 +1140,10 @@ const K = [
 ]
 
 /** The SHA-256 of a text's UTF-8 bytes, in hex: plain and unkeyed. */
-export function sha256Hex(input: string): string {
-  const data = new TextEncoder().encode(input)
+export const sha256Hex = (input: string): string => [...sha256Bytes(new TextEncoder().encode(input))].map(x => x.toString(16).padStart(2, '0')).join('')
+
+/** The SHA-256 of some bytes, as its 32 bytes. */
+export function sha256Bytes(data: Uint8Array): Uint8Array {
   const len = data.length
   const blocks = Math.ceil((len + 9) / 64)
   const buf = new Uint8Array(blocks * 64)
@@ -1182,7 +1184,10 @@ export function sha256Hex(input: string): string {
     const add = [a, bb, c, d, e, f, g, hh]
     for (let i = 0; i < 8; i++) h[i] = ((h[i] ?? 0) + (add[i] ?? 0)) >>> 0
   }
-  return h.map(x => x.toString(16).padStart(8, '0')).join('')
+  const out = new Uint8Array(32)
+  const put = new DataView(out.buffer)
+  h.forEach((x, i) => put.setUint32(i * 4, x))
+  return out
 }
 
 /** The project digest: the SHA-256 of the name of the folder that holds this
