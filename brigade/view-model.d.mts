@@ -18,4 +18,9 @@ export const LEVEL_LINES: Readonly<Record<Level, string>>
 export const AHEAD_MS: number
 export function lasting(ms: number): string
 export function ageText(since: unknown, now: number): string | undefined
+export type SessionRow<T> = { item: T; word: string | undefined; group: string | undefined }
+export type ShownRow<T> = { item: T; word: string | undefined; canDismiss: boolean }
+export type SessionsGroup<T> = { key: string; title: string; count: number; hint: string; rows: ShownRow<T>[] }
+export const SESSION_HINTS: Readonly<Record<'pane' | 'panel', Readonly<Record<string, string>>>>
+export function sessionsView<T>(input: { surface: Surface; rows: SessionRow<T>[]; todos?: { done?: boolean; ticked?: boolean }[]; requests?: number; hidden?: number }): { groups: SessionsGroup<T>[]; hidden: number }
 export function resetsIn(at: number | undefined, now: number, form?: { short?: boolean }): string | undefined

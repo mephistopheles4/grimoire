@@ -257,7 +257,7 @@ import {
   withoutSize,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
-import { LEVEL_LINES, canDismiss, isBack } from './view-model.mjs'
+import { LEVEL_LINES, canDismiss, isBack, sessionsView } from './view-model.mjs'
 import type { ContextOutlook, Finder, PrRow, ReadMemory, Spark, SummaryMemory } from './view.ts'
 import {
   registerWriter, writerEpoch, writerSession,
@@ -4429,7 +4429,19 @@ export const register: Register = on => {
     const all = paneRows(cards, now)
     const awayRows = awayTitles(awayNow, all, members, now)
     const hidden = new Set([...dismissedNow, ...awayRows])
-    const { working, finished } = groupCards(all, hidden, moves, waitHidden)
+    // Which card is hidden and where a moved one goes stay the pane's (its stores, its
+    // poll); the Sessions groups, their order and Dismiss come from the shared view (spec 0032, S4).
+    const placed = groupCards(all, hidden, moves, waitHidden)
+    const sessions = sessionsView({
+      surface: pointer ? 'desktop' : 'terminal',
+      rows: (['working', 'finished'] as const).flatMap(group =>
+        placed[group].map(p => ({ item: p, word: (movedLook(p.c, moves) ?? statusOf((p.c as { status?: unknown }).status))?.word, group })),
+      ),
+      hidden: awayRows.length,
+    })
+    const rowsIn = (key: string) => sessions.groups.find(g => g.key === key)?.rows.map(r => r.item) ?? []
+    const working = rowsIn('working')
+    const finished = rowsIn('finished')
     // The open popover, read again through its fixed shape. It draws only for
     // a card still drawn in the group it opened in (issue 513, S5).
     const popped = pointer && view === 'sessions' ? popoverOf(await read($, popover)) : undefined

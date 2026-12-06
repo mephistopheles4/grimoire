@@ -10,7 +10,7 @@
   const UNDO_FOR = 30_000; // how long a ticked to-do stays
   const MAX_KEPT = 100_000; // the most characters of a request the service keeps
   // The view rules the pane draws by too (view-model.mjs; docs/spec/0032-brigade-shared-view.md, S3).
-  const { LEVEL_NAMES, LEVEL_LINES, SESSION_GROUPS, ageText, canDismiss, isBack, lookOf, resetsIn } = viewModel;
+  const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, isBack, lookOf, resetsIn, sessionsView } = viewModel;
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
   // A refusal has no code, so this one is known by its words (brigade/service/words.ts).
   const LEAD_GONE = 'Refused: lead: none of the leads the panel shows, or not the conversation this call comes from.';
@@ -841,7 +841,8 @@
     return button(ui.notes.has(`copied ${what}`) ? 'Copied' : 'Copy', copy, { key: 'copy' });
   }
 
-  const waitingOnYou = () => snap.requests.length + snap.todos.filter(({ isDone, tickedAt }) => !isDone && tickedAt === undefined).length;
+  const todoMarks = () => snap.todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined }));
+  const waitingOnYou = () => sessionsView({ surface: 'panel', rows: [], todos: todoMarks(), requests: snap.requests.length }).groups[0].count;
 
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
@@ -850,7 +851,16 @@
     const isDamaged = errors.sessions !== undefined && errors.pullRequests !== undefined;
     const todos = snap.todos.filter(({ isDone }) => !isDone);
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
-    const [working, finished] = [cards.filter(({ look }) => look.group === 'working'), cards.filter(({ look }) => look.group !== 'working')];
+    // The groups, their counts and hints, decided as the pane decides them (spec 0032, S4).
+    const view = sessionsView({
+      surface: 'panel',
+      rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
+      todos: todoMarks(),
+      requests: requests.length,
+      hidden: snap.cards.length - cards.length,
+    });
+    const [, working, finished] = view.groups.map(({ rows }) => rows.map(({ item }) => item));
+    const hintOf = key => view.groups.find(one => one.key === key).hint;
     const top = Math.max(1, ...cards.flatMap(({ graph }) => graph?.burn ?? []));
     const uidsOf = list => list.map(({ uid }) => uid);
     const choosing = chooser('finished', uidsOf(finished), 'Dismiss', (chosen, close) => {
@@ -858,20 +868,20 @@
       close();
     });
     const asked = listed('requests', requests.map(request), requests.map(({ id }) => id));
-    const gone = snap.cards.length - cards.length;
+    const gone = view.hidden;
     const showAll = () => {
       ui.dismissed.clear();
       render();
     };
     return [
       errors.sessions !== undefined && damaged(isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
-      group('you', SESSION_GROUPS.get('waiting'), waitingOnYou(), { isYours: true },
+      group('you', view.groups[0].title, view.groups[0].count, { isYours: true },
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
-        !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : 'Nothing. Permissions and to-dos show here.')),
-      group('working', SESSION_GROUPS.get('working'), working.length, {},
-        listed('working', working.map((one, index) => card(one, index, top)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? 'No session is working.' : 'No session yet. Ask the lead in its chat to start one.')),
-      finished.length > 0 && group('finished', SESSION_GROUPS.get('finished'), finished.length, { folds: true, beside: choosing.beside },
+        !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
+      group('working', view.groups[1].title, view.groups[1].count, {},
+        listed('working', working.map((one, index) => card(one, index, top)), uidsOf(working)) || h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
+      finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, top, choosing.box)), uidsOf(finished))),
       gone > 0 && button(`Show ${gone} dismissed`, showAll, { key: 'dismissed', look: 'text-button' }),
       snap.canOpenBrowser && button('Open in browser', openBrowser, { key: 'browser', off: isWaiting('browser'), look: 'text-button' }),
