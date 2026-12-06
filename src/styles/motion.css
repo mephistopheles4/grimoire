@@ -1,5 +1,5 @@
 /* The site's motion, in one file. It is drawn from Vellum's world: a plate is a sheet on a table, a command is
-   ink along a rule, an answer is a stamp. Every resting state is the finished page, so a browser that runs none of
+   ink along a rule. Every resting state is the finished page, so a browser that runs none of
    this shows the same site. Motion that moves anything waits for prefers-reduced-motion: no-preference; the
    reduced path keeps colour and fades, which still say what changed. Still CSS only: the site has no script. */
 :root{--mo-out:cubic-bezier(.16,1,.3,1);--mo-fast:150ms;--mo-lift:0 14px 28px -10px rgb(19 32 42/.32),0 3px 8px rgb(19 32 42/.12)}
@@ -17,16 +17,17 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 :is(.art a,.hero>a,.sheet a):hover .fig,
 .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{box-shadow:var(--mo-lift);transition-duration:240ms;transition-timing-function:var(--mo-out)}
 
-/* The band: picking an agent writes its commands out, line by line, then stamps what that install gives.
-   Each pick shows a different block, and a block that comes back from display:none plays its animation again. */
+/* The band: picking an agent writes its commands out, line by line. Only the commands move, since they are what
+   changed; the list of what the install gives swaps at once, so no row the reader was reading goes blank. Each pick
+   shows a different block, and a block that comes back from display:none plays its animation again. */
 @keyframes mo-ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
-@keyframes mo-stamp{from{opacity:0;transform:scale(1.35)}60%{opacity:1}}
 @keyframes mo-fade{from{opacity:0}}
 .out .ln{animation:mo-fade 150ms var(--vl-ease) both}
-.out .after,.get li>span:first-child{animation:mo-fade 200ms var(--vl-ease) both}
+.out .after{animation:mo-fade 150ms var(--vl-ease) both}
 
 /* The focal moment: a plate on the home page becomes its skill's page. The picture carries across and settles
-   as the page's hero; the rest of the page crossfades. Back goes the other way. A browser without cross-document view transitions just opens the page. */
+   as the page's hero; the rest of the page crossfades. Back goes the other way. A browser without
+   cross-document view transitions just opens the page. */
 @view-transition{navigation:auto}
 /* Only the picture is named. The names live here, not in a style attribute, which the pages' content security
    policy refuses: one line per skill in SKILLS (site.js), so a new skill gets its line here. The header has no
@@ -37,25 +38,21 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 [data-vt=eagle-eye]{view-transition-name:plate-eagle-eye}
 [data-vt=groundtrack]{view-transition-name:plate-groundtrack}
 ::view-transition-group(*){animation-duration:.42s;animation-timing-function:var(--mo-out)}
-::view-transition-old(root){animation-duration:.18s}
-::view-transition-new(root){animation-duration:.3s;animation-delay:.08s}
+/* The two pages cross on the same curve, with no delay, so together they never fall below full strength. */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s;animation-timing-function:var(--vl-ease);animation-delay:0s}
 
 @media (prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
   :is(.art a,.hero>a,.sheet a):hover .fig,
   .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
 
-  .out .ln{animation:mo-ink 340ms var(--mo-out) both}
-  .out .ln:nth-child(2){animation-delay:70ms}
-  .out .after{animation-delay:160ms}
-  .get li>span:first-child{animation-delay:calc(180ms + var(--i,0) * 50ms)}
-  .get .yes{animation:mo-stamp 260ms var(--mo-out) calc(260ms + var(--i,0) * 60ms) both}
-  .get li:nth-child(2){--i:1}.get li:nth-child(3){--i:2}.get li:nth-child(4){--i:3}.get li:nth-child(5){--i:4}
+  .out .ln{animation:mo-ink 220ms var(--mo-out) both}
+  .out .ln:nth-child(2){animation-delay:40ms}
 }
 
 /* Reduced motion: nothing flies. The page underneath crossfades, quickly, and the pictures stay where they are. */
 @media (prefers-reduced-motion:reduce){
   [data-vt][data-vt]{view-transition-name:none}
-  ::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:.15s;animation-delay:0s}
+  ::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:.15s}
 }
 @media print{*,::before,::after{animation:none!important;transition:none!important}}
