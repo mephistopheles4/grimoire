@@ -222,10 +222,38 @@ export function startPrompt(input: Inputs): string {
   return prompt
 }
 
-/** The start's argv: the fixed flags, no permission mode, no other flag. */
+/** The hidden tool of the Brigade service that a member's permission hook calls (docs/spec/0033-brigade-permission-policy.md, S3.1). */
+export const PERMISSION_REQUEST = 'permission_request'
+
+/**
+ * A member's own settings (spec 0033, S3.1), given as one argument and so held by no file. Fixed, with nothing of a
+ * member's in it: its permission prompts go to the Brigade service, and when the service is not there or does not
+ * answer within the hook's 420 seconds, Claude Code denies the call, so nothing waits on a person.
+ */
+export const MEMBER_SETTINGS = JSON.stringify({
+  permissions: { denyInsteadOfPrompting: true },
+  hooks: {
+    PermissionRequest: [
+      {
+        matcher: '*',
+        hooks: [
+          {
+            type: 'mcp_tool',
+            server: 'plugin:grimoire:brigade',
+            tool: PERMISSION_REQUEST,
+            timeout: 420,
+            input: { session: '${session_id}', agent: '${agent_id}', tool: '${tool_name}', input: '${tool_input}' },
+          },
+        ],
+      },
+    ],
+  },
+})
+
+/** The start's argv: the fixed flags and the member's fixed settings, no permission mode, no other flag. */
 export function startArgv(input: Inputs, claude: string): string[] {
   const i = passed(input)
-  return [claude, '--bg', '--remote-control', i.name, '-n', i.name, '-w', i.name, '--model', i.model, '--effort', i.effort, startPrompt(i)]
+  return [claude, '--bg', '--remote-control', i.name, '-n', i.name, '-w', i.name, '--model', i.model, '--effort', i.effort, '--settings', MEMBER_SETTINGS, startPrompt(i)]
 }
 
 /** The origin read: git keeps -C, reads every value, and takes nothing else. */
