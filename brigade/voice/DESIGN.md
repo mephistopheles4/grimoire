@@ -52,7 +52,7 @@ I3. **The state of the mic** stands at the right of the word, in 12 px: `The mic
 
 I4. **The creature** is the one of the owner's website. It lives behind the whole page and swims under the text. Between the state word and the buttons is an empty place, 36% of the pane high and from 120 to 264 px. There it is at full strength. Everywhere else it is so faint that each text on it keeps a contrast of at least 4.5 to 1. For that, soft text is nearer to `text` here than in the panel (`strong-soft`), and a thin line is see-through. With an app's own colours that leave text less contrast, the creature is fainter under it. Nothing between the creature and the text has a ground of its own, except a notice, the buttons and the sentence in Codex.
 
-I5. **Each state has its own shape, motion and colours** (0029, S2). The colours are in `creature.js`, and on the creature alone. This is an exception to K1: blue there does not mean "waits for you". The page keeps them also beside a full set of the app's colours, because no app sends them. The ground under it is the app's. The creature is also the one exception to X6: nothing else on the page moves.
+I5. **Each state has its own shape, motion and colours** (0029, S2). The colours are in `creature.js`, and on the creature alone. This is an exception to K1: blue there does not mean "waits for you". The page keeps them also beside a full set of the app's colours, because no app sends them. The ground under it is the app's. The creature is also the one exception to X6: nothing else on the page moves. While it hears, its head stays at the top middle, where it speaks from, so it looks as if it listens; into thinking it goes more slowly than into any other state ([spec 0035](../../docs/spec/0035-voice-page-shows-who-said-what.md), S4).
 
 | State | What it does | Leading colour |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ I8. **Last heard** stands under the buttons and stays in sight with them, becaus
 
 I9. A heard line of more than four lines is cut there and has **Show all**. Opened, it is at most 38% of the pane high and scrolls on its own. **Show less** folds it. In a pane under 420 px high it is cut at two lines. It stays open or folded when the next line comes.
 
-I10. **What the chat said** holds the newest 20 lines, the newest last. The newest is in `text` and the older ones in `soft`, with a thin line between two. They scroll in a box of their own, because the band is see-through and no text may pass under it. The box can have the focus, so the arrow keys scroll it. Lines that came while the voice was muted are there too, so the heading does not say "aloud".
+I10. **What the chat said** holds the newest 20 lines, the newest last. The newest is in `text` and the older ones in `soft`, with a thin line between two. They scroll in a box of their own, because the band is see-through and no text may pass under it. The box can have the focus, so the arrow keys scroll it. Lines that came while the voice was muted are there too, so the heading does not say "aloud". In a browser, the chat that holds voice gets one list of what was said instead (I33).
 
 I11. **The box follows the newest line** as long as its end is in sight. When the owner has scrolled up, it stays where it is, and a button at the bottom says `1 newer line` or `2 newer lines`. It jumps to the end. In a window that was hidden, it opens at the end.
 
@@ -142,7 +142,7 @@ I19. **The small form,** when the page is inside the chat: a mic sign, the state
 
 For Claude Code the page is in a browser ([spec 0028](../../docs/spec/0028-voice-page-in-a-browser.md), S3). It looks the same. Its rules are only what differs.
 
-I28. There is no **Last heard**. The heard words are in the chat beside the page.
+I28. There is no **Last heard**. The list of I33 does its work: the owner's newest line stays in `text` there (I35).
 
 I29. Closing the page ends nothing, so no sentence says that it does. Before the start: `Closing this page does not stop the mic.` After a **Stop voice** with no answer: `No answer came. Look in the chat to be sure that the mic closes.`
 
@@ -151,6 +151,12 @@ I30. After **Start listening** the words under the button are `The chat was aske
 I31. When the sign-in is over the heading is `This page has ended`, and below it `Press Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.` There is no button.
 
 I32. Where the page names what does not answer, it is the Brigade service: `The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.`
+
+I33. **What was said** takes the place of **What the chat said** on the page of the chat that holds voice ([spec 0035](../../docs/spec/0035-voice-page-shows-who-said-what.md)). It holds the newest 40 lines of this voice in the order they were said: the owner's heard lines and the chat's spoken lines. The rest of I10 and I11 holds, and every new line counts for following and for the newer-lines button, a heard one as much as a spoken one. A page that gets no list draws I10 as before.
+
+I34. **Each line says who and where** on a small line of 12 px, with a drawn sign, over its words: `You · PC mic` with a microphone, `You · phone` or the person's name with `· phone` and a phone, and `Chat` with a speech bubble. A thin line stands between two lines. A screen reader reads the who and where first. `You` names the mic, not a voice: the PC's mic hears whoever is in the room and a call's far side, so the label says where a line came from and proves nothing of who spoke.
+
+I35. **The newest line of each speaker** is in `text`, the older ones in `soft`. A speaker is one source, name and phone together, so two people on phones are two speakers. A heard line that is one of the lost lines (I20) also has `May not have reached the chat` under it, with the warning sign.
 
 ## What goes wrong
 
