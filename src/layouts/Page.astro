@@ -14,6 +14,10 @@ interface Props {
 }
 const { title, description, current, index = true } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+// The link preview: a screenshot of the home page's opening, the same for every page.
+// A crawler fetches it; a reader's browser never loads it.
+const ogImage = new URL('og.png', Astro.site);
+const OG_ALT = "grimoire's home page: “A spellbook of agent skills for AI. Install it for the agent you use.”, beside the two commands that install it in Claude Code.";
 ---
 <!doctype html>
 <html lang="en">
@@ -29,7 +33,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:site_name" content="grimoire" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
+    {index && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={OG_ALT} />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="referrer" content="no-referrer" />
   </head>
   <body>
