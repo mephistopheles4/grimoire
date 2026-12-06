@@ -32,7 +32,7 @@ export type Certificate = {
 }
 
 /** Why nothing listens while the switch is on (S4.4, S5.5). */
-export type Why = Exclude<Extract<Network, { refused: string }>['refused'], never> | 'port' | 'expired' | 'certificate'
+export type Why = Extract<Network, { refused: string }>['refused'] | 'port' | 'expired' | 'certificate' | 'renew'
 
 /** What the band and `/incantation phones` show. Names and addresses go to this computer's own band alone (S10). */
 export type PhoneStatus = {
@@ -243,7 +243,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     let loaded = await certificate.load(network)
     if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
     if ('refused' in loaded) {
-      why = 'certificate'
+      why = loaded.refused === 'other' ? 'renew' : 'certificate'
       return
     }
     cert = { endsAt: loaded.endsAt, sha256: loaded.sha256 }

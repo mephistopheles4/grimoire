@@ -4,6 +4,7 @@
 
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
@@ -14,6 +15,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, openPhoneAccess } from './phone.ts';
+import { openPhoneCertificate } from './phone-certificate.ts';
+import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { PHONE_SAYS } from './words.ts';
 
@@ -543,4 +546,136 @@ test('S4.1: the switch outlives a restart of the service, and off does not', asy
   assert.equal(again.status().isOn, true);
   await again.off();
   assert.equal(again.status().isOn, false);
+});
+
+// --- S4.2: the one network ---
+
+test('claim 1: only the lowest default route, one Ethernet or Wi-Fi adapter on a Private network, is listened on', () => {
+  const wifi = { metric: 35, address: '192.168.1.23', media: 'Native 802.11', isVirtual: false, isHardware: true, profile: 'Private' };
+  assert.deepEqual(pickNetwork([wifi], 'DESKTOP-ABC'), { address: '192.168.1.23', name: 'desktop-abc' });
+  assert.deepEqual(pickNetwork([{ ...wifi, media: '802.3' }, { ...wifi, metric: 60, profile: 'Public' }], 'pc'), { address: '192.168.1.23', name: 'pc' });
+  assert.deepEqual(pickNetwork([{ ...wifi, profile: 'Public' }], 'pc'), { refused: 'public' });
+  assert.deepEqual(pickNetwork([{ ...wifi, profile: 'DomainAuthenticated' }], 'pc'), { refused: 'public' });
+  assert.deepEqual(pickNetwork([{ ...wifi, isVirtual: true }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([{ ...wifi, isHardware: false }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([{ ...wifi, media: 'Unspecified' }], 'pc'), { refused: 'adapter' });
+  // A VPN with a lower metric wins the route, so nothing listens.
+  assert.deepEqual(pickNetwork([wifi, { ...wifi, metric: 5, media: 'Unspecified', isHardware: false }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([wifi, { ...wifi, address: '10.0.0.5' }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork('nonsense', 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([{ ...wifi, address: '' }], 'pc'), { refused: 'unread' });
+  assert.deepEqual(pickNetwork([wifi], 'bad name!'), { refused: 'unread' });
+});
+
+test('S4.8: elsewhere than Windows nothing is read and nothing listens', async () => {
+  assert.deepEqual(await readNetwork('linux'), { refused: 'unsupported' });
+  assert.ok(!NETWORK_SCRIPT.includes('$args'));
+});
+
+// --- claim 3: the certificate and its storage ---
+
+/** A stand-in for PowerShell: it keeps what it was given and answers `out`. */
+function fakeStart(out, code = 0) {
+  const runs = [];
+  const start = (program, args) => {
+    const run = { program, args, script: Buffer.from(args.at(-1), 'base64').toString('utf16le'), input: '' };
+    runs.push(run);
+    const listeners = {};
+    queueMicrotask(() => {
+      listeners.data?.(out);
+      listeners.close?.(code);
+    });
+    return {
+      stdin: { end: data => (run.input = data) },
+      stdout: { on: (_event, listener) => (listeners.data = listener) },
+      on: (event, listener) => (listeners[event] = listener),
+      kill: () => {},
+    };
+  };
+  return { start, runs };
+}
+
+test('claim 3: the certificate is made with no secret on a command line or in a cmdlet\'s parameters, and the passphrase only on standard input', async () => {
+  const folder = join(work, 'cert-make');
+  const sha = 'ab'.repeat(32);
+  const { start, runs } = fakeStart(Buffer.from(`1900000000000 ${sha}\r\n`));
+  const certificate = openPhoneCertificate(folder, start);
+  assert.equal(await certificate.make({ address: '192.168.1.23', name: 'pc' }), true);
+  const [run] = runs;
+  const passphrase = run.input.trim();
+  assert.match(passphrase, /^[A-Za-z0-9_-]{32}$/);
+  assert.ok(run.args.includes('-NoProfile'));
+  assert.equal(run.args.at(-2), '-EncodedCommand');
+  for (const arg of run.args) assert.ok(!arg.includes(passphrase));
+  assert.ok(!run.script.includes(passphrase));
+  // The passphrase goes to .NET calls alone.
+  for (const cmdlet of ['Export-PfxCertificate', 'ConvertTo-SecureString', '-Password', 'Out-File', 'Set-Content', 'Write-Host']) assert.ok(!run.script.includes(cmdlet), cmdlet);
+  assert.match(run.script, /\$cert\.Export\(\[System\.Security\.Cryptography\.X509Certificates\.X509ContentType\]::Pfx, \$pass\)/);
+  assert.match(run.script, /ProtectedData\]::Protect\(/);
+  assert.match(run.script, /DataProtectionScope\]::CurrentUser/);
+  assert.match(run.script, /Remove-Item -LiteralPath \('Cert:\\CurrentUser\\My\\' \+ \$cert\.Thumbprint\) -DeleteKey/);
+  assert.match(run.script, /DNS=pc\.local&IPAddress=192\.168\.1\.23/);
+  assert.match(run.script, /ECDSA_nistP256/);
+  // What is kept in the clear is not secret.
+  const kept = readFileSync(join(folder, 'phone-cert.json'), 'utf8');
+  assert.deepEqual(JSON.parse(kept), { address: '192.168.1.23', name: 'pc', endsAt: 1900000000000, sha256: sha });
+  assert.ok(!kept.includes(passphrase));
+});
+
+test('claim 3: the certificate is unwrapped from raw standard output into memory; a changed network asks for a renew', async () => {
+  const folder = join(work, 'cert-load');
+  mkdirSync(folder);
+  for (const file of ['phone-cert.bin', 'phone-pass.bin']) writeFileSync(join(folder, file), 'wrapped');
+  writeFileSync(join(folder, 'phone-cert.json'), JSON.stringify({ address: '192.168.1.23', name: 'pc', endsAt: 5, sha256: 'cd'.repeat(32) }));
+  const pfx = randomBytes(700);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(pfx.length);
+  const { start, runs } = fakeStart(Buffer.concat([length, pfx, Buffer.from('the-passphrase')]));
+  const certificate = openPhoneCertificate(folder, start);
+  const loaded = await certificate.load({ address: '192.168.1.23', name: 'pc' });
+  assert.deepEqual(loaded.tls, { pfx, passphrase: 'the-passphrase' });
+  assert.equal(loaded.endsAt, 5);
+  assert.equal(runs[0].input, '');
+  assert.match(runs[0].script, /\[Console\]::OpenStandardOutput\(\)/);
+  assert.ok(runs[0].args.includes('-NoProfile'));
+  assert.deepEqual(await certificate.load({ address: '192.168.1.24', name: 'pc' }), { refused: 'other' });
+  certificate.erase();
+  for (const file of ['phone-cert.bin', 'phone-pass.bin', 'phone-cert.json']) assert.ok(!existsSync(join(folder, file)), file);
+  assert.deepEqual(await certificate.load({ address: '192.168.1.23', name: 'pc' }), { refused: 'none' });
+});
+
+test('S5.4: a certificate for another address listens nowhere, and the status asks for a renew', async () => {
+  const { access } = await serve({ certificate: { load: async () => ({ refused: 'other' }), make: async () => true, erase: () => {} } });
+  assert.equal(access.listening(), undefined);
+  assert.equal(access.status().why, 'renew');
+});
+
+test('claim 3: on Windows the certificate is made, kept wrapped, served from memory, and left in no store', { skip: process.platform !== 'win32' }, async () => {
+  const folder = join(work, 'cert-real');
+  const certificate = openPhoneCertificate(folder);
+  const network = { address: ADDRESS, name: 'grimoiretest' };
+  assert.equal(await certificate.make(network), true);
+  const loaded = await certificate.load(network);
+  assert.ok(loaded.tls.pfx.length > 0);
+  for (const file of ['phone-cert.bin', 'phone-pass.bin']) {
+    const blob = readFileSync(join(folder, file));
+    assert.ok(!blob.includes(loaded.tls.pfx.subarray(0, 64)));
+    assert.ok(!blob.includes(Buffer.from(loaded.tls.passphrase)));
+  }
+  const server = https.createServer(loaded.tls, (_q, r) => r.end('ok')).listen(0, ADDRESS);
+  await new Promise(done => server.once('listening', done));
+  const peer = await new Promise((done, failed) => {
+    const socket = tls.connect({ host: ADDRESS, port: server.address().port, rejectUnauthorized: false, servername: 'grimoiretest.local' }, () => {
+      done(socket.getPeerX509Certificate());
+      socket.end();
+    });
+    socket.on('error', failed);
+  });
+  server.close();
+  assert.equal(peer.subjectAltName, `DNS:grimoiretest.local, IP Address:${ADDRESS}`);
+  assert.equal(peer.fingerprint256.replace(/:/g, '').toLowerCase(), loaded.sha256);
+  assert.equal(peer.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
+  const left = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Subject -eq 'CN=grimoiretest.local' }).Count"], { encoding: 'utf8' });
+  assert.equal(left.trim(), '0');
 });
