@@ -516,8 +516,8 @@ async function appLead() {
   };
 }
 /** The hook's call, as Claude Code makes it with the start's settings: the decision it gets, or undefined for none. */
-const hook = async (who, input = INPUT, tool = 'Bash') => {
-  const { content } = await who.ask('tools/call', { name: 'permission_request', arguments: { session: SESSION, agent: '', tool, input } });
+const hook = async (who, input = INPUT, tool = 'Bash', session = SESSION) => {
+  const { content } = await who.ask('tools/call', { name: 'permission_request', arguments: { session, agent: '', tool, input } });
   return content.length === 0 ? undefined : JSON.parse(content[0].text).hookSpecificOutput;
 };
 const statusOf = async lead => JSON.parse((await lead.call('status', {})).split('\n')[1]);
@@ -530,14 +530,22 @@ test('spec 0033 claims 1, 2 and 10: a member\'s prompt shows to its lead with no
   assert.ok(!(await member.tools()).includes('permission_request'));
   assert.ok(!(await lead.tools()).includes('permission_request'));
 
+  const waits = lead.call('wait', { member: 'worker' });
+  // Answered after the wait has begun.
+  await lead.tools();
   const asked = Date.now();
   const decided = hook(member);
-  await until(() => records()[0].request !== undefined);
+  const woke = JSON.parse((await waits).split('\n')[1]);
   assert.ok(Date.now() - asked < 2000);
-  const { state, request } = await statusOf(lead);
-  assert.equal(state, 'waiting');
-  assert.deepEqual([request.kind, request.title, request.lines, request.inputLength, request.options], ['Bash', `Bash: npm test -- --token ${SECRET} +1 lines`, 1, INPUT.length, ['Allow once', 'Deny']]);
-  assert.ok(!('input' in request));
+  const shown = await statusOf(lead);
+  // The line count is of the input's text: the command's two lines and the description's one.
+  const wanted = ['Bash', `Bash: npm test -- --token ${SECRET} +1 lines`, 3, INPUT.length, ['Allow once', 'Deny']];
+  for (const { state, request } of [woke, shown]) {
+    assert.equal(state, 'waiting');
+    assert.deepEqual([request.kind, request.title, request.lines, request.inputLength, request.options], wanted);
+    assert.ok(!('input' in request));
+  }
+  const { request } = shown;
   assert.ok((await lead.call('status', { request: request.id })).endsWith(`\n\n${INPUT}`));
 
   // No tool call allows, and the call waits on.
@@ -565,17 +573,18 @@ test('spec 0033 claim 10: a call from a lead, another harness\'s member or a str
   await lead.call('start', request({ harness: 'stand-in', folder, name: 'acp' }));
   const acp = await connect(at, { member: other.members.get('acp').id });
   const stranger = await connect(at, { member: 'f'.repeat(32) });
-  for (const who of [lead, acp, stranger]) assert.equal(await hook(who), undefined);
+  // A program that read the worker's record and gives its id, from outside its worktree, does not pass for it.
+  const named = await connect(at, { folder, member: records().find(record => record.name === 'worker').id });
+  for (const who of [lead, acp, stranger, named]) assert.equal(await hook(who), undefined);
   assert.ok(records().every(record => record.request === undefined));
-  // Whatever the input names, the request is that of the connection's own member.
+  // Whatever the call names, the request is that of the connection's own member.
   const member = await connect(at, { folder: worktree('worker') });
-  const decided = hook(member, JSON.stringify({ command: 'ls', session: 'another' }));
+  void hook(member, JSON.stringify({ command: 'ls' }), 'Bash', other.members.get('acp').id);
   await until(() => records().some(record => record.request));
   assert.deepEqual(records().filter(record => record.request).map(record => record.name), ['worker']);
   await member.close();
   // Its connection ended, so nobody can answer it, and Claude Code's backstop denies the call.
   await until(() => records().every(record => record.request === undefined));
-  assert.equal(await Promise.race([decided, 'open']), 'open');
 });
 
 test('spec 0033 claim 16: a request nobody answers is denied by the service before the hook\'s 420 seconds, and is on the owner\'s list as timed out', LIMIT, async () => {
@@ -593,7 +602,8 @@ test('spec 0033 claim 16: a request nobody answers is denied by the service befo
   await until(() => records()[0].request !== undefined);
   assert.equal(records()[0].request.title, 'Write: C:\\x.txt');
   await lead.call('answer', { request: records()[0].request.id, decision: 'owner', note: 'Needs a file outside its worktree.' });
-  assert.equal((await passed).decision.message, 'Your lead passed this to the owner, who may be away. Go on with what does not need it. You will get a message if the owner allows it.');
+  // It promises no message, which the service cannot send a Claude Code member.
+  assert.equal((await passed).decision.message, 'Your lead passed this to the owner, who may be away. Go on with what does not need it. If you need it later, make the same call again: it runs if the owner has allowed it by then.');
 });
 
 test('spec 0033 S3.4: while its hook\'s call is open the member waits on it, whatever the listing says', LIMIT, async () => {
