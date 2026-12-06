@@ -24,7 +24,7 @@ import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 import { RECORDED } from './recorded-stats.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
-import { baseSentence, DESCRIPTION as START_DESCRIPTION, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
+import { baseSentence, DESCRIPTION as START_DESCRIPTION, MEMBER_SETTINGS, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
 import { NO_SERVICE, startOutcome, startRefusal, startRun } from './start-run.ts'
 import { stopAnswer } from './stop.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
@@ -10874,7 +10874,7 @@ test('578 C2/C4: a note that passes rides as the last argv element behind the to
   expect(r.ok).toBe(true)
   expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
   expect(runs()[2]).toEqual([
-    exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high',
+    exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high', '--settings', MEMBER_SETTINGS,
     `Your work is issue 543 on mephistopheles4/grimoire, in the project's tracker. Send your questions and reports to Head chef. Head chef, not the owner, adds: ${note}`,
   ])
   expect(sets).toEqual([])
