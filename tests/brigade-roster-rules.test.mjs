@@ -861,6 +861,50 @@ test('C1, #560: the view run, which only a to-do link press uses since GRIM-204,
   assert.equal(ghViewRun('341'), undefined);
 });
 
+// GRIM-204: the pane's gh runs read the owner's own gh folder, the one gh picks with
+// GH_CONFIG_DIR unset, whatever folder Claude Code's environment names. Made-up paths.
+test('GRIM-204 C1: the owner\'s own gh folder follows gh\'s order: XDG_CONFIG_HOME, then AppData on Windows, then the home folder', () => {
+  const { ownGhConfig } = roster;
+  const win = { windows: true, xdg: undefined, appData: 'C:\\fake\\AppData\\Roaming', home: 'C:\\fake\\home' };
+  assert.equal(ownGhConfig(win), 'C:\\fake\\AppData\\Roaming\\GitHub CLI');
+  assert.equal(ownGhConfig({ ...win, xdg: 'C:\\fake\\xdg' }), 'C:\\fake\\xdg\\gh');
+  // A trailing separator is dropped before the folder's own name.
+  assert.equal(ownGhConfig({ ...win, xdg: 'C:\\fake\\xdg\\' }), 'C:\\fake\\xdg\\gh');
+  assert.equal(ownGhConfig({ ...win, appData: undefined }), 'C:\\fake\\home\\.config\\gh');
+  const posix = { windows: false, xdg: undefined, appData: '/fake/appdata', home: '/fake/home' };
+  assert.equal(ownGhConfig(posix), '/fake/home/.config/gh');
+  assert.equal(ownGhConfig({ ...posix, xdg: '/fake/xdg' }), '/fake/xdg/gh');
+  // An empty value counts as unset, as gh counts it.
+  assert.equal(ownGhConfig({ ...win, xdg: '', appData: '' }), 'C:\\fake\\home\\.config\\gh');
+});
+
+test('GRIM-204 C2: no folder when none is set, or a value is not an absolute path on its host or holds a control character; it never falls back past one', () => {
+  const { ownGhConfig } = roster;
+  assert.equal(ownGhConfig({ windows: true, xdg: undefined, appData: undefined, home: undefined }), undefined);
+  assert.equal(ownGhConfig({ windows: false, xdg: undefined, appData: undefined, home: '' }), undefined);
+  for (const bad of ['fake\\AppData', '.\\AppData', '/fake/AppData', 'C:fake', 'C:\\fake\nX', 'C:\\fake\u0000', 7, null]) {
+    assert.equal(ownGhConfig({ windows: true, xdg: undefined, appData: bad, home: 'C:\\fake\\home' }), undefined, JSON.stringify(bad));
+  }
+  for (const bad of ['fake/home', './home', 'C:\\fake\\home', '/fake\nhome']) {
+    assert.equal(ownGhConfig({ windows: false, xdg: undefined, appData: undefined, home: bad }), undefined, JSON.stringify(bad));
+  }
+  // A bad XDG_CONFIG_HOME is no folder: gh would use it, so nothing below it stands in.
+  assert.equal(ownGhConfig({ windows: false, xdg: 'relative', appData: undefined, home: '/fake/home' }), undefined);
+  assert.equal(ownGhConfig({ windows: true, xdg: 'relative', appData: 'C:\\fake\\AppData', home: 'C:\\fake\\home' }), undefined);
+});
+
+test('GRIM-204 C3: a run with the owner\'s folder sets GH_CONFIG_DIR over its own variables and changes nothing else', () => {
+  const { withGhConfig } = roster;
+  const dir = 'C:\\fake\\AppData\\Roaming\\GitHub CLI';
+  assert.deepEqual(withGhConfig(ghRun(), dir), { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_CONFIG_DIR: dir } } });
+  assert.deepEqual(withGhConfig(ghRun('other/proj'), dir), { argv: GH_ARGV, init: { timeoutMs: 15000, env: { GH_REPO: 'other/proj', GH_CONFIG_DIR: dir } } });
+  const view = withGhConfig(ghViewRun('341', 'o/r'), dir);
+  assert.deepEqual(view.argv, ['gh', 'pr', 'view', '341', '--web']);
+  assert.deepEqual(Object.keys(view.init.env).sort(), ['GH_CONFIG_DIR', 'GH_REPO']);
+  assert.equal(withGhConfig(undefined, dir), undefined);
+  assert.equal(withGhConfig(ghRun(), undefined), undefined);
+});
+
 const ghRow = (number, repo, over = {}) => ({ number, title: `PR ${number}`, state: 'open', additions: 1, deletions: 1, updatedAt: 0, repo, ...over });
 
 test('an answer counts for a named repository only when every pull request names that repository, case folded', () => {
