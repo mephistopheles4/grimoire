@@ -11322,6 +11322,43 @@ test('GRIM-173: the pane says that this chat is older than the service from its 
   expect(await minute()).toBe(true)
 })
 
+// GRIM-201: the sentence is drawn once, at the end of Sessions, with no press;
+// the button's answer, which the service ends with the same sentence, leaves it out.
+test('GRIM-201: the pane shows that this chat is out of date once, at the end of Sessions alone, also after a press on Open in browser', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+  })
+  putRecord(w, 1, { name: 'claude-member', harness: 'claude-code', state: 'working' })
+  const old = 'Brigade 0.262.0 is out of date: update the grimoire plugin, then restart Claude.'
+  w.copy = { said: old }
+  const s = browserService(w, $)
+  s.opened = { said: `${BROWSER_OPENED} ${old}`, seat: 'seat-key' }
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  const times = async () => (await textOf(m)).split(old).length - 1
+  expect(await times()).toBe(1)
+  // At the end of Sessions: after the last group, before the reports line.
+  const text = await textOf(m)
+  expect(text.indexOf(old)).toBeGreaterThan(text.indexOf('claude-member'))
+  expect(text.indexOf(old)).toBeLessThan(text.indexOf('No reports since the pane opened.'))
+  if (ON_WINDOWS) {
+    await m.press({ key: 'browser' })
+    await w.clock.settle()
+    expect(await textOf(m)).toContain(BROWSER_OPENED)
+    expect(await times()).toBe(1)
+  }
+  // No band on the other tabs.
+  await m.press({ key: 'view-prs' })
+  expect(await times()).toBe(0)
+  await m.press({ key: 'view-decisions' })
+  expect(await times()).toBe(0)
+  await m.press({ key: 'view-sessions' })
+  expect(await times()).toBe(1)
+})
+
 test('0021 claim 14: the service gets what the pane shows, again within 15 seconds of a change and only then', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     seed(w, LOG, logText([kept(1, 100), kept(2, 200, { source: 'owner', question: 'Out of its fixed shape' })]))

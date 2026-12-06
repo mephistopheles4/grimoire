@@ -101,12 +101,14 @@ Without them the pill shows the number and the state the lead last knew, and the
 Pull requests view says "PR details unavailable". The details of a
 pull request opened from a fork are never shown.
 
-When the pane says that Brigade is out of date, this chat still runs on the copy
-it started with, which is older than the Brigade service. `/reload-plugins` does
+When the pane says that Brigade is out of date, at the end of the Sessions view,
+this chat still runs on the copy it started with, which is older than the Brigade
+service. `/reload-plugins` does
 not change that. Claude Desktop updates its copy when it restarts. In a terminal,
 run `claude plugin marketplace update mephistopheles4`, then
 `claude plugin update grimoire@mephistopheles4`, and start a new session.
-`/brigade browser` adds the same sentence after its own answer.
+`/brigade browser` adds the same sentence after its own answer; the pane's
+Open in browser leaves it out of its answer, since the pane already shows it.
 
 The lead logs each decision it takes or relays with the `log_decision` tool,
 and the Decisions view lays them out for you to review. The tool logs a call it
