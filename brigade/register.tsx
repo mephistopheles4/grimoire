@@ -3105,6 +3105,10 @@ let browserSeat: Seat | undefined
 /** The service's words for a chat whose connection is older than it, and empty for any other. */
 let copyOld = ''
 
+/** Words from the service with its out-of-date sentence taken off their end,
+ *  since the pane shows that sentence on its own (GRIM-201). */
+const withoutCopy = (said: string): string => (copyOld !== '' && said.endsWith(copyOld) ? said.slice(0, -copyOld.length).trimEnd() : said)
+
 /** Asks for them. With no answer the last ones stay. An older service answers as to any `status`, so with none. */
 async function askCopy($: EngineInterface, live: () => boolean) {
   try {
@@ -5809,11 +5813,6 @@ export const register: Register = on => {
         {error !== '' && <Text color="error">{error}</Text>}
         {pollError !== '' && <Text color="error">{pollError}</Text>}
         {membersUnread && <Text color="error">{RECORDS_UNREAD}</Text>}
-        {copyOld !== '' && (
-          <Text color="warning" wrap="wrap">
-            {copyOld}
-          </Text>
-        )}
         {/* The search box, on Desktop and the terminal: the mobile app draws
             no field. It filters as the owner types; ⌕ is its own button and
             ✕ clears it. */}
@@ -5947,7 +5946,16 @@ export const register: Register = on => {
                 <Button key="browser" plain dimColor onPress={noop}>
                   Open in browser
                 </Button>
-                {browserSaid !== undefined && <Text wrap="wrap">{browserSaid}</Text>}
+                {browserSaid !== undefined && withoutCopy(browserSaid) !== '' && <Text wrap="wrap">{withoutCopy(browserSaid)}</Text>}
+              </Box>
+            )}
+            {/* That this chat is out of date, once and with no press (GRIM-201):
+                the button's answer above leaves the same sentence out. */}
+            {copyOld !== '' && (
+              <Box marginTop={1}>
+                <Text color="warning" wrap="wrap">
+                  {copyOld}
+                </Text>
               </Box>
             )}
             {inbox.length === 0 && (
