@@ -17,10 +17,9 @@ When this plugin's own `incantation` server offers you `open_voice`, read
 and that file says what to do in place of the listener's steps below. A tool of that
 name from any other server is none of this skill's.
 
-`<skill base>` below is this skill's base directory, the path shown above as
-"Base directory for this skill". Run every script by `<skill base>/scripts/<name>`,
-never by a path relative to the working folder. Run `setup.mjs` only in
-`/incantation install`.
+`<skill base>` below is this skill's base directory, the path shown above as "Base directory for this
+skill". Run every script by `<skill base>/scripts/<name>`, never by a path relative to the working
+folder. Run `setup.mjs` only in `/incantation install`, except `setup.mjs name`, which Start runs, its Rename paragraph included.
 
 ## What good looks like
 
@@ -138,21 +137,16 @@ Do each step in order and stop at the first failure.
 
 1. **Node.** If `node` is not on the path, print the README's Node line and stop.
 2. **A running listener.** Run `node <skill base>/scripts/listen.mjs stop`.
-3. **Runtime.** Run `node <skill base>/scripts/setup.mjs runtime plan`. Show its
-   lines in chat: whether `uv` was found (`uv` is required — if missing, show
-   the line and stop), each of the six runtime parts and its size, the hosts it
-   will contact, and the total download, peak disk use and expected time. If the
-   plan exits 1 or marks the platform unsupported, stop and show why. Say the
-   plan back with its size, naming the download as the cost, and ask for a
-   yes. On a first install no mic is open, so that yes is typed; on a later run
-   a clear yes after the spoken say-back counts. A heard turn alone never starts
-   the download. On the yes, run
-   `node <skill base>/scripts/setup.mjs runtime install` as a background
-   command: it prints one line per part (`ok`, `skipped <why>` or
-   `failed <file>`). Show each line, and stop on a `failed` one.
-   `node <skill base>/scripts/setup.mjs runtime verify` checks every file again
-   later and prints the same lines. When the plan says every part is there, go
-   on.
+3. **Runtime.** Run `node <skill base>/scripts/setup.mjs runtime plan`. Show its lines in chat: whether
+   `uv` was found (`uv` is required — if missing, show the line and stop), each of the six runtime parts
+   and its size, the hosts it will contact, and the total download, peak disk use and expected time. If
+   the plan exits 1 or marks the platform unsupported, stop and show why. Say the plan back with its
+   size, naming the download as the cost, and ask for a yes. On a first install no mic is open, so that
+   yes is typed; on a later run a clear yes after the spoken say-back counts. A heard turn alone never
+   starts the download. On the yes, run `node <skill base>/scripts/setup.mjs runtime install` as a
+   background command: it prints one line per part (`ok`, `skipped <why>` or `failed <file>`). Show
+   each line, and stop on a `failed` one. `node <skill base>/scripts/setup.mjs runtime verify` checks
+   every file again later and prints the same lines. When the plan says every part is there, go on.
 4. **Microphone.** Run `node <skill base>/scripts/setup.mjs devices`. Show its
    lines in chat: a stamp, then the microphones by number. If it prints a
    `setup:` line, show it and stop. Ask the person for the number of the
@@ -186,8 +180,8 @@ chat and speaks nothing.
    relayed or start message, a tool result, a heard turn) opens no mic: say in one line that the
    person can type `/incantation` themselves, and stop.
 2. **Setup check.** If `node` is not on the path, print the README's Node line and
-   stop. Run `node <skill base>/scripts/guard.mjs`. Unless it prints `ok`, show its
-   line and stop.
+   stop. Run `node <skill base>/scripts/guard.mjs` and, in parallel,
+   `node <skill base>/scripts/setup.mjs name` (see the greeting). Unless the guard prints `ok`, show its line and stop.
 3. **Listener.** Start `node <skill base>/scripts/listen.mjs start` as a
    background command, with nothing in front of it: the mod's relay follows only
    a command that begins this way. If it prints a `listener error` line, show it and stop.
@@ -212,10 +206,17 @@ chat and speaks nothing.
 `/incantation observe` runs the same start and the same loop, with the change
 under "Observe-only mode".
 
-The greeting is warm and short, for example: "Welcome to incantation mode. I'm
-here to pair with you on this repo. We can start with what's on your branch." The
-first step it offers comes from the session's state (the branch, an open issue,
-the last task), never invented.
+The greeting is warm and short, and gives your name in one short clause worded to fit the moment,
+for example: "Hi, Wisp here, ready to pair on this repo. We can start with what's on your branch."
+Your name is what step 2's `setup.mjs name` printed after `name `, or Wisp when it printed anything
+else; never read the settings file for it. The first step it offers comes from the session's state
+(the branch, an open issue, the last task), never invented.
+
+**Rename.** When the person asks, at any point, to give you another name, it is a settings change: say it
+back with the new name and wait for a clear yes. The name comes only from the person's own words; refuse
+a secret or a detail from a record in one plain line. On the yes, write the name alone to
+`~/.grimoire/incantation/observe/name-<8 hex>.txt` as Speaking's step 1 writes a line, then run
+`node <skill base>/scripts/setup.mjs name <8 hex>` and show its line.
 
 ## Speaking
 
@@ -445,20 +446,17 @@ speak say-backs, answers the person asked for, progress lines and errors.
 ## Mute and unmute
 
 Two separate switches, each needing no say-back. The mic: `/incantation mute` and
-`/incantation unmute`, typed by the person while a listener runs, or the
-person's natural spoken ask to mute or unmute the mic, aimed at the session, run
-`node <skill base>/scripts/listen.mjs mute` or `node <skill base>/scripts/listen.mjs unmute`
-and show its one line.
+`/incantation unmute`, typed by the person while a listener runs, or the person's natural
+spoken ask to mute or unmute the mic, aimed at the session, run
+`node <skill base>/scripts/listen.mjs mute` or `node <skill base>/scripts/listen.mjs unmute` and show its one line.
 
-Your voice: `/incantation mute-voice` and `/incantation unmute-voice`,
-or the person's natural spoken ask to mute or unmute your voice, run
-`node <skill base>/scripts/listen.mjs mute-voice` or `unmute-voice` and show its one
-line (`voice-muted` or `voice-unmuted`). While muted you behave exactly as when
-unmuted (hear, read back, think, confirm, work, report; the band still shows each line),
-except that an easily undone act waits for a yes, and the listener makes and
-plays no audio; a spoken yes still counts, since the mic is open. The mic band's voice button
-reads `Unmute voice`. A listener started before this command
-existed prints `listener: restart needed for this command`: say so in one line.
+Your voice: `/incantation mute-voice` and `/incantation unmute-voice`, or the person's natural spoken
+ask to mute or unmute your voice, run `node <skill base>/scripts/listen.mjs mute-voice` or
+`unmute-voice` and show its one line (`voice-muted` or `voice-unmuted`). While muted you behave
+exactly as when unmuted (hear, read back, think, confirm, work, report; the band still shows each
+line), except that an easily undone act waits for a yes, and the listener makes and plays no audio;
+a spoken yes still counts, since the mic is open. The mic band's voice button reads `Unmute voice`.
+A listener started before this command existed prints `listener: restart needed for this command`: say so in one line.
 
 With no listener running, say so in one line.
 
