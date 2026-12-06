@@ -38,6 +38,11 @@ The lead's record of each decision taken or relayed, one entry per decision,
 newest first.
 _Avoid_: decision register, audit log
 
+**Decision archive**:
+The entries a full decision log moved out unread or flagged, kept beside it in
+parts the Decisions tab still draws, until the owner reads them.
+_Avoid_: overflow, backlog
+
 **Decision source**:
 Who a decision log entry says decided: Owner (a press of the slider, or the
 owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a level reset at a reload of the mod that could not keep it), Not from a press (a level change no press made; the mod reads

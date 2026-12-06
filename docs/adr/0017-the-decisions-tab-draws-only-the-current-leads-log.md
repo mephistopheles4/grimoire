@@ -35,6 +35,10 @@ file only misled it, and a flag or read mark an older pane wrote there for an en
 of this log counts for nothing too (the lead's decision 120, on the owner's direction that the
 pane holds only the current lead's log).
 
+**Since spec 0036** the tab also reads this session's own decision archive,
+`brigade/archive/<session id>.<n>.json`, the entries a full log moved there, and
+draws them as this log's own; it reads no other session's archive.
+
 **What stays.** The Lead hand-off card may still draw another session's
 hand-off, framed as not this session's writing (the owner's answer to Q10 on
 issue 509): a hand-off is not a decision log, and it is how a new lead takes

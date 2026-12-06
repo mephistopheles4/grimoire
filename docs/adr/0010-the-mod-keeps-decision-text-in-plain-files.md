@@ -58,7 +58,11 @@ last, but this repository is public, so a decision's text would be published.
   (ADR 0008).
 - A log is capped at 500 entries and 256 KiB, and a marks file at 2,000 marks
   and 64 KiB (256 KiB since 0.89.0, ADR 0011). Past a cap, a log drops only entries the owner has read and not
-  flagged, never an unread one, and refuses once nothing can drop.
+  flagged, never an unread one, and refuses once nothing can drop. (Superseded on
+  that clause by spec 0036: still over its cap, a log moves its oldest unread and
+  flagged Lead and Relayed entries to the decision archive, `brigade/archive/`,
+  and refuses only when nothing but open waits, their answers and the pane's own
+  entries is left.)
 
 ## Consequences
 
