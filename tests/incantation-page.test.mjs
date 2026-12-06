@@ -607,8 +607,8 @@ test('0035 claim 2: in a browser one list says who said each line and where, the
 });
 
 test('0035 claim 3: the newest line of each speaker is in full text, and two people on phones are two speakers', async () => {
-  const { root } = await openInBrowser(listening({ lines: [...TALK, phoneSaid('You', 'From my phone.', 'Mine')] }));
-  assert.deepEqual(root.querySelectorAll('li').filter(node => node.closest('.talk')).map(node => node.getAttribute('class')), ['', '', 'newest', 'newest', 'newest', 'newest', 'newest']);
+  const { root } = await openInBrowser(listening({ lines: [...TALK, phoneSaid('You', 'From my phone.', 'Mine'), phoneSaid('Sam Lee', 'One.', 'x'), phoneSaid('Sam', 'Two.', 'Lee x')] }));
+  assert.deepEqual(root.querySelectorAll('li').filter(node => node.closest('.talk')).map(node => node.getAttribute('class')), ['', '', 'newest', 'newest', 'newest', 'newest', 'newest', 'newest', 'newest']);
 });
 
 test('0035 claim 3: a new heard line is followed like a spoken one, also when the list is full', async () => {

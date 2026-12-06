@@ -9,7 +9,7 @@ colors:
 
 # Design of the Incantation page
 
-This is the visual design of the voice page, as S6 of [spec 0023](../../docs/spec/0023-incantation-page.md) and [spec 0029](../../docs/spec/0029-incantation-creature.md) ask for it. The owner has approved the creature on a demo, and not the rest yet. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the spec leaves open](#what-the-spec-leaves-open) once the owner has approved them.
+This is the visual design of the voice page, as S6 of [spec 0023](../../docs/spec/0023-incantation-page.md), [spec 0029](../../docs/spec/0029-incantation-creature.md) and [spec 0035](../../docs/spec/0035-voice-page-shows-who-said-what.md) ask for it. The owner has approved the creature on a demo, and the list of what was said (I33 to I35) on a prototype, and not the rest yet. The specs own behaviour and safety. Where this file and a spec differ, the spec holds, except for the picks in [What the spec leaves open](#what-the-spec-leaves-open) once the owner has approved them.
 
 [`states.html`](states.html) draws each state of the page in light and dark, and examples of the notices and of the reasons why voice is over. Open it in a browser. It needs no server and no mic. It runs the page that ships, `page.js`, `creature.js` and `page.css`, with made-up answers in place of the server's. It shows one group at a time, because a browser draws only so many creatures at once.
 
@@ -160,7 +160,7 @@ I35. **The newest line of each speaker** is in `text`, the older ones in `soft`.
 
 ## What goes wrong
 
-I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**.
+I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**, or in a browser the list of I33.
 
 | What | Words | Until |
 | --- | --- | --- |
@@ -182,7 +182,7 @@ I23. After **Start listening** the focus goes to the state word, and after **Sto
 
 I24. **The live region says little,** because a loudspeaker's words go into the mic. It speaks the result of a press, a notice of I20, and why voice is over. It does not speak the state words or a heard or said line. A screen reader's user can read those on the page. With loudspeakers the mic can hear the screen reader too, so the README's advice to use a headset is for them as well.
 
-I25. The state word is a heading of level 2, and **Last heard** and **What the chat said** are of level 3. The page's own name is a hidden heading of level 1. The lines said are a list.
+I25. The state word is a heading of level 2, and **Last heard**, **What the chat said** and **What was said** (I33) are of level 3. The page's own name is a hidden heading of level 1. The lines said are a list.
 
 ## Sizes
 

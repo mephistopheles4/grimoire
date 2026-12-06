@@ -320,9 +320,13 @@ test('0035 claim 5: a page opened by the holder gets no lines once another chat 
 test('0035 claim 5: a page that another chat opened gets no lines, and one the holder opens again does', async () => {
   const { heard, signIn, mod, stranger } = await holding();
   await heard('[voice] words');
-  await (await stranger())({ open: { session: OTHER } });
+  const other = await stranger();
+  await other({ open: { session: OTHER } });
   const theirs = await signIn();
   assert.equal((await theirs.call('voice_view')).data.lines, undefined);
+  await other({ open: { session: CHAT } });
+  const named = await signIn();
+  assert.equal((await named.call('voice_view')).data.lines, undefined, 'a page asked for on another connection, in the holder\'s name');
   await mod({ open: { session: CHAT } });
   const mine = await signIn();
   assert.deepEqual((await mine.call('voice_view')).data.lines, [micLine('words')]);
@@ -334,6 +338,9 @@ test('0035 claim 6: the list is empty after ended, after a new start in the same
   assert.equal(service.voice.heardCount(), 1);
   assert.deepEqual(await mod({ heard: { session: CHAT, ended: true } }), {});
   assert.equal(service.voice.heardCount(), 0);
+  await heard('[voice] stop');
+  assert.equal(service.voice.heardCount(), 0, 'a line the relay sends after its end, while the mic is still there, is kept nowhere');
+  await mod({ started: { session: CHAT } });
   await heard('[voice] two');
   assert.equal(service.voice.heardCount(), 1);
   await mod({ started: { session: CHAT } });
@@ -350,9 +357,11 @@ test('0035 claim 6: the list is empty after ended, after a new start in the same
 });
 
 test('0035 S3.4: no engine.voice answer holds a heard word', async () => {
-  const { heard, mod } = await holding();
-  assert.deepEqual(await heard('[voice] the word is marmalade'), {});
-  for (const voice of [{ started: { session: CHAT } }, { isThere: { session: CHAT } }, { open: { session: CHAT, isInPane: true } }, { heard: { session: CHAT, text: 7 } }, { heard: { session: CHAT } }]) {
+  const { heard, mod, service } = await holding();
+  // Each call is made while the list holds the word, `started` (which empties it) last.
+  for (const voice of [{ isThere: { session: CHAT } }, { open: { session: CHAT, isInPane: true } }, { heard: { session: CHAT, text: 7 } }, { heard: { session: CHAT } }, { heard: { session: CHAT, text: '[voice] again' } }, { started: { session: CHAT } }]) {
+    assert.deepEqual(await heard('[voice] the word is marmalade'), {});
+    assert.ok(service.voice.heardCount() > 0);
     assert.ok(!JSON.stringify(await mod(voice)).includes('marmalade'), JSON.stringify(voice));
   }
 });

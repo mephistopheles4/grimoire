@@ -168,7 +168,7 @@
     if (given.state === 'starting' || given.state === 'on') {
       if (given.mic) [mic, micAt] = [given.mic, Date.now()];
       else if (Date.now() - micAt >= SECOND) mic = undefined;
-      // With the list of what was said (I33), every new line counts, a heard one as much as a spoken one.
+      // I33: every new line of the list counts.
       const added = given.lines ? addedTo(words.lines, given.lines, MAX_LINES, isSameLine) : addedTo(words.said, given.said);
       count += added;
       if (isEndInSight()) isAtEnd ||= added > 0;
@@ -194,7 +194,7 @@
     return after.length;
   }
   /** One speaker: who, from where, on which phone (I33). */
-  const speaker = line => `${line.from} ${line.who} ${line.phone ?? ''}`;
+  const speaker = line => JSON.stringify([line.from, line.who, line.phone ?? '']);
   const isSameLine = (one, other) => speaker(one) === speaker(other) && one.text === other.text;
 
   // --- the presses ---

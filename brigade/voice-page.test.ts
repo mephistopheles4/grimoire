@@ -346,6 +346,9 @@ describe('the Incantation page', () => {
       { session: w.sid, text: '[voice] Look at "the" tide table, C:\\tides.' },
       { session: w.sid, text: '[voice] and the planner' },
     ])
+    await hear(w, 'interrupted\nHeard: "and the pier"\nmic-muted\n')
+    expect(w.heard.slice(2)).toEqual([{ session: w.sid, text: '[voice] and the pier' }])
+    w.heard.length = 2
     await hear(w, 'mic-muted\n')
     await hear(w, 'dropped 2\n')
     expect(w.heard.length).toBe(2)

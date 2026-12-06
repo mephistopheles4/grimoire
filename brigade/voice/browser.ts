@@ -98,6 +98,8 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
   /** What was said in this voice, the newest last, and the spoken lines as last read. */
   let lines: Line[] = []
   let spokenSeen: string[] = []
+  /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
+  let isOver = false
 
   const web = openWeb({
     page: browserVoicePage(),
@@ -209,10 +211,11 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
     if (!isSame(asker, holder)) return { refused: SEAT_REFUSALS.holder }
     if (heard.ended === true) {
       forget()
+      isOver = true
       return {}
     }
     if (typeof heard.text !== 'string') return { refused: SEAT_REFUSALS.state }
-    if (!isOnNow()) return {}
+    if (isOver || !isOnNow()) return {}
     try {
       const line = heardLine(heard.text)
       add({ ...line, text: line.text.slice(0, MAX_TEXT) })
@@ -237,6 +240,7 @@ export function openVoiceBrowser({ opener, answered, failed, home }: VoiceBrowse
     if (started) {
       // A new holder, or a new voice of the same chat: the list starts empty (0035, S3.4).
       holder = asker
+      isOver = false
       forget()
     }
     if (wanted) return openInTurn(wanted.isInPane === true, asker)
