@@ -86,7 +86,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | Build command | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` |
 | Enable Preview Builds | on (decision 418) |
-| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped, then this command, which builds again with the preflight before `cf previews deploy` |
+| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped; this command then makes the same checks as the production Deploy command (git, `predeploy.mjs`, a clean reinstall) before `cf previews deploy` |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
 | Build variable, no install of Cloudflare's own | `SKIP_DEPENDENCY_INSTALL` = `1` |
