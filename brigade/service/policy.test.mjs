@@ -202,11 +202,12 @@ test('GRIM-224: at the start, the entries of a member whose record has ended go,
     id, name: id.slice(0, 4), harness: 'stand-in', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', id.slice(0, 4)), issue: 'GRIM-1', starter: 'c-1', lead: 'c-1', leadGone: true, depth: 1,
     state, stateAt: Date.now(), heartbeat: Date.now(), answered: [],
   });
-  const [ended, live] = ['e'.repeat(32), 'f'.repeat(32)];
+  const [ended, done, live] = ['e'.repeat(32), 'd'.repeat(32), 'f'.repeat(32)];
   writeFileSync(join(records, `${ended}.json`), JSON.stringify({ ...record(ended, 'failed'), reason: 'crash' }));
+  writeFileSync(join(records, `${done}.json`), JSON.stringify(record(done, 'done')));
   writeFileSync(join(records, `${live}.json`), JSON.stringify(record(live, 'working')));
   const listed = (id, member) => ({ id, member, name: member.slice(0, 4), lead: 'c-1', harness: 'stand-in', kind: 'execute', lines: 1, isCut: false, why: 'timed out', at: Date.now() - 1 });
-  writeFileSync(listFile(), JSON.stringify([listed('of-ended', ended), listed('of-live', live)]));
+  writeFileSync(listFile(), JSON.stringify([listed('of-ended', ended), listed('of-done', done), listed('of-live', live)]));
   await serve();
   assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id }) => id), ['of-live']);
 });

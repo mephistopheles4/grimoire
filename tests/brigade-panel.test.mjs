@@ -1190,7 +1190,7 @@ test('GRIM-224: an entry reads as passed or timed out, and one whose title was n
   const timedOut = await openPage({ ownerList: [entry('', { why: 'timed out', title: '', note: undefined, isKept: false, canAllow: false })] });
   assert.match(timedOut.seen(), /Timed out: tide-tables asked for permission/);
   assert.match(timedOut.seen(), /Nobody answered it in time; it was denied\./);
-  assert.match(timedOut.seen(), /Its title was not kept when the service started again\./);
+  assert.match(timedOut.seen(), /Its title was not kept when the Brigade service started again\./);
   assert.ok(timedOut.find('Leave'));
 });
 
