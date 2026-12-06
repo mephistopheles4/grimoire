@@ -71,8 +71,6 @@ async function cloud() {
   const auth = { Authorization: `Bearer ${key}` };
   const log = join(dir, 'generations.json');
   const generations = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : [];
-  const usage = async () => (await (await fetch('https://openrouter.ai/api/v1/key', { headers: auth })).json())?.data?.usage;
-  const before = await usage();
   for (const { line, file } of todo) {
     const role = plan.roles[line.who];
     const res = await fetch('https://openrouter.ai/api/v1/audio/speech', {
@@ -86,10 +84,17 @@ async function cloud() {
     console.log(`spoke ${line.id} with ${role.voice}`);
   }
   writeFileSync(log, JSON.stringify(generations, null, 2));
-  // The key's running total can lag a few seconds behind; a short wait reads it settled.
-  await new Promise(done => setTimeout(done, 8000));
-  const after = await usage();
-  if (typeof before === 'number' && typeof after === 'number') console.log(`OpenRouter cost of this run: $${(after - before).toFixed(4)}`);
+  // The cost, line by line. The key's running total lags behind, so each generation is asked for
+  // its own cost, which takes a few seconds to be known.
+  await new Promise(done => setTimeout(done, 10000));
+  let total = 0;
+  let known = 0;
+  for (const g of generations.slice(-todo.length)) {
+    const res = await fetch(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(g.generation)}`, { headers: auth });
+    const cost = res.ok ? (await res.json())?.data?.total_cost : undefined;
+    if (typeof cost === 'number') { total += cost; known++; }
+  }
+  console.log(`OpenRouter cost of this run: $${total.toFixed(4)} (${known} of ${todo.length} lines priced)`);
 }
 
 async function voices() {

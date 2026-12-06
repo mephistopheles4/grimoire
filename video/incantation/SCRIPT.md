@@ -1,6 +1,6 @@
 # How Incantation works: the script
 
-A third cut, 120 seconds, 1920 × 1080. The hook is being away from the desk:
+A fourth cut, 119 seconds, 1920 × 1080. The hook is being away from the desk:
 you're in the kitchen making dinner, and by voice you keep the work on your
 computer moving. One voice turn is the spine: you start voice before you step
 away, ask how the tests went, hear the answer, ask for a fix, say yes, talk
@@ -8,8 +8,8 @@ over Claude, and end it. Every name, file and test in it is made up.
 
 Three voices. **Everly** is Claude: the Phonon voice Incantation speaks
 with, made on this computer, so Claude sounds as it does in a real session.
-**Fenrir** narrates, calm and steady, and **Sulafat** is you, quick and
-casual; both are Gemini 3.8 Flash TTS voices, made through OpenRouter. The lines
+**Fenrir** narrates, calm and steady, and **Vindemiatrix** is you, warm and
+relaxed; both are Gemini 3.8 Flash TTS voices, made through OpenRouter. The lines
 themselves are in [`lines.json`](lines.json); the times are in
 [`index.html`](index.html).
 
