@@ -20,19 +20,40 @@ SEED = 7
 
 lines_path, out_dir, voice_dir = sys.argv[1:4]
 script = json.load(open(lines_path, encoding="utf-8"))
+cloud_roles = set((script.get("cloud") or {}).get("roles", {}))
+cloud_index = os.path.join(os.path.dirname(voice_dir), "cloud", "index.json")
+cloud_files = json.load(open(cloud_index, encoding="utf-8")) if cloud_roles else {}
 tts = ptts.TTS(lang="en")
 known = set(tts.voices)
-for name in sorted(set(script["voices"].values())):
-    if name in known or name == "Everly":
+for who, name in sorted(script["voices"].items()):
+    if who in cloud_roles or name in known or name == "Everly":
         continue
     path = os.path.join(voice_dir, name + ".safetensors")
     tts.add_voice(name, path)
 
 rate = tts.sample_rate
+
+
+def read_cloud(path):
+    # The WAV make.mjs kept from OpenRouter: 16-bit mono. Brought to Phonon's rate, so every line
+    # is mixed and measured the same way.
+    with wave.open(path, "rb") as w:
+        assert w.getnchannels() == 1 and w.getsampwidth() == 2, path
+        src = w.getframerate()
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768
+    if src != rate:
+        n = int(round(len(a) * rate / src))
+        a = np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), a).astype(np.float32)
+    return a
+
+
 report = {}
 for line in script["lines"]:
     voice = script["voices"][line["who"]]
-    a = np.asarray(tts.synth(line["text"], voice=voice, seed=SEED), dtype=np.float32)
+    if line["who"] in cloud_roles:
+        a = read_cloud(cloud_files[line["id"]])
+    else:
+        a = np.asarray(tts.synth(line["text"], voice=voice, seed=SEED), dtype=np.float32)
     # Trim the silence the model leaves at each end, then keep 60 ms of air.
     loud = np.nonzero(np.abs(a) > 0.01)[0]
     if loud.size:

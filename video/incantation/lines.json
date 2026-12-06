@@ -1,8 +1,15 @@
 {
   "voices": {
-    "narrator": "Preston",
+    "narrator": "Fenrir",
     "claude": "Everly",
-    "you": "Micah"
+    "you": "Sulafat"
+  },
+  "cloud": {
+    "model": "google/gemini-3.8-flash-tts",
+    "roles": {
+      "narrator": { "voice": "Fenrir", "instructions": "A calm, steady narrator: unhurried and clear, explaining something simple to a friend." },
+      "you": { "voice": "Sulafat", "instructions": "Quick and casual, like someone calling out from the kitchen while cooking." }
+    }
   },
   "lines": [
     { "id": "n01", "who": "narrator", "text": "You're in the kitchen, making dinner, and your work is on the computer in the other room. What if you could keep it moving, out loud?" },
