@@ -57,7 +57,6 @@
  * @typedef {object} ShownRow
  * @property {unknown} item
  * @property {string | undefined} word
- * @property {boolean} canDismiss
  * @typedef {'desktop' | 'terminal' | 'panel'} Surface
  * @typedef {1 | 2 | 3} Level
  */
@@ -114,8 +113,9 @@ export const SESSION_HINTS = {
 
 /** The Sessions tab, decided once for both surfaces (spec 0032, S4): its three
  *  groups in order, each with its title, count and empty hint, the rows of
- *  Working and Done and stopped in the order given, each with whether it
- *  offers Dismiss there, and the count Waiting on you shows. A row is the
+ *  Working and Done and stopped in the order given, and the count Waiting on
+ *  you shows. Whether a row offers Dismiss is `canDismiss`, which each surface
+ *  asks where it draws the button. A row is the
  *  caller's own value, carried as `item`, so each surface draws its own row;
  *  a row of no known group (a card of no known status) is in none (S3.3, 2).
  *  `hidden` is how many rows the surface's own dismissed list keeps out.
@@ -126,7 +126,7 @@ export function sessionsView({ surface, rows, todos = [], requests = 0, hidden =
   /** @param {string} key */
   const of = key => rows
     .filter(row => row.group === key)
-    .map(row => ({ item: row.item, word: row.word, canDismiss: canDismiss(row.word, surface) }))
+    .map(row => ({ item: row.item, word: row.word }))
   const waiting = requests + todos.filter(todo => !todo.done && !todo.ticked).length
   const group = (key, count, list) => ({ key, title: SESSION_GROUPS.get(key) ?? '', count, hint: hints[key] ?? '', rows: list })
   const working = of('working')
