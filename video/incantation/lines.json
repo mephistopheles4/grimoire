@@ -1,0 +1,36 @@
+{
+  "voices": {
+    "narrator": "Fenrir",
+    "claude": "Everly",
+    "you": "Vindemiatrix"
+  },
+  "cloud": {
+    "model": "google/gemini-3.8-flash-tts",
+    "roles": {
+      "narrator": { "voice": "Fenrir", "instructions": "A calm, steady narrator: unhurried and clear, explaining something simple to a friend." },
+      "you": { "voice": "Vindemiatrix", "instructions": "Warm, relaxed and natural." }
+    }
+  },
+  "lines": [
+    { "id": "n01", "who": "narrator", "text": "You're in the kitchen, making dinner, and your work is on the computer in the other room. What if you could keep it moving, out loud?" },
+    { "id": "n02", "who": "narrator", "text": "Before you step away, type slash incantation. It warms up its voice on your own computer, and opens the mic." },
+    { "id": "c01", "who": "claude", "text": "Hi. I'm listening. What shall we look at?" },
+    { "id": "y01", "who": "you", "text": "How did the test run go?" },
+    { "id": "n03", "who": "narrator", "text": "Every thirty milliseconds, it strips out the echo of its own voice, and checks that you are really speaking." },
+    { "id": "c02", "who": "claude", "text": "One sec." },
+    { "id": "n04", "who": "narrator", "text": "When you pause, it waits a moment. If you sound unfinished, it waits longer. It never cuts you off sooner." },
+    { "id": "n05", "who": "narrator", "text": "Parakeet turns your words into text, right on your computer. Only the text goes to Claude. No audio leaves your machine." },
+    { "id": "c03", "who": "claude", "text": "Two tests failed, both on the same timeout. Want the details?" },
+    { "id": "n06", "who": "narrator", "text": "Claude answers out loud, one short fact at a time, and Phonon speaks it, locally too." },
+    { "id": "y02", "who": "you", "text": "No, fix the timeout, and run them again." },
+    { "id": "c04", "who": "claude", "text": "So you want me to fix the timeout, and run the tests again. Shall I?" },
+    { "id": "y03", "who": "you", "text": "Go ahead." },
+    { "id": "n07", "who": "narrator", "text": "Anything that changes your work, it says back first, and it acts only on a clear yes." },
+    { "id": "c05", "who": "claude", "text": "Fixed it, and all twelve tests passed. While I was in there, I noticed the" },
+    { "id": "y04", "who": "you", "text": "Thanks. File an issue to tidy the timeouts later." },
+    { "id": "c06", "who": "claude", "text": "I'll file that as a new issue now." },
+    { "id": "n08", "who": "narrator", "text": "Talk over it at any time. It stops at once, and listens." },
+    { "id": "y05", "who": "you", "text": "That's all." },
+    { "id": "n09", "who": "narrator", "text": "Say that's all, and the mic closes. Dinner's ready, and so is the work. Incantation. Think out loud together." }
+  ]
+}
