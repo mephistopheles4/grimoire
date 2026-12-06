@@ -128,9 +128,12 @@ test('the paths are built from the plugin root and the person\'s home, in the ho
 });
 
 test('the relay writes no file, reads no file, and keeps no heard text: its only state is flags, a queue, three counts and the binding a reload keeps', () => {
-  for (const banned of [/\$\.fs\.write/, /\$\.fs\.read/, /\$\.store\./, /\$\.state\.(?!get\(kept\)|set\(kept, \{ session(?:: '', at: 0|, at) \}\))/, /\$\.ui\.log/, /writeFile/, /appendFile/, /console\./]) {
+  for (const banned of [/\$\.fs\.write/, /\$\.fs\.read/, /\$\.store\./, /\$\.state\.(?!get\(kept\)|get\(startKey\)|set\(kept, \{ session(?:: '', at: 0|, at) \}\))/, /\$\.ui\.log/, /writeFile/, /appendFile/, /console\./]) {
     assert.doesNotMatch(SOURCE, banned, String(banned));
   }
+  // It reads the chat's start (an id and a transcript path) only to find the config folder for the
+  // voice page's calls (spec 0035, S3.2), which keep no heard text here.
+  assert.match(SOURCE, /const startKey = \{ plugin: 'grimoire', key: 'start' \} as const/);
   // The one file it names is the listener's status file, which it stats and never opens.
   assert.match(SOURCE, /\$\.fs\.stat\(statusFile/);
 });

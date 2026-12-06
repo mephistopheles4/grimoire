@@ -1,5 +1,15 @@
 import type { EngineInterface, On } from 'claude-code'
 
+import {
+  askPage,
+// @ts-ignore TS5097: Node needs the extension.
+} from './browser-panel.ts'
+import {
+  SESSION_ID, dataPlace,
+// @ts-ignore TS5097: Node needs the extension.
+} from './roster.ts'
+import type { VoiceInput } from './start-run.ts'
+
 // Incantation's relay and nudge, in grimoire's own mod. Three jobs, none of them drawn in the pane,
 // and no lead tool reads them:
 //
@@ -15,6 +25,11 @@ import type { EngineInterface, On } from 'claude-code'
 // All three act only in a bound session: the main thread of the one whose own `tool.call` ran
 // incantation's `listen.mjs start`, in any turn. No heard text is written anywhere; the only counts
 // kept are three numbers in this module's memory.
+//
+// The relay also hands each heard line to the Brigade service, for the voice page of this chat
+// (docs/spec/0035-voice-page-shows-who-said-what.md, S3.1 and S3.2): once, when the engine takes its
+// delivery, and never for one that was dropped. It reads no answer, and nothing that the service does
+// changes what reaches the chat.
 //
 // A reload of the plugin starts this module again and ends its wait, while the listener goes on. So the
 // binding alone is also kept in the session's plugin state, as the session's id and a time, and the new
@@ -69,6 +84,15 @@ export const worthATurn = (out: string): boolean =>
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
 export const joinPending = (items: readonly string[]): string =>
   items.length === 1 ? items[0]! : `${LABEL} ${items.map(t => t.replace(/^\[voice\] /, '')).join(' | then: ')}`
+
+const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
+/** The person's words in a delivery, each with its tag, in order: notices are not words (0035, S3.1). */
+export const heardOf = (out: string): string[] =>
+  out
+    .split('\n')
+    .map(l => HEARD_LINE.exec(l.trimEnd())?.[1])
+    .filter((words): words is string => words !== undefined)
+    .map(words => `${LABEL} ${words.replace(/\\(["\\])/g, '$1')}`)
 
 /** A delivery that is only `progress-due`: the one kind the mod may speak for. */
 export const onlyProgress = (out: string): boolean => {
@@ -173,7 +197,8 @@ function isOwnCall(e: Call, root: unknown): boolean {
 }
 
 type Piece = { stream?: unknown; text?: unknown }
-type Held = { text: string; progress: boolean }
+/** A delivery that waits to go, with the heard lines it holds for the voice page. */
+type Held = { text: string; progress: boolean; heard: string[] }
 
 export type RelayStats = { relayed: number; refused: number; dropped: number }
 
@@ -196,6 +221,26 @@ let progressTimer: { cancel: () => void } | undefined
 // What the session does now or did last, in words that may be spoken. A new call replaces it.
 type Step = { words: string; running: boolean }
 let step: Step | undefined
+// The calls to the Brigade service for the voice page, one at a time and in order.
+let telling: Promise<unknown> = Promise.resolve()
+// What voice-page.ts's `started` atom holds, read the way `read` reads it.
+const startKey = { plugin: 'grimoire', key: 'start' } as const
+
+// One call: a heard line of this chat, or the end of its voice. No answer is read, and an error is dropped unread.
+async function tellService($: EngineInterface, heard: { text: string } | { ended: true }): Promise<void> {
+  const session = await $.session.id()
+  const { value } = await $.state.get(startKey)
+  const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
+  const { config } = dataPlace($.plugin.root, $.plugin.name, start)
+  if (config === undefined || !SESSION_ID.test(session)) return
+  const voice: VoiceInput = { heard: { session, ...heard } }
+  await askPage($, { config, voice })
+}
+
+// Hands the heard lines of deliveries the engine took to the voice page. A failure there is not the relay's.
+function tell($: EngineInterface, taken: readonly Held[]): void {
+  for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellService($, { text })).catch(() => undefined)
+}
 
 /** The counts, for the tests. */
 export const relayStats = (): Readonly<RelayStats> => stats
@@ -238,7 +283,10 @@ async function keepBinding($: EngineInterface, mine: number): Promise<void> {
 // The binding ends, here and for a reload. A closing notice (stopped, a listener error) is kept to go
 // out; otherwise what is held is dropped.
 function unbind($: EngineInterface, flush = false): void {
+  const wasBound = bound
   release(flush)
+  // The voice page's list ends with the voice. A chat that never held voice has none.
+  if (wasBound) telling = telling.then(() => tellService($, { ended: true })).catch(() => undefined)
   void $.state.set(kept, { session: '', at: 0 }).catch(() => undefined)
 }
 
@@ -268,6 +316,7 @@ async function drain($: EngineInterface): Promise<void> {
         refused = true
       }
       if (!refused) {
+        tell($, batch)
         stats.relayed += batch.length
         tries = 0
         continue
@@ -303,13 +352,13 @@ async function speakProgress($: EngineInterface): Promise<void> {
   void $.process.run(['node', nudgeScript(root), 'progress', ...when], options).catch(() => undefined)
 }
 
-function hold($: EngineInterface, text: string, progress: boolean): void {
+function hold($: EngineInterface, text: string, progress: boolean, heard: string[] = []): void {
   if (progress && !busy) return // nothing works, so there is nothing to report on
   if (droppedOwed > 0 && !progress) {
-    pending.push({ text: `${LABEL} dropped ${droppedOwed}`, progress: false })
+    pending.push({ text: `${LABEL} dropped ${droppedOwed}`, progress: false, heard: [] })
     droppedOwed = 0
   }
-  pending.push({ text, progress })
+  pending.push({ text, progress, heard })
   if (progress) {
     progressTimer?.cancel()
     progressTimer = $.clock.after(PROGRESS_FALLBACK_MS, () => void speakProgress($))
@@ -360,7 +409,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
     backoff = BACKOFF_MS
     delivered = true
     const text = relayText(out)
-    if (text) hold($, text, onlyProgress(out))
+    if (text) hold($, text, onlyProgress(out), heardOf(out))
     // The listener stopped, or its own error ends the binding; the notice still goes out.
     if (/^stopped$/m.test(out) || /^listener error (?!waiting|ended)/m.test(out)) return unbind($, true)
   }
@@ -453,6 +502,7 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
   progressTimer?.cancel()
   progressTimer = undefined
   stats.relayed += batch.length
+  tell($, batch)
   const ctx = Array.isArray(r.context) ? (r.context as string[]) : []
   return { ...r, context: [...ctx, `${joinPending(batch.map(b => b.text))} ${HEARD_WHILE_WORKING}`] }
 }
