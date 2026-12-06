@@ -229,14 +229,51 @@ test('claim 5: at level 3 a new to-do needs an open waiting entry', async () => 
   assert.deepEqual(await set(todo('new')), { value: { cards: 0, todos: 1 } });
 });
 
-test('claim 5: a full log drops what the owner has read, and refuses when nothing can go', () => {
+const stamped = (i, over = {}) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '', ...over });
+const plantFull = (lead, over) => plant(lead, 'decisions', { kind: 'decisions', v: 1, next: MAX_ENTRIES + 1, project: null, entries: Array.from({ length: MAX_ENTRIES }, (_, i) => stamped(i, over?.(i))) });
+
+test('claim 5, spec 0036 C1 and C2: a full log drops what the owner has read, moves the rest to the archive, and refuses only when nothing can go', () => {
   const leads = leadsIn();
-  const full = Array.from({ length: MAX_ENTRIES }, (_, i) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '' }));
-  plant(A, 'decisions', { kind: 'decisions', v: 1, next: MAX_ENTRIES + 1, project: null, entries: full });
-  assert.deepEqual(leads.logDecision(A, entry()), { error: FULL });
+  plantFull(A);
+  leads.setAutonomy(A, 3, 'GRIM-1');
+  // Nothing read: the oldest moves to the first part, and the level holds.
+  assert.match(leads.logDecision(A, entry()).value, /^Logged decision 502 /);
+  assert.deepEqual(stored(A, 'archive-1').entries.map(one => one.id), ['1', '2']);
+  assert.equal(stored(A, 'archive-1').kind, 'archive');
+  assert.equal(leads.autonomy(A).level, 3);
+  // A read entry drops and is never archived.
   leads.mark(A, 'read', [{ id: '7', at: 7 }]);
-  assert.match(leads.logDecision(A, entry()).value, /^Logged decision 501 /);
+  assert.match(leads.logDecision(A, entry()).value, /^Logged decision 503 /);
   assert.ok(!leads.decisions(A).value.entries.some(one => one.id === '7'));
+  assert.ok(!stored(A, 'archive-1').entries.some(one => one.id === '7'));
+  // A log of open waits refuses, as S7 says.
+  plantFull(B, () => ({ waiting: true, pick: '' }));
+  assert.deepEqual(leads.logDecision(B, entry()), { error: FULL });
+});
+
+test('spec 0036 C5, C6: archived entries are reviewed and marked as the log\'s own, and one read is pruned from its part', () => {
+  const leads = leadsIn();
+  plantFull(A);
+  leads.logDecision(A, entry());
+  assert.equal(leads.review(A).value.logs.reduce((n, one) => n + one.log.entries.length, 0), MAX_ENTRIES + 1);
+  assert.equal(leads.toReview(A).value.total, MAX_ENTRIES + 1);
+  // Marks for archived entries are for known entries; read ones leave their part, flagged ones stay.
+  assert.deepEqual(leads.mark(A, 'flagged', [{ id: '1', at: 1 }]), { value: true });
+  plant(A, 'archive-1', { ...stored(A, 'archive-1'), entries: [stamped(0), stamped(1)] });
+  assert.deepEqual(leads.mark(A, 'read', [{ id: '2', at: 2 }]), { value: true });
+  assert.deepEqual(stored(A, 'archive-1').entries.map(one => one.id), ['1']);
+  // Mark all as read takes archived entries too.
+  assert.deepEqual(leads.markAllRead(A, leads.toReview(A).value.hash), { value: true });
+  assert.equal(leads.toReview(A).value.total, 0);
+});
+
+test('spec 0036 C8: a damaged part is never written, and the next number takes the moved entries', () => {
+  const leads = leadsIn();
+  plantFull(A);
+  plant(A, 'archive-1', '{');
+  assert.match(leads.logDecision(A, entry()).value, /^Logged decision 501 /);
+  assert.equal(readFileSync(path(A, 'archive-1'), 'utf8'), '{');
+  assert.deepEqual(stored(A, 'archive-2').entries.map(one => one.id), ['1']);
 });
 
 test('claim 8: marks are made for entries that are there, and Mark all as read only for the set that was shown', () => {
@@ -296,11 +333,11 @@ test('claim 7: with a log that takes no entry the level goes down and never up',
   assert.equal(leads.autonomy(A).level, 1);
 });
 
-/** A log at its byte cap whose entries nobody has read. */
+/** A log at its byte cap whose entries are all open waits, so nothing can drop or move (spec 0036, S7). */
 const fullLog = () => {
   const log = { kind: 'decisions', v: 1, next: 1, project: null, entries: [] };
   const room = () => 256 * 1024 - Buffer.byteLength(JSON.stringify(log));
-  while (room() > 1000) log.entries.push({ ...entry({ why: 'x'.repeat(500) }), id: `${log.next++}`, at: 1, level: 1, waiting: false, revisit: '', answers: '' });
+  while (room() > 1000) log.entries.push({ ...entry({ why: 'x'.repeat(500) }), id: `${log.next++}`, at: 1, level: 1, waiting: true, pick: '', revisit: '', answers: '' });
   for (const one of log.entries.slice(0, 2)) one.why += 'x'.repeat(Math.min(500, room()));
   assert.equal(room(), 0);
   return log;

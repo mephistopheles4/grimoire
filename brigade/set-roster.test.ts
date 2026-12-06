@@ -6798,6 +6798,9 @@ const OWN_MARKS = `${MARKS}${SEP}${SID}.json`
 const PEER = '66666666-7777-8888-9999-000000000000'
 const PEER_LOG = `${DECISIONS}${SEP}${PEER}.json`
 const PEER_MARKS = `${MARKS}${SEP}${PEER}.json`
+const ARCHIVE = `${BRIGADE}${SEP}archive`
+const ARCHIVE_1 = `${ARCHIVE}${SEP}${SID}.1.json`
+const ARCHIVE_2 = `${ARCHIVE}${SEP}${SID}.2.json`
 const LOG_TOOL = 'mcp__grimoire__log_decision'
 const ENTRY = { source: 'lead', work: 'issue 411', question: 'Which tier?', options: ['Thorough', 'Standard'], pick: 'Thorough', why: 'It is sensitive.', undo: 'Re-propose the tier.' }
 const decide = async ($: any, input: Record<string, unknown> = ENTRY): Promise<{ ok: boolean; text: string }> => {
@@ -6988,20 +6991,123 @@ test("claim 4: a full log drops its oldest read entry, its mark read from this s
   })
   await start($)
   await brigade($)
-  const before = w.text(LOG)
+  // Unread, entry 1 does not drop: since spec 0036 it moves to the archive.
   const r = await decide($)
-  expect(r.ok).toBe(false)
-  expect(r.text).toBe('log_decision refused: the decision log is full: review the Decisions tab. The decision log is unchanged; act at level 1.')
-  expect(w.text(LOG)).toBe(before)
-  // A good marks file now holds the mark: entry 1 drops, and the new id is 501.
-  seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 2)
+  expect(r.ok).toBe(true)
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+  // A good marks file now holds a read mark for entry 2: it drops, is never archived, and the new id is 502.
+  seed(w, OWN_MARKS, marksText([{ log: SID, id: '2', entryAt: 2, state: 'read', at: 5 }]), 2)
   const again = await decide($)
   expect(again.ok).toBe(true)
   const log = parsed(w, LOG)
   expect(log.entries.length).toBe(500)
-  expect(log.entries[0].id).toBe('2')
-  expect(log.entries.at(-1).id).toBe('501')
-  expect(log.next).toBe(502)
+  expect(log.entries[0].id).toBe('3')
+  expect(log.entries.at(-1).id).toBe('502')
+  expect(log.next).toBe(503)
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+})
+
+test('spec 0036 C1, C9: a log of 500 unread entries takes a 501st call, answers Logged, and draws the moved entry in To review', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
+    w.dirs(ARCHIVE)
+  })
+  const r = await decide($)
+  expect(r.ok).toBe(true)
+  expect(r.text).toMatch(/^Logged decision 501 /)
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+  await poll(w)
+  // Every entry is under To review, the archived one included, through a read of the files.
+  expect(await shows(/^1 of 501$/)).toBe(true)
+  expect((await textOf(mounted)).includes('History 501')).toBe(true)
+})
+
+test('spec 0036 C7, C8: a damaged part is never written, the next number takes the moved entries, and a refused folder refuses', async ($, on) => {
+  const w = fullLogWorld(on)
+  w.dirs(ARCHIVE)
+  w.dirs(ARCHIVE_1)
+  seed(w, ARCHIVE_2, '{')
+  await start($)
+  await brigade($)
+  expect((await decide($)).ok).toBe(true)
+  expect(w.text(ARCHIVE_2)).toBe('{')
+  expect(parsed(w, `${ARCHIVE}${SEP}${SID}.3.json`).entries.map((e: any) => e.id)).toEqual(['1'])
+  // A file where the archive folder should be: refused, as S7 says, and the log is not written.
+  w.drop(ARCHIVE)
+  w.put(ARCHIVE, { type: 'file', data: { text: 'x' } })
+  const before = w.text(LOG)
+  const r = await decide($)
+  expect(r.text).toBe('log_decision refused: path: the decision archive path failed its check. The decision log is unchanged; act at level 1.')
+  expect(w.text(LOG)).toBe(before)
+})
+
+test('spec 0036 C7: a failed archive write leaves the log unwritten and answers as a write that failed after it began', async ($, on) => {
+  const w = fullLogWorld(on)
+  w.dirs(ARCHIVE)
+  await start($)
+  await brigade($)
+  const before = w.text(LOG)
+  w.failWriteOnce = ARCHIVE_1
+  const r = await decide($)
+  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry; act at level 1 and tell the owner.')
+  expect(w.text(LOG)).toBe(before)
+})
+
+test('spec 0036 C8: a log of open waits only refuses in S7\'s words', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(DECISIONS)
+    w.dirs(MARKS)
+    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1, { waiting: true, pick: '' }))))
+  })
+  await start($)
+  await brigade($)
+  const before = w.text(LOG)
+  expect((await decide($)).text).toBe(
+    "log_decision refused: the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab. The decision log is unchanged; act at level 1.",
+  )
+  expect(w.text(LOG)).toBe(before)
+})
+
+test('spec 0036 C5: an archived entry marked read leaves its part; a flagged one stays', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText([kept(3, 300)], 4))
+    w.dirs(ARCHIVE)
+    seed(w, ARCHIVE_1, JSON.stringify({ kind: 'archive', v: 1, next: 3, project: null, entries: [kept(1, 100), kept(2, 200)] }))
+  })
+  expect(await shows(/^1 of 3$/)).toBe(true)
+  await press($, 'dflag-1-100')
+  await press($, 'dnext-2-200')
+  await w.clock.settle()
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+  // The flagged archived entry is drawn under Flagged to revisit.
+  expect((await textOf(mounted)).includes('Flagged to revisit 1')).toBe(true)
+})
+
+test('spec 0036 C5: a prune whose write fails leaves the mark written and the part as it was', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText([kept(3, 300)], 4))
+    w.dirs(ARCHIVE)
+    seed(w, ARCHIVE_1, JSON.stringify({ kind: 'archive', v: 1, next: 3, project: null, entries: [kept(1, 100), kept(2, 200)] }))
+  })
+  const before = w.text(ARCHIVE_1)
+  w.failWriteOnce = ARCHIVE_1
+  await press($, 'dnext-1-100')
+  await w.clock.settle()
+  expect(parsed(w, OWN_MARKS).marks.map((m: any) => [m.id, m.state])).toEqual([['1', 'read']])
+  expect(w.text(ARCHIVE_1)).toBe(before)
+})
+
+test('spec 0036 C7: a failed log write after the archive write leaves each entry drawn once', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
+    w.dirs(ARCHIVE)
+  })
+  w.failWriteOnce = LOG
+  const r = await decide($)
+  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry; act at level 1 and tell the owner.')
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
+  await poll(w)
+  expect(await shows(/^1 of 500$/)).toBe(true)
 })
 
 test('claim 5: an own log that fails its strict check is never overwritten, and the refusal names no path', async ($, on) => {
@@ -7320,11 +7426,10 @@ test("issue 509: a read mark in another session's marks file counts for nothing,
   seed(w, PEER_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 2)
   await start($)
   await brigade($)
-  const before = w.text(LOG)
+  // Entry 1 counts as unread: it moves to the archive (spec 0036) and is never dropped.
   const r = await decide($)
-  expect(r.ok).toBe(false)
-  expect(r.text).toMatch(/the decision log is full/)
-  expect(w.text(LOG)).toBe(before)
+  expect(r.ok).toBe(true)
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
   expect(readsOf(w, PEER_MARKS)).toBe(0)
   expect(w.log.filter(l => l.startsWith('list ') && /brigade.marks/.test(l))).toEqual([])
 })
@@ -7582,10 +7687,10 @@ test('claim 4: this session\'s marks file dated ahead marks nothing read for the
     seed(w, LOG, logText(Array.from({ length: 500 }, (_, i) => kept(i + 1, i + 1))))
     seed(w, OWN_MARKS, marksText([{ log: SID, id: '1', entryAt: 1, state: 'read', at: 5 }]), 10_000_000_000_000)
   })
-  const before = w.text(LOG)
+  // Entry 1 counts as unread: it moves to the archive (spec 0036) and is never dropped.
   const r = await decide($)
-  expect(r.text).toMatch(/the decision log is full/)
-  expect(w.text(LOG)).toBe(before)
+  expect(r.ok).toBe(true)
+  expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
 })
 
 test('claim 19: History draws at most 50 rows until Show more is pressed', async ($, on) => {
@@ -10119,12 +10224,15 @@ for (const [what, raise] of RAISES) {
   })
 }
 
-test('#497: with no entry the owner has read, a raise on a log at its byte cap still fails, and nothing drops', async ($, on) => {
-  const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, nearCapLog(100)))
-  const before = w.text(LOG)
-  expect((await typedLevel($, 'auto')).text).toBe('Not set: the decision log could not be written')
-  expect((await readLevel($)).text).toBe(LEVEL_1)
-  expect(w.text(LOG)).toBe(before)
+test('#497, spec 0036 S4.2: with no entry the owner has read, a raise on a log at its byte cap moves the oldest to the archive, and nothing drops', async ($, on) => {
+  const w = await decisionsPane(on, $, 'desktop', w => {
+    seed(w, LOG, nearCapLog(100))
+    w.dirs(ARCHIVE)
+  })
+  expect((await typedLevel($, 'auto')).text).toBe('Autonomy set to 2 (Auto).')
+  expect((await readLevel($)).text).toBe(LEVEL_2)
+  expect(parsed(w, LOG).entries.at(-1).source).toBe('owner')
+  expect(parsed(w, ARCHIVE_1).entries[0].id).toBe('1')
 })
 
 test('C10: a level command of 1 or 2 below the level in force lowers at once, logged after; one of the level in force writes nothing; a 2 above it is logged first', async ($, on) => {
@@ -13167,6 +13275,29 @@ test('spec 0006 C8: a member whose session file vanishes is noted once', async (
   await w.clock.advance(140000)
   expect(quietNotes(seen).length).toBe(1)
   expect(String(quietNotes(seen)[0].text)).toContain('build-q went idle or stopped')
+  await w.clock.advance(300000)
+  expect(quietNotes(seen).length).toBe(1)
+})
+
+test("spec 0006 C15: the poll hands the check the service's records: a carded Codex member and one with no card are noted when their turns end", async ($, on) => {
+  const w = sendingWorld(on)
+  const seen = submits(on)
+  w.dirs(SERVICE_RECORDS)
+  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'working', stateAt: w.clock.now() })
+  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'working', stateAt: w.clock.now() })
+  await start($)
+  await brigade($)
+  await call($, roster(card('cx-carded')))
+  liveRows(w, [])
+  await w.clock.advance(10000)
+  putRecord(w, 1, { name: 'cx-carded', harness: 'codex', state: 'idle', stateAt: w.clock.now() })
+  putRecord(w, 2, { name: 'cx-alone', harness: 'antigravity', state: 'done', stateAt: w.clock.now() })
+  await w.clock.advance(110000)
+  expect(quietNotes(seen)).toEqual([])
+  await w.clock.advance(20000)
+  expect(quietNotes(seen).map(e => e.text)).toEqual([
+    'Brigade (plugin note): cx-carded, cx-alone went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
+  ])
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)
 })
