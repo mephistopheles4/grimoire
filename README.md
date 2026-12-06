@@ -75,7 +75,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | Git branch (production) | `site` |
 | Root directory | empty, or `/` |
 | API token | the one Workers Builds creates when the Worker is connected to GitHub |
-| Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
+| Build command | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` |
 | Enable Preview Builds | off at first; on only after the fork gate passes |
 | Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
