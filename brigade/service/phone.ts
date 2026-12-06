@@ -1,0 +1,572 @@
+// The phone listener: the Incantation page for phones on the same network, over HTTPS on one private
+// interface, while the owner's switch is on (docs/spec/0034-incantation-from-a-phone.md, S4, S6 and S7).
+// It holds the joined phones and the checks. It hears and says nothing itself: a phone's calls go to the
+// same answers as the page on this computer, but for the ones a phone may not make. It logs counts only.
+
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import https from 'node:https'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Socket } from 'node:net'
+import { join } from 'node:path'
+import type { Duplex } from 'node:stream'
+import { finished } from 'node:stream/promises'
+import { nameOf, openPhoneStore, tagOf } from './phone-store.ts'
+import type { Phone, PhoneStore } from './phone-store.ts'
+import { PHONE_SAYS } from './words.ts'
+
+/** The one interface the service may listen on, or why there is none (S4.2). */
+export type Network = { address: string; name: string } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
+
+/** What TLS serves: the PFX and its passphrase, as S5.1 keeps them, or a PEM pair, for the tests. */
+export type Tls = { pfx: Buffer; passphrase: string } | { cert: string; key: string }
+
+export type Certificate = {
+  /** The certificate for this network, unwrapped into memory, or why there is none. `none` makes one. */
+  load(network: { address: string; name: string }): Promise<{ tls: Tls; endsAt: number; sha256: string } | { refused: 'none' | 'other' | 'failed' }>
+  /** Makes a new one, for this network, and keeps it wrapped (S5.1). Answers whether it did. */
+  make(network: { address: string; name: string }): Promise<boolean>
+  /** Deletes what is kept of it. */
+  erase(): void
+}
+
+/** Why nothing listens while the switch is on (S4.4, S5.5). */
+export type Why = Exclude<Extract<Network, { refused: string }>['refused'], never> | 'port' | 'expired' | 'certificate'
+
+/** What the band and `/incantation phones` show. Names and addresses go to this computer's own band alone (S10). */
+export type PhoneStatus = {
+  isOn: boolean
+  /** The address to open on a phone, while something listens. */
+  link?: string
+  why?: Why
+  /** When the certificate ends, and its SHA-256 for an owner who checks it in the browser. */
+  endsAt?: number
+  sha256?: string
+  phones: { id: string; person: string; phone: string; mine: boolean; address: string; seenAt: number }[]
+}
+
+export type PhoneOptions = {
+  /** The service's state folder: `phones.json` and the switch are kept there. */
+  folder: string
+  port: number
+  readNetwork(): Promise<Network>
+  /** Changes when an address of this computer does. */
+  interfaces(): string
+  certificate: Certificate
+  /** The page a phone gets, and its `Content-Security-Policy`. */
+  page: { html: string; policy: string }
+  /** Answers one call of the voice page, as for the page on this computer. */
+  answerPage(body: unknown): Promise<object>
+  /** Hears that what the band shows has changed. */
+  changed?(): void
+  /** Hears of one counted event: a refusal by its reason, a connection, a disconnection. Nothing else. */
+  counted?(what: string): void
+  failed?(what: string, problem: unknown): void
+  now?(): number
+  /** Here for the tests. */
+  recheckMs?: number
+  lookMs?: number
+}
+
+export type PhoneAccess = {
+  /** Turns the switch on and listens, if this network allows. */
+  on(): Promise<PhoneStatus>
+  /** Turns it off: the port closes, every socket with it, and no phone stays joined (S6.5). */
+  off(): Promise<PhoneStatus>
+  /** A new certificate for the network of now (S5.4). */
+  renew(): Promise<PhoneStatus>
+  /** Off, and nothing of the feature stays: phones, certificate and switch (S6.5). */
+  erase(): Promise<PhoneStatus>
+  status(): PhoneStatus
+  disconnect(id: string): boolean
+  /** **This is me**, from this computer only (S9.3). */
+  mark(id: string, mine: boolean): boolean
+  /** What starts a line of that phone (S9.1), or undefined for one that is not joined. */
+  tagOf(id: string): string | undefined
+  /** Here for the tests: the address it listens on. */
+  listening(): { address: string; port: number } | undefined
+  close(): void
+}
+
+export const COOKIE = '__Host-grimoire-phone'
+export const KEY_HEADER = 'x-grimoire-phone'
+const SWITCH_FILE = 'phone.on'
+
+const RECHECK_MS = 30 * 1000
+const LOOK_MS = 2 * 1000
+const READ_MS = 5 * 1000
+const HANDSHAKE_MS = 10 * 1000
+const HEADERS_MS = 10 * 1000
+const CALL_MS = 30 * 1000
+const TICKET_MS = 30 * 1000
+const MAX_CONNECTIONS = 8
+const MAX_PER_ADDRESS = 2
+const MAX_BODY = 64 * 1024
+const MAX_FRAME = 64 * 1024
+const MAX_PER_SECOND = 64 * 1024
+
+/** What a phone may call (S7.6). `voice_start` is not here: a phone cannot start voice. */
+const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute', 'voice_stop'])
+/** The acts of `voice_mute` a phone may ask for. Unmute would open this computer's mic (S8.3). */
+const PHONE_ACTS = new Set(['mute', 'mute-voice', 'unmute-voice'])
+
+const HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  Connection: 'close',
+}
+
+const METHODS = new Map([['/', 'GET'], ['/join', 'POST'], ['/ticket', 'POST'], ['/call', 'POST']])
+
+async function reply(response: ServerResponse, status: number, body = '', headers: { [name: string]: string | string[] } = {}): Promise<void> {
+  response.writeHead(status, { ...HEADERS, ...headers }).end(body)
+  await finished(response).catch(() => {})
+}
+
+const replyJson = (response: ServerResponse, value: object, headers: { [name: string]: string | string[] } = {}) =>
+  reply(response, 200, JSON.stringify(value), { 'Content-Type': 'application/json', ...headers })
+
+async function bodyOf(request: IncomingMessage): Promise<string | undefined> {
+  const parts: Buffer[] = []
+  let size = 0
+  for await (const part of request) {
+    size += part.length
+    if (size <= MAX_BODY) parts.push(part)
+  }
+  return size <= MAX_BODY ? Buffer.concat(parts).toString('utf8') : undefined
+}
+
+function parsed(body: string): unknown {
+  try {
+    return JSON.parse(body)
+  } catch {
+    return undefined
+  }
+}
+
+/** The value of one cookie, when the request carries it exactly once. */
+function cookieOf(request: IncomingMessage, name: string): string | undefined {
+  const found = (request.headers.cookie ?? '').split(';').map(part => part.trim()).filter(part => part.startsWith(`${name}=`))
+  return found.length === 1 ? found[0].slice(name.length + 1) : undefined
+}
+
+const sha = (text: string) => createHash('sha256').update(text).digest()
+const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
+
+/** One frame from the server: never masked, never fragmented. */
+export function frameOf(opcode: number, payload: Buffer): Buffer {
+  const length = payload.length
+  const head = length < 126 ? Buffer.from([0x80 | opcode, length]) : length < 65536 ? Buffer.alloc(4) : Buffer.alloc(10)
+  if (length >= 126 && length < 65536) {
+    head[0] = 0x80 | opcode
+    head[1] = 126
+    head.writeUInt16BE(length, 2)
+  } else if (length >= 65536) {
+    head[0] = 0x80 | opcode
+    head[1] = 127
+    head.writeBigUInt64BE(BigInt(length), 2)
+  }
+  return Buffer.concat([head, payload])
+}
+
+export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
+  const { folder, port, readNetwork, interfaces, certificate, page, answerPage, changed = () => {}, counted = () => {}, failed = () => {} } = options
+  const now = options.now ?? Date.now
+  const store: PhoneStore = openPhoneStore(folder)
+  const switchFile = join(folder, SWITCH_FILE)
+
+  let isOn = existsSync(switchFile)
+  let isClosed = false
+  let why: Why | undefined
+  let server: https.Server | undefined
+  let at: { address: string; name: string } | undefined
+  let hosts: string[] = []
+  let cert: { endsAt: number; sha256: string } | undefined
+  let seenInterfaces = interfaces()
+  /** One `on`, `off` or check at a time. */
+  let turn: Promise<unknown> = Promise.resolve()
+  const tickets = new Map<string, { id: string; cookie: Buffer; until: number }>()
+  const sockets = new Map<string, Set<Duplex>>()
+  const connections = new Set<Socket>()
+
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const mine = turn.then(work)
+    turn = mine.catch(() => {})
+    return mine
+  }
+
+  // --- listening (S4) ---
+
+  async function networkNow(): Promise<Network> {
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<Network>(done => (timer = setTimeout(() => done({ refused: 'unread' }), READ_MS)))
+    try {
+      return await Promise.race([readNetwork().catch((): Network => ({ refused: 'unread' })), late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  function stop(): void {
+    if (!server) return
+    server.close()
+    server.closeAllConnections()
+    for (const socket of connections) socket.destroy()
+    connections.clear()
+    for (const set of sockets.values()) for (const socket of set) socket.destroy()
+    sockets.clear()
+    tickets.clear()
+    server = undefined
+    at = undefined
+    hosts = []
+  }
+
+  /** Listens when the switch is on and this network allows, and says why not when it doesn't. */
+  async function check(): Promise<void> {
+    if (!isOn || isClosed) {
+      stop()
+      why = undefined
+      return
+    }
+    const network = await networkNow()
+    if ('refused' in network) {
+      stop()
+      why = network.refused
+      return
+    }
+    if (server && at?.address === network.address && at.name === network.name && cert && cert.endsAt > now()) return
+    stop()
+    let loaded = await certificate.load(network)
+    if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
+    if ('refused' in loaded) {
+      why = 'certificate'
+      return
+    }
+    cert = { endsAt: loaded.endsAt, sha256: loaded.sha256 }
+    if (loaded.endsAt <= now()) {
+      why = 'expired'
+      return
+    }
+    try {
+      server = await listen(network.address, loaded.tls)
+    } catch (problem) {
+      why = (problem as { code?: string }).code === 'EADDRINUSE' ? 'port' : 'unread'
+      return
+    }
+    if (isClosed || !isOn) return stop()
+    at = network
+    hosts = [`${network.address}:${port}`, `${network.name}.local:${port}`]
+    why = undefined
+  }
+
+  const recheck = () => inTurn(check).then(changed, problem => failed('phone check', problem))
+
+  const rechecks = setInterval(recheck, options.recheckMs ?? RECHECK_MS)
+  const looks = setInterval(() => {
+    const seen = interfaces()
+    if (seen === seenInterfaces) return
+    seenInterfaces = seen
+    void recheck()
+  }, options.lookMs ?? LOOK_MS)
+  rechecks.unref()
+  looks.unref()
+  if (isOn) void recheck()
+
+  async function listen(address: string, tls: Tls): Promise<https.Server> {
+    const made = https.createServer({ ...tls, handshakeTimeout: HANDSHAKE_MS, requestTimeout: CALL_MS, headersTimeout: HEADERS_MS, requireHostHeader: true, connectionsCheckingInterval: 500 })
+    made.maxConnections = MAX_CONNECTIONS
+    const perAddress = new Map<string, number>()
+    made.on('connection', (socket: Socket) => {
+      const from = socket.remoteAddress ?? ''
+      const count = (perAddress.get(from) ?? 0) + 1
+      if (count > MAX_PER_ADDRESS || connections.size >= MAX_CONNECTIONS) {
+        counted('refused: connections')
+        return void socket.destroy()
+      }
+      perAddress.set(from, count)
+      connections.add(socket)
+      counted('connection')
+      socket.on('error', () => {})
+      socket.on('close', () => {
+        connections.delete(socket)
+        const left = (perAddress.get(from) ?? 1) - 1
+        if (left > 0) perAddress.set(from, left)
+        else perAddress.delete(from)
+        counted('disconnection')
+      })
+    })
+    made.on('tlsClientError', (_problem, socket) => socket.destroy())
+    made.on('clientError', (_problem, socket) => socket.destroy())
+    made.on('checkExpectation', request => request.socket.destroy())
+    made.on('request', (request, response) => void receive(request, response).catch(() => response.destroy()))
+    made.on('upgrade', (request, socket) => {
+      socket.on('error', () => {})
+      try {
+        upgrade(request, socket)
+      } catch {
+        socket.destroy()
+      }
+    })
+    made.listen(port, address)
+    await Promise.race([once(made, 'listening'), once(made, 'error').then(([problem]) => Promise.reject(problem))])
+    made.on('error', () => {})
+    return made
+  }
+
+  // --- the checks of every request (S7) ---
+
+  const refuse = (response: ServerResponse, status: number, reason: string) => {
+    counted(`refused: ${reason}`)
+    return reply(response, status)
+  }
+
+  /** The joined phone that both halves of the key name. */
+  const phoneOf = (request: IncomingMessage): Phone | undefined => {
+    const header = request.headers[KEY_HEADER]
+    return store.find({ cookie: cookieOf(request, COOKIE), header: typeof header === 'string' ? header : undefined }, now())
+  }
+
+  async function receive(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const { host, origin, 'sec-fetch-site': site, 'content-type': type } = request.headers
+    // A website can point a name of its own at this computer.
+    if (host === undefined || !hosts.includes(host)) return refuse(response, 403, 'host')
+    const method = METHODS.get(request.url ?? '')
+    if (!method) return refuse(response, 404, 'path')
+    if (request.method !== method) return reply(response, 405, '', { Allow: method })
+    if (method === 'GET') {
+      return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.policy })
+    }
+    if (origin !== `https://${host}` || site !== 'same-origin') return refuse(response, 403, 'origin')
+    if (type !== 'application/json') return refuse(response, 415, 'type')
+    const body = await bodyOf(request)
+    if (body === undefined) return refuse(response, 413, 'size')
+    const value = parsed(body)
+    if (value === undefined || value === null || typeof value !== 'object') return refuse(response, 400, 'json')
+
+    if (request.url === '/join') return joinPhone(value as { person?: unknown; phone?: unknown }, request, response)
+    const phone = phoneOf(request)
+    if (!phone) return refuse(response, 401, 'key')
+    if (request.url === '/ticket') {
+      const ticket = randomBytes(32).toString('base64url')
+      tickets.set(ticket, { id: phone.id, cookie: sha(cookieOf(request, COOKIE) ?? ''), until: now() + TICKET_MS })
+      return replyJson(response, { ticket })
+    }
+    return replyJson(response, await call(phone, value as { tool?: unknown; inputs?: unknown }))
+  }
+
+  async function joinPhone({ person, phone }: { person?: unknown; phone?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const personName = nameOf(person ?? '')
+    const phoneName = nameOf(phone ?? '')
+    if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
+    const joined = store.join(personName, phoneName, request.socket.remoteAddress ?? '', now())
+    if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
+    changed()
+    const { phone: record, key } = joined
+    return replyJson(
+      response,
+      { key: key.header, person: record.person, phone: record.phone, isGuest: record.isGuest },
+      { 'Set-Cookie': `${COOKIE}=${key.cookie}; Secure; HttpOnly; SameSite=Strict; Path=/` },
+    )
+  }
+
+  async function call(phone: Phone, { tool, inputs }: { tool?: unknown; inputs?: unknown }): Promise<object> {
+    if (tool === 'phone_take' || tool === 'phone_leave') return { refused: PHONE_SAYS.noSound }
+    if (typeof tool !== 'string' || !PAGE_CALLS.has(tool)) {
+      counted('refused: call')
+      return { refused: PHONE_SAYS.call }
+    }
+    if (tool === 'voice_mute' && !PHONE_ACTS.has((inputs as { act?: unknown } | null)?.act as string)) return { refused: PHONE_SAYS.unmute }
+    void phone
+    try {
+      return await answerPage({ tool, inputs })
+    } catch (problem) {
+      failed('phone call', problem)
+      return { refused: PHONE_SAYS.failed }
+    }
+  }
+
+  // --- the WebSocket (S6.3, S7.5) ---
+
+  function upgrade(request: IncomingMessage, socket: Duplex): void {
+    const { host, origin, upgrade: asked, 'sec-websocket-key': key, 'sec-websocket-version': version, 'sec-websocket-protocol': protocol } = request.headers
+    const no = (status: number, reason: string) => {
+      counted(`refused: ${reason}`)
+      socket.end(`HTTP/1.1 ${status} No\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+    }
+    if (host === undefined || !hosts.includes(host)) return no(403, 'host')
+    if (request.url !== '/socket' || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return no(404, 'path')
+    // Android Chrome sends no Sec-Fetch-Site on an upgrade (P1), so the exact Origin, the cookie and the ticket hold it.
+    if (origin !== `https://${host}`) return no(403, 'origin')
+    if (version !== '13' || typeof key !== 'string' || Buffer.from(key, 'base64').length !== 16) return no(400, 'upgrade')
+    const ticket = typeof protocol === 'string' && !protocol.includes(',') ? protocol.trim() : ''
+    const held = tickets.get(ticket)
+    tickets.delete(ticket)
+    const cookie = cookieOf(request, COOKIE)
+    if (!held || held.until < now() || cookie === undefined || !same(held.cookie, sha(cookie))) return no(401, 'ticket')
+    if (!store.list().some(phone => phone.id === held.id)) return no(401, 'key')
+    const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC11B85`).digest('base64')
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: ${ticket}\r\n\r\n`)
+    const own = sockets.get(held.id) ?? new Set()
+    own.add(socket)
+    sockets.set(held.id, own)
+    socket.on('close', () => own.delete(socket))
+    readFrames(socket)
+  }
+
+  /** Masked, unfragmented frames of at most 64 KiB, at most 64 KiB a second. Anything else closes the socket. */
+  function readFrames(socket: Duplex): void {
+    let held = Buffer.alloc(0)
+    let second = 0
+    let sent = 0
+    const cut = (code: number, reason: string) => {
+      counted(`refused: ${reason}`)
+      const why = Buffer.alloc(2)
+      why.writeUInt16BE(code)
+      socket.end(frameOf(0x8, why))
+      socket.destroy()
+    }
+    socket.on('data', (chunk: Buffer) => {
+      held = Buffer.concat([held, chunk])
+      while (held.length >= 2) {
+        const fin = (held[0] & 0x80) !== 0
+        const opcode = held[0] & 0x0f
+        if ((held[0] & 0x70) !== 0) return cut(1002, 'frame')
+        if ((held[1] & 0x80) === 0) return cut(1002, 'unmasked')
+        if (!fin || opcode === 0) return cut(1002, 'fragment')
+        let length = held[1] & 0x7f
+        let at = 2
+        if (length === 126) {
+          if (held.length < 4) return
+          length = held.readUInt16BE(2)
+          at = 4
+        } else if (length === 127) {
+          if (held.length < 10) return
+          const long = held.readBigUInt64BE(2)
+          length = long > BigInt(MAX_FRAME) ? MAX_FRAME + 1 : Number(long)
+          at = 10
+        }
+        // Read from its header, and refused before it is read.
+        if (length > MAX_FRAME) return cut(1009, 'frame size')
+        if (held.length < at + 4 + length) return
+        const mask = held.subarray(at, at + 4)
+        const payload = Buffer.from(held.subarray(at + 4, at + 4 + length))
+        for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4]
+        held = held.subarray(at + 4 + length)
+        if (opcode === 0x8) {
+          socket.end(frameOf(0x8, Buffer.alloc(0)))
+          return
+        }
+        if (opcode === 0x9) {
+          socket.write(frameOf(0xa, payload))
+          continue
+        }
+        if (opcode === 0xa) continue
+        if (opcode !== 0x1 && opcode !== 0x2) return cut(1003, 'frame')
+        const second_ = Math.floor(now() / 1000)
+        if (second_ !== second) {
+          second = second_
+          sent = 0
+        }
+        sent += payload.length
+        if (sent > MAX_PER_SECOND) return cut(1008, 'rate')
+        // Sound comes in ticket 2 of the spec. Until then a frame is read and dropped.
+      }
+    })
+  }
+
+  // --- the switch and the owner's controls ---
+
+  function status(): PhoneStatus {
+    const phones = store.list().map(({ id, person, phone, mine, address, seenAt }) => ({ id, person, phone, mine, address, seenAt }))
+    return {
+      isOn,
+      ...(server && at ? { link: `https://${at.address}:${port}/` } : {}),
+      ...(isOn && why ? { why } : {}),
+      ...(cert ? { endsAt: cert.endsAt, sha256: cert.sha256 } : {}),
+      phones,
+    }
+  }
+
+  function setSwitch(wanted: boolean): void {
+    isOn = wanted
+    if (wanted) {
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(switchFile, '')
+    } else {
+      rmSync(switchFile, { force: true })
+    }
+  }
+
+  function dropPhone(id: string): void {
+    for (const socket of sockets.get(id) ?? []) socket.destroy()
+    sockets.delete(id)
+    for (const [ticket, held] of tickets) if (held.id === id) tickets.delete(ticket)
+  }
+
+  return {
+    on: () =>
+      inTurn(async () => {
+        setSwitch(true)
+        await check()
+        changed()
+        return status()
+      }),
+    off: () =>
+      inTurn(async () => {
+        setSwitch(false)
+        stop()
+        why = undefined
+        store.clear()
+        changed()
+        return status()
+      }),
+    renew: () =>
+      inTurn(async () => {
+        const network = await networkNow()
+        if (!('refused' in network)) await certificate.make(network)
+        stop()
+        cert = undefined
+        await check()
+        changed()
+        return status()
+      }),
+    erase: () =>
+      inTurn(async () => {
+        setSwitch(false)
+        stop()
+        why = undefined
+        cert = undefined
+        store.erase()
+        certificate.erase()
+        changed()
+        return status()
+      }),
+    status,
+    disconnect(id) {
+      const was = store.disconnect(id)
+      dropPhone(id)
+      if (was) changed()
+      return was
+    },
+    mark(id, mine) {
+      const was = store.mark(id, mine)
+      if (was) changed()
+      return was
+    },
+    tagOf(id) {
+      const phone = store.list().find(p => p.id === id)
+      return phone && tagOf(phone)
+    },
+    listening: () => (server && at ? { address: at.address, port } : undefined),
+    close() {
+      isClosed = true
+      clearInterval(rechecks)
+      clearInterval(looks)
+      stop()
+    },
+  }
+}
