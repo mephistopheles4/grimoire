@@ -296,9 +296,10 @@ const until = async isSo => {
   for (const deadline = Date.now() + 20000; !isSo(); await sleep(20)) assert.ok(Date.now() < deadline, 'it took too long');
 };
 
+// GRIM-204: an agent identity's gh folder in the session's environment is left out too, so gh reads the owner's own.
 test('claim 10: gh runs in the service\'s folder, for one named repository on github.com, without the session\'s variables', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
-  const unwanted = { GH_HOST: 'ghe.example.com', GH_FORCE_TTY: '80', CLICOLOR_FORCE: '1', CLAUDE_CODE_SESSION_ID: 'x', GRIMOIRE_BRIGADE_MEMBER: 'x' };
+  const unwanted = { GH_HOST: 'ghe.example.com', GH_CONFIG_DIR: 'agent-gh-folder', GH_FORCE_TTY: '80', CLICOLOR_FORCE: '1', CLAUDE_CODE_SESSION_ID: 'x', GRIMOIRE_BRIGADE_MEMBER: 'x' };
   withEnv(t, { ...unwanted, GH_REPO: 'someone/else' });
   const rows = JSON.stringify([pull('owner/repo', 1)]);
   const { pullRequests } = await serving(t, `require('node:fs').writeFileSync('got', JSON.stringify({ env: process.env, args: process.argv.slice(2) })); console.log(${JSON.stringify(rows)})`);

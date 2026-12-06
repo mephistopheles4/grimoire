@@ -181,6 +181,10 @@ const ENOENT = RECORDED.rejections.missing.replace(/^.*\) /, '')
 // says otherwise, so every test above the host tests keeps its meaning.
 
 const WINDOWS = { OS: 'Windows_NT', SystemRoot: 'C:\\Windows', windir: 'C:\\Windows' }
+// GRIM-204: every gh run the pane starts names the owner's own gh folder, the one gh picks
+// on Windows with GH_CONFIG_DIR unset, over whatever folder Claude Code's environment names.
+const FAKE_APPDATA = 'C:\\fake\\AppData\\Roaming'
+const OWN_GH = { GH_CONFIG_DIR: 'C:\\fake\\AppData\\Roaming\\GitHub CLI' }
 const MAC_PROBE = '/System/Library/CoreServices/SystemVersion.plist'
 const LINUX_PROBE = '/usr/bin/xdg-open'
 const PROBES = [MAC_PROBE, LINUX_PROBE]
@@ -400,7 +404,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     mcpCalls: [] as World['mcpCalls'],
     isServed: true,
     procs: [] as string[][],
-    env: { ...WINDOWS, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
+    // APPDATA (a made-up path) names the owner's own gh folder for the pane's gh runs (GRIM-204).
+    env: { ...WINDOWS, APPDATA: FAKE_APPDATA, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
     failEnv: false,
     probes: {} as Record<string, Probe>,
     probed: [] as string[],
@@ -1521,13 +1526,15 @@ async function background(on: On, $: any) {
   await w.clock.advance(10000)
   return w
 }
+// A Unix host has HOME, which names the owner's own gh folder (GRIM-204); a made-up path.
+const UNIX_HOME = { HOME: '/fake/home' }
 const macos = (w: World) => {
-  w.env = {}
+  w.env = { ...UNIX_HOME }
   w.probes = { [MAC_PROBE]: A_FILE }
 }
 // The macOS probe file is missing, so it rejects with ENOENT.
 const linux = (w: World) => {
-  w.env = {}
+  w.env = { ...UNIX_HOME }
   w.probes = { [LINUX_PROBE]: A_FILE }
 }
 
@@ -4034,7 +4041,7 @@ test('with a card carrying a pr, the open pane runs the one fixed gh list at mos
   const w = await grouped(on, $, PRS)
   expect(asked(w)).toBe(1)
   expect(w.ghCalls[0]).toEqual(GH_ARGV)
-  expect(w.ghInits[0]).toEqual({ timeoutMs: 15000 })
+  expect(w.ghInits[0]).toEqual({ timeoutMs: 15000, env: OWN_GH })
   await w.clock.advance(59000)
   expect(asked(w)).toBe(1)
   await w.clock.advance(1000)
@@ -4757,6 +4764,20 @@ test('desktop, C1: a card that names a repository opens in that repository, even
 // The harness draws a press only from the tree as last drawn, so a key can never be
 // stale here (#477 names the same limit). What it can show is C2's other half: the
 // press reads the roster as it is now, never the number or repository the key was drawn with.
+test('desktop, GRIM-204 C2 and C1: with no folder for the owner\'s own gh, the pane runs no gh and says the details are unavailable; once XDG_CONFIG_HOME is set, the next poll reads its gh folder', async ($, on) => {
+  const w = await prPane(on, $, w => {
+    w.env = { ...WINDOWS }
+  })
+  const m = await mountOn($, 'desktop')
+  await m.press({ key: 'view-prs' })
+  expect(w.procs.filter(p => p[0] === 'gh')).toEqual([])
+  expect(await textOf(m)).toContain('PR details unavailable')
+  w.env = { ...WINDOWS, XDG_CONFIG_HOME: 'C:\\fake\\xdg', APPDATA: FAKE_APPDATA }
+  await w.clock.advance(60000)
+  await w.clock.settle()
+  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_CONFIG_DIR: 'C:\\fake\\xdg\\gh' } })
+})
+
 test('desktop, C2: a press finds its card again in the current roster, by place and title', async ($, on) => {
   const w = await prPane(on, $, w => {
     w.ghOut = JSON.stringify([ghPr(341), ghPr(350)])
@@ -4825,7 +4846,7 @@ test('#560, the-pact#580 desktop: pressing a pull request link runs exactly gh p
   expect(linkViews(w)).toEqual([])
   await m.press({ key: visitKey(0, 't1', PR_LINK) })
   expect(linkViews(w)).toEqual([['gh', 'pr', 'view', '18', '--web']])
-  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r' } })
+  expect(w.ghInits.at(-1)).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'github.com/o/r', ...OWN_GH } })
   expect(w.toasts).toEqual([])
   // The issue link's button is not drawn, so there is no key to press; ghViewRun refuses an issue kind too (tests/brigade-roster-rules.test.mjs).
   expect(await m.find({ key: visitKey(1, 't2', ISSUE_LINK) })).toBeUndefined()
@@ -5621,7 +5642,7 @@ test('on macOS gh runs whatever the PATH holds, an empty or relative entry inclu
     w.dirs(BRIGADE)
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(PRS) } })
     macos(w)
-    w.env = { PATH: '/usr/bin::bin' }
+    w.env = { ...UNIX_HOME, PATH: '/usr/bin::bin' }
   })
   on('session.receive', (_: any, e: any) => e)
   await start($)
@@ -9342,9 +9363,9 @@ for (const surface of [...SURFACES, 'mobile'] as const) {
     })
     expect(asked(w)).toBe(2)
     expect(w.ghCalls[0]).toEqual(GH_ARGV)
-    expect(w.ghInits[0]).toEqual({ timeoutMs: 15000 })
+    expect(w.ghInits[0]).toEqual({ timeoutMs: 15000, env: OWN_GH })
     expect(w.ghCalls[1]).toEqual(GH_ARGV)
-    expect(w.ghInits[1]).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'other/proj' } })
+    expect(w.ghInits[1]).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'other/proj', ...OWN_GH } })
     const m = await mountOn($, surface)
     const links = openable(await nodes(m), surface)
     expect(links).toEqual(surface === 'desktop' ? ['pill-0-alpha', 'pill-1-beta'] : ['https://github.com/o/r/pull/341', `${OTHER}/7`])
@@ -9412,7 +9433,7 @@ test('claim 17: a repository is one however it is spelled: one run, and an answe
     w.ghOutBy['other/proj'] = JSON.stringify([ghPr(7, { url: 'https://github.com/OTHER/proj/pull/7' }), ghPr(8, { url: 'https://github.com/OTHER/proj/pull/8' })])
   })
   expect(asked(w)).toBe(1)
-  expect(w.ghInits[0]).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'other/proj' } })
+  expect(w.ghInits[0]).toEqual({ timeoutMs: 15000, env: { GH_REPO: 'other/proj', ...OWN_GH } })
   const m = await mountOn($, 'desktop')
   expect(pillKeys(await nodes(m))).toEqual(['pill-0-beta', 'pill-1-gamma'])
 })
@@ -12902,7 +12923,7 @@ test("spec 0019 C4: an open pull request on a card is read once a minute per rep
     w.ghOutBy['other/proj'] = JSON.stringify([otherPr(7, { isDraft: true })])
     w.watchOut['other/proj'] = JSON.stringify([watchedPr(7, 'other/proj', { isDraft: true, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })])
   })
-  expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000, env: { GH_REPO: 'o/r' } }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj' } }])
+  expect(w.watchCalls.map(c => c.init)).toEqual([{ timeoutMs: 15000, env: { GH_REPO: 'o/r', ...OWN_GH } }, { timeoutMs: 15000, env: { GH_REPO: 'other/proj', ...OWN_GH } }])
   expect(w.watchCalls[0]?.argv.slice(0, 7)).toEqual(['gh', 'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}'])
   expect(w.watchCalls[1]?.argv).toEqual(w.watchCalls[0]?.argv)
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): alpha PR 341 is ready to merge; beta PR 7 has a conflict. Act ${PR_SAYS}`])

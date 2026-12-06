@@ -28,6 +28,8 @@ import {
   dataPlace,
   ghRun,
   ghViewRun,
+  ownGhConfig,
+  withGhConfig,
   linearLabel,
   linearSlug,
   linearUrl,
@@ -1237,10 +1239,27 @@ async function hostTold($: EngineInterface): Promise<boolean> {
   }
 }
 
-// One run, built by `ghRun`: the rows it parsed, or undefined for any
-// failure, a failure to start included.
+// The owner's own `gh` folder for each `gh` run the pane starts (GRIM-204), worked
+// out by `ownGhConfig` from Claude Code's environment as it is now. Claude Code
+// hands that environment to the mod's runs, and its GH_CONFIG_DIR may name an agent
+// identity's folder that only the identity's shell shim can use; the pane's reads
+// are the owner's own, by the owner's accepted risk. Any failed read is no folder,
+// and then the caller builds no run. The value is set in the child's environment
+// alone: it is never kept, shown or logged.
+async function ownGhConfigNow($: EngineInterface): Promise<string | undefined> {
+  try {
+    const windows = windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))
+    const home = windows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
+    return ownGhConfig({ windows, xdg: await $.env.get('XDG_CONFIG_HOME'), appData: await $.env.get('APPDATA'), home })
+  } catch {
+    return undefined
+  }
+}
+
+// One run, built by `ghRun` with the owner's own folder: the rows it parsed, or
+// undefined for any failure, no folder and a failure to start included.
 async function runGh($: EngineInterface, repo?: string): Promise<ReadonlyMap<number, GhPr> | undefined> {
-  const run = ghRun(repo)
+  const run = withGhConfig(ghRun(repo), await ownGhConfigNow($))
   if (run === undefined) return undefined
   try {
     const ran = await $.process.run([...run.argv], run.init)
@@ -1269,7 +1288,7 @@ async function watchPrs($: EngineInterface, open: () => boolean, repo: string, w
   }
   let found: readonly WatchedPr[] = []
   const want = repo === '' ? ghRepo : repo
-  const run = watchRun(want)
+  const run = withGhConfig(watchRun(want), await ownGhConfigNow($))
   if (run !== undefined && (await hostTold($))) {
     if (!open()) return []
     try {
@@ -1764,7 +1783,7 @@ async function openTodoLink($: EngineInterface, id: string, parts: LinkParts) {
   if (visiting.has(id)) return
   visiting.add(id)
   try {
-    const run = ghViewRun(parts.number, parts.repo, parts.kind)
+    const run = withGhConfig(ghViewRun(parts.number, parts.repo, parts.kind), await ownGhConfigNow($))
     if (run === undefined || !(await hostTold($))) throw new Error('no run')
     const ran = await $.process.run([...run.argv], run.init)
     if (ran.exitCode !== 0) throw new Error('failed')

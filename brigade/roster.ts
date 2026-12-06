@@ -406,7 +406,7 @@ export const GH_ARGV: readonly string[] = [
  *  and, for a card's repository, that owner/name as GH_REPO, the only
  *  variable set. The base run, with no repository, sets none. A repository
  *  that fails `REPO` here builds no run. */
-export type GhRun = { argv: readonly string[]; init: { timeoutMs: number; env?: { GH_REPO: string } } }
+export type GhRun = { argv: readonly string[]; init: { timeoutMs: number; env?: { GH_REPO?: string; GH_CONFIG_DIR?: string } } }
 export function ghRun(repo?: unknown): GhRun | undefined {
   if (repo === undefined) return { argv: GH_ARGV, init: { timeoutMs: 15000 } }
   if (typeof repo !== 'string' || !REPO.test(repo)) return undefined
@@ -426,6 +426,35 @@ export function ghViewRun(number: unknown, repo: unknown, kind: unknown = 'pr'):
   // The host is pinned: gh takes `[HOST/]OWNER/REPO`, so GH_HOST and gh's own
   // default cannot move the page off github.com (the only host an answer draws for).
   return { argv: ['gh', 'pr', 'view', number, '--web'], init: { timeoutMs: 15000, env: { GH_REPO: `github.com/${repo}` } } }
+}
+
+/** The owner's own `gh` folder (GRIM-204): the one `gh` itself picks with
+ *  GH_CONFIG_DIR unset, in `gh`'s own order: XDG_CONFIG_HOME's `gh`, then, on
+ *  Windows, AppData's `GitHub CLI`, then the home folder's `.config/gh`. An
+ *  empty value counts as unset, as `gh` counts it. A set value that is not an
+ *  absolute path on its host, or holds a control character, is no folder, and
+ *  nothing below it stands in: the pane then builds no run. Claude Code hands its
+ *  own environment to the mod's runs, and a GH_CONFIG_DIR there may name another
+ *  identity's folder, which a run never reaches past its own shell shim; the
+ *  pane's reads are the owner's own (the owner's accepted risk, GRIM-204). */
+export function ownGhConfig(at: { windows: boolean; xdg: unknown; appData: unknown; home: unknown }): string | undefined {
+  const sep = at.windows ? '\\' : '/'
+  const isSet = (v: unknown) => v !== undefined && v !== ''
+  const absolute = (v: unknown): v is string =>
+    typeof v === 'string' && !/[\u0000-\u001f\u007f]/.test(v) && (at.windows ? /^(?:[A-Za-z]:[\\/]|\\\\)/.test(v) : v.startsWith('/'))
+  const under = (base: unknown, ...parts: string[]) => (absolute(base) ? [base.replace(/[\\/]+$/, ''), ...parts].join(sep) : undefined)
+  if (isSet(at.xdg)) return under(at.xdg, 'gh')
+  if (at.windows && isSet(at.appData)) return under(at.appData, 'GitHub CLI')
+  if (isSet(at.home)) return under(at.home, '.config', 'gh')
+  return undefined
+}
+
+/** A `gh` run with the owner's own folder set as GH_CONFIG_DIR over its other
+ *  variables, its argument list and limit unchanged (GRIM-204). No run, or no
+ *  folder, is no run. */
+export function withGhConfig(run: GhRun | undefined, dir: string | undefined): GhRun | undefined {
+  if (run === undefined || dir === undefined) return undefined
+  return { argv: run.argv, init: { ...run.init, env: { ...run.init.env, GH_CONFIG_DIR: dir } } }
 }
 
 /** One PR `gh` answered for, after its checks. `updatedAt` is epoch ms. */

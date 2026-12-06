@@ -131,8 +131,10 @@ export function openPullRequests({ folder, leads, members, runs = run }: { folde
     known.delete(repo)
     known.set(repo, now)
     startedAt = [...startedAt, now.askedAt].slice(-MAX_RUNS)
-    // The last two would put colours in what it prints.
-    const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
+    // The last two would put colours in what it prints. GH_CONFIG_DIR goes too (GRIM-204): Claude Code's
+    // environment may name an agent identity's folder, which only that identity's shell shim can use, so
+    // `gh` reads the owner's own folder, by the owner's accepted risk.
+    const env = { ...envFor(), GH_REPO: `github.com/${repo}`, GH_HOST: undefined, GH_CONFIG_DIR: undefined, GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined }
     const askGh = async () => {
       const gh = programPath('gh', folder)
       return 'value' in gh ? runs([gh.value, ...GH_ARGV.slice(1)], { timeoutMs: RUN_MS, cwd: folder, env, signal: closing.signal }) : undefined
