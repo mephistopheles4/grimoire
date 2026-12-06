@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.38.1
+Version: 2.38.2
 Kind: skill
 Level: Thorough
 
@@ -856,7 +856,8 @@ Home: `SKILL.md`, the section "Tools". Carries out: "The session and mod tools",
   first line of the session list names you.
 - **Background sessions:** the Brigade mod's `start_background_session` and
   `stop_background_session`, as `references/starting.md` says. Never type
-  `claude --bg`, and never `claude rm`: the owner runs it by hand.
+  `claude --bg`, and never `claude rm`: a cleaner the owner's instructions
+  name runs it, or the owner by hand.
 - **No session file.** Read none; the Brigade mod reads them.
 - **The tracker and git:** read a session's issue, and post on it, in the
   project's tracker. Every act names its repository, never the clone's default.
@@ -1424,10 +1425,12 @@ stopped one. What the cleaner kept for a recovery is its own promise.
 Home: `references/cleanup.md`, the section "Removing a stopped session for good". Carries out: "Cleanup".
 *Proposed*: pending at 1.36.1 in "No `claude rm`", which docs/security/brigade.md and the threat model's R5 list as pending the owner's word.
 
-After its worktree has gone, or after saving what it holds, the owner runs
-`claude rm <id>` by hand. `claude rm` deletes the worktree with whatever is
-left in it. It keeps the transcript; what
-it keeps of the job's own store is not checked.
+A cleaner the owner's instructions name may also take a stopped session off
+Claude Code's session list once its worktree has gone; that is its own
+promise, and step 3 is how you run it. Where none does, the owner runs
+`claude rm <id>` by hand, after its worktree has gone or after saving what it
+holds. `claude rm` deletes the worktree with whatever is left in it. It keeps
+the transcript; what it keeps of the job's own store is not checked.
 
 ### references/cleanup.md: What never happens
 

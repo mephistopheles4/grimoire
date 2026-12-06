@@ -505,7 +505,8 @@ decide what a stop or the owner's yes keeps for the owner.
   first line of the session list names you.
 - **Background sessions:** the Brigade mod's `start_background_session` and
   `stop_background_session`, as `references/starting.md` says. Never type
-  `claude --bg`, and never `claude rm`: the owner runs it by hand.
+  `claude --bg`, and never `claude rm`: a cleaner the owner's instructions
+  name runs it, or the owner by hand.
 - **No session file.** Read none; the Brigade mod reads them.
 - **The tracker and git:** read a session's issue, and post on it, in the
   project's tracker. Every act names its repository, never the clone's default.
