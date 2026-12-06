@@ -33,15 +33,15 @@ A refresh is due when a gallery page changes on `main`, and with each release. W
 node scripts/gallery-refresh.mjs <path to the main checkout>
 ```
 
-It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It runs no npm package. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request.
+It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It runs no npm package. Then run `node scripts/stubs.mjs`, so `docs/` gains a stub for any new page; `check.yml` fails until it does. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request.
 
 ## Old addresses
 
-The gallery used to be served by GitHub Pages at `mephistopheles4.github.io/grimoire/`, and installed copies of grimoire's READMEs still link there. `docs/` holds a redirect stub for each of those addresses, which Pages serves from this branch for six months (decision 391). Each stub sends its reader to the same page under `https://grimoire.aymandiab.com/gallery/`. `index.html` and `404.html` send them to the home page. A stub runs no script, loads nothing and asks not to be indexed.
+The gallery used to be served by GitHub Pages at `mephistopheles4.github.io/grimoire/`, and installed copies of grimoire's READMEs still link there. `docs/` holds a redirect stub for each of those addresses, which Pages serves from this branch once the owner sets it up, for six months from that day (decision 391). Each stub sends its reader to the same page under `https://grimoire.aymandiab.com/gallery/`. `index.html` and `404.html` send them to the home page. A stub runs no script, loads nothing and asks not to be indexed.
 
-`node scripts/stubs.mjs` writes `docs/` from `public/gallery/`'s file names; run it after a gallery refresh. `docs/` is not under `public/` and not a watched path, so it never reaches the Worker.
+`node scripts/stubs.mjs` writes `docs/` from `public/gallery/`'s file names. `docs/` is not under `public/` and not a watched path, so it never reaches the Worker.
 
-The owner sets Pages under Settings, then Pages: source "Deploy from a branch", branch `site`, folder `/docs`. Six months later, Pages goes off, and `docs/` and `scripts/stubs.mjs` can go.
+The owner sets Pages under Settings, then Pages: source "Deploy from a branch", branch `site`, folder `/docs`, and records the date on GRIM-208. Six months after that date, Pages goes off, and `docs/` and `scripts/stubs.mjs` can go.
 
 ## Checks
 
@@ -70,7 +70,7 @@ What deploys when:
 - A merge into `site` that touches a watched path deploys to `grimoire.aymandiab.com`. It doesn't wait for `check.yml`; the ruleset on `site` is what makes `check.yml` pass before a merge.
 - With preview builds on, a push to any other branch that touches a watched path is built and published at a public preview link on workers.dev, posted on its pull request if it has one. Anyone with the link can open it. The branch's own `deploy:preview` runs, with the deploy token, before review and before `check.yml`. So pushing such a branch is an act at the level of publishing.
 - Preview builds are on from the first connection (the owner, decision 418). Cloudflare builds no pull request from a fork; a later test confirms it: a pull request into `site` from a fork in a second GitHub account, whose `deploy:preview` only echoes a marker, must not build. If it builds, take previews down as below.
-- A change to `docs/`, `README.md` or `check.yml` alone deploys nothing.
+- A change to `docs/`, `README.md` or `check.yml` alone deploys nothing to Cloudflare. A merge that changes `docs/` is published by GitHub Pages at the old addresses, once the owner has set Pages up.
 
 The owner enters these on Cloudflare, under the Worker's Settings, then Build. Each build variable is set on both the production and the preview trigger.
 

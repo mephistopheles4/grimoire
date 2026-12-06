@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The redirect stubs GitHub Pages serves from site's docs/ folder for six
-// months, so the old mephistopheles4.github.io/grimoire/ addresses still work
-// (GRIM-189, spec S3.8, decision 391).
+// months from the day the owner switches Pages to it, so the old
+// mephistopheles4.github.io/grimoire/ addresses still work (GRIM-189, spec
+// S3.8, decision 391).
 //
 //   node scripts/stubs.mjs [out]     write the stubs into out (default docs/)
 //
@@ -48,8 +49,9 @@ export function stubFiles(galleryNames) {
   const files = { '.nojekyll': '', '404.html': stub(SITE) };
   for (const name of galleryNames) {
     if (!name.endsWith('.html')) continue;
-    files[name] = name === 'index.html' ? stub(SITE) : stub(`${SITE}gallery/${name}`);
+    files[name] = stub(`${SITE}gallery/${name}`);
   }
+  // The gallery's own index.html goes to the home page, as the old root did.
   files['index.html'] = stub(SITE);
   return files;
 }
