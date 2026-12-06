@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0036-decision-log-archive](0036-decision-log-archive.md) — a draft: a full decision log moves its oldest unread entries to an archive the Decisions tab still draws, so the lead never drops to level 1 for a full log
 - [0033-brigade-permission-policy](0033-brigade-permission-policy.md) — approved by the lead, not yet merged: every member's permission prompt, Claude Code's included, goes to the lead, who denies it with a reason or passes it to the owner; only the owner allows, and a prompt nobody answers is denied after 5 minutes
 - [0032-brigade-shared-view](0032-brigade-shared-view.md) — a draft: the Brigade pane and the Brigade panel take which cards show, their groups, words, Dismiss and the level's words from one shared file, each keeping its own drawing, and the pane gets an Open in browser button
 - [0031-start-says-whether-it-started](0031-start-says-whether-it-started.md) — a draft: when a background start gives no job id, the service looks for the session, its worktree and its branch, and answers started or not started for sure where it can, and names the one check where it cannot
