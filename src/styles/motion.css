@@ -1,0 +1,94 @@
+/* The site's motion, in one file. It is drawn from Vellum's world: a plate is a sheet on a table, a command is
+   ink along a rule. Every resting state is the finished page, so a browser that runs none of
+   this shows the same site. Motion that moves anything waits for prefers-reduced-motion: no-preference; the
+   reduced path keeps colour and fades, which still say what changed. All of it is CSS: the site's one script copies a band command and moves nothing. */
+:root{--mo-out:cubic-bezier(.16,1,.3,1);--mo-fast:150ms;--mo-lift:0 14px 28px -10px rgb(19 32 42/.32),0 3px 8px rgb(19 32 42/.12)}
+
+/* Feedback: links, the header and the cards answer the pointer at Vellum's own pace, never by a snap. */
+a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-fast) var(--vl-ease)}
+.top nav a{transition:border-bottom-color var(--mo-fast) var(--vl-ease)}
+.more li a{transition:background-color var(--mo-fast) var(--vl-ease)}
+.seg label{transition:background-color 120ms var(--vl-ease),color 120ms var(--vl-ease)}
+.seg label:active{background:color-mix(in srgb,var(--vl-deep-ink) 22%,transparent)}
+
+/* A plate lifts off its table when the pointer is on anything that opens its skill. The link stays still; only
+   its sheet moves, so the target never slides out from under the pointer. */
+.fig{transition:transform 160ms var(--vl-ease),box-shadow 160ms var(--vl-ease)}
+:is(.art a,.hero>a,.sheet a):hover .fig,
+.plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{box-shadow:var(--mo-lift);transition-duration:240ms;transition-timing-function:var(--mo-out)}
+
+/* The band: picking an agent types its commands out, one line after the other, and only then do the boxes under
+   them come in, one after another (the owner's ask). Each pick shows a different block, and a block that comes back
+   from display:none plays its animation again. --mo-typed is when the typing ends: one line or two. */
+.out{--mo-typed:480ms}
+.out:has(.ln:nth-child(2)){--mo-typed:880ms}
+@keyframes mo-ink{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes mo-fade{from{opacity:0}}
+@keyframes mo-row{from{opacity:0;translate:0 6px}}
+.out .ln{animation:mo-fade 150ms var(--vl-ease) both}
+.out .after{animation:mo-fade 150ms var(--vl-ease) both}
+.copied:not(:empty){animation:mo-fade 150ms var(--vl-ease)}
+
+/* The focal moment: a plate on the home page becomes its skill's page. The picture carries across and settles
+   as the page's hero; the rest of the page crossfades. Back goes the other way. A browser without
+   cross-document view transitions just opens the page. The opt-in, @view-transition, is inline in Page.astro's
+   head, not here: see the note there. */
+/* Only the picture is named. The names live here, not in a style attribute, which the pages' content security
+   policy refuses: one line per skill in SKILLS (site.js), so a new skill gets its line here. The header has no
+   name, since on a scrolled page it would fly in from above; it crossfades with the rest. */
+[data-vt=incantation]{view-transition-name:plate-incantation}
+[data-vt=head-chef]{view-transition-name:plate-head-chef}
+[data-vt=contract]{view-transition-name:plate-contract}
+[data-vt=eagle-eye]{view-transition-name:plate-eagle-eye}
+[data-vt=groundtrack]{view-transition-name:plate-groundtrack}
+::view-transition-group(*){animation-duration:.42s;animation-timing-function:var(--mo-out)}
+/* The two pages cross on the same curve, with no delay, so together they never fall below full strength. */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s;animation-timing-function:var(--vl-ease);animation-delay:0s}
+
+@media (prefers-reduced-motion:no-preference){
+  html{scroll-behavior:smooth}
+  :is(.art a,.hero>a,.sheet a):hover .fig,
+  .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
+
+  /* Typing: 480 ms a line on a curve that starts and settles softly, the second line taking over as the first ends.
+     backwards, not both: once written, a line keeps no clip, which would cut its command's focus ring. */
+  .out .ln{animation:mo-ink 480ms cubic-bezier(.33,0,.2,1) backwards}
+  .out .ln:nth-child(2){animation-delay:400ms}
+  /* As the typing ends, the rule over the list draws left to right. The list's own top border stands aside for it
+     (transparent, so nothing shifts), and a line of the same weight takes its place and draws. */
+  @keyframes mo-rule{from{scale:0 1}}
+  .out .get{position:relative;border-top-color:transparent}
+  .out .get::before{content:"";position:absolute;inset:calc(-1 * var(--vl-rule-hair)) 0 auto;height:var(--vl-rule-hair);background:var(--vl-deep-line);transform-origin:left;animation:mo-rule 360ms var(--mo-out) backwards;animation-delay:var(--mo-typed)}
+  /* Then the boxes: the note under the commands, then each row of what the install gives, 70 ms apart. */
+  .out .after,.out .get li{animation:mo-row 280ms var(--mo-out) backwards}
+  .out .after{animation-delay:var(--mo-typed)}
+  .out .get li:nth-child(1){animation-delay:calc(var(--mo-typed) + 60ms)}
+  .out .get li:nth-child(2){animation-delay:calc(var(--mo-typed) + 130ms)}
+  .out .get li:nth-child(3){animation-delay:calc(var(--mo-typed) + 200ms)}
+  .out .get li:nth-child(4){animation-delay:calc(var(--mo-typed) + 270ms)}
+  .out .get li:nth-child(n+5){animation-delay:calc(var(--mo-typed) + 340ms)}
+}
+
+/* Subtly alive, in CSS alone (a sketch for the owner, step 3 of GRIM-215). The command waits with a caret
+   that blinks four times, under five seconds, then stays lit; and each plate settles onto its table as it scrolls in.
+   Both rest as the finished page: the caret lit, the plate in place. A browser without scroll-driven animations
+   shows the plates still. */
+@keyframes mo-caret{50%{opacity:0}}
+.out .ln:last-child::after{content:"";display:inline-block;width:.55em;height:1.05em;margin-left:.25em;vertical-align:-.18em;background:currentColor;opacity:.8}
+@keyframes mo-settle{from{opacity:.35;translate:0 28px}}
+@media (prefers-reduced-motion:no-preference){
+  .out .ln:last-child::after{animation:mo-caret 1.1s steps(1) 4}
+  @supports (animation-timeline:view()){
+    /* Two rules, not one: the minifier folds a timeline that shares a rule with the shorthand into the
+       shorthand, where Chrome refuses it. */
+    .plate .art{animation:mo-settle linear both}
+    .plate>.art{animation-timeline:view();animation-range:entry 0% entry 70%}
+  }
+}
+
+/* Reduced motion: nothing flies. The page underneath crossfades, quickly, and the pictures stay where they are. */
+@media (prefers-reduced-motion:reduce){
+  [data-vt][data-vt]{view-transition-name:none}
+  ::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:.15s}
+}
+@media print{*,::before,::after{animation:none!important;transition:none!important}}

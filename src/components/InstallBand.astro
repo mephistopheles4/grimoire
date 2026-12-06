@@ -1,7 +1,8 @@
 ---
 // B's install banner: pick your agent, get its commands and what that install gives.
-// Radio buttons and CSS do the picking, so the page needs no script.
-import { HOSTS } from '../site.js';
+// Radio buttons and CSS do the picking. The one script, public/copy.js, only copies a command when it is clicked;
+// without it the same click selects the command (band.css). It is the site's own file, so script-src 'self' lets it in.
+import { HOSTS, url } from '../site.js';
 import '../styles/band.css';
 
 interface Props {
@@ -22,7 +23,8 @@ const { heading: Heading = 'h1' } = Astro.props;
   <div class="outs">
     {HOSTS.map(h => (
       <div class="out" data-host={h.id}>
-        <pre class="cmd" aria-label={`Commands for ${h.name}`}>{h.commands.map(c => <span class="ln"><b>$ </b>{c}</span>)}</pre>
+        <pre class="cmd" aria-label={`Commands for ${h.name}`}>{h.commands.map(c => <span class="ln"><b>$ </b><span class="c">{c}</span></span>)}</pre>
+        <p class="copied" role="status" aria-live="polite"></p>
         {h.after && <p class="after">{h.after}</p>}
         <ul class="get" aria-label={`What the ${h.name} install gives`}>
           {h.get.map(([thing, answer]) => (
@@ -33,3 +35,4 @@ const { heading: Heading = 'h1' } = Astro.props;
     ))}
   </div>
 </section>
+<script is:inline type="module" src={url('copy.js')}></script>

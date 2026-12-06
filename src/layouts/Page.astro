@@ -1,7 +1,8 @@
 ---
-// Every page: Vellum, the header and the footer. No script, no outside request.
+// Every page: Vellum, the header and the footer. No outside request; the one script is the install band's copy.
 import '../../vendor/vellum/vellum.bundle.css';
 import '../styles/base.css';
+import '../styles/motion.css';
 import { MARKS, NAV, GITHUB, url } from '../site.js';
 
 interface Props {
@@ -17,7 +18,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 // The link preview: a screenshot of the home page's opening, the same for every page.
 // A crawler fetches it; a reader's browser never loads it.
 const ogImage = new URL('og.png', Astro.site);
-const OG_ALT = "grimoire's home page: “A spellbook of agent skills for AI. Install it for the agent you use.”, beside the two commands that install it in Claude Code.";
+const OG_ALT = "grimoire's home page: “A spellbook for AI agents”, beside the two commands that install it in Claude Code.";
 ---
 <!doctype html>
 <html lang="en">
@@ -40,6 +41,10 @@ const OG_ALT = "grimoire's home page: “A spellbook of agent skills for AI. Ins
     <meta property="og:image:alt" content={OG_ALT} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="referrer" content="no-referrer" />
+    <!-- The page's opt-in to view transitions sits here, in the page itself: Chrome reads a new page's opt-in
+         before its stylesheet has come back, so in motion.css it came too late whenever the stylesheet was
+         revalidated over a slow link, and the plate's carry into its skill's page became a hard cut. -->
+    <style is:inline>@view-transition{navigation:auto}</style>
   </head>
   <body>
     <a class="skip" href="#content">Skip to the content</a>

@@ -19,8 +19,8 @@ const mark = MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" fo
   <main id="content">
     <figure class="hero">
       {s.plate.page
-        ? <a href={gallery(s.plate.page)}><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={`${s.plate.alt}. Opens the live page.`} /></a>
-        : <img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={s.plate.alt} />}
+        ? <a href={gallery(s.plate.page)}><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={`${s.plate.alt}. Opens the live page.`} data-vt={slug} /></a>
+        : <img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={s.plate.alt} data-vt={slug} />}
       <figcaption>
         <span>Plate {NUMERALS[at]} · {s.plate.kind}. {s.plateText}</span>
         {s.plate.page && <a href={gallery(s.plate.page)}>Open the page<code>{s.plate.page}</code></a>}
