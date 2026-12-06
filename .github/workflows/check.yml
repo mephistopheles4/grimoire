@@ -125,3 +125,16 @@ jobs:
             exit 1
           fi
           echo "public/gallery/ is main's render at ${ref}"
+
+      # docs/ is what GitHub Pages serves at the old addresses (spec S3.8). It
+      # must hold exactly what scripts/stubs.mjs writes: diff -r fails on a
+      # changed stub and on any other file planted there.
+      - name: docs/ holds exactly the redirect stubs
+        run: |
+          out=$(mktemp -d)
+          node scripts/stubs.mjs "$out/docs" > /dev/null
+          if ! diff -r "$out/docs" docs; then
+            echo "docs/ differs from what scripts/stubs.mjs writes; run it, and keep nothing else there"
+            exit 1
+          fi
+          echo "docs/ holds exactly the redirect stubs"

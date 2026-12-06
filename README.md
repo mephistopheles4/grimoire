@@ -35,7 +35,15 @@ A refresh is due when a gallery page changes on `main`, and with each release. W
 node scripts/gallery-refresh.mjs <path to the main checkout>
 ```
 
-It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It runs no npm package. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request.
+It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It runs no npm package. Then run `node scripts/stubs.mjs`, so `docs/` gains a stub for any new page; `check.yml` fails until it does. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request.
+
+## Old addresses
+
+The gallery used to be served by GitHub Pages at `mephistopheles4.github.io/grimoire/`, and installed copies of grimoire's READMEs still link there. `docs/` holds a redirect stub for each of those addresses, which Pages serves from this branch once the owner sets it up, for six months from that day (decision 391). Each stub sends its reader to the same page under `https://grimoire.aymandiab.com/gallery/`. `index.html` and `404.html` send them to the home page. A stub runs no script, loads nothing and asks not to be indexed.
+
+`node scripts/stubs.mjs` writes `docs/` from `public/gallery/`'s file names. `docs/` is not under `public/` and not a watched path, so it never reaches the Worker.
+
+The owner sets Pages under Settings, then Pages: source "Deploy from a branch", branch `site`, folder `/docs`, and records the date on GRIM-208. Six months after that date, Pages goes off, and `docs/` and `scripts/stubs.mjs` can go.
 
 ## Checks
 
@@ -45,7 +53,7 @@ The build checks itself, since Workers Builds runs only the commands it is given
 - **The install** runs once, with `--ignore-scripts`, then `npm audit signatures` and `npm audit --audit-level=high`. Remove `node_modules/` before building again in the container.
 - **`scripts/check-dist.mjs`** runs after `astro build`, over every text file in `dist/`, gallery included: no request to another host, no home path (`main`'s rule), no absolute path of a build machine, and every internal link resolves.
 
-`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out. The ruleset on `site` requires it before a merge.
+`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out, and that `docs/` holds exactly what `scripts/stubs.mjs` writes. The ruleset on `site` requires it before a merge.
 
 `check-dist` runs in the same build as the package code, which could rewrite it, and a hostile pull request can change `check.yml` too. The review of the `site` pull request is what stands against those.
 
@@ -63,8 +71,8 @@ What deploys when:
 
 - A merge into `site` that touches a watched path deploys to `grimoire.aymandiab.com`. It doesn't wait for `check.yml`; the ruleset on `site` is what makes `check.yml` pass before a merge.
 - With preview builds on, a push to any other branch that touches a watched path is built and published at a public preview link on workers.dev, posted on its pull request if it has one. Anyone with the link can open it. The branch's own `deploy:preview` runs, with the deploy token, before review and before `check.yml`. So pushing such a branch is an act at the level of publishing.
-- Preview builds stay off until the fork gate passes: a pull request into `site` from a fork in a second GitHub account, whose `deploy:preview` only echoes a marker, must not build.
-- A change to `docs/`, `README.md` or `check.yml` alone deploys nothing.
+- Preview builds are on from the first connection (the owner, decision 418). Cloudflare builds no pull request from a fork; a later test confirms it: a pull request into `site` from a fork in a second GitHub account, whose `deploy:preview` only echoes a marker, must not build. If it builds, take previews down as below.
+- A change to `docs/`, `README.md` or `check.yml` alone deploys nothing to Cloudflare. A merge that changes `docs/` is published by GitHub Pages at the old addresses, once the owner has set Pages up.
 
 The owner enters these on Cloudflare, under the Worker's Settings, then Build. Each build variable is set on both the production and the preview trigger.
 
@@ -77,8 +85,8 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | API token | the one Workers Builds creates when the Worker is connected to GitHub |
 | Build command | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` |
-| Enable Preview Builds | off at first; on only after the fork gate passes |
-| Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
+| Enable Preview Builds | on (decision 418) |
+| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped, then this command, which builds again with the preflight before `cf previews deploy` |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
 | Build variable, no install of Cloudflare's own | `SKIP_DEPENDENCY_INSTALL` = `1` |
@@ -89,7 +97,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 
 **What the deploy checks.** Workers Builds runs the Build and Deploy commands in one container, so package code that ran in the build could leave files for the deploy to run with the token. The Deploy command first has git show that no tracked file changed. `scripts/predeploy.mjs`, now known to be as committed, then refuses an untracked file, an `.npmrc`, `.env*` or `npm-shrinkwrap.json` in the checkout, an npmrc outside it that npm would read, and a `dist/` that `check-dist` refuses. `npm run deploy` then removes `node_modules/` and `.cloudflare/`, installs again from the lock file with no package script, and deploys. It doesn't stop a process the build left running, which could read the deploy's environment, or a change to node, npm or git outside the checkout. The preflight lists the `CLOUDFLARE_*` names each ancestor process holds, so the first build log shows whether the build could have read the token there.
 
-**Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. None of the listed paths exists on `main`, so its pushes build nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder.
+**Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. None of the listed paths exists on `main`, so its pushes build nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder. Cloudflare skips the path match, and builds, when a push holds no file change (such as a new branch cut from `main` with no commits of its own), or 20 or more commits, or 3,000 or more changed files. On `main`'s tree such a build stops at once: both commands are `npm run`, and `main` has no `package.json`.
 
 **`SKIP_DEPENDENCY_INSTALL`** turns off the install Workers Builds runs before the build command, which would run before the preflight with package scripts on. If Workers Builds ignores it, set `npm_config_ignore_scripts=true` instead: the preflight then reports a bad lock file after Cloudflare's install, not before it.
 
@@ -105,7 +113,7 @@ Still to check, at the first deploy and preview:
 - that `SKIP_DEPENDENCY_INSTALL` is honoured
 - that `cf` reports telemetry off with `CF_SEND_TELEMETRY=false`
 - that the watch paths count from the repository's root and keep `main`'s pushes from building
-- that a pull request's preview build posts a working link, and that a fork's pull request does not build
+- that a pull request's preview build posts a working link, that a push to a branch of `main` starts no build, and that a fork's pull request does not build
 - whether a deleted branch's preview link still answers
 - that `grimoire.aymandiab.com` stays after later deploys
 - whether `/gallery/<name>.html` is served as written or redirected to `/gallery/<name>`
