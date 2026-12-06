@@ -148,6 +148,8 @@ export async function startService({ place, version, settings, harnesses = new M
         who = members.caller(message)
         who.mayKeyPane = message.paneKey === 1 && message.again !== true
         send(socket, { brigade: 'welcome', version, hosts: ['codex'] })
+        // A shim that another service served before holds that service's tool list for its session, which may be another version's.
+        if (message.again === true) send(socket, { jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
       } else if (message?.brigade === 'client') {
         who.host = message.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined
         who.hasPage = message.page === true

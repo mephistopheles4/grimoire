@@ -20,6 +20,8 @@ export const REFUSALS = {
   ownerOnly: "only the owner answers an entry on the owner's list",
   notKept: "the input of this entry was not kept after the service restarted, so it cannot be shown or allowed: it can only be left",
   reason: 'reason: what the member should do instead, 1 to 500 characters in one paragraph',
+  noReason:
+    "reason: missing; give what the member should do instead, 1 to 500 characters in one paragraph. If your tool list shows no reason for answer, it is an older Brigade service's list: reconnect the Brigade server (in Claude Code, /mcp) to list the tools again",
   note: 'note: text of at most 300 characters',
   entryDecision: 'decision: allow or leave',
   entry: "entry: not on the owner's list of a member this lead leads",
