@@ -31,6 +31,14 @@ import { openUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser } from '../voice/browser.ts'
+import { homedir } from 'node:os'
+import { phoneVoicePage } from '../voice/page.ts'
+import { openPhoneAccess } from './phone.ts'
+import type { PhoneAccess, PhoneOptions } from './phone.ts'
+import { openPhoneCalls, writePhoneBand } from './phone-calls.ts'
+import type { PhoneCalls } from './phone-calls.ts'
+import { openPhoneCertificate } from './phone-certificate.ts'
+import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
 import type { OpenerOptions } from './opener.ts'
@@ -61,6 +69,8 @@ export type ServiceOptions = {
   web?: Partial<WebOptions & OpenerOptions>
   /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
   home?: string
+  /** Here for the tests: the network and the certificate of phone access. */
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
 }
 
 /**
@@ -89,7 +99,7 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home, phone: phoneOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   let restartWanted = false
   let ending = false
@@ -107,6 +117,8 @@ export async function startService({ place, version, settings, harnesses = new M
   let seats: Seats
   let paneKeys: PaneKeys
   let voice: VoiceBrowser
+  let phone: PhoneAccess
+  let phoneCalls: PhoneCalls
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -155,7 +167,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats, paneKeys, voice }, who, cancel.signal)
+          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -190,6 +202,12 @@ export async function startService({ place, version, settings, harnesses = new M
     pullRequests.close()
     web.close()
     voice.close()
+    phone.close()
+    try {
+      writePhoneBand(home ?? homedir(), undefined)
+    } catch {
+      // The next start writes it again.
+    }
     // The pipe is held until the members have ended, so that the next service meets none of them.
     void members.close().finally(() => {
       server.close(() => finish(why))
@@ -210,7 +228,43 @@ export async function startService({ place, version, settings, harnesses = new M
   web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
   paneKeys = openPaneKeys({ folder: place.folder, members })
-  voice = openVoiceBrowser({ opener, home, answered: endOrWait, failed: openFiles(place.folder).error })
+  voice = openVoiceBrowser({
+    opener, home, answered: endOrWait, failed: openFiles(place.folder).error,
+    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page,
+    // and the join code, which this page alone gets (S6.1).
+    multiplayer: async isOn => {
+      const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
+      const code = phone.joinCode()
+      return {
+        isOn: status.isOn,
+        ...(status.link ? { link: status.link } : {}),
+        ...(status.link && code ? { code } : {}),
+        ...(status.why ? { why: status.why } : {}),
+        joined: status.phones.map(({ person, phone: name }) => ({ person, phone: name })),
+      }
+    },
+  })
+  // Phone access (docs/spec/0034-incantation-from-a-phone.md): off until the owner's switch is on, and then on one Private network only.
+  phone = openPhoneAccess({
+    folder: place.folder,
+    port: settings.phonePort,
+    readNetwork: phoneOptions?.readNetwork ?? (() => readNetwork()),
+    interfaces: phoneOptions?.interfaces ?? interfacesNow,
+    ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
+    certificate: phoneOptions?.certificate ?? openPhoneCertificate(place.folder),
+    page: phoneVoicePage(),
+    answerPage: body => voice.page(body),
+    failed: openFiles(place.folder).error,
+    // Every chat's band draws the switch from this file (S4.6).
+    changed: () => {
+      try {
+        writePhoneBand(home ?? homedir(), phone.status())
+      } catch (problem) {
+        openFiles(place.folder).error('phone band', problem)
+      }
+    },
+  })
+  phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
   panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })

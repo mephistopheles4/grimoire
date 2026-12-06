@@ -1,0 +1,9 @@
+/* The voice page on a phone: what it adds to page.css (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
+.join { max-width: 640px; margin: 0 auto; }
+.join label { display: block; margin-top: 12px; font-weight: 600; }
+.join .find { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; font-size: 16px; }
+.join .bad:empty { display: none; }
+.join .bad { margin-top: 10px; }
+.join .button { margin-top: 16px; min-height: 44px; }
+.join + #page { display: none; }
+.join .hint { margin-top: 8px; }

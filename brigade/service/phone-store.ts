@@ -1,0 +1,184 @@
+// The phones that joined, as the PC keeps them (docs/spec/0034-incantation-from-a-phone.md, S6.3 and
+// S6.4), and the tag that names who spoke (S9.1). `phones.json` holds names, addresses, times and the
+// SHA-256 of each key, never a key. A file that does not read is set aside as `phones.json.bad`.
+
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** One joined phone. `mine` is the owner's **This is me**, set only at the PC. */
+export type Phone = {
+  id: string
+  person: string
+  /** Whether no name was given, so the page asks `Who's speaking?` again. */
+  isGuest: boolean
+  phone: string
+  mine: boolean
+  /** SHA-256 of both halves of the key, in hex. */
+  keyHash: string
+  address: string
+  joinedAt: number
+  seenAt: number
+}
+
+/** The two halves of a key: one goes into the cookie, the other into the page's `localStorage`. */
+export type Key = { cookie: string; header: string }
+
+export const PHONES_FILE = 'phones.json'
+export const BAD_FILE = 'phones.json.bad'
+
+/** A key not used for this long is refused (S6.4). */
+export const UNUSED_MS = 90 * 24 * 60 * 60 * 1000
+/** At most this many phones are joined at once, so a flood of joins cannot grow the file without end. */
+export const MAX_PHONES = 32
+const MAX_NAME = 32
+
+/** Letters, digits, spaces and hyphens only, so a name cannot close the tag or pass as an instruction of its own (S9.1). */
+const NAME = /^[\p{L}\p{N} -]*$/u
+
+/** The names that would make a line's tag read as the owner's, as letters alone, in any case (S9.1). */
+const RESERVED = new Set(['theowner', 'owner', 'you'])
+/** Latin with Cyrillic or Greek in one name: the mix a lookalike of "the owner" needs (S9.1). */
+const LATIN = /\p{Script=Latin}/u
+const LOOKALIKE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}]/u
+/** Cyrillic and Greek letters that look like the Latin ones of the reserved names. */
+const LOOKS_LATIN: Record<string, string> = { а: 'a', е: 'e', һ: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x', ѡ: 'w', ԝ: 'w', п: 'n', г: 'r', ο: 'o', υ: 'u', ν: 'v', τ: 't', η: 'n', ε: 'e', ω: 'w' }
+
+/** A name as letters alone, lower case, with each lookalike letter read as the Latin one it looks like. */
+const lettersOf = (name: string) =>
+  [...name.toLowerCase()].map(letter => LOOKS_LATIN[letter] ?? letter).filter(letter => /\p{L}/u.test(letter)).join('')
+
+/**
+ * A name as typed, folded to one form (NFKC, so wide letters read as plain ones), trimmed and with its spaces run together;
+ * or null when it holds anything else, is too long, mixes Latin with Cyrillic or Greek, or reads as a reserved name.
+ */
+export function nameOf(typed: unknown): string | null {
+  if (typeof typed !== 'string') return null
+  const name = typed.normalize('NFKC').trim().replace(/ {2,}/g, ' ')
+  if (name.length > MAX_NAME || !NAME.test(name)) return null
+  if (LATIN.test(name) && LOOKALIKE_SCRIPTS.test(name)) return null
+  return RESERVED.has(lettersOf(name)) ? null : name
+}
+
+/** What starts each line a phone says (S9.1). Only a phone the owner marked speaks as the owner. */
+export function tagOf({ person, phone, mine }: Pick<Phone, 'person' | 'phone' | 'mine'>): string {
+  return mine ? `[voice from the owner on "${phone}"]` : `[voice from ${person} on "${phone}"]`
+}
+
+const hashOf = ({ cookie, header }: Key) => createHash('sha256').update(`${cookie}.${header}`).digest('hex')
+const half = () => randomBytes(16).toString('base64url')
+/** A key half as the page sends it: base64url of 16 bytes. */
+const HALF = /^[A-Za-z0-9_-]{22}$/
+
+function isPhone(value: unknown): value is Phone {
+  const p = value as Phone
+  return (
+    typeof p === 'object' && p !== null &&
+    typeof p.id === 'string' && nameOf(p.person) === p.person && p.person !== '' && typeof p.isGuest === 'boolean' &&
+    nameOf(p.phone) === p.phone && p.phone !== '' && typeof p.mine === 'boolean' &&
+    typeof p.keyHash === 'string' && /^[0-9a-f]{64}$/.test(p.keyHash) && typeof p.address === 'string' &&
+    Number.isFinite(p.joinedAt) && Number.isFinite(p.seenAt)
+  )
+}
+
+export type PhoneStore = {
+  list(): Phone[]
+  /** Joins a phone. Answers its record and its key, or null when as many phones are joined as the limit allows. */
+  join(person: string, phone: string, address: string, now: number): { phone: Phone; key: Key } | null
+  /** The phone whose key this is, while it is used within 90 days, or undefined. Marks it seen. */
+  find(key: Partial<Key>, now: number): Phone | undefined
+  /** Gives a guest their name (S6.1). */
+  rename(id: string, person: string): Phone | undefined
+  /** Sets or clears **This is me**. Answers whether that phone is there. */
+  mark(id: string, mine: boolean): boolean
+  /** Refuses that phone's key from now on. Answers whether it was there. */
+  disconnect(id: string): boolean
+  /** Forgets every phone, and keeps the file. */
+  clear(): void
+  /** Deletes `phones.json` and any `phones.json.bad` (S6.5). */
+  erase(): void
+}
+
+/** The store of one state folder. It reads the file once and writes it after each change, in full, by a rename. */
+export function openPhoneStore(folder: string): PhoneStore {
+  const file = join(folder, PHONES_FILE)
+  let phones: Phone[] = read()
+  let guests = phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
+
+  function read(): Phone[] {
+    if (!existsSync(file)) return []
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown
+      if (Array.isArray(parsed) && parsed.every(isPhone)) return parsed
+    } catch {}
+    // Everyone joins again.
+    renameSync(file, join(folder, BAD_FILE))
+    return []
+  }
+
+  function write(): void {
+    mkdirSync(folder, { recursive: true })
+    const next = `${file}.${process.pid}.tmp`
+    writeFileSync(next, JSON.stringify(phones, null, 1))
+    renameSync(next, file)
+  }
+
+  return {
+    list: () => phones.map(phone => ({ ...phone })),
+    join(person, phone, address, now) {
+      if (phones.length >= MAX_PHONES) return null
+      const isGuest = person === ''
+      const key = { cookie: half(), header: half() }
+      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || 'Phone', mine: false, keyHash: hashOf(key), address, joinedAt: now, seenAt: now }
+      phones.push(record)
+      write()
+      return { phone: { ...record }, key }
+    },
+    find({ cookie, header }, now) {
+      if (!cookie || !header || !HALF.test(cookie) || !HALF.test(header)) return undefined
+      const wanted = Buffer.from(hashOf({ cookie, header }), 'hex')
+      const found = phones.find(({ keyHash }) => timingSafeEqual(Buffer.from(keyHash, 'hex'), wanted))
+      // The server's own date of the last use counts, not the cookie's.
+      if (!found || now - found.seenAt > UNUSED_MS) return undefined
+      // A write a minute at most, for a phone that asks every few seconds.
+      if (now - found.seenAt > 60 * 1000) {
+        found.seenAt = now
+        write()
+      }
+      return { ...found }
+    },
+    rename(id, person) {
+      const found = phones.find(phone => phone.id === id)
+      if (!found || person === '') return undefined
+      found.person = person
+      found.isGuest = false
+      write()
+      return { ...found }
+    },
+    mark(id, mine) {
+      const found = phones.find(phone => phone.id === id)
+      if (!found) return false
+      found.mine = mine
+      write()
+      return true
+    },
+    disconnect(id) {
+      const before = phones.length
+      phones = phones.filter(phone => phone.id !== id)
+      if (phones.length === before) return false
+      write()
+      return true
+    },
+    clear() {
+      phones = []
+      write()
+      // A set-aside file holds names and addresses no one can use: off removes it too.
+      rmSync(join(folder, BAD_FILE), { force: true })
+    },
+    erase() {
+      phones = []
+      rmSync(file, { force: true })
+      rmSync(join(folder, BAD_FILE), { force: true })
+    },
+  }
+}

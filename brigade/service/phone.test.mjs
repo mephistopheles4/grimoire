@@ -1,0 +1,945 @@
+// The phone listener (docs/spec/0034-incantation-from-a-phone.md), over real TLS connections on
+// 127.0.0.1, which stands in for the one private interface. The interface reader, the interface list,
+// the certificate and the clock are injected. The claim numbers are the spec's S13.
+
+import { after, afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { X509Certificate, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import https from 'node:https';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import tls from 'node:tls';
+import { fakeCertificate } from './fake-certificate.mjs';
+import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
+import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
+import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
+import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
+import { PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
+import { DEFAULTS } from './names.ts';
+import { startService } from './service.ts';
+import { browser, connect } from './stand-in.mjs';
+import { phoneVoicePage } from '../voice/page.ts';
+import { openVoiceBrowser } from '../voice/browser.ts';
+import { phoneFile } from '../mic-view.ts';
+
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
+after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+const opened = [];
+afterEach(() => opened.splice(0).forEach(access => access.close()));
+
+const ADDRESS = '127.0.0.1';
+const NAME = 'testpc';
+const CODE = 'ABCD-EFGH';
+const CERT = fakeCertificate([`${NAME}.local`, ADDRESS]);
+let places = 0;
+
+/** A free port, which the next listener takes. */
+async function freePort() {
+  const probe = net.createServer().listen(0, ADDRESS);
+  await new Promise(done => probe.once('listening', done));
+  const { port } = probe.address();
+  await new Promise(done => probe.close(done));
+  return port;
+}
+
+/** A phone listener whose network, interfaces, certificate and clock the test holds. */
+async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, answers = {}, on = true, ...rest } = {}) {
+  const folder = join(work, String(places++));
+  mkdirSync(folder);
+  const port = await freePort();
+  const held = { network, interfaces: 'a', now: Date.now(), made: 0, erased: 0, cert, counted: [], calls: [] };
+  const access = openPhoneAccess({
+    folder,
+    port,
+    readNetwork: async () => held.network,
+    interfaces: () => held.interfaces,
+    certificate: {
+      load: async () => (held.cert ? { tls: { cert: held.cert.cert, key: held.cert.key }, endsAt: held.cert.endsAt, sha256: held.cert.sha256 } : { refused: 'none' }),
+      make: async () => {
+        held.made++;
+        held.cert = cert ?? CERT;
+        return true;
+      },
+      erase: () => held.erased++,
+    },
+    page: { html: '<!doctype html><title>phone</title>', policy: "default-src 'none'" },
+    answerPage: async body => {
+      held.calls.push(body);
+      return answers[body.tool] ?? { data: { tool: body.tool } };
+    },
+    counted: what => held.counted.push(what),
+    now: () => held.now,
+    recheckMs: 100,
+    newCode: () => CODE,
+    lookMs: 50,
+    ...rest,
+  });
+  opened.push(access);
+  if (on) await access.on();
+  return { access, folder, port, held, host: `${ADDRESS}:${port}` };
+}
+
+/** One HTTPS request as the phone page makes it, but for what is given. */
+function ask(port, path, { method = 'POST', headers = {}, body = '{}', key, cookie } = {}) {
+  const host = `${ADDRESS}:${port}`;
+  const all = {
+    Host: host,
+    Origin: `https://${host}`,
+    'Sec-Fetch-Site': 'same-origin',
+    'Content-Type': 'application/json',
+    ...(method === 'POST' ? { 'Content-Length': Buffer.byteLength(body) } : {}),
+    ...(key ? { [KEY_HEADER]: key } : {}),
+    ...(cookie ? { Cookie: `${COOKIE}=${cookie}` } : {}),
+    ...headers,
+  };
+  for (const name of Object.keys(all)) if (all[name] === undefined) delete all[name];
+  return new Promise((done, failed) => {
+    const request = https.request({ host: ADDRESS, port, path, method, headers: all, ca: CERT.cert, servername: `${NAME}.local`, agent: false }, response => {
+      const parts = [];
+      response.on('data', part => parts.push(part));
+      response.on('end', () => {
+        const text = Buffer.concat(parts).toString('utf8');
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch {}
+        done({ status: response.statusCode, headers: response.headers, text, json });
+      });
+    });
+    request.on('error', failed);
+    request.end(method === 'POST' ? body : undefined);
+  });
+}
+
+/** Joins, and answers both halves of the key. */
+async function joined(port, person = 'Maya', phone = 'Pixel') {
+  const answer = await ask(port, '/join', { body: JSON.stringify({ person, phone, code: CODE }) });
+  assert.equal(answer.status, 200);
+  const cookie = /__Host-grimoire-phone=([^;]+)/.exec(answer.headers['set-cookie'][0])[1];
+  return { cookie, key: answer.json.key, answer };
+}
+
+/** A TLS socket that has sent an upgrade; answers the socket and the first line of the reply. */
+function upgrade(port, { ticket, cookie, origin, host, path = '/socket' } = {}) {
+  host ??= `${ADDRESS}:${port}`;
+  origin ??= `https://${host}`;
+  return new Promise((done, failed) => {
+    const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => {
+      const lines = [
+        `GET ${path} HTTP/1.1`,
+        `Host: ${host}`,
+        'Upgrade: websocket',
+        'Connection: Upgrade',
+        `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`,
+        'Sec-WebSocket-Version: 13',
+        ...(origin ? [`Origin: ${origin}`] : []),
+        ...(ticket ? [`Sec-WebSocket-Protocol: ${ticket}`] : []),
+        ...(cookie ? [`Cookie: ${COOKIE}=${cookie}`] : []),
+      ];
+      socket.write(`${lines.join('\r\n')}\r\n\r\n`);
+    });
+    let text = '';
+    const onData = part => {
+      text += part.toString('latin1');
+      if (!text.includes('\r\n')) return;
+      socket.off('data', onData);
+      const status = Number(text.split(' ')[1]);
+      // A refused socket is closed here, so that the next connection from this address is let in.
+      if (status !== 101) socket.destroy();
+      settled().then(() => done({ socket, status }));
+    };
+    socket.on('data', onData);
+    socket.on('error', failed);
+    socket.on('end', () => done({ socket, status: Number(text.split(' ')[1]) || 0 }));
+  });
+}
+
+async function socketOf(port, { cookie, key }) {
+  const { json } = await ask(port, '/ticket', { cookie, key });
+  return upgrade(port, { ticket: json.ticket, cookie });
+}
+
+/** Time for the listener to see a closed connection, as it allows two from one address. */
+const settled = () => sleep(30);
+
+const closed = socket => (socket.destroyed || socket.readyState === 'closed' ? Promise.resolve() : new Promise(done => socket.once('close', done)));
+
+/** A frame from a client: masked unless `unmasked`. */
+function clientFrame(opcode, payload, { fin = true, unmasked = false, length } = {}) {
+  const n = length ?? payload.length;
+  const head = n < 126 ? Buffer.from([opcode | (fin ? 0x80 : 0), n | (unmasked ? 0 : 0x80)]) : Buffer.alloc(n < 65536 ? 4 : 10);
+  if (n >= 126) {
+    head[0] = opcode | (fin ? 0x80 : 0);
+    head[1] = (n < 65536 ? 126 : 127) | (unmasked ? 0 : 0x80);
+    if (n < 65536) head.writeUInt16BE(n, 2);
+    else head.writeBigUInt64BE(BigInt(n), 2);
+  }
+  if (unmasked) return Buffer.concat([head, payload]);
+  const mask = randomBytes(4);
+  const body = Buffer.from(payload);
+  for (let i = 0; i < body.length; i++) body[i] ^= mask[i % 4];
+  return Buffer.concat([head, mask, body]);
+}
+
+const isRefused = promise => promise.then(() => false, error => /^ECONN/.test(error.code) || error.code === 'EPIPE');
+
+// --- claim 1: one Private interface, and closed when it changes ---
+
+test('claim 1: with the switch off nothing listens, and on it listens on the one address it was given', async () => {
+  const { access, port } = await serve({ on: false });
+  assert.equal(access.listening(), undefined);
+  assert.equal(access.status().isOn, false);
+  assert.ok(await isRefused(ask(port, '/')));
+  await access.on();
+  assert.deepEqual(access.listening(), { address: ADDRESS, port });
+  assert.equal(access.status().link, `https://${ADDRESS}:${port}/`);
+  assert.equal((await ask(port, '/', { method: 'GET' })).status, 200);
+});
+
+test('claim 1: on a Public network or another adapter nothing listens, and the status says why', async () => {
+  for (const refused of ['public', 'adapter', 'unread']) {
+    const { access, port } = await serve({ network: { refused } });
+    assert.equal(access.listening(), undefined);
+    assert.equal(access.status().why, refused);
+    assert.equal(access.status().link, undefined);
+    assert.ok(await isRefused(ask(port, '/')));
+  }
+});
+
+test('claim 1: when the profile or the address changes, the listener and its sockets close at the next check', async () => {
+  const { access, port, held } = await serve();
+  const phone = await joined(port);
+  const { socket, status } = await socketOf(port, phone);
+  assert.equal(status, 101);
+  held.network = { refused: 'public' };
+  await closed(socket);
+  await sleep(250);
+  assert.equal(access.listening(), undefined);
+  assert.equal(access.status().why, 'public');
+  assert.ok(await isRefused(ask(port, '/')));
+  // Back on a Private network, it listens again.
+  held.network = { address: ADDRESS, name: NAME };
+  await sleep(250);
+  assert.deepEqual(access.listening(), { address: ADDRESS, port });
+});
+
+test('claim 1: a change of the interfaces makes it look again at once', async () => {
+  const { access, held } = await serve({ recheckMs: 60000 });
+  held.network = { refused: 'adapter' };
+  held.interfaces = 'b';
+  await sleep(200);
+  assert.equal(access.listening(), undefined);
+  assert.equal(access.status().why, 'adapter');
+});
+
+test('claim 1: with the port in use nothing listens, and the status says so', async () => {
+  const port = await freePort();
+  const holder = net.createServer().listen(port, ADDRESS);
+  await new Promise(done => holder.once('listening', done));
+  try {
+    const { access } = await serve({ port });
+    assert.equal(access.listening(), undefined);
+    assert.equal(access.status().why, 'port');
+  } finally {
+    holder.close();
+  }
+});
+
+test('S5.5: an ended certificate listens nowhere, and with none one is made', async () => {
+  const ended = await serve({ cert: { ...CERT, endsAt: Date.now() - 1000 } });
+  assert.equal(ended.access.status().why, 'expired');
+  assert.equal(ended.access.listening(), undefined);
+  const none = await serve({ cert: null });
+  assert.equal(none.held.made, 1);
+  assert.ok(none.access.listening());
+});
+
+// --- claim 4: both halves of a joined phone's key ---
+
+test('S6.1: Join needs the code: none or a wrong one is refused, and it is taken in any case, with or without its hyphen', async () => {
+  const { access, port } = await serve();
+  const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', ...(code === undefined ? {} : { code }) }) });
+  for (const bad of [undefined, '', 'ABCD-EFGJ', 'ABCDEFGH1', 7]) assert.deepEqual((await join(bad)).json, { refused: PHONE_SAYS.code }, String(bad));
+  assert.ok(typeof (await join('abcd efgh')).json.key === 'string');
+  assert.equal(access.joinCode(), CODE);
+  assert.ok(!JSON.stringify(access.status()).includes(CODE), 'never in the status, which the mod and the band get');
+  await access.off();
+  assert.equal(access.joinCode(), undefined);
+});
+
+test('S6.1: a new code at each on, of 40 random bits that are not easily taken for one another', async () => {
+  const made = new Set(Array.from({ length: 50 }, makeJoinCode));
+  assert.equal(made.size, 50);
+  for (const code of made) assert.match(code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal(codeOf(' abcd-efgh '), 'ABCD-EFGH');
+  assert.equal(codeOf('ABCD-EFG'), undefined);
+  let count = 0;
+  const { access } = await serve({ newCode: () => `AAAA-AAA${++count + 1}` });
+  const first = access.joinCode();
+  await access.off();
+  await access.on();
+  const second = access.joinCode();
+  assert.notEqual(second, first);
+  const { port } = access.listening();
+  const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code }) });
+  assert.deepEqual((await join(first)).json, { refused: PHONE_SAYS.code }, 'the code of an earlier on');
+  assert.ok(typeof (await join(second)).json.key === 'string');
+});
+
+test('S6.1: an address that sends ten wrong codes in a minute is refused before its code is checked, and a minute on it may try again', async () => {
+  const { port, held } = await serve();
+  const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code }) });
+  for (const tail of ['AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AJ', 'AK', 'AL']) assert.deepEqual((await join(`ABCD-EF${tail}`)).json, { refused: PHONE_SAYS.code });
+  assert.deepEqual((await join(CODE)).json, { refused: PHONE_SAYS.tries }, 'even the right code, so a guess past the limit learns nothing');
+  assert.ok(held.counted.includes('refused: tries'));
+  held.now += 60 * 1000;
+  assert.ok(typeof (await join(CODE)).json.key === 'string');
+});
+
+test('claim 4: Join with the code gives the two halves of a key: a Secure, HttpOnly, SameSite=Strict cookie and one for the page', async () => {
+  const { port } = await serve();
+  const { cookie, key, answer } = await joined(port, 'Maya', 'Pixel 8');
+  const set = answer.headers['set-cookie'][0];
+  assert.match(set, /^__Host-grimoire-phone=[A-Za-z0-9_-]{22}; Secure; HttpOnly; SameSite=Strict; Path=\/$/);
+  assert.match(key, /^[A-Za-z0-9_-]{22}$/);
+  assert.notEqual(cookie, key);
+  assert.deepEqual({ person: answer.json.person, phone: answer.json.phone, isGuest: answer.json.isGuest }, { person: 'Maya', phone: 'Pixel 8', isGuest: false });
+  assert.equal((await ask(port, '/call', { cookie, key, body: JSON.stringify({ tool: 'voice_view' }) })).json.data.tool, 'voice_view');
+});
+
+test('claim 4: without both halves every call and ticket is refused, but Join', async () => {
+  const { port } = await serve();
+  const { cookie, key } = await joined(port);
+  const view = JSON.stringify({ tool: 'voice_view' });
+  for (const halves of [{}, { cookie }, { key }, { cookie: key, key: cookie }, { cookie, key: 'A'.repeat(22) }]) {
+    assert.equal((await ask(port, '/call', { ...halves, body: view })).status, 401);
+    assert.equal((await ask(port, '/ticket', halves)).status, 401);
+  }
+});
+
+test('claim 4: an upgrade with the cookie alone, or a ticket used twice or after 30 seconds, is refused', async () => {
+  const { port, held } = await serve();
+  const phone = await joined(port);
+  assert.equal((await upgrade(port, { cookie: phone.cookie })).status, 401);
+  const { json } = await ask(port, '/ticket', phone);
+  const first = await upgrade(port, { ticket: json.ticket, cookie: phone.cookie });
+  assert.equal(first.status, 101);
+  first.socket.destroy();
+  await settled();
+  assert.equal((await upgrade(port, { ticket: json.ticket, cookie: phone.cookie })).status, 401);
+  // The ticket alone, with another phone's cookie.
+  const other = await joined(port, 'Sam', 'Phone');
+  const second = await ask(port, '/ticket', phone);
+  assert.equal((await upgrade(port, { ticket: second.json.ticket, cookie: other.cookie })).status, 401);
+  // Late.
+  const late = await ask(port, '/ticket', phone);
+  held.now += 30 * 1000 + 1;
+  assert.equal((await upgrade(port, { ticket: late.json.ticket, cookie: phone.cookie })).status, 401);
+});
+
+test('claim 4: a key unused for 90 days is refused, by the server\'s own date', async () => {
+  const { port, held } = await serve();
+  const phone = await joined(port);
+  const view = JSON.stringify({ tool: 'voice_view' });
+  held.now += UNUSED_MS - 1000;
+  assert.equal((await ask(port, '/call', { ...phone, body: view })).status, 200);
+  held.now += UNUSED_MS + 1000;
+  assert.equal((await ask(port, '/call', { ...phone, body: view })).status, 401);
+});
+
+// --- claim 5: what is refused ---
+
+test('claim 5: a wrong Host, Origin or Sec-Fetch-Site, or none, is refused', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const view = JSON.stringify({ tool: 'voice_view' });
+  assert.equal((await ask(port, '/', { method: 'GET', headers: { Host: `evil.example:${port}` } })).status, 403);
+  assert.equal((await ask(port, '/', { method: 'GET', headers: { Host: `${ADDRESS}:${port + 1}` } })).status, 403);
+  for (const headers of [
+    { Origin: `http://${ADDRESS}:${port}` },
+    { Origin: 'https://evil.example' },
+    { Origin: undefined },
+    { 'Sec-Fetch-Site': 'cross-site' },
+    { 'Sec-Fetch-Site': 'same-site' },
+    { 'Sec-Fetch-Site': undefined },
+  ]) {
+    assert.equal((await ask(port, '/call', { ...phone, headers, body: view })).status, 403, JSON.stringify(headers));
+    assert.equal((await ask(port, '/join', { headers, body: '{"person":"A","phone":"B"}' })).status, 403, JSON.stringify(headers));
+  }
+  // The .local name is the certificate's other name.
+  assert.equal((await ask(port, '/call', { ...phone, headers: { Host: `${NAME}.local:${port}`, Origin: `https://${NAME}.local:${port}` }, body: view })).status, 200);
+});
+
+test('claim 5: a body that is not JSON, not sent as JSON, or over 64 KiB is refused', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  assert.equal((await ask(port, '/call', { ...phone, body: 'voice_view' })).status, 400);
+  assert.equal((await ask(port, '/call', { ...phone, body: 'null' })).status, 400);
+  assert.equal((await ask(port, '/call', { ...phone, headers: { 'Content-Type': 'text/plain' }, body: '{}' })).status, 415);
+  assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', pad: 'x'.repeat(64 * 1024) }) })).status, 413);
+});
+
+test('claim 5: a call that S7.6 does not list is refused, voice_start among them, and so is an unmute of the PC\'s mic', async () => {
+  const { port, held } = await serve();
+  const phone = await joined(port);
+  const call = body => ask(port, '/call', { ...phone, body: JSON.stringify(body) }).then(answer => answer.json);
+  for (const tool of ['voice_start', 'voice_sent', 'phone_on', 'status', undefined, 7]) assert.deepEqual(await call({ tool }), { refused: PHONE_SAYS.call }, String(tool));
+  assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act: 'unmute' } }), { refused: PHONE_SAYS.unmute });
+  assert.deepEqual(await call({ tool: 'voice_mute', inputs: {} }), { refused: PHONE_SAYS.unmute });
+  for (const act of ['mute', 'mute-voice', 'unmute-voice']) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { data: { tool: 'voice_mute' } });
+  for (const tool of ['voice_view', 'voice_next', 'voice_stop']) assert.deepEqual(await call({ tool }), { data: { tool } });
+  assert.deepEqual(await call({ tool: 'phone_take' }), { refused: PHONE_SAYS.noSound });
+  assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start'));
+});
+
+test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const ticket = async () => (await ask(port, '/ticket', phone)).json.ticket;
+  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, host: `evil.example:${port}` })).status, 403);
+  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, origin: '' })).status, 403);
+  assert.equal((await upgrade(port, { cookie: phone.cookie })).status, 401);
+  assert.equal((await upgrade(port, { ticket: await ticket(), cookie: phone.cookie, path: '/socket?x' })).status, 404);
+});
+
+test('claim 5: an unmasked, fragmented or too long frame closes the socket, the long one before it is read', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const frames = [
+    clientFrame(0x2, Buffer.alloc(10), { unmasked: true }),
+    clientFrame(0x2, Buffer.alloc(10), { fin: false }),
+    clientFrame(0x0, Buffer.alloc(10)),
+    // Only its header is sent: it is refused by the length in it.
+    clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }).subarray(0, 10),
+    // A ping longer than a control frame may be (RFC 6455, 5.5).
+    clientFrame(0x9, Buffer.alloc(126)),
+  ];
+  for (const frame of frames) {
+    const { socket, status } = await socketOf(port, phone);
+    assert.equal(status, 101);
+    socket.write(frame);
+    await closed(socket);
+    await settled();
+  }
+  // A good frame and a ping keep it open.
+  const { socket } = await socketOf(port, phone);
+  const pong = new Promise(done => socket.on('data', part => part[0] === 0x8a && done()));
+  socket.write(clientFrame(0x2, Buffer.alloc(3200)));
+  socket.write(clientFrame(0x9, Buffer.from('hi')));
+  await pong;
+  assert.equal(socket.destroyed, false);
+  socket.destroy();
+});
+
+test('claim 5: more than 64 KiB of samples a second closes the socket', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const { socket } = await socketOf(port, phone);
+  for (let i = 0; i < 3; i++) socket.write(clientFrame(0x2, Buffer.alloc(30 * 1024)));
+  await closed(socket);
+});
+
+test('claim 5: pings count toward the 64 KiB a second', async () => {
+  const { port, held } = await serve();
+  const phone = await joined(port);
+  const { socket } = await socketOf(port, phone);
+  socket.on('data', () => {});
+  // Samples just under the limit, then ten pings: only the pings take it over, and their pongs are too few to be left unread.
+  socket.write(Buffer.concat([clientFrame(0x2, Buffer.alloc(64 * 1024 - 100)), ...Array.from({ length: 10 }, () => clientFrame(0x9, Buffer.alloc(125)))]));
+  await closed(socket);
+  assert.ok(held.counted.includes('refused: rate'), held.counted.join(', '));
+});
+
+test('claim 4: a phone holds one live socket ticket: asking again ends the one before', async () => {
+  const { port } = await serve();
+  const phone = await joined(port);
+  const first = (await ask(port, '/ticket', phone)).json.ticket;
+  const second = (await ask(port, '/ticket', phone)).json.ticket;
+  assert.equal((await upgrade(port, { ticket: first, cookie: phone.cookie })).status, 401);
+  assert.equal((await upgrade(port, { ticket: second, cookie: phone.cookie })).status, 101);
+});
+
+test('claim 5: a ninth connection is refused, from any address', async () => {
+  const { port } = await serve({ limits: { perAddress: 9 } });
+  const open = () =>
+    new Promise(done => {
+      const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done({ socket, ok: true }));
+      socket.on('error', () => done({ socket, ok: false }));
+      socket.on('close', () => done({ socket, ok: false }));
+    });
+  const eight = [];
+  for (let i = 0; i < 8; i++) eight.push(await open());
+  assert.ok(eight.every(({ ok }) => ok));
+  const ninth = await open();
+  assert.equal(ninth.ok, false);
+  for (const { socket } of eight) socket.destroy();
+});
+
+test('claim 5: a connection that stalls in its handshake, or in its headers, is closed', async () => {
+  const { port } = await serve({ limits: { handshakeMs: 300, headersMs: 300 } });
+  const silent = net.connect({ host: ADDRESS, port });
+  silent.on('error', () => {});
+  const started = Date.now();
+  await closed(silent);
+  assert.ok(Date.now() - started < 5000, 'the handshake wait');
+  const slow = await new Promise(done => {
+    const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done(socket));
+    socket.on('error', () => {});
+  });
+  const slowStarted = Date.now();
+  slow.write(['GET / HTTP/1.1', 'Host: '].join('\r\n'));
+  await closed(slow);
+  assert.ok(Date.now() - slowStarted < 5000, 'the headers wait');
+});
+
+test('claim 5: a third connection from one address is refused', async () => {
+  const { port } = await serve();
+  const open = () =>
+    new Promise(done => {
+      const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done({ socket, ok: true }));
+      socket.on('error', () => done({ socket, ok: false }));
+      socket.on('close', () => done({ socket, ok: false }));
+    });
+  const first = await open();
+  const second = await open();
+  assert.ok(first.ok && second.ok);
+  const third = await open();
+  assert.equal(third.ok, false);
+  first.socket.destroy();
+  second.socket.destroy();
+});
+
+test('claim 5: no malformed request stops the listener', async () => {
+  const { port } = await serve();
+  const junk = [Buffer.from('GET / HTTP/1.1\r\n\r\n'), randomBytes(300), Buffer.from('\x16\x03\x01\x00\x05hello')];
+  for (const bytes of junk) {
+    const raw = net.connect(port, ADDRESS, () => raw.end(bytes));
+    raw.on('error', () => {});
+    // The listener's alert must be read, or the end of the stream never comes.
+    raw.resume();
+    await closed(raw);
+  }
+  const bad = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => bad.end('NONSENSE\r\n\r\n'));
+  bad.on('error', () => {});
+  bad.resume();
+  await closed(bad);
+  assert.equal((await ask(port, '/', { method: 'GET' })).status, 200);
+});
+
+// --- names and the tag (S6.1, S9.1) ---
+
+test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a person with none joins as Guest n', async () => {
+  assert.equal(nameOf('  Maya  Lin '), 'Maya Lin');
+  assert.equal(nameOf('Zoë-2'), 'Zoë-2');
+  for (const bad of ['a"b', 'x]', 'line\nbreak', 'a'.repeat(33), 'zero​width', 'right‮left', 7]) assert.equal(nameOf(bad), null, String(bad));
+  for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ', 'the-owner', 'theowner', 'ｔｈｅ ｏｗｎｅｒ', 'the оwner', 'оwnеr', 'уоu', 'ΟWNER'])
+    assert.equal(nameOf(owner), null, `${owner}: its tag would read as the owner's`);
+  for (const fine of ['Youssef', 'Owner-Lee', 'Мария', 'Ελένη', 'Tom 2']) assert.equal(nameOf(fine), fine, fine);
+  assert.equal(nameOf('Ｍａｙａ'), 'Maya', 'wide letters are read as plain ones');
+  assert.equal(nameOf('Mаya'), null, 'Latin with Cyrillic in one name');
+  const { port } = await serve();
+  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya]', phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.name });
+  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'the owner', phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.name });
+  const guest = await joined(port, '', '');
+  assert.deepEqual([guest.answer.json.person, guest.answer.json.phone, guest.answer.json.isGuest], ['Guest 1', 'Phone', true]);
+  assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');
+});
+
+test('claim 13: a phone line is tagged with its person and phone, and only a phone marked This is me speaks as the owner', async () => {
+  assert.equal(tagOf({ person: 'Maya', phone: 'Pixel 8', mine: false }), '[voice from Maya on "Pixel 8"]');
+  assert.equal(tagOf({ person: 'Guest 3', phone: 'Phone', mine: false }), '[voice from Guest 3 on "Phone"]');
+  assert.equal(tagOf({ person: 'Maya', phone: 'Pixel 8', mine: true }), '[voice from the owner on "Pixel 8"]');
+  const { access, port } = await serve();
+  await joined(port, 'Ayo', 'Desk');
+  const [{ id }] = access.status().phones;
+  assert.equal(access.tagOf(id), '[voice from Ayo on "Desk"]');
+  assert.equal(access.mark(id, true), true);
+  assert.equal(access.tagOf(id), '[voice from the owner on "Desk"]');
+  assert.equal(access.tagOf('nobody'), undefined);
+});
+
+test('S6.4: joins stop at the limit', async () => {
+  const folder = join(work, 'limit');
+  const store = openPhoneStore(folder);
+  for (let i = 0; i < MAX_PHONES; i++) assert.ok(store.join('A', 'B', '10.0.0.2', 0));
+  assert.equal(store.join('A', 'B', '10.0.0.2', 0), null);
+});
+
+// --- claim 8: what is kept ---
+
+test('claim 8: phones.json holds only what S6.4 names, and no key', async () => {
+  const { port, folder } = await serve();
+  const { cookie, key } = await joined(port, 'Maya', 'Pixel');
+  const text = readFileSync(join(folder, 'phones.json'), 'utf8');
+  assert.ok(!text.includes(cookie) && !text.includes(key));
+  const [phone] = JSON.parse(text);
+  assert.deepEqual(Object.keys(phone).sort(), ['address', 'id', 'isGuest', 'joinedAt', 'keyHash', 'mine', 'person', 'phone', 'seenAt']);
+});
+
+test('claim 8: the counts are fixed words, with no address, name or key', async () => {
+  const { port, held } = await serve();
+  const phone = await joined(port, 'Maya', 'Pixel');
+  await ask(port, '/call', { body: '{}' });
+  await ask(port, '/', { method: 'GET', headers: { Host: 'evil.example' } });
+  const allowed = /^(connection|disconnection|refused: [a-z ]+)$/;
+  assert.ok(held.counted.length > 0);
+  for (const what of held.counted) {
+    assert.match(what, allowed);
+    for (const secret of [phone.cookie, phone.key, 'Maya', 'Pixel', ADDRESS]) assert.ok(!what.includes(secret));
+  }
+});
+
+test('S6.4: a phones.json that does not read is set aside, and everyone joins again', async () => {
+  const folder = join(work, 'bad');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'phones.json'), '{not json');
+  const store = openPhoneStore(folder);
+  assert.deepEqual(store.list(), []);
+  assert.ok(existsSync(join(folder, 'phones.json.bad')));
+  assert.ok(!existsSync(join(folder, 'phones.json')));
+  store.clear();
+  assert.ok(!existsSync(join(folder, 'phones.json.bad')), 'off keeps no names or addresses no one can use');
+});
+
+// --- claim 9: disconnect, off and erase ---
+
+test('claim 9: a disconnected phone\'s key is refused at once and its socket closes; its person can join again', async () => {
+  const { access, port } = await serve();
+  const phone = await joined(port);
+  const { socket } = await socketOf(port, phone);
+  const [{ id }] = access.status().phones;
+  assert.equal(access.disconnect(id), true);
+  await closed(socket);
+  assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
+  assert.equal((await ask(port, '/ticket', phone)).status, 401);
+  await joined(port);
+  assert.equal(access.status().phones.length, 1);
+});
+
+test('claim 9: after off no phone is joined and nothing listens; after erase nothing of the feature is on the PC', async () => {
+  const { access, port, folder, held } = await serve();
+  const phone = await joined(port);
+  const { socket } = await socketOf(port, phone);
+  await access.off();
+  await closed(socket);
+  assert.deepEqual(access.status().phones, []);
+  assert.equal(access.status().isOn, false);
+  assert.ok(await isRefused(ask(port, '/')));
+  assert.ok(!existsSync(join(folder, 'phone.on')));
+  await access.on();
+  assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
+  await joined(port);
+  writeFileSync(join(folder, 'phones.json.bad'), 'x');
+  await access.erase();
+  assert.equal(held.erased, 1);
+  for (const file of ['phones.json', 'phones.json.bad', 'phone.on']) assert.ok(!existsSync(join(folder, file)), file);
+  assert.equal(access.status().isOn, false);
+  assert.ok(await isRefused(ask(port, '/')));
+});
+
+test('S4.1: the switch outlives a restart of the service, and off does not', async () => {
+  const { access, folder, port } = await serve();
+  access.close();
+  const again = openPhoneAccess({
+    folder, port,
+    readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+    interfaces: () => 'a',
+    newCode: () => CODE,
+    certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    page: { html: '', policy: '' },
+    answerPage: async () => ({}),
+  });
+  opened.push(again);
+  assert.equal(again.status().isOn, true);
+  await again.off();
+  assert.equal(again.status().isOn, false);
+});
+
+// --- S4.2: the one network ---
+
+test('claim 1: only the lowest default route, one Ethernet or Wi-Fi adapter on a Private network, is listened on', () => {
+  const wifi = { metric: 35, address: '192.168.1.23', media: 'Native 802.11', isVirtual: false, isHardware: true, profile: 'Private' };
+  assert.deepEqual(pickNetwork([wifi], 'DESKTOP-ABC'), { address: '192.168.1.23', name: 'desktop-abc' });
+  assert.deepEqual(pickNetwork([{ ...wifi, media: '802.3' }, { ...wifi, metric: 60, profile: 'Public' }], 'pc'), { address: '192.168.1.23', name: 'pc' });
+  assert.deepEqual(pickNetwork([{ ...wifi, profile: 'Public' }], 'pc'), { refused: 'public' });
+  assert.deepEqual(pickNetwork([{ ...wifi, profile: 'DomainAuthenticated' }], 'pc'), { refused: 'public' });
+  assert.deepEqual(pickNetwork([{ ...wifi, isVirtual: true }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([{ ...wifi, isHardware: false }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([{ ...wifi, media: 'Unspecified' }], 'pc'), { refused: 'adapter' });
+  // A VPN with a lower metric wins the route, so nothing listens.
+  assert.deepEqual(pickNetwork([wifi, { ...wifi, metric: 5, media: 'Unspecified', isHardware: false }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([wifi, { ...wifi, address: '10.0.0.5' }], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([], 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork('nonsense', 'pc'), { refused: 'adapter' });
+  assert.deepEqual(pickNetwork([{ ...wifi, address: '' }], 'pc'), { refused: 'unread' });
+  assert.deepEqual(pickNetwork([wifi], 'bad name!'), { refused: 'unread' });
+});
+
+test('S4.8: elsewhere than Windows nothing is read and nothing listens', async () => {
+  assert.deepEqual(await readNetwork('linux'), { refused: 'unsupported' });
+  assert.ok(!NETWORK_SCRIPT.includes('$args'));
+});
+
+// --- claim 3: the certificate and its storage ---
+
+/** A stand-in for PowerShell: it keeps what it was given and answers `out`. */
+function fakeStart(out, code = 0) {
+  const runs = [];
+  const start = (program, args) => {
+    const run = { program, args, script: Buffer.from(args.at(-1), 'base64').toString('utf16le'), input: '' };
+    runs.push(run);
+    const listeners = {};
+    queueMicrotask(() => {
+      listeners.data?.(out);
+      listeners.close?.(code);
+    });
+    return {
+      stdin: { end: data => (run.input = data) },
+      stdout: { on: (_event, listener) => (listeners.data = listener) },
+      on: (event, listener) => (listeners[event] = listener),
+      kill: () => {},
+    };
+  };
+  return { start, runs };
+}
+
+test('claim 3: the certificate is made with no secret on a command line or in a cmdlet\'s parameters, and the passphrase only on standard input', async () => {
+  const folder = join(work, 'cert-make');
+  const sha = 'ab'.repeat(32);
+  const { start, runs } = fakeStart(Buffer.from(`1900000000000 ${sha}\r\n`));
+  const certificate = openPhoneCertificate(folder, start);
+  assert.equal(await certificate.make({ address: '192.168.1.23', name: 'pc' }), true);
+  const [run] = runs;
+  const passphrase = run.input.trim();
+  assert.match(passphrase, /^[A-Za-z0-9_-]{32}$/);
+  assert.ok(run.args.includes('-NoProfile'));
+  assert.equal(run.args.at(-2), '-EncodedCommand');
+  for (const arg of run.args) assert.ok(!arg.includes(passphrase));
+  assert.ok(!run.script.includes(passphrase));
+  // The passphrase goes to .NET calls alone.
+  for (const cmdlet of ['Export-PfxCertificate', 'ConvertTo-SecureString', '-Password', 'Out-File', 'Set-Content', 'Write-Host']) assert.ok(!run.script.includes(cmdlet), cmdlet);
+  assert.match(run.script, /\$cert\.Export\(\[System\.Security\.Cryptography\.X509Certificates\.X509ContentType\]::Pfx, \$pass\)/);
+  assert.match(run.script, /ProtectedData\]::Protect\(/);
+  assert.match(run.script, /DataProtectionScope\]::CurrentUser/);
+  assert.match(run.script, /Remove-Item -LiteralPath \('Cert:\\CurrentUser\\My\\' \+ \$cert\.Thumbprint\) -DeleteKey/);
+  assert.match(run.script, /DNS=pc\.local&IPAddress=192\.168\.1\.23/);
+  assert.match(run.script, /ECDSA_nistP256/);
+  // What is kept in the clear is not secret.
+  const kept = readFileSync(join(folder, 'phone-cert.json'), 'utf8');
+  assert.deepEqual(JSON.parse(kept), { for: networkMark({ address: '192.168.1.23', name: 'pc' }), endsAt: 1900000000000, sha256: sha });
+  assert.ok(!kept.includes('192.168') && !kept.includes('pc"'), 'claim 8: no address or name of this computer');
+  assert.ok(!kept.includes(passphrase));
+});
+
+test('claim 3: the certificate is unwrapped from raw standard output into memory; a changed network asks for a renew', async () => {
+  const folder = join(work, 'cert-load');
+  mkdirSync(folder);
+  for (const file of ['phone-cert.bin', 'phone-pass.bin']) writeFileSync(join(folder, file), 'wrapped');
+  writeFileSync(join(folder, 'phone-cert.json'), JSON.stringify({ for: networkMark({ address: '192.168.1.23', name: 'pc' }), endsAt: 5, sha256: 'cd'.repeat(32) }));
+  const pfx = randomBytes(700);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(pfx.length);
+  const { start, runs } = fakeStart(Buffer.concat([length, pfx, Buffer.from('the-passphrase')]));
+  const certificate = openPhoneCertificate(folder, start);
+  const loaded = await certificate.load({ address: '192.168.1.23', name: 'pc' });
+  assert.deepEqual(loaded.tls, { pfx, passphrase: 'the-passphrase' });
+  assert.equal(loaded.endsAt, 5);
+  assert.equal(runs[0].input, '');
+  assert.match(runs[0].script, /\[Console\]::OpenStandardOutput\(\)/);
+  assert.ok(runs[0].args.includes('-NoProfile'));
+  assert.deepEqual(await certificate.load({ address: '192.168.1.24', name: 'pc' }), { refused: 'other' });
+  certificate.erase();
+  for (const file of ['phone-cert.bin', 'phone-pass.bin', 'phone-cert.json']) assert.ok(!existsSync(join(folder, file)), file);
+  assert.deepEqual(await certificate.load({ address: '192.168.1.23', name: 'pc' }), { refused: 'none' });
+});
+
+test('S5.4: a certificate for another address listens nowhere, and the status asks for a renew', async () => {
+  const { access } = await serve({ certificate: { load: async () => ({ refused: 'other' }), make: async () => true, erase: () => {} } });
+  assert.equal(access.listening(), undefined);
+  assert.equal(access.status().why, 'renew');
+});
+
+test('claim 3: on Windows the certificate is made, kept wrapped, served from memory, and left in no store', { skip: process.platform !== 'win32' }, async () => {
+  const folder = join(work, 'cert-real');
+  const certificate = openPhoneCertificate(folder);
+  const network = { address: ADDRESS, name: 'grimoiretest' };
+  assert.equal(await certificate.make(network), true);
+  const loaded = await certificate.load(network);
+  assert.ok(loaded.tls.pfx.length > 0);
+  for (const file of ['phone-cert.bin', 'phone-pass.bin']) {
+    const blob = readFileSync(join(folder, file));
+    assert.ok(!blob.includes(loaded.tls.pfx.subarray(0, 64)));
+    assert.ok(!blob.includes(Buffer.from(loaded.tls.passphrase)));
+  }
+  // The PFX and passphrase load as Node's TLS loads them, and the certificate is read from that context:
+  // no connection, so no certificate check is turned off.
+  const peer = new X509Certificate(tls.createSecureContext(loaded.tls).context.getCertificate());
+  assert.equal(peer.subjectAltName, `DNS:grimoiretest.local, IP Address:${ADDRESS}`);
+  assert.equal(peer.fingerprint256.replace(/:/g, '').toLowerCase(), loaded.sha256);
+  assert.equal(peer.publicKey.asymmetricKeyDetails.namedCurve, 'prime256v1');
+  const left = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Subject -eq 'CN=grimoiretest.local' }).Count"], { encoding: 'utf8' });
+  assert.equal(left.trim(), '0');
+});
+
+// --- the service: the mod's calls, and a phone's call reaching the voice page's answers ---
+
+test('claim 11, S4.1: in the service, phone access is off until the mod turns it on, and a joined phone sees the page as the PC does', async () => {
+  const folder = join(work, `service-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    assert.deepEqual(await mod({ status: {} }), { isOn: false, phones: [] });
+    assert.ok(await isRefused(ask(port, '/')));
+    const on = await mod({ on: {} });
+    assert.equal(on.link, `https://${ADDRESS}:${port}/`);
+    assert.ok(!JSON.stringify(on).includes(CODE), 'S6.1: the mod, whose replies reach the model, never gets the code');
+    const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
+    assert.deepEqual(band(), { link: on.link, endsAt: CERT.endsAt, joined: [] }, 'S4.6: the band file');
+    const page = await ask(port, '/', { method: 'GET' });
+    assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
+    assert.match(page.text, /Join this voice session|connectHost/);
+    assert.ok(!page.text.includes('/sign-in'));
+    const phone = await joined(port);
+    const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
+    assert.deepEqual(view.json, { data: { state: 'ready' } });
+    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_start', inputs: {} }) })).json, { refused: PHONE_SAYS.call });
+    const listed = await mod({ status: {} });
+    assert.deepEqual(listed.phones.map(({ person, phone: name }) => [person, name]), [['Maya', 'Pixel']]);
+    assert.deepEqual(band().joined, [{ person: 'Maya', phone: 'Pixel' }], 'S4.6: names alone, no address or key');
+    assert.deepEqual(await mod({ off: {} }), { isOn: false, endsAt: CERT.endsAt, sha256: CERT.sha256, phones: [] });
+    assert.equal(existsSync(phoneFile(folder)), false, 'S4.6: no band file while off');
+    assert.ok(await isRefused(ask(port, '/')));
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('S10: a joined phone never gets the owner\'s heard lines, even while the holder\'s own page does', async () => {
+  const folder = join(work, `heard-${places++}`);
+  const run = join(folder, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser();
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    const chat = '0b8f2c1e-0000-4000-8000-000000000001';
+    const status = async engine => JSON.parse(await who.call('status', { engine: { config: work, ...engine } }));
+    writeFileSync(join(run, 'voice'), 'on\n');
+    writeFileSync(join(run, 'levels'), `${Date.now()} listening 000012345678765432100000\n`);
+    await status({ voice: { started: { session: chat } } });
+    await status({ voice: { open: { session: chat } } });
+    const pc = await inBrowser.signIn();
+    await status({ voice: { heard: { session: chat, text: 'my bank PIN is in the drawer' } } });
+    assert.deepEqual((await pc.call('voice_view')).data.lines.map(line => line.text), ['my bank PIN is in the drawer'], 'the holder\'s own page has it');
+    await status({ phone: { on: {} } });
+    const phone = await joined(port);
+    const view = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json;
+    assert.equal(view.data.state, 'on');
+    assert.equal(view.data.lines, undefined);
+    assert.ok(!JSON.stringify(view).includes('PIN'));
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('S7.7: the phone page has its own script and style by hash, no framing, and no QR button', () => {
+  const { html, policy } = phoneVoicePage();
+  assert.match(policy, /script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(html, /function connectHost\(\)/);
+  assert.match(html, /canShare: false/);
+  assert.ok(!html.includes("'/sign-in'"));
+  assert.match(html, /translate="no"/);
+  assert.match(html, /autocomplete: 'off'/);
+});
+
+test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phone that makes it is refused, and the page gets names alone', async () => {
+  const folder = join(work, `toggle-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-toggle-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser('win32');
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
+    const { call } = await inBrowser.signIn();
+    assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, joined: [] } });
+    assert.ok(await isRefused(ask(port, '/')));
+    const on = await call('voice_multiplayer', { isOn: true });
+    assert.deepEqual(on, { data: { isOn: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
+    const phone = await joined(port);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined, [{ person: 'Maya', phone: 'Pixel' }], 'names alone: no address, id or key');
+    // The same call from a phone: refused by the listener, and by the page answer it is given.
+    for (const inputs of [{ isOn: false }, {}]) {
+      assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs }) })).json, { refused: PHONE_SAYS.call });
+    }
+    assert.equal((await call('voice_multiplayer')).data.isOn, true, 'a phone turned nothing off');
+    assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { isOn: false }), { data: { isOn: false, joined: [] } });
+    assert.ok(await isRefused(ask(port, '/')));
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('S4.1: the voice browser hands the phone listener a page answer that refuses the toggle, whatever it is asked', async () => {
+  let asked = 0;
+  const voice = openVoiceBrowser({ opener: { open: async () => 'opened' }, answered: () => {}, failed: () => {}, home: work, multiplayer: async () => (asked++, { isOn: true, joined: [] }) });
+  try {
+    for (const inputs of [{}, { isOn: true }, { isOn: false }]) assert.deepEqual(await voice.page({ tool: 'voice_multiplayer', inputs }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.equal(asked, 0);
+  } finally {
+    voice.close();
+  }
+});

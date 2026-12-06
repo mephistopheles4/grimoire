@@ -1,0 +1,186 @@
+// Multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6): the
+// QR button beside Stop voice, and its popup with the switch, the warning, the QR code of the join
+// address and who has joined. Only the page that a Claude Code chat opened on 127.0.0.1 has it: the
+// app's page and a phone's page are assembled without this file, and the phone listener refuses
+// `voice_multiplayer`. The popup draws with the page's own `h` and `fill`, as text alone, and the QR
+// code is a path from qr.js. Names are what each person typed.
+function createMultiplayer(given) {
+  'use strict';
+  const { h, fill, call, render } = given;
+
+  const LOOK_MS = 5000;
+  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the band and the replies use; here they say "in the chat".
+  const WHY = {
+    public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
+    adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
+    unread: 'Windows did not say which network this is, so nothing listens.',
+    unsupported: 'Multiplayer works on Windows only for now.',
+    port: 'The phone port is in use, so nothing listens.',
+    expired: 'The phone certificate has ended, so nothing listens. Type /incantation phone renew in the chat.',
+    certificate: 'The phone certificate could not be made or read, so nothing listens. Type /incantation phone renew in the chat.',
+    renew: "This computer's address changed. Type /incantation phone renew in the chat; each phone then goes past the warning once more.",
+  };
+  const SIGN = [
+    h('rect', { x: 3.5, y: 3.5, width: 6.5, height: 6.5, rx: 1 }),
+    h('rect', { x: 14, y: 3.5, width: 6.5, height: 6.5, rx: 1 }),
+    h('rect', { x: 3.5, y: 14, width: 6.5, height: 6.5, rx: 1 }),
+    h('path', { d: 'M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 18.5v2M18.5 14h2' }),
+  ];
+
+  let state = { isOn: false, joined: [] }; // the newest answer
+  let busy = false;
+  let said = ''; // what went wrong with the last press
+  let copied = false;
+  let qrFor = '';
+  let qr = { size: 0, path: '' };
+
+  const pop = document.createElement('div');
+  pop.setAttribute('id', 'multiplayer');
+  pop.setAttribute('class', 'pop');
+  pop.setAttribute('popover', '');
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-labelledby', 'multiplayer-title');
+  document.body.append(pop);
+
+  const isOpen = () => pop.matches(':popover-open');
+
+  /** Takes an answer of the service's, keeping only what the popup draws. */
+  function take(data) {
+    if (typeof data?.isOn !== 'boolean') return false;
+    const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string') : [];
+    const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
+    state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, joined };
+    return true;
+  }
+
+  async function look() {
+    const { data } = await call('voice_multiplayer', {}, true);
+    if (take(data)) redraw();
+  }
+
+  async function flip() {
+    if (busy || state.why === 'unsupported') return;
+    busy = true;
+    said = '';
+    redraw();
+    const { data, refused } = await call('voice_multiplayer', { isOn: !state.isOn });
+    busy = false;
+    if (!take(data)) said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
+    redraw();
+  }
+
+  /** The address with the join code after '#', which the phone's page reads and no request carries. */
+  const joinLink = () => (state.code ? `${state.link}#join=${state.code}` : state.link);
+
+  async function copy() {
+    if (!state.link) return;
+    try {
+      // The address alone: a clipboard can be synced off this computer, so the code stays out of it (S10).
+      await navigator.clipboard.writeText(state.link);
+      copied = true;
+      redraw();
+      setTimeout(() => {
+        copied = false;
+        redraw();
+      }, 2000);
+    } catch {
+      // The address is there to select.
+    }
+  }
+
+  function code(link) {
+    const full = joinLink();
+    if (full !== qrFor) {
+      qrFor = full;
+      const modules = qrModules(full);
+      qr = modules ? { size: modules.length + 8, path: qrPath(modules) } : { size: 0, path: '' };
+    }
+    return h('div', { key: 'code', class: 'code' },
+      qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the address below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
+      h('div', { class: 'address' },
+        h('span', { class: 'line' }, link),
+        h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, copied ? 'Copied' : 'Copy')),
+      state.code && h('p', { key: 'join-code', class: 'join-code' }, 'Code ', h('span', { class: 'line' }, state.code)),
+      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. The phone warns about the certificate about once a week: go past it to join."));
+  }
+
+  function body() {
+    const { isOn, link, why, joined } = state;
+    return [
+      h('div', { class: 'pop-head' },
+        h('h2', { id: 'multiplayer-title' }, 'Multiplayer voice'),
+        h('button', {
+          key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
+          'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
+        })),
+      h('div', { class: 'pop-body' },
+        h('div', { key: 'caution', class: 'caution' },
+          h('p', { class: 'strong' }, 'Anyone on this Wi-Fi who has the code can join while it is on.'),
+          h('ul', {},
+            h('li', {}, 'They scan the QR code, or open the address and type the code, and talk to this session. Each time you turn it on, the code is new.'),
+            h('li', {}, 'Their words steer the chat, and the chat can run commands on this PC.'),
+            h('li', {}, 'Each line they say comes in with their name. Only a phone you mark as yours speaks as you.'))),
+        !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
+        isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
+        isOn && !why && link && code(link),
+        isOn && !why && h('div', { key: 'joined', class: 'joined' },
+          h('h3', {}, 'Joined'),
+          h('ul', {}, joined.length === 0
+            ? h('li', { class: 'soft small' }, 'Nobody yet. Each person who joins shows here with their name.')
+            : joined.map(({ person, phone }, i) => h('li', { key: `p${i}` }, h('span', { class: 'who', dir: 'auto' }, `${person} on “${phone}”`)))),
+          joined.length > 0 && h('p', { class: 'small soft' }, 'To disconnect one, or to mark your own phone, type /incantation phones in the chat.')),
+        said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
+      h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
+    ];
+  }
+
+  function place() {
+    const at = document.getElementById('multiplayer-button')?.getBoundingClientRect();
+    if (!at) return;
+    pop.style.right = `${Math.max(12, innerWidth - at.right)}px`;
+    pop.style.maxHeight = '';
+    const tall = pop.offsetHeight;
+    const below = innerHeight - at.bottom - 20;
+    const above = at.top - 20;
+    // Below the button when it fits, else on the side with more room, and else over the page from its top.
+    if (below >= tall || (below >= above && below >= 360)) Object.assign(pop.style, { top: `${at.bottom + 8}px`, bottom: 'auto', maxHeight: `${below}px` });
+    else if (above >= tall) Object.assign(pop.style, { top: 'auto', bottom: `${innerHeight - at.top + 8}px` });
+    else Object.assign(pop.style, { top: '12px', bottom: 'auto', maxHeight: `${innerHeight - 24}px` });
+  }
+
+  function redraw() {
+    fill(pop, body());
+    if (isOpen()) place();
+    render();
+  }
+
+  pop.addEventListener('toggle', event => {
+    document.getElementById('multiplayer-button')?.setAttribute('aria-expanded', String(event.newState === 'open'));
+    if (event.newState === 'open') {
+      place();
+      look();
+    }
+  });
+  addEventListener('resize', () => isOpen() && place());
+  setInterval(() => document.hidden || look(), LOOK_MS);
+  look();
+
+  return {
+    /** The QR button, beside Stop voice: it shows when multiplayer is on. */
+    button: () =>
+      h('button', {
+        key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share${state.isOn ? ' live' : ''}`,
+        'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onclick: () => pop.togglePopover(),
+      },
+      h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
+      h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Multiplayer voice')),
+    /** The page's own notice while it is on (S4.6), with the address, and a way to turn it off. */
+    notice: () =>
+      state.isOn && h('div', { key: 'multi-on', class: 'multi-on', role: 'status' },
+        h('span', { class: 'dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'grow' }, state.why
+          ? `Multiplayer is on, but ${WHY[state.why][0].toLowerCase()}${WHY[state.why].slice(1)}`
+          : ['Multiplayer is on. People on this Wi-Fi who have the code can join this session at ', h('span', { class: 'line' }, state.link ?? ''), ` and talk to it. ${state.joined.length === 0 ? 'Nobody has joined yet.' : `${state.joined.length} joined.`}`]),
+        h('button', { key: 'off', type: 'button', class: 'text-button', 'aria-disabled': busy ? 'true' : undefined, onclick: flip }, 'Turn off')),
+  };
+}
