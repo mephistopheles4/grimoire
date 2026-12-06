@@ -12,12 +12,11 @@ web
 ## Stack
 
 Astro, built to plain static pages, hosted on GitHub Pages at
-`mephistopheles4.github.io/grimoire/`. Where the source lives is open: the
-owner is weighing it in an eagle-eye box (separate repository, folder on main,
-site branch in this repository, shared with the pact's site). The intent is
-that nothing new ships with a grimoire install. The pact's site doc plumbing
-(PACT-180) may be reused; its look is not binding. Astro is the lead's pick,
-decision 356; the owner may override.
+`mephistopheles4.github.io/grimoire/`. The source lives on a `site` branch of
+this repository, pinned from `main` and built by this repository's pages
+workflow, so nothing new ships with a grimoire install. The pact's site doc
+plumbing (PACT-180) may be reused; its look is not binding. Owner's set,
+6 December; see `design/grim-189/spec.md`.
 
 ## Users
 
@@ -53,8 +52,9 @@ was drawn by the skill itself, and stays live.
 
 - A help site with the gallery inside it: home, one page per skill, install,
   gallery.
-- Existing deep links keep working, e.g. `docs-decisions-publish-eagle-eye.html`,
-  `skills-groundtrack-examples-pr-313.html` and the gallery index at `/grimoire/`.
+- The old gallery page addresses may change (owner, 6 December). Links in this
+  repository move with them in the same change.
+- Help text is written for the site, not rendered from the READMEs.
 - Rendered gallery pages keep their own look and stay self-contained; the site
   frames and links them.
 - Terms follow `CONTEXT.md`.

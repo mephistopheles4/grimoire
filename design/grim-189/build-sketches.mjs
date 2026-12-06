@@ -49,3 +49,18 @@ if (left) {
 const out = join(here, 'composition.html');
 writeFileSync(out, html);
 console.log(`wrote ${out} (${Buffer.byteLength(html)} bytes)`);
+
+// One first viewport per template, for Impeccable's decision page: the same
+// styles and templates, with the wrapper's <main> swapped for the one frame
+// at full size. Written to the folder given as the second argument.
+const solo = process.argv[3];
+if (solo) {
+  const head = html.slice(0, html.indexOf('<main'));
+  const tail = html.slice(html.indexOf('<!-- ============================== templates'));
+  for (const tpl of ['a-home', 'a-doc', 'b-home', 'b-doc', 'c-home', 'c-doc']) {
+    const page = `${head}<style>body{margin:0}.vp.solo{width:100%;zoom:1}</style>\n<div class="vp solo" data-tpl="${tpl}"></div>\n${tail}`;
+    const file = join(solo, `${tpl}.html`);
+    writeFileSync(file, page);
+    console.log(`wrote ${file}`);
+  }
+}
