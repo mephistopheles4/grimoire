@@ -27,8 +27,8 @@ pair ran on the Pages version, and again on this one; its fixes are folded in
 - The gallery is a copy committed to `site` under `public/gallery/`, with
   `gallery.ref` naming the `main` commit it came from (S3.4).
 - Old addresses are forwarded by redirect stubs that GitHub Pages serves from
-  `site`'s `docs/` folder for a set time (S3.8). The 6 December set let them
-  break; this is a recommendation for the owner to confirm.
+  `site`'s `docs/` folder for six months (S3.8). The 6 December set let them
+  break; the stubs are decided (the lead, decision 391).
 - The shared `mephistopheles4.github.io` origin concern lasts until Pages is
   off, since the redirect stubs are served there (S3.8). A new one comes: `grimoire.aymandiab.com` and `pact.aymandiab.com` are the same site
   for cookies (S3.10).
