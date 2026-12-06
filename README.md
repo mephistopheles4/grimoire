@@ -69,7 +69,7 @@ What deploys when:
 
 - A merge into `site` that touches a watched path deploys to `grimoire.aymandiab.com`. It doesn't wait for `check.yml`; the ruleset on `site` is what makes `check.yml` pass before a merge.
 - With preview builds on, a push to any other branch that touches a watched path is built and published at a public preview link on workers.dev, posted on its pull request if it has one. Anyone with the link can open it. The branch's own `deploy:preview` runs, with the deploy token, before review and before `check.yml`. So pushing such a branch is an act at the level of publishing.
-- Preview builds stay off until the fork gate passes: a pull request into `site` from a fork in a second GitHub account, whose `deploy:preview` only echoes a marker, must not build.
+- Preview builds are on from the first connection (the owner, decision 418). Cloudflare builds no pull request from a fork; a later test confirms it: a pull request into `site` from a fork in a second GitHub account, whose `deploy:preview` only echoes a marker, must not build. If it builds, take previews down as below.
 - A change to `docs/`, `README.md` or `check.yml` alone deploys nothing.
 
 The owner enters these on Cloudflare, under the Worker's Settings, then Build. Each build variable is set on both the production and the preview trigger.
@@ -83,7 +83,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | API token | the one Workers Builds creates when the Worker is connected to GitHub |
 | Build command | `env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci` |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` |
-| Enable Preview Builds | off at first; on only after the fork gate passes |
+| Enable Preview Builds | on (decision 418) |
 | Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
@@ -111,7 +111,7 @@ Still to check, at the first deploy and preview:
 - that `SKIP_DEPENDENCY_INSTALL` is honoured
 - that `cf` reports telemetry off with `CF_SEND_TELEMETRY=false`
 - that the watch paths count from the repository's root and keep `main`'s pushes from building
-- that a pull request's preview build posts a working link, and that a fork's pull request does not build
+- that a pull request's preview build posts a working link, that a push to a branch of `main` starts no build, and that a fork's pull request does not build
 - whether a deleted branch's preview link still answers
 - that `grimoire.aymandiab.com` stays after later deploys
 - whether `/gallery/<name>.html` is served as written or redirected to `/gallery/<name>`
