@@ -369,7 +369,7 @@
     "path-rel": {
       "why": "The harness prints the skill base directory when it loads the skill. This session shows that line, so the path is available under every install route.",
       "notes": [
-        "Evidence is this session's own skill header: 'Base directory for this skill: C:\\Users\\mephi\\.claude\\skills\\eagle-eye'.",
+        "Evidence is this session's own skill header: 'Base directory for this skill: <home>\\.claude\\skills\\eagle-eye'.",
         "The instruction becomes prose, not a fixed string. Claude must join the base directory to render.mjs."
       ]
     },
