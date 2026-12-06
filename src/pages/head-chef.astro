@@ -17,15 +17,15 @@ import { url, BLOB } from '../site.js';
     <h2>The Brigade pane</h2>
     <p><code>/brigade</code> opens it: one row per session, the pull requests, the decisions the lead took, and a slider for how far the lead may go on its own. It comes with the Claude Code plugin. The Codex and Antigravity apps have a Brigade panel of their own.</p>
   </section>
+  <section class="wide">
+    <h2>Before you install</h2>
+    <p class="note">A session cannot tell a forged sender from the lead. And the lead acts on your own words in its chat: it can merge, close, edit or label an issue or pull request, file an issue and post a comment. A warning above the prompt says so before its first start. Read <a href={`${BLOB}skills/head-chef/README.md`}>head-chef’s README</a> first.</p>
+    <p>Install grimoire as a <a href={url('install/')}>Claude Code plugin</a> to get the skill, the pane and the warning together. A skill-folder install gives the skill alone: no pane, no warning band, and no background start.</p>
+  </section>
   <section>
     <h2>Use it</h2>
     <p>In Claude Desktop, ask for work to run elsewhere, for example <em>“start a session to build ticket 4 of issue 312, Sonnet medium”</em>. Or type:</p>
     <pre class="cmd"><b>$ </b>/head-chef</pre>
     <p>It needs Claude Code, Claude Desktop, git, the GitHub command line <code>gh</code> signed in, and <code>node</code> 24 on your PATH.</p>
-  </section>
-  <section class="wide">
-    <h2>Before you install</h2>
-    <p class="note">A session cannot tell a forged sender from the lead. And the lead acts on your own words in its chat: it can merge, close, edit or label an issue or pull request, file an issue and post a comment. A warning above the prompt says so before its first start. Read <a href={`${BLOB}skills/head-chef/README.md`}>head-chef’s README</a> first.</p>
-    <p>Install grimoire as a <a href={url('install/')}>Claude Code plugin</a> to get the skill, the pane and the warning together. A skill-folder install gives the skill alone: no pane, no warning band, and no background start.</p>
   </section>
 </Skill>

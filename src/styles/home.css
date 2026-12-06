@@ -14,17 +14,18 @@
 .cap h2 a{color:var(--vl-ink);text-decoration:none}
 .cap h2 a:hover{text-decoration:underline;text-decoration-thickness:var(--vl-rule-thin)}
 /* The plate number sits inside the heading, at its end. */
-.cap h2 .pl-n{font-family:var(--vl-font-mono);font-weight:500;font-size:var(--vl-t-annot);letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);margin-left:auto}
+.cap h2 .pl-n{font-family:var(--vl-font-mono);font-weight:500;font-size:var(--vl-t-annot);letter-spacing:var(--vl-track-label);text-transform:uppercase;color:var(--vl-ink-70);white-space:nowrap}
 .cap .say{font-family:var(--vl-font-heading);font-weight:600;line-height:1.4}
 .cap p{max-width:48ch}
-.cap .go{margin-top:auto;padding-top:var(--vl-s2);display:flex;flex-direction:column;gap:var(--vl-s2);font-weight:600}
+.cap .go{margin-top:var(--vl-s2);display:flex;flex-direction:column;gap:var(--vl-s2);font-weight:600}
 .cap .go code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere}
 
 @media (max-width:640px){
   .intro{flex-direction:column;padding:var(--vl-s3)}
   .plate,.plate.flip{grid-template-columns:1fr;padding-inline:0}
   .plate.flip .art{order:0;border-left:0}
-  .art{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2)}
+  .art{border-right:0;border-bottom:0;padding:var(--vl-s2) var(--vl-s2) 0}
+  .plate{border-bottom-width:var(--vl-rule-bold)}
   .cap{padding:var(--vl-s3)}
   .cap h2{font-size:1.5rem}
 }

@@ -13,7 +13,7 @@ body>main{flex:1}
 ::selection{background:var(--vl-ink);color:var(--vl-paper)}
 :focus-visible{outline:var(--vl-rule-thin) solid var(--vl-structure);outline-offset:2px}
 h1,h2,h3{font-family:var(--vl-font-heading);font-weight:700;margin:0;text-wrap:balance}
-p{margin:0}
+p{margin:0;text-wrap:pretty}
 a{color:var(--vl-structure);text-decoration-color:var(--vl-ink-55);text-underline-offset:3px}
 a:hover{text-decoration-color:currentColor}
 code{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}

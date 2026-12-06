@@ -2,7 +2,9 @@
 .band{background:var(--vl-deep);color:var(--vl-deep-ink);padding:var(--vl-s6) var(--gutter) var(--vl-s5);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--vl-s5)}
 .band h1,.band h2{font-size:2.75rem;line-height:1.05;color:var(--vl-deep-ink)}
 .band .sub{margin-top:var(--vl-s2);max-width:52ch}
-.band a{color:var(--vl-deep-ink)}
+.band{position:relative}
+.band a{color:var(--vl-deep-ink);text-decoration-color:color-mix(in srgb,var(--vl-deep-ink) 55%,transparent)}
+.band a:hover{text-decoration-color:currentColor}
 .seg-label{margin-top:var(--vl-s4);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:var(--vl-track-label);text-transform:uppercase}
 .seg{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;margin-top:var(--vl-s1);border:var(--vl-rule-thin) solid var(--vl-deep-line)}
 .seg label{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:.06em;padding:var(--vl-s2) var(--vl-s3);border-left:var(--vl-rule-hair) solid var(--vl-deep-line);cursor:pointer}
@@ -39,3 +41,6 @@
   .seg label:nth-child(3){border-left:0}
   .seg label:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-deep-line)}
 }
+
+/* One command a line; a wrapped command hangs under its own text, not under the prompt. */
+.cmd .ln{display:block;padding-left:2ch;text-indent:-2ch}
