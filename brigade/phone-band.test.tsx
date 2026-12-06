@@ -71,10 +71,10 @@ describe('phone access in the band', () => {
 
   test('S4.6, S5.5: the lines: who has joined, the firewall box before anyone has, and the certificate from 30 days before it ends', () => {
     const now = Date.UTC(2026, 11, 6)
-    expect(phoneBandLines({ link: LINK, joined: [] }, now)).toEqual([`Network access on: ${LINK} · No phone has joined.`, 'If Windows asks about Node, allow it on Private networks only.'])
-    expect(phoneBandLines({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: 'Guest 1', phone: 'Phone' }], endsAt: now + 400 * DAY }, now)).toEqual([`Network access on: ${LINK} · Maya joined on "Pixel 8" · Guest 1 joined on "Phone"`])
+    expect(phoneBandLines({ link: LINK, joined: [] }, now)).toEqual([`Multiplayer is on: ${LINK} · No phone has joined.`, 'If Windows asks about Node, allow it on Private networks only.'])
+    expect(phoneBandLines({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: 'Guest 1', phone: 'Phone' }], endsAt: now + 400 * DAY }, now)).toEqual([`Multiplayer is on: ${LINK} · Maya joined on "Pixel 8" · Guest 1 joined on "Phone"`])
     expect(phoneBandLines({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }], endsAt: now + 10 * DAY }, now)[1]).toBe('The phone certificate ends on 2026-12-16. Type /incantation phone renew.')
-    expect(phoneBandLines({ why: 'port', joined: [] }, now)).toEqual([`Network access on. ${PHONE_WHY_SAYS.port}`])
+    expect(phoneBandLines({ why: 'port', joined: [] }, now)).toEqual([`Multiplayer is on. ${PHONE_WHY_SAYS.port}`])
   })
 
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
@@ -86,7 +86,7 @@ describe('phone access in the band', () => {
       w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [] }))
       await w.clock.advance(PHONE_BAND_MS)
       await settle()
-      expect(await ui.find({ type: 'Text', text: `Network access on: ${LINK} · No phone has joined.` } as any)).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: `Multiplayer is on: ${LINK} · No phone has joined.` } as any)).toBeDefined()
       w.files.set(PHONE, JSON.stringify({ link: LINK, joined: [{ person: 'Maya', phone: 'Pixel 8' }] }))
       await w.clock.advance(PHONE_BAND_MS)
       await settle()

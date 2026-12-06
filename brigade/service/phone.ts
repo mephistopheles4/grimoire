@@ -67,6 +67,8 @@ export type PhoneOptions = {
   /** Here for the tests. */
   recheckMs?: number
   lookMs?: number
+  /** Makes the join code at each `on`. Here for the tests. */
+  newCode?(): string
   /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. */
   limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number }
 }
@@ -86,6 +88,8 @@ export type PhoneAccess = {
   mark(id: string, mine: boolean): boolean
   /** What starts a line of that phone (S9.1), or undefined for one that is not joined. */
   tagOf(id: string): string | undefined
+  /** The join code while the switch is on, for this computer's own page alone (S6.1): never in `status`, a file or a log. */
+  joinCode(): string | undefined
   /** Here for the tests: the address it listens on. */
   listening(): { address: string; port: number } | undefined
   close(): void
@@ -159,6 +163,22 @@ function cookieOf(request: IncomingMessage, name: string): string | undefined {
 }
 
 const sha = (text: string) => createHash('sha256').update(text).digest()
+
+/** Letters and digits that are not easily taken for one another: no 0, O, 1 or I. */
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+/** A join code of 40 random bits, as `ABCD-EFGH` (S6.1). */
+export function makeJoinCode(): string {
+  const letters = [...randomBytes(8)].map(byte => CODE_LETTERS[byte & 31]).join('')
+  return `${letters.slice(0, 4)}-${letters.slice(4)}`
+}
+
+/** A code as typed or carried in the link: in any case, with or without its hyphen and spaces. */
+export function codeOf(typed: unknown): string | undefined {
+  if (typeof typed !== 'string' || typed.length > 20) return undefined
+  const letters = typed.toUpperCase().replace(/[\s-]/g, '')
+  return /^[A-Z0-9]{8}$/.test(letters) ? `${letters.slice(0, 4)}-${letters.slice(4)}` : undefined
+}
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
 
 /** One frame from the server: never masked, never fragmented. */
@@ -184,6 +204,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const switchFile = join(folder, SWITCH_FILE)
 
   let isOn = existsSync(switchFile)
+  /** The join code, in memory only: a new one at each `on`, and at each start with the switch on. */
+  let code: string | undefined = isOn ? (options.newCode ?? makeJoinCode)() : undefined
   let isClosed = false
   let why: Why | undefined
   let server: https.Server | undefined
@@ -352,7 +374,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const value = parsed(body)
     if (value === undefined || value === null || typeof value !== 'object') return refuse(response, 400, 'json')
 
-    if (request.url === '/join') return joinPhone(value as { person?: unknown; phone?: unknown }, request, response)
+    if (request.url === '/join') return joinPhone(value as { person?: unknown; phone?: unknown; code?: unknown }, request, response)
     const phone = phoneOf(request)
     if (!phone) return refuse(response, 401, 'key')
     if (request.url === '/ticket') {
@@ -365,7 +387,12 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     return replyJson(response, await call(phone, value as { tool?: unknown; inputs?: unknown }))
   }
 
-  async function joinPhone({ person, phone }: { person?: unknown; phone?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async function joinPhone({ person, phone, code: typed }: { person?: unknown; phone?: unknown; code?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = codeOf(typed)
+    if (code === undefined || given === undefined || !same(sha(given), sha(code))) {
+      counted('refused: code')
+      return replyJson(response, { refused: PHONE_SAYS.code })
+    }
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
     if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
@@ -507,8 +534,10 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (wanted) {
       mkdirSync(folder, { recursive: true })
       writeFileSync(switchFile, '')
+      code = (options.newCode ?? makeJoinCode)()
     } else {
       rmSync(switchFile, { force: true })
+      code = undefined
     }
   }
 
@@ -557,6 +586,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         return status()
       }),
     status,
+    joinCode: () => (isOn && server ? code : undefined),
     disconnect(id) {
       const was = store.disconnect(id)
       dropPhone(id)

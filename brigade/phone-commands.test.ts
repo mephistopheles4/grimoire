@@ -1,7 +1,9 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { PHONE_COMMAND_SAYS, WHY_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
+import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
+import { PHONE_WHY_SAYS } from './mic-view.ts'
+import { onNote } from './phone-band.tsx'
 
 // Phone access as the owner switches it at the PC (docs/spec/0034-incantation-from-a-phone.md, S4.1):
 // a command is typed, the mod answers it without a model turn, and the service is a script of answers.
@@ -78,7 +80,9 @@ describe('phone access at the PC', () => {
     await chat($, w)
     const { text } = await typed($, 'phone on')
     expect(w.asked).toEqual([{ on: {} }])
-    expect(text).toBe(`Multiplayer is on. People on this Wi-Fi can join this session at ${LINK} and talk to it. Type /incantation phone off to stop it.`)
+    expect(text).toBe(onNote(LINK))
+    expect(text).toContain(LINK)
+    expect(text).not.toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}/)
     expect(w.skills).toEqual([])
     expect((await typed($, 'phone off')).text).toBe(PHONE_COMMAND_SAYS.off)
   })
@@ -99,7 +103,7 @@ describe('phone access at the PC', () => {
     const w = world(on)
     await chat($, w)
     w.why = 'public'
-    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on, but ${WHY_SAYS.public}`)
+    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.public}`)
   })
 
   test('S6.2, S9.3: phones lists who joined, and This is me and Disconnect go by its numbers', async ($, on) => {
@@ -107,7 +111,9 @@ describe('phone access at the PC', () => {
     await chat($, w)
     w.status = { isOn: true, link: LINK, phones: [{ id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', mine: false, address: '192.168.1.40', seenAt: Date.now() }] }
     const listed = (await typed($, 'phones')).text
-    expect(listed).toContain('1. Maya on "Pixel 8", 192.168.1.40, seen now')
+    expect(listed).toContain('1. Maya on "Pixel 8", seen now')
+    expect(listed).not.toContain('192.168.1.40')
+    expect(listed).toContain('/incantation phone not-me <number>')
     await typed($, 'phone me 1')
     await typed($, 'phone disconnect 1')
     expect((await typed($, 'phone disconnect 2')).text).toBe(PHONE_COMMAND_SAYS.number)

@@ -267,23 +267,23 @@ export function parsePhoneBand(text: unknown): PhoneBand | null {
 
 /** Why nothing listens, in the band's and the reply's words (S4.4, S5.4, S5.5). */
 export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
-  public: 'This network is not marked Private in Windows. Nothing listens.',
-  adapter: 'Phone access needs one Wi-Fi or Ethernet network.',
-  unread: 'Windows did not say which network this is. Nothing listens.',
-  unsupported: 'Phone access works on Windows only for now.',
-  port: 'The phone port is in use. Nothing listens.',
-  expired: 'The phone certificate has ended. Nothing listens. Type /incantation phone renew.',
-  certificate: 'The phone certificate could not be made or read. Nothing listens. Type /incantation phone renew.',
-  renew: "This computer's address changed. Type /incantation phone renew, then each phone goes past the warning once more.",
+  public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
+  adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
+  unread: 'Windows did not say which network this is, so nothing listens.',
+  unsupported: 'Multiplayer works on Windows only for now.',
+  port: 'The phone port is in use, so nothing listens.',
+  expired: 'The phone certificate has ended, so nothing listens. Type /incantation phone renew.',
+  certificate: 'The phone certificate could not be made or read, so nothing listens. Type /incantation phone renew.',
+  renew: "This computer's address changed. Type /incantation phone renew; each phone then goes past the warning once more.",
 }
 
 const RENEW_MS = 30 * 24 * 60 * 60 * 1000
 
-/** The band's lines: `Network access on` with the address and who has joined, or why nothing listens; then what to do. */
+/** The band's lines: `Multiplayer is on` with the address and who has joined, or why nothing listens; then what to do. */
 export function phoneBandLines(band: PhoneBand, now: number): string[] {
-  if (band.why || !band.link) return [`Network access on. ${PHONE_WHY_SAYS[band.why ?? 'unread']}`]
+  if (band.why || !band.link) return [`Multiplayer is on. ${PHONE_WHY_SAYS[band.why ?? 'unread']}`]
   const who = band.joined.length === 0 ? 'No phone has joined.' : band.joined.map(({ person, phone }) => `${person} joined on "${phone}"`).join(' · ')
-  const lines = [`Network access on: ${band.link} · ${who}`]
+  const lines = [`Multiplayer is on: ${band.link} · ${who}`]
   if (band.joined.length === 0) lines.push('If Windows asks about Node, allow it on Private networks only.')
   if (band.endsAt !== undefined && band.endsAt - now < RENEW_MS) lines.push(`The phone certificate ends on ${new Date(band.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.`)
   return lines

@@ -35,3 +35,5 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .pop-foot { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
+.code .join-code { margin: 0; }
+.code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }

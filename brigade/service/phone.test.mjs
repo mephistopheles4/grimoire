@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
-import { COOKIE, KEY_HEADER, openPhoneAccess } from './phone.ts';
+import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
 import { openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
@@ -33,6 +33,7 @@ afterEach(() => opened.splice(0).forEach(access => access.close()));
 
 const ADDRESS = '127.0.0.1';
 const NAME = 'testpc';
+const CODE = 'ABCD-EFGH';
 const CERT = fakeCertificate([`${NAME}.local`, ADDRESS]);
 let places = 0;
 
@@ -73,6 +74,7 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
     counted: what => held.counted.push(what),
     now: () => held.now,
     recheckMs: 100,
+    newCode: () => CODE,
     lookMs: 50,
     ...rest,
   });
@@ -115,7 +117,7 @@ function ask(port, path, { method = 'POST', headers = {}, body = '{}', key, cook
 
 /** Joins, and answers both halves of the key. */
 async function joined(port, person = 'Maya', phone = 'Pixel') {
-  const answer = await ask(port, '/join', { body: JSON.stringify({ person, phone }) });
+  const answer = await ask(port, '/join', { body: JSON.stringify({ person, phone, code: CODE }) });
   assert.equal(answer.status, 200);
   const cookie = /__Host-grimoire-phone=([^;]+)/.exec(answer.headers['set-cookie'][0])[1];
   return { cookie, key: answer.json.key, answer };
@@ -258,7 +260,32 @@ test('S5.5: an ended certificate listens nowhere, and with none one is made', as
 
 // --- claim 4: both halves of a joined phone's key ---
 
-test('claim 4: Join needs no PIN and gives the two halves of a key: a Secure, HttpOnly, SameSite=Strict cookie and one for the page', async () => {
+test('S6.1: Join needs the code: none, a wrong one or an old one is refused, and it is taken in any case, with or without its hyphen', async () => {
+  const { access, port } = await serve();
+  const join = code => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', ...(code === undefined ? {} : { code }) }) });
+  for (const bad of [undefined, '', 'ABCD-EFGJ', 'ABCDEFGH1', 7]) assert.deepEqual((await join(bad)).json, { refused: PHONE_SAYS.code }, String(bad));
+  assert.ok(typeof (await join('abcd efgh')).json.key === 'string');
+  assert.equal(access.joinCode(), CODE);
+  assert.ok(!JSON.stringify(access.status()).includes(CODE), 'never in the status, which the mod and the band get');
+  await access.off();
+  assert.equal(access.joinCode(), undefined);
+});
+
+test('S6.1: a new code at each on, of 40 random bits that are not easily taken for one another', async () => {
+  const made = new Set(Array.from({ length: 50 }, makeJoinCode));
+  assert.equal(made.size, 50);
+  for (const code of made) assert.match(code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal(codeOf(' abcd-efgh '), 'ABCD-EFGH');
+  assert.equal(codeOf('ABCD-EFG'), undefined);
+  let count = 0;
+  const { access } = await serve({ newCode: () => `AAAA-AAA${++count + 1}` });
+  const first = access.joinCode();
+  await access.off();
+  await access.on();
+  assert.notEqual(access.joinCode(), first);
+});
+
+test('claim 4: Join with the code gives the two halves of a key: a Secure, HttpOnly, SameSite=Strict cookie and one for the page', async () => {
   const { port } = await serve();
   const { cookie, key, answer } = await joined(port, 'Maya', 'Pixel 8');
   const set = answer.headers['set-cookie'][0];
@@ -493,8 +520,8 @@ test('S6.1: a name holds only letters, digits, spaces and hyphens, up to 32; a p
   for (const bad of ['a"b', 'x]', 'line\nbreak', 'a'.repeat(33), 'zero​width', 'right‮left', 7]) assert.equal(nameOf(bad), null, String(bad));
   for (const owner of ['the owner', 'The  Owner', 'OWNER', ' you ']) assert.equal(nameOf(owner), null, `${owner}: its tag would read as the owner's`);
   const { port } = await serve();
-  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya]', phone: 'P' }) })).json, { refused: PHONE_SAYS.name });
-  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'the owner', phone: 'P' }) })).json, { refused: PHONE_SAYS.name });
+  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Maya]', phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.name });
+  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'the owner', phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.name });
   const guest = await joined(port, '', '');
   assert.deepEqual([guest.answer.json.person, guest.answer.json.phone, guest.answer.json.isGuest], ['Guest 1', 'Phone', true]);
   assert.equal((await joined(port, '', 'Tab')).answer.json.person, 'Guest 2');
@@ -597,6 +624,7 @@ test('S4.1: the switch outlives a restart of the service, and off does not', asy
     folder, port,
     readNetwork: async () => ({ address: ADDRESS, name: NAME }),
     interfaces: () => 'a',
+    newCode: () => CODE,
     certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     page: { html: '', policy: '' },
     answerPage: async () => ({}),
@@ -753,6 +781,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     phone: {
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
+      newCode: () => CODE,
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
@@ -763,6 +792,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.ok(await isRefused(ask(port, '/')));
     const on = await mod({ on: {} });
     assert.equal(on.link, `https://${ADDRESS}:${port}/`);
+    assert.ok(!JSON.stringify(on).includes(CODE), 'S6.1: the mod, whose replies reach the model, never gets the code');
     const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
     assert.deepEqual(band(), { link: on.link, endsAt: CERT.endsAt, joined: [] }, 'S4.6: the band file');
     const page = await ask(port, '/', { method: 'GET' });
@@ -801,6 +831,7 @@ test('S10: a joined phone never gets the owner\'s heard lines, even while the ho
     phone: {
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
+      newCode: () => CODE,
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
@@ -853,6 +884,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     phone: {
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
       interfaces: () => 'a',
+      newCode: () => CODE,
       certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
     },
   });
@@ -863,7 +895,7 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     assert.deepEqual(await call('voice_multiplayer'), { data: { isOn: false, joined: [] } });
     assert.ok(await isRefused(ask(port, '/')));
     const on = await call('voice_multiplayer', { isOn: true });
-    assert.deepEqual(on, { data: { isOn: true, link: `https://${ADDRESS}:${port}/`, joined: [] } });
+    assert.deepEqual(on, { data: { isOn: true, link: `https://${ADDRESS}:${port}/`, code: CODE, joined: [] } }, 'S6.1: the code goes to this page');
     const phone = await joined(port);
     assert.deepEqual((await call('voice_multiplayer')).data.joined, [{ person: 'Maya', phone: 'Pixel' }], 'names alone: no address, id or key');
     // The same call from a phone: refused by the listener, and by the page answer it is given.

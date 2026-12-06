@@ -70,7 +70,7 @@ export type ServiceOptions = {
   /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
   home?: string
   /** Here for the tests: the network and the certificate of phone access. */
-  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate'>>
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
 }
 
 /**
@@ -228,12 +228,15 @@ export async function startService({ place, version, settings, harnesses = new M
   paneKeys = openPaneKeys({ folder: place.folder, members })
   voice = openVoiceBrowser({
     opener, home, answered: endOrWait, failed: openFiles(place.folder).error,
-    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page.
+    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page,
+    // and the join code, which this page alone gets (S6.1).
     multiplayer: async isOn => {
       const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
+      const code = phone.joinCode()
       return {
         isOn: status.isOn,
         ...(status.link ? { link: status.link } : {}),
+        ...(status.link && code ? { code } : {}),
         ...(status.why ? { why: status.why } : {}),
         joined: status.phones.map(({ person, phone: name }) => ({ person, phone: name })),
       }
@@ -245,6 +248,7 @@ export async function startService({ place, version, settings, harnesses = new M
     port: settings.phonePort,
     readNetwork: phoneOptions?.readNetwork ?? (() => readNetwork()),
     interfaces: phoneOptions?.interfaces ?? interfacesNow,
+    ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
     certificate: phoneOptions?.certificate ?? openPhoneCertificate(place.folder),
     page: phoneVoicePage(),
     answerPage: body => voice.page(body),

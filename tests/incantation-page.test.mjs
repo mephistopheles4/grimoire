@@ -559,7 +559,7 @@ async function openInBrowser(view, options = {}) {
     voice_start: () => ({ data: {} }),
     // Multiplayer voice (docs/spec/0034-incantation-from-a-phone.md): what the service says of phone access, and what a press makes it.
     voice_multiplayer: ({ isOn }) => {
-      if (typeof isOn === 'boolean') server.multi = isOn ? { isOn, link: 'https://192.168.1.23:47613/', joined: [] } : { isOn, joined: [] };
+      if (typeof isOn === 'boolean') server.multi = isOn ? { isOn, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] } : { isOn, joined: [] };
       return { data: server.multi };
     },
   };
@@ -857,7 +857,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi can join while it is on\.They open one address on their phone, with no PIN, and talk to this session\.Their words steer the chat, and the chat can run commands on this PC\./);
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi who has the code can join while it is on\.They scan the QR code, or open the address and type the code, and talk to this session\. Each time you turn it on, the code is new\.Their words steer the chat, and the chat can run commands on this PC\./);
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -867,8 +867,8 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const code = pop.all().find(node => node.tag === 'svg');
   assert.equal(code.getAttribute('viewBox'), '0 0 37 37', 'version 3, with its quiet zone');
   assert.match(code.kids[0].getAttribute('d'), /^(M\d+ \d+h1v1h-1z)+$/);
-  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopyScan it with the phone's camera\..*JoinedNobody yet\./);
-  assert.match(seen(), /Multiplayer is on\. People on this Wi-Fi can join this session at https:\/\/192\.168\.1\.23:47613\/ and talk to it\. Nobody has joined yet\.Turn off/, 'S4.6: the page says so too');
+  assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopyCode ABCD-EFGHScan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
+  assert.match(seen(), /Multiplayer is on\. People on this Wi-Fi who have the code can join this session at https:\/\/192\.168\.1\.23:47613\/ and talk to it\. Nobody has joined yet\.Turn off/, 'S4.6: the page says so too');
   assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
   server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: '\u202eevil', phone: 'x' }] };
   pop.hidePopover();
@@ -895,4 +895,53 @@ test('S4.1: the app\'s page and a phone\'s page have no QR button and no multipl
   assert.doesNotMatch(phoneVoicePage().html, /function createMultiplayer|voice_multiplayer/);
   const { find } = await openPage(on());
   assert.equal(find('Multiplayer voice'), undefined);
+});
+
+// --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
+
+/** The phone's page, not joined: `hash` is what its address holds after '#'. */
+async function openOnPhone(hash) {
+  const sent = [];
+  const kept = new Map();
+  const address = { hash, pathname: '/', search: '' };
+  const around = window => Object.assign(window, {
+    localStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: name => kept.delete(name) },
+    location: address,
+    history: { replaceState: (_, __, path) => { address.hash = ''; sent.push({ replaced: path }); } },
+    AbortSignal: { timeout: () => undefined },
+    fetch: async (path, { body }) => {
+      sent.push({ path, body: JSON.parse(body) });
+      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: { state: 'ready' } };
+      return { status: 200, ok: true, json: async () => given };
+    },
+  });
+  const opened = await openDocument({ script: scriptOf(phoneVoicePage().html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
+  const form = opened.page.body.all().find(node => node.tag === 'form');
+  const field = id => opened.page.getElementById(id);
+  const submit = async () => {
+    for (const act of form.listeners.get('submit')) await act({ preventDefault() {} });
+    await settle();
+  };
+  return { ...opened, sent, address, form, field, submit };
+}
+
+test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the address at once', async () => {
+  const { sent, address, form, field, submit } = await openOnPhone('#join=ABCD-EFGH');
+  assert.equal(address.hash, '', 'taken off the address before anything is sent');
+  assert.deepEqual(sent[0], { replaced: '/' });
+  assert.notEqual(field('join-code').parent.getAttribute('hidden'), null, 'no box for a code the link gave');
+  field('join-person').value = 'Maya';
+  field('join-phone').value = 'Pixel';
+  await submit();
+  assert.deepEqual(sent.find(one => one.path === '/join').body, { person: 'Maya', phone: 'Pixel', code: 'ABCD-EFGH' });
+  assert.equal(form.parent, undefined, 'joined: the form is gone');
+});
+
+test('S6.1: with no code in the address the phone asks for it, and sends what was typed', async () => {
+  const { sent, field, submit, form } = await openOnPhone('');
+  assert.equal(field('join-code').parent.getAttribute('hidden'), null);
+  assert.match(form.textContent, /The code on the computer/);
+  field('join-code').value = ' abcd-efgh ';
+  await submit();
+  assert.equal(sent.find(one => one.path === '/join').body.code, 'abcd-efgh');
 });

@@ -43,7 +43,10 @@ export type VoiceBrowserOptions = {
 }
 
 /** What the popup draws of phone access: names alone, no address or key of a phone. */
-export type Multiplayer = { isOn: boolean; link?: string; why?: string; joined: { person: string; phone: string }[] }
+export type Multiplayer = {
+  /** The join code, for this computer's page alone (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
+  code?: string
+  isOn: boolean; link?: string; why?: string; joined: { person: string; phone: string }[] }
 
 /** How long a page's call waits for voice to start or end, and how often it looks. */
 const NEXT_MS = 9 * 1000

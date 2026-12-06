@@ -16,6 +16,7 @@ import {
 import type { PhoneWhy } from './mic-view.ts'
 import {
   markTypedOn,
+  onNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './phone-band.tsx'
 import {
@@ -62,28 +63,25 @@ export function phoneCommand(args: unknown): PhoneCommand | undefined {
 export const mayCommand = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'composer'
 
 export const PHONE_COMMAND_SAYS = {
-  elsewhere: 'Phone access is switched only by typing at this computer. Nothing was changed.',
-  failed: '/incantation phone failed. Nothing may have changed: type /incantation phones to see.',
+  elsewhere: 'Multiplayer is switched only by typing at this computer. Nothing was changed.',
+  failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
   number: 'No phone has that number. Type /incantation phones to see the list.',
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
-  erased: "Phone access is erased: the joined phones, the certificate and the switch are gone from this computer. Clear this site's data in each phone's browser.",
+  erased: "Multiplayer is erased: the joined phones, the certificate and the switch are gone from this computer. Clear this site's data in each phone's browser.",
   none: 'No phone has joined.',
 } as const
-
-/** Why nothing listens, as the band says it (S4.4, S5.4, S5.5). */
-export const WHY_SAYS = PHONE_WHY_SAYS
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The notice when multiplayer is on (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
   if (!status.isOn) return PHONE_COMMAND_SAYS.off
-  if (status.why || !status.link) return `Multiplayer is on, but ${WHY_SAYS[status.why ?? 'unread']}`
+  if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}`
   const ends = status.endsAt !== undefined && status.endsAt - now < 30 * DAY_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
-  return `Multiplayer is on. People on this Wi-Fi can join this session at ${status.link} and talk to it. Type /incantation phone off to stop it.${ends}`
+  return `${onNote(status.link)}${ends}`
 }
 
-/** `/incantation phones`: each joined phone with its number, person, name, address and when it was last seen. */
+/** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
 export function listSays(status: PhoneStatus, now: number): string {
   const head = onSays(status, now)
   if (status.phones.length === 0) return `${head}\n\n${PHONE_COMMAND_SAYS.none}`
@@ -91,9 +89,9 @@ export function listSays(status: PhoneStatus, now: number): string {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
-  const rows = status.phones.map(({ person, phone, mine, address, seenAt }, i) => `${i + 1}. ${mine ? 'You (This is me)' : person} on "${phone}", ${address}, seen ${ago(seenAt)}`)
+  const rows = status.phones.map(({ person, phone, mine, seenAt }, i) => `${i + 1}. ${mine ? 'You (This is me)' : person} on "${phone}", seen ${ago(seenAt)}`)
   const sha = status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : ''
-  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one, or /incantation phone me <number> to mark your own phone, so that its lines count as yours.${sha}`
+  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one, or /incantation phone me <number> to mark your own phone, so that its lines count as yours, or /incantation phone not-me <number> to undo that.${sha}`
 }
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })

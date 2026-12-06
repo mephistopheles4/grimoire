@@ -9,6 +9,7 @@ function createMultiplayer(given) {
   const { h, fill, call, render } = given;
 
   const LOOK_MS = 5000;
+  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the band and the replies use; here they say "in the chat".
   const WHY = {
     public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
     adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
@@ -47,7 +48,8 @@ function createMultiplayer(given) {
   function take(data) {
     if (typeof data?.isOn !== 'boolean') return false;
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string') : [];
-    state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, why: WHY[data.why] ? data.why : undefined, joined };
+    const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
+    state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, joined };
     return true;
   }
 
@@ -67,10 +69,13 @@ function createMultiplayer(given) {
     redraw();
   }
 
+  /** The address with the join code after '#', which the phone's page reads and no request carries. */
+  const joinLink = () => (state.code ? `${state.link}#join=${state.code}` : state.link);
+
   async function copy() {
     if (!state.link) return;
     try {
-      await navigator.clipboard.writeText(state.link);
+      await navigator.clipboard.writeText(joinLink());
       copied = true;
       redraw();
       setTimeout(() => {
@@ -83,9 +88,10 @@ function createMultiplayer(given) {
   }
 
   function code(link) {
-    if (link !== qrFor) {
-      qrFor = link;
-      const modules = qrModules(link);
+    const full = joinLink();
+    if (full !== qrFor) {
+      qrFor = full;
+      const modules = qrModules(full);
       qr = modules ? { size: modules.length + 8, path: qrPath(modules) } : { size: 0, path: '' };
     }
     return h('div', { key: 'code', class: 'code' },
@@ -93,7 +99,8 @@ function createMultiplayer(given) {
       h('div', { class: 'address' },
         h('span', { class: 'line' }, link),
         h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, copied ? 'Copied' : 'Copy')),
-      h('p', { class: 'small soft' }, "Scan it with the phone's camera. The phone warns about the certificate once: go past it to join."));
+      state.code && h('p', { key: 'join-code', class: 'join-code' }, 'Code ', h('span', { class: 'line' }, state.code)),
+      h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. The phone warns about the certificate once: go past it to join."));
   }
 
   function body() {
@@ -107,9 +114,9 @@ function createMultiplayer(given) {
         })),
       h('div', { class: 'pop-body' },
         h('div', { key: 'caution', class: 'caution' },
-          h('p', { class: 'strong' }, 'Anyone on this Wi-Fi can join while it is on.'),
+          h('p', { class: 'strong' }, 'Anyone on this Wi-Fi who has the code can join while it is on.'),
           h('ul', {},
-            h('li', {}, 'They open one address on their phone, with no PIN, and talk to this session.'),
+            h('li', {}, 'They scan the QR code, or open the address and type the code, and talk to this session. Each time you turn it on, the code is new.'),
             h('li', {}, 'Their words steer the chat, and the chat can run commands on this PC.'),
             h('li', {}, 'Each line they say comes in with their name. Only a phone you mark as yours speaks as you.'))),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
@@ -172,7 +179,7 @@ function createMultiplayer(given) {
         h('span', { class: 'dot', 'aria-hidden': 'true' }),
         h('span', { class: 'grow' }, state.why
           ? `Multiplayer is on, but ${WHY[state.why][0].toLowerCase()}${WHY[state.why].slice(1)}`
-          : ['Multiplayer is on. People on this Wi-Fi can join this session at ', h('span', { class: 'line' }, state.link ?? ''), ` and talk to it. ${state.joined.length === 0 ? 'Nobody has joined yet.' : `${state.joined.length} joined.`}`]),
+          : ['Multiplayer is on. People on this Wi-Fi who have the code can join this session at ', h('span', { class: 'line' }, state.link ?? ''), ` and talk to it. ${state.joined.length === 0 ? 'Nobody has joined yet.' : `${state.joined.length} joined.`}`]),
         h('button', { key: 'off', type: 'button', class: 'text-button', 'aria-disabled': busy ? 'true' : undefined, onclick: flip }, 'Turn off')),
   };
 }

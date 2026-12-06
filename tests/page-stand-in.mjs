@@ -47,7 +47,8 @@ class Element {
   // It draws no pictures. A test that wants one gives its own.
   getContext() { return null; }
   scrollIntoView() {}
-  append(...nodes) { for (const node of nodes) this.insertBefore(node, null); }
+  before(node) { this.parent.insertBefore(node, this); }
+  append(...nodes) { for (const node of nodes) this.insertBefore(typeof node === 'string' ? new Text(node) : node, null); }
   addEventListener(name, act) { (this.listeners ??= new Map()).set(name, [...(this.listeners.get(name) ?? []), act]); }
   // A popover, as multiplayer.js uses one: open or not, and its toggle event.
   matches(selector) { return selector === ':popover-open' ? Boolean(this.isOpen) : this.is(selector); }
@@ -76,7 +77,7 @@ export const settle = async () => {
  * for its whole words. What `app.holds` names gets no answer until `app.release()`. `around` puts more
  * round the script than an app's page has.
  */
-export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {} }) {
+export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false }) {
   const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map(), last: 0 };
   const listeners = new Map();
   const listen = (name, act) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
@@ -97,7 +98,8 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   };
   page.window = window;
   page.createElement = tag => {
-    assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
+    // The phone's page is no app's frame, and its Join is a form (docs/spec/0034-incantation-from-a-phone.md, S6.1).
+    if (!hasForms) assert.notEqual(tag, 'form', 'a sandboxed page never gets a form\'s submit');
     return new Element(tag, page);
   };
   page.createElementNS = (_, tag) => new Element(tag, page);
