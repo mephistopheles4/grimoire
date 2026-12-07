@@ -16,7 +16,7 @@ import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
-import { PAGE_HOLDER, messageOf, openSharedSound } from './phone-sound.ts';
+import { PAGE_HOLDER, knowsPage, messageOf, openSharedSound, versionsDiffer } from './phone-sound.ts';
 import { acceptOf } from './sound-socket.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
@@ -965,34 +965,32 @@ test('S4.1: the voice browser hands the phone listener a page answer that refuse
 // the listener's own pipe module.
 
 /**
- * A listener's end of the pipe (S8.2), as the skill's phone.mjs makes it: it writes the pipe's name and token to
- * run/phone, takes the token first, then `t` tag, `s` samples, `l` leave and `p`/`f` played or failed, and sends
- * `w` (a line to play), `x` (stop it), `m` (the person's mute holds, or not) and `d` (the phone let go after the
- * quiet time), the last two with the number of the take they are about. What it heard is kept for the test.
+ * A listener's end of the pipe, version 2 (S8.2), as the skill's phone.mjs makes it: it writes the pipe's name, token
+ * and pipe version to run/phone, takes the token first and `v` 2 second, then `o`/`n` a numbered tag, `s` numbered
+ * samples, `c` a phone closed, `g`/`l` the page and `p`/`f` the page's played or failed, and sends `w` (a line), `x`
+ * (stop it), `y` (a voice), `m` (the person's mute at the PC, about the page alone), `a`/`r` (the page's `g` taken or
+ * refused) and `d` (a source let go after the quiet time). What it heard is kept for the test.
  */
-async function fakeListener(home) {
+async function fakeListener(home, { version = 2 } = {}) {
+  // A listener that names no version is given as null.
   const run = join(home, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard = { takes: [], retags: [], samples: [], leaves: 0, at: [], pages: 0, auto: true };
-  // The takes the listener counted: a `t` each, and a `g` it answered `a` (contract amendment 2).
-  let counted = 0;
-  const lines = new Map();
+  const heard = { takes: [], numbers: [], retags: [], samples: [], from: [], leaves: 0, closed: [], pageLeaves: 0, at: [], pages: 0, played: [], versions: [], joins: 0, auto: true };
   let client;
   let next = 0;
-  const settle = (line, how) => {
-    lines.get(line)?.(how);
-    lines.delete(line);
+  const number = n => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(n);
+    return b;
   };
   const server = net.createServer(socket => {
     let held = Buffer.alloc(0);
-    let isIn = false;
+    let step = 0;
     socket.on('error', () => {});
     socket.on('close', () => {
-      if (client !== socket) return;
-      client = undefined;
-      for (const line of [...lines.keys()]) settle(line, 'failed');
+      if (client === socket) client = undefined;
     });
     socket.on('data', chunk => {
       held = Buffer.concat([held, chunk]);
@@ -1001,48 +999,52 @@ async function fakeListener(home) {
         if (held.length < 5 + length) return;
         const [type, body] = [String.fromCharCode(held[0]), held.subarray(5, 5 + length)];
         held = held.subarray(5 + length);
-        if (!isIn) {
+        if (step === 0) {
           if (type !== 'k' || !body.equals(token)) return void socket.destroy();
-          isIn = true;
+          step = 1;
+        } else if (step === 1) {
+          heard.versions.push(type === 'v' ? body[0] : undefined);
+          if (type !== 'v' || body.length !== 1 || body[0] !== 2) return void socket.destroy();
+          step = 2;
+          heard.joins++;
           client?.destroy();
           client = socket;
-        } else if (type === 't') (heard.takes.push(body.toString('utf8')), counted++);
-        else if (type === 'n') heard.retags.push(body.toString('utf8'));
-        else if (type === 'g' && (heard.pages++, heard.auto)) client.write(messageOf('a', id(++counted)));
-        else if (type === 's') (heard.samples.push(Buffer.from(body)), heard.at.push(performance.now()));
-        else if (type === 'l') heard.leaves++;
-        else if (type === 'p' || type === 'f') settle(body.readUInt32BE(0), type === 'p' ? 'ended' : 'failed');
+        } else if (type === 'o') (heard.numbers.push(body.readUInt32BE(0)), heard.takes.push(body.subarray(4).toString('utf8')));
+        else if (type === 'n') heard.retags.push(body.subarray(4).toString('utf8'));
+        else if (type === 'c') (heard.leaves++, heard.closed.push(body.readUInt32BE(0)));
+        else if (type === 'g' && (heard.pages++, heard.auto)) client.write(messageOf('a'));
+        else if (type === 's') (heard.from.push(body.readUInt32BE(0)), heard.samples.push(Buffer.from(body.subarray(4))), heard.at.push(performance.now()));
+        else if (type === 'l') heard.pageLeaves++;
+        else if (type === 'p' || type === 'f') heard.played.push([type, body.readUInt32BE(0)]);
       }
     });
   });
   server.listen(path);
   await new Promise(done => server.once('listening', done));
-  writeFileSync(join(run, 'phone'), JSON.stringify({ pipe: path, token: token.toString('hex') }));
-  const id = line => {
-    const b = Buffer.alloc(4);
-    b.writeUInt32BE(line);
-    return b;
-  };
+  writeFileSync(join(run, 'phone'), JSON.stringify({ pipe: path, token: token.toString('hex'), page: 1, ...(version === null ? {} : { pipe_version: version }) }));
   const pipe = {
+    /** Sends a line down; the service never answers it (S8.7.1). */
     play(wav) {
       const line = ++next;
-      const done = new Promise(finish => lines.set(line, finish));
-      client.write(messageOf('w', Buffer.concat([id(line), wav])));
-      return { done, stop: () => (client?.write(messageOf('x', id(line))), settle(line, 'killed')) };
+      client.write(messageOf('w', Buffer.concat([number(line), wav])));
+      return { line, stop: () => client?.write(messageOf('x', number(line))) };
     },
-    muted(take, isMuted) {
-      client.write(messageOf('m', Buffer.concat([id(take), Buffer.from([isMuted ? 1 : 0])])));
+    voice(n, frame) {
+      client.write(messageOf('y', Buffer.concat([number(n), frame])));
     },
-    accepted(take) {
-      counted = take;
-      client.write(messageOf('a', id(take)));
+    muted(isMuted) {
+      client.write(messageOf('m', Buffer.from([isMuted ? 1 : 0])));
     },
-    refused(take) {
-      client.write(messageOf('r', id(take)));
+    accepted() {
+      client.write(messageOf('a'));
     },
-    dropped(take) {
-      client.write(messageOf('d', id(take)));
+    refused() {
+      client.write(messageOf('r'));
     },
+    dropped(n) {
+      client.write(messageOf('d', number(n)));
+    },
+    isJoined: () => client !== undefined && !client.destroyed,
     close() {
       client?.destroy();
       server.close();
@@ -1123,22 +1125,19 @@ test('claim 6: a joined phone takes the mic under its tag, its samples reach the
   await until(() => heard.samples.length === 1, 'the samples reach the listener');
   assert.deepEqual(heard.samples[0], SAMPLES);
 
-  const line = pipe.play(Buffer.from('RIFF-a-line'));
+  pipe.play(Buffer.from('RIFF-a-line'));
   await until(() => linesDown(maya).length === 1, 'the line reaches the phone');
   const down = linesDown(maya)[0].payload;
   assert.equal(down.subarray(4).toString(), 'RIFF-a-line');
+  // The line ends on the PC (S8.7.1): a phone's played or failed goes no further.
   maya.send(0x1, Buffer.from(JSON.stringify({ played: down.readUInt32BE(0) })));
-  assert.equal(await line.done, 'ended', 'the phone\'s played ends the line at the listener');
-
-  const failing = pipe.play(Buffer.from('RIFF-another'));
-  await until(() => linesDown(maya).length === 2, 'the second line reaches the phone');
-  maya.send(0x1, Buffer.from(JSON.stringify({ failed: linesDown(maya)[1].payload.readUInt32BE(0) })));
-  assert.equal(await failing.done, 'failed');
+  maya.send(0x1, Buffer.from(JSON.stringify({ failed: down.readUInt32BE(0) })));
 
   const cut = pipe.play(Buffer.from('RIFF-cut'));
-  await until(() => linesDown(maya).length === 3, 'the third line reaches the phone');
+  await until(() => linesDown(maya).length === 2, 'the second line reaches the phone');
   cut.stop();
-  await until(() => maya.frames.texts().some(said => said.stop === linesDown(maya)[2].payload.readUInt32BE(0)), 'the phone is told to stop it');
+  await until(() => maya.frames.texts().some(said => said.stop === linesDown(maya)[1].payload.readUInt32BE(0)), 'the phone is told to stop it');
+  assert.deepEqual(heard.played, [], 'no p or f for a phone\'s line');
 
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
 });
@@ -1285,32 +1284,20 @@ test('claim 7: the holder leaving, its socket closing, or its disconnection lets
   await until(() => ana.frames.texts().some(said => said.ended), 'the page is told voice ended at the PC');
 });
 
-test('claim 7: a phone that takes the mic while the person\'s mute holds at the PC is told so, and told again at the unmute', async t => {
+test('claim 7, S8.2: the person\'s mute at the PC is never about a phone: an m changes nothing on a phone\'s page', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
   const { port } = await serve({ home });
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
-  const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
-  t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
+  t.after(() => maya.socket.destroy());
   await maya.call({ tool: 'phone_take' });
   await until(() => heard.takes.length === 1, 'the take reaches the listener');
-  pipe.muted(1, true);
-  await until(() => maya.frames.texts().some(said => said.mutedAtPc === true), 'the phone is told the PC is muted');
-  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true, isMutedAtPc: true });
-  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false, who: 'Maya on "Pixel"' }, 'another phone is not told');
-  pipe.muted(1, false);
-  await until(() => maya.frames.texts().some(said => said.mutedAtPc === false), 'the phone is told the PC unmuted');
+  pipe.muted(true);
+  pipe.play(Buffer.from('RIFF-after'));
+  await until(() => linesDown(maya).length === 1, 'a line after the m arrives, so the m was read');
+  assert.equal(maya.frames.texts().some(said => 'mutedAtPc' in said), false);
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
-  pipe.muted(1, true);
-  await omar.call({ tool: 'phone_take' });
-  await until(() => heard.takes.length === 2, 'the second take reaches the listener');
-  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a new take counts as not muted');
-  pipe.muted(1, true); // about the first take, crossing the second on the pipe
-  pipe.muted(2, false); // about the second; the pipe keeps order, so the first is handled before it
-  pipe.muted(2, true);
-  await until(() => omar.frames.texts().some(said => said.mutedAtPc === true), 'the second take is told the PC is muted');
-  assert.deepEqual(omar.frames.texts().filter(said => 'mutedAtPc' in said), [{ mutedAtPc: false }, { mutedAtPc: true }], 'a message about an earlier take is ignored');
 });
 
 test('claim 7: a phone the listener let go after the quiet time no longer holds the mic, and its page is told', async t => {
@@ -1324,10 +1311,12 @@ test('claim 7: a phone the listener let go after the quiet time no longer holds 
   await maya.call({ tool: 'phone_take' });
   await omar.call({ tool: 'phone_take' });
   await until(() => heard.takes.length === 2, 'both takes reach the listener');
-  pipe.dropped(1); // about the first take, crossing the second on the pipe
-  pipe.muted(2, true); // the pipe keeps order, so the drop is handled before this
-  await until(() => omar.frames.texts().some(said => said.mutedAtPc === true), 'the holder hears of the mute');
-  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true, isMutedAtPc: true }, 'a drop about an earlier take is ignored');
+  assert.deepEqual(heard.numbers, [1, 2], 'each phone has its own number on the pipe');
+  assert.deepEqual(heard.closed, [1], 'the first phone closed before the second opened');
+  pipe.dropped(1); // about the first phone, already closed
+  pipe.play(Buffer.from('RIFF-after'));
+  await until(() => linesDown(omar).length === 1, 'a line after the d arrives, so the d was read');
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a d about another number is ignored');
   assert.equal(omar.frames.texts().some(said => said.dropped), false);
   pipe.dropped(2);
   await until(() => omar.frames.texts().some(said => said.dropped === true), 'the phone is told it was let go');
@@ -1336,7 +1325,7 @@ test('claim 7: a phone the listener let go after the quiet time no longer holds 
   omar.send(0x2, SAMPLES);
   await sleep(100);
   assert.equal(heard.samples.length, 0, 'its samples go no further');
-  assert.equal(heard.leaves, 0, 'the listener is not told of a leave it made itself');
+  assert.equal(heard.leaves, 1, 'the listener is not told of a leave it made itself: only the first phone\'s c');
 });
 
 test('claim 7, S3.3: with voice off at the PC there is no mic to take, and a phone with no socket takes none', async t => {
@@ -1562,42 +1551,45 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     else process.env.CLAUDE_CONFIG_DIR = config;
   }
 });
-test('0044 S4.4, claim 2: on the one shared pipe a phone takes the mic from the PC\'s page and the page is told; the page never takes it from a phone; neither sees, feeds or lets go of the other\'s hold', async () => {
+test('0034 rev 15, 0044 S4.4: on the one shared pipe the page and a phone are heard at once, each under its own number; neither takes, feeds or lets go of the other', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
-  const route = who => ({ down: () => {}, ended: id => told.push([who, 'ended', id]), taken: (id, by) => told.push([who, 'taken', id, by]) });
+  const route = who => ({ down: (id, what) => told.push([who, 'down', id, 'wav' in what ? what.line : `stop ${what.stop}`]), ended: id => told.push([who, 'ended', id]), dropped: id => told.push([who, 'dropped', id]) });
   const shared = openSharedSound({ home });
   const phone = shared.join(route('phone'), id => id !== PAGE_HOLDER);
   const page = shared.join(route('page'), id => id === PAGE_HOLDER);
-  const frame = Buffer.alloc(640, 1);
+  const frame = n => Buffer.alloc(640, n);
   try {
     assert.equal(await page.take('a-phone', '[voice from Sam on "Pixel"]'), false, 'the page\'s view takes no phone');
     assert.equal(await phone.takePage(PAGE_HOLDER), false, 'the phone\'s view takes no page');
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
-    // Amendment 1, F1: a phone's take is never a `g`, and the page's `g` is not even sent while a phone holds the mic.
-    assert.equal(await page.takePage(PAGE_HOLDER), false);
-    assert.deepEqual(told, [], 'the phone is not told it was taken');
+    assert.equal(await page.takePage(PAGE_HOLDER), true, 'a phone\'s open mic does not keep the page from the PC\'s mic');
     assert.equal(phone.holder(), 'a-phone');
-    assert.equal(page.holder(), undefined);
-    page.samples(PAGE_HOLDER, frame);
+    assert.equal(page.holder(), PAGE_HOLDER);
+    phone.samples('a-phone', frame(1));
+    page.samples(PAGE_HOLDER, frame(2));
+    page.samples('a-phone', frame(3));
+    phone.samples(PAGE_HOLDER, frame(4));
+    await until(() => heard.samples.length === 2, 'both sources\' frames');
+    assert.deepEqual(heard.from, [1, 0], 'the phone under its number, the page under 0');
+    assert.deepEqual(heard.samples.map(one => one[0]), [1, 2]);
+    // A line goes to both, and a stop too; neither answers for the phone.
+    pipe.play(Buffer.from('RIFF'));
+    await until(() => told.filter(([, what]) => what === 'down').length === 2, 'the line to both');
+    assert.deepEqual(told.map(([who, , id]) => [who, id]), [['phone', 'a-phone'], ['page', PAGE_HOLDER]]);
     page.leave('a-phone');
     assert.equal(phone.holder(), 'a-phone', 'the page lets go of no phone');
+    phone.leave(PAGE_HOLDER);
+    assert.equal(page.holder(), PAGE_HOLDER, 'a phone lets go of no page');
     phone.leave('a-phone');
-    assert.equal(await page.takePage(PAGE_HOLDER), true);
-    assert.equal(page.holder(), PAGE_HOLDER);
-    // A phone's frames while the page holds the mic go nowhere: after `g`, every `s` is heard as the owner's own voice.
-    phone.samples('a-phone', frame);
-    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
-    assert.deepEqual(told, [['page', 'taken', PAGE_HOLDER, 'a-phone']]);
-    assert.equal(page.holder(), undefined);
-    // Another phone's take is told by the phone listener itself, as before: not twice.
-    assert.equal(await phone.take('b-phone', '[voice from Ann on "Moto"]'), true);
-    assert.equal(told.length, 1);
-    await until(() => heard.takes.length === 3 && heard.leaves === 1, 'the three takes and the leave');
-    assert.deepEqual(heard.takes, ['[voice from Sam on "Pixel"]', '[voice from Sam on "Pixel"]', '[voice from Ann on "Moto"]']);
+    assert.equal(page.holder(), PAGE_HOLDER, 'the page keeps the PC\'s mic when the phone closes');
+    await until(() => heard.leaves === 1, 'the phone\'s c');
+    assert.deepEqual(heard.closed, [1]);
+    assert.equal(heard.pageLeaves, 0);
+    page.leave(PAGE_HOLDER);
+    await until(() => heard.pageLeaves === 1, 'the page\'s l');
     assert.equal(heard.pages, 1, 'one g, the page\'s own');
-    assert.deepEqual(heard.samples, [], 'no frame from a holder that did not hold the mic');
   } finally {
     shared.close();
     pipe.close();
@@ -1605,7 +1597,7 @@ test('0044 S4.4, claim 2: on the one shared pipe a phone takes the mic from the 
   }
 });
 
-test('0044 contract amendments 1 and 2: a g counts only once the listener answers a; a refused g is no take, and a page that held the mic before it keeps it under its own number', async () => {
+test('0044 contract amendments 1 and 2, on pipe version 2: a g counts only once the listener answers a; a refused g is no take; an m is about the page alone', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1614,35 +1606,26 @@ test('0044 contract amendments 1 and 2: a g counts only once the listener answer
   const phone = shared.join(route('phone'), id => id !== PAGE_HOLDER);
   const page = shared.join(route('page'), id => id === PAGE_HOLDER);
   try {
-    // Take 1 is refused: the page holds nothing, and the next take, a phone's, is take 1, so an `m` about it reaches the phone.
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
     heard.auto = false;
     const asked = page.takePage(PAGE_HOLDER);
     await until(() => heard.pages === 1, 'the g');
-    assert.equal(page.holder(), undefined, 'no holder before the answer');
-    pipe.refused(2);
-    await sleep(30);
-    assert.equal(told.length, 0, 'an r about another take changes nothing');
-    pipe.refused(1);
+    assert.equal(page.holder(), undefined, 'no page before the answer');
+    // An m with no page heard is about nothing.
+    pipe.muted(true);
+    pipe.refused();
     assert.equal(await asked, false);
     assert.deepEqual(told, [['page', 'refused', PAGE_HOLDER]]);
-    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
-    await until(() => heard.takes.length === 1, 'the phone take');
-    pipe.muted(1, true);
-    await until(() => told.length === 2, 'the mute');
-    assert.deepEqual(told[1], ['phone', 'muted', 'a-phone', true]);
-    phone.leave('a-phone');
-    // The page takes the mic, take 2; its `g` again would be take 3, is refused, and it holds on under take 2.
     heard.auto = true;
     assert.equal(await page.takePage(PAGE_HOLDER), true);
-    heard.auto = false;
-    const again = page.takePage(PAGE_HOLDER);
-    await until(() => heard.pages === 3, 'the third g');
-    pipe.refused(3);
-    assert.equal(await again, false);
-    assert.equal(page.holder(), PAGE_HOLDER);
-    pipe.muted(2, false);
-    await until(() => told.length === 4, 'the mute about take 2');
-    assert.deepEqual(told[3], ['page', 'muted', PAGE_HOLDER, false]);
+    pipe.muted(true);
+    await until(() => told.length === 2, 'the mute');
+    assert.deepEqual(told[1], ['page', 'muted', PAGE_HOLDER, true]);
+    assert.equal(page.isMutedAtPc(), true);
+    assert.equal(phone.isMutedAtPc(), false, 'never about a phone');
+    // A g while the page is the PC's mic is not sent.
+    assert.equal(await page.takePage(PAGE_HOLDER), true);
+    assert.equal(heard.pages, 2);
   } finally {
     shared.close();
     pipe.close();
@@ -1650,7 +1633,7 @@ test('0044 contract amendments 1 and 2: a g counts only once the listener answer
   }
 });
 
-test('0044 contract amendment 2: a phone\'s t waits for the answer to the page\'s g, so a d names the phone\'s own take; the page\'s frames before the answer go up on a and never on r', async () => {
+test('0044 contract amendment 2, on pipe version 2: the page\'s frames before the answer go up on a and never on r; a phone\'s o waits for no g; a d names its source by number', async () => {
   const home = mkdtempSync(join(work, 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1660,39 +1643,95 @@ test('0044 contract amendment 2: a phone\'s t waits for the answer to the page\'
   const page = shared.join(route('page'), id => id === PAGE_HOLDER);
   const frame = n => Buffer.alloc(640, n);
   try {
+    assert.equal(await phone.take('warm', '[voice from Sam on "Pixel"]'), true);
+    phone.leave('warm');
     heard.auto = false;
     const asked = page.takePage(PAGE_HOLDER);
     await until(() => heard.pages === 1, 'the g');
     page.samples(PAGE_HOLDER, frame(1));
-    // A phone presses Use this phone while the g waits: its t goes only after the answer.
-    const pressed = phone.take('a-phone', '[voice from Sam on "Pixel"]');
-    await sleep(50);
-    assert.deepEqual(heard.takes, [], 'no t before the answer');
-    pipe.refused(1);
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true, 'a phone opens its mic while the g waits');
+    await until(() => heard.takes.length === 2, 'the o');
+    pipe.refused();
     assert.equal(await asked, false);
-    assert.equal(await pressed, true);
-    await until(() => heard.takes.length === 1, 'the phone take');
+    await sleep(30);
     assert.deepEqual(heard.samples, [], 'a refused page\'s frames never reach the pipe');
-    // The listener counts the phone's t as take 1, and so does the service: its d lets go of the phone.
-    pipe.dropped(1);
-    await until(() => told.some(([, what]) => what === 'dropped'), 'the drop');
-    assert.deepEqual(told.at(-1), ['phone', 'dropped', 'a-phone']);
-    // On a, the frames that waited go up, in order, and then the page's own.
     const taken = page.takePage(PAGE_HOLDER);
     await until(() => heard.pages === 2, 'the second g');
     page.samples(PAGE_HOLDER, frame(2));
     page.samples(PAGE_HOLDER, frame(3));
-    assert.deepEqual(heard.samples, []);
-    pipe.accepted(2);
+    pipe.accepted();
     assert.equal(await taken, true);
     page.samples(PAGE_HOLDER, frame(4));
     await until(() => heard.samples.length === 3, 'the frames');
     assert.deepEqual(heard.samples.map(one => one[0]), [2, 3, 4]);
+    pipe.dropped(1); // the first phone, closed already
+    pipe.dropped(2);
+    await until(() => told.some(([, what]) => what === 'dropped'), 'the phone\'s drop');
+    assert.deepEqual(told.filter(([, what]) => what === 'dropped'), [['phone', 'dropped', 'a-phone']]);
+    assert.equal(page.holder(), PAGE_HOLDER, 'a phone\'s d leaves the page');
+    pipe.dropped(0);
+    await until(() => told.filter(([, what]) => what === 'dropped').length === 2, 'the page\'s drop');
+    assert.equal(page.holder(), undefined);
   } finally {
     shared.close();
     pipe.close();
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('0034 S8.2, ticket A: the service keeps the pipe open after a y, and never answers a w with f, with or without a phone', async () => {
+  const home = mkdtempSync(join(work, 'gps-'));
+  const { pipe, heard } = await fakeListener(home);
+  const lines = [];
+  const shared = openSharedSound({ home });
+  const phone = shared.join({ down: (id, what) => lines.push([id, what]), ended: () => {} }, id => id !== PAGE_HOLDER);
+  try {
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
+    phone.leave('a-phone');
+    await until(() => heard.leaves === 1, 'the c');
+    // No phone now: a line and a voice go nowhere, and nothing is answered.
+    pipe.play(Buffer.from('RIFF-nobody'));
+    pipe.voice(0, Buffer.alloc(960));
+    pipe.voice(1, Buffer.alloc(3200));
+    await sleep(50);
+    assert.equal(pipe.isJoined(), true, 'the pipe is still open after a y');
+    assert.deepEqual(heard.played, [], 'no p or f');
+    assert.deepEqual(lines, []);
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
+    pipe.play(Buffer.from('RIFF-heard'));
+    await until(() => lines.length === 1, 'a line after the y reaches the phone');
+    assert.equal(heard.joins, 1, 'one join throughout');
+    assert.deepEqual(heard.versions, [2]);
+  } finally {
+    shared.close();
+    pipe.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('0034 S8.2, claim 19: a listener of another pipe version is not joined, and the service says the versions differ', async () => {
+  for (const version of [null, 1, 3]) {
+    const home = mkdtempSync(join(work, 'gps-'));
+    const { pipe, heard } = await fakeListener(home, { version });
+    const shared = openSharedSound({ home });
+    const phone = shared.join({ down: () => {}, ended: () => {} }, id => id !== PAGE_HOLDER);
+    try {
+      assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), false, `version ${version}`);
+      assert.equal(versionsDiffer(home), true);
+      assert.equal(knowsPage(home), false, 'the page takes nothing from it either');
+      assert.equal(heard.joins, 0);
+    } finally {
+      shared.close();
+      pipe.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  const home = mkdtempSync(join(work, 'gps-'));
+  assert.equal(versionsDiffer(home), false, 'with no listener, nothing differs');
+  const { pipe } = await fakeListener(home);
+  assert.equal(versionsDiffer(home), false);
+  pipe.close();
+  rmSync(home, { recursive: true, force: true });
 });
 
 test('0044 S6.6, claim 12: the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {

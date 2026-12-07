@@ -2,9 +2,10 @@
 // Parakeet TDT 0.6b v2 hears, Phonon speaks. The addon and the models come from
 // the runtime folder (runtime/install.mjs fetches and checks them); nothing here
 // downloads, opens a port or changes PATH. The provider is `cpu` everywhere (O6).
-// Parakeet loads once in the listener's own process; Phonon runs in its own
-// worker, from the runtime's own interpreter.
+// Parakeet runs in 2 worker threads, never on the listener's own (parakeet.mjs;
+// docs/spec/0034, S8.3); Phonon runs in its own worker, from the runtime's own interpreter.
 
+import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -14,12 +15,29 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { VOICES, isProfile, stateDir } from '../lib.mjs';
 import { checkRuntime, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
+import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
 export { VOICES, isProfile };
 
 const RATE = 16_000;
+
+/** A test's addon, given as `load`, answers in the listener's thread as a worker would: one recognizer each. */
+const inThreadWorker = (sherpa, dir) => () => {
+  const worker = new EventEmitter();
+  const asr = new sherpa.OfflineRecognizer(recognizerConfig(dir));
+  worker.postMessage = ({ samples }) => {
+    let text = null;
+    try {
+      text = decodeWith(asr, samples);
+    } catch {
+      text = null;
+    }
+    setImmediate(() => worker.emit('message', { text }));
+  };
+  worker.terminate = async () => {};
+  return worker;
+};
 const PHONON_WORKER = fileURLToPath(new URL('./phonon-worker.py', import.meta.url));
-const PROVIDER = 'cpu';
 
 // One long-running Phonon process; replies come back in order, one per line.
 // No shell, `-I`, the runtime's own interpreter, stdin and stdout pipes only,
@@ -94,47 +112,37 @@ function wav16(samples, rate) {
 
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
 // replaceable by a test. Everything else comes from the settings and the home.
-export function makeEngine({ profile, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins } = {}) {
+export function makeEngine({ profile, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS } = {}) {
   let sherpa = null;
-  let asr = null;
+  let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
   const root = runtimeDir(home);
   const phononVoice = isProfile(profile) ? VOICES[profile] : undefined;
   let phonon = null;
 
-  const loadAddon = load ?? (() => createRequire(import.meta.url)(join(root, 'node_modules', 'sherpa-onnx-node')));
+  const addonPath = join(root, 'node_modules', 'sherpa-onnx-node');
+  const loadAddon = load ?? (() => createRequire(import.meta.url)(addonPath));
   const loadModels = () => {
     if (sherpa) return;
     if (!phononVoice) throw new Error('profile');
     sherpa = loadAddon();
     phonon = phononWorker(phononVoice, { python: pythonExe(home, platform), home, spawn, env, platform });
-    const p = join(root, 'parakeet');
-    asr = new sherpa.OfflineRecognizer({
-      featConfig: { sampleRate: RATE, featureDim: 80 },
-      modelConfig: {
-        transducer: { encoder: join(p, 'encoder.int8.onnx'), decoder: join(p, 'decoder.int8.onnx'), joiner: join(p, 'joiner.int8.onnx') },
-        tokens: join(p, 'tokens.txt'),
-        modelType: 'nemo_transducer',
-        numThreads: 4,
-        provider: PROVIDER,
-        debug: false,
-      },
-      decodingMethod: 'greedy_search',
-    });
+    // The addon loaded here first, so one that is missing fails here, and not in a worker.
+    asr = recognizerPool({ count: workers, spawnWorker: load ? inThreadWorker(sherpa, join(root, 'parakeet')) : threadWorker({ addon: addonPath, dir: join(root, 'parakeet') }) });
+  };
+  const samplesOf = pcm => {
+    const n = Math.floor(pcm.length / 2);
+    const samples = new Float32Array(n);
+    for (let i = 0; i < n; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
+    return samples;
   };
 
   // pcm: 16-bit mono 16 kHz, as the listener captures it.
+  // Each turn goes to the first free worker (docs/spec/0034, S8.3).
   const transcribe = async pcm => {
     try {
       loadModels();
-      const n = Math.floor(pcm.length / 2);
-      const samples = new Float32Array(n);
-      for (let i = 0; i < n; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
-      const stream = asr.createStream();
-      stream.acceptWaveform({ sampleRate: RATE, samples });
-      asr.decode(stream);
-      const text = asr.getResult(stream)?.text;
-      return typeof text === 'string' ? text.trim() : null;
+      return await asr.run(samplesOf(pcm));
     } catch {
       return null;
     }
@@ -157,13 +165,16 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
       const rt = checkRuntime(home, key, pins);
       return rt.ok && exists(pythonExe(home, platform)) ? Object.keys(VOICES).map(id => ({ id, name: id, engine: 'phonon' })) : [];
     },
-    // Loads Parakeet and the Phonon worker and runs each once, so the first real line is warm.
+    // Loads Parakeet in every worker and the Phonon worker and runs each once, so the first real turns and line are warm.
     async warm() {
       const began = performance.now();
       loadModels();
       await phonon.ready;
-      if ((await transcribe(Buffer.alloc(RATE * 2))) === null) throw new Error('warm');
+      if ((await asr.warmAll(samplesOf(Buffer.alloc(RATE * 2)))).includes(null)) throw new Error('warm');
       return Math.round(performance.now() - began);
+    },
+    close() {
+      asr?.close();
     },
     async synthesize(text) {
       if (typeof text !== 'string' || !text) return null;
