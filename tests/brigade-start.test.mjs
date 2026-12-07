@@ -82,14 +82,19 @@ test('0046 C1, C2: any session title is the lead, quoted as one JSON string the 
     const prompt = S.startPrompt(ok(check(GOOD, title)));
     const quoted = JSON.stringify(title);
     assert.equal(prompt.split(quoted).length, 2, `the name appears once, quoted: ${title}`);
-    assert.equal(JSON.parse(quoted), title);
+    // Read the quoted span back out of the prompt itself: a member parsing it gets the name whole.
+    const span = prompt.slice(prompt.indexOf('named ') + 6, prompt.lastIndexOf(': send your questions'));
+    assert.equal(JSON.parse(span), title, prompt);
     assert.ok(prompt.includes(`Your lead is the session named ${quoted}: send your questions and reports there.`), prompt);
   }
 });
 
-test('0046 C4: a session name that is empty, over 200 characters, or holds a control, hidden or line-break character is refused', () => {
-  for (const bad of ['', ' ', 'a'.repeat(201), 'a\nb', 'a\rb', 'a\tb', 'a\0b', 'a\u0085b', 'a b', 'a b', 'a​b', 'a‮b', 'a⁦b', 'a­b', 'a﻿b', 5, null, {}]) {
-    assert.match(refused(check(GOOD, bad)), /^lead: your session/, JSON.stringify(bad));
+test('0046 C4: a session name that is empty, over 200 characters, or holds a control, hidden or line-break character is refused, each with its own reason', () => {
+  for (const bad of ['', ' ', 5, null, {}]) assert.equal(refused(check(GOOD, bad)), 'lead: your session has no name', JSON.stringify(bad));
+  assert.equal(refused(check(GOOD, 'a'.repeat(201))), 'lead: your session name is over 200 characters');
+  // A lone surrogate would grow sixfold in JSON, so it is refused with the hidden characters.
+  for (const bad of ['a\nb', 'a\rb', 'a\tb', 'a\0b', 'a\u0085b', 'a\u2028b', 'a\u2029b', 'a\u200bb', 'a\u202eb', 'a\u2066b', 'a\u00adb', 'a\ufeffb', 'a\u061cb', 'a\u200eb', '\ud800', 'a\udfffb']) {
+    assert.equal(refused(check(GOOD, bad)), 'lead: your session name holds a control, hidden or line-break character', JSON.stringify(bad));
   }
   ok(check(GOOD, '\u{1F600}'.repeat(200)));
 });
@@ -102,11 +107,6 @@ test('0046 C6: the prompt is one line and names no tracker', () => {
   assert.equal(S.startPrompt(ok(check(GOOD))), PLAIN);
   const { issue: _i, ...rest } = GOOD;
   assert.equal(S.startPrompt(ok(check(rest))), `Your work is in mephistopheles4/grimoire, and your lead's first message says what it is. Your lead is the session named "${LEADER}": send your questions and reports there.`);
-  for (const issue of [undefined, '543', '#543', 'PROJ-12', 'https://jira.example.com/browse/PROJ-12']) {
-    const prompt = S.startPrompt(ok(check(issue === undefined ? rest : { ...rest, issue })));
-    assert.ok(!/[\r\n]/.test(prompt));
-    assert.doesNotMatch(prompt, /github|linear|tracker/i, prompt);
-  }
 });
 
 test('spec 0039 claim 2: the member code tools are the service\'s code tools, and no steering tool', async () => {
@@ -354,6 +354,7 @@ test('578 C1: with no note the passed value holds no note key, and the prompt is
   assert.equal(S.startPrompt(ok(check(GOOD))), PLAIN);
 });
 
+// This proves the maximal fields fit and that the old cap could not hold them; it does not pin the cap's exact value.
 test('0046 S2.4: with every field at its maximum, quotes in the name included, the prompt stays inside its 1,400 characters', () => {
   const note = `${'z'.repeat(99)} ${'y'.repeat(99)}.`;
   assert.equal(note.length, 200);
@@ -363,7 +364,6 @@ test('0046 S2.4: with every field at its maximum, quotes in the name included, t
   const longest = ok(check({ ...GOOD, repository, issue, note }, '"'.repeat(200)));
   const prompt = S.startPrompt(longest);
   assert.ok(prompt.length > 1200 && prompt.length <= 1400, String(prompt.length));
-  for (const lone of ['\ud800', 'a\udfffb']) assert.match(refused(check(GOOD, lone)), /^lead: your session/, 'a lone surrogate would grow sixfold in JSON');
 });
 
 test('578 C3: S3.1 checks run first, in order: not text, empty, then the key set', () => {

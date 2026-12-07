@@ -1179,6 +1179,21 @@ test('#567 C9: the roster reference, the skill and the contract give the comment
   assert.match(log, /the lead's decisions 426, 436 and 487 at level 3, not the owner's words; the lead accepts the E84 widening there and flags it big/);
 });
 
+test('0046 C10: the start texts assume no tracker or host, and the note keeps no list of banned words', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const title of ['SKILL.md: The start prompt', 'SKILL.md: Starting a session', 'references/starting.md: Starting a session', 'references/starting.md: When a start is refused']) {
+    const text = await scheduleOf(title);
+    assert.doesNotMatch(text, /linear/i, title);
+    // GitHub is named only as the host that owner/name means.
+    assert.doesNotMatch(text.replace(/`?owner\/name`? on GitHub/g, ''), /github/i, title);
+    assert.doesNotMatch(text, /fixed list of words/, title);
+  }
+  const security = (await readFile(new URL('../docs/security/brigade.md', import.meta.url), 'utf8')).split('\n').find(line => line.startsWith('- **The start prompt.**'));
+  assert.ok(security);
+  assert.doesNotMatch(security, /linear|github/i);
+  assert.match(security, /an issue in any tracker, as a key, a number or a link, or none/);
+});
+
 test('#578 C5: the contract, the skill, the Desktop page and the README give the start note; the contract is 1.32.0 or later, with its row', async () => {
   const { readFile } = await import('node:fs/promises');
   const read = p => readFile(new URL(`../skills/head-chef/${p}`, import.meta.url), 'utf8').then(t => t.replace(/\s+/g, ' '));
