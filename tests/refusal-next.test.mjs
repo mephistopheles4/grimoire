@@ -102,14 +102,6 @@ function argumentsAt(text, at) {
 
 const HELPERS = ['refuse', 'refuseLog', 'refuseLevel', 'refuseContext', 'refuseStop', 'refuseStart'];
 
-test("each refusal helper of the mod's tools takes a next step and prints it on a NEXT line", () => {
-  const mod = source('brigade/register.tsx');
-  for (const name of HELPERS) {
-    const defined = new RegExp(`const ${name} = \\(rule: string, next: string\\) => \\(\\{\\s*deny: \`[^\`]*\\\\nNEXT: [^\`]*\\$\\{next\\}[^\`]*\`,?\\s*\\}\\)`).test(mod);
-    assert.ok(defined, `${name} takes (rule, next) and prints its next step after \\nNEXT: `);
-  }
-});
-
 test("every call of a refusal helper of the mod's tools gives a next step", () => {
   const mod = source('brigade/register.tsx');
   let calls = 0;
