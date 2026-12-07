@@ -11,7 +11,7 @@ import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { EFFORTS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
+import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import type { Adapter, Ask, Events, Running } from './members.ts'
@@ -23,8 +23,8 @@ import type { RunOptions } from './processes.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
-import { REFUSALS, StartFailed } from './words.ts'
-import { install, makeWorktree, nameRefusal, unlockWorktree } from './worktree.ts'
+import { REFUSALS, ResumeFailed, StartFailed } from './words.ts'
+import { install, lockWorktree, makeWorktree, nameRefusal, unlockWorktree } from './worktree.ts'
 
 const PROTOCOL = 1
 /** How long an agent gets to start and open its session. */
@@ -51,6 +51,9 @@ const VERSION_MS = 15000
 const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
+/** The name the service gives its own server in a member's session, which an agent puts before each of its tools' names. */
+const BRIGADE = 'brigade'
+
 const FROM_SERVICE = "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:"
 
 /**
@@ -90,7 +93,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
 
 /** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
 export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
-  acpAdapter(command, { folderRefusal: folder => trustRefusal(folder, home), mode: 'auto', pauseMs })
+  acpAdapter(command, { folderRefusal: folder => trustRefusal(folder, home), mode: 'auto', pauseMs, allowsCodeTools: true })
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
@@ -121,7 +124,6 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     commandRefusal: folder => codexCommandRefusal(command, folder),
     mode: 'agent',
     needsMode: true,
-    isChat: true,
     withheld: OF_A_CHAT,
     given: async folder => {
       const program = programOf(['codex'], folder)
@@ -166,7 +168,6 @@ const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
 const claudeCode = (home: string, command: readonly string[], runs: typeof run, remoteMs: number): Adapter =>
   acpAdapter(command, {
     commandRefusal: async folder => (await claudeRefusal(command, folder, runs)) ?? claudeTrustRefusal(folder, home),
-    isChat: true,
     keepsGit: true,
     withheld: EXECUTABLE,
     given: async folder => {
@@ -350,8 +351,13 @@ type Own = {
   temps?: string
   /** How long a member waits before its first prompt. */
   pauseMs?: number
-  /** The owner can open its sessions as chats in an app, so the record keeps which one is the member's. */
-  isChat?: boolean
+  /**
+   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5),
+   * by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`.
+   */
+  allowsCodeTools?: boolean
+  /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
+  openMs?: number
 }
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
@@ -386,10 +392,34 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         signal.throwIfAborted()
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(input.folder, temp), ...given?.env }
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, own, env, runs: given?.runs, release }, events)
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release }, events)
         return { ...agent, said: `${fetched} ${installed} ${agent.said}` }
       } catch (problem) {
         // One that could not be ended may still work there.
+        if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
+        throw problem
+      }
+    },
+
+    // Opens the member's own session again, in its own worktree (docs/spec/0041-brigade-resume-acp-member.md, S5).
+    async resume({ id, folder, worktree, session, signal }, events) {
+      const program = programOf(command, folder)
+      if (!program) throw new ResumeFailed('resumeRefused')
+      if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
+      const temp = own.temps && join(own.temps, id)
+      const release = async () => {
+        await unlockWorktree(folder, id)
+        if (temp) await rmdir(temp).catch(() => {})
+      }
+      try {
+        // A Claude Code member runs the owner's own Claude Code again (0043, S3.4).
+        const given = await own.given?.(folder).catch(problem => {
+          throw new ResumeFailed('resumeRefused', problem)
+        })
+        if (temp) mkdirSync(temp, { recursive: true })
+        const env = { ...environment(folder, temp), ...given?.env }
+        return await openAgent([program, ...command.slice(1)], { id, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session }, events)
+      } catch (problem) {
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
       }
@@ -417,7 +447,12 @@ class AgentEnded extends Error {
 
 type Started = {
   id: string
-  input: Inputs
+  /** A start's inputs. A resume has none: the session keeps its own model and effort. */
+  input?: Inputs
+  /** For a resume, the session to open again. */
+  resume?: string
+  /** The owner's folder, which the worktree is of. */
+  folder: string
   worktree: string
   signal: AbortSignal
   own: Own
@@ -428,7 +463,7 @@ type Started = {
   release(): Promise<void>
 }
 
-async function openAgent([program, ...args]: string[], { id, input, worktree, signal, own, env: passed, runs, release }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, resume, folder, worktree, signal, own, env: passed, runs, release }: Started, events: Events): Promise<Running> {
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
   const withErrors = errorsOf(child)
@@ -439,6 +474,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       resolve(new AgentEnded(code ?? by))
     })
   })
+  const allowed = new Set(own.allowsCodeTools ? MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`) : [])
 
   /** Set once the service ends it, so that its end is no news. */
   let isStopped = false
@@ -463,7 +499,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       isIdle = true
       events.state('idle')
     }
-  })
+  }, allowed)
 
   async function stop(): Promise<void> {
     isStopped = true
@@ -526,38 +562,57 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
   })
 
   let said = NOT_PASSED
+  let modes: unknown
   try {
-    await within(OPEN_MS, signal, async () => {
-      const { protocolVersion, agentInfo } = await agent.ask('initialize', {
+    await within(own.openMs ?? OPEN_MS, signal, async () => {
+      const { protocolVersion, agentInfo, agentCapabilities: capabilities } = await agent.ask('initialize', {
         protocolVersion: PROTOCOL,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, ...(own.notices ? { session: { notices: {} } } : {}) },
         clientInfo: { name: SERVER_NAME, version: VERSION },
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
-      const brigade = { name: 'brigade', command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
-      const meta = own.sessionMeta?.(input.folder, worktree)
-      const { sessionId, modes, configOptions } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}) })
-      if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
-      agent.session = sessionId
-      if (own.isChat) events.session(sessionId)
-      said = await setChoices(agent, configOptions, input, events)
-      const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
+      const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
+      // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (0043, S3.8 and S9).
+      const meta = own.sessionMeta?.(folder, worktree)
+      const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}) }
+      if (resume !== undefined) {
+        modes = await reopen(agent, capabilities, resume, place)
+      } else {
+        const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
+        if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
+        agent.session = sessionId
+        // Kept for every ACP member: it is what a resume opens again, and a Codex chat the owner can open (0041, S3).
+        events.session(sessionId)
+        said = await setChoices(agent, configOptions, input as Inputs, events)
+        modes = offered
+      }
+      const offered = list(object(modes).availableModes)
+      // A resume's answer may leave its modes out: then the mode is asked for all the same (0041, S5.3).
+      const isOffered = offered.some(one => object(one).id === own.mode) || (resume !== undefined && offered.length === 0)
+      const isTaken = own.mode !== undefined && isOffered && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
       if (own.needsMode && !isTaken) throw new StartFailed('mode')
       if (own.namesMode) said = `${said} ${runsSentence(runs, agentInfo)} ${modeSentence(object(modes).currentModeId, events)}`
     })
-    if (own.pauseMs) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
+    // A resumed one says nothing until its lead sends it a message, so it waits for no connector.
+    if (own.pauseMs && !resume) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
     signal.throwIfAborted()
-    if (own.remoteMs !== undefined) {
+    // A resume starts no Remote Control: it has no start's name, and no start's answer to say it in.
+    if (own.remoteMs !== undefined && input !== undefined) {
       const isOn = await remoteControl(agent, input.name, own.remoteMs, signal, events)
       said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
       signal.throwIfAborted()
     }
     if (await endsWithin(0)) throw await agent.drained.then(() => ended)
     isOpen = true
+    if (resume !== undefined) {
+      isIdle = true
+      events.state('idle')
+      return running
+    }
     events.state('working')
-    prompt(startPrompt(input))
+    prompt(startPrompt(input as Inputs))
     return { ...running, said }
   } catch (problem) {
     await stop().catch(async () => {
@@ -565,8 +620,35 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       events.runs(running)
       throw withErrors(new StartFailed('stop'))
     })
+    if (resume !== undefined) throw withErrors(resumeFailure(problem, signal))
     throw withErrors(problem instanceof AgentError && problem.code === NOT_SIGNED_IN ? new StartFailed('signIn') : problem)
   }
+}
+
+/**
+ * Opens a session again (0041, S5.3): `session/resume` where the agent offers it, which sends no history back,
+ * else `session/load`, whose replay of the conversation is dropped until it answers. Answers the modes it offers.
+ */
+async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object }): Promise<unknown> {
+  const offers = object(capabilities)
+  const method = object(offers.sessionCapabilities).resume !== undefined ? 'session/resume' : offers.loadSession === true ? 'session/load' : undefined
+  if (!method) throw new ResumeFailed('resumeNone')
+  agent.session = sessionId
+  agent.isLoading = true
+  try {
+    return (await agent.ask(method, { sessionId, ...place })).modes
+  } finally {
+    agent.isLoading = false
+  }
+}
+
+/** Why a resume failed, as the lead is told it. Its error's own text goes to the service log alone. */
+function resumeFailure(problem: unknown, signal: AbortSignal): unknown {
+  if (problem instanceof ResumeFailed || (problem instanceof StartFailed && problem.reason === 'mode')) return problem
+  if (problem instanceof AgentError) return new ResumeFailed('resumeRefused', problem)
+  // `within` gives up with the timeout's reason; the caller's own signal is a stop.
+  if (!signal.aborted && problem instanceof DOMException && problem.name === 'TimeoutError') return new ResumeFailed('resumeTimedOut', problem)
+  return problem
 }
 
 /** Whether the agent answered that it took the mode. */
@@ -703,6 +785,8 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
 
 type Agent = {
   session?: string
+  /** Set while a session is being opened again: what the agent replays of it is not news (0041, S5.3). */
+  isLoading?: boolean
   ask(method: string, params: object): Promise<Message>
   notify(method: string, params: object): void
   /** What the agent writes next is a message of its own. */
@@ -728,7 +812,7 @@ const numberOf = (value: unknown): number | undefined => (Number.isInteger(value
 const tokenCount = (value: unknown): number | undefined => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, heard: Heard): Agent {
+function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, heard: Heard, allowed: ReadonlySet<string> = new Set()): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream; stderr: NodeJS.ReadableStream }
   const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
@@ -786,9 +870,11 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
       if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code), words(object(error).message)))
       else answered?.resolve(object(result))
     } else if (method === 'session/update') {
-      update(object(message.params))
+      if (!agent.isLoading) update(object(message.params))
     } else if (method === 'session/request_permission' && id !== undefined) {
-      permission(id, object(message.params))
+      // Nobody asked for what a replay would ask.
+      if (agent.isLoading) write({ id, result: { outcome: { outcome: 'cancelled' } } })
+      else permission(id, object(message.params))
     } else if (method === '$/cancel_request' && id === undefined) {
       // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (0043, S5.5).
       const { requestId } = object(message.params)
@@ -852,6 +938,12 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
+    // Spec 0039, S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
+    const once = options.find(option => option.kind === 'allow_once')
+    if (typeof given.name === 'string' && allowed.has(given.name) && once) {
+      write({ id, result: { outcome: { outcome: 'selected', optionId: once.optionId } } })
+      return
+    }
     const ask: Ask = {
       kind: words(kind) || 'other',
       title: words(title),

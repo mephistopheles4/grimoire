@@ -10,7 +10,9 @@
 // `plan.remote` names, or by default the answer Claude Code's adapter gives, and
 // is no turn of the member's (docs/spec/0043-brigade-claude-on-acp.md, S4.3). One
 // answered `late` holds back every message after it until it is answered, as the
-// adapter queues a prompt behind the turn it runs.
+// adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
+// (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
+// permission request when `replayAsks`, before it answers; then every turn does what its message says.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -150,11 +152,12 @@ const acts = {
       endTurn();
     });
   },
-  ask() {
-    const { call, options } = plan.ask;
+  // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
+  ask(n) {
+    const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
     // The request's own fields are newer than the call's.
     update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
-    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput }, options } });
+    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput, ...request }, options } });
   },
 };
 
@@ -166,7 +169,16 @@ function onLine(line) {
   const { id, method, params } = message;
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
-  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}) } });
+  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}) } });
+  if (method === 'session/load' || method === 'session/resume') {
+    // The session goes on: no turn of this program is its first.
+    turn = null;
+    if (method === 'session/load') {
+      for (const text of plan.replay ?? []) say(text);
+      if (plan.replayAsks) write({ id: 'r1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', rawInput: 'replayed' }, options: [{ optionId: 'a', name: 'Allow', kind: 'allow_once' }] } });
+    }
+    return write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes } });
+  }
   if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
   if (method === 'session/set_config_option') return setOption(id, params);
   if (method === 'session/set_mode') return write({ id, result: {} });

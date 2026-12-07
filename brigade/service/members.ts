@@ -4,6 +4,7 @@
 // the `Events` it is given; everything a caller may know or do is decided here.
 
 import { createHash, randomBytes } from 'node:crypto'
+import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { keepPiece } from '../messages.ts'
@@ -30,7 +31,7 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { FAILED, NEXT_LINE, nextOf, POLICY_SAYS, REFUSALS, StartFailed } from './words.ts'
+import { FAILED, NEXT_LINE, nextOf, POLICY_SAYS, REFUSALS, RESUME_SAYS, ResumeFailed, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
 
@@ -53,7 +54,7 @@ export type Ask = {
 export type Events = {
   /** Its program runs, before the harness has taken it and again whenever it could not be ended. */
   runs(running: Running): void
-  /** The id of its session, for a harness whose sessions the owner can open as chats. Told before the first prompt. */
+  /** The id of its session, which a resume opens again. Told before the first prompt. */
   session(id: string): void
   settings(value: string): void
   context(used: number, full: number): void
@@ -115,6 +116,11 @@ export type Adapter = {
   refusal?(input: Inputs, known: Known): Promise<string | undefined>
   /** Settles once the harness has taken the member. Throws when it did not, when the signal came, or a `StartFailed` that says why. */
   start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string }, events: Events): Promise<Running>
+  /**
+   * Opens a stopped member's own session again, in its own worktree, and leaves it idle (docs/spec/0041-brigade-resume-acp-member.md, S5).
+   * Throws a `ResumeFailed` that says why, or a `StartFailed` for a mode it did not take or a program it could not end.
+   */
+  resume?(member: { id: string; folder: string; worktree: string; session: string; signal: AbortSignal }, events: Events): Promise<Running>
 }
 
 /** Who is on one connection. It is settled once, when the connection says hello. */
@@ -214,6 +220,8 @@ type Member = {
   /** When a request to rejoin it last woke a wait on it, and last put the fixed line in its lead's answer (0038, S4.2). */
   rejoinWokeAt?: number
   rejoinToldAt?: number
+  /** What its lead is told of the resume a confirmed restart made, once (0041, S6.3). */
+  resumeNote?: string
 }
 
 /** A request to rejoin as a member that has ended (0038, S3), in memory alone. */
@@ -267,8 +275,12 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
-  /** The members `held` counts that have a name yet, and whether each wrote what its lead has not read. */
-  holding(): { name: string; hasUnread: boolean }[]
+  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, and whether a confirmed restart resumes it (0041, S6.4). */
+  holding(): { name: string; hasUnread: boolean; resumes: boolean }[]
+  /** Before a confirmed restart ends them: keeps which members the next service resumes (0041, S6.1). */
+  forRestart(): void
+  /** The fixed lines for a lead's answer: one for each member it steers that a confirmed restart resumed, or could not, once (0041, S6.3). */
+  resumeNotes(caller: Caller, lead: string | undefined): string[]
   /**
    * The signal ends a start or an install of the mod's own start tool, and nothing else.
    * `meta` is the request's `_meta`. `whoOverride` is for a press in the Brigade panel: the record names the owner for an answer, and a stop reaches every member under the lead. No caller sends it.
@@ -1105,6 +1117,8 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
       ...(record.reason ? { reason: FAILED[record.reason] } : {}),
       ...(member.isBypass && isLive(record) ? { mode: BYPASS_SAYS } : {}),
       ...(member.isRemote !== undefined && isLive(record) ? { remoteControl: member.isRemote ? 'started' : 'did not start' } : {}),
+      // Its harness can open its own session again: never the session's id (0041, S4.5).
+      ...(!isLive(record) && canResume(member) ? { resumable: true } : {}),
       ...(member.olderCopy ? { olderCopy: memberCopyIsOld(member.olderCopy, record.harness) } : {}),
       heldMessages: member.held.length,
       ...(asked ? { request: who.member ? { id: asked.id } : asked } : {}),
@@ -1476,6 +1490,124 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
       })
   }
 
+  // --- the lead resumes a stopped ACP member (docs/spec/0041-brigade-resume-acp-member.md) ---
+
+  /** A member whose own session its harness can open again, once it has ended: what status marks `resumable` (S4.5). */
+  const canResume = (member: Member) =>
+    isOurs(member) && member.record.state !== 'done' && member.record.session !== undefined && harnesses.get(member.record.harness)?.resume !== undefined
+
+  /** Why this member cannot be resumed now, in fixed words, or undefined when it can (S4.2). */
+  function resumeRefusal(member: Member): string | undefined {
+    const { record } = member
+    if (!isOurs(member)) return REFUSALS.resumeHarness
+    if (isLive(record) || member.running || member.isStarting) return REFUSALS.resumeLive
+    if (record.state === 'done') return REFUSALS.resumeDone
+    if (member.tie || openRejoins(member).length > 0) return REFUSALS.resumeRejoin
+    if (!harnesses.get(record.harness)?.resume) return REFUSALS.resumeNone
+    if (record.session === undefined) return REFUSALS.resumeNoSession
+    if (lstatSync(record.worktree, { throwIfNoEntry: false })?.isDirectory() !== true) return REFUSALS.resumeWorktree
+    if (isClosing) return REFUSALS.closing
+    const names = [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
+    if (names.length >= settings.maxMembers) return REFUSALS.full
+    if (names.some(name => name.toLowerCase() === record.name.toLowerCase())) return REFUSALS.resumeName
+    return undefined
+  }
+
+  /**
+   * Opens a member's own session again (S5). `who` is the lead that steers it, or none for a confirmed restart's
+   * resume (S6.2). On any failure but a stop under way, the record goes back to what it was (S5.5).
+   */
+  async function resume(member: Member, who?: Acting): Promise<Answer> {
+    const refused = resumeRefusal(member)
+    const { record } = member
+    const log = (outcome: string) =>
+      files.started({ act: 'resume', harness: record.harness, repository: record.repository, folder: oneLine(basename(folderOf(record)), 80), connection: who?.connection ?? 'service', member: record.id, outcome })
+    if (refused) {
+      log(refused)
+      return { refused }
+    }
+    const adapter = harnesses.get(record.harness) as Required<Pick<Adapter, 'resume'>>
+    const before = { state: record.state, stateAt: record.stateAt, reason: record.reason, child: record.child, starting: member.starting, stopping: member.stopping }
+    const back = () => {
+      Object.assign(record, { state: before.state, stateAt: before.stateAt, reason: before.reason, child: before.child })
+      if (before.reason === undefined) delete record.reason
+      if (before.child === undefined) delete record.child
+      member.running = undefined
+      member.starting = before.starting
+      member.stopping = before.stopping
+      save(member)
+    }
+    // Made new (S5.4): past `move`'s rule that a member which has ended stays so, which holds for every other call.
+    member.stopping = undefined
+    member.running = undefined
+    member.givenUp = new AbortController()
+    record.state = 'starting'
+    record.stateAt = Date.now()
+    delete record.reason
+    if (!save(member)) {
+      back()
+      log(REFUSALS.record)
+      return { refused: REFUSALS.record }
+    }
+    member.isStarting = true
+    changed()
+    let why: string | undefined
+    member.starting = (async () => {
+      try {
+        const running = await adapter.resume({ id: record.id, folder: folderOf(record), worktree: record.worktree, session: record.session as string, signal: member.givenUp.signal }, events(member))
+        if (isLive(record)) events(member).runs(running)
+        deliver(member)
+        return running
+      } catch (problem) {
+        // The agent's own words are in the cause, for this log alone.
+        files.error('resume', problem instanceof ResumeFailed && problem.cause instanceof Error ? problem.cause : problem, record.id)
+        // A stop under way ends it as stopped; a program that could not be ended fails it, as at a start.
+        if (member.stopping) return undefined
+        if (problem instanceof StartFailed && problem.reason === 'stop') {
+          fail(member, 'stop', undefined)
+          why = FAILED.stop
+          return undefined
+        }
+        back()
+        why = problem instanceof ResumeFailed ? REFUSALS[problem.why] : problem instanceof StartFailed ? FAILED[problem.reason] : REFUSALS.resumeRefused
+        return undefined
+      } finally {
+        member.isStarting = false
+        changed()
+      }
+    })()
+    const running = await member.starting
+    log(running ? 'resumed' : (why ?? REFUSALS.ended))
+    if (!running) return { refused: why ?? REFUSALS.ended }
+    return { text: `Resumed ${record.name}: member ${record.id}. It is idle: send it a message to go on.` }
+  }
+
+  function forRestart(): void {
+    const ending = [...members.values()].filter(m => isLive(m.record) && m.running && canResume(m))
+    if (ending.length > 0) files.saveResumes(ending.slice(0, settings.maxMembers).map(({ record }) => ({ id: record.id, session: record.session as string })))
+  }
+
+  function resumeNotes(caller: Caller, lead: string | undefined): string[] {
+    const who: Acting = Object.assign(Object.create(caller), { leadKey: lead === undefined ? caller.connection : `${caller.connection}:${lead}` })
+    return [...members.values()]
+      .filter(member => member.resumeNote !== undefined && steers(who, member))
+      .map(member => {
+        const note = member.resumeNote as string
+        member.resumeNote = undefined
+        return note
+      })
+  }
+
+  /** The members a confirmed restart of the service before this one ended, resumed one at a time (S6.2). */
+  async function resumeAfterRestart(): Promise<void> {
+    for (const { id, session } of files.takeResumes()) {
+      const member = members.get(id)
+      if (!member || member.record.state !== 'stopped' || member.record.session !== session) continue
+      const answer = await resume(member)
+      member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name)
+    }
+  }
+
   // --- one call ---
 
   async function route(tool: string, caller: Caller, args: Args, signal: AbortSignal, meta: unknown, whoOverride?: 'owner'): Promise<Answer> {
@@ -1514,6 +1646,7 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
     if (tool === 'wait') return steers(who, member) || leads(who, member) ? wait(who, member) : { refused: REFUSALS.notYours }
     const isOwnersStop = whoOverride === 'owner' && tool === 'stop' && leads(who, member)
     if (!steers(who, member) && !isOwnersStop) return { refused: REFUSALS.notYours }
+    if (tool === 'resume') return resume(member, who)
     // A rejoined member's reports are read here, whatever its harness, and its stop ends the tie alone (0038, S6 and S7.2).
     if (tool === 'read' && (member.tie || member.reports.some(block => block.text !== ''))) return read(member)
     if (tool === 'send' && member.tie) return sendToTied(member, args.message)
@@ -1551,6 +1684,8 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
     else if (isLive(record)) queueMicrotask(() => fail(member, 'crash', undefined))
   }
   for (const member of members.values()) if (member.record.reason === 'stop' && isOurs(member)) void recover(member)
+  // Once the service around this has been made, which its `changed` reaches.
+  setImmediate(() => void resumeAfterRestart().catch(problem => files.error('resume', problem)))
   beat()
   const beats = setInterval(beat, HEARTBEAT_MS)
   beats.unref()
@@ -1594,7 +1729,9 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
     reset: who => reset(who),
     rejoinNotes,
     held: () => begun + holds().length,
-    holding: () => holds().map(({ record, unread }) => ({ name: record.name, hasUnread: unread !== '' })),
+    holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.running !== undefined && canResume(member) })),
+    forRestart,
+    resumeNotes,
     messages: id => members.get(id)?.kept ?? files.messages(id),
     ownerEntries: () => ownerList.entries(),
     leftBy,

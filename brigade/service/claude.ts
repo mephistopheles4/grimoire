@@ -10,6 +10,7 @@ import { startOutcome, startRefusal, startRun } from '../start-run.ts'
 import { envFor } from './acp.ts'
 import { JOB } from './files.ts'
 import type { Adapter, Seen } from './members.ts'
+import { isTestCopy } from './names.ts'
 import { configDigest, nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -48,8 +49,12 @@ function seenIn(listing: string): Map<string, Seen> | undefined {
   }
 }
 
-/** `runs` is for a test, which has no Claude Code, and so is `everyMs`. */
-export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapter {
+/**
+ * `runs` is for a test, which has no Claude Code, and so are `everyMs` and `root`, the root of the copy of the plugin
+ * the service runs from. A member's start allows the code tools only when that copy is installed (spec 0039, S4).
+ */
+export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS, root?: string): Adapter {
+  const allowsCodeTools = !isTestCopy(root)
   // The signal ends the install and keeps `claude` from running. It cuts no run off: a `claude` that was may have made its session.
   const ports = (folder: string, signal: AbortSignal, session?: string) => ({
     ...nodePorts(folder, signal),
@@ -86,7 +91,7 @@ export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapte
 
     async start({ input, signal, session }, events) {
       const at = ports(input.folder, signal, session)
-      const started = await startRun(at, input)
+      const started = await startRun(at, input, allowsCodeTools)
       if ('refused' in started) throw new StartFailed(signal.aborted ? 'abandoned' : 'start')
       const { fetched } = started
       // Spec 0031: with no job id printed, the listing, the worktree and the branch say whether it started.
