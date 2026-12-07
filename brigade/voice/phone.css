@@ -15,3 +15,8 @@
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
 .host { max-width: 640px; margin: 0 auto 8px; }
+/* The bar and the host line sit above #page, so while voice is on they share the window's height with it: the body is
+   the column, the visible height (dvh, not a phone's taller vh) is its size, and only the lines scroll (GRIM-275). */
+body:has(> #page.on) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+body:has(> #page.on) > * { flex: none; }
+body:has(> #page.on) > #page.on { flex: 1; min-height: 0; height: auto; width: 100%; }
