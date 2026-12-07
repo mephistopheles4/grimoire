@@ -16,7 +16,7 @@ import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mjs';
 import { npmCi } from './npm.ts';
-import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
+import { FAILED as FAILED_TEXT, FAILED_NEXTS, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
@@ -1782,6 +1782,15 @@ test('0043 claim 9: an old record with a job id loads as ended with the fixed no
   // Nothing followed it: its record stays as the load left it, and `claude` was never run.
   await new Promise(done => setTimeout(done, 300));
   assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
+});
+
+test('0043 S5.8 and S8: the lead resumes any member, and the words for a start from before the move send nobody to `claude agents`', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  const { description } = (await lead.ask('tools/list')).tools.find(({ name }) => name === 'resume');
+  assert.match(description, /^Starts a stopped member you steer again/);
+  for (const words of [FAILED_TEXT.claude, FAILED_NEXTS.claude]) assert.doesNotMatch(words, /claude agents|job id/);
+  assert.match(FAILED_TEXT.claude, /before Claude Code members moved to ACP/);
 });
 
 test('0043 claim 10: no file under brigade/ runs claude --bg, claude agents or claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {

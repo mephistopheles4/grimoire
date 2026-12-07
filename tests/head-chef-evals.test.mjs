@@ -369,7 +369,8 @@ test('the head chef names no `claude --bg`, job id, `claude attach` or `claude a
     const text = flat(read(f));
     for (const [what, gone] of [
       ['`claude --bg`', /claude --bg/],
-      ['a job id', /\bjob ?ids?\b/i],
+      // A job id in any spelling: `job id`, `jobId`, `job-id`, and `job <id>` as a placeholder.
+      ['a job id', /\bjob[ -]?(?:ids?\b|<id>)/i],
       ['`claude attach`', /claude attach/],
       ['`claude agents`', /claude agents/],
     ]) assert.doesNotMatch(text, gone, `${f} names ${what}`);

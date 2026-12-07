@@ -94,7 +94,7 @@ const STEERING: Tool[] = [
   // The lead resumes a stopped ACP member (docs/spec/0041-brigade-resume-acp-member.md, S4).
   tool(
     'resume',
-    'Starts a stopped Antigravity or Codex member you steer again from the session it was running, so its work goes on; status marks such a member resumable. It is idle after: send it a message to go on. Never resume a member the owner said to stop.',
+    'Starts a stopped member you steer again from the session it was running, so its work goes on; status marks such a member resumable. It is idle after: send it a message to go on. Never resume a member the owner said to stop.',
     MEMBER,
   ),
 ]

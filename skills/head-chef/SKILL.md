@@ -669,7 +669,7 @@ model already covers that.
 The mod draws it. When there is no mod, or the warning's tool is missing or refuses, say it in chat, once, as written, without its two controls, which chat cannot show:
 
 > Head chef is on. Two things to know:
-> - Every background session it starts is on Remote Control, so any device
+> - Every background session it starts asks for Remote Control, so any device
 >   signed in to your account can read and drive it.
 > - Those sessions trust any message that claims to come from it, and any
 >   comment on their issue made as you.

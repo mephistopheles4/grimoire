@@ -192,7 +192,7 @@ Before the lead is renamed, the head chef tells each session and you the new nam
 
 A session also follows comments on its issue made as you, and every session
 you start posts as you, so a comment from one session can steer another.
-Every background session it starts is on Remote Control, so any device signed
+Every background session it starts asks for Remote Control, so any device signed
 in to your account can read and drive it. The permission warning says all of this before the
 first launch in each lead, until you tick "Don't show again". It shows again
 when its wording changes.

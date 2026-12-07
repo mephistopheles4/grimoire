@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.41.0
+Version: 2.42.0
 Kind: skill
 Level: Thorough
 
@@ -1027,12 +1027,12 @@ model already covers that.
 ### SKILL.md: The permission warning
 
 Home: `SKILL.md`, the section "The permission warning". Carries out: "The permission warning".
-**Confirmed**
+**Confirmed**, except "asks for Remote Control" in its first bullet, in place of "is on Remote Control": *Proposed* (2.42.0, GRIM-259, the lead's pick).
 
 The mod draws it. When there is no mod, or the warning's tool is missing or refuses, say it in chat, once, as written, without its two controls, which chat cannot show:
 
 > Head chef is on. Two things to know:
-> - Every background session it starts is on Remote Control, so any device
+> - Every background session it starts asks for Remote Control, so any device
 >   signed in to your account can read and drive it.
 > - Those sessions trust any message that claims to come from it, and any
 >   comment on their issue made as you.
