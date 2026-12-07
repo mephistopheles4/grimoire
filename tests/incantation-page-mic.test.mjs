@@ -285,7 +285,7 @@ test('claim 4: a phone takes the mic from the page; when it leaves the listener 
   assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
   await until(() => r.recorder.spawned.length === 2, 'unmute opens ffmpeg', 2000);
   assert.equal(r.mic(), null, 'micFrom reads pc');
-  r.push(1000, 5); // the reopened ffmpeg has given sound
+  // no sound pushed: the reopened ffmpeg need not prove itself again (S4.1 is checked once)
   const kills = r.recorder.signals.length;
   s.send('g');
   await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
@@ -326,9 +326,14 @@ test('S5.3: a refused g is no take: the phone that holds the mic keeps its take 
   const { r, s } = await pageRig(t, { knobs: { phoneQuietMs: 300 } });
   s.send('t', TAG);
   await until(() => r.mic() === 'phone\n', 'the phone holds the mic', 2000);
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  await until(() => s.mutes.length === 1, 'the service is told the mute holds over the phone', 2000);
   s.send('g');
   await until(() => s.refusals.length === 1, 'refused', 2000);
   assert.deepEqual(s.refusals, [2], 'r names the number the take would have had');
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  await until(() => s.mutes.length === 2, 'the unmute is told: the refusal kept what the service knew', 2000);
+  assert.deepEqual(s.mutes, [{ take: 1, isMuted: true }, { take: 1, isMuted: false }]);
   await until(() => s.drops.length === 1, 'the phone goes quiet and is dropped', 3000);
   assert.deepEqual(s.drops, [1], 'd still names the phone\'s own take');
 });
@@ -358,7 +363,8 @@ test('claim 9: with no source given, the listener opens the pipe on this OS, and
   r.push(1000, 34);
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
-  if (process.platform !== 'win32') assert.match(s.given.pipe, /phone-[0-9a-f]{8}\.sock$/, 'a Unix socket in the run folder');
+  if (process.platform === 'win32') assert.match(s.given.pipe, /^\\\\\.\\pipe\\/, 'a named pipe');
+  else assert.match(s.given.pipe, /phone-[0-9a-f]{8}\.sock$/, 'a Unix socket in the run folder');
   s.send('g');
   await until(() => r.recorder.killed, 'the page takes the mic', 2000);
 });

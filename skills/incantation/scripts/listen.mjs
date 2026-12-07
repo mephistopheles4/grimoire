@@ -1178,6 +1178,7 @@ export async function startListener(options = {}) {
     const zero = Buffer.alloc(size);
     let framesSeen = 0;
     let anySound = false;
+    let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
     let carry = Buffer.alloc(0);
     // Frames reach the gate in order, through the echo canceller while it runs
     // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
@@ -1241,7 +1242,7 @@ export async function startListener(options = {}) {
         carry = carry.subarray(size);
         if (tag === null && micFrom === 'pc' && !anySound) {
           framesSeen++;
-          if (frame.some(b => b !== 0)) anySound = true;
+          if (frame.some(b => b !== 0)) anySound = micProved = true;
           else if (framesSeen >= silentFrames) return void finish('mic');
         }
         takeFrame(frame, tag);
@@ -1345,9 +1346,9 @@ export async function startListener(options = {}) {
     const pageTakes = () => {
       if (finished || settings.pageMic === false) return false;
       if (micFrom === 'phone' || micFrom === 'none') return false;
-      // A recorder that has given only silence so far may be no mic at all (a remote host): the
-      // listener ends there, as before, and no page takes its place (S4.1).
-      if (micFrom === 'pc' && !anySound) return false;
+      // Until a recorder has once given sound it may be no mic at all (a remote host): the listener
+      // ends there, as before, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
+      if (micFrom === 'pc' && !micProved) return false;
       if (micFrom === 'pc') {
         endTurn(null, { keepFloor: true });
         closeRecorder();
