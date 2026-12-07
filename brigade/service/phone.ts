@@ -536,9 +536,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   }
 
   /**
-   * A phone's view of the page, with who holds the mic (S6.7): this phone, and whether the person's mute at the PC
-   * holds over it (S8.3), another by its names, or none. A phone
-   * marked **This is me** goes by the owner's display name and `(host)`, when one is set, as in the band's and the
+   * A phone's view of the page, with who holds the mic (S6.7): this phone (with `isMutedAtPc` while the person's
+   * mute at the PC holds over it, S8.3), another phone by its names, or none. A phone marked **This is me** goes by the owner's display name and `(host)`, when one is set, as in the band's and the
    * popup's lists (`shownPhones`, S6.8.3).
    */
   function withMic(answer: object, phone: Phone): object {

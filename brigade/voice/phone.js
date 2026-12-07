@@ -112,7 +112,7 @@ function connectHost() {
     taken: 'Another phone has the mic now. Press Use this phone to take it back.',
     ended: 'Voice ended at the PC.',
     mutedAtPc: 'The computer is muted, so nobody hears this phone. Unmute at the computer to be heard.',
-    dropped: 'This phone sent nothing for 5 seconds, so the computer let it go. Press Use this phone again.',
+    dropped: 'The computer stopped hearing this phone for 5 seconds and took back the mic. Press Use this phone again.',
   };
   /** The mic while this phone holds it: the audio graph, the socket, its own mute and the lines playing. */
   const sound = { isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };

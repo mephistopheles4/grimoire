@@ -129,13 +129,13 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         const line = body.readUInt32BE(0)
         if (type === 'm') {
           if (body.length !== 5 || body[4]! > 1) return void socket.destroy()
-          // One about an earlier take crossed a newer one on the pipe, and is not this holder's.
-          if (line !== takes || holder === undefined) continue
+          // The first 4 bytes are the take it is about: one about an earlier take crossed a newer one on the pipe, and is ignored.
+          if (body.readUInt32BE(0) !== takes || holder === undefined) continue
           isMuted = body[4] === 1
           muted(holder, isMuted)
         } else if (type === 'd') {
           if (body.length !== 4) return void socket.destroy()
-          if (line !== takes || holder === undefined) continue
+          if (body.readUInt32BE(0) !== takes || holder === undefined) continue
           const was = holder
           holder = undefined
           isMuted = false

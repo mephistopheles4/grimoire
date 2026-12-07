@@ -29,11 +29,13 @@ async function service(home, { token } = {}) {
   const socket = connect(given.pipe);
   socket.on('error', () => {});
   await once(socket, 'connect');
-  const s = { socket, wavs: [], stops: [], mutes: [], drops: [], closed: false, answer: 'p' };
+  const s = { socket, wavs: [], stops: [], mutes: [], drops: [], closed: false, answer: 'p', closeOn: null };
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
     (type, body) => {
+      // A service from before `m` and `d` closes the pipe on a type it does not know.
+      if (type === s.closeOn) return void socket.destroy();
       if (type === 'w') {
         s.wavs.push({ id: body.readUInt32BE(0), wav: body.subarray(4) });
         // A phone that plays each line to its end, unless the test says otherwise.
@@ -275,6 +277,18 @@ test('claim 7: a take while the person\'s mute holds tells the service, and so d
   assert.deepEqual(s.mutes, [{ take: 1, isMuted: true }, { take: 1, isMuted: false }, { take: 1, isMuted: true }, { take: 2, isMuted: true }]);
 });
 
+test('claim 7, S8.2: a service that closes the pipe on m, as one from before it, leaves the listener muted with the PC mic closed', async t => {
+  const { r, s } = await phoneRig(t);
+  s.closeOn = 'm';
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  s.send('t', TAG); // a take while the person's mute holds sends m
+  await until(() => s.closed, 'the service closes the pipe', 2000);
+  await until(() => readFileSync(micPath(r.home), 'utf8') === 'left\n', 'the listener lets the phone go', 2000);
+  assert.equal(await ask(readChannel(r.home), 'status', 1000), 'muted\n');
+  await tick(200);
+  assert.equal(r.recorder.spawned.length, 1, 'no PC mic opens');
+});
+
 test('claim 7: a phone let go after the quiet time is told to the service, and a leave is not', async t => {
   const { r, s } = await phoneRig(t, { knobs: { phoneQuietMs: 300 } });
   s.send('t', TAG);
@@ -286,7 +300,7 @@ test('claim 7: a phone let go after the quiet time is told to the service, and a
   s.send('t', TAG);
   await until(() => s.drops.length === 1, 'no frame for the quiet time drops the phone', 3000);
   assert.deepEqual(s.drops, [2], 'with the number of the take it is about');
-  assert.deepEqual(s.mutes, [], 'the lost phone\'s mute is no mute of the person\'s');
+  assert.deepEqual(s.mutes, [], 'a mute from the lost phone sends no m');
 });
 
 test('claim 7, S9.1: a new tag for a phone the listener has let go is no take: the mute and the closed mic hold', async t => {

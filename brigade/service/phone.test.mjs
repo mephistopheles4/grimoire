@@ -1283,11 +1283,12 @@ test('claim 7: a phone that takes the mic while the person\'s mute holds at the 
   pipe.muted(1, true);
   await omar.call({ tool: 'phone_take' });
   await until(() => heard.takes.length === 2, 'the second take reaches the listener');
-  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a new take starts as heard');
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a new take counts as not muted');
   pipe.muted(1, true); // about the first take, crossing the second on the pipe
-  await sleep(100);
-  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a message about an earlier take is dropped');
-  assert.equal(omar.frames.texts().some(said => 'mutedAtPc' in said), false);
+  pipe.muted(2, false); // about the second; the pipe keeps order, so the first is handled before it
+  pipe.muted(2, true);
+  await until(() => omar.frames.texts().some(said => said.mutedAtPc === true), 'the second take is told the PC is muted');
+  assert.deepEqual(omar.frames.texts().filter(said => 'mutedAtPc' in said), [{ mutedAtPc: false }, { mutedAtPc: true }], 'a message about an earlier take is ignored');
 });
 
 test('claim 7: a phone the listener let go after the quiet time no longer holds the mic, and its page is told', async t => {
@@ -1302,8 +1303,10 @@ test('claim 7: a phone the listener let go after the quiet time no longer holds 
   await omar.call({ tool: 'phone_take' });
   await until(() => heard.takes.length === 2, 'both takes reach the listener');
   pipe.dropped(1); // about the first take, crossing the second on the pipe
-  await sleep(100);
-  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a drop about an earlier take is dropped');
+  pipe.muted(2, true); // the pipe keeps order, so the drop is handled before this
+  await until(() => omar.frames.texts().some(said => said.mutedAtPc === true), 'the holder hears of the mute');
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true, isMutedAtPc: true }, 'a drop about an earlier take is ignored');
+  assert.equal(omar.frames.texts().some(said => said.dropped), false);
   pipe.dropped(2);
   await until(() => omar.frames.texts().some(said => said.dropped === true), 'the phone is told it was let go');
   assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false });

@@ -16,7 +16,8 @@
 //                               over the phone, 0 when it no longer does), d dropped (4-byte take: the
 //                               phone was let go after the quiet time)
 // A take is counted on each client from 1; `m` and `d` name the take they are about, so the service
-// drops one that crossed a newer take on the pipe. A take starts as heard, and `m` goes only on a change.
+// ignores one that crossed a newer take on the pipe. The service counts each take as not muted, and `m`
+// goes only when that changes.
 //
 // It keeps no sound, word or tag in a file. Only the newest authenticated client is heard.
 

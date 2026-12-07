@@ -1319,8 +1319,8 @@ export async function startListener(options = {}) {
       feed(body, phoneTag);
     };
     // The phone left, closed, went still for phoneQuietMs, or the service went: the listener mutes,
-    // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7). Gone `quiet`, the
-    // service is told, as it still holds the phone; it knows of the rest already.
+    // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7). On `quiet` alone, tell
+    // the service with `d`: it still names the phone as holder. On a leave, a close or a lost service it knows.
     phoneGone = why => {
       if (finished || micFrom !== 'phone') return;
       if (why === 'quiet') phonePipe?.dropped();
