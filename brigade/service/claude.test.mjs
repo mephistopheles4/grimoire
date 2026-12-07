@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, sep } from 'node:path';
-import { fetchSentence, mayHaveStarted, MEMBER_SETTINGS, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
+import { fetchSentence, mayHaveStarted, MEMBER_SETTINGS, MEMBER_SETTINGS_ALLOWING, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
@@ -75,8 +75,8 @@ const runnerOf = own => async (argv, init) => {
   return answers[isClaude(argv) ? argv[1] : argv[3]](argv);
 };
 /** With `everyMs` the service follows its members' states. */
-async function serve(settings = {}, more = [], everyMs = 2 ** 30) {
-  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs)], ...more]);
+async function serve(settings = {}, more = [], everyMs = 2 ** 30, allowsCodeTools = false) {
+  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs, allowsCodeTools)], ...more]);
   const service = await startService({ place: at, version: '0.10.0', settings: { ...DEFAULTS, helloMs: 0, ...settings }, harnesses });
   open.push(service);
   return service;
@@ -140,6 +140,18 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
   assert.deepEqual(await mod(lead, 'stop', { engine: { job: '99999999' } }), stopped);
   for (const { init: { env } } of ran) for (const name of NOT_PASSED) assert.ok(name in env && env[name] === undefined, name);
   assert.deepEqual(ran.map(({ argv, init }) => [...argv.slice(1), init.timeoutMs]), [['stop', 'ab12cd34', 15000], ['stop', 'ab12cd34', 15000], ['stop', '99999999', 15000]]);
+});
+
+test('spec 0039 claim 10: the adapter of an installed copy starts a member with the code tools allowed, and a test copy\'s with spec 0033\'s settings alone', LIMIT, async () => {
+  const settingsOf = () => ran.find(({ argv }) => argv[1] === '--bg').argv.find((_, n, argv) => argv[n - 1] === '--settings');
+  for (const [allows, settings] of [[true, MEMBER_SETTINGS_ALLOWING], [false, MEMBER_SETTINGS]]) {
+    ran = [];
+    await serve({}, [], 2 ** 30, allows);
+    const lead = await asLead();
+    await modStart(lead, { name: allows ? 'allowed' : 'asked' });
+    assert.equal(settingsOf(), settings, String(allows));
+    await Promise.all(open.splice(0).map(service => service.close()));
+  }
 });
 
 test('GRIM-123: a lead that starts a member on an older copy is told in the start\'s answer, which waits for the member to connect, and in its status', LIMIT, async () => {

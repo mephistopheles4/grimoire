@@ -7,7 +7,7 @@ import { baseSentence, fetchSentence, installAfterStart, notInstalled, startedTe
 import { startOutcome, startRefusal, startRun } from '../start-run.ts'
 import { JOB } from './files.ts'
 import type { Adapter, Seen } from './members.ts'
-import { MEMBER_VARIABLE } from './names.ts'
+import { isTestCopy, MEMBER_VARIABLE } from './names.ts'
 import { configDigest, nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -64,8 +64,11 @@ export const envFor = (session?: string): RunOptions['env'] => ({
   ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
 })
 
-/** `runs` is for a test, which has no Claude Code, and so is `everyMs`. */
-export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapter {
+/**
+ * `runs` is for a test, which has no Claude Code, and so is `everyMs`. A member's start allows the code tools only
+ * when this copy of the plugin is installed (spec 0039, S4).
+ */
+export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS, allowsCodeTools = !isTestCopy()): Adapter {
   // The signal ends the install and keeps `claude` from running. It cuts no run off: a `claude` that was may have made its session.
   const ports = (folder: string, signal: AbortSignal, session?: string) => ({
     ...nodePorts(folder, signal),
@@ -102,7 +105,7 @@ export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS): Adapte
 
     async start({ input, signal, session }, events) {
       const at = ports(input.folder, signal, session)
-      const started = await startRun(at, input)
+      const started = await startRun(at, input, allowsCodeTools)
       if ('refused' in started) throw new StartFailed(signal.aborted ? 'abandoned' : 'start')
       const { fetched } = started
       // Spec 0031: with no job id printed, the listing, the worktree and the branch say whether it started.
