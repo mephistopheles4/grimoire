@@ -156,6 +156,8 @@ export function readCodexUsage(folder: string, command?: readonly string[]): Rea
       child.on('error', () => finish())
       child.on('exit', () => finish())
       child.stdin?.on('error', () => finish())
+      let bytes = 0
+      child.stdout!.on('data', (chunk: string) => (bytes += Buffer.byteLength(chunk)) > CODEX_MAX_BYTES && finish())
       onLines(child.stdout!, line => {
         const message = parse(line)
         if (message?.id === 1) {
@@ -168,7 +170,7 @@ export function readCodexUsage(folder: string, command?: readonly string[]): Rea
         if (reading || tries > 0) return finish(reading)
         tries++
         setTimeout(ask, CODEX_AGAIN_MS)
-      }, { max: CODEX_MAX_BYTES, over: () => finish() })
+      })
       send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'brigade', version: VERSION } } })
     })
   }
