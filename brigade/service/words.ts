@@ -137,7 +137,7 @@ export const PHONE_SAYS = {
 
 /** What the popup says of a display name it did not save (docs/spec/0034-incantation-from-a-phone.md, S6.8). */
 export const OWNER_NAME_SAYS = {
-  name: 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters, and may not be "owner", "the owner" or "you", nor look like them.',
+  name: PHONE_SAYS.name,
   guest: 'That is how guests with no name are shown. Pick another one.',
   taken: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.',
 } as const

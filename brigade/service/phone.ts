@@ -80,7 +80,7 @@ export type PhoneAccess = {
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
-  /** Off, and nothing of the feature stays: phones, certificate and switch (S6.5). */
+  /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
   disconnect(id: string): boolean

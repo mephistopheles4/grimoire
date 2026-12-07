@@ -70,7 +70,7 @@ type Chat = { connection: string; chat: string }
 
 /** What a phone's page says the owner is called with no display name set (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
 export const NO_OWNER_NAME = 'the owner'
-/** The longest display name the page takes: S6.1's 32, with room for no more. */
+/** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
 /** The newest lines the list keeps, and the most of one line (0035, S3.4). */

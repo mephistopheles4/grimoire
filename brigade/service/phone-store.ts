@@ -226,7 +226,7 @@ export function openPhoneStore(folder: string): PhoneStore {
     erase() {
       phones = []
       owner = undefined
-      // The owner's name first, so a phones file another program holds open does not keep it.
+      // The owner's name first: should deleting a phones file another program holds open throw, the name is gone already.
       rmSync(ownerFile, { force: true })
       rmSync(file, { force: true })
       rmSync(join(folder, BAD_FILE), { force: true })

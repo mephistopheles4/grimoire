@@ -156,7 +156,7 @@ function createMultiplayer(given) {
               onkeydown: event => event.key === 'Enter' && save(),
             }),
             h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
-          h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Your lines count as yours whatever it is.'),
+          h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
           nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),

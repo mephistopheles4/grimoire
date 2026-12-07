@@ -100,7 +100,7 @@ function connectHost() {
   let hostLine;
   /** Shows `Hosted by <name>` above the page, from a voice_view answer's host. */
   function showHost(host) {
-    if (typeof host !== 'string' || !(host === 'the owner' || NAME.test(host)) || host === '') return;
+    if (typeof host !== 'string' || !(host === 'the owner' || NAME.test(host))) return;
     if (!hostLine) {
       hostLine = el('p', { class: 'host small soft', translate: 'no' });
       document.getElementById('page').before(hostLine);
