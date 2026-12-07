@@ -6,7 +6,7 @@ Request: GRIM-202. The owner, by voice on 2026-12-06, as the item that a session
 
 Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces S3.1, S3.4 and the Claude Code half of S4.3: a Claude Code member runs over ACP, so its request takes S3.2's ACP route.
 
-Note: [spec 0048](0048-pane-key-survives-a-service-restart.md), a draft, changes S5.2's paragraph "The pane's key" and the line of S8.1 on it: after a restart of the service, the mod gets a new key on the reconnected connection through a renewal secret that only it and the lead's shim hold.
+Note: [spec 0048](0048-pane-key-survives-a-service-restart.md), a draft, changes S5.2's paragraph "The pane's key" and the line of S8.1 on it: after a restart of the service, the mod gets a new key on the reconnected connection by a proof, made with a secret worked out from its old key, that the lead's shim checks.
 
 It changes [spec 0017](0017-brigade-service.md): S1's trade-off "Security against autonomy", S3.6's `answer`, `status` and `wait`, S4.5 and S5.6; and [spec 0021](0021-brigade-panel-browser.md): the panel in a browser no longer allows. What it does not name stays as it is there.
 
