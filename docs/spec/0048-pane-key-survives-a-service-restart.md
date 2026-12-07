@@ -1,9 +1,11 @@
 # 0048: The pane's key survives a restart of the Brigade service
 
-Revision 4, on the sensitive route. The owner approved revision 2. Revision 2
+Revision 5, on the sensitive route. The owner approved revision 2. Revision 2
 takes in the first round of the spec pair and the security pair, revision 3 the
-security pair's second and final round, and revision 4 the first Test round of
-the security pair and the QA pair on the build. The lead took revisions 3 and 4
+security pair's second and final round, revision 4 the first Test round of
+the security pair and the QA pair on the build, and revision 5 the owner's
+decisions on the second and final Test round (claim 2's contested case, and the
+closed pane in S9). The lead took revisions 3 and 4
 over the approved revision 2 as its own pick, flagged for the owner. Each
 finding and what was done with it is on GRIM-309. S9 holds the points for the
 owner.
@@ -101,7 +103,8 @@ anywhere. A connection where anyone but the mod may hold the key renews nothing
    with a new refusal, `PANE_KEY_REFUSALS.renew`, whose `NEXT:` line says to
    start the session again for Allow. Its words are fixed and never echo what
    was sent. A plain `{ key: true }` on a reconnected connection is refused with
-   `given`, as today.
+   `given`, as today, and so is a renewal ask on a connection that holds a key,
+   as a contested one always does (S4.1).
 7. **Each secret counts once.** After the shim answers a check yes, it replaces
    its secret with HMAC-SHA-256 under the old secret of `next\n<nonce>`, in hex,
    and the mod does the same when its renewal gives a key (S6.1). Nobody sends
@@ -263,7 +266,10 @@ after every restart.
      the holder of the old key. S4 voids S11.9's case whenever the mod's ask
      reaches the service. The case S4 does not cover is a model that asks first
      when every ask of the mod's fails to reach the service for the rest of the
-     session.
+     session. The mod's next ask comes from its poll, which runs only while the
+     pane is open, so until the pane opens a key a model asked first for renews
+     at each restart; at the base it ended at the first. No code guard is built
+     for it (the owner, relayed: a Hardening note only).
   2. A stand-in that relays a whole renewal sees the new key, in the same open
      class as a stand-in at a session's start.
   3. `docs/security/brigade.md`'s pane-key row and the threat model's Brigade
@@ -299,9 +305,9 @@ Each claim names the test that fails without it.
    real services in `brigade/service/service.test.mjs`, `pane-keys.test.mjs`,
    and S12's live run.*
 2. On a reconnected connection, a renewal ask with a wrong `mac`, a stale
-   `nonce`, a second try, a shim that answers no or does not answer, or on a
-   contested connection gives no key and is refused with `renew`'s words and
-   `NEXT:` line; a plain key ask is refused with `given`'s. *`pane-keys.test.mjs`;
+   `nonce`, a second try, or a shim that answers no or does not answer gives no
+   key and is refused with `renew`'s words and `NEXT:` line; a plain key ask, and
+   a renewal ask on a contested connection (S4.1), is refused with `given`'s. *`pane-keys.test.mjs`;
    `tests/refusal-next.test.mjs` for the new refusal.*
 3. The shim takes its first secret before the key's answer reaches the mod,
    takes none on a reconnect, and after a `check` it answered yes moves its

@@ -374,6 +374,8 @@ test('0048 claim 4: a second key ask on a connection that gave a key contests it
   assert.match(renewed.key, /^[0-9a-f]{64}$/);
   assert.equal(await again.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
   assert.deepEqual(controls(again, 'renew').map(line => line.secret), [null]);
+  // A renewal ask on the contested connection is refused with given's words, as S4.1 and claim 2 say.
+  assert.equal(await again.pane({ key: true, renew: { nonce: 'ab'.repeat(16), mac: 'cd'.repeat(32) } }), refused(PANE_KEY_REFUSALS.given));
 });
 
 test('0048 claim 5: an older shim or a reconnect with no secret gets no control line, no nonce and no key, as today', async () => {
