@@ -677,7 +677,18 @@ function modeSentence(current: unknown, events: Events): string {
 
 /** The fixed first line of the adapter's own answer to `/remote-control`. */
 const REMOTE_ON = 'Remote Control is active.'
-const REMOTE_ADDRESS = 'https://claude.ai/'
+
+/** Whether the first `https://` address after that line, as a whole word, is on claude.ai itself. */
+function isRemoteAddress(text: string): boolean {
+  const [address] = /(?<=\s)https:\/\/\S+/.exec(text.slice(REMOTE_ON.length)) ?? []
+  if (!address) return false
+  try {
+    const { protocol, hostname } = new URL(address)
+    return protocol === 'https:' && hostname === 'claude.ai'
+  } catch {
+    return false
+  }
+}
 
 /**
  * Sends `/remote-control <name>` and says whether the adapter itself started Remote Control within `ms`
@@ -701,7 +712,7 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
     if (isDone) return false
     isDone = true
     if (agent.capture === capture) agent.capture = undefined
-    const isAdapters = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && capture.text.includes(REMOTE_ADDRESS)
+    const isAdapters = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && isRemoteAddress(capture.text)
     if (!isAdapters) for (const apply of capture.held) apply()
     events.remote(isAdapters)
     return isAdapters
