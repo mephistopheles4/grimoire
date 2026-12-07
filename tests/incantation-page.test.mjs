@@ -969,6 +969,8 @@ async function openOnPhone(hash, view = { state: 'ready' }) {
     location: address,
     history: { replaceState: (_, __, path) => { address.hash = ''; sent.push({ replaced: path }); } },
     AbortSignal: { timeout: () => undefined },
+    // Join takes the mic at once (S8.1); these tests have no mic, so that stops at the mic.
+    AudioContext: class { async close() {} },
     fetch: async (path, { body }) => {
       sent.push({ path, body: JSON.parse(body) });
       const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: view };
@@ -1018,11 +1020,11 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
 
 /**
  * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
- * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool.
+ * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool; `joined: false` opens it at Join.
  */
-async function openWithMic({ guest = false, answers = {} } = {}) {
+async function openWithMic({ guest = false, answers = {}, joined = true } = {}) {
   const sent = [];
-  const kept = new Map([['key', 'k'.repeat(22)], ...(guest ? [['guest', 'yes']] : [])]);
+  const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
   const mic = { asked: [], stopped: 0 };
   const audio = { contexts: [], modules: [], sources: [], closed: 0 };
   const sockets = [];
@@ -1078,7 +1080,7 @@ async function openWithMic({ guest = false, answers = {} } = {}) {
     fetch: async (path, { body }) => {
       const asked = JSON.parse(body);
       sent.push({ path, body: asked });
-      const given = path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
+      const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -1093,7 +1095,13 @@ async function openWithMic({ guest = false, answers = {} } = {}) {
   };
   const bar = () => opened.page.body.all().find(node => node.tag === 'section');
   const calls = tool => sent.filter(one => one.path === '/call' && one.body.tool === tool);
-  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls };
+  const join = async () => {
+    const form = opened.page.body.all().find(node => node.tag === 'form');
+    opened.page.getElementById('join-code').value = 'ABCD-EFGH';
+    for (const act of form.listeners.get('submit')) await act({ preventDefault() {} });
+    for (let i = 0; i < 6; i++) await settle();
+  };
+  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls, join };
 }
 
 /** The worklet of /worklet.js, run at `rate` with the frames it posts kept. */
@@ -1152,14 +1160,45 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.equal(socket.sent.at(-1), frame);
 });
 
-test('S8.3: while it holds the mic, the phone\'s mute is its own: it sends silence, and the computer is not asked', async () => {
-  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made', async () => {
+  const page = await openWithMic({ joined: false });
+  assert.equal(page.mic.asked.length, 0, 'no mic before Join');
+  await page.join();
+  assert.equal(page.sent.find(one => one.path === '/join').body.code, 'ABCD-EFGH');
+  assert.equal(page.mic.asked.length, 1, 'the mic opened with no press of Use this phone');
+  assert.equal(page.audio.contexts.length, 1, 'the sound made in the press of Join is the one used');
+  assert.equal(page.calls('phone_take').length, 1);
+  assert.ok(page.button('Stop using this phone'), 'the phone holds the mic');
+  const frame = new Int16Array([1200, -1200]).buffer;
+  page.audio.worklet.port.onmessage({ data: frame });
+  assert.equal(page.sockets[0].sent.at(-1), frame);
+  // A refused Join closes the sound it made, and opens no mic.
+  const refused = await openWithMic({ joined: false, answers: { join: { refused: 'That is not the code.' } } });
+  await refused.join();
+  assert.equal(refused.audio.closed, 1);
+  assert.equal(refused.mic.asked.length, 0);
+});
+
+test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends silence, and the computer is not asked', async () => {
+  // The computer's own mute is the computer's: the phone shows its own.
+  const on = { data: { state: 'on', mic: { word: 'muted', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  assert.ok(page.find('Mute the mic'), 'the computer\'s mute is not shown as this phone\'s');
+  await page.press('Mute the mic'); // before it holds the mic
   await page.click('Use this phone');
+  assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [0, 0], 'the mute set before the take holds');
+  await page.click('Stop using this phone');
+  await page.click('Use this phone');
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(page.sockets[1].sent.at(-1))], [0, 0], 'and holds after letting go and taking the mic again');
+  await page.press('Unmute the mic');
   await page.passed(3000);
   await page.press('Mute the mic');
   assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
-  const [socket] = page.sockets;
+  const socket = page.sockets.at(-1);
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [0, 0], 'silence goes up while muted');
   await page.passed(3000);
