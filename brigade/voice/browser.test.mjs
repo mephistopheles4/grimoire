@@ -971,6 +971,11 @@ async function chromeWithMic(t) {
     const { method, params } = JSON.parse(data);
     if (method === 'Runtime.consoleAPICalled') logs.push(params.args.map(arg => arg.value ?? arg.description).join(' '));
     if (method === 'Runtime.exceptionThrown') logs.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    // Chrome's own words on a socket it refused: the address only, which carries no ticket.
+    if (method === 'Log.entryAdded') logs.push(`log: ${params.entry.text}`);
+    if (method === 'Network.webSocketHandshakeResponseReceived') logs.push(`101: ${params.response.status} ${Object.keys(params.response.headers).join(',')}`);
+    if (method === 'Network.webSocketFrameError') logs.push(`frame error: ${params.errorMessage}`);
+    if (method === 'Network.webSocketClosed') logs.push('socket closed');
   });
   const tell = (method, params = {}, sessionId) =>
     new Promise(done => {
@@ -988,6 +993,8 @@ async function chromeWithMic(t) {
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
     await tell('Page.enable', {}, sessionId);
     await tell('Runtime.enable', {}, sessionId);
+    await tell('Log.enable', {}, sessionId);
+    await tell('Network.enable', {}, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; };' }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
