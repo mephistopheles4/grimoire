@@ -2777,11 +2777,19 @@ test('five parses of a 4 MiB transcript finish within 1 s, with no early stop to
   }
   const text = file(...lines);
   assert.ok(text.length <= MAX_TRANSCRIPT_BYTES && text.length > MAX_TRANSCRIPT_BYTES - 1000, `${text.length} characters, all ASCII`);
-  const started = performance.now();
+  // The claim: a poll reads at most 5 transcripts of at most 4 MiB (SECURITY.md), and their
+  // parses fit in 1 s. Only the parses are timed. Seen on Linux CI: 270 ms at the median, but
+  // 1,362 to 1,757 ms on a busy runner (GRIM-296). So, as Go's maplinear test does, a slow try
+  // is tried again, and the test fails only when three tries in a row are slow: a parse that
+  // really got slower is slow every time, a busy runner seldom is.
   let s;
-  for (let i = 0; i < 5; i++) s = callSeries(text, MTIME, NOW);
-  const took = performance.now() - started;
-  assert.ok(took < 1000, `five parses took ${Math.round(took)} ms`);
+  const tries = [];
+  for (let attempt = 0; attempt < 3 && !(tries.at(-1) < 1000); attempt++) {
+    const started = performance.now();
+    for (let i = 0; i < 5; i++) s = callSeries(text, MTIME, NOW);
+    tries.push(Math.round(performance.now() - started));
+  }
+  assert.ok(tries.at(-1) < 1000, `five parses took ${tries.join(', ')} ms, in three tries`);
   assert.equal(s.context.length, 30);
   assert.equal(s.last.windowMs, undefined);
   // Every line was parsed: each call's new tokens, input and output with no
