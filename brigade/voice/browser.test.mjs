@@ -951,7 +951,7 @@ async function chromeWithMic(t) {
   assert.ok(chrome, 'the runner has a Chrome');
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill(), gone));
   let lines = [];
@@ -981,7 +981,7 @@ async function chromeWithMic(t) {
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
     await tell('Page.enable', {}, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
-    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; };' }, sessionId);
+    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; };' }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return { run, close: () => tell('Target.closeTarget', { targetId }) };
@@ -999,7 +999,11 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   const tab = await openTab(links.at(-1).href);
   const tracks = () => tab.run('window.tracks.map(track => track.readyState)');
   await until(() => pipe.takes() === 1, 'the page takes the mic', 15_000);
-  await until(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic', 5_000);
+  await until(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic', 5_000).catch(async problem => {
+    // What the page's audio was doing, for the run's log: its contexts' states, its tracks, and the page's own line.
+    const state = await tab.run('JSON.stringify({ contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
+    throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}`);
+  });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
   assert.deepEqual(await tracks(), ['live']);
   assert.match(await tab.run('document.body.innerText'), /The mic is this page\./);
