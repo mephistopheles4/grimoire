@@ -262,10 +262,11 @@ hooks (P6), and anything on macOS or Linux.
    - **One answered elsewhere.** When the adapter sends `$/cancel_request`
      for a held request (R5), the service can't tell whether its turn was
      cancelled or, if P2 shows it, a Remote Control device answered it. It
-     stops holding it, keeps the answer on the record as `cancelled` with
-     `who: 'elsewhere'`, marks its owner's-list entry "answered elsewhere or
-     cancelled" instead of dropping it, logs the request's id and title in
-     `service.log`, and `status` tells the lead the same words. This holds
+     stops holding it, keeps the answer on the record as `deny` with
+     `who: 'elsewhere'` (an older service's loader takes only allow, deny
+     or owner), marks its owner's-list entry "answered elsewhere or
+     cancelled" instead of dropping it, logs the request's id, with no title
+     (spec 0033, S8.2), in `service.log`, and `status` tells the lead the same words. This holds
      for every ACP member. An answer always names its own request's id, so a
      deny never lands on another prompt.
    - **If P2 shows that a Remote Control device can allow** a held request,
@@ -392,7 +393,9 @@ ticket 1's diff.
    to `service.log` on a failure, as for every ACP agent. Ticket 1 reads one
    failed start's log line once and says in its record what it held; a
    secret in it stops the ticket.
-7. **The threat model's lines on Claude Code members** change in ticket 4:
+7. **The threat model's lines on Claude Code members** change in ticket 4,
+   among them the open issue's "an ACP agent gets no `GIT_` variable", which
+   no longer holds for the Claude Code adapter and its children (S3.6):
    folder trust by Claude Code's own check, state from `claude agents
    --json`, the fixed settings, hook and backstop, that a Claude Code
    member's programs never carry the member id (they now do), and that a deny
@@ -473,9 +476,9 @@ adapter, as one did for the first probe, it stops and asks the lead.
 7. A permission request from a Claude Code member is held as an ACP member's
    is; the lead's deny picks a reject option and the reason follows as the
    next message; `allow` from a lead is refused; a `$/cancel_request` for a
-   held request ends the hold, keeps `cancelled` with `who: 'elsewhere'`,
+   held request ends the hold, keeps `deny` with `who: 'elsewhere'`,
    marks the owner's-list entry "answered elsewhere or cancelled", and logs
-   the id and title.
+   the id with no title.
 8. `stop` cancels, ends the child and its programs, and unlocks the worktree.
 9. An old record with a job id loads as ended with the fixed note, and no
    `claude` run is made for it.
