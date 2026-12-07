@@ -41,7 +41,7 @@ It is nearly a switch. The page and the safe way to open it are there. What is m
 
 ## S2. One listener, one mic
 
-Voice in Claude Code stays as it is: the session starts `listen.mjs`, and the mod's relay brings the words into the chat, also in the middle of work. **The page opens no mic, starts no listener and carries no heard word.** (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): the page of the chat that holds voice shows its heard lines, which the service holds in memory only.) It is a second face of the band, on the same files.
+Voice in Claude Code stays as it is: the session starts `listen.mjs`, and the mod's relay brings the words into the chat, also in the middle of work. **The page opens no mic, starts no listener and carries no heard word.** (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): the page of the chat that holds voice shows its heard lines, which the service holds in memory only. Changed by [spec 0044](0044-incantation-hears-through-the-page.md): while voice is on in a Claude Code chat, the page can hold the PC's mic and play the chat's lines; the listener still does all the hearing.) It is a second face of the band, on the same files.
 
 | The page | Uses | There today |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Like the band, the page shows the one listener of this computer, also when Codex
 
 1. **One copy for three apps.** `page.js`, `page.css` and what draws the wave stay one file each, so the new visualizer is built once. `brigade/panel/browser.js` is the way out, as for the Brigade panel. New is a small `brigade/voice/browser.html`, because the app's template has a policy that forbids the page to call.
 2. **A second `openWeb()`** in the service, with a port and a sign-in of its own. So the Brigade panel and this page can be open together, and neither's token works for the other. `web.ts` does not change: the opener that it is given either starts the browser or hands the link back (S5).
-3. **New file `brigade/voice/browser.ts`** answers five of the page's calls and refuses every other name: `voice_view`, `voice_mute`, `voice_stop`, `voice_start` and `voice_next`. `voice_view` gives `on` with a fresh reading, and else `ready`.
+3. **New file `brigade/voice/browser.ts`** answers five of the page's calls and refuses every other name: `voice_view`, `voice_mute`, `voice_stop`, `voice_start` and `voice_next`. `voice_view` gives `on` with a fresh reading, and else `ready`. (Changed by [spec 0034](0034-incantation-from-a-phone.md), which adds `voice_multiplayer`, and [spec 0044](0044-incantation-hears-through-the-page.md), S6.2, which adds `voice_sound`.)
 4. **`voice_next` brings no line here.** The page keeps one such call open for up to 10 seconds at a time, also when its tab is hidden. It is how the service knows that a page is there, and how the page hears at once that voice has started. These calls do not hold up a restart of the service.
 5. **What the page says differently in a browser:**
    - There is no **Last heard**. Heard words are in the mod's memory and the chat alone, and the chat is beside the page. (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): the heard lines are in one list with the spoken ones, and there is still no **Last heard**.)
@@ -94,9 +94,11 @@ The mod answers the three commands itself, and the model gets no turn. A page co
 1. The plugin API has no call that opens the pane. But a mod may call any tool of its session, and a chat in Claude Desktop has the app's own browser tools. One of them, `preview_start`, opens an address in a new tab of the pane, and leaves a closed pane closed. A second one, `show_pane`, then shows the pane. Neither asks anybody (probe P2). Both are called only when a page is opened, never for one that is there.
 2. The mod calls `status` with `engine: { config, voice: { open: { session, isInPane } } }`, with the checks on the caller that `engine.browser` has. For the pane the service answers with the one-time link, and the mod gives it to that tool.
 3. In a terminal, or when one of the two tools is missing or refuses, the mod asks again without `isInPane`. The service then opens the default browser itself, as for the Brigade panel, and the link is in no answer.
-4. **Windows only**, as for the Brigade panel (0021, S3.5). Elsewhere the two ways by hand say so, and a voice start says nothing.
+4. **Windows only**, as for the Brigade panel (0021, S3.5). Elsewhere the two ways by hand say so, and a voice start says nothing. (Changed by [spec 0044](0044-incantation-hears-through-the-page.md), S8.2: the Incantation page opens on macOS and Linux too, each opener with a fixed environment; the Brigade panel stays on Windows.)
 
 ## S6. Always on, or on demand
+
+(Changed by [spec 0044](0044-incantation-hears-through-the-page.md), S7.2: still on demand, but the Incantation page's port is kept per install, so the browser's mic grant holds, rather than a new one at each link.)
 
 | | On demand (the pick) | Always on |
 | --- | --- | --- |
@@ -141,7 +143,7 @@ The mod answers the three commands itself, and the model gets no turn. A page co
 
 **Checks:** `athanor run check`, `athanor run plugin-test`, `athanor run validate`, `athanor run scan -- skills/incantation`, and `node --test brigade/voice/server.test.mjs brigade/service/web.test.mjs`.
 
-**Never:** a second listener or a mic that the page opens, a heard word in a file or in the service, a change to `web.ts`. (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): a heard word may be in the service's memory, for the chat that holds voice, and still never in a file.)
+**Never:** a second listener or a mic that the page opens, a heard word in a file or in the service, a change to `web.ts`. (Changed by [spec 0035](0035-voice-page-shows-who-said-what.md): a heard word may be in the service's memory, for the chat that holds voice, and still never in a file. Changed by [spec 0044](0044-incantation-hears-through-the-page.md): the page opens the PC's mic while voice is on in a Claude Code chat, and `web.ts` takes the page's sound socket.)
 
 ## S9. Claims
 
