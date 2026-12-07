@@ -1,6 +1,8 @@
 # 0043: Claude Code members run through ACP
 
-A draft, revision 4. Revision 4 adds the plugin's own install of the adapter
+A draft, revision 5. Revision 5 lets the service stop a member from before
+the move with `claude stop`, by the job id it kept (S8.1, claims 9 and 10), on
+the owner's ask relayed by the lead, who approved it as decision 37. Revision 4 adds the plugin's own install of the adapter
 (S3.2, S9.3, claims 15 and 16, ticket 1b), on the owner's ask relayed by the
 lead; revision 3 was approved by the lead. Thorough tier. Revision 2 took in the spec pair's first
 round, and revision 3 the second and final round: the spec pair and the
@@ -70,7 +72,8 @@ AGENTS.md or CLAUDE.md.
 messages with `read`, sends to it while it is idle and it answers, sees its
 permission request and denies it with a reason, sees its figures on the card,
 the owner opens it on the phone, and the lead stops it; and no file in
-`brigade/` still runs `claude --bg`, `claude agents` or `claude stop`. The
+`brigade/` still runs `claude --bg` or `claude agents`, and only S8.1's stop runs
+`claude stop`. The
 phone part needs the owner (S16.4), so the stack is done in the owner's
 morning, not overnight.
 
@@ -389,9 +392,16 @@ hooks (P6), and anything on macOS or Linux.
 
 1. **An old record** with a job id loads as `ended`, with a fixed note:
    started before Claude Code members moved to ACP, it may still run as a
-   background session outside the brigade. The service never runs `claude` on
-   it. The owner stops it with `claude stop`, or it asks to rejoin
-   (spec 0038, rejoin).
+   background session outside the brigade until it is stopped. The service
+   follows it no longer, and runs nothing for it at the load. The lead's
+   `stop` on it, from the service or the mod's stop tool, runs `claude stop`
+   with the job id the service kept in its record, and with no other: a job
+   id on a roster card is the lead's own words, so a card with one and no
+   member is refused. An exit of 0 marks it `stopped`; anything else is a
+   refusal, and the record stays. A Claude Code record with a job id that
+   ended `done` under the old path, and is not `stopped`, may still run too,
+   and stops the same way. A record with no job id is refused, since
+   nothing names its session. Otherwise it asks to rejoin (spec 0038, rejoin).
 2. **The rollout.** The stack merges as one when no Claude Code member is
    live. The first Claude Code start after it installs the adapter (S3.2); no
    other harness is touched.
@@ -553,9 +563,11 @@ adapter, as one did for the first probe, it stops and asks the lead.
    the id with no title.
 8. `stop` cancels, ends the child and its programs, and unlocks the worktree.
 9. An old record with a job id loads as ended with the fixed note, and no
-   `claude` run is made for it.
-10. No file under `brigade/` runs `claude --bg`, `claude agents` or
-    `claude stop`, and `MEMBER_SETTINGS` and `permission_request` are gone.
+   `claude` run is made for it until the lead's `stop`, which runs
+   `claude stop` with the kept job id alone; one with no job id is refused.
+10. No file under `brigade/` runs `claude --bg` or `claude agents`, only
+    S8.1's stop runs `claude stop`, and `MEMBER_SETTINGS` and
+    `permission_request` are gone.
 11. The pane draws a Claude Code member's card from its dispatch record, with
     state, context, model, effort, tokens burned and messages, and its link
     opens Remote Control.

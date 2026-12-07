@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.45.0
+Version: 2.46.0
 Kind: skill
 Level: Thorough
 
@@ -1453,7 +1453,7 @@ Home: `references/cleanup.md`, the section "The steps". Carries out: "Cleanup", 
    tool, and stop each background session with `stop_background_session` and
    the card's title: the Brigade service stops its member. From the Antigravity or
    the Codex app, stop each member with the Brigade server's `stop` and its name. A session already archived or stopped goes on to step
-   3, and a stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is. A stop refused because the session started before Claude Code members moved to ACP keeps it: tell the owner, who stops it. Name the linked side sessions each archive takes with it. A refused or
+   3, and a stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is. A session started before Claude Code members moved to ACP stops the same way; a stop refused for one keeps it: tell the owner, who stops it. Name the linked side sessions each archive takes with it. A refused or
    failed archive or stop, the auto-mode classifier's refusal included, keeps
    that session and its worktree: tell the owner, who can archive or stop it
    by hand.
@@ -1494,8 +1494,8 @@ Home: `references/cleanup.md`, the section "Removing a stopped session for good"
 
 A member the Brigade service stopped leaves no background job to remove: its
 worktree and branch go only through the cleaner, as step 3 says. A session
-started before Claude Code members moved to ACP is the owner's: the owner
-stops it with `claude stop` and runs `claude rm` by hand, after its worktree
+started before Claude Code members moved to ACP stops as step 3 says, or by
+the owner's `claude stop`; the owner runs `claude rm` by hand, after its worktree
 has gone or after saving what it holds. `claude rm` deletes the worktree with
 whatever is left in it.
 

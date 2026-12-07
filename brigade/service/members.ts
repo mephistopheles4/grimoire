@@ -18,7 +18,7 @@ import { burnEnd, shiftBurn } from '../view.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
-import { isLive, isSession, MAX_INPUT, openFiles } from './files.ts'
+import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { Answered, DispatchRecord, Request, State } from './files.ts'
 import { conversationOf, isCodexLead, leadOfTool } from './hosts.ts'
 import { CLAUDE_CODE } from './names.ts'
@@ -98,6 +98,12 @@ export type Adapter = {
    * Throws a `ResumeFailed` that says why, or a `StartFailed` for a mode it did not take or a program it could not end.
    */
   resume?(member: { id: string; folder: string; worktree: string; session: string; signal: AbortSignal }, events: Events): Promise<Running>
+  /**
+   * Ends a background session of the harness's own, started before its members moved to ACP, by the job id the service
+   * kept for it, as the harness's own stop command does (docs/spec/0043-brigade-claude-on-acp.md, S8.1). True only when
+   * that command exited 0.
+   */
+  stopJob?(job: string, folder: string): Promise<boolean>
 }
 
 /** Who is on one connection. It is settled once, when the connection says hello. */
@@ -510,8 +516,9 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   function move(member: Member, state: State, reason?: FailedReason): void {
     const { record } = member
-    // A member that has ended changes only by a stop that works after one that failed.
-    const isLateStop = record.state === 'failed' && state === 'stopped'
+    // A member that has ended changes only by a stop that works after one that failed, or by claude stop on one from
+    // before the move to ACP that ended `done` (docs/spec/0043-brigade-claude-on-acp.md, S8.1).
+    const isLateStop = state === 'stopped' && (record.state === 'failed' || (record.state === 'done' && isBeforeAcp(record)))
     if ((isOver(member) && !isLateStop) || record.state === state) return
     if (state !== 'waiting') {
       member.asks = []
@@ -1012,10 +1019,30 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
 
   async function stop(member: Member): Promise<Answer> {
     const { record } = member
+    // One that ended `done` under the old path may still run as a background session too.
+    if (isBeforeAcp(record) && record.state !== 'stopped' && (record.job !== undefined || record.reason === 'beforeAcp')) return stopBeforeAcp(member)
     if (!isLive(record) && !member.running) return { refused: REFUSALS.ended }
     if (!member.starting && !member.running) return { refused: REFUSALS.notHeld }
     await end(member)
     return { text: `${record.name} is ${record.state}.` }
+  }
+
+  /**
+   * A member started before the move to ACP (0043, S8.1): its harness's own stop command ends it, by the job id this
+   * service kept in its record. No other job id is taken. A stop that works marks it stopped.
+   */
+  async function stopBeforeAcp(member: Member): Promise<Answer> {
+    const { record } = member
+    const adapter = harnesses.get(record.harness)
+    if (record.job === undefined || !JOB.test(record.job) || !adapter?.stopJob) return { refused: REFUSALS.beforeAcpNoJob }
+    const isStopped = await adapter.stopJob(record.job, folderOf(record)).catch(problem => {
+      files.error('stop', problem, record.id)
+      return false
+    })
+    // A stop at the same time may have ended it meanwhile.
+    if (!isStopped && record.state !== 'stopped') return { refused: REFUSALS.beforeAcpStop }
+    move(member, 'stopped')
+    return { text: `${record.name} is stopped: its background session from before the move to ACP was ended with claude stop.` }
   }
 
   // --- the answers (docs/spec/0033-brigade-permission-policy.md, S4 and S5) ---

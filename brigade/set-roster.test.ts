@@ -10951,15 +10951,21 @@ test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop'
   expect(asked.length).toBe(1)
 })
 
-test('0043 S7.2: a card with no member, or none at all, is refused, and a background session from before the move is the owner\'s to stop with claude stop', async ($, on) => {
+test('0043 S7.2 and S8.1: a card with no member, or none at all, is refused, and one that names a background session by a job id alone runs nothing on it', async ($, on) => {
   const { stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: title: no roster card has this title. Nothing was stopped.')
   expect((await stopTool($, { title: 'no-member' })).text).toBe('stop_background_session refused: member: no member of the Brigade service is on this card. Nothing was stopped.')
-  for (const title of ['old', 'gone']) {
-    expect((await stopTool($, { title })).text).toBe('stop_background_session refused: stop: this session started before Claude Code members moved to ACP, and may still run outside the brigade. Nothing was stopped.')
-    expect(lastNext).toBe('Ask the owner to stop it with claude stop, or let it ask to rejoin as itself.')
-  }
+  // The card's job id is the lead's own words: nothing is run or asked on it.
+  expect((await stopTool($, { title: 'gone' })).text).toBe('stop_background_session refused: member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept. Nothing was stopped.')
+  expect(lastNext).toBe('Ask the owner to stop it with claude stop.')
   expect([stops, asked]).toEqual([[], []])
+})
+
+test('0043 S8.1: a member from before the move is stopped through the service, by its id, as any member is; the mod runs no claude', async ($, on) => {
+  const { stops, asked, answer } = await stopWorld(on, $)
+  answer(() => ({ value: { content: [{ type: 'text', text: 'old is stopped: its background session from before the move to ACP was ended with claude stop.' }], isError: false } }))
+  expect(await stopTool($, { title: 'old' })).toEqual({ ok: true, text: 'old is stopped: its background session from before the move to ACP was ended with claude stop.' })
+  expect([stops, asked]).toEqual([[], [['stop', { member: '2'.padStart(32, '0') }]]])
 })
 
 test("516 C2: the stop tool refuses a subagent's call, the rules, any other input and a closed pane, each in its fixed words", async ($, on) => {
