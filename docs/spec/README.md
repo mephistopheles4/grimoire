@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0045-start-for-any-lead-and-tracker](0045-start-for-any-lead-and-tracker.md) — a draft: the start takes the lead's name from the calling session and quotes it, takes any tracker's key, number or link or no issue, and any git host's repository; nothing in the tool, the skill or the docs assumes GitHub or Linear
 - [0044-incantation-hears-through-the-page](0044-incantation-hears-through-the-page.md) — a draft on the sensitive route, revision 3: while voice is on in a Claude Code chat, its Incantation page holds the PC's mic with the browser's echo canceller, sends 16 kHz frames to the listener over a ticketed socket on `127.0.0.1` and plays the voice, on Windows, macOS and Linux; ffmpeg and the echo stack stay as the fallback
 - [0043-brigade-claude-on-acp](0043-brigade-claude-on-acp.md) — a draft: a Claude Code member runs as an ACP child of the Brigade service through the Claude ACP adapter, which the plugin installs pinned by its lockfile unless the owner names one, on the owner's own Claude Code, and every Claude-only path (`claude --bg`, job ids, the `claude agents` poll, the permission hook) goes
 - [0042-brigade-inbox-for-every-member](0042-brigade-inbox-for-every-member.md) — a draft: every Brigade member has one inbox, Claude Code's included, and any session sends to any live member; a Claude Code member gets its messages beside its next tool call or before it stops
