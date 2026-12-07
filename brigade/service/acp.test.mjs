@@ -210,7 +210,7 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.equal(session.params.cwd, worktree);
   assert.deepEqual(server, { name: 'brigade', command: process.execPath, args: [join(import.meta.dirname, 'main.ts'), `--member=${id}`], env: [] });
   assert.deepEqual(prompts(), [
-    'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef. Head Chef, not the owner, adds: Read the file first.',
+    "Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is the session that started you, which reads what you write here. Your lead, not the owner, adds: Read the file first.",
   ]);
   assert.ok(!JSON.stringify(seen().slice(1)).includes('opus'), 'no model is passed');
 
@@ -1450,13 +1450,16 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   writeFileSync(join(config, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'default' } }));
   claudeTrust([folder], config);
   process.env.CLAUDE_CONFIG_DIR = config;
-  const engine = given => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true });
+  const engine = given => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true, leadName: 'Head chef \u2014 SK-355' });
   const viaMod = given => lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(given) });
   assert.match(await viaMod(join(work, 'another-config')), /^Refused: service: the Brigade service runs with another Claude Code config folder than this session's/);
   assert.equal(recordOf('viamod'), undefined);
   const answer = JSON.parse(await viaMod(config));
   assert.match(answer.result, /^Started viamod: member [0-9a-f]{32}\./);
   assert.equal(answer.member, undefined, 'the mod has no install to wait for');
+  // 0046 C1: the mod's start names its caller's session as the lead, title and all, quoted.
+  await until('the start prompt is sent', async () => prompts().some(p => p.includes('"Head chef — SK-355"')));
+  assert.ok(prompts().some(p => p.endsWith('Your lead is the session named "Head chef — SK-355": send your questions and reports there.')), JSON.stringify(prompts()));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
 });
 
@@ -1472,7 +1475,7 @@ test('0043 claim 4: a start declares notices, sets the model and the effort, sta
   assert.equal(recordOf().session, 'session-1');
   assert.deepEqual(methods(), ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/prompt']);
   assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
-  assert.deepEqual(prompts(), ['/remote-control worker', 'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef.']);
+  assert.deepEqual(prompts(), ['/remote-control worker', "Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is the session that started you, which reads what you write here."]);
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);

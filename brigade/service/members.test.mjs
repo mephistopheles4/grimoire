@@ -101,7 +101,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const { at: when, connection, ...last } = lines.at(-1);
   assert.ok(Date.now() - Date.parse(when) < HOUR);
   assert.equal(connection, recordOf('worker').starter);
-  assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', claimedName: 'Head Chef', outcome: 'started' });
+  assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
 });
 
 test('claim 8: a connection from inside a live member\'s worktree, or with its id, is that member', async () => {

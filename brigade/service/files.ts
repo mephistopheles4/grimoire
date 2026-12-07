@@ -54,7 +54,8 @@ export type DispatchRecord = {
   harness: string
   repository: string
   worktree: string
-  issue: string
+  /** The work's tracker key, number or link, as the start gave it; none when the start gave none (spec 0046, S2.6). */
+  issue?: string
   /** The lead that started it, named as in `lead`, or the id of the member that did. */
   starter: string
   /** The lead at the top of its chain, or the one that took it over: its connection, then `:` and its conversation's id when the call named one. */
@@ -154,7 +155,6 @@ export type StartLine = {
   folder?: string
   connection: string
   member?: string
-  claimedName?: string
   outcome: string
 }
 

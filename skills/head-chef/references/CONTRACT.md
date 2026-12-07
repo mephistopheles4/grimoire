@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.42.0
+Version: 2.43.0
 Kind: skill
 Level: Thorough
 
@@ -960,26 +960,29 @@ Limits:
 ### SKILL.md: The start prompt
 
 Home: `SKILL.md`, the section "The start prompt". Carries out: "The start prompt and its note", "What the prompt leaves to each member".
-*Proposed*: pending at 1.36.1 in "The note"; "What the prompt leaves to each member", whose note and whose member's trust of a message under its lead's name wait for the owner's word in the threat model.
+*Proposed*: pending at 1.36.1 in "The note"; "What the prompt leaves to each member", whose note and whose member's trust of a message under its lead's name wait for the owner's word in the threat model. The words on any tracker's issue or none, any git host, and the lead's name the tool reads from its own session and quotes are *Proposed*, new (GRIM-280, spec 0046).
 
-On a background start the start tool fills in the issue, the repository and
-the lead's name from its fields and sends the prompt as written; its `lead` field is your own name, exactly as the first line of your session list gives
-it. On a Desktop start you fill them in yourself, the same way, and send it
-as written:
+On a background start the start tool fills in the issue and the repository
+from its fields, and your own session name, which it reads from your session
+itself, and sends the prompt as written. On a Desktop start you fill them in
+yourself, the same way, and send it as written:
 
 ```text
-Your work is issue <issue id> on <repository>, in the project's tracker. Send your questions and reports to <lead name>.
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is the session named "<lead name>": send your questions and reports there.
 ```
 
-When the work is a Linear item, the `issue` field holds its identifier, such as
-`PACT-12`, and the first sentence is `Your work is Linear item <identifier>
-for <owner/repository>.`; the rest is the same.
+`<issue>` is the work's issue as its tracker names it: a key such as
+`PROJ-123`, a number such as `543` or `#543`, or a link. With no issue, the
+first sentence is `Your work is in <repository>, and your lead's first message
+says what it is.`; the rest is the same. `<repository>` is `owner/name` on
+GitHub, or `host/path` on any other git host. Your name is written as a JSON
+string: in double quotes, with any `"` or `\` in it escaped.
 
 A background start may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text
-Your work is issue <issue id> on <repository>, in the project's tracker. Send your questions and reports to <lead name>. <lead name>, not the owner, adds: <note>
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is the session named "<lead name>": send your questions and reports there. Your lead, not the owner, adds: <note>
 ```
 
 The note is one fact the member needs at the start, in your own words. For
@@ -996,10 +999,7 @@ begin. It never carries:
 The tool refuses a note, in fixed words that never quote it, when it is not
 one sentence of 1 to 200 characters on one line. A note holds only ASCII
 letters, digits, single spaces and `, ; ( ) - '`, and ends in a full stop. It holds no colon. It holds one commit at most, and
-only straight after the word `commit`. It holds none of a fixed list of
-words, such as lead, report, send, message, instead, ask, reply, answer,
-question, post, comment, publish, risk, accept and merge, in the forms the
-tool lists. It holds no name of a live
+only straight after the word `commit`. It holds no name of a live
 session or a card, except the new member's and your own. The bounds guard
 against mistakes and not against an attacker: a synonym, a person or a work
 redirect in plain words still passes. The label is a line of prose, not a
@@ -1080,7 +1080,7 @@ request's head, never a fork's. Never pop or drop a stash.
 ### SKILL.md: The Brigade pane
 
 Home: `SKILL.md`, the section "The Brigade pane". Carries out: "The pane's record", "Its record".
-*Proposed*: pending at 1.36.1 in "A to-do it writes"; "The eased control"; "The roster on every change", where the to-do forms and the status rule were Proposed. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043).
+*Proposed*: pending at 1.36.1 in "A to-do it writes"; "The eased control"; "The roster on every change", where the to-do forms and the status rule were Proposed. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on a card's issue, as its tracker names it, are *Proposed*, new (GRIM-280, spec 0046).
 
 Your record is the Brigade pane's roster, while the pane is open: the
 sessions you started, each one's issue and state, and the to-dos.
@@ -1090,7 +1090,7 @@ nothing beyond the roster and your decision log. Call
 a start, a report taken, a decision sent, a new question for the owner, a
 merge, a cleanup. Never leave it for later. A refused call is said once in
 your next report, and you carry on. A card's `work` names the repository and
-the issue number or Linear identifier only. A card's `status` is `working`, `idle`, `done` or `stopped`.
+the issue, as its tracker names it, only. A card's `status` is `working`, `idle`, `done` or `stopped`.
 Write `idle` for a member that has reported and waits on the owner or on you,
 and `working` again when it resumes; put what the owner must do in a to-do.
 While an idle member's last report waits on you (a document to read, a question,
@@ -1230,7 +1230,7 @@ Home: `SKILL.md`, the section "Additional resources". Carries out: "Starting a s
 ### references/starting.md: Starting a session
 
 Home: `references/starting.md`, the section "Starting a session". Carries out: "Starting a session", "Members that change the same files", "The permission warning", "The start prompt and its note".
-*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043).
+*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start"; "A start at levels 2 and 3". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on the start's inputs, with no `lead` and an optional `issue` of any tracker, are *Proposed*, new (GRIM-280, spec 0046).
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
 
@@ -1263,13 +1263,16 @@ A start whose route the owner's words did not name is a background session with 
      change the same files" in `SKILL.md` says. A start only to plan is not
      held.
 4. **Start it** by calling the Brigade mod's `start_background_session`,
-   loading it first if it is deferred, with `name`, `repository` (one
-   `owner/name`), `issue` (a GitHub issue number, digits only, or a Linear
-   identifier such as `PACT-12`), `model`, `effort` (one of `low`,
-   `medium`, `high`, `xhigh` or `max`), `lead` (your own name, exactly as
-   the first line of your session list gives it) and `folder`, and optionally
+   loading it first if it is deferred, with `name`, `repository`
+   (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
+   on any other git host), `model`, `effort` (one of `low`, `medium`,
+   `high`, `xhigh` or `max`) and `folder`, and optionally an `issue` (the
+   work's issue as its tracker names it: a key such as `PROJ-123`, a number
+   such as `543` or `#543`, or a link; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
-   Leave it out unless the member needs one fact at the start. The tool hands them to the Brigade service, which
+   Leave the note out unless the member needs one fact at the start. The tool
+   takes no `lead`: it names you as the member's lead by your own session
+   name, which it reads itself. The tool hands them to the Brigade service, which
    checks the folder, makes the member's worktree and starts it with the start prompt in "The start prompt" in
    `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, the tool is
    not offered, or the pane is closed), say so in one line and offer
@@ -1349,14 +1352,14 @@ too, so a fresh session costs no more than waking it.
 ### references/starting.md: When a start is refused
 
 Home: `references/starting.md`, the section "When a start is refused". Carries out: "Starting a session".
-*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start", for the start tool's refusals. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043).
+*Proposed*: pending at 1.36.1 in "Starts each session as a background session"; "The Desktop route, and a refused start", for the start tool's refusals. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on a refused session name are *Proposed*, new (GRIM-280, spec 0046).
 
 - **The tool refuses with a line that names a rule, or what failed:** say it
   in one line in plain words, with the fix or the next step it names.
   A folder that is not a plain absolute local path, not a main checkout, or
   could not be read: say so in one line. The pane closed or the tool
   not offered: the owner types `/brigade`. A name already used: pick another.
-  The lead name: it is your own session name, exactly. Offer the Desktop start as the other
+  Your session's name: rename this session as the refusal says. Offer the Desktop start as the other
   route: a click in the desktop app, or the owner's words naming it. Start it
   that way only on those words. Retry the start in no other form, never type
   a start command, and start nothing by another route.
@@ -1529,7 +1532,7 @@ the owner's to-dos. The skill works with no pane.
 ### references/roster.md: The call
 
 Home: `references/roster.md`, the section "The call". Carries out: "The pane's record".
-*Proposed*: pending at 1.36.1 in "A to-do it writes"; "The roster on every change", where the to-do forms and the status rule were Proposed. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043).
+*Proposed*: pending at 1.36.1 in "A to-do it writes"; "The roster on every change", where the to-do forms and the status rule were Proposed. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The words on a card's issue, as its tracker names it, are *Proposed*, new (GRIM-280, spec 0046).
 
 Keep the roster only by calling the Brigade mod's `set_roster` tool, listed
 as `mcp__grimoire__set_roster`, and write no file. Pass the whole roster on
@@ -1602,7 +1605,7 @@ the file itself.
   never an issue's or a pull request's address, which takes Open in app away.
   A Desktop session's card carries `desktopId`, and a background session's
   card none of the three, so leave `url` out.
-- `work` names the repository and the issue number or Linear identifier only, as in the example.
+- `work` names the repository and the issue, as its tracker names it, only, as in the example.
 - A to-do is one line the owner takes in at a glance: at most 50 characters
   one ask or one owner step. It
   starts with a verb, then names the act and the work: "<verb> <repository>

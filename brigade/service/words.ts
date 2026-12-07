@@ -3,7 +3,7 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
+import { ISSUE_REASONS, LEAD_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
 import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
@@ -600,7 +600,19 @@ export const FAILED_NEXTS = {
 } as const satisfies Nexts<typeof FAILED>
 
 /** The start's own refusals that reach the service (../start.ts and ../start-run.ts). */
-export const START_REFUSALS = { ...NAME_REASONS, spelled: NOT_SPELLED, main: NOT_MAIN, read: NOT_READ } as const
+export const START_REFUSALS = {
+  ...NAME_REASONS,
+  spelled: NOT_SPELLED,
+  main: NOT_MAIN,
+  read: NOT_READ,
+  issueEmpty: ISSUE_REASONS.empty,
+  issueShape: ISSUE_REASONS.shape,
+  leadNone: LEAD_REASONS.none,
+  leadLength: LEAD_REASONS.length,
+  leadChars: LEAD_REASONS.chars,
+} as const
+
+const RENAME = 'Rename this session so its name keeps the rule, then start it again.'
 
 const ANOTHER_NAME = 'Start it under another name.'
 
@@ -614,6 +626,11 @@ export const START_REFUSAL_NEXTS = {
   spelled: 'Give the folder as a plain absolute local path.',
   main: 'Give the main checkout of the repository as the folder.',
   read: 'Check that the folder is there and can be read, then start it again.',
+  issueEmpty: 'Start it again with issue left out.',
+  issueShape: 'Start it again with issue as a key, a number or a link, or left out.',
+  leadNone: 'Name this session, then start it again.',
+  leadLength: RENAME,
+  leadChars: RENAME,
 } as const satisfies Nexts<typeof START_REFUSALS>
 
 /** The decision log's own refusals that reach the service (../decisions.ts). */
