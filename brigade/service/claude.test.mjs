@@ -75,8 +75,9 @@ const runnerOf = own => async (argv, init) => {
   return answers[isClaude(argv) ? argv[1] : argv[3]](argv);
 };
 /** With `everyMs` the service follows its members' states. */
-async function serve(settings = {}, more = [], everyMs = 2 ** 30, allowsCodeTools = false) {
-  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs, allowsCodeTools)], ...more]);
+/** `root` is the copy of the plugin the service runs from: by default the test's own checkout, a test copy. */
+async function serve(settings = {}, more = [], everyMs = 2 ** 30, root = folder) {
+  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs, root)], ...more]);
   const service = await startService({ place: at, version: '0.10.0', settings: { ...DEFAULTS, helloMs: 0, ...settings }, harnesses });
   open.push(service);
   return service;
@@ -144,12 +145,15 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
 
 test('spec 0039 claim 10: the adapter of an installed copy starts a member with the code tools allowed, and a test copy\'s with spec 0033\'s settings alone', LIMIT, async () => {
   const settingsOf = () => ran.find(({ argv }) => argv[1] === '--bg').argv.find((_, n, argv) => argv[n - 1] === '--settings');
-  for (const [allows, settings] of [[true, MEMBER_SETTINGS_ALLOWING], [false, MEMBER_SETTINGS]]) {
+  // A copy with no .git, as Claude Code installs one, and the test's checkout, a test copy.
+  const installed = join(work, `installed-${count}`);
+  mkdirSync(installed, { recursive: true });
+  for (const [root, settings] of [[installed, MEMBER_SETTINGS_ALLOWING], [folder, MEMBER_SETTINGS]]) {
     ran = [];
-    await serve({}, [], 2 ** 30, allows);
+    await serve({}, [], 2 ** 30, root);
     const lead = await asLead();
-    await modStart(lead, { name: allows ? 'allowed' : 'asked' });
-    assert.equal(settingsOf(), settings, String(allows));
+    await modStart(lead, { name: root === installed ? 'allowed' : 'asked' });
+    assert.equal(settingsOf(), settings, root);
     await Promise.all(open.splice(0).map(service => service.close()));
   }
 });

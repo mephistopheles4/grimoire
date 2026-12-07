@@ -65,10 +65,11 @@ export const envFor = (session?: string): RunOptions['env'] => ({
 })
 
 /**
- * `runs` is for a test, which has no Claude Code, and so is `everyMs`. A member's start allows the code tools only
- * when this copy of the plugin is installed (spec 0039, S4).
+ * `runs` is for a test, which has no Claude Code, and so are `everyMs` and `root`, the root of the copy of the plugin
+ * the service runs from. A member's start allows the code tools only when that copy is installed (spec 0039, S4).
  */
-export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS, allowsCodeTools = !isTestCopy()): Adapter {
+export function claudeAdapter(runs: typeof run = run, everyMs = POLL_MS, root?: string): Adapter {
+  const allowsCodeTools = !isTestCopy(root)
   // The signal ends the install and keeps `claude` from running. It cuts no run off: a `claude` that was may have made its session.
   const ports = (folder: string, signal: AbortSignal, session?: string) => ({
     ...nodePorts(folder, signal),
