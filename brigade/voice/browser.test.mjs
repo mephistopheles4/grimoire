@@ -89,6 +89,22 @@ test('claim 1: the page gets what the listener\'s files say, and nothing with no
   assert.deepEqual(await call('voice_view'), { data: { state: 'ready' } });
 });
 
+test('0034 claim 19: voice_view says versions while the listener\'s pipe version is not the service\'s, and not otherwise', async () => {
+  const { mod, signIn, run, on } = await serve();
+  await mod({ open: { session: CHAT } });
+  const { call } = await signIn();
+  on();
+  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${'a'.repeat(32)}` : join(run, 'phone-abcdef12.sock');
+  const listener = version => writeFileSync(join(run, 'phone'), JSON.stringify({ pipe, token: 'b'.repeat(64), page: 1, ...(version !== undefined && { pipe_version: version }) }));
+  assert.equal((await call('voice_view')).data.versions, undefined, 'no listener pipe');
+  listener(2);
+  assert.equal((await call('voice_view')).data.versions, undefined, 'the same version');
+  for (const version of [undefined, 1, 3]) {
+    listener(version);
+    assert.equal((await call('voice_view')).data.versions, true, `version ${version}`);
+  }
+});
+
 test('claim 2: a mute press leaves its word for the listener, and Stop says when no listener takes it', async () => {
   const { mod, signIn, run, on } = await serve();
   await mod({ open: { session: CHAT } });
