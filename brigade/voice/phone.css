@@ -7,3 +7,4 @@
 .join .button { margin-top: 16px; min-height: 44px; }
 .join + #page { display: none; }
 .join .hint { margin-top: 8px; }
+.host { max-width: 640px; margin: 0 auto 8px; }
