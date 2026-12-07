@@ -136,18 +136,21 @@ line and the owner sets it in that session.
 
 ## Sending and idle notices
 
-- Send to every session by its session name, with the agent's message tool.
-  Read your own name from the first line of the session list. When that line
-  names no session you recognise as yourself, ask the owner for your name
-  once. Name each session yourself, never two alike, as
+- Send to a member the Brigade service runs, on any harness, by its member
+  id with the service's `send`: the id the start answered, which its card's
+  `bgId` holds and each Brigade note gives after its title. An idle member
+  takes it at once, and a working one once it is idle. A member may send to
+  any other, and `status` names the live members.
+- Send to any other session, a Desktop one, by its session name with the
+  agent's message tool. Read your own name from the first line of the session
+  list. When that line names no session you recognise as yourself, ask the
+  owner for your name once. Name each session yourself, never two alike, as
   [names](<references/starting.md#names>) says. Read no status file to send, and send to no pipe or socket
   address. Never send with Desktop's own send tool. When the message tool asks
   you to pick between sessions that share a name, or a send is refused for a
   shared name, send nothing to that name and tell the owner; never pick one.
-- A member the Brigade service started, on any harness, also takes a
-  message by the service's `send`, from you or from another member, and a
-  member may send to any other. An idle member takes it at once, and a
-  working one once it is idle. `status` names the live members.
+  A refusal that names the row on this machine is the one exception: send to
+  that row, as it says.
 - While the Brigade pane is open, it watches each `working` member on this
   machine, and hands you one Brigade note naming any that went idle or
   stopped with no report since your last message to it. Subscribe to no
@@ -532,8 +535,10 @@ decide what a stop or the owner's yes keeps for the owner.
 - **Claude Desktop's session tools:** read usage, read and archive Desktop
   sessions, and, on the owner's words naming the Desktop route, start a
   Desktop session and set its model and effort.
-- **The agent's message tool:** message every session by its name. The
-  first line of the session list names you.
+- **The agent's message tool:** message each session the Brigade service does
+  not run, a Desktop one, by its name. The first line of the session list
+  names you. A member the service runs takes the service's `send`, by its
+  member id.
 - **Background sessions:** the Brigade mod's `start_background_session` and
   `stop_background_session`, as `references/starting.md` says. The Brigade
   service starts each member and stops it by the member, on every harness.
@@ -732,9 +737,9 @@ ready to close), give its card `waitsOnLead: true`. Each of your turns then
 starts with a Brigade note naming it, until you message it or send a roster
 without the mark.
 
-Give a background session's card no `bgId`, `desktopId` or `url`: the pane
-finds its member by the card's title in the Brigade service's records, and
-reads its Remote Control link itself. Give each Desktop session's card its Desktop id. The
+Give a background session's card the member id the start answered as its
+`bgId`, and no `desktopId` or `url`: the pane finds its member by that id in
+the Brigade service's records, and reads its Remote Control link itself. Give each Desktop session's card its Desktop id. The
 pane finds that session by the Desktop id and draws the session's own name;
 it falls back to the card's title only when no session file carries a
 Desktop id, so keep the title equal to the session's name, exactly. Give a card whose pull

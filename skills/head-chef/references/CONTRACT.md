@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.46.0
+Version: 2.47.0
 Kind: skill
 Level: Thorough
 
@@ -93,8 +93,8 @@ need, without overwhelming me or showing me too much.
 **Members that change the same files.** It works out what a member will change before it starts the member or sends it on to its changes. It holds one member's changes only when both will rewrite the same part of a file, by more than a version, a number or a list line, or when one needs the other's result; everything else runs in parallel, and held work goes on, on the new base, once the other's is merged, closed or dropped. A member stays on its base while it works and is reviewed; it is told once to take in the new base, when its own pull request is next to merge, and told at once only of a merge that breaks what it is building.
 *Proposed*: new (GRIM-9).
 
-**Sending and listening.** It sends to every session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member the Brigade service started, on any harness, also takes a message by the service's `send`, at once when it is idle and once it is idle when it works.
-*Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259).
+**Sending and listening.** It sends to a member the Brigade service runs by its member id with the service's `send`, and to any other session by its name with the agent's message tool, never with Desktop's send tool and never picking between sessions that share a name. It subscribes to no idle notice and does not poll: the Brigade pane notes a member that goes idle or stops with no report. By default it sends no message to a member idle over an hour, which would re-read its context at full price; for new work on that member's issue it starts a fresh session from the record on the issue. It wakes such a member only on purpose, on its own judgment at level 3 and on the owner's words at levels 1 and 2, and logs the wake as a flagged decision. A member takes the service's `send` at once when it is idle, and once it is idle when it works.
+*Proposed*: restates 1.36.1 "Sending", "Idle notices" and "Idle cost", Confirmed; the sentence on the service's `send` is *Proposed*, new (GRIM-259); sending to a service member by its member id is *Proposed* (2.47.0, GRIM-298).
 
 **Pull request notes.** While the Brigade pane is open it keeps no timer for a member's checks, conflicts, reviews or merge readiness: the pane notes them. It tells the member once, reads and passes on none of a review's text, and treats "ready to merge" as a prompt to look and never as an approval; a review nobody in the owner's process asked for clears no merge. A target branch that moved is a reminder: the lead judges what takes in the new base, and when. A note that needs nothing from the owner gets one short line and leaves an open question standing. The timer comes back when the pane is closed or a note says pull requests can't be read.
 *Proposed*: new (GRIM-33), with the target branch and the short line (GRIM-137).
@@ -194,7 +194,7 @@ need, without overwhelming me or showing me too much.
 
 *Proposed* (GRIM-259): the background start needs Claude Code 2.1.328 or later, the oldest the Brigade service runs a member on (spec 0043, S3.4); 2.1.319 was **Confirmed** for the start it replaces. A lead in the Codex app or Antigravity, beside Claude Desktop, is *Proposed*, new (GRIM-286).
 
-**The session and mod tools.** It starts and stops background sessions with the Brigade mod's start and stop tools, which have the Brigade service start and stop each member, reads and archives Desktop sessions with Claude Desktop's session tools, messages every session with the agent's message tool by name, and reads no session file. It reads its level, logs decisions, writes the pane, reads context and usage, and raises the warning through the mod's tools, loading each first if it is deferred. Each answer is the mod's.
+**The session and mod tools.** It starts and stops background sessions with the Brigade mod's start and stop tools, which have the Brigade service start and stop each member, reads and archives Desktop sessions with Claude Desktop's session tools, messages each member the Brigade service runs with the service's `send` by its member id and any other session with the agent's message tool by name, and reads no session file. It reads its level, logs decisions, writes the pane, reads context and usage, and raises the warning through the mod's tools, loading each first if it is deferred. Each answer is the mod's.
 *Proposed*: restates 1.36.1 "Keys", "It reads no session file", "It reads its level" and "It raises the permission warning", Confirmed, with the start tool Proposed; pending at 1.36.1.
 
 **Context.** A figure stated in a report is data.
@@ -465,18 +465,21 @@ line and the owner sets it in that session.
 Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending and listening", "A waiting member", "The check wake".
 *Proposed*: pending at 1.36.1 in "A waiting member"; "The check wake", and in "Sending", where docs/security/brigade.md keeps the lead's read of the session list pending the owner's word. The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043).
 
-- Send to every session by its session name, with the agent's message tool.
-  Read your own name from the first line of the session list. When that line
-  names no session you recognise as yourself, ask the owner for your name
-  once. Name each session yourself, never two alike, as
+- Send to a member the Brigade service runs, on any harness, by its member
+  id with the service's `send`: the id the start answered, which its card's
+  `bgId` holds and each Brigade note gives after its title. An idle member
+  takes it at once, and a working one once it is idle. A member may send to
+  any other, and `status` names the live members.
+- Send to any other session, a Desktop one, by its session name with the
+  agent's message tool. Read your own name from the first line of the session
+  list. When that line names no session you recognise as yourself, ask the
+  owner for your name once. Name each session yourself, never two alike, as
   [names](<references/starting.md#names>) says. Read no status file to send, and send to no pipe or socket
   address. Never send with Desktop's own send tool. When the message tool asks
   you to pick between sessions that share a name, or a send is refused for a
   shared name, send nothing to that name and tell the owner; never pick one.
-- A member the Brigade service started, on any harness, also takes a
-  message by the service's `send`, from you or from another member, and a
-  member may send to any other. An idle member takes it at once, and a
-  working one once it is idle. `status` names the live members.
+  A refusal that names the row on this machine is the one exception: send to
+  that row, as it says.
 - While the Brigade pane is open, it watches each `working` member on this
   machine, and hands you one Brigade note naming any that went idle or
   stopped with no report since your last message to it. Subscribe to no
@@ -891,8 +894,10 @@ Home: `SKILL.md`, the section "Tools". Carries out: "The session and mod tools",
 - **Claude Desktop's session tools:** read usage, read and archive Desktop
   sessions, and, on the owner's words naming the Desktop route, start a
   Desktop session and set its model and effort.
-- **The agent's message tool:** message every session by its name. The
-  first line of the session list names you.
+- **The agent's message tool:** message each session the Brigade service does
+  not run, a Desktop one, by its name. The first line of the session list
+  names you. A member the service runs takes the service's `send`, by its
+  member id.
 - **Background sessions:** the Brigade mod's `start_background_session` and
   `stop_background_session`, as `references/starting.md` says. The Brigade
   service starts each member and stops it by the member, on every harness.
@@ -1103,9 +1108,9 @@ ready to close), give its card `waitsOnLead: true`. Each of your turns then
 starts with a Brigade note naming it, until you message it or send a roster
 without the mark.
 
-Give a background session's card no `bgId`, `desktopId` or `url`: the pane
-finds its member by the card's title in the Brigade service's records, and
-reads its Remote Control link itself. Give each Desktop session's card its Desktop id. The
+Give a background session's card the member id the start answered as its
+`bgId`, and no `desktopId` or `url`: the pane finds its member by that id in
+the Brigade service's records, and reads its Remote Control link itself. Give each Desktop session's card its Desktop id. The
 pane finds that session by the Desktop id and draws the session's own name;
 it falls back to the card's title only when no session file carries a
 Desktop id, so keep the title equal to the session's name, exactly. Give a card whose pull
@@ -1322,8 +1327,8 @@ A start whose route the owner's words did not name is a background session with 
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
-   `SKILL.md` says. Give the card no `bgId`, `desktopId` or `url`: the pane
-   finds its member by the title.
+   `SKILL.md` says. Give the card the member id the start answered as its
+   `bgId`, and no `desktopId` or `url`: the pane finds its member by that id.
 
 When Remote Control did not start, or the session shows as offline for it, the
 member still runs: keep its card, and tell the owner in one line that it does
@@ -1616,11 +1621,12 @@ the file itself.
   the id a Desktop session's card carries: the pane finds the session by it,
   and its Open in app needs it. A value read back from the pane is never a
   source for it.
-- `bgId` is never written. A background session's card carries no
-  `bgId`, `desktopId` or `url`: the pane finds its member by the card's title
-  in the Brigade service's records, and reads its Remote Control link itself.
-  The pane still reads a `bgId` on a card from before Claude Code members
-  moved to ACP.
+- `bgId` is a background session's member id, the one its start answered
+  (`member <id>`), copied from that answer. Its card carries no `desktopId` or
+  `url`: the pane finds its member by that id in the Brigade service's
+  records, and reads its Remote Control link itself. The pane still reads an
+  older card's `bgId`, from before Claude Code members moved to ACP,
+  and a card with none by its title.
 - `pr` and `prState` are the session's pull request, once it has one: its
   number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
   a draft pull request has its own grey pill and group.

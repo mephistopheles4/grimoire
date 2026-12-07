@@ -61,8 +61,8 @@ A start whose route the owner's words did not name is a background session with 
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
-   `SKILL.md` says. Give the card no `bgId`, `desktopId` or `url`: the pane
-   finds its member by the title.
+   `SKILL.md` says. Give the card the member id the start answered as its
+   `bgId`, and no `desktopId` or `url`: the pane finds its member by that id.
 
 When Remote Control did not start, or the session shows as offline for it, the
 member still runs: keep its card, and tell the owner in one line that it does
