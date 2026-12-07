@@ -5175,19 +5175,18 @@ const PLAIN_TODOS = {
 const PLAIN_ADDRESS = 'https://example.atlassian.net/browse/ABC-12'
 const PLAIN_ADDRESS_2 = 'https://gitlab.com/group/sub/project/-/issues/4'
 
-test('spec 0047, claim 4: set_roster keeps a Jira and a GitLab link; a link with userinfo, a port or http fails the call and is never echoed', async ($, on) => {
+test('spec 0047, claim 4: set_roster keeps a Jira and a GitLab link; a refused link fails the call and is never echoed', async ($, on) => {
   const w = world(on)
   await start($)
   await brigade($)
   const ok = await call($, PLAIN_TODOS)
   expect(ok.ok).toBe(true)
   expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual([PLAIN_ADDRESS, PLAIN_ADDRESS_2])
-  for (const bad of ['https://u@jira.example/x', 'https://jira.example:8443/x', 'http://jira.example/x']) {
-    const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: bad }] })
-    expect(refused.ok).toBe(false)
-    expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
-    expect(refused.text).not.toContain('jira.example')
-  }
+  // One refusal shows the tool passes it on without the value; the roster rules test holds every kind of bad link.
+  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://u@jira.example/x' }] })
+  expect(refused.ok).toBe(false)
+  expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
+  expect(refused.text).not.toContain('jira.example')
 })
 
 test('spec 0047, claim 6 desktop: a plain link draws a press button keyed by place, id and a digest of its address, labelled with its host first', async ($, on) => {
