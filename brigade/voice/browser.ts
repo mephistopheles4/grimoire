@@ -226,7 +226,12 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
 
   /** A heard line, or the end of voice, from the holder's mod. Its answer is fixed and holds no heard word (0035, S3.4). */
   function hear(asker: Chat, heard: NonNullable<VoiceInput['heard']>): object {
-    if (!isSame(asker, holder)) return { refused: SEAT_REFUSALS.holder }
+    if (!isSame(asker, holder)) {
+      // One fixed line each, naming neither the chat nor a word (0035, S3.3).
+      const why = holder === undefined ? SEAT_REFUSALS.noHolder : SEAT_REFUSALS.holder
+      failed('voice heard', `refused: ${why}`)
+      return { refused: why }
+    }
     if (heard.ended === true) {
       forget()
       isOver = true

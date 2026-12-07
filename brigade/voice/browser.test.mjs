@@ -14,6 +14,7 @@ import { startService } from '../service/service.ts';
 import { browser, connect } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, VOICE_PAGE_SAYS } from '../service/words.ts';
 import { addedTo } from './browser.ts';
+import { NO_HOLDER } from '../voice-relay.ts';
 
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 const OTHER = '0b8f2c1e-0000-4000-8000-000000000002';
@@ -304,6 +305,25 @@ test('0035 claim 5: a heard call from another connection that names the holder\'
   assert.deepEqual(await heard('[voice] also planted', OTHER), { refused: SEAT_REFUSALS.holder });
   assert.deepEqual(await lines(), [micLine('mine')]);
   assert.equal(service.voice.heardCount(), 1);
+});
+
+test('0035 S3.9, claim 11: with no holder a heard line gets no holder, the holder\'s started takes it, and each refusal logs one line with no word or chat', async () => {
+  const served = await serve();
+  const { mod, signIn, on, place } = served;
+  on();
+  // A service that has started again: a page is open, and nobody holds voice.
+  await mod({ open: { session: CHAT } });
+  const page = await signIn();
+  assert.deepEqual(await mod({ heard: { session: CHAT, text: '[voice] SAID-BEFORE-STARTED' } }), { refused: SEAT_REFUSALS.noHolder });
+  assert.equal(NO_HOLDER, SEAT_REFUSALS.noHolder, "the relay's copy, which it compares the answer with");
+  assert.equal((await page.call('voice_view')).data.lines, undefined);
+  assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: true });
+  assert.deepEqual(await mod({ heard: { session: CHAT, text: '[voice] again' } }), {});
+  assert.deepEqual((await page.call('voice_view')).data.lines, [micLine('again')]);
+  assert.deepEqual(await mod({ heard: { session: OTHER, text: '[voice] SAID-BY-ANOTHER' } }), { refused: SEAT_REFUSALS.holder });
+  const log = readFileSync(join(place.folder, 'service.log'), 'utf8');
+  assert.equal(log.match(/voice heard/g)?.length, 2, 'one line for each refusal');
+  for (const kept of ['SAID-', CHAT, OTHER]) assert.ok(!log.includes(kept), kept);
 });
 
 test('0035 claim 5: a page opened by the holder gets no lines once another chat has started voice', async () => {

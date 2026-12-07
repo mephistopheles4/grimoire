@@ -3,6 +3,7 @@ import type { On } from 'claude-code'
 
 import { levelsFile, startFile } from './mic-view.ts'
 import { PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
+import { NO_HOLDER } from './voice-relay.ts'
 
 // The Incantation page in a browser, as the owner meets it in a chat
 // (docs/spec/0028-voice-page-in-a-browser.md): voice starts, the band is drawn, its button is
@@ -51,6 +52,9 @@ function world(on: On, { hasPane = false } = {}) {
     heard: [] as Record<string, unknown>[], // the heard calls the service got, without the config folder
     service: 'answers' as 'answers' | 'errs' | 'throws' | 'gone', // how the service takes a heard call
     refuse: 0, // the engine refuses this many submits
+    holds: 'this chat' as 'this chat' | 'nobody' | 'another chat', // who holds voice in the service (0035, S3.9)
+    taking: true, // a `started` makes this chat the holder
+    order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
   }
   w.clock = mock.clock(on)
@@ -99,10 +103,19 @@ function world(on: On, { hasPane = false } = {}) {
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     if (voice.heard) {
       w.heard.push(voice.heard)
+      w.order.push(voice.heard.ended ? 'ended' : `heard ${voice.heard.text}`)
       if (w.service === 'throws') throw new Error('the service fell over')
+      if (w.holds !== 'this chat') {
+        const refused = w.holds === 'nobody' ? NO_HOLDER : 'heard: this connection and chat do not hold voice'
+        return { value: { content: [{ type: 'text', text: JSON.stringify({ refused }) }], isError: false } } as any
+      }
       return { value: { content: [{ type: 'text', text: w.service === 'errs' ? 'boom' : '{}' }], isError: w.service === 'errs' } } as any
     }
     w.asked.push(voice)
+    if (voice.started) {
+      w.order.push('started')
+      if (w.taking) w.holds = 'this chat'
+    }
     const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
@@ -354,6 +367,49 @@ describe('the Incantation page', () => {
     expect(w.heard.length).toBe(2)
     await stopVoice(w)
     expect(w.heard.slice(2)).toEqual([{ session: w.sid, ended: true }])
+    await finish($, w, band)
+  })
+
+  test('0035 S3.9, claim 11: after a service restart the holding chat sends started once and the same line again, and the line after it goes once', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.holds = 'nobody' // the service has started again
+    w.order.length = 0
+    await hear(w, 'Heard: "first after"\n')
+    await hear(w, 'Heard: "second"\n')
+    expect(w.order).toEqual(['heard [voice] first after', 'started', 'heard [voice] first after', 'heard [voice] second'])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('0035 S3.9: a started that does not take drops the line, the next line tries once more, and an ended with no holder sends no started', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.holds = 'nobody'
+    w.taking = false
+    w.order.length = 0
+    await hear(w, 'Heard: "lost"\n')
+    await hear(w, 'Heard: "also lost"\n')
+    expect(w.order).toEqual(['heard [voice] lost', 'started', 'heard [voice] lost', 'heard [voice] also lost', 'started', 'heard [voice] also lost'])
+    w.order.length = 0
+    await stopVoice(w)
+    expect(w.order).toEqual(['ended'])
+    await finish($, w, band)
+  })
+
+  test('0035 S3.9: with another chat holding voice, the relay sends nothing more and never takes it back', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.holds = 'another chat'
+    w.order.length = 0
+    await hear(w, 'Heard: "not mine to show"\n')
+    await hear(w, 'Heard: "nor this"\n')
+    expect(w.order).toEqual(['heard [voice] not mine to show', 'heard [voice] nor this'])
+    expect(w.submits.length).toBe(2) // the chat still gets every turn
+    await stopVoice(w)
     await finish($, w, band)
   })
 

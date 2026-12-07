@@ -28,8 +28,9 @@ import type { VoiceInput } from './start-run.ts'
 //
 // The relay also hands each heard line to the Brigade service, for the voice page of this chat
 // (docs/spec/0035-voice-page-shows-who-said-what.md, S3.1 and S3.2): once, when the engine takes its
-// delivery, and never for one that was dropped. It reads no answer, and nothing that the service does
-// changes what reaches the chat.
+// delivery, and never for one that was dropped. Nothing that the service does changes what reaches the
+// chat. The one answer it reads is NO_HOLDER, a service that has started again and holds no voice: it then
+// says `started` once and sends the line once more (S3.9).
 //
 // A reload of the plugin starts this module again and ends its wait, while the listener goes on. So the
 // binding alone is also kept in the session's plugin state, as the session's id and a time, and the new
@@ -226,20 +227,35 @@ let telling: Promise<unknown> = Promise.resolve()
 // What voice-page.ts's `started` atom holds, read the way `read` reads it.
 const startKey = { plugin: 'grimoire', key: 'start' } as const
 
-// One call: a heard line of this chat, or the end of its voice. No answer is read, and an error is dropped unread.
-async function tellService($: EngineInterface, heard: { text: string } | { ended: true }): Promise<void> {
+/**
+ * The service's refusal of a heard line while no chat holds voice, as after it started again
+ * (docs/spec/0035-voice-page-shows-who-said-what.md, S3.9). The mod imports nothing of the service's, so
+ * this is a copy of its `SEAT_REFUSALS.noHolder`, which a test holds equal.
+ */
+export const NO_HOLDER = 'heard: no chat holds voice'
+
+// One call for this chat. Answers whether it was taken, or the service's refusal; an error is dropped unread.
+async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<string | true | undefined> {
   const session = await $.session.id()
   const { value } = await $.state.get(startKey)
   const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
   const { config } = dataPlace($.plugin.root, $.plugin.name, start)
-  if (config === undefined || !SESSION_ID.test(session)) return
-  const voice: VoiceInput = { heard: { session, ...heard } }
-  await askPage($, { config, voice })
+  if (config === undefined || !SESSION_ID.test(session)) return undefined
+  const voice: VoiceInput = ask === 'started' ? { started: { session } } : { heard: { session, ...ask } }
+  const answer = await askPage($, { config, voice })
+  return answer === undefined ? undefined : 'refused' in answer ? answer.refused : true
+}
+
+// One heard line. A service with no holder is told that this chat holds voice, once, and gets the line once
+// more; any other refusal ends it there, so the relay never takes voice back from another chat (S3.9).
+async function tellLine($: EngineInterface, text: string): Promise<void> {
+  if ((await tellService($, { text })) !== NO_HOLDER || !bound) return
+  if ((await tellService($, 'started')) === true) await tellService($, { text })
 }
 
 // Hands the heard lines of deliveries the engine took to the voice page. A failure there is not the relay's.
 function tell($: EngineInterface, taken: readonly Held[]): void {
-  for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellService($, { text })).catch(() => undefined)
+  for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellLine($, text)).catch(() => undefined)
 }
 
 /** The counts, for the tests. */
