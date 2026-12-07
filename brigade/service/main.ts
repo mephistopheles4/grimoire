@@ -26,7 +26,8 @@ if (role === 'launch') {
   let service: Awaited<ReturnType<typeof startService>> | undefined
   logEnds(process, openFiles(folder).error, () => (service ? service.close() : process.exit(0)))
   service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder), readCodex: readCodexUsage(folder) })
-  await service?.done
+  // Its own copy changed on disk at the same version, so no newer shim starts the next one: it starts from that copy (GRIM-273).
+  if ((await service?.done) === 'copy') spawn(process.execPath, [import.meta.filename, 'service', folder, address], { cwd: folder, detached: true, stdio: 'ignore', windowsHide: true }).unref()
   process.exit(0)
 } else if (role === 'edited') {
   await runEdited({ env: process.env })

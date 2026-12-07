@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { assembleBrowserPage } from '../panel/assemble.ts'
 import { openCode } from './code.ts'
-import { isNewer } from './copies.ts'
+import { copyPrint, isNewer } from './copies.ts'
 import type { Code } from './code.ts'
 import { openEditsCheck } from './edits-check.ts'
 import type { EditsCheck } from './edits-check.ts'
@@ -49,7 +49,8 @@ import type { OpenerOptions } from './opener.ts'
 import { onLines, parse, send } from './wire.ts'
 import type { Message } from './wire.ts'
 
-export type Ended = 'idle' | 'restart' | 'closed'
+/** `copy`: the service's own copy changed on disk since it started, so it ends for the one that starts from that copy (GRIM-273). */
+export type Ended = 'idle' | 'restart' | 'copy' | 'closed'
 
 export type Service = {
   /** Why the service ended, once the pipe is free again. */
@@ -79,7 +80,14 @@ export type ServiceOptions = {
   phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
   /** Here for the tests: the switch of docs/spec/0038-brigade-rejoin.md, S6.4, which ships off. */
   rejoinSends?: boolean
+  /** Here for the tests: the print of the service's own copy, and how often it is looked at. The service's own `brigade` folder, once a minute, when not given. */
+  copy?: { print(): string; lookMs?: number }
 }
+
+/** The folder of the code this service runs. */
+const OWN_COPY = join(import.meta.dirname, '..')
+/** How often a service looks at whether its own copy changed on disk. */
+const COPY_LOOK_MS = 60 * 1000
 
 /**
  * Spec 0031 S2.3: a signal that ends the service, an error nothing caught and a rejection nothing handled each
@@ -107,13 +115,16 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) } }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   let restartWanted = false
   /** The version of the newest shim that asked for the restart, when it said one. */
   let newer: string | undefined
   /** A lead asked to restart now, on the owner's word, whatever the restart would end. */
   let restartNow = false
+  /** The service's own copy changed on disk since it started (GRIM-273). */
+  let isCopyChanged = false
+  let copyLooks: NodeJS.Timeout | undefined
   let ending = false
   let idle: NodeJS.Timeout | undefined
   /** Calls whose answer is not sent yet. A restart waits for them. */
@@ -199,7 +210,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && (restartNow || !isBusy())) return end('restart')
+    if (restartWanted && (restartNow || !isBusy())) return end(isCopyChanged && newer === undefined ? 'copy' : 'restart')
     if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
@@ -212,6 +223,7 @@ export async function startService({ place, version, settings, harnesses = new M
     if (ending) return
     ending = true
     clearTimeout(idle)
+    clearInterval(copyLooks)
     code.close()
     pullRequests.close()
     web.close()
@@ -227,7 +239,7 @@ export async function startService({ place, version, settings, harnesses = new M
     void members.close().finally(() => {
       server.close(() => finish(why))
       for (const socket of connections) {
-        if (why === 'restart') send(socket, { brigade: 'bye' })
+        if (why === 'restart' || why === 'copy') send(socket, { brigade: 'bye' })
         socket.end()
       }
       setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
@@ -297,6 +309,28 @@ export async function startService({ place, version, settings, harnesses = new M
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
+  // An app may rewrite this copy in place at the same version, so no newer shim asks for the restart: the service
+  // looks itself, and wants one when what its copy says has changed and held still from one look to the next.
+  const printOf = () => {
+    try {
+      return copy.print()
+    } catch {
+      return undefined
+    }
+  }
+  const started = printOf()
+  let lastPrint = started
+  copyLooks = setInterval(() => {
+    const print = printOf()
+    if (started !== undefined && print !== undefined && print !== started && print === lastPrint) {
+      clearInterval(copyLooks)
+      isCopyChanged = true
+      restartWanted = true
+      endOrWait()
+    }
+    lastPrint = print
+  }, copy.lookMs ?? COPY_LOOK_MS)
+  copyLooks.unref()
   endOrWait()
   return {
     done,
