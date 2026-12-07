@@ -146,6 +146,16 @@ async function hear(w: World, out: string) {
   w.wake?.()
   await settle()
 }
+/** The listener goes on for `ms`, its levels line kept fresh a second at a time. One settle at the end
+ *  is enough, as the band's reads and asks all run on the clock; one each second spent a real second
+ *  of a test's 5 s (GRIM-237). */
+async function goOn(w: World, ms: number) {
+  for (let i = 0; i < ms; i += 1000) {
+    w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
+    await w.clock.advance(1000)
+  }
+  await settle()
+}
 async function stopVoice(w: World) {
   w.files.delete(LEVELS)
   w.end?.()
@@ -257,40 +267,45 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload, and it is back once the page has gone and when voice starts', async ($, on) => {
+  // Claim 10 is two tests (GRIM-237): each simulated second costs real time, as the band reads four
+  // times a second, and as one test the claim took nearly all of the 5 s a test has on Windows CI.
+  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
-    // A second at a time keeps the levels line fresh; one settle at the end is enough, as the band's
-    // reads and asks all run on the clock. A settle each second spent a real second of the 5 s budget (GRIM-237).
-    const goOn = async (ms: number) => {
-      for (let i = 0; i < ms; i += 1000) {
-        w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
-        await w.clock.advance(1000)
-      }
-      await settle()
-    }
     await startVoice($, w)
     await band.press({ key: 'hide-band' })
     expect([await isDrawn(), w.toasts]).toEqual([true, [VOICE_SAYS.notHidden]])
     w.isThere = true
     await band.press({ key: 'hide-band' })
     expect([await isDrawn(), Object.keys(w.asked.at(-1)!)]).toEqual([false, ['isThere']])
-    await goOn(12_000)
+    await goOn(w, 12_000)
     expect(await isDrawn()).toBe(false)
     // A reload: voice goes on and has not started. The module is bare for a while, as in GRIM-181's test.
     const { end, sid } = w
     w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
     await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
-    await goOn(2000)
+    await goOn(w, 2000)
     w.sid = sid
     await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
     w.asked.length = 0
-    await goOn(6000)
+    await goOn(w, 6000)
     end?.()
     expect([await isDrawn(), w.asked.some(one => 'started' in one), w.asked.some(one => 'isThere' in one), w.asked.some(one => 'open' in one)]).toEqual([false, true, true, false])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('0029 claim 10: a hidden band is back once the page has gone, and when voice starts', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
+    await startVoice($, w)
+    w.isThere = true
+    await band.press({ key: 'hide-band' })
+    expect(await isDrawn()).toBe(false)
     w.isThere = false
-    await goOn(6000)
+    await goOn(w, 6000)
     expect(await isDrawn()).toBe(true)
     w.isThere = true
     await band.press({ key: 'hide-band' })
