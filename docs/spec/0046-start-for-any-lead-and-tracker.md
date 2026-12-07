@@ -47,7 +47,7 @@ The prompt's cap rises from 640 to 1,400 characters, to hold a 300-character lin
 - `owner/name`, as today, which means the repository at `github.com`, so every lead's calls today mean what they did;
 - `host/path`, such as `gitlab.com/group/sub/name` or `git.example.org/team/name`: a host name of letters, digits, `-` and `.`, with an optional `:port`, then two to ten path segments, each one passing `REPO`'s name rule, at most 200 characters in all, with no `.` or `..` segment.
 
-The folder's origin matches when its host and path, read from `https://` (with no user), `ssh://` or `host:path` form, the last two with any user or none, equal the repository's, case ignored, with a final `.git` or `/` dropped. The rest of the origin check stays as it is: one origin line, no control character, at most 300 characters, and a mismatch refused as "not a main checkout of this repository".
+The folder's origin matches when its host and path, read from `https://`, `ssh://` or `host:path` form, each with any user or none (an https user part, a token included, is dropped before the compare and never echoed, as spec 0047 S7.1 says), equal the repository's, case ignored, with a final `.git` or `/` dropped. The rest of the origin check stays as it is: one origin line, no control character, at most 300 characters, and a mismatch refused as "not a main checkout of this repository".
 
 GitHub's own features (the `gh` pull-request lookups, the cards' Merge, a lead's `pinnedRepo`) keep `REPO` and take only an `owner/name`. A member on another host simply has none of them; this spec adds none.
 

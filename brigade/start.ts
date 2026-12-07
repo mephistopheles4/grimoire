@@ -328,10 +328,11 @@ export function mainCheckout(folder: string, facts: { gitKind: 'dir' | 'file' | 
   return { value: true }
 }
 
-/** An origin's host and path, from its https, ssh or scp-like form (spec 0046, S2.5): https takes no userinfo, ssh and
- *  scp-like take an optional user, and a final `.git` and `/` are dropped. */
+/** An origin's host and path, from its https, ssh or scp-like form (spec 0046, S2.5): https takes any userinfo, a token
+ *  included, which is dropped before the compare and never echoed; ssh and scp-like take an optional user; and a final
+ *  `.git` and `/` are dropped. */
 const ORIGIN_FORMS = [
-  /^https:\/\/([^/@\s]+)\/(.+)$/i,
+  /^https:\/\/(?:[^/@\s]*@)?([^/@\s]+)\/(.+)$/i,
   /^ssh:\/\/(?:[A-Za-z0-9._-]+@)?([^/@\s]+)\/(.+)$/i,
   /^(?:[A-Za-z0-9._-]+@)?([^/@:\s]+):(?!\/)(.+)$/,
 ]

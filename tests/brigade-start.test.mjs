@@ -213,11 +213,14 @@ test('C6 steps 4 and 5: every other remote refuses with a fixed reason holding n
   }
 });
 
-test('C6 step 5: any https userinfo refuses, and the token is in no refusal', () => {
+test('C6 step 5, 0046 S2.5: any https userinfo is accepted and dropped before the compare, and the token is in no refusal', () => {
   const token = 'ghp_0123456789abcdefTOKEN';
-  for (const url of [`https://${token}@github.com/mephistopheles4/grimoire.git`, `https://x-access-token:${token}@github.com/mephistopheles4/grimoire.git`, `https://user@github.com/mephistopheles4/grimoire.git`]) {
-    const why = refused(S.originMatch(RUN(url + '\n'), repo));
-    assert.ok(!why.includes(token) && !why.includes('github'), why);
+  for (const url of [`https://${token}@github.com/mephistopheles4/grimoire.git`, `https://x-access-token:${token}@github.com/mephistopheles4/grimoire.git`, `https://user@github.com/mephistopheles4/grimoire.git`, `https://user@bitbucket.org/ws/grimoire.git`]) {
+    const host = url.includes('bitbucket') ? 'bitbucket.org/ws/grimoire' : repo;
+    assert.deepEqual(S.originMatch(RUN(url + '\n'), host), { value: true }, url);
+    // Against another repository it is refused, and the refusal echoes no part of the origin.
+    const why = refused(S.originMatch(RUN(url + '\n'), 'other/name'));
+    assert.ok(!why.includes(token) && !why.includes('user') && !why.includes('github') && !why.includes('bitbucket'), why);
   }
 });
 
@@ -249,7 +252,7 @@ test('0046 C8: a host/path repository matches its origin on that host, in https,
   assert.deepEqual(S.originMatch(RUN('https://git.example.org:8443/team/name\n'), 'git.example.org:8443/team/name'), { value: true });
   assert.deepEqual(S.originMatch(RUN('git@gitea@x.org:team/name.git\n'), 'x.org/team/name').why, S.NOT_MAIN);
   for (const url of [
-    'https://gitlab.com/group/name.git', 'https://gitlab.com/group/sub/name/extra', 'https://gitlab.example.com/group/sub/name', 'https://user:tok@gitlab.com/group/sub/name',
+    'https://gitlab.com/group/name.git', 'https://gitlab.com/group/sub/name/extra', 'https://gitlab.example.com/group/sub/name', 'https://user:tok@gitlab.example.com/group/sub/name',
     'http://gitlab.com/group/sub/name', 'git://gitlab.com/group/sub/name', 'ssh://git@gitlab.com:22/group/sub/name', 'https://gitlab.com/group/sub/name?x=1', 'https://gitlab.com/group/sub/../sub/name',
   ]) assert.equal(refused(S.originMatch(RUN(`${url}\n`), sub)), S.NOT_MAIN, url);
   assert.deepEqual(S.originMatch(RUN('https://github.com/mephistopheles4/grimoire\n'), 'github.com/mephistopheles4/grimoire'), { value: true });
