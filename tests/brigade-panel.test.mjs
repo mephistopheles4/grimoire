@@ -629,7 +629,7 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
   ];
   cards.push(card('e', { member: member('e', { leadGone: true }) }));
   const { seen, find, press } = await openPage({ cards });
-  assert.match(seen(), /Working3/);
+  assert.match(seen(), /Working and idle3/);
   assert.match(seen(), /e does its workidlelost its lead/);
   assert.match(seen(), /Done and stopped2/);
   assert.deepEqual(['a', 'b', 'c', 'd'].map(title => find(title) !== undefined), [true, false, false, true]);

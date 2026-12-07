@@ -1947,13 +1947,13 @@ for (const surface of SURFACES) {
     const text = await groupsOf(m)
     const at = (s: string) => text.indexOf(s)
     // Working holds work-one, need-one and need-two (3), in roster order; Waiting on you counts the one to-do.
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
     expect(text.includes('▾ Waiting on you 1')).toBe(true)
-    expect(at('▾ Working 3')).toBeLessThan(at('work-one'))
+    expect(at('▾ Working and idle 3')).toBeLessThan(at('work-one'))
     expect(at('work-one')).toBeLessThan(at('need-one'))
     expect(at('need-one')).toBeLessThan(at('need-two'))
     expect(at('▾ Waiting on you 1')).toBeLessThan(at('look at it'))
-    expect(at('look at it')).toBeLessThan(at('▾ Working 3'))
+    expect(at('look at it')).toBeLessThan(at('▾ Working and idle 3'))
     expect((await groupText(m, 'Waiting on you')).includes('need-one')).toBe(false)
   })
 }
@@ -2010,8 +2010,8 @@ for (const surface of SURFACES) {
     // The tree was drawn, not refused: its section bars are there, in order.
     const at = (s: string) => text.indexOf(s)
     expect(text.startsWith('▾ Waiting on you 0')).toBe(true)
-    expect(at('▾ Waiting on you 0')).toBeLessThan(at('▾ Working 3'))
-    expect(at('▾ Working 3')).toBeLessThan(at('work-one'))
+    expect(at('▾ Waiting on you 0')).toBeLessThan(at('▾ Working and idle 3'))
+    expect(at('▾ Working and idle 3')).toBeLessThan(at('work-one'))
     expect(at('work-one')).toBeLessThan(at('need-one'))
     expect(at('need-one')).toBeLessThan(at('need-two'))
     expect(at('need-two')).toBeLessThan(at('▸ Done and stopped 2'))
@@ -2097,14 +2097,14 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-working' })
     const text = await groupsOf(m)
-    expect(text.includes('▸ Working 3')).toBe(true)
+    expect(text.includes('▸ Working and idle 3')).toBe(true)
     expect(text.includes('work-one')).toBe(false)
     expect(text.includes('need-one')).toBe(false)
     expect(text.includes('▾ Waiting on you 0')).toBe(true)
     await m.press({ key: 'grp-waiting' })
     const both = await groupsOf(m)
     expect(both.includes('▸ Waiting on you 0')).toBe(true)
-    expect(both.includes('▸ Working 3')).toBe(true)
+    expect(both.includes('▸ Working and idle 3')).toBe(true)
   })
 
   test(`${surface}: Done and stopped starts folded each time the pane opens`, async ($, on) => {
@@ -2121,7 +2121,7 @@ for (const surface of SURFACES) {
     await w.clock.settle()
     const text = await groupsOf(m)
     expect(text.includes('▸ Done and stopped 2')).toBe(true)
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
   })
 
   test(`${surface}: a second /brigade while the pane is open folds Done and stopped too`, async ($, on) => {
@@ -2203,7 +2203,7 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-finished' })
     const text = await textOf(m)
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
     expect(text.includes('▾ Done and stopped 2')).toBe(true)
     expect(text.includes('odd-')).toBe(false)
     expect(text.includes('__proto__')).toBe(false)
@@ -4623,7 +4623,7 @@ test('desktop, C8: counts, the strip and the heading agree with what a waiting d
   await act(m, 'desktop', 'dismiss-0-asker')
   const text = await textOf(m)
   expect(text.startsWith('2 sessions')).toBe(true)
-  expect(text.includes('▾ Working 2')).toBe(true)
+  expect(text.includes('▾ Working and idle 2')).toBe(true)
   expect(text.includes('◐ 1 working  ○ 1 idle')).toBe(true)
 })
 
@@ -5546,7 +5546,7 @@ for (const surface of SURFACES) {
     await call($, { cards: ALL.cards.map(c => (c.title === 'work-one' ? { ...c, status: 'idle' } : c)), todos: [] })
     await w.clock.settle()
     const text = await textOf(m)
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
     expect(text.indexOf('▾ Working')).toBeLessThan(text.indexOf('work-one'))
   })
 
@@ -5688,7 +5688,7 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-working' })
     const text = await textOf(m)
-    expect(text.includes('▸ Working 3 · 3 reports')).toBe(true)
+    expect(text.includes('▸ Working and idle 3 · 3 reports')).toBe(true)
     expect(text.includes('▾ Waiting on you 0')).toBe(true)
     expect(text.includes('Waiting on you 0 ·')).toBe(false)
   })
@@ -5825,7 +5825,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       for (const one of wanted) expect([one, text.includes(one)]).toEqual([one, true])
       return text
     }
-    const text = await draws('4 sessions', 'Working 4', 'acp-alone', 'some-agent · o/r · ISSUE-7', 'Antigravity · ')
+    const text = await draws('4 sessions', 'Working and idle 4', 'acp-alone', 'some-agent · o/r · ISSUE-7', 'Antigravity · ')
     expect(text.split('Claude Code · ').length).toBe(3)
     expect(text.split('acp-carded').length).toBe(2)
     // The member with a record and no session file takes its state from the record, and moves as a waiting one.
@@ -5835,13 +5835,13 @@ for (const surface of ['terminal', 'desktop'] as const) {
     putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
     await w.clock.advance(10000)
     await w.clock.settle()
-    await draws('Working 3', 'Done and stopped 1')
+    await draws('Working and idle 3', 'Done and stopped 1')
     expect(`${text}${JSON.stringify(w.states)}`.includes('SECRET')).toBe(false)
 
     w.put(`${SERVICE_RECORDS}${SEP}${'4'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
     await w.clock.advance(10000)
     await w.clock.settle()
-    await draws("Cannot read the Brigade service's records.", 'Working 3')
+    await draws("Cannot read the Brigade service's records.", 'Working and idle 3')
   })
 }
 
@@ -5859,7 +5859,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await brigade($)
     await w.clock.settle()
     const m = await mountOn($, surface)
-    expect((await textOf(m)).includes('Working 3')).toBe(true)
+    expect((await textOf(m)).includes('Working and idle 3')).toBe(true)
     const drawn = (await m.findAll({})) as Drawn[]
     const marks = (glyph: string) => drawn.filter(n => n.type === 'Text' && n.text === glyph && n.props.color === 'suggestion').length
     // The terminal draws the status glyph on every card; a desktop draws the circle on every card.
@@ -6071,6 +6071,46 @@ const awayPane = async (on: On, $: any, surface: 'terminal' | 'desktop') => {
 }
 const BUSY = ['busy-card', 'busy-alone']
 
+test('GRIM-292 C1 and C6: a working card whose member is done counts under Done and stopped, and Dismiss all takes it too', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card'), card('ended-card')], todos: [] }) } })
+  })
+  putRecord(w, 1, { name: 'ended-card', harness: 'some-agent', state: 'done' })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  const text = await textOf(m)
+  expect([text.includes('Working and idle 1'), text.includes('Done and stopped 1')]).toEqual([true, true])
+  await m.press({ key: 'grp-finished' })
+  await m.press({ key: 'dismissall' })
+  expect((await textOf(m)).includes('ended-card')).toBe(false)
+  expect(JSON.parse(w.states.filter(([k]) => k === 'dismissed').at(-1)?.[1] ?? '[]')).toEqual(['ended-card'])
+})
+
+test('GRIM-292 C3: once the service lists its own members, the pane draws them and none of another lead\'s', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card')], todos: [] }) } })
+  })
+  w.pane = given => (given.waiting === true ? { hasKey: false, items: [], own: [AWAY_ID(1)] } : 'Refused: no.')
+  putRecord(w, 1, { name: 'mine-alone', harness: 'some-agent', state: 'working' })
+  putRecord(w, 2, { name: 'theirs-alone', harness: 'some-agent', state: 'working', lead: 'OTHER' })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  await w.clock.advance(13000)
+  await w.clock.settle()
+  const text = await textOf(m)
+  expect([text.includes('mine-alone'), text.includes('theirs-alone')]).toEqual([true, false])
+})
+
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`GRIM-170 claims 1 and 5, ${surface}: one press on a finished member's row puts it away, and it is back when it works again and stays when it then ends`, async ($, on) => {
     const { w, m, shown, poll } = await awayPane(on, $, surface)
@@ -6218,7 +6258,7 @@ test('a card finds its session by Desktop id whatever the head chef titled it, a
     await $.session.receive({ origin: { kind: 'peer' }, text: `<cross-session-message from="${from}">\nnews\n</cross-session-message>` })
   }
   expect((await groupText(mounted, 'Working')).includes('news')).toBe(true)
-  expect((await groupsOf(mounted)).includes('Working 4 · 2 reports')).toBe(true)
+  expect((await groupsOf(mounted)).includes('Working and idle 4 · 2 reports')).toBe(true)
   // A card whose Desktop id no file holds is not found, even by a file named like it.
   liveRows(w, [idRow({ hostSessionId: 'local_ffffffff-0000' }), idRow({ name: 'delta', hostSessionId: undefined, sessionId: S2 })])
   await poll(w)
@@ -6270,7 +6310,7 @@ for (const surface of SURFACES) {
     expect(legendOf(nodes)).toBe('◐ 3 working  ○ 1 idle')
     expect(warnMarks(nodes)).toBe(1)
     expect((await groupText(mounted, 'Working')).includes(FULL)).toBe(true)
-    expect(await groupsOf(mounted)).toContain('▾ Working 4')
+    expect(await groupsOf(mounted)).toContain('▾ Working and idle 4')
     if (surface === 'desktop') expect(imageBy(nodes, /^Status:/)?.props.alt).toBe('Status: 3 working, 1 idle')
     else expect(nodes.filter(n => n.type === 'Text' && n.text === '◐').length).toBe(3)
     for (const status of ['busy', 'shell']) {
@@ -6342,7 +6382,7 @@ for (const surface of SURFACES) {
     expect(legendOf(nodes)).toBe('◐ 1 working  ○ 1 idle  ✓ 1 done')
     if (surface === 'desktop') expect(imageBy(nodes, /^Status:/)?.props.alt).toBe('Status: 1 working, 1 idle, 1 done')
     expect(warnMarks(nodes)).toBe(1)
-    expect((await groupsOf(m)).includes('▾ Working 2')).toBe(true)
+    expect((await groupsOf(m)).includes('▾ Working and idle 2')).toBe(true)
     expect((await textOf(m)).toLowerCase().includes('needs you')).toBe(false)
   })
 }
