@@ -94,7 +94,7 @@ export function checkout(folder, origin = 'https://github.com/owner/repo.git') {
 
 /** The fields of a start that passes, with some of them changed. */
 export const request = fields => ({
-  harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', lead: 'Head Chef', ...fields,
+  harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', ...fields,
 });
 
 /** What Codex sends with a call of the model in a chat. `turn` and `beside` change it: a key set to undefined is not sent. */

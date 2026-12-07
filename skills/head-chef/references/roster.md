@@ -80,7 +80,7 @@ the file itself.
   never an issue's or a pull request's address, which takes Open in app away.
   A Desktop session's card carries `desktopId`, and a background session's
   card none of the three, so leave `url` out.
-- `work` names the repository and the issue number or Linear identifier only, as in the example.
+- `work` names the repository and the issue, as its tracker names it, only, as in the example.
 - A to-do is one line the owner takes in at a glance: at most 50 characters
   one ask or one owner step. It
   starts with a verb, then names the act and the work: "<verb> <repository>

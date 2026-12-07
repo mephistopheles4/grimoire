@@ -3716,18 +3716,18 @@ const START_NAME = 'mcp__grimoire__start_background_session'
 const START_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'repository', 'issue', 'model', 'effort', 'lead', 'folder'],
+  required: ['name', 'repository', 'model', 'effort', 'folder'],
   properties: {
     name: field(64),
     repository: field(201),
-    issue: field(20),
+    issue: field(300),
     model: field(64),
     effort: field(6),
-    lead: field(80),
     folder: field(1000),
     note: field(200),
   },
 }
+const RENAME_NEXT = 'Rename this session in Claude so its name keeps the rule, then call again.'
 const START_CAUGHT = {
   deny: "start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.\nNEXT: Look for it in the Brigade service's status, tell the owner, and retry nothing.",
 }
@@ -3758,11 +3758,14 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     if (!rulesAllowTool(await $.tool.check({ tool: START_NAME, input }))) return refuseStart(RULES_RULE, RULES_NEXT)
     if (!(await offered($))) return refuseStart(OFFER_RULE, OFFER_NEXT)
     if (!(await paneOpen($))) return refuseStart(PANE_CLOSED, PANE_NEXT)
-    // The caller's own name is the session file's for this session id; with none, no lead name is right.
+    // The caller's own name is the session file's for this session id, whole: it names the member's lead (spec 0046, S2.1).
     const at = await where($)
     const sessions = 'error' in at ? undefined : await readSessions(at.config, sessionIo($))
     const own = 'error' in at ? undefined : sessions?.rows.find(r => r.sessionId === at.id)
-    const checked = checkInputs(input, own === undefined ? undefined : oneLine(own.name, 80))
+    if (sessions === undefined) return refuseStart("lead: this session's own name could not be read", 'Call again; if it is refused again, tell the owner.')
+    if (own === undefined) return refuseStart('lead: your session has no name', 'Name this session in Claude, then call again.')
+    const checked = checkInputs(input, own.name)
+    if ('why' in checked && checked.why.startsWith('lead:')) return refuseStart(checked.why, RENAME_NEXT)
     if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
     return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)
   })
@@ -3775,9 +3778,12 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
 // fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
 async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
+  // The lead's name rides in the engine facts, which only the mod sends; no input holds it.
+  const { lead: leadName = '', ...inputs } = i
   const engine: EngineInput = {
     config,
     session: await $.session.id(),
+    leadName,
     titles: cards.map(c => c.title),
     sessionNames: sessions?.rows.map(r => r.name) ?? [],
     tried: [...attempted],
@@ -3792,7 +3798,7 @@ async function startRun($: EngineInterface, i: StartInputs, config: string, sess
   progress.ran = true
   progress.name = i.name
   // A call that throws reached no answer either.
-  const answered = askService($, 'start', { ...i, harness: 'claude-code', engine })
+  const answered = askService($, 'start', { ...inputs, harness: 'claude-code', engine })
     .catch(() => undefined)
     .then(answer => {
       // The service ended, failed or was cut off before it answered (spec 0031 S2.2).
@@ -5207,7 +5213,7 @@ export const register: Register = on => {
               {ended && dismissButton(i, c.title)}
             </Box>
             <Text dimColor wrap="truncate-end">
-              {`${harnessName(member.harness)} · ${member.repository} · ${member.issue}`}
+              {[harnessName(member.harness), member.repository, member.issue].filter(Boolean).join(' · ')}
             </Text>
             {messagesOf(member, 'm')}
           </Box>

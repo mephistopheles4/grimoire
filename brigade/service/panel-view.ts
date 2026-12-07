@@ -65,7 +65,7 @@ export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sou
       }),
       ...memberCards(cards, own, now).map(({ member, status }) => {
         const look = statusOf(status)
-        return { title: member.name, work: member.issue, status, word: look?.word, group: look?.group, since: member.stateAt, ...shown(member) }
+        return { title: member.name, work: member.issue ?? '', status, word: look?.word, group: look?.group, since: member.stateAt, ...shown(member) }
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),

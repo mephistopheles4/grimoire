@@ -8,9 +8,9 @@ import { lstatSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { keepPiece } from '../messages.ts'
 import type { Kept } from '../messages.ts'
-import { oneLine, REPO } from '../roster.ts'
+import { oneLine } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
-import { checkInputs, folderSpelling, LEAD, nameKnown, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
+import { checkInputs, folderSpelling, nameKnown, NOTE_REASONS, noteNames, repositoryPlace, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
@@ -784,15 +784,14 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const answer = await begin(who, harness, fields, engine, signal).finally(() => begun--)
     changed()
     // Only a value that passed its own rule is logged: a refused start's fields may hold anything.
-    const { repository, folder, lead } = fields
+    const { repository, folder } = fields
     files.started({
       act: 'start',
       ...(typeof harness === 'string' && harnesses.has(harness) ? { harness } : {}),
-      ...(typeof repository === 'string' && REPO.test(repository) ? { repository } : {}),
+      ...(typeof repository === 'string' && repositoryPlace(repository) !== undefined ? { repository } : {}),
       ...(typeof folder === 'string' && 'value' in folderSpelling(folder, PLATFORM) ? { folder: oneLine(basename(folder), 80) } : {}),
       connection: who.connection,
       ...(who.member ? { member: who.member.record.id } : {}),
-      ...(typeof lead === 'string' && LEAD.test(lead) ? { claimedName: lead } : {}),
       outcome: 'refused' in answer ? answer.refused : 'started',
     })
     return answer
@@ -806,16 +805,17 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     const facts = engine === undefined ? undefined : engineFacts(engine)
     const isMods = engine !== undefined
     if (isMods && (!facts || harness !== CLAUDE_CODE)) return { refused: REFUSALS.input }
-    // The service cannot know a caller's name, so the one it gives passes by its shape alone.
-    const checked = checkInputs(fields, fields.lead)
+    // The service cannot know a caller's name: only the mod's start, which read it from its session file, names the lead (spec 0046, S2.1).
+    const checked = checkInputs(fields, facts?.leadName)
     if ('why' in checked) return { refused: checked.why === NOTE_REASONS.keys ? REFUSALS.input : checked.why }
     const input = checked.value
     const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
     // The mod's start sends what its pane knows of the names in use: the cards, the sessions and its own tries (spec 0017, S5.2).
+    const lead = input.lead === undefined ? [] : [input.lead]
     const known = (): Known =>
       facts
-        ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, input.lead], tried: facts.tried, isComplete: facts.isComplete }
-        : { titles: liveNames(), sessionNames: [input.lead], tried: [], isComplete: true }
+        ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, ...lead], tried: facts.tried, isComplete: facts.isComplete }
+        : { titles: liveNames(), sessionNames: lead, tried: [], isComplete: true }
     const depth = (who.member?.record.depth ?? 0) + 1
     // The limits, the name and the note.
     const placeRefusal = (): string | undefined => {
@@ -826,7 +826,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       const now = known()
       const fresh = facts ? nameKnown(input.name, now) : undefined
       if (fresh && 'why' in fresh) return fresh.why
-      const named = noteNames(input.note ?? '', facts ? [...now.titles, ...now.sessionNames] : names, [input.name, input.lead])
+      const named = noteNames(input.note ?? '', facts ? [...now.titles, ...now.sessionNames] : names, [input.name, ...lead])
       return 'why' in named ? named.why : undefined
     }
     const why = adapter.refusal ? await adapter.refusal(input, known()) : await checkoutRefusal(input.folder, input.repository)
@@ -854,7 +854,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       harness: harness as string,
       repository: input.repository,
       worktree,
-      issue: input.issue,
+      ...(input.issue === undefined ? {} : { issue: input.issue }),
       starter: who.member?.record.id ?? who.leadKey,
       lead: who.member?.record.lead ?? who.leadKey,
       leadGone: who.member?.record.leadGone ?? !who.isOpen,
