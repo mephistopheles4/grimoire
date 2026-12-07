@@ -49,13 +49,13 @@ export function ackFrom(value: unknown): Ack | null {
 export function registerWarning(on: On) {
   on('tool.call', { tool: TOOL_NAME }, async ($, e) => {
     if ((e as unknown as Record<string, unknown>).agentId !== undefined) {
-      return { deny: `${TOOL} refused: only the lead session's own turns show the warning.` }
+      return { deny: `${TOOL} refused: only the lead session's own turns show the warning.\nNEXT: Leave the warning to the lead session.` }
     }
     // The owner's own rules hold for this tool, as for set_roster: a deny,
     // or an ask rule that names it, refuses the call.
     const verdict = await $.tool.check({ tool: TOOL_NAME, input: {} })
     if (verdict.decision === 'deny' || (verdict.decision === 'ask' && verdict.rule !== undefined)) {
-      return { deny: `${TOOL} refused: the owner's rules cover this tool. Say the warning to the owner in chat instead.` }
+      return { deny: `${TOOL} refused: the owner's rules cover this tool.\nNEXT: Say the warning to the owner in chat instead.` }
     }
     if (isAcknowledged(await read($, ack), VERSION)) {
       return { result: "The owner chose Don't show again for this wording, so the warning stays hidden. Go on with the launch." }
@@ -63,7 +63,7 @@ export function registerWarning(on: On) {
     await update($, shown, () => true)
     await update($, hidden, () => false)
     return { result: 'The permission warning is shown above the prompt. Go on with the launch; it needs no answer.' }
-  }).catch(() => ({ deny: `${TOOL} refused: the tool failed. Say the warning to the owner in chat instead.` }))
+  }).catch(() => ({ deny: `${TOOL} refused: the tool failed.\nNEXT: Say the warning to the owner in chat instead.` }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, shown)) || (await read($, hidden))) return next(e)

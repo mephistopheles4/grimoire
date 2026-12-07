@@ -10,12 +10,12 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { add, freeze, takeInbox } from '../skills/incantation/scripts/observe.mjs';
+import { add, freeze, REFUSED_NEXT, takeInbox } from '../skills/incantation/scripts/observe.mjs';
 
 const OBSERVE = fileURLToPath(new URL('../skills/incantation/scripts/observe.mjs', import.meta.url));
 const modes = process.platform === 'win32' ? 'POSIX file modes: skipped on win32, run in the athanor container and in CI' : false;
 const NOW = new Date('2026-11-12T10:20:30Z');
-const REFUSED = 'observe error: refused\n';
+const REFUSED = `observe error: refused\n${REFUSED_NEXT}\n`;
 
 const home = t => {
   const dir = mkdtempSync(join(tmpdir(), 'incantation-observe-'));
@@ -99,7 +99,7 @@ test('add refuses an unlisted key, an unknown kind and a line it cannot parse, w
   }
   const h = home(t);
   assert.equal(cli(h, ['add'], 'x'.repeat(20_000)).stdout, REFUSED, 'a line over the cap');
-  assert.equal(cli(h, ['bogus']).stdout, 'usage: observe.mjs add <8 hex> | freeze <n>\n');
+  assert.equal(cli(h, ['bogus']).stdout, 'usage: observe.mjs add <8 hex> | freeze <n>\nNEXT: Run it again as the usage line above shows.\n');
   assert.deepEqual(readdirSync(join(h, '.grimoire', 'incantation', 'observe')), [], 'the over-cap inbox is deleted, and nothing written');
 });
 

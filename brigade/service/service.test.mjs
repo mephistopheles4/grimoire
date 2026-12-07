@@ -23,7 +23,7 @@ import { isNewer } from './copies.ts';
 import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { ownOptions } from './shim.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
@@ -130,7 +130,7 @@ test('claim 1: a shim with no service running starts one, and a lead lists seven
   assert.ok((await lead.ask('tools/call', { name: 'other', arguments: {} })).error);
   // The service as it ships starts Claude Code members: this start gets as far as its folder.
   const start = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work }) });
-  assert.equal(start.result.content[0].text, `Refused: ${NOT_MAIN}.`);
+  assert.equal(whyOf(start.result.content[0].text), `Refused: ${NOT_MAIN}.`);
   await lead.close();
 });
 
@@ -193,7 +193,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
     const { result } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work, lead: `from-${name}` }) });
-    assert.equal(result?.content[0].text, `Refused: ${NOT_MAIN}.`, name);
+    assert.equal(whyOf(result?.content[0].text), `Refused: ${NOT_MAIN}.`, name);
     await lead.close();
   }));
   const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
@@ -207,7 +207,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   const chat = shimOf(args, short, join(copies.codex, cwd));
   assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
   // A call with none of Codex's marks is refused, so the registration made it Codex's.
-  assert.equal((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text, `Refused: ${REFUSALS.codexForm}.`);
+  assert.equal(whyOf((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text), `Refused: ${REFUSALS.codexForm}.`);
   await chat.close();
 });
 

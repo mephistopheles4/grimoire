@@ -211,7 +211,7 @@ test('claim 5: a decision is mapped, checked at the level in force, stamped and 
 
   leads.setAutonomy(A, 3, 'GRIM-1');
   const wait = { waiting: true, pick: '', ask: 'question' };
-  assert.match(leads.logDecision(A, entry(wait)).error, /^At level 3 a wait needs one stop/);
+  assert.match(leads.logDecision(A, entry(wait)).error, /^wait: the entry's ask, stop or question does not pass the gate on waits\. The decision log is unchanged\.\nNEXT: At level 3 a wait needs one stop/);
   assert.match(leads.logDecision(A, entry({ ...wait, stop: 'blocked' })).value, /^Logged decision 3 .+ at level 3 \(Turbo\)/);
   assert.equal(leads.decisions(A).value.entries.length, 3);
 });

@@ -205,9 +205,9 @@ export const TOOL_ONLY_KEYS: readonly string[] = ['ask', 'stop']
 // refuse. `ask` and `stop` pass through for `checkAsk`, which stays the gate on
 // waits.
 
-/** The words a refusal for a field over its limit ends with: no "act at level 1", the step stays held. */
+/** The words a refusal for a field over its limit ends with, its next step on a line of its own: no "act at level 1", the step stays held. */
 export const SHAPE_TAIL =
-  "The decision log is unchanged; shorten it and log it again. The step stays held until it is logged; if you can't log it, say so in chat."
+  "The decision log is unchanged.\nNEXT: Shorten it and log it again. The step stays held until it is logged; if you can't log it, say so in chat."
 
 const NOT_GIVEN = 'not given'
 /** Every field the tool takes: what `mapInput` reads, and what the answer names. */
@@ -372,7 +372,9 @@ export const ASK_NO_STOP =
 // --- the to-do gate (618, S5) ---------------------------------------------------
 
 /** What set_roster refuses with when a level-3 to-do starts from no open waiting entry. */
-export const TODO_WAIT_RULE = 'At level 3 a new or changed to-do needs the id w<n> of an open waiting entry; log the wait first'
+export const TODO_WAIT_RULE = 'At level 3 a new or changed to-do needs the id w<n> of an open waiting entry'
+/** What to do instead. */
+export const TODO_WAIT_NEXT = 'Log the wait first, then call again with its id on the to-do.'
 type TodoShape = { id: string; text: string; session?: string; link?: string }
 const WAIT_TODO_ID = /^w([1-9][0-9]{0,15})$/
 

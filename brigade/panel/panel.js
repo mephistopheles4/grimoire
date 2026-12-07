@@ -118,7 +118,7 @@
     if (of !== ui || hasEnded) return;
     if (isOver) return end();
     refusal = refused;
-    if (refused === LEAD_GONE && lead !== undefined) return change();
+    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) return change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
       return render();
@@ -1274,7 +1274,7 @@
     if (isDocked === false) return [inChat()];
     if (hasEnded) return whole(passage(host.words.end));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal ?? 'The Brigade service does not answer. The panel keeps trying.'));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none), signOut());

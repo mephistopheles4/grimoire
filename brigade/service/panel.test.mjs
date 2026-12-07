@@ -16,7 +16,7 @@ import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
+import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { configDigest } from './ports.ts';
 import { openUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
@@ -69,7 +69,7 @@ async function app(hello = { folder }) {
   const press = (name, args = {}, id = A) => tool(name, args, ofPanel(id));
   return { ...client, greeted, read, tool, press, snapshot: async (args, id) => (await press('panel_snapshot', args, id)).structuredContent };
 }
-const refusal = given => (given.isError ? given.content[0].text : `not refused: ${JSON.stringify(given)}`);
+const refusal = given => (given.isError ? whyOf(given.content[0].text) : `not refused: ${JSON.stringify(given)}`);
 const isRefused = (given, why) => assert.equal(refusal(given), `Refused: ${why}.`);
 
 const stored = (lead, file) => JSON.parse(readFileSync(join(at.folder, 'leads', lead, `${file}.json`), 'utf8'));
