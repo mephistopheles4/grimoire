@@ -54,6 +54,7 @@ function world(on: On, { hasPane = false } = {}) {
     refuse: 0, // the engine refuses this many submits
     holds: 'this chat' as 'this chat' | 'nobody' | 'another chat', // who holds voice in the service (0035, S3.9)
     taking: true, // a `started` makes this chat the holder
+    startRefused: false, // the service refuses a `started`
     order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
   }
@@ -114,6 +115,7 @@ function world(on: On, { hasPane = false } = {}) {
     w.asked.push(voice)
     if (voice.started) {
       w.order.push('started')
+      if (w.startRefused) return { value: { content: [{ type: 'text', text: JSON.stringify({ refused: 'session: not an id' }) }], isError: false } } as any
       if (w.taking) w.holds = 'this chat'
     }
     const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
@@ -393,6 +395,10 @@ describe('the Incantation page', () => {
     await hear(w, 'Heard: "lost"\n')
     await hear(w, 'Heard: "also lost"\n')
     expect(w.order).toEqual(['heard [voice] lost', 'started', 'heard [voice] lost', 'heard [voice] also lost', 'started', 'heard [voice] also lost'])
+    w.startRefused = true
+    w.order.length = 0
+    await hear(w, 'Heard: "start refused"\n')
+    expect(w.order).toEqual(['heard [voice] start refused', 'started'])
     w.order.length = 0
     await stopVoice(w)
     expect(w.order).toEqual(['ended'])

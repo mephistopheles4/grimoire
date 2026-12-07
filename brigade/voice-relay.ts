@@ -29,8 +29,8 @@ import type { VoiceInput } from './start-run.ts'
 // The relay also hands each heard line to the Brigade service, for the voice page of this chat
 // (docs/spec/0035-voice-page-shows-who-said-what.md, S3.1 and S3.2): once, when the engine takes its
 // delivery, and never for one that was dropped. Nothing that the service does changes what reaches the
-// chat. The one answer it reads is NO_HOLDER, a service that has started again and holds no voice: it then
-// says `started` once and sends the line once more (S3.9).
+// chat. The relay reads one answer, NO_HOLDER, which a restarted service with no holder gives. The relay
+// then sends `started` once and the line once more (S3.9).
 //
 // A reload of the plugin starts this module again and ends its wait, while the listener goes on. So the
 // binding alone is also kept in the session's plugin state, as the session's id and a time, and the new

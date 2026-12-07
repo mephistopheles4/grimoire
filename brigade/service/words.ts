@@ -141,7 +141,7 @@ export const SEAT_REFUSALS = {
   state: 'input: not what the Brigade mod sends',
   /** A heard line from any mod but the one whose chat holds voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.3). */
   holder: 'heard: this connection and chat do not hold voice',
-  /** A heard line while no chat holds voice, as after the service starts again: the holder's mod answers with `started` (0035, S3.9). */
+  /** A heard line while no chat holds voice, as after the service starts again: the mod of the chat that started voice answers with `started` (0035, S3.9). */
   noHolder: 'heard: no chat holds voice',
   refused: "the lead's session does not take that press",
   level: "the lead's level or goal is not what you set: look again",

@@ -320,6 +320,9 @@ test('0035 S3.9, claim 11: with no holder a heard line gets no holder, the holde
   assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: true });
   assert.deepEqual(await mod({ heard: { session: CHAT, text: '[voice] again' } }), {});
   assert.deepEqual((await page.call('voice_view')).data.lines, [micLine('again')]);
+  // The other order: a page the holder opens after its `started`.
+  await mod({ open: { session: CHAT } });
+  assert.deepEqual((await (await signIn()).call('voice_view')).data.lines, [micLine('again')]);
   assert.deepEqual(await mod({ heard: { session: OTHER, text: '[voice] SAID-BY-ANOTHER' } }), { refused: SEAT_REFUSALS.holder });
   const log = readFileSync(join(place.folder, 'service.log'), 'utf8');
   assert.equal(log.match(/voice heard/g)?.length, 2, 'one line for each refusal');
