@@ -153,7 +153,8 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
    - does not call `session/new`, `setChoices`, or `startPrompt`. Model and
      effort are not in the record: the agent's session keeps its own.
    - A harness with `needsMode` (Codex) gets `session/set_mode` again, as at a
-     start; a refusal fails the resume with reason `mode`.
+     start; a refusal fails the resume with reason `mode`. When the answer
+     lists no modes, the mode is asked for all the same.
    - Sets state `idle`, not `working`, and sends no prompt.
    The whole open, `initialize` to the mode, runs within the existing
    `OPEN_MS` (60 s); past it the child is ended and the lead gets `resumeTimedOut`.

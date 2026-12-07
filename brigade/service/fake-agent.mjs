@@ -120,7 +120,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       for (const text of plan.replay ?? []) say(text);
       if (plan.replayAsks) write({ id: 'r1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', rawInput: 'replayed' }, options: [{ optionId: 'a', name: 'Allow', kind: 'allow_once' }] } });
     }
-    return write({ id, result: { modes: plan.modes } });
+    return write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes } });
   }
   if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
   if (method === 'session/set_config_option') return setOption(id, params);

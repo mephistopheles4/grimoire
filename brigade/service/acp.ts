@@ -352,7 +352,10 @@ async function openAgent([program, ...args]: string[], { id, input, resume, work
         said = await setChoices(agent, configOptions, input as Inputs, events)
         modes = offered
       }
-      const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
+      const offered = list(object(modes).availableModes)
+      // A resume's answer may leave its modes out: then the mode is asked for all the same (0041, S5.3).
+      const isOffered = offered.some(one => object(one).id === own.mode) || (resume !== undefined && offered.length === 0)
+      const isTaken = own.mode !== undefined && isOffered && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
       if (own.needsMode && !isTaken) throw new StartFailed('mode')
     })

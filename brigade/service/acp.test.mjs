@@ -15,7 +15,7 @@ import { acpAdapter, acpHarnesses, antigravity } from './acp.ts';
 import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
-import { REFUSALS as REFUSALS_TEXT } from './words.ts';
+import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
@@ -1175,4 +1175,90 @@ test('0041 claim 8: a stale or malformed file resumes nothing, and a service tha
     assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0]);
     await next.close();
   }
+});
+
+test('0041 claim 4: a Codex member is resumed in the mode it starts in, and one whose mode is refused is not', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES, capabilities: RESUMES });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const before = recordOf();
+
+  plan({ modes: CODEX_MODES, capabilities: RESUMES, errors: { 'session/set_mode': { code: -32603, message: 'no' } } });
+  assert.equal(await resumeOf(lead), refusedAs(FAILED_TEXT.mode));
+  assert.deepEqual([recordOf().state, recordOf().stateAt, isLocked()], ['stopped', before.stateAt, false]);
+
+  // codex-acp's answer may leave its modes out: the mode is asked for all the same.
+  plan({ modes: CODEX_MODES, capabilities: RESUMES, resumeModes: null });
+  assert.match(await resumeOf(lead), RESUMED);
+  const modes = got('session/set_mode');
+  assert.deepEqual([modes.length, modes.at(-1).params.modeId, modes.at(-1).params.sessionId], [3, 'agent', 'session-1']);
+});
+
+test('0041 claim 5: a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const harnesses = harnessesOf({ fake: command() });
+  harnesses.set('outliving', { ...harnesses.get('fake'), outlives: true });
+  const service = await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  await lead.call('stop', { member: 'worker' });
+  const { worktree } = recordOf();
+
+  await run(lead, { name: 'second' });
+  await becomes('idle', 'second');
+  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.full));
+  await lead.call('stop', { member: 'second' });
+
+  git(folder, 'worktree', 'lock', worktree);
+  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeLock));
+  assert.equal(recordOf().state, 'stopped');
+  git(folder, 'worktree', 'unlock', worktree);
+  assert.match(await resumeOf(lead), RESUMED);
+  await lead.call('stop', { member: 'worker' });
+
+  // A Claude Code member's harness outlives the service.
+  await service.close();
+  const file = join(at.folder, 'records', `${recordOf().id}.json`);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), harness: 'outliving' }));
+  await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  const again = await connect(at, { folder });
+  await again.call('take_over', { member: 'worker' });
+  assert.equal((await statusOf(again)).resumable, undefined);
+  assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
+});
+
+test('0041 claims 8 and 9: a confirmed restart resumes two ACP members, and names one it cannot resume as ending only', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const harnesses = () => {
+    const map = harnessesOf({ fake: command() });
+    const { resume, ...plain } = map.get('fake');
+    assert.equal(typeof resume, 'function');
+    map.set('plain', plain);
+    return map;
+  };
+  const service = await serve(harnesses());
+  const lead = await connect(at, { folder });
+  for (const [name, harness] of [['worker', 'fake'], ['second', 'fake'], ['third', 'plain']]) {
+    assert.match(await run(lead, { name, harness }), new RegExp(`^Started ${name}`));
+    await becomes('idle', name);
+  }
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  const says = /It ends these members, and each loses its lead: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. The new service resumes these from their sessions[^:]*: worker, second\./;
+  await until('a restart waits', async () => says.test(await lead.call('restart')));
+  assert.match(await lead.call('restart', { confirm: 'yes' }), says);
+  assert.equal(await service.done, 'restart');
+
+  await serve(harnesses());
+  await until('both were resumed', () => got('session/resume').length === 2 && recordOf('worker').state === 'idle' && recordOf('second').state === 'idle');
+  assert.equal(recordOf('third').state, 'stopped');
+  assert.deepEqual(got('session/resume').map(({ params }) => params.cwd).sort(), [recordOf('worker').worktree, recordOf('second').worktree].sort());
 });
