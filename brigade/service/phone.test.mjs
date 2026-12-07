@@ -6,7 +6,7 @@ import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -18,7 +18,7 @@ import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './pho
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
-import { PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
+import { OWNER_NAME_SAYS, PHONE_SAYS, VOICE_PAGE_SAYS } from './words.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { browser, connect } from './stand-in.mjs';
@@ -820,7 +820,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.ok(!page.text.includes('/sign-in'));
     const phone = await joined(port);
     const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
-    assert.deepEqual(view.json, { data: { state: 'ready' } });
+    assert.deepEqual(view.json, { data: { state: 'ready', host: 'the owner' } }, 'claim 14: with no display name, the phone is told the owner hosts');
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_start', inputs: {} }) })).json, { refused: PHONE_SAYS.call });
     const listed = await mod({ status: {} });
     assert.deepEqual(listed.phones.map(({ person, phone: name }) => [person, name]), [['Maya', 'Pixel']]);
@@ -941,5 +941,125 @@ test('S4.1: the voice browser hands the phone listener a page answer that refuse
     assert.equal(asked, 0);
   } finally {
     voice.close();
+  }
+});
+
+// --- claim 14: the owner's display name (S6.8) ---
+
+test('claim 14: the owner\'s display name keeps S6.1\'s rules, is no guest\'s label or joined name, lasts through off and a restart, and goes with an empty name or erase', async () => {
+  const { access, port, folder } = await serve();
+  assert.equal(access.ownerName(), undefined);
+  for (const bad of ['the owner', 'Ali]', 'a'.repeat(33), 'Аli', '---', 7]) assert.deepEqual(access.setOwnerName(bad), { refused: OWNER_NAME_SAYS.name }, String(bad));
+  for (const guest of ['Guest', 'guest 3', 'GUEST-12']) assert.deepEqual(access.setOwnerName(guest), { refused: OWNER_NAME_SAYS.guest }, guest);
+  await joined(port, 'Maya', 'Pixel');
+  for (const taken of ['Maya', 'MAYA', 'ma-ya', 'Ｍａｙａ']) assert.deepEqual(access.setOwnerName(taken), { refused: OWNER_NAME_SAYS.taken }, taken);
+  assert.equal(access.setOwnerName('Maya2'), undefined, 'S6.8.4: the fold keeps digits, so Maya2 is not Maya');
+  assert.equal(access.setOwnerName('  Ali  '), undefined);
+  assert.equal(access.ownerName(), 'Ali');
+  assert.equal(readFileSync(join(folder, 'phone-owner.json'), 'utf8'), '{"name":"Ali"}', 'S6.8.2: the name alone');
+  assert.ok(!JSON.stringify(access.status()).includes('Ali'), 'S6.8.3: never in status, whose answer reaches a mod');
+  await access.off();
+  access.close();
+  const again = openPhoneAccess({
+    folder, port: await freePort(), readNetwork: async () => ({ refused: 'unsupported' }), interfaces: () => 'a',
+    certificate: { load: async () => ({ refused: 'none' }), make: async () => false, erase: () => {} }, page: { html: '', policy: '' }, answerPage: async () => ({}),
+  });
+  opened.push(again);
+  assert.equal(again.ownerName(), 'Ali', 'kept through off and a restart');
+  assert.equal(again.setOwnerName(''), undefined);
+  assert.equal(again.ownerName(), undefined);
+  assert.ok(!existsSync(join(folder, 'phone-owner.json')), 'an empty name clears it');
+  again.setOwnerName('Ali');
+  await again.erase();
+  assert.equal(again.ownerName(), undefined);
+  assert.ok(!existsSync(join(folder, 'phone-owner.json')), 'claim 9: erase deletes it');
+});
+
+test('claim 14: a Join with the right code, or a Who\'s speaking, under the owner\'s display name is refused; a wrong code is refused first; a phone marked This is me is left out', async () => {
+  const { access, port, folder } = await serve();
+  access.setOwnerName('Ali');
+  for (const same of ['ali', 'A-LI', 'Ａｌｉ']) {
+    assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: same, phone: 'P', code: CODE }) })).json, { refused: PHONE_SAYS.ownerName }, same);
+  }
+  assert.deepEqual((await ask(port, '/join', { body: JSON.stringify({ person: 'Ali', phone: 'P', code: 'WXYZ-WXYZ' }) })).json, { refused: PHONE_SAYS.code }, 'the code is checked before the name');
+  await joined(port, 'Sam', 'Tab');
+  await joined(port, '', 'Desk');
+  access.close();
+  const store = openPhoneStore(folder);
+  const [sam, guest] = store.list();
+  assert.equal(store.rename(guest.id, 'ALI'), undefined, 'Who\'s speaking? under the display name');
+  assert.equal(store.rename(guest.id, 'Bo').person, 'Bo');
+  store.mark(sam.id, true);
+  assert.equal(store.rename(sam.id, 'Ali').person, 'Ali', 'a phone marked This is me is left out');
+  assert.equal(store.setOwner('Ali'), 'set', 'and left out of the Save check too');
+});
+
+test('claim 14: with a display name set every tag is the same byte for byte', async () => {
+  const { access, port } = await serve();
+  await joined(port, 'Ayo', 'Desk');
+  await joined(port, 'Maya', 'Pixel 8');
+  const [ayo, maya] = access.status().phones;
+  access.mark(ayo.id, true);
+  const before = [access.tagOf(ayo.id), access.tagOf(maya.id)];
+  assert.deepEqual(before, ['[voice from the owner on "Desk"]', '[voice from Maya on "Pixel 8"]']);
+  access.setOwnerName('Ali');
+  assert.deepEqual([access.tagOf(ayo.id), access.tagOf(maya.id)], before);
+});
+
+test('claim 14: in the service the popup saves the name alone, the band and the popup mark the owner\'s phone (host), a phone is told who hosts, and no phone and no mod answer gets or sets it', async () => {
+  const folder = join(work, `owner-${places++}`);
+  mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
+  const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-owner-${process.pid}-${places}` : join(folder, 's') };
+  const port = await freePort();
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = work;
+  const inBrowser = browser('win32');
+  const service = await startService({
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    phone: {
+      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      interfaces: () => 'a',
+      newCode: () => CODE,
+      certificate: { load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 }), make: async () => true, erase: () => {} },
+    },
+  });
+  const who = await connect(place, { folder: work });
+  try {
+    const mod = async phone => JSON.parse(await who.call('status', { engine: { config: work, phone } }));
+    await who.call('status', { engine: { config: work, voice: { open: { session: '0b8f2c1e-0000-4000-8000-000000000001' } } } });
+    const { call } = await inBrowser.signIn();
+    assert.deepEqual(await call('voice_multiplayer', { owner: 'Ali' }), { data: { isOn: false, owner: 'Ali', joined: [] } });
+    assert.deepEqual(await call('voice_multiplayer', { owner: 'Bo', isOn: true }), { refused: VOICE_PAGE_SAYS.tool }, 'one press changes one thing');
+    assert.deepEqual(await call('voice_multiplayer', { owner: 'you' }), { refused: OWNER_NAME_SAYS.name });
+    assert.equal((await call('voice_multiplayer', { isOn: true })).data.owner, 'Ali', 'the field opens with it');
+    const phone = await joined(port, 'Sam', 'Pixel');
+    const [{ id }] = (await mod({ status: {} })).phones;
+    await mod({ mark: { id, mine: true } });
+    const band = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
+    assert.equal(band().owner, 'Ali');
+    assert.deepEqual(band().joined, [{ person: 'Ali', phone: 'Pixel', host: true }]);
+    assert.deepEqual((await call('voice_multiplayer')).data.joined, [{ person: 'Ali', phone: 'Pixel', host: true }]);
+    assert.ok(!JSON.stringify(await mod({ status: {} })).includes('Ali'), 'no mod answer holds it');
+    const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
+    assert.equal(view.json.data.host, 'Ali');
+    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { owner: 'Sam' } }) })).json, { refused: PHONE_SAYS.call });
+    await call('voice_multiplayer', { owner: 'Noor' });
+    assert.equal(band().owner, 'Noor', 'a Save while on rewrites the band at once');
+    assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.host, 'Noor', 'and a phone reads it at its next view');
+    // No log or record in the state folder holds the name: only its own file and the band do.
+    const holding = readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile() && readFileSync(join(entry.parentPath, entry.name), 'utf8').includes('Noor'))
+      .map(entry => entry.name)
+      .sort();
+    assert.deepEqual(holding, ['network', 'phone-owner.json']);
+    await call('voice_multiplayer', { owner: '' });
+    assert.equal(band().owner, undefined, 'a Save while on rewrites the band at once');
+    assert.deepEqual(band().joined, [{ person: 'Sam', phone: 'Pixel' }]);
+    assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.host, 'the owner');
+  } finally {
+    who.close?.();
+    await service.close();
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
   }
 });
