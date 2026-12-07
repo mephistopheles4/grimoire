@@ -1678,6 +1678,56 @@ test('0043 S5.5: the agent cancels a request by its id: of two open, the other s
   assert.equal(answers('p1').length, 0);
 });
 
+test('0039 S4 over ACP (0043 S5.5): a Claude Code member\'s request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held', LIMIT, async t => {
+  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
+  // What the adapter sets in the request's `_meta.claudeCode`, from Claude Code's own tool name and server provenance.
+  const meta = (toolName, server = { name: 'brigade', source: 'dynamic' }) => ({ _meta: { claudeCode: { toolName, ...(server ? { mcpServer: server } : {}) } } });
+  const asked = request => ({ call, options: OPTIONS, request });
+  const allowed = MEMBER_CODE_TOOLS.map(tool => asked(meta(`mcp__brigade__${tool}`)));
+  const held = [
+    // Another server's tool of the same name, and the same name from a server a repository or the owner configured.
+    asked(meta('mcp__other__code_rename', { name: 'other', source: 'dynamic' })),
+    asked(meta('mcp__brigade__code_rename', { name: 'brigade', source: 'project' })),
+    asked(meta('mcp__brigade__code_rename', { name: 'brigade', source: 'user' })),
+    // The name with no server named, and a server whose name is not the tool name's.
+    asked(meta('mcp__brigade__code_rename', null)),
+    asked(meta('mcp__brigade__code_rename', { name: 'other', source: 'dynamic' })),
+    // A brigade tool that is not a code tool, and a longer name.
+    asked(meta('mcp__brigade__start')),
+    asked(meta('mcp__brigade__code_rename_extra')),
+    // The name only where the member's own text shapes it: the title, the input, or Antigravity's field.
+    { call: { ...call, title: 'mcp__brigade__code_rename' }, options: OPTIONS },
+    { call: { ...call, rawInput: { tool: 'mcp__brigade__code_rename' } }, options: OPTIONS },
+    asked({ name: 'mcp_brigade_code_rename' }),
+    // With no allow once to pick.
+    { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: meta('mcp__brigade__code_rename') },
+  ];
+  const { lead } = await claudeReady(t, { asks: [...allowed, ...held] });
+  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
+  const ask = async n => {
+    await becomes('idle');
+    await lead.call('send', { member: 'worker', message: `ask ${n}` });
+  };
+
+  assert.match(await runClaude(lead), /^Started worker/);
+  for (const n of allowed.keys()) {
+    await ask(n);
+    const sent = Date.now();
+    await until(`ask ${n} is answered`, () => answers().length === n + 1);
+    assert.ok(Date.now() - sent < 1000);
+    assert.equal(answers().at(-1), 'yes');
+    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
+  }
+  for (const n of held.keys()) {
+    const denied = prompts().filter(text => text.endsWith('Not now.')).length;
+    await ask(allowed.length + n);
+    await becomes('waiting');
+    assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
+    await until(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
+  }
+  assert.ok(!answers().slice(allowed.length).includes('yes'));
+});
+
 test('0043 claim 7: a cancelled request of any ACP member ends answered elsewhere', LIMIT, async () => {
   plan({ ask: { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS } });
   await serve();
@@ -1831,15 +1881,21 @@ test("0043 S9: a config folder's .claude.json alone approves, a .mcp.json above 
 });
 
 test("0043 S9 and 0041: a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts no Remote Control", LIMIT, async t => {
-  const { lead, setup } = await claudeReady(t, { capabilities: RESUMES });
+  // It starts in Bypass, and its resumed session is in the owner's default mode.
+  const { lead, setup } = await claudeReady(t, { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() });
   upstream('.mcp.json', JSON.stringify({ mcpServers: { unapproved: { command: 'u' } } }));
   assert.match(await runClaude(lead), /^Started worker/);
   await becomes('idle');
+  const viewOf = async () => (await lead.call('status')).split('\n').slice(1).map(line => JSON.parse(line)).find(view => view.name === 'worker');
+  const flags = view => [view.remoteControl, view.mode?.startsWith('Bypass')];
+  assert.deepEqual(flags(await viewOf()), ['started', true]);
   await lead.call('read', { member: 'worker' });
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   const remotes = prompts().filter(text => text.startsWith('/remote-control')).length;
 
   assert.match(await resumeOf(lead), RESUMED);
+  // A resume starts no Remote Control, and its session's own mode is the one status names: the first start's are gone.
+  assert.deepEqual(flags(await viewOf()), [undefined, undefined]);
   const [opened] = got('session/resume');
   assert.deepEqual(opened.params._meta, got('session/new')[0].params._meta);
   assert.deepEqual(opened.params._meta.claudeCode.options.settings.disabledMcpjsonServers, ['unapproved']);
