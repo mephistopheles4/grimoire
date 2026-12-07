@@ -21,10 +21,16 @@ test('other names in a subagent list and a cut-short account list leave a twin r
   assert.deepEqual(resolveSend('build-1', [p], false), { to: 'build-1 [aaa111]' });
 });
 
-test('every refusal is its own text and says what to do', () => {
-  const all = [REFUSE_MANY, REFUSE_NO_LOCAL, REFUSE_PARTIAL, REFUSE_TWO_LOCAL, REFUSE_UNKNOWN];
-  assert.equal(new Set(all).size, all.length);
-  for (const text of all) assert.match(text, /^Brigade: nothing was sent[^\n]*\nNEXT: [^\n]*tell the owner[^\n]*$/);
+test('every refusal is its own text and says what to do', async () => {
+  // Every REFUSE_ export, so a new one is held here without being listed (AGENTS.md, "Refusals").
+  const send = await import('../brigade/send.ts');
+  const named = Object.keys(send).filter(key => key.startsWith('REFUSE_'));
+  assert.deepEqual([REFUSE_COLD, REFUSE_MANY, REFUSE_NO_LOCAL, REFUSE_PARTIAL, REFUSE_TWO_LOCAL, REFUSE_UNKNOWN].every(text => named.some(key => send[key] === text)), true);
+  for (const key of named) assert.match(send[key], /^Brigade: nothing was sent[^\n]*\nNEXT: [A-Z][^\n]*$/, key);
+  // A name that does not resolve to one session: the owner hears of it.
+  const unresolved = named.filter(key => key !== 'REFUSE_COLD').map(key => send[key]);
+  assert.equal(new Set(unresolved).size, unresolved.length);
+  for (const text of unresolved) assert.match(text, /\nNEXT: [^\n]*tell the owner[^\n]*$/);
 });
 
 test('the only row on this machine is sent by its ref, with its Remote Control row unseen', () => {

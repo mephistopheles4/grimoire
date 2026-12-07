@@ -42,7 +42,17 @@ Beyond logs, ADRs, tests and the files loaded whole or written for people, the c
 
 - **Every refusal names its way out.** Each refusal a tool, script or hook here prints says what failed and then, on a `NEXT:` line, what to do instead, as the pact cleaner's `REFUSED` and `NEXT:` lines do; a `NOTE:` line may sit between them. A hook's deny reason, which the harness shows as one text, says both in it. A new refusal comes with its next step, or the refusal test fails.
 
-`tests/refusal-next.test.mjs` holds the Brigade service's tables of refusals and the mod's tool refusals to their next steps; the service's tests (through `whyOf` in `brigade/service/stand-in.mjs`) and `brigade/set-roster.test.ts` fail any refusal they meet without one, `tests/brigade-send.test.mjs` holds the send refusals', and `tests/agent-check-guard.test.mjs` holds the hook's. The same refusal test drives a refusal of each skill script through its command line. Out of the `NEXT:` shape, each for a reason: incantation's guard line, which the voice page reads whole and which names its step in that line; the listener's `listener error <reason>` words, which the relay matches as one line and on which incantation's `SKILL.md` stops and shows the line; and the Python workers' pipe messages, which no person or model reads.
+The checks:
+
+- `tests/refusal-next.test.mjs` holds the Brigade service's tables of refusals, the mod's tool refusals and the send's refusals to their next steps, and drives a refusal of each skill script through its command line.
+- The service's tests, through `whyOf` in `brigade/service/stand-in.mjs`, and `brigade/set-roster.test.ts` fail any refusal they meet without one.
+- `tests/brigade-send.test.mjs` holds the send's refusals, and `tests/agent-check-guard.test.mjs` the hook's.
+
+Out of the `NEXT:` line shape, each for a reason:
+
+- Incantation's guard line: the voice page reads it whole, and it names its step in that line.
+- The listener's `listener error <reason>` words: the relay matches each as one line, and incantation's `SKILL.md` stops on it and shows it.
+- The Python workers' pipe messages: no person or model reads them.
 
 ## Head-chef and the rules it runs under
 

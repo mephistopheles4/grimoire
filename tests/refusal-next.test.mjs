@@ -136,7 +136,7 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
       const quote = text[at];
       if (quote === "'" || quote === '"' || quote === '`') {
         const literal = text.slice(at, closing(text, at) + 1);
-        assert.ok(literal.includes('\\nNEXT: ') || literal.includes('${SHAPE_TAIL}'), `${file}:${line}: a deny with no NEXT line`);
+        assert.ok(/\\nNEXT: [A-Z$]/.test(literal) || literal.includes('${SHAPE_TAIL}'), `${file}:${line}: a deny with no NEXT line, or an empty one`);
       } else {
         const named = /^[\w.]+/.exec(text.slice(at))[0];
         assert.ok(FROM_SEND.has(named), `${file}:${line}: a deny of ${named}, which this test cannot read; write it as text with a NEXT line`);
@@ -144,6 +144,9 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
       denies++;
     }
     assert.ok(denies > 0, file);
+    // A deny written as `{ deny }` names no text this scan can read.
+    const shorthand = /[{,]\s*deny\s*[,}]/.exec(text);
+    assert.equal(shorthand, null, `${file}:${shorthand && text.slice(0, shorthand.index).split('\n').length}: a deny written as { deny }; write it as deny: with its text`);
   }
 });
 

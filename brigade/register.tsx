@@ -2019,7 +2019,7 @@ const ENVELOPE = ['tool', 'tool_use_id', 'agentId', 'consent']
 
 const refuse = (rule: string, next: string) => ({ deny: `set_roster refused: ${rule}. The roster file is unchanged.\nNEXT: ${next}` })
 const SHAPE_NEXT = 'Call again with the roster changed to keep that rule.'
-const STOP_KEEPING = 'Stop keeping the roster and tell the owner.'
+const STOP_KEEPING = 'Stop keeping the roster, since it may now differ from what you hold, and tell the owner.'
 // Once the write has started, a failure cannot say the file is unchanged.
 const failedAfterWrite = (why: string) => ({
   deny: `set_roster failed after the write began: ${why}. The roster may or may not have been kept.\nNEXT: ${STOP_KEEPING}`,
@@ -4011,7 +4011,7 @@ function registerFooter(on: Parameters<Register>[0]) {
 // The refusals the mod's own written tools answer when their hook
 // throws past its own catch or runs out of time.
 const ROSTER_CAUGHT = {
-  deny: 'set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept.\nNEXT: Stop keeping the roster and tell the owner.',
+  deny: 'set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept.\nNEXT: Stop keeping the roster, since it may now differ from what you hold, and tell the owner.',
 }
 const LOG_CAUGHT = {
   deny: 'log_decision refused: error: the tool failed or ran out of time. The log may or may not hold the entry.\nNEXT: Act at level 1, and tell the owner.',
