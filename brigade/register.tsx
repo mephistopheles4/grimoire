@@ -5156,8 +5156,10 @@ export const register: Register = on => {
               {ended && !terminal ? (
                 dotBox(i, c.title, look?.color)
               ) : (
+                // A desktop draws a roster card's circle, with no checkbox, so a working member
+                // shows the mark a working roster card does whatever its harness (GRIM-234).
                 <Box flexShrink={0} {...(terminal ? {} : { width: CHECK_CELLS_DESKTOP })}>
-                  <Text color={look?.color}>{look?.glyph}</Text>
+                  <Text color={look?.color}>{terminal ? look?.glyph : '○'}</Text>
                 </Box>
               )}
               <Box flexGrow={1} flexShrink={1} minWidth={0}>
