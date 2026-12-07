@@ -1634,9 +1634,8 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
     // Made new (S5.4): past `move`'s rule that a member which has ended stays so, which holds for every other call.
     member.stopping = undefined
     member.running = undefined
-    // What the first start found is not the resumed session's: it starts no Remote Control, and names its own mode (0043, S5.8).
+    // A resume starts no Remote Control (0043, S5.8). Bypass stays as the first start found it until the resume's answer names a mode.
     member.isRemote = undefined
-    member.isBypass = undefined
     member.givenUp = new AbortController()
     record.state = 'starting'
     record.stateAt = Date.now()
