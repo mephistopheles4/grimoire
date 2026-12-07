@@ -28,8 +28,8 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
   merge_group:
-  # The release job starts it by hand on release-please's branch (spec 0040,
-  # S6). Then it judges each open pull request whose head is the commit.
+  # By hand, it judges each open pull request whose head is the commit
+  # (spec 0040, S6).
   workflow_dispatch:
 
 permissions: {}

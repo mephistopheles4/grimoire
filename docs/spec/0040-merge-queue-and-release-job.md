@@ -182,7 +182,7 @@ minor or no release only.
 
 `release.yml` runs on a push to `main` and by hand (`workflow_dispatch`, on
 `main` only), one run at a time (`concurrency: release`, never cancelling a run
-in progress). It runs on the workflow's own token, in two jobs, and names no
+in progress). It runs on the workflow's own token, in one job, and names no
 environment, reads no secret or variable, and mints no other token. The `main`
 ruleset requires a pull request of that token as of any other, so the workflow
 cannot write `main`: a release reaches it only as a pull request that someone
@@ -200,16 +200,24 @@ merges.
    `chore(main): release <version>`, and brings it up to date after each
    merge. When that pull request merges, it tags the release
    `v<version>` and makes a GitHub release.
-2. **`checks`**, after it, with `actions` write and `pull-requests` read, runs
-   the pinned checkout (no credentials kept) and
-   `node scripts/release.mjs dispatch` on the runner's own Node. A pull request
-   the workflow's own token opens or updates starts no workflow, so this job
-   starts `check.yml`, `skillspector.yml`, `zizmor.yml` and `pr-title.yml`
-   (`workflow_dispatch`) on the head branch of each open release-please pull
-   request of this repository. Their jobs report on that branch's head commit,
-   which is the release pull request's head, so the ruleset's required checks
-   are met there. One refused start does not stop the others: the job names
-   each refusal and fails, with a `NEXT:` line.
+
+**The required checks on the release pull request.** The pull request that
+release-please opens or updates, as github-actions[bot] with the workflow's
+own token, starts the `pull_request` runs of `check.yml`, `skillspector.yml`,
+`zizmor.yml` and `pr-title.yml` like any other. GitHub holds them at
+`action_required` ("Approve workflows to run"), most likely under the
+repository's approval policy for contributors, which no session can read; the
+owner approves them on the pull request, and once approved they report on its
+head, where the ruleset reads its required checks. Live
+on release pull request 917 (head 30176014): the four runs were held, and
+after their approval they showed in the pull request's checks. Revision 3
+first assumed such a pull request starts no workflow and had a second job
+start the checks by hand (`workflow_dispatch`); those runs ran on the head
+commit but never showed in the pull request's checks, so that job is gone,
+and with it the release workflow's `actions: write` token. Whether the
+approval comes back on every release pull request is the next one's to show
+(C10); a way round it that does not need the owner's click loosens GitHub's
+approval gate, so it is the owner's trade-off, not built here.
 
 `pr-title`, started by hand, checks out `main` and runs its script, whatever
 ref it was started on. It has no pull request in its event: it judges each
@@ -252,6 +260,9 @@ it is required:
    history there.
 3. Add `pr-title` to the required checks, so a title that is no Conventional
    Commit, or a major the owner did not set, cannot merge.
+
+**On each release pull request**, while GitHub holds its runs, the owner
+approves them ("Approve workflows to run") before merging it (S6).
 
 No merge queue: the repository is on a personal account (S3).
 
@@ -315,12 +326,12 @@ Revision 3 retires C6, C8, C9, C11, C16, C20 and C22, which held the plan and
 - **C4.** A title that is no Conventional Commit subject, with one of the S4 types, fails `pr-title`; one that is passes.
 - **C5.** A `!` whose title the owner's account did not set last fails `pr-title`, on any branch; what release-please reads past the title (S5) in a commit's or the pull request's body fails it; in a merge group, a landing commit whose subject is not the title, or whose body carries such a marker, fails it; a change to `release-please-config.json` from a pull request the owner's account did not open fails it.
 - **C7.** A version step is one patch, minor or major: each bumps its part and resets the ones below.
-- **C12.** `release.yml` reads no secret or variable, names no environment and mints no token; it uses the workflow's own, pins release-please by commit, and only `checks` holds `actions` write, with no `contents` write.
+- **C12.** `release.yml` reads no secret or variable, names no environment and mints no token; it uses the workflow's own and pins release-please by commit.
 - **C13.** CONTRIBUTING.md, the issue tracker rules and the threat model describe the release pull request and the Conventional Commit title, not labels or `release/next`.
 - **C14.** A merge group's head ref of any shape but `gh-readonly-queue/<base>/pr-<n>-<sha>` fails the check (unused until there is a queue, S3).
 - **C15.** A manifest that is a link is refused.
 - **C17.** A branch that changes the three root manifests' versions, and release-please's records holding the version alone, and nothing else passes `check`; one that also changes anything else fails, however its commits split it; in a merge group a pull request queued behind the release is held to the release's version.
 - **C18.** release-please's config moves the `version` of the three root manifests, and its manifest holds the version they hold.
-- **C19.** The job starts `check`, `scan`, `audit` and `pr-title` by hand on each open release-please pull request of this repository, and on no other, and one refused start stops none of the others; `pr-title` started by hand judges each open pull request whose head is its commit, and only those.
+- **C19.** The release workflow starts no other workflow and holds no `actions` write: the release pull request's own `pull_request` runs of `check`, `scan`, `audit` and `pr-title` are its checks, once the owner approves them where GitHub holds them; `pr-title` started by hand judges each open pull request whose head is its commit, and only those.
 - **C21.** A pull request that moves the root version fails `pr-title` unless its head is release-please's branch in this repository and the new version is one patch, minor or major step from the base's.
 - **C10.** Done, by the owner, after S8: a release pull request opens after a merge, its required checks run, and merging it moves the version on `main` and tags the release, with no secret in the repository and no bypass on the `main` ruleset.

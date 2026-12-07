@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bumpVersion, parseTitle, titleSetBy, prFromQueueRef, judge, versionMoveProblem, dispatchChecks, makeApi, main, readManifest, ROOT_MANIFESTS, RELEASE_CHECKS, RELEASE_BRANCH_PREFIX, TYPES } from '../scripts/release.mjs';
+import { bumpVersion, parseTitle, titleSetBy, prFromQueueRef, judge, versionMoveProblem, makeApi, main, readManifest, ROOT_MANIFESTS, RELEASE_CHECKS, RELEASE_BRANCH_PREFIX, TYPES } from '../scripts/release.mjs';
 
 const OWNER = 1001;
 const AGENT = 2002;
@@ -17,19 +17,15 @@ const base = rel => (rel === ROOT_MANIFESTS[0] ? manifestText('0.305.0') : null)
 const H = 'h'.repeat(40);
 
 // A fake client: one pull request, its events, commits, files and head files.
-function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {}, open = [], landing = '' } = {}) {
-  const calls = [];
+function fakeApi({ pull = {}, events = [], commits = [], files = [], fileAt = {}, landing = '' } = {}) {
   return {
-    calls,
     pull: async n => ({ number: n, title: 'fix(GRIM-1): a thing', body: '', user: { id: AGENT }, head: { ref: 'fix/1-a-thing', sha: H, repo: { full_name: 'o/r' } }, ...pull }),
     events: async () => events,
     commits: async () => commits,
     files: async () => files.map(filename => ({ filename })),
     fileAt: async (path, sha) => fileAt[`${sha}:${path}`] ?? null,
     pullsOf: async () => [],
-    openPulls: async () => open,
     commit: async () => ({ commit: { message: landing } }),
-    dispatch: async (w, ref) => calls.push(['dispatch', w, ref]),
   };
 }
 
@@ -152,31 +148,6 @@ test('C5: release-please\'s own pull request passes with its title, and gets no 
   assert.match((await judge({ api: fakeApi({ pull: { title: 'feat(GRIM-9)!: x', head } }), repo: 'o/r', number: 9, ownerId: OWNER, read: base })).problems[0], /only the repository owner/);
 });
 
-// ---- the required checks on the release pull request (S6, C19) ----
-
-test('C19: the required checks start on each open release-please pull request of this repository, and on no other', async () => {
-  const api = fakeApi({ open: [{ head: { ref: RP, repo: { full_name: 'o/r' } } }, { head: { ref: 'fix/1-x', repo: { full_name: 'o/r' } } }, { head: { ref: RP, repo: { full_name: 'fork/r' } } }] });
-  assert.deepEqual(await dispatchChecks({ api, repo: 'o/r' }), { refs: [RP], failed: [] });
-  assert.deepEqual(api.calls, RELEASE_CHECKS.map(w => ['dispatch', w, RP]));
-  assert.deepEqual(RELEASE_CHECKS, ['check.yml', 'skillspector.yml', 'zizmor.yml', 'pr-title.yml']);
-  // A branch that only starts with release-please's name is not its.
-  const other = fakeApi({ open: [{ head: { ref: `${RP}-z`, repo: { full_name: 'o/r' } } }] });
-  assert.deepEqual(await dispatchChecks({ api: other, repo: 'o/r' }), { refs: [], failed: [] });
-});
-
-test('C19: one refused start does not stop the others, and the command fails naming it', async t => {
-  const second = `${RP}--components--grimoire`;
-  const api = fakeApi({ open: [{ head: { ref: RP, repo: { full_name: 'o/r' } } }, { head: { ref: second, repo: { full_name: 'o/r' } } }] });
-  const started = [];
-  api.dispatch = async (w, ref) => {
-    if (ref === RP) throw Object.assign(new Error('no'), { status: 422 });
-    started.push(w);
-  };
-  const { env, dir } = envFor(t, { GITHUB_TOKEN: 't' });
-  assert.equal(await main('dispatch', { env, api: () => api, root: dir }), 1);
-  assert.deepEqual(started, RELEASE_CHECKS);
-});
-
 // ---- the commands, as the workflows run them ----
 
 function envFor(t, extra) {
@@ -276,11 +247,19 @@ test('C12: the release workflow holds no secret, variable, environment or app to
   assert.doesNotMatch(w, /create-github-app-token/);
   assert.match(w, /googleapis\/release-please-action@[0-9a-f]{40} # v5\.0\.0/);
   assert.match(w, /token: \$\{\{ github\.token \}\}/);
-  // Only the job that starts the checks holds actions write; it holds no contents write.
-  const [rel, checks] = w.split(/^  checks:\n/m);
-  assert.doesNotMatch(rel, /actions: write/);
-  assert.match(checks, /actions: write/);
-  assert.doesNotMatch(checks, /contents: write/);
+});
+
+test('C19: the release workflow starts no other workflow: the release pull request\'s own pull_request runs are its checks', () => {
+  const w = workflow('release.yml');
+  // One job, release, whose only step is the pinned release-please action.
+  const jobs = w.slice(w.search(/^jobs:\n/m));
+  assert.deepEqual([...jobs.matchAll(/^ {2}([\w-]+):\s*$/gm)].map(m => m[1]), ['release']);
+  assert.deepEqual([...w.matchAll(/uses:\s*(\S+)/g)].map(m => m[1].split('@')[0]), ['googleapis/release-please-action']);
+  assert.doesNotMatch(w, /\brun:/);
+  assert.doesNotMatch(w, /write-all|actions:\s*["']?write/);
+  // The workflows whose jobs the ruleset requires, each started by a pull request.
+  assert.deepEqual(RELEASE_CHECKS, ['check.yml', 'skillspector.yml', 'zizmor.yml', 'pr-title.yml']);
+  for (const name of RELEASE_CHECKS) assert.match(workflow(name), /^on:\n(?:.*\n)*?  pull_request:\n/m, name);
 });
 
 test('C18: release-please bumps the three root manifests from one record of the version', () => {
