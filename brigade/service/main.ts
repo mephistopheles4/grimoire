@@ -9,11 +9,12 @@ import { spawn } from 'node:child_process'
 import { acpHarnesses } from './acp.ts'
 import { claudeAdapter } from './claude.ts'
 import { runEdited } from './edited.ts'
+import { codexHome } from './ports.ts'
 import { CLAUDE_CODE, readSettings, VERSION } from './names.ts'
 import { openFiles } from './files.ts'
 import { logEnds, startService } from './service.ts'
 import { ownOptions, runShim } from './shim.ts'
-import { readAgyUsage } from './usage.ts'
+import { readAgyUsage, readCodexUsage } from './usage.ts'
 
 const [role, folder, address] = process.argv.slice(2)
 
@@ -25,7 +26,7 @@ if (role === 'launch') {
   // Installed before the start, so a crash or a signal during it writes its line too; a signal before the service exists ends the process.
   let service: Awaited<ReturnType<typeof startService>> | undefined
   logEnds(process, openFiles(folder).error, () => (service ? service.close() : process.exit(0)))
-  service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder) })
+  service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder), readCodex: readCodexUsage(codexHome()) })
   await service?.done
   process.exit(0)
 } else if (role === 'edited') {

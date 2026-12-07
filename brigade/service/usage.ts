@@ -1,9 +1,10 @@
 // The usage the Brigade panel draws (GRIM-126 and GRIM-127): each Claude Code member's
 // context, cache and burn, and the account's plan limits. The mod writes both to files
-// in the plugin's data folder (../writer.ts). Antigravity limits come from its CLI, for
-// the owner's panel alone. Which plans the owner opened in the panel is kept here too.
+// in the plugin's data folder (../writer.ts). Antigravity limits come from its CLI, and
+// Codex limits from the tail of its newest session transcript (GRIM-250), for the
+// owner's panel alone. Which plans the owner opened in the panel is kept here too.
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkPlan, checkSummary, compactionLine, compactWindowFrom, HOUR_SUMMARY_MS, INSTALL_NAME, isoTime, MAX_PLAN_BYTES, MAX_SETTINGS_BYTES, MAX_SUMMARY_BYTES, shiftBurn } from '../view.ts'
 import type { PlanLimit, Summary } from '../view.ts'
@@ -30,6 +31,9 @@ type ShownLimit = PlanLimit | { percent: 0; resetsAt?: undefined }
 export type ShownPlan = { key?: string; harness: string; name: string; isOpen: boolean; readAt: number; hours?: ShownLimit; week?: ShownLimit }
 type AgyPlan = Omit<ShownPlan, 'isOpen' | 'key'> & { key: string }
 export type ReadAgyUsage = () => Promise<string | undefined>
+/** Codex's two limits, and when Codex wrote them down. */
+export type CodexReading = { readAt: number; hours?: PlanLimit; week?: PlanLimit }
+export type ReadCodexUsage = () => CodexReading | undefined
 
 export type Usage = {
   /** The numbers of each member that has any, by the member's id. */
@@ -40,11 +44,12 @@ export type Usage = {
 }
 
 const CLAUDE = 'claude'
+const CODEX = 'codex'
 const AGY_GROUPS = [
   { id: 'gemini', key: 'antigravity-gemini', name: 'Gemini' },
   { id: '3p', key: 'antigravity-claude-gpt', name: 'Claude and GPT' },
 ]
-export const PLAN_KEYS: readonly string[] = [CLAUDE, ...AGY_GROUPS.map(({ key }) => key)]
+export const PLAN_KEYS: readonly string[] = [CLAUDE, ...AGY_GROUPS.map(({ key }) => key), CODEX]
 const AGY_REFRESH_MS = 5 * 60000
 const AGY_TIMEOUT_MS = 10000
 const AGY_MAX_BYTES = 64 * 1024
@@ -80,6 +85,113 @@ function agyPlans(raw: string, readAt: number): AgyPlan[] | undefined {
     const week = limit(id, 'weekly')
     return hours || week ? [{ key, harness: 'antigravity', name, readAt, hours, week }] : []
   })
+}
+
+// --- Codex (GRIM-250) ---
+
+const CODEX_WINDOWS: Readonly<Record<number, 'hours' | 'week'>> = { 300: 'hours', 10080: 'week' }
+/** Day folders looked in, newest first: a week and a day covers the weekly window. */
+const CODEX_DAYS = 8
+/** Transcripts tried, newest first, before giving up on figures. */
+const CODEX_FILES = 3
+const CODEX_TAIL = 256 * 1024
+const CODEX_REFRESH_MS = 60000
+const NUMBERED = /^\d{1,4}$/
+const ROLLOUT = /^rollout-[\w.-]{1,200}\.jsonl$/
+
+/** The folders in a folder whose names are numbers, the highest first. A link is not followed. */
+function numberedFolders(folder: string): string[] {
+  return namesIn(folder)
+    .filter(name => NUMBERED.test(name))
+    .sort((a, b) => Number(b) - Number(a))
+    .map(name => join(folder, name))
+    .filter(path => lstatSync(path, { throwIfNoEntry: false })?.isDirectory())
+}
+
+/** The newest rollout transcripts in Codex's `sessions/<year>/<month>/<day>` folders. */
+function newestRollouts(sessions: string): string[] {
+  const days: string[] = []
+  for (const year of numberedFolders(sessions))
+    for (const month of numberedFolders(year))
+      for (const day of numberedFolders(month)) if (days.push(day) >= CODEX_DAYS) break
+  return days
+    .slice(0, CODEX_DAYS)
+    .flatMap(day => namesIn(day).filter(name => ROLLOUT.test(name)).map(name => join(day, name)))
+    .flatMap(path => {
+      const stats = lstatSync(path, { throwIfNoEntry: false })
+      return stats?.isFile() ? [{ path, at: stats.mtimeMs }] : []
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, CODEX_FILES)
+    .map(({ path }) => path)
+}
+
+/** The last bytes of a file, from its first whole line. */
+function tail(path: string): string {
+  const fd = openSync(path, 'r')
+  try {
+    const size = fstatSync(fd).size
+    const length = Math.min(size, CODEX_TAIL)
+    const bytes = Buffer.alloc(length)
+    readSync(fd, bytes, 0, length, size - length)
+    const text = bytes.toString('utf8')
+    return length < size ? text.slice(text.indexOf('\n') + 1) : text
+  } finally {
+    closeSync(fd)
+  }
+}
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+/** One limit of a `token_count` event, as the panel draws it. */
+function codexLimit(raw: { used_percent?: unknown; resets_at?: unknown; resets_in_seconds?: unknown }, at: number): PlanLimit | undefined {
+  const used = raw.used_percent
+  if (!finite(used) || used < 0 || used > 100) return undefined
+  const resetsAt = finite(raw.resets_at) ? raw.resets_at * 1000 : finite(raw.resets_in_seconds) ? at + raw.resets_in_seconds * 1000 : undefined
+  return resetsAt !== undefined && resetsAt > 0 ? { percent: used, resetsAt } : undefined
+}
+
+/** The newest `token_count` event of a transcript's tail that has figures. Codex writes `rate_limits: null` when it has none. */
+function codexFigures(text: string): CodexReading | undefined {
+  const lines = text.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i]!.includes('"token_count"')) continue
+    let doc
+    try {
+      doc = JSON.parse(lines[i]!)
+    } catch {
+      continue
+    }
+    const event = doc?.payload ?? doc
+    const limits = event?.type === 'token_count' ? event.rate_limits : undefined
+    if (!limits || typeof limits !== 'object' || (limits.limit_id != null && limits.limit_id !== CODEX)) continue
+    const readAt = typeof doc.timestamp === 'string' ? isoTime(doc.timestamp) : undefined
+    if (readAt === undefined) continue
+    const shown: CodexReading = { readAt }
+    for (const raw of [limits.primary, limits.secondary]) {
+      const window = raw && typeof raw === 'object' ? CODEX_WINDOWS[raw.window_minutes] : undefined
+      const limit = window && codexLimit(raw, readAt)
+      if (window && limit && shown[window] === undefined) shown[window] = limit
+    }
+    if (shown.hours || shown.week) return shown
+  }
+  return undefined
+}
+
+/** Reads the figures Codex keeps in its own transcripts under its home folder. Only the figures are kept; a transcript's words are not. */
+export function readCodexUsage(home: string): ReadCodexUsage {
+  const sessions = join(home, 'sessions')
+  return () => {
+    for (const path of newestRollouts(sessions)) {
+      try {
+        const found = codexFigures(tail(path))
+        if (found) return found
+      } catch {
+        // An unreadable transcript gives way to the next one.
+      }
+    }
+    return undefined
+  }
 }
 
 const SESSION_FILE = /^([0-9a-f]{8})-[0-9a-f-]{27}\.json$/
@@ -142,12 +254,24 @@ function graphs(members: readonly DispatchRecord[]): Map<string, Graph> {
   )
 }
 
-export function openUsage({ folder, readAgy }: { folder: string; readAgy?: ReadAgyUsage }): Usage {
+export function openUsage({ folder, readAgy, readCodex }: { folder: string; readAgy?: ReadAgyUsage; readCodex?: ReadCodexUsage }): Usage {
   const files = openFiles(folder)
   const choices = join(folder, 'panel.json')
   let agy: AgyPlan[] = []
   let agyNext = 0
   let isReadingAgy = false
+  let codex: CodexReading | undefined
+  let codexNext = 0
+
+  function refreshCodex(now: number) {
+    if (!readCodex || now < codexNext) return
+    codexNext = now + CODEX_REFRESH_MS
+    try {
+      codex = readCodex()
+    } catch {
+      codex = undefined
+    }
+  }
 
   async function refreshAgy(now: number) {
     if (!readAgy || isReadingAgy || now < agyNext) return
@@ -189,6 +313,11 @@ export function openUsage({ folder, readAgy }: { folder: string; readAgy?: ReadA
       for (const { hours, week, ...group } of agy) {
         const limits = [hours, week].map(limit => limit && (limit.resetsAt === undefined || limit.resetsAt > now) ? limit : undefined)
         if (limits.some(Boolean)) shown.push({ ...group, isOpen: open.includes(group.key), ...(limits[0] ? { hours: limits[0] } : {}), ...(limits[1] ? { week: limits[1] } : {}) })
+      }
+      refreshCodex(now)
+      if (codex && codex.readAt <= now + AHEAD_MS) {
+        const [hours, week] = [codex.hours, codex.week].map(limit => (limit && limit.resetsAt > now ? limit : undefined))
+        if (hours || week) shown.push({ harness: CODEX, name: 'Codex', isOpen: open.includes(CODEX), readAt: codex.readAt, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
       }
       return shown
     },
