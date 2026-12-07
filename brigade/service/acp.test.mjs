@@ -98,7 +98,8 @@ async function serve(harnesses = harnessesOf({ fake: command() }), settings = DE
 
 const run = (who, fields) => who.call('start', request({ harness: 'fake', name: 'worker', folder, ...fields }));
 const seen = () => {
-  const lines = existsSync(join(seat, 'seen.jsonl')) ? readFileSync(join(seat, 'seen.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  // The agent may be in the middle of a line: only those that end in a newline are whole.
+  const lines = existsSync(join(seat, 'seen.jsonl')) ? readFileSync(join(seat, 'seen.jsonl'), 'utf8').split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)) : [];
   for (const { pid } of lines) if (pid) agents.add(pid);
   return lines;
 };
