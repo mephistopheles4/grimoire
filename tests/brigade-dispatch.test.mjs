@@ -68,6 +68,18 @@ test('claim 19: a record the service wrote is read whole but for what the member
   assert.equal((await load(memory)).members[0].state, 'waiting');
 });
 
+test('0046 C9: a record with no issue is read, with no issue key; an issue that is not text leaves the record unread', async () => {
+  const { id } = save({ issue: undefined, name: 'no-issue' });
+  const member = (await load()).members.find(m => m.id === id);
+  assert.ok(member, 'a record with no issue is read');
+  assert.ok(!('issue' in member));
+  const bad = save({ issue: 7, name: 'number-issue' });
+  const read = await load();
+  assert.equal(read.members.find(m => m.id === bad.id), undefined);
+  assert.equal(read.complete, false);
+  rmSync(join(folder, 'records', `${bad.id}.json`));
+});
+
 test("GRIM-159 claim 1: a Codex member's session gives the link of its chat when it has the form of a chat's id, and no other session does", async () => {
   const session = '0A1B2C3D-0000-4000-8000-00000000000a';
   const link = 'codex://threads/0a1b2c3d-0000-4000-8000-00000000000a';

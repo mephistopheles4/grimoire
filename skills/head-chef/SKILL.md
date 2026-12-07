@@ -602,24 +602,27 @@ Limits:
 
 ## The start prompt
 
-On a background start the start tool fills in the issue, the repository and
-the lead's name from its fields and sends the prompt as written; its `lead` field is your own name, exactly as the first line of your session list gives
-it. On a Desktop start you fill them in yourself, the same way, and send it
-as written:
+On a background start the start tool fills in the issue and the repository
+from its fields, and your own session name, which it reads from your session
+itself, and sends the prompt as written. On a Desktop start you fill them in
+yourself, the same way, and send it as written:
 
 ```text
-Your work is issue <issue id> on <repository>, in the project's tracker. Send your questions and reports to <lead name>.
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is the session named "<lead name>": send your questions and reports there.
 ```
 
-When the work is a Linear item, the `issue` field holds its identifier, such as
-`PACT-12`, and the first sentence is `Your work is Linear item <identifier>
-for <owner/repository>.`; the rest is the same.
+`<issue>` is the work's issue as its tracker names it: a key such as
+`PROJ-123`, a number such as `543` or `#543`, or a link. With no issue, the
+first sentence is `Your work is in <repository>, and your lead's first message
+says what it is.`; the rest is the same. `<repository>` is `owner/name` on
+GitHub, or `host/path` on any other git host. Your name is written as a JSON
+string: in double quotes, with any `"` or `\` in it escaped.
 
 A background start may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text
-Your work is issue <issue id> on <repository>, in the project's tracker. Send your questions and reports to <lead name>. <lead name>, not the owner, adds: <note>
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is the session named "<lead name>": send your questions and reports there. Your lead, not the owner, adds: <note>
 ```
 
 The note is one fact the member needs at the start, in your own words. For
@@ -636,10 +639,7 @@ begin. It never carries:
 The tool refuses a note, in fixed words that never quote it, when it is not
 one sentence of 1 to 200 characters on one line. A note holds only ASCII
 letters, digits, single spaces and `, ; ( ) - '`, and ends in a full stop. It holds no colon. It holds one commit at most, and
-only straight after the word `commit`. It holds none of a fixed list of
-words, such as lead, report, send, message, instead, ask, reply, answer,
-question, post, comment, publish, risk, accept and merge, in the forms the
-tool lists. It holds no name of a live
+only straight after the word `commit`. It holds no name of a live
 session or a card, except the new member's and your own. The bounds guard
 against mistakes and not against an attacker: a synonym, a person or a work
 redirect in plain words still passes. The label is a line of prose, not a
@@ -721,7 +721,7 @@ nothing beyond the roster and your decision log. Call
 a start, a report taken, a decision sent, a new question for the owner, a
 merge, a cleanup. Never leave it for later. A refused call is said once in
 your next report, and you carry on. A card's `work` names the repository and
-the issue number or Linear identifier only. A card's `status` is `working`, `idle`, `done` or `stopped`.
+the issue, as its tracker names it, only. A card's `status` is `working`, `idle`, `done` or `stopped`.
 Write `idle` for a member that has reported and waits on the owner or on you,
 and `working` again when it resumes; put what the owner must do in a to-do.
 While an idle member's last report waits on you (a document to read, a question,

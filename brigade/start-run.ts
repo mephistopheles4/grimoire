@@ -20,18 +20,19 @@ export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' 
 
 export type { Known } from './start.ts'
 
-/** What only the mod's engine holds, sent with a start (S5.2): its own session id and the names in use. It has checked that `lead` is the caller's own name. */
-export type EngineFacts = Known & { session: string }
+/** What only the mod's engine holds, sent with a start (S5.2): its own session id, the names in use, and the caller's own session name
+ *  as its session file gives it, which names the member's lead (spec 0046, S2.1). */
+export type EngineFacts = Known & { session: string; leadName: string }
 
 /** What the mod's `engine` input holds for a start. `config` is its session's Claude Code config folder. */
 export type EngineInput = EngineFacts & { config: string }
 
 /** The facts in a start's `engine` input, or undefined when it holds anything else. */
 export function engineFacts(value: unknown): EngineFacts | undefined {
-  const { session, titles, sessionNames, tried, isComplete } = (value ?? {}) as { [key: string]: unknown }
+  const { session, titles, sessionNames, tried, isComplete, leadName } = (value ?? {}) as { [key: string]: unknown }
   const isList = (v: unknown) => Array.isArray(v) && v.every(one => typeof one === 'string')
-  const isWhole = typeof session === 'string' && SESSION_ID.test(session) && [titles, sessionNames, tried].every(isList) && typeof isComplete === 'boolean'
-  return isWhole ? ({ session, titles, sessionNames, tried, isComplete } as EngineFacts) : undefined
+  const isWhole = typeof session === 'string' && SESSION_ID.test(session) && [titles, sessionNames, tried].every(isList) && typeof isComplete === 'boolean' && typeof leadName === 'string'
+  return isWhole ? ({ session, titles, sessionNames, tried, isComplete, leadName } as EngineFacts) : undefined
 }
 
 /** What the service answers the mod's start, as JSON. */

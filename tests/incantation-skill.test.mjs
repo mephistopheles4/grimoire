@@ -367,9 +367,9 @@ test('the skill is under 500 lines and its frontmatter holds only the keys the c
   assert.deepEqual(keys, ['name', 'description', 'argument-hint', 'disable-model-invocation']);
   // The frontmatter keeps the model from starting the skill on its own.
   assert.match(front, /^disable-model-invocation: true$/m);
-  // GRIM-172: the hint after the typed name holds the words the description says start it, in order. Then come the mod's own, for the page in a browser (GRIM-176).
+  // GRIM-172: the hint after the typed name holds the words the description says start it, in order. Then come the mod's own, for the page in a browser (GRIM-176) and its mic (GRIM-269).
   const words = /typed \/incantation, \/incantation ([^.]+)\./.exec(front)[1].split(/, | or /);
-  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)[1], `[${[...words, 'browser', 'browser off', 'browser on'].join(' | ')}]`);
+  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)[1], `[${[...words, 'browser', 'browser off', 'browser on', 'page-mic on', 'page-mic off'].join(' | ')}]`);
   // GRIM-72 (r291): the start-or-install stop stays cut, in the skill and its contract.
   assert.doesNotMatch(text, /start or install/);
   assert.doesNotMatch(readFileSync(join(SKILL, 'references', 'CONTRACT.md'), 'utf8'), /start or install/);

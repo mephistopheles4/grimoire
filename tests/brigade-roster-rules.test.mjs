@@ -1179,16 +1179,33 @@ test('#567 C9: the roster reference, the skill and the contract give the comment
   assert.match(log, /the lead's decisions 426, 436 and 487 at level 3, not the owner's words; the lead accepts the E84 widening there and flags it big/);
 });
 
+test('0046 C10: the start texts assume no tracker or host, and the note keeps no list of banned words', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const title of ['SKILL.md: The start prompt', 'SKILL.md: Starting a session', 'references/starting.md: Starting a session', 'references/starting.md: When a start is refused']) {
+    const text = await scheduleOf(title);
+    assert.doesNotMatch(text, /linear/i, title);
+    // GitHub is named only as the host that owner/name means.
+    assert.doesNotMatch(text.replace(/`?owner\/name`? on GitHub/g, ''), /github/i, title);
+    assert.doesNotMatch(text, /fixed list of words/, title);
+  }
+  const security = (await readFile(new URL('../docs/security/brigade.md', import.meta.url), 'utf8')).split('\n').find(line => line.startsWith('- **The start prompt.**'));
+  assert.ok(security);
+  assert.doesNotMatch(security, /linear|github/i);
+  assert.match(security, /an issue in any tracker, as a key, a number or a link, or none/);
+});
+
 test('#578 C5: the contract, the skill, the Desktop page and the README give the start note; the contract is 1.32.0 or later, with its row', async () => {
   const { readFile } = await import('node:fs/promises');
   const read = p => readFile(new URL(`../skills/head-chef/${p}`, import.meta.url), 'utf8').then(t => t.replace(/\s+/g, ' '));
-  const label = /<lead name>, not the owner, adds: <note>/;
+  // Spec 0046: the label no longer repeats the lead's name.
+  const label = /Your lead, not the owner, adds: <note>/;
   assert.match(await read('SKILL.md'), label);
   const contract = await read('references/CONTRACT.md');
   assert.match(await scheduleOf('SKILL.md: The start prompt'), label);
   assert.match(contract, /^# .*?Version: (?:1\.(?:3[2-9]|[4-9]\d)|[2-9]\.\d+)\.\d+ /);
   assert.match(await read('references/desktop.md'), /You may add one note after it, written, labelled and bounded as "The start prompt" in `SKILL.md` says/);
-  assert.match(await read('references/starting.md'), /optionally a `note`/);
+  // Spec 0046: the issue became optional too, so the note follows it.
+  assert.match(await read('references/starting.md'), /optionally an `issue` .*? and a `note`, one short sentence/);
   assert.match(await read('README.md'), /one short note from the head chef, labelled as the head chef's words and not yours/);
   assert.match(await read('references/contract.changelog.md'), /\| 1\.32\.0 \| [0-9-]+ \| \*Proposed\.\* A background start may carry one `note`/);
 });

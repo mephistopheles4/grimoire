@@ -291,7 +291,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 ### In a browser
 
-On Windows you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
+On Windows, macOS and Linux you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
 Codex app and Claude Code. In the Antigravity app press **Open in browser** at the end of **Sessions**. In a Claude Code
 lead press **Open in browser** at the end of the pane's **Sessions**, or type `/brigade browser` at the prompt, on that
 computer. The button answers in the pane with the command's words. The Codex app opens none, but its chats are in the list. The

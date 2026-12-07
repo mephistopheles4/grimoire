@@ -16,7 +16,7 @@ import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
+import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mjs';
 import { codexFigures, openUsage, readCodexUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
 
@@ -788,7 +788,7 @@ async function inBrowser(web, lead, id) {
 }
 const says = (given, why) => assert.deepEqual(given, { refused: `Refused: ${why}.` });
 
-test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or off Windows', async t => {
+test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or on a system with no opener', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   assert.equal((await lead.snapshot()).canOpenBrowser, true);
@@ -800,7 +800,7 @@ test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks,
   assert.equal(web.links.length, 1);
 
   at = { folder: join(work, `data-${count++}`), address: `${at.address}x` };
-  const elsewhere = await serveWeb(t, 'linux');
+  const elsewhere = await serveWeb(t, 'freebsd');
   const other = await app();
   assert.equal((await other.snapshot()).canOpenBrowser, undefined);
   assert.deepEqual((await other.press('panel_open_browser')).structuredContent, { isOpen: false, said: WEB_SAYS.unsupported });
@@ -906,7 +906,6 @@ const CHAT_LINK = `codex://threads/${CHAT}`;
 
 /** A service whose opener only notes what it was given. */
 async function serveOpener(t, { platform = 'win32', fails = false } = {}) {
-  process.env.SystemRoot ??= 'C:\\Windows';
   const opened = [];
   const start = (program, args, { shell = false }) => {
     opened.push({ program, args, shell });
@@ -914,7 +913,7 @@ async function serveOpener(t, { platform = 'win32', fails = false } = {}) {
     setImmediate(() => (fails ? opener.emit('error', new Error('none')) : opener.emit('spawn')));
     return opener;
   };
-  const service = await serve({ web: { platform, start } });
+  const service = await serve({ web: { platform, start, windowsFolder: WINDOWS_FOLDER } });
   t.after(() => service.close());
   return opened;
 }
@@ -952,7 +951,7 @@ test("GRIM-159 claims 2 and 3: a press starts the opener once, with the chat's l
   isRefused(await lead.tool('panel_open_member', { member: own }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
   assert.deepEqual(opened, []);
   assert.equal((await lead.press('panel_open_member', { member: own })).isError ?? false, false);
-  assert.deepEqual(opened, [{ program: `${process.env.SystemRoot}\\explorer.exe`, args: [CHAT_LINK], shell: false }]);
+  assert.deepEqual(opened, [{ program: `${WINDOWS_FOLDER}\\explorer.exe`, args: [CHAT_LINK], shell: false }]);
 });
 
 test('GRIM-159 claim 2: on macOS its own opener gets the link, and on Linux there is nothing to press', async t => {

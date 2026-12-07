@@ -116,6 +116,7 @@ function connectHost() {
     ended: 'Voice ended at the PC.',
     mutedAtPc: 'The computer is muted, so nobody hears this phone. Unmute at the computer to be heard.',
     dropped: 'The computer stopped hearing this phone for 5 seconds and took back the mic. Press Use this phone again.',
+    failed: 'The computer did not answer. Try again.',
   };
   /** The mic while this phone holds it: the audio graph, the socket, its own mute and the lines playing. */
   const sound = { isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };
@@ -125,7 +126,9 @@ function connectHost() {
   const leaveButton = el('button', { class: 'button', type: 'button', hidden: '' }, 'Stop using this phone');
   const holds = el('p', { class: 'soft', 'aria-live': 'polite' });
   const bad = el('p', { class: 'bad', role: 'alert' });
-  const bar = el('section', { class: 'phone-mic', 'aria-label': "This phone's mic" }, el('p', { class: 'hint' }, SAYS.provider), asked, useButton, leaveButton, holds, bad);
+  const shareButton = el('button', { class: 'button', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'phone-share' }, 'Share this room');
+  const sharing = el('div', { id: 'phone-share', class: 'phone-share', hidden: '' });
+  const bar = el('section', { class: 'phone-mic', 'aria-label': "This phone's mic" }, el('p', { class: 'hint' }, SAYS.provider), asked, useButton, leaveButton, holds, bad, shareButton, sharing);
 
   const shown = (node, isShown) => (isShown ? node.removeAttribute('hidden') : node.setAttribute('hidden', ''));
   function drawBar() {
@@ -234,6 +237,47 @@ function connectHost() {
 
   useButton.addEventListener('click', () => void use());
   leaveButton.addEventListener('click', () => void stopUsing());
+
+  // --- sharing the room (S6.1): the QR code and the code, as the PC's popup shows them ---
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  /** Shows this on's code, asked of the computer, and the QR code of this address with it; a second press hides them. */
+  async function share() {
+    if (shareButton.getAttribute('aria-expanded') === 'true') {
+      sharing.textContent = '';
+      shown(sharing, false);
+      shareButton.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const answer = await post('/call', { tool: 'phone_share' }).then(given => (given.ok ? given.json() : {}), () => ({}));
+    const code = answer?.data?.code;
+    if (typeof code !== 'string' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
+      bad.textContent = typeof answer?.refused === 'string' ? answer.refused : SAYS.failed;
+      return;
+    }
+    bad.textContent = '';
+    const modules = qrModules(`${location.origin}/#join=${code}`);
+    const parts = [];
+    if (modules) {
+      const size = modules.length + 8;
+      const picture = document.createElementNS(SVG, 'svg');
+      for (const [name, value] of Object.entries({ viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'QR code of this address, with the code', 'shape-rendering': 'crispEdges' })) picture.setAttribute(name, value);
+      const path = document.createElementNS(SVG, 'path');
+      path.setAttribute('d', qrPath(modules));
+      path.setAttribute('fill', '#000');
+      picture.append(path);
+      parts.push(picture);
+    }
+    parts.push(
+      el('p', { class: 'join-code' }, 'Code ', el('span', { class: 'line', translate: 'no' }, code)),
+      el('p', { class: 'small soft' }, `Scan it with another phone's camera: the code comes with it. Or open ${location.host} and type the code.`),
+    );
+    sharing.textContent = '';
+    sharing.append(...parts);
+    shown(sharing, true);
+    shareButton.setAttribute('aria-expanded', 'true');
+  }
+  shareButton.addEventListener('click', () => void share());
 
   /** A view of the page, as this phone has it: its own mute, never the computer's (S8.3), and who holds the mic (S6.7). */
   function seen(given) {
