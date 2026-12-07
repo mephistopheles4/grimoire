@@ -238,10 +238,12 @@ function claudeFileRefusal(command: readonly string[], folder: string): string |
 async function claudeProgramRefusal(folder: string, runs: typeof run): Promise<string | undefined> {
   const program = claudePath(folder)
   if (!program) return isShimOnly('claude', folder) ? REFUSALS.claudeShim : REFUSALS.claudeProgram
-  return (await claudeVersion(program, runs)) ? undefined : REFUSALS.claudeOld
+  if (await claudeVersion(program, runs)) return undefined
+  // npm's package keeps a placeholder claude.exe until its install script runs: then the advice is to reinstall.
+  return isShimOnly('claude', folder) ? REFUSALS.claudeShim : REFUSALS.claudeOld
 }
 
-/** Whether Windows has the program only as an npm `.cmd` shim, with no native program beside it that the adapter could run. */
+/** Whether Windows has the program only as an npm `.cmd` shim, so any program found came from beside it. */
 const isShimOnly = (name: string, folder: string): boolean => {
   const found = programPath(name, folder)
   return 'why' in found && found.why === SHIM_ONLY

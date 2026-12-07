@@ -49,7 +49,7 @@ export const REFUSALS = {
   claudeShape: "harness: the command for claude-code is not a program and one full path, that of the adapter's dist/index.js",
   claudeAdapter: "harness: the adapter's file in the command for claude-code is not there, or is inside the folder",
   claudeProgram: 'harness: Claude Code itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
-  claudeShim: "harness: on Windows Claude Code was found only as npm's .cmd launcher, and its package holds no claude.exe beside it",
+  claudeShim: "harness: on Windows Claude Code was found only as npm's .cmd launcher, and its package holds no claude.exe that runs",
   claudeOld: 'harness: Claude Code is older than 2.1.328, or its version could not be read',
   claudeTrust: "folder: the owner has not trusted this exact folder in Claude Code, or Claude Code's .claude.json could not be read",
   closing: 'the service is ending',

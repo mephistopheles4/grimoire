@@ -1375,7 +1375,7 @@ test('0043 claim 1: each refusal of a Claude Code start fires for its case, with
   rmSync(setup.claude);
   await refused(setup.harnesses(), 'claudeProgram');
   // GRIM-285 F6: npm's .cmd launcher with no claude.exe in its package gets its own refusal; with one, that claude.exe is the
-  // Claude Code the service runs, so its version is the next check.
+  // Claude Code the service runs, so its version is the next check, and one that gives none is npm's placeholder.
   if (WINDOWS) {
     const bin = dirname(setup.claude);
     writeFileSync(join(bin, 'claude.cmd'), '');
@@ -1384,8 +1384,8 @@ test('0043 claim 1: each refusal of a Claude Code start fires for its case, with
     mkdirSync(dirname(native), { recursive: true });
     writeFileSync(native, '');
     setup.state.version = undefined;
-    await refused(setup.harnesses(), 'claudeOld');
-    assert.equal(setup.ran.at(-1)[0], native, "the version is asked of npm's claude.exe");
+    await refused(setup.harnesses(), 'claudeShim');
+    assert.equal(setup.ran.at(-1)[0], native, "the version is asked of npm's claude.exe, and the placeholder one that does not answer is told to reinstall");
     setup.state.version = '2.1.337';
     rmSync(join(bin, 'node_modules'), { recursive: true });
     rmSync(join(bin, 'claude.cmd'));
