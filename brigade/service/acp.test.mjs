@@ -16,7 +16,7 @@ import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
-import { connect, request } from './stand-in.mjs';
+import { connect, request, whyOf } from './stand-in.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
@@ -133,7 +133,7 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
   mkdirSync(inner);
   mkdirSync(sibling, { recursive: true });
 
-  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Antigravity\. They must open it in Antigravity's terminal and trust it, or add it as a project in the Antigravity app/;
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Antigravity\.$/;
   const unread = /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/;
   assert.match(await start(), unread, 'no file');
   for (const text of ['{', '{}', '{"trustedWorkspaces":"all"}', '{"trustedWorkspaces":[1]}', 'null']) {
@@ -225,6 +225,40 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.match(await run(lead), /^Refused: name: a branch with this name exists/);
 });
 
+test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel card', LIMIT, async () => {
+  const leadId = '0a1b2c3d-0000-4000-8000-00000000000a';
+  const conversation = 'antigravity.google/conversation_id';
+  const root = 'antigravity.google/root_conversation_id';
+  plan({
+    offers: { efforts: { 'gpt-test': ['medium'] } },
+    updates: [
+      { update: { sessionUpdate: 'usage_update', used: 35000, size: 100000 } },
+      { sessionId: 'some-other-session', update: { sessionUpdate: 'usage_update', used: 90000, size: 100000 } },
+      { update: { sessionUpdate: 'usage_update', used: -1, size: 0 } },
+    ],
+    usage: { totalTokens: 900, cachedReadTokens: 400 },
+  });
+  await serve();
+  const lead = await connect(at, { folder });
+  await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  const meta = { [conversation]: leadId };
+  await lead.call('start', request({ harness: 'fake', name: 'worker', folder, model: 'gpt-test', effort: 'medium' }), { _meta: { ...meta, [root]: leadId } });
+  await becomes('idle');
+  const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
+  const { member, settings, graph } = structuredContent.cards.find(({ title }) => title === 'worker');
+  assert.equal(member.state, 'idle');
+  assert.equal(settings, 'gpt-test, medium');
+  const { burn, ...context } = graph;
+  assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true });
+  assert.equal(burn.length, 30);
+  assert.equal(burn.reduce((sum, tokens) => sum + tokens, 0), 500);
+  assert.ok(!JSON.stringify(recordOf()).includes('35000'), 'usage stays in memory for the panel');
+  assert.doesNotMatch(await lead.call('read', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } }), /35000|gpt-test/);
+  const other = { ...meta, [conversation]: '0a1b2c3d-0000-4000-8000-00000000000b' };
+  const otherView = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: other });
+  assert.deepEqual(otherView.structuredContent.cards, []);
+});
+
 test('S4.3: a start that cannot make its worktree, or whose agent does not open, fails in fixed words and leaves no lock', LIMIT, async () => {
   await serve();
   const lead = await connect(at, { folder });
@@ -294,7 +328,6 @@ test('S4.4: an agent the owner named keeps its own mode, one that offers auto to
 // --- S4.8: the model and the effort ---
 
 const settings = () => got('session/set_config_option').map(({ params }) => params);
-const AGAIN = 'Its worktree and branch stay, so start it again under another name.';
 
 test('claim 34: the model is set, then an effort of that model, then the mode, before the first prompt', LIMIT, async () => {
   const offers = { efforts: { first: ['low', 'high'], second: ['high', 'max'] } };
@@ -309,8 +342,8 @@ test('claim 35: a model or an effort that is not offered is refused with what is
   const efforts = { first: ['low', 'max'], [`an ${SECRET}`]: ['low'], 'claude-opus-5-5': ['high', 'low', 'xhigh', SECRET], ...Object.fromEntries(many.map(id => [id, []])) };
   const lead = await ready({ offers: { efforts } });
   const refused = { a: await run(lead, { name: 'a', model: 'opus' }), b: await run(lead, { name: 'b', model: 'claude-opus-5-5', effort: 'max' }) };
-  assert.equal(refused.a, `Refused: its harness does not offer that model. It offers: first, claude-opus-5-5, ${many.slice(0, 18).join(', ')}, and 5 more. ${AGAIN}`);
-  assert.equal(refused.b, `Refused: its harness does not offer that effort for that model. It offers: low, high, xhigh. ${AGAIN}`);
+  assert.equal(refused.a, `Refused: its harness does not offer that model. It offers: first, claude-opus-5-5, ${many.slice(0, 18).join(', ')}, and 5 more.`);
+  assert.equal(refused.b, `Refused: its harness does not offer that effort for that model. It offers: low, high, xhigh.`);
   assert.deepEqual(prompts(), []);
   const pids = seen().flatMap(({ pid }) => pid ?? []);
   assert.deepEqual([pids.length, pids.some(isRunning)], [2, false]);
@@ -334,7 +367,7 @@ for (const [what, fails, sent] of [
 ]) {
   test(`claim 36: a start fails when ${what}`, LIMIT, async () => {
     const lead = await ready({ offers: { efforts: { first: ['low'], second: ['high', 'max'] }, fails } });
-    assert.equal(await run(lead, { model: 'second', effort: 'max' }), `Refused: its harness did not take the model or the effort. ${AGAIN}`);
+    assert.equal(await run(lead, { model: 'second', effort: 'max' }), 'Refused: its harness did not take the model or the effort.');
     assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
   });
 }
@@ -477,7 +510,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
     await until(`the agent's own shim answers ${method}`, answer);
     return answer();
   };
-  const call = async (name, args) => (await own('tools/call', { name, arguments: args })).content[0].text;
+  const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
   const tools = (await own('tools/list')).tools.map(tool => tool.name);
   assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [16, false, false]);
 
@@ -776,7 +809,7 @@ for (const [what, planned] of [
     plan(planned);
     await serve(harnessesOf({ codex: command }));
     const lead = await connect(at, { folder });
-    assert.equal(await run(lead, { harness: 'codex' }), `Refused: its harness did not take the mode its members start in. ${AGAIN}`);
+    assert.equal(await run(lead, { harness: 'codex' }), 'Refused: its harness did not take the mode its members start in.');
     assert.deepEqual([recordOf().state, recordOf().reason, prompts(), isRunning(seen()[0].pid), isLocked(), existsSync(tempOf('worker'))], ['failed', 'mode', [], false, false, false]);
     // Spec 0022, claim 9: its chat is known as a member's before anything was said in it.
     assert.equal(recordOf().session, 'session-1');
@@ -883,4 +916,17 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   assert.deepEqual([pid, opening.child.pid, unstopped.pid, bystander.pid].map(isRunning), [false, false, false, true]);
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
+});
+
+test('GRIM-241: leading blank lines and blank chunks at a message start are dropped, while line breaks inside a message stay', LIMIT, async () => {
+  plan({ first: ['\n\n', ' \t\r\nHello.', null, '\n\n', 'After ', '\n\n', 'gap.', null, '\n\n', '   ', null, '   ', '\r\nNext.'] });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  const { id } = recordOf();
+  await becomes('idle');
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nAfter \n\ngap\.\n\nNext\.$/);
+  const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
+  await until('all messages are kept', () => kept().length === 3);
+  assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
 });

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DEFAULTS, VERSION } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mjs';
+import { checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mjs';
 import { CODE_REFUSALS, MIC_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -101,7 +101,7 @@ function shim(args, env = {}) {
       waiting.set(++id, done);
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
-  return { ask, call: async (name, args = {}, params = {}) => (await ask('tools/call', { ...params, name, arguments: args })).result.content[0].text };
+  return { ask, call: async (name, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).result.content[0].text) };
 }
 
 /** Settles once a shim has reached the service that is there now. Its first message can still go to one that has ended, and gets an error then. */
@@ -253,7 +253,7 @@ test("claim 1: the hints, the docked form and the counts alone are a Codex lead'
   await other.ask('initialize', { capabilities: ANTIGRAVITY });
   assert.deepEqual((await other.ask('resources/read', { uri: PAGE })).contents[0]._meta, { ui: { prefersBorder: false } });
   const inputs = { _meta: { 'antigravity.google/conversation_id': A }, name: 'panel_snapshot', arguments: { countsOnly: true } };
-  assert.equal((await other.ask('tools/call', inputs)).content[0].text, `Refused: ${PANEL_REFUSALS.input}.`);
+  assert.equal(whyOf((await other.ask('tools/call', inputs)).content[0].text), `Refused: ${PANEL_REFUSALS.input}.`);
 });
 
 test('claim 2: a member and a stranger get no panel, whatever their client can show', async () => {
@@ -304,11 +304,11 @@ test("claim 6: a page's tool takes no call with a mark of the model's, and any o
   const unnamed = { 'no _meta': {}, 'no threadId': ofPage(A, { threadId: undefined }), 'ids that are no UUID': ofPage('chat-1'), 'ids in a list': ofPage([A]), "Antigravity's form": { _meta: { 'antigravity.google/conversation_id': A } } };
   for (const tool of OF_PANEL) {
     for (const [calls, why] of [[marked, PANEL_REFUSALS.ownerOnly], [unnamed, REFUSALS.codexForm]]) {
-      for (const [what, params] of Object.entries(calls)) assert.equal((await lead.press(tool, {}, params)).content[0].text, `Refused: ${why}.`, `${tool} with ${what}`);
+      for (const [what, params] of Object.entries(calls)) assert.equal(whyOf((await lead.press(tool, {}, params)).content[0].text), `Refused: ${why}.`, `${tool} with ${what}`);
     }
   }
   for (const params of [ofPage(A), ofPage(A.toUpperCase()), ofPage(A, { thread_id: undefined }), ofPage(A, { 'openai/new': true })]) assert.equal((await lead.press('panel_snapshot', {}, params)).structuredContent.activeLead, A);
-  assert.equal((await lead.press('panel_snapshot', { lead: B })).content[0].text, `Refused: ${PANEL_REFUSALS.lead}.`);
+  assert.equal(whyOf((await lead.press('panel_snapshot', { lead: B })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 
 test("claim 8: two chats have their own roster, log, level and requests", async () => {
@@ -329,7 +329,7 @@ test("claim 8: two chats have their own roster, log, level and requests", async 
     const other = await shown(who, id);
     assert.deepEqual([other.activeLead, other.cards, other.todos, other.decisions.counts.history, other.requests, other.autonomy.level, other.autonomy.goal], [id, [], [], 0, [], 1, undefined]);
     assert.equal(await who.call('read_autonomy', {}, ofChat(id)), 'Autonomy level 1 (Manual).');
-    assert.equal((await who.press('panel_request_detail', { request: waiting }, ofPage(id))).content[0].text, `Refused: ${REFUSALS.request}.`);
+    assert.equal(whyOf((await who.press('panel_request_detail', { request: waiting }, ofPage(id))).content[0].text), `Refused: ${REFUSALS.request}.`);
   }
 
   harness.members.get('ofa').events.session(D);
@@ -373,7 +373,7 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
   const unnamed = async args => other.ask('tools/call', { name: 'panel_snapshot', arguments: args });
   assert.deepEqual((await unnamed({})).structuredContent.leads.map(one => one.lead), [C]);
-  assert.equal((await unnamed({ lead: A })).content[0].text, `Refused: ${PANEL_REFUSALS.lead}.`);
+  assert.equal(whyOf((await unnamed({ lead: A })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 
 test("P7: the level goes back to 1 when the app's connection ends, though the command line has the same chat", async () => {
@@ -399,12 +399,12 @@ test('claims 12 and 14: open_brigade counts for a call that names its chat and g
   for (const params of [...Object.values(OF_HELPER), ofPage(A, { sessionId: A }), ofChat(A, { parent_thread_id: B })]) assert.equal(await lead.call('open_brigade', {}, params), unnamed);
 
   assert.deepEqual((await lead.press('panel_snapshot', { countsOnly: true })).structuredContent, { counts });
-  assert.equal((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).content[0].text, `Refused: ${PANEL_REFUSALS.ownerOnly}.`);
+  assert.equal(whyOf((await lead.press('panel_snapshot', { countsOnly: true }, ofChat(A))).content[0].text), `Refused: ${PANEL_REFUSALS.ownerOnly}.`);
 });
 
 // --- what the owner presses (S6) ---
 
-const said = async given => (await given).content[0].text;
+const said = async given => whyOf((await given).content[0].text);
 /** A worker of chat A that waits for a permission. */
 async function withMembers(lead) {
   await lead.call('set_roster', ROSTER, ofChat(A));

@@ -146,7 +146,7 @@ export const limitName = (kind: string): string => LIMIT_NAMES.get(kind) ?? oneL
 // every engine reads it alike.
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/
 
-function isoTime(text: string): number | undefined {
+export function isoTime(text: string): number | undefined {
   const m = ISO.exec(text)
   if (m === null) return undefined
   const [, y, mo, d, h, mi, s, frac, zone] = m

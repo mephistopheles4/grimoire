@@ -1257,7 +1257,7 @@ test('630 C6b: a field over its limit, or more than six options, is the only thi
   assert.equal(mapped({ work: lng(300) }).error, undefined);
   assert.equal(
     SHAPE_TAIL,
-    "The decision log is unchanged; shorten it and log it again. The step stays held until it is logged; if you can't log it, say so in chat.",
+    "The decision log is unchanged.\nNEXT: Shorten it and log it again. The step stays held until it is logged; if you can't log it, say so in chat.",
   );
   assert.doesNotMatch(SHAPE_TAIL, /level 1/);
   assert.doesNotMatch(mapped({ work: lng(301) }).error, new RegExp(lng(20)), 'no value is echoed');

@@ -1,15 +1,16 @@
 // The usage the Brigade panel draws (GRIM-126 and GRIM-127): each Claude Code member's
-// context, cache and burn, and the account's plan limits. The mod writes both to files in the
-// plugin's data folder, as numbers (../writer.ts). The service only reads them, and no tool
-// of the service gives them to a lead. Which plans the owner opened in the panel is kept here too.
+// context, cache and burn, and the account's plan limits. The mod writes both to files
+// in the plugin's data folder (../writer.ts). Antigravity limits come from its CLI, for
+// the owner's panel alone. Which plans the owner opened in the panel is kept here too.
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkPlan, checkSummary, compactionLine, compactWindowFrom, HOUR_SUMMARY_MS, INSTALL_NAME, MAX_PLAN_BYTES, MAX_SETTINGS_BYTES, MAX_SUMMARY_BYTES, shiftBurn } from '../view.ts'
+import { checkPlan, checkSummary, compactionLine, compactWindowFrom, HOUR_SUMMARY_MS, INSTALL_NAME, isoTime, MAX_PLAN_BYTES, MAX_SETTINGS_BYTES, MAX_SUMMARY_BYTES, shiftBurn } from '../view.ts'
 import type { PlanLimit, Summary } from '../view.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
-import { configDigest, ownConfig } from './ports.ts'
+import { configDigest, ownConfig, programPath } from './ports.ts'
+import { run } from './processes.ts'
 
 /** A session's numbers as the page draws them. Tokens, and times in milliseconds. */
 export type Graph = {
@@ -19,23 +20,67 @@ export type Graph = {
   /** When its cache goes cold. Missing when no call said that there is one. */
   warmUntil?: number
   /** The new tokens of each of the last 30 minutes, the newest last. */
-  burn: number[]
+  burn?: number[]
+  /** The adapter reports token counts at the end of each turn. */
+  burnByTurn?: true
 }
 
-/** One harness's plan. A limit whose reset has passed is not in it. */
-export type ShownPlan = { harness: string; name: string; isOpen: boolean; readAt: number; hours?: PlanLimit; week?: PlanLimit }
+type ShownLimit = PlanLimit | { percent: 0; resetsAt?: undefined }
+/** One plan or quota group. A limit whose reset has passed is not in it. */
+export type ShownPlan = { key?: string; harness: string; name: string; isOpen: boolean; readAt: number; hours?: ShownLimit; week?: ShownLimit }
+type AgyPlan = Omit<ShownPlan, 'isOpen' | 'key'> & { key: string }
+export type ReadAgyUsage = () => Promise<string | undefined>
 
 export type Usage = {
   /** The numbers of each member that has any, by the member's id. */
   graphs(members: readonly DispatchRecord[]): Map<string, Graph>
   plans(): ShownPlan[]
-  /** Keeps whether the owner has a harness's plan open. False when it could not be written. */
-  turn(harness: string, isOpen: boolean): boolean
+  /** Keeps whether the owner has a plan or quota group open. False when it could not be written. */
+  turn(key: string, isOpen: boolean): boolean
 }
 
 const CLAUDE = 'claude'
-/** The harnesses whose plan there are figures for. */
-export const PLAN_HARNESSES: readonly string[] = [CLAUDE]
+const AGY_GROUPS = [
+  { id: 'gemini', key: 'antigravity-gemini', name: 'Gemini' },
+  { id: '3p', key: 'antigravity-claude-gpt', name: 'Claude and GPT' },
+]
+export const PLAN_KEYS: readonly string[] = [CLAUDE, ...AGY_GROUPS.map(({ key }) => key)]
+const AGY_REFRESH_MS = 5 * 60000
+const AGY_TIMEOUT_MS = 10000
+const AGY_MAX_BYTES = 64 * 1024
+
+/** Run the installed CLI from the service's folder, with a fixed argument list. */
+export function readAgyUsage(folder: string): ReadAgyUsage {
+  return async () => {
+    const program = programPath('agy', folder)
+    if ('why' in program) return undefined
+    const seen = await run([program.value, 'usage', '--json'], { cwd: folder, timeoutMs: AGY_TIMEOUT_MS })
+    return seen?.exitCode === 0 ? seen.stdout : undefined
+  }
+}
+
+/** The CLI reports a fraction remaining and uses the Unix epoch before a window starts. */
+function agyPlans(raw: string, readAt: number): AgyPlan[] | undefined {
+  if (Buffer.byteLength(raw) > AGY_MAX_BYTES) return undefined
+  const data = JSON.parse(raw)
+  const command = data?.command
+  if (data?.status !== 'SUCCESS' || command?.name !== 'usage' || !Array.isArray(command.data?.groups)) return undefined
+  const buckets = command.data.groups.flatMap((group: { buckets?: unknown } | null) => Array.isArray(group?.buckets) ? group.buckets : [])
+  function limit(group: string, window: string): ShownLimit | undefined {
+    const bucket = buckets.find((one: { id?: unknown; window?: unknown } | null) => one?.id === `${group}-${window}` && one.window === window)
+    const remaining = bucket?.remaining_fraction
+    if (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0 || remaining > 1 || typeof bucket.reset_time !== 'string') return undefined
+    const resetsAt = isoTime(bucket.reset_time)
+    if (resetsAt === 0 && remaining === 1) return { percent: 0 }
+    if (resetsAt === undefined || resetsAt <= readAt) return undefined
+    return { percent: (1 - remaining) * 100, resetsAt }
+  }
+  return AGY_GROUPS.flatMap(({ id, key, name }) => {
+    const hours = limit(id, '5h')
+    const week = limit(id, 'weekly')
+    return hours || week ? [{ key, harness: 'antigravity', name, readAt, hours, week }] : []
+  })
+}
 
 const SESSION_FILE = /^([0-9a-f]{8})-[0-9a-f-]{27}\.json$/
 /** How far a file's time may lie ahead of the clock. */
@@ -97,14 +142,32 @@ function graphs(members: readonly DispatchRecord[]): Map<string, Graph> {
   )
 }
 
-export function openUsage({ folder }: { folder: string }): Usage {
+export function openUsage({ folder, readAgy }: { folder: string; readAgy?: ReadAgyUsage }): Usage {
   const files = openFiles(folder)
   const choices = join(folder, 'panel.json')
+  let agy: AgyPlan[] = []
+  let agyNext = 0
+  let isReadingAgy = false
+
+  async function refreshAgy(now: number) {
+    if (!readAgy || isReadingAgy || now < agyNext) return
+    agyNext = now + AGY_REFRESH_MS
+    isReadingAgy = true
+    try {
+      const raw = await readAgy()
+      const read = raw === undefined ? undefined : agyPlans(raw, Date.now())
+      if (read) agy = read
+    } catch {
+      // A failed read leaves the last figures to age and expire on their own.
+    } finally {
+      isReadingAgy = false
+    }
+  }
 
   function opened(): string[] {
     try {
       const { open } = JSON.parse(readSmall(choices, 1000))
-      return PLAN_HARNESSES.filter(harness => open.includes(harness))
+      return PLAN_KEYS.filter(key => open.includes(key))
     } catch {
       return [] // None is open at first.
     }
@@ -114,18 +177,25 @@ export function openUsage({ folder }: { folder: string }): Usage {
     graphs,
     plans() {
       const now = Date.now()
+      void refreshAgy(now)
+      const open = opened()
       const newest = installs()
         .flatMap(install => checkPlan(readSmall(join(install, 'plan.json'), MAX_PLAN_BYTES)) ?? [])
         .filter(({ at }) => at <= now + AHEAD_MS)
         .sort((a, b) => b.at - a.at)[0]
       const [hours, week] = [newest?.five_hour, newest?.seven_day].map(limit => (limit && limit.resetsAt > now ? limit : undefined))
-      if (!newest || (!hours && !week)) return []
-      return [{ harness: CLAUDE, name: 'Claude', isOpen: opened().includes(CLAUDE), readAt: newest.at, ...(hours ? { hours } : {}), ...(week ? { week } : {}) }]
+      const shown: ShownPlan[] = []
+      if (newest && (hours || week)) shown.push({ harness: CLAUDE, name: 'Claude', isOpen: open.includes(CLAUDE), readAt: newest.at, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
+      for (const { hours, week, ...group } of agy) {
+        const limits = [hours, week].map(limit => limit && (limit.resetsAt === undefined || limit.resetsAt > now) ? limit : undefined)
+        if (limits.some(Boolean)) shown.push({ ...group, isOpen: open.includes(group.key), ...(limits[0] ? { hours: limits[0] } : {}), ...(limits[1] ? { week: limits[1] } : {}) })
+      }
+      return shown
     },
-    turn(harness, isOpen) {
-      const others = opened().filter(one => one !== harness)
+    turn(key, isOpen) {
+      const others = opened().filter(one => one !== key)
       try {
-        writeFileSync(choices, JSON.stringify({ open: isOpen ? [...others, harness] : others }))
+        writeFileSync(choices, JSON.stringify({ open: isOpen ? [...others, key] : others }))
         return true
       } catch (problem) {
         files.error('panel choices', problem)

@@ -20,7 +20,7 @@ import { originRepository } from './checkout.ts'
 import { count, each, openFiles, shape } from './files.ts'
 import type { Args, Caller } from './members.ts'
 import { PLATFORM } from './ports.ts'
-import { LEAD_REFUSALS } from './words.ts'
+import { LEAD_REFUSALS, NEXT_LINE } from './words.ts'
 
 export { conversationOf, isOfModel, metaOf } from './hosts.ts'
 
@@ -211,10 +211,12 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   // --- the roster and its ticks (S3.1, S3.4) ---
 
   const roster = (lead: string) => kept(lead, 'roster', body => checkRoster(body, true))
+  /** A roster's rule that the sent lists break, with its next step. */
+  const unkept = ({ error }: { error: string }) => ({ error: `${error}${NEXT_LINE}Call again with the roster changed to keep that rule.` })
 
   async function setRoster(lead: string, { workspace, ...lists }: Args): Promise<Checked<{ cards: number; todos: number }>> {
     const sent = checkRoster(JSON.stringify(lists), true, 'tool')
-    if ('error' in sent) return sent
+    if ('error' in sent) return unkept(sent)
     if (workspace !== undefined && !isWorkspace(workspace)) return { error: LEAD_REFUSALS.workspace }
     const before = roster(lead)
     if ('error' in before) return before
@@ -225,10 +227,10 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
       if (!todosHaveOpenWaits(changed, openWaitIds('value' in log ? log.value : undefined))) return { error: TODO_WAIT_RULE }
     }
     const cards = stampSince(before.value, sent.value.cards, Date.now())
-    if ('error' in cards) return cards
+    if ('error' in cards) return unkept(cards)
     const next: Roster = { cards: cards.value, todos: sent.value.todos }
     const text = serialize(next)
-    if ('error' in text) return text
+    if ('error' in text) return unkept(text)
     if (!save(lead, 'roster', next)) return { error: LEAD_REFUSALS.unwritten }
     ticks(lead)
     saveMeta(lead, workspace === undefined ? {} : { workspace })
@@ -332,7 +334,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     if ('error' in checked) return { error: `${checked.error}. ${SHAPE_TAIL}` }
     const { level } = autonomy(lead)
     const asked = checkAsk(mapped, level)
-    if (asked !== undefined) return { error: asked }
+    if (asked !== undefined) return { error: `wait: the entry's ask, stop or question does not pass the gate on waits. The decision log is unchanged.${NEXT_LINE}${asked}` }
     const appended = append(lead, checked.value, level)
     if ('error' in appended) return appended
     const { entry } = appended.value

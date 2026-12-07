@@ -80,7 +80,7 @@ function setOption(id, { configId, value }) {
 
 let turn;
 let isAskingIdle = false;
-const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn' } });
+const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
 
 const acts = {
   say: text => (say(text), endTurn()),
@@ -121,6 +121,16 @@ createInterface({ input: process.stdin }).on('line', line => {
       const [, act, rest] = /^(\w+) ?(.*)$/.exec(last);
       // Any other message, such as the service's own, is said back whole.
       return acts[act] ? acts[act](rest) : acts.say(`got ${last}`);
+    }
+    for (const params of plan.updates ?? []) write({ method: 'session/update', params: { sessionId, ...params } });
+    if (plan.first) {
+      for (const part of plan.first) {
+        if (part === null) {
+          update({ sessionUpdate: 'tool_call', toolCallId: 'c0', status: 'pending', title: 'a title', rawInput: 'an input' });
+          update({ sessionUpdate: 'tool_call_update', toolCallId: 'c0', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'an output' } }] });
+        } else say(part);
+      }
+      return endTurn();
     }
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } });
     say('Hel');
