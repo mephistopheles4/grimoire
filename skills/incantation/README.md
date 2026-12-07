@@ -143,8 +143,8 @@ stop there, and start voice again with **Start listening**.
   page works at a time: a new one ends the one before it. In the Browser pane the old tab
   stays until you close it.
 - **To have it in your default browser** while Claude Desktop has the Browser pane, type
-  `/incantation browser default`. The pane keeps the page with its mic off; your browser can
-  hear you through it when the page's mic is on.
+  `/incantation browser default`. The pane keeps its copy of the page with the mic off, so you
+  talk through the page in your browser.
 - **If you don't want it,** type `/incantation browser off`. The button and
   `/incantation browser` go on working.
 - **Claude can use it too.** Claude has tools for the Browser pane, so a misled Claude could

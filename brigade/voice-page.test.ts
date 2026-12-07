@@ -293,8 +293,8 @@ describe('the Incantation page', () => {
     expect((await typed($, 'browser', 'bridge')).text).toBe('Type it on the computer: it opens a browser there.')
     expect(w.asked).toEqual([])
     expect((await typed($, 'browser', 'sdk')).text).toBe(OPENED)
-    for (const args of ['', 'mute', 'browser now', 'observe browser']) await typed($, args)
-    expect(w.skills.map((one: any) => one.args)).toEqual(['', 'mute', 'browser now', 'observe browser'])
+    for (const args of ['', 'mute', 'browser now', 'browser defaults', 'observe browser']) await typed($, args)
+    expect(w.skills.map((one: any) => one.args)).toEqual(['', 'mute', 'browser now', 'browser defaults', 'observe browser'])
     w.isOld = true
     expect((await typed($, 'browser')).text).toBe('The Brigade service is being updated. Try again when no member is running.')
     await finish($, w, band)
