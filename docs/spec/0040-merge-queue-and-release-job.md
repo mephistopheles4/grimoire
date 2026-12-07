@@ -123,11 +123,14 @@ never through `${{ }}` inside `run:`; the title itself is read through the API.
 that changes nothing but versions (S2), and so would pass one any account
 opened with a version it chose. A pull request like that edits no script or
 workflow, so the base's script here is a real guard for it: when a pull
-request touches a root manifest or `.release-please-manifest.json` and moves
-the version in `.claude-plugin/plugin.json`, read at its head through the API,
-`pr-title` fails unless its head is a `release-please--branches--main` branch
-in this repository and the new version is one patch, minor or major step from
-the base's. This holds once the owner makes `pr-title` a required check (S8).
+request moves the version in a root manifest or in
+`.release-please-manifest.json`, each read at its head through the API and
+judged on its own, `pr-title` fails unless its head is release-please's branch
+(`release-please--branches--main`, or
+`release-please--branches--main--components--grimoire`, and no other name) in
+this repository and the new version is one patch, minor or major step from the
+base's. A version that is no `MAJOR.MINOR.PATCH` is not echoed, so a pull
+request's text cannot write workflow commands into the log. This holds once the owner makes `pr-title` a required check (S8).
 
 ## S5. Only the owner sets a major
 
@@ -136,16 +139,24 @@ the base's. This holds once the owner makes `pr-title` a required check (S8).
   (`github.repository_owner_id`, passed through `env:`). That account is the
   one of the last `renamed` event to this title, every page of the issue
   events read, or the pull request's author when none renamed it there. When it
-  is another, `pr-title` fails. release-please's own pull request may carry
-  `!` in its title: it releases what the merged titles already set.
-- **Footers.** release-please also reads `BREAKING CHANGE:` (or
-  `BREAKING-CHANGE:`) and `Release-As:` footers in a commit body on `main`.
-  The squash message may take the pull request's body or its commits, by the
-  repository's setting, so `pr-title` fails when either carries one, at the
-  start of a line. Running text that names them passes.
-- **After the queue.** A title edited while the pull request waits starts the
-  check again, and the merge group runs it once more, so the subject that lands
-  is the one the check read.
+  is another, `pr-title` fails. No branch is exempt: release-please's own
+  title, `chore(main): release <version>`, never carries one.
+- **What release-please reads past the title.** In a commit's body on `main`
+  it also reads a `BREAKING CHANGE:` or `BREAKING-CHANGE:` note anywhere in the
+  text, a `Release-As:` footer, a `BEGIN_COMMIT_OVERRIDE` or
+  `BEGIN_NESTED_COMMIT` block, and a line that is itself a subject marked with
+  `!`. The squash message may take the pull request's body or its commits, by
+  the repository's setting, so `pr-title` fails when either body carries one.
+  A commit's own subject is not judged, since it does not reach `main`, and
+  running text with no such marker passes.
+- **release-please's config.** A change to `release-please-config.json` can
+  set the next version (`release-as`), so `pr-title` fails one unless the
+  repository owner's account opened the pull request.
+- **In the queue.** A title edited while the pull request waits starts the
+  check again. In a merge group the check also reads the commit the group would
+  put on `main` (`merge_group.head_sha`): its subject, less ` (#<n>)`, must be
+  the title the check judged, and its body must carry nothing of the above, so
+  a title changed after the queue took it fails.
 
 The check tells accounts apart, not people: an agent working under the owner's
 own `gh` sign-in counts as the owner. Any other account can set a patch, a
@@ -181,7 +192,8 @@ merges.
    (`workflow_dispatch`) on the head branch of each open release-please pull
    request of this repository. Their jobs report on that branch's head commit,
    which is the release pull request's head, so the ruleset's required checks
-   are met there. The merge queue then runs them for the merge group, as for
+   are met there. One refused start does not stop the others: the job names
+   each refusal and fails, with a `NEXT:` line. The merge queue then runs them for the merge group, as for
    any pull request.
 
 `pr-title`, started by hand, checks out `main` and runs its script, whatever
@@ -220,11 +232,16 @@ on `main` before it is required:
    create and approve pull requests". **Read S9 first.** Without it
    release-please cannot open its pull request, and the run fails saying so.
 2. In the repository's pull request settings, keep squash merging with the
-   default commit message "Pull request title" (or "Pull request title and
-   description"), so the title is the subject on `main`.
+   commit message "Pull request title", so the title is the subject on `main`
+   and no pull request body, which can hold the owner's quoted words, becomes
+   history there.
 3. Add `pr-title` to the required checks, so a title that is no Conventional
    Commit, or a major the owner did not set, cannot merge.
 4. In the `main` ruleset, turn on "Require merge queue", squash.
+
+**Before step 1, if revision 1's app was ever made:** revoke its private key
+in the GitHub App's settings and uninstall or delete the app; deleting the
+stored secret alone leaves the key valid.
 
 Revision 1's and 2's leftovers go: no app, environment `release`, variable
 `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY` or bypass actor on
@@ -278,7 +295,7 @@ Revision 3 retires C6, C8, C9, C11, C16, C20 and C22, which held the plan and
 - **C2.** A pull request that moves the version in any manifest alongside any other change fails `check`, and says only the release pull request moves it.
 - **C3.** `check`, `scan`, `audit` and `pr-title` trigger on `merge_group` and `workflow_dispatch`; `pr-title` also runs when a title is edited.
 - **C4.** A title that is no Conventional Commit subject, with one of the S4 types, fails `pr-title`; one that is passes.
-- **C5.** A `!` whose title the owner's account did not set last fails `pr-title`, except on release-please's own pull request; a `BREAKING CHANGE` or `Release-As` footer in a commit or the body fails it.
+- **C5.** A `!` whose title the owner's account did not set last fails `pr-title`, on any branch; what release-please reads past the title (S5) in a commit's or the pull request's body fails it; in a merge group, a landing commit whose subject is not the title, or whose body carries such a marker, fails it; a change to `release-please-config.json` from a pull request the owner's account did not open fails it.
 - **C7.** A version step is one patch, minor or major: each bumps its part and resets the ones below.
 - **C12.** `release.yml` reads no secret or variable, names no environment and mints no token; it uses the workflow's own, pins release-please by commit, and only `checks` holds `actions` write, with no `contents` write.
 - **C13.** CONTRIBUTING.md, the issue tracker rules and the threat model describe the release pull request and the Conventional Commit title, not labels or `release/next`.
@@ -286,6 +303,6 @@ Revision 3 retires C6, C8, C9, C11, C16, C20 and C22, which held the plan and
 - **C15.** A manifest that is a link is refused.
 - **C17.** A branch that changes the three root manifests' versions, and release-please's records holding the version alone, and nothing else passes `check`; one that also changes anything else fails, however its commits split it; in a merge group a pull request queued behind the release is held to the release's version.
 - **C18.** release-please's config moves the `version` of the three root manifests, and its manifest holds the version they hold.
-- **C19.** The job starts `check`, `scan`, `audit` and `pr-title` by hand on each open release-please pull request of this repository, and on no other; `pr-title` started by hand judges each open pull request whose head is its commit, and only those.
+- **C19.** The job starts `check`, `scan`, `audit` and `pr-title` by hand on each open release-please pull request of this repository, and on no other, and one refused start stops none of the others; `pr-title` started by hand judges each open pull request whose head is its commit, and only those.
 - **C21.** A pull request that moves the root version fails `pr-title` unless its head is release-please's branch in this repository and the new version is one patch, minor or major step from the base's.
 - **C10.** Done, by the owner, after S8: a release pull request opens after a merge, its required checks run, and merging it through the queue moves the version on `main` and tags the release, with no secret in the repository and no bypass on the `main` ruleset.

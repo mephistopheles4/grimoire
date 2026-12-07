@@ -96,6 +96,10 @@ test('C17: release-please\'s manifest and version.txt may move with a release, h
   writeFileSync(join(dir, 'version.txt'), '99.0.0\nand a line more\n');
   git('commit', '-aqm', 'more');
   assertFails(dir, /alongside other changes/);
+  writeFileSync(join(dir, 'version.txt'), '99.0.0\n');
+  writeFileSync(join(dir, '.release-please-manifest.json'), '{\n  ".": "99.0.0",\n  "other": "1.0.0"\n}\n');
+  git('commit', '-aqm', 'one more key');
+  assertFails(dir, /alongside other changes/);
 });
 
 test('C17: a release commit that also changes another field of a manifest fails', () => {
@@ -132,7 +136,7 @@ test('C17: in a merge group, a pull request queued behind the release passes', (
 
 test('C17: a release branch with any other commit on it fails, however its commits split the change', () => {
   // The same two commits on one branch, as a pull request or a run by hand on
-  // release/next judges them: one branch, taken whole, is no release.
+  // release-please's branch judges them: one branch, taken whole, is no release.
   const dir = tree();
   const git = repo(dir);
   setVersion(dir, '99.0.0');

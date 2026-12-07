@@ -57,5 +57,6 @@ jobs:
           OWNER_ID: ${{ github.repository_owner_id }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_SHA: ${{ github.event.merge_group.head_sha }}
           DISPATCH_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
         run: node scripts/release.mjs title
