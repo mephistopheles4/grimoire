@@ -239,8 +239,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const sockets = new Map<string, Set<Duplex>>()
   const connections = new Set<Socket>()
 
-  /** Sends one frame to every open socket of that phone. A phone that leaves a whole line unread is cut off. */
   const maxUnread = options.limits?.unread ?? MAX_UNREAD
+  /** Sends one frame to every open socket of that phone. A phone that leaves a whole line unread is cut off (S7.5). */
   const toPhone = (id: string, frame: Buffer) => {
     for (const socket of sockets.get(id) ?? []) {
       if (socket.destroyed) continue

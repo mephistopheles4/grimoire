@@ -1166,7 +1166,7 @@ test('claim 13, S9.1: a mark changed while the pipe is being joined for a take r
   assert.deepEqual(heard.retags, ['[voice from the owner on "Pixel"]']);
 });
 
-test('S7.4: a phone that leaves more than its unread limit of lines unread is cut off', async t => {
+test('S7.5: a phone that leaves more than its unread limit of lines unread is cut off', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
@@ -1177,9 +1177,10 @@ test('S7.4: a phone that leaves more than its unread limit of lines unread is cu
   await until(() => heard.takes.length === 1, 'the listener hears the take');
   // The phone reads nothing from here on, so what the service sends it piles up unread.
   maya.socket.pause();
-  // The service's end of a cut socket lets go of the mic, which the listener hears as a leave.
+  // The service's end of a cut socket lets go of the mic, which the listener hears as a leave. 16 MiB at most,
+  // under the 32 MiB of the service's own limit, so only the lowered one can cut it.
   const line = Buffer.alloc(256 * 1024, 1);
-  for (let i = 0; i < 256 && heard.leaves === 0; i++) {
+  for (let i = 0; i < 64 && heard.leaves === 0; i++) {
     pipe.play(line);
     await sleep(5);
   }
