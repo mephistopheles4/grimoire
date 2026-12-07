@@ -219,7 +219,9 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     namesMode: true,
     remoteMs,
     peerTurns: true,
-    allowsCodeTools: 'claudeCode',
+    // No code tool is allowed under an adapter the owner names (docs/spec/0039-brigade-code-tools-allowed.md, S6): what
+    // its requests carry is its own. Only the plugin's own install of the adapter gets 0039 S4's allow (0043, S5.5).
+    ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
   })
 }
 
@@ -720,7 +722,8 @@ function runsSentence(runs: string | undefined, agentInfo: unknown): string {
 /** The mode the session reports as current, and when that one asks nobody, that no request will reach the lead (0043, S3.8). */
 function modeSentence(current: unknown, events: Events): string {
   const mode = plain(current)
-  if (mode === BYPASS) events.bypass(true)
+  // A start's or a resume's answer that names no mode leaves what is known of Bypass as it was.
+  if (mode) events.bypass(mode === BYPASS)
   if (!mode) return 'It named no mode.'
   return `Its mode is ${mode}.${mode === BYPASS ? ' No permission request of it reaches you: that mode skips them all.' : ''}`
 }
