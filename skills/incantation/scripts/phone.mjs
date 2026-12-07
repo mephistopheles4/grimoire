@@ -11,7 +11,13 @@
 //   up, service to listener     k token (32 bytes), t take (the tag of S9.1), n new tag (the holder's,
 //                               after its mark changed; never a take), s samples (16 kHz mono
 //                               16-bit), l leave, p played and f failed (4-byte line id)
-//   down, listener to service   w wav (4-byte line id, then the WAV), x stop (4-byte line id)
+//   down, listener to service   w wav (4-byte line id, then the WAV), x stop (4-byte line id),
+//                               m muted (4-byte take, then 1 when the person's mute at the PC holds
+//                               over the phone, 0 when it no longer does), d dropped (4-byte take: the
+//                               phone was let go after the quiet time)
+// A take is counted on each client from 1; `m` and `d` name the take they are about, so the service
+// ignores one that crossed a newer take on the pipe. The service counts each take as not muted, and `m`
+// goes only when that changes.
 //
 // It keeps no sound, word or tag in a file. Only the newest authenticated client is heard.
 
@@ -74,13 +80,16 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
 
 /**
  * Makes the pipe and writes `run/phone`. `on` hears the client that holds it:
- * take(tag), retag(tag), samples(buffer), leave(), and lost() when it closes. Resolves { play, close, isJoined }.
+ * take(tag), retag(tag), samples(buffer), leave(), and lost() when it closes. Resolves { play, muted, dropped, close, isJoined }.
  */
 export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, on }) {
   const token = randomBytes(32);
   const address = addressOf(home, platform, randomBytes(16).toString('hex'));
   let client = null;
   let nextId = 1;
+  // The takes this client has sent, and whether the service was last told the person's mute holds over the phone.
+  let takes = 0;
+  let isToldMuted = false;
   const lines = new Map(); // line id -> settle(outcome)
   const settleAll = outcome => {
     for (const settle of lines.values()) settle(outcome);
@@ -109,6 +118,8 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         // The newest client is the one heard: a service that restarted joins again.
         const old = client;
         client = socket;
+        takes = 0;
+        isToldMuted = false;
         if (old) {
           settleAll('failed');
           old.destroy();
@@ -121,7 +132,10 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       if (type === 't' || type === 'n') {
         const tag = body.toString('utf8');
         if (!TAG.test(tag)) return void socket.destroy();
-        return void (type === 't' ? on.take(tag) : on.retag?.(tag));
+        if (type === 'n') return void on.retag?.(tag);
+        takes += 1;
+        isToldMuted = false;
+        return void on.take(tag);
       }
       if (type === 'l') return void on.leave();
       if ((type === 'p' || type === 'f') && body.length === 4) {
@@ -168,6 +182,18 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
           settle('killed');
         },
       };
+    },
+    /** Tells the service whether the person's mute at the PC holds over the phone that holds the mic, when that changed. */
+    muted(isMuted) {
+      if (!client || takes === 0 || isMuted === isToldMuted) return;
+      isToldMuted = isMuted;
+      client.write(messageOf('m', Buffer.concat([idOf(takes), Buffer.from([isMuted ? 1 : 0])])));
+    },
+    /** Tells the service that the phone of the last take was let go after the quiet time. */
+    dropped() {
+      if (!client || takes === 0) return;
+      isToldMuted = false;
+      client.write(messageOf('d', idOf(takes)));
     },
     close() {
       settleAll('failed');

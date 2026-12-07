@@ -955,7 +955,8 @@ test('S4.1: the voice browser hands the phone listener a page answer that refuse
 /**
  * A listener's end of the pipe (S8.2), as the skill's phone.mjs makes it: it writes the pipe's name and token to
  * run/phone, takes the token first, then `t` tag, `s` samples, `l` leave and `p`/`f` played or failed, and sends
- * `w` (a line to play) and `x` (stop it). What it heard is kept for the test.
+ * `w` (a line to play), `x` (stop it), `m` (the person's mute holds, or not) and `d` (the phone let go after the
+ * quiet time), the last two with the number of the take they are about. What it heard is kept for the test.
  */
 async function fakeListener(home) {
   const run = join(home, '.grimoire', 'incantation', 'run');
@@ -1013,6 +1014,12 @@ async function fakeListener(home) {
       const done = new Promise(finish => lines.set(line, finish));
       client.write(messageOf('w', Buffer.concat([id(line), wav])));
       return { done, stop: () => (client?.write(messageOf('x', id(line))), settle(line, 'killed')) };
+    },
+    muted(take, isMuted) {
+      client.write(messageOf('m', Buffer.concat([id(take), Buffer.from([isMuted ? 1 : 0])])));
+    },
+    dropped(take) {
+      client.write(messageOf('d', id(take)));
     },
     close() {
       client?.destroy();
@@ -1254,6 +1261,60 @@ test('claim 7: the holder leaving, its socket closing, or its disconnection lets
   await until(() => heard.takes.length === 4, 'the take reaches the listener');
   pipe.close(); // the listener ends, or crashes
   await until(() => ana.frames.texts().some(said => said.ended), 'the page is told voice ended at the PC');
+});
+
+test('claim 7: a phone that takes the mic while the person\'s mute holds at the PC is told so, and told again at the unmute', async t => {
+  const home = join(work, `home-${places}`);
+  const { pipe, heard } = await fakeListener(home);
+  t.after(() => pipe.close());
+  const { port } = await serve({ home });
+  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
+  const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
+  t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
+  await maya.call({ tool: 'phone_take' });
+  await until(() => heard.takes.length === 1, 'the take reaches the listener');
+  pipe.muted(1, true);
+  await until(() => maya.frames.texts().some(said => said.mutedAtPc === true), 'the phone is told the PC is muted');
+  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true, isMutedAtPc: true });
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false, who: 'Maya on "Pixel"' }, 'another phone is not told');
+  pipe.muted(1, false);
+  await until(() => maya.frames.texts().some(said => said.mutedAtPc === false), 'the phone is told the PC unmuted');
+  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
+  pipe.muted(1, true);
+  await omar.call({ tool: 'phone_take' });
+  await until(() => heard.takes.length === 2, 'the second take reaches the listener');
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'a new take counts as not muted');
+  pipe.muted(1, true); // about the first take, crossing the second on the pipe
+  pipe.muted(2, false); // about the second; the pipe keeps order, so the first is handled before it
+  pipe.muted(2, true);
+  await until(() => omar.frames.texts().some(said => said.mutedAtPc === true), 'the second take is told the PC is muted');
+  assert.deepEqual(omar.frames.texts().filter(said => 'mutedAtPc' in said), [{ mutedAtPc: false }, { mutedAtPc: true }], 'a message about an earlier take is ignored');
+});
+
+test('claim 7: a phone the listener let go after the quiet time no longer holds the mic, and its page is told', async t => {
+  const home = join(work, `home-${places}`);
+  const { pipe, heard } = await fakeListener(home);
+  t.after(() => pipe.close());
+  const { port } = await serve({ home });
+  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
+  const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
+  t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
+  await maya.call({ tool: 'phone_take' });
+  await omar.call({ tool: 'phone_take' });
+  await until(() => heard.takes.length === 2, 'both takes reach the listener');
+  pipe.dropped(1); // about the first take, crossing the second on the pipe
+  pipe.muted(2, true); // the pipe keeps order, so the drop is handled before this
+  await until(() => omar.frames.texts().some(said => said.mutedAtPc === true), 'the holder hears of the mute');
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true, isMutedAtPc: true }, 'a drop about an earlier take is ignored');
+  assert.equal(omar.frames.texts().some(said => said.dropped), false);
+  pipe.dropped(2);
+  await until(() => omar.frames.texts().some(said => said.dropped === true), 'the phone is told it was let go');
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false });
+  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false }, 'no phone holds the mic');
+  omar.send(0x2, SAMPLES);
+  await sleep(100);
+  assert.equal(heard.samples.length, 0, 'its samples go no further');
+  assert.equal(heard.leaves, 0, 'the listener is not told of a leave it made itself');
 });
 
 test('claim 7, S3.3: with voice off at the PC there is no mic to take, and a phone with no socket takes none', async t => {
