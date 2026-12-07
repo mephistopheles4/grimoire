@@ -3144,7 +3144,8 @@ test("desktop: the PR pill sits in the view buttons' row when the card has them,
   const m = await mountOn($, 'desktop')
   await m.press({ key: 'grp-finished' })
   const all = await nodes(m)
-  const holds = (b: any, name: string): boolean => JSON.stringify(b).includes(name)
+  // A PR number as a whole number, never inside a longer one such as a width or a time (the shape of GRIM-262).
+  const holds = (b: any, name: string): boolean => new RegExp(String.raw`(?<!\d)${name}(?!\d)`).test(JSON.stringify(b))
   const tabsRow = all.find(b => b.type === 'Box' && b.props.flexDirection === 'row' && holds(b, 'tab-0-needtabs-cache'))
   expect(tabsRow).toBeDefined()
   expect(holds(tabsRow, '341')).toBe(true)
@@ -5815,7 +5816,9 @@ const lastLive = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'live')
 const lastLiveError = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'liveError').at(-1)?.[1] ?? '""')
 const UNREAD = 'Cannot read the session files.'
 
-test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', async ($, on) => {
+// A Windows tail: median 2.67 s, slowest pass 4.52 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+// 2026-12-07). 45 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', { timeoutMs: 45_000 }, async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
   expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
   liveRows(w, [{ name: 'alpha', status: 'idle', sessionId: S1, cwd: 'C:\\work' }])
