@@ -1,28 +1,24 @@
-// The listener's end of the phone pipe (docs/spec/0034-incantation-from-a-phone.md, S8.2 and S8.3),
-// which also carries the PC's own Incantation page (docs/spec/0044-incantation-hears-through-the-page.md,
+// The listener's end of the phone pipe, version 2 (docs/spec/0034-incantation-from-a-phone.md, S8.2 and
+// S8.3, revision 15), which also carries the PC's own Incantation page (docs/spec/0044-incantation-hears-through-the-page.md,
 // S5.3). Node built-ins only.
 //
-// The Brigade service brings a phone's sound here and takes this listener's lines to the phone. The
+// The Brigade service brings each phone's sound here and takes this listener's lines to the phones. The
 // listener makes the pipe at its start, with a name and a 256-bit token that are new each time, and
-// writes both to `run/phone`, with `"page": 1` to say it knows the page's take, and deletes the file when it ends. The service reads that file, joins the
-// pipe and sends the token first. Nothing is written to a client before its token matches, and one
-// whose first message is not the token, or that sends nothing in time, is dropped.
+// writes both to `run/phone`, with `"page": 1` and `"pipe": 2`, and deletes the file when it ends. The
+// service reads that file, joins the pipe and sends the token first, then `v` with its pipe version.
+// Nothing is written to a client before its token and version match, and one that sends anything else
+// first, or nothing in time, is dropped.
 //
-// Each message is a type byte, a 4-byte length (big-endian) and its bytes:
-//   up, service to listener     k token (32 bytes), t take (the tag of S9.1), g the PC's page takes
-//                               (no body: its words are the owner's own, so no tag can stand for it),
-//                               n new tag (the holder's, after its mark changed; never a take), s samples
-//                               (16 kHz mono 16-bit), l leave, p played and f failed (4-byte line id)
-//   down, listener to service   w wav (4-byte line id, then the WAV), x stop (4-byte line id),
-//                               m muted (4-byte take, then 1 when the person's mute at the PC holds
-//                               over the phone, 0 when it no longer does), d dropped (4-byte take: the
-//                               phone or page was let go after the quiet time), a taken (4-byte take:
-//                               the page holds the mic), r refused (4-byte take: the number the page's
-//                               take would have had; whoever held the mic keeps it)
-// A take, `t` or a `g` that is not refused, is counted on each client from 1; `m` and `d` name the take they are about, so the service
-// ignores one that crossed a newer take on the pipe. Every `g` is answered with `a` or `r`; the service sends no page
-// `s` and no later take until the answer arrives, so it counts a `g` only once it knows. The service counts each take as not muted, and `m`
-// goes only when that changes.
+// Each message is a type byte, a 4-byte length (big-endian) and its body. `n` is a 4-byte number: a
+// phone's, given by the service at its `o`, or 0 for the PC's own mic. `id` is a 4-byte line id.
+//   up, service to listener     k token (32 bytes), v version (1 byte, 2), o open (n, then the tag of S9.1),
+//                               n new tag (n, then the tag), s samples (n, then 16 kHz mono 16-bit; 0 is the
+//                               PC's page while it is the PC's mic), c close (n), g the PC's page takes the
+//                               PC's mic (no body), l the page lets go of it (no body), p played and f failed (id,
+//                               from the PC's page alone)
+//   down, listener to service   w wav (id, then the WAV), x stop (id), y voice (n, then a frame), a page
+//                               taken and r refused (no body), m muted (1 byte: the person's mute at the PC
+//                               holds over the page), d dropped (n: that source was let go after the quiet time)
 //
 // It keeps no sound, word or tag in a file. Only the newest authenticated client is heard.
 
@@ -35,13 +31,16 @@ import { runDir, writeWhole } from './lib.mjs';
 /** Where the pipe's name and token are, while the listener runs. */
 export const phonePath = home => join(runDir(home), 'phone');
 /**
- * One word for the band while the recorder is not the one heard, or has just come back: `phone` (a phone holds it),
- * `left` (the phone left, and the PC's mic stays closed until the person unmutes it at the PC), `page` (the PC's own
- * page holds it) or `page-left` (the page let go, and the recorder holds it again). No file: the recorder holds it.
+ * One word for the band while the recorder is not the one heard, or has just come back: `page` (the PC's own
+ * page is the PC's mic) or `page-left` (the page let go, and the recorder is the PC's mic again). No file: the recorder.
  */
 export const micPath = home => join(runDir(home), 'mic');
+/** Words for the band about the phones' sound (S8.7.2), one a line; `mismatch` when the service's pipe version differs (S8.2). */
+export const voicesPath = home => join(runDir(home), 'voices');
 
-/** How long past a line's own length the phone may take to say it played. */
+/** The pipe's version (S8.2): the listener writes it to `run/phone`, and the service sends its own with `v`. */
+export const PIPE_VERSION = 2;
+/** How long past a line's own length the page may take to say it played. */
 export const LINE_MARGIN_MS = 10_000;
 /** A WAV's length in ms from its header, or a minute when it has none to read. */
 export const lineMs = wav => {
@@ -61,9 +60,10 @@ export const messageOf = (type, body = Buffer.alloc(0)) => {
   head.writeUInt32BE(body.length, 1);
   return Buffer.concat([head, body]);
 };
-const idOf = id => {
+/** A 4-byte big-endian number: a line id or a phone's number. */
+export const numberOf = n => {
   const b = Buffer.alloc(4);
-  b.writeUInt32BE(id >>> 0);
+  b.writeUInt32BE(n >>> 0);
   return b;
 };
 
@@ -88,27 +88,32 @@ export function readMessages(socket, take, { max = MAX_UP, refused = () => socke
 const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${hex}` : join(runDir(home), `phone-${hex.slice(0, 8)}.sock`));
 
 /**
- * Makes the pipe and writes `run/phone`. `on` hears the client that holds it:
- * take(tag), pageTake() (true when taken, and the client is sent `a`; on false it is sent `r`), retag(tag), samples(buffer), leave(), and lost()
- * when it closes. Resolves { play, failAll, muted, dropped, close, isJoined }.
+ * Makes the pipe and writes `run/phone`. `on` hears the client:
+ *   open(n, tag), retag(n, tag), samples(n, frame) (n 0: the PC's page), close(n), pageTake() (true when taken,
+ *   and the client is sent `a`; on false `r`), pageLeave(), lost() when it closes, and mismatch() when a client
+ *   gave the token but not this pipe's version.
+ * Resolves { play, send, failAll, muted, dropped, close, isJoined }.
  */
 export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, on }) {
   const token = randomBytes(32);
   const address = addressOf(home, platform, randomBytes(16).toString('hex'));
   let client = null;
   let nextId = 1;
-  // The takes this client has sent, and whether the service was last told the person's mute holds over the phone.
-  let takes = 0;
+  // Whether the service was last told the person's mute holds over the page.
   let isToldMuted = false;
-  const lines = new Map(); // line id -> settle(outcome)
+  const lines = new Map(); // line id -> settle(outcome), for lines the page plays as the PC's output
   const settleAll = outcome => {
     for (const settle of lines.values()) settle(outcome);
     lines.clear();
   };
+  const write = message => {
+    if (client && !client.destroyed) client.write(message);
+  };
 
   const server = createServer(socket => {
     socket.on('error', () => {});
-    let isAuthed = false;
+    // `token`, then `version`, then the client is heard.
+    let step = 'token';
     const late = setTimeout(() => socket.destroy(), handshakeMs);
     socket.once('close', () => {
       clearTimeout(late);
@@ -118,17 +123,26 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       on.lost();
     });
     readMessages(socket, (type, body) => {
-      if (!isAuthed) {
+      if (step === 'token') {
         if (type !== 'k' || body.length !== token.length || !timingSafeEqual(body, token)) {
           socket.destroy();
           return false;
         }
-        isAuthed = true;
+        step = 'version';
+        return;
+      }
+      if (step === 'version') {
+        // A service of another pipe version: it gave the token, so it is ours, but it speaks another table (S8.2).
+        if (type !== 'v' || body.length !== 1 || body[0] !== PIPE_VERSION) {
+          on.mismatch?.();
+          socket.destroy();
+          return false;
+        }
+        step = 'heard';
         clearTimeout(late);
         // The newest client is the one heard: a service that restarted joins again.
         const old = client;
         client = socket;
-        takes = 0;
         isToldMuted = false;
         if (old) {
           settleAll('failed');
@@ -138,34 +152,34 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         return;
       }
       if (client !== socket) return false;
-      if (type === 's') return void on.samples(body);
-      if (type === 't' || type === 'n') {
-        const tag = body.toString('utf8');
-        if (!TAG.test(tag)) return void socket.destroy();
-        if (type === 'n') return void on.retag?.(tag);
-        takes += 1;
-        isToldMuted = false;
-        return void on.take(tag);
+      const n = body.length >= 4 ? body.readUInt32BE(0) : -1;
+      if (type === 's') {
+        if (n < 0) return void socket.destroy();
+        return void on.samples(n, body.subarray(4));
       }
-      // The PC's page (docs/spec/0044, S5.3): no body, so nothing in it can name a speaker.
+      if (type === 'o' || type === 'n') {
+        const tag = body.subarray(4).toString('utf8');
+        if (n < 1 || !TAG.test(tag)) return void socket.destroy();
+        return void (type === 'o' ? on.open(n, tag) : on.retag?.(n, tag));
+      }
+      if (type === 'c') {
+        if (body.length !== 4 || n < 1) return void socket.destroy();
+        return void on.close(n);
+      }
+      // The PC's page (docs/spec/0044, S5.3): no body, so nothing in it can name a speaker. Every `g` is answered.
       if (type === 'g') {
         if (body.length !== 0) return void socket.destroy();
-        // A refused take does not count: the holder before it keeps its number, and `r` names the one this would have had.
-        const wasToldMuted = isToldMuted;
-        takes += 1;
         isToldMuted = false;
-        // Every `g` is answered, `a` taken or `r` refused, so the service numbers it only once it knows (amendment 2).
-        if (on.pageTake?.() === true) return void socket.write(messageOf('a', idOf(takes)));
-        takes -= 1;
-        isToldMuted = wasToldMuted;
-        socket.write(messageOf('r', idOf(takes + 1)));
+        socket.write(messageOf(on.pageTake?.() === true ? 'a' : 'r'));
         return;
       }
-      if (type === 'l') return void on.leave();
+      if (type === 'l') {
+        if (body.length !== 0) return void socket.destroy();
+        return void on.pageLeave?.();
+      }
       if ((type === 'p' || type === 'f') && body.length === 4) {
-        const id = body.readUInt32BE(0);
-        lines.get(id)?.(type === 'p' ? 'ended' : 'failed');
-        lines.delete(id);
+        lines.get(n)?.(type === 'p' ? 'ended' : 'failed');
+        lines.delete(n);
         return;
       }
       socket.destroy();
@@ -177,17 +191,16 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
     server.once('error', reject);
     server.listen(address, resolve);
   });
-  writeWhole(phonePath(home), JSON.stringify({ pipe: address, token: token.toString('hex'), page: 1 }));
+  writeWhole(phonePath(home), JSON.stringify({ pipe: address, token: token.toString('hex'), page: 1, pipe_version: PIPE_VERSION }));
 
   return {
     isJoined: () => client !== null,
-    /** One line to the phone: { done, stop }, as the listener's own player gives, or null with no service joined. */
+    /** One line for the PC's page to play as the PC's output: { done, stop }, as the listener's own player gives, or null with no service joined. */
     play(wav) {
       if (!client || !Buffer.isBuffer(wav)) return null;
       const id = nextId++;
-      const to = client;
       let settle;
-      // A phone that never answers does not hold the voice: past the line's own length and a margin, it failed.
+      // A page that never answers does not hold the voice: past the line's own length and a margin, it failed.
       const late = setTimeout(() => settle('failed'), lineMs(wav) + lineMarginMs);
       const done = new Promise(resolve => {
         settle = outcome => {
@@ -197,34 +210,46 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         };
       });
       lines.set(id, settle);
-      to.write(messageOf('w', Buffer.concat([idOf(id), wav])));
+      write(messageOf('w', Buffer.concat([numberOf(id), wav])));
       return {
         done,
         stop() {
           if (!lines.has(id)) return;
-          if (!to.destroyed) to.write(messageOf('x', idOf(id)));
+          write(messageOf('x', numberOf(id)));
           settle('killed');
         },
       };
     },
-    /** Every line still playing over the pipe is stopped there and fails: the holder let go (docs/spec/0044, S4.5). */
+    /** One line for the phones, while the PC plays it itself (S8.7.1): no answer is waited for. Returns its stop, or null with no service joined. */
+    send(wav) {
+      if (!client || !Buffer.isBuffer(wav)) return null;
+      const id = nextId++;
+      write(messageOf('w', Buffer.concat([numberOf(id), wav])));
+      let isStopped = false;
+      return {
+        stop() {
+          if (isStopped) return;
+          isStopped = true;
+          write(messageOf('x', numberOf(id)));
+        },
+      };
+    },
+    /** Every line still playing on the page is stopped there and fails: the page let go (docs/spec/0044, S4.5). */
     failAll() {
       for (const [id, settle] of [...lines]) {
-        if (client && !client.destroyed) client.write(messageOf('x', idOf(id)));
+        write(messageOf('x', numberOf(id)));
         settle('failed');
       }
     },
-    /** Tells the service whether the person's mute at the PC holds over the phone that holds the mic, when that changed. */
+    /** Tells the service whether the person's mute at the PC holds over the PC's page as its mic, when that changed. */
     muted(isMuted) {
-      if (!client || takes === 0 || isMuted === isToldMuted) return;
+      if (!client || isMuted === isToldMuted) return;
       isToldMuted = isMuted;
-      client.write(messageOf('m', Buffer.concat([idOf(takes), Buffer.from([isMuted ? 1 : 0])])));
+      write(messageOf('m', Buffer.from([isMuted ? 1 : 0])));
     },
-    /** Tells the service that the phone of the last take was let go after the quiet time. */
-    dropped() {
-      if (!client || takes === 0) return;
-      isToldMuted = false;
-      client.write(messageOf('d', idOf(takes)));
+    /** Tells the service that source `n` (0: the PC's page) was let go after the quiet time. */
+    dropped(n) {
+      write(messageOf('d', numberOf(n)));
     },
     close() {
       settleAll('failed');

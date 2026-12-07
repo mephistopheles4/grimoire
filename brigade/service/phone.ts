@@ -245,13 +245,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
     muted: (id, isMuted) => textTo(id, { mutedAtPc: isMuted }),
     dropped: id => textTo(id, { dropped: true }),
-    // The PC's page took the mic from this phone (docs/spec/0044-incantation-hears-through-the-page.md, S4.4). Another phone's take is told in `take` below.
-    taken: id => textTo(id, { taken: true }),
   }
   // The service's one pipe to the listener, shared with the PC's page, or one of its own (the tests).
   const madeSound: PhoneSound | undefined = options.sound
     ? options.sound.join(route, id => id !== PAGE_HOLDER)
-    : options.home === undefined ? undefined : openPhoneSound({ home: options.home, ...route, taken: undefined })
+    : options.home === undefined ? undefined : openPhoneSound({ home: options.home, ...route })
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {

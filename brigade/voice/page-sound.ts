@@ -70,7 +70,7 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
       // The listener ended while the page held the mic: voice is off.
       ended: () => letGo({ ended: true }),
       muted: (_id, isMuted) => textTo({ mutedAtPc: isMuted }),
-      // 5 seconds with no frame (S4.5), the listener's no to the take (S5.3), or a phone's **Use this phone** (S4.4).
+      // 5 seconds with no frame (S4.5). From spec 0034 revision 15 no phone takes the mic from the page.
       dropped: () => letGo(),
       // The page waits before it asks again, so a listener that keeps refusing opens no mic each second.
       refused: () => {
@@ -78,7 +78,6 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
         // A `g` again while the page held the mic leaves it the holder under its earlier take; its socket is gone, so it leaves.
         if (view?.holder() === PAGE_HOLDER) view.leave(PAGE_HOLDER)
       },
-      taken: () => letGo(),
     },
     id => id === PAGE_HOLDER,
   )
@@ -141,7 +140,7 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
         view?.leave(PAGE_HOLDER)
       })
       readPage(socket)
-      // The socket is the take (S4.2): with no listener to take it, or a phone holding the mic, the page lets go at once.
+      // The socket is the take (S4.2): with no listener to take it, or a refusal, the page lets go at once.
       void (view ? view.takePage(PAGE_HOLDER) : Promise.resolve(false)).then(taken => {
         if (!taken && open === socket) letGo({ letGo: true, refused: true })
         // The socket closed while the pipe was joined: the take holds no socket, so the page leaves at once.
