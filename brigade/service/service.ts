@@ -240,7 +240,8 @@ export async function startService({ place, version, settings, harnesses = new M
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
-  web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
+  // The panel opens on every system with an opener, each with its fixed environment (docs/spec/0021-brigade-panel-browser.md, S3.5).
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
   paneKeys = openPaneKeys({ folder: place.folder, members })
   // The one pipe to the listener: a phone and the PC's page take the mic on it in turn (docs/spec/0044-incantation-hears-through-the-page.md, S3).

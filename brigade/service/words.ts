@@ -163,7 +163,7 @@ export const APP_WORDS = {
 export const WEB_SAYS = {
   opened: 'Opened the Brigade panel in your browser.',
   failed: 'The browser could not be opened on this machine.',
-  unsupported: 'The browser panel works on Windows only for now.',
+  unsupported: 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.',
 } as const
 
 /** What the owner is told of the Incantation page in a browser, and on it (docs/spec/0028-voice-page-in-a-browser.md). */

@@ -290,15 +290,17 @@ test('claim 3: the opener is explorer.exe by its full path, with the address as 
   assert.equal(options.timeout, 15000);
 });
 
-test('claim 3: an opener that exits 1 or still runs has opened it, one that cannot be started has not, and off Windows no link is made', async () => {
+test('claim 3: an opener that exits 1 or still runs has opened it, one that cannot be started has not, and on a system with no opener no link is made', async () => {
   const opens = 'Opened the Brigade panel in your browser.';
   for (const [program, platform, said, links, ports] of [
     [EXITS_1, 'win32', opens, 1, 1],
     [[process.execPath, ['-e', 'setTimeout(() => {}, 3000)']], 'win32', opens, 1, 1],
     // Nobody has that link, so it does not wait.
     [[join(work, 'none.exe')], 'win32', 'The browser could not be opened on this machine.', 1, 0],
-    [EXITS_1, 'linux', 'The browser panel works on Windows only for now.', 0, 0],
-    [EXITS_1, 'darwin', 'The browser panel works on Windows only for now.', 0, 0],
+    // Spec 0021, S3.5: macOS and Linux open it too, each through its own opener; another system has none.
+    [EXITS_1, 'linux', opens, 1, 1],
+    [EXITS_1, 'darwin', opens, 1, 1],
+    [EXITS_1, 'freebsd', 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.', 0, 0],
   ]) {
     const { at, service, opened, open } = await serve({ program, platform });
     assert.deepEqual([WEB_SAYS[await open()], opened.length], [said, links]);

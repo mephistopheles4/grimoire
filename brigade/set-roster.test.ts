@@ -5937,7 +5937,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await w.clock.advance(10000)
     await w.clock.settle()
     const later = await textOf(m)
-    expect([later.includes('Hello.'), later.indexOf('six') < later.indexOf('two'), later.includes(ON_WINDOWS ? 'More is in /brigade browser.' : 'Older messages are not shown here.')]).toEqual([false, true, true])
+    expect([later.includes('Hello.'), later.indexOf('six') < later.indexOf('two'), later.includes('More is in /brigade browser.')]).toEqual([false, true, true])
 
     // One is open at a time, and this one has no file.
     await m.press({ key: keys[1] })
@@ -11434,7 +11434,7 @@ test('GRIM-162: when the call never left, the owner reads why, and when the serv
 })
 
 // docs/spec/0032-brigade-shared-view.md, C6: Open in browser in a lead's pane.
-test('0032 C6: Open in browser opens the page as /brigade browser does, from a placed pane alone, says the failure, and is drawn on Windows alone', async ($, on) => {
+test('0032 C6: Open in browser opens the page as /brigade browser does, from a placed pane alone, says the failure, and is drawn on every system (spec 0021, S3.5)', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
     w.dirs(SERVICE_RECORDS)
@@ -11449,8 +11449,7 @@ test('0032 C6: Open in browser opens the page as /brigade browser does, from a p
   const drawn = async () => {
     return { hasButton: (await m.findAll({})).some((n: Drawn) => n.props.key === 'browser'), text: await textOf(m) }
   }
-  expect((await drawn()).hasButton).toBe(ON_WINDOWS)
-  if (!ON_WINDOWS) return
+  expect((await drawn()).hasButton).toBe(true)
   await pressBrowser()
   await w.clock.settle()
   expect(s.opens).toEqual([{ open: { session: SID } }])

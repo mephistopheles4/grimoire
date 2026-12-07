@@ -805,7 +805,7 @@ async function inBrowser(web, lead, id) {
 }
 const says = (given, why) => assert.deepEqual(given, { refused: `Refused: ${why}.` });
 
-test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or off Windows', async t => {
+test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks, and is not there without one or on a system with no opener', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   assert.equal((await lead.snapshot()).canOpenBrowser, true);
@@ -817,7 +817,7 @@ test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks,
   assert.equal(web.links.length, 1);
 
   at = { folder: join(work, `data-${count++}`), address: `${at.address}x` };
-  const elsewhere = await serveWeb(t, 'linux');
+  const elsewhere = await serveWeb(t, 'freebsd');
   const other = await app();
   assert.equal((await other.snapshot()).canOpenBrowser, undefined);
   assert.deepEqual((await other.press('panel_open_browser')).structuredContent, { isOpen: false, said: WEB_SAYS.unsupported });

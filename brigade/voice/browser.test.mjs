@@ -209,13 +209,17 @@ test('0044 S8.2: a display that is not this computer\'s is not passed to the ope
   assert.deepEqual([unixEnv({ DISPLAY: ':0.1' }).DISPLAY, unixEnv({ WAYLAND_DISPLAY: 'wayland-1' }).WAYLAND_DISPLAY], [':0.1', 'wayland-1']);
 });
 
-test('0044 claim 10: the Brigade panel\'s server still answers unsupported off Windows', async () => {
-  for (const platform of ['darwin', 'linux']) {
+test('0021 S3.5: the Brigade panel opens on macOS and Linux through the same openers and fixed environment, and on a system with none answers unsupported', async () => {
+  for (const [platform, program] of [['darwin', '/usr/bin/open'], ['linux', '/usr/bin/xdg-open']]) {
     const { started, start } = noted();
-    const { service } = await serve({ platform, web: { start } });
-    assert.equal(await service.web.open(CHAT), 'unsupported', platform);
-    assert.deepEqual(started, [], platform);
+    const { service } = await serve({ platform, web: { start, serviceEnv: STEERED } });
+    assert.equal(await service.web.open(CHAT), 'opened', platform);
+    assert.deepEqual([started[0].program, started[0].options.env.PATH, started[0].options.env.BROWSER, started[0].options.env.HOME], [program, '/usr/bin:/bin', undefined, userInfo().homedir], platform);
   }
+  const { started, start } = noted();
+  const { service } = await serve({ platform: 'freebsd', web: { start } });
+  assert.equal(await service.web.open(CHAT), 'unsupported');
+  assert.deepEqual(started, []);
 });
 
 test('0044 claim 10: on Windows a false SystemRoot does not change which explorer.exe runs, nor what it is given', { skip: process.platform !== 'win32' && 'Windows names its own folder only on Windows' }, async () => {

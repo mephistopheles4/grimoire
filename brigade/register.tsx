@@ -5104,7 +5104,7 @@ export const register: Register = on => {
               </Box>
             ))}
           {/* The panel in a browser is there on Windows alone (spec 0021). */}
-          {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined && sepOf(recordsAt) === '\\' ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
+          {opened !== undefined && hasMore && <Text dimColor>{recordsAt !== undefined ? 'More is in /brigade browser.' : 'Older messages are not shown here.'}</Text>}
         </Box>
       )
     }
@@ -6365,9 +6365,9 @@ export const register: Register = on => {
                 </Button>
               </Box>
             )}
-            {/* The panel in a browser is there on Windows alone (spec 0021), as
+            {/* The panel in a browser is there on Windows, macOS and Linux (spec 0021, S3.5), as
                 `/brigade browser` is; a lead's pane knows its records folder. */}
-            {recordsAt !== undefined && sepOf(recordsAt) === '\\' && (
+            {recordsAt !== undefined && (
               <Box marginTop={1} flexDirection="column">
                 <Button key="browser" plain dimColor onPress={noop}>
                   Open in browser
