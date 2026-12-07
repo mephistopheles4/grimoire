@@ -141,7 +141,7 @@ such a package without asking when no one is at a terminal.
   untracked ones out. `--untracked` adds untracked files that `.gitignore` does
   not exclude.
 - The `check` command names `origin/main` as its base, so the container run
-  also covers the version-bump check and the SkillSpector allowance change
+  also covers the version check and the SkillSpector allowance change
   notice, which compare with it. athanor never fetches, so run `git fetch origin`
   first, or the comparison is against a base as old as your last fetch. A
   shallow or partial clone, or a repo with no `origin/main`, exits 125. `check`
@@ -688,7 +688,7 @@ mod: a hooks module the engine runs in every session the plugin is installed
 in. Today that is Brigade, the `/brigade` pane. Its code and its state contract
 live in `brigade/`; `hooks/hooks.json` at the plugin's root, the file the mods
 reference requires, names the module as `../brigade/register.tsx`. The check
-holds both folders to the fixed-path rule and the version bump, as it holds
+holds both folders to the fixed-path rule, as it holds
 `skills/`. It also holds the code the engine runs inside them: each module a
 hooks file names, every quoted `./` or `../` path in the mod's code, with either slash, and
 the manifest's `hooks` and `types` paths must land in `brigade/` or `hooks/`;
@@ -754,16 +754,16 @@ or none.
    renderer that owns it. The check fails on such a skill with no row, because
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.
-3. Bump `version` in `.claude-plugin/plugin.json`, and set the same one in
-   `.antigravity-plugin/plugin.json` and `.codex-plugin/plugin.json`. The check
-   fails without the bump, because Claude Code ships an update only when that
-   field moves, and when the three differ. The same holds for a change to the mod. It also
-   fails when `main` already carries the version you bumped to, which is what
-   happens when a sibling branch lands first. Rebase and bump again.
+3. Leave `version` alone in all three manifests. The release job,
+   `.github/workflows/release.yml`, moves it on `main` after your pull request
+   merges, and the check fails a branch that moves it ([spec
+   0040](docs/spec/0040-merge-queue-and-release-job.md)). A patch is the
+   default; label the pull request `release:minor` for a minor, and only the
+   owner sets `release:major`. The `release-label` check says which bump it
+   will get. The same holds for a change to the mod.
 
-   That second comparison reads the `origin/main` on your disk, so run
-   `git fetch origin` first. Without it you are compared against a base that
-   may have moved hours ago.
+   The check compares with the `origin/main` on your disk, so run
+   `git fetch origin` first.
 4. Run `node scripts/check.mjs`.
 
 There is no per-skill manifest. The repository is one plugin and every skill
