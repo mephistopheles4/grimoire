@@ -1,6 +1,6 @@
 # Spec: Nothing is Windows only
 
-Status: Draft, revision 2, 2026-12-07, after the first round of the spec pair and the security pair; each finding and what was done with it are on GRIM-279. Revision 1's six picks are the session's, accepted by the head-chef lead (decision 758) and flagged to the owner, not yet the owner's words. Tickets 1 and 2 wait for the owner's answers to S11, questions 1 and 2, and every ticket waits for PRs 889, 891 and 892 to land, since they change the same files (S9).
+Status: Draft, revision 3, 2026-12-07. Revision 2 took in the first round of the spec pair and the security pair; each finding and what was done with it are on GRIM-279. Revision 1's six picks are the session's, accepted by the head-chef lead (decision 758). Revision 3 records the lead's level-3 picks on S11 questions 1, 2 and 3, accepted as written (decision 762). Both decisions are flagged to the owner, not yet the owner's words. Every ticket waits for PRs 889, 891 and 892 to land, since they change the same files (S9).
 
 Request: GRIM-279. The owner, 2026-12-07: "nothing should be windows only, please fix it". The item asks for an inventory of every Windows-only gate in grimoire's code, specs and docs, with the reason each gives, and a port of each, with tests on all three CI jobs. A reason that guards against other accounts on the same machine is out of the threat model's scope (decision 748). The Brigade panel in a browser is opened up on macOS and Linux in PR 891 (GRIM-269, decision 756), not here.
 
@@ -149,7 +149,7 @@ On Linux, nobody has a computer with a desktop to try it on; CI covers what it c
 
 ## S9. Tickets, checks and rollback
 
-**Before any ticket:** PRs 889, 891 and 892 have landed. **Before tickets 1 and 2:** the owner has answered S11 questions 1 and 2, and the answers are on GRIM-279.
+**Before any ticket:** PRs 889, 891 and 892 have landed. **Before tickets 1 and 2:** S11 questions 1 and 2 have an answer on GRIM-279. The lead's level-3 picks (decision 762) are that answer until the owner gives theirs; an owner's change before ticket 1 or 2 merges sends that ticket back to this spec.
 
 **Tickets,** each its own session, each with the Thorough route and the security pair on its diff. Ticket 1 owns `phone.ts`, `service.ts`'s wiring and `phone.test.mjs`'s shared setup; ticket 2 may start alongside it, and rebases on ticket 1 before it merges. Ticket 3 waits for both.
 
@@ -180,6 +180,8 @@ Each new test file goes into the macOS and Windows jobs' lists in `.github/workf
 11. The docs of S6.3 carry what it lists: a search of `README.md`, `SECURITY.md`, `docs/`, `brigade/` and `skills/` for "Windows only" and "on Windows alone" finds no line that scopes multiplayer, the Incantation page or the Brigade panel to Windows, once PR 891 has landed; the threat model has the boundary "a device on the local network" with S7's rows; `docs/security/brigade.md` has the phone listener's section.
 
 ## S11. For the owner
+
+Questions 1, 2 and 3 are answered for now by the head-chef lead's level-3 picks, each accepted as written (decision 762), and flagged to the owner; 4 and 5 are notes.
 
 1. **The mark in place of Private** (decision 758, the session's pick). Off Windows, you press **This is my network** once for each network you use multiplayer on; the popup shows which network that is. Another network does not listen until you press there, and an office or hotel network whose router shares a standard address cannot be marked at all. A device that copies your router's hardware address on another network, at the same router address, passes the mark, and still needs the join code; that address can usually be learned from within radio range of your home. The other ways were a check for a private address range, which a café passes too, a firewall zone, which not every Linux has, and no check, which is weaker than Windows. This replaces, off Windows, the Private profile that your yes to spec 0034's question 1 named.
 2. **The key in a file off Windows.** It is readable by your account's programs, as it is on Windows through DPAPI. On the Mac it is kept out of Time Machine. On Linux, and in any other backup or sync of your home folder, it is in the clear, and whoever has that backup and is on your network can stand between a phone and the computer with no new warning, and the fingerprint you could check would match. Your yes, or a key in the Keychain on the Mac, which adds a prompt and holds no better against your own programs.
