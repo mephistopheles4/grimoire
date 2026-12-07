@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, chmodSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { contractModule, contractRender, measurementDraft, root, run } from './helpers.mjs';
 import { createRequire } from 'node:module';
 
@@ -264,15 +264,38 @@ test('--check refuses a draft past each limit, naming the limit, and passes one 
   refused(derive(duties), 'parts.roles', /152 clauses/);
   assert.equal(run(contractRender, [derive(d => (duties(d), d.parts.roles.pop())), '--check']).code, 0);
 });
-test('the script refuses a path holding any of the five single-quote characters or a control character', () => {
-  for (const q of ["'", '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}', '\u{0007}']) {
-    const p = join(work, `it${q}s.interview.json`);
-    if (q !== '\u{0007}') writeFileSync(p, readFileSync(measurementDraft));
-    for (const args of [[p, '--check'], [p, '--answers', measurementDraft], [measurementDraft, '--answers', p], ['--clean', join(work, `contract-interview-${q}`)], ['--new-folder', join(work, `x${q}`)]]) {
+test('the script refuses a path holding a control character, on every command', () => {
+  for (const c of ['\u{0007}', '\n', '\u{001B}']) {
+    const p = join(work, `it${c}s.interview.json`);
+    for (const args of [[p, '--check'], [p, '--answers', measurementDraft], [measurementDraft, '--answers', p], ['--clean', join(work, `contract-interview-${c}`)], ['--new-folder', join(work, `x${c}`)]]) {
       const r = run(contractRender, args);
       assert.equal(r.code, 2, `${JSON.stringify(args)}: ${r.stderr}`);
-      assert.match(r.stderr, /path .*(quote|control)/, JSON.stringify(args));
+      assert.match(r.stderr, /path .*control character/, JSON.stringify(args));
+      assert.match(r.stderr, /NEXT: .*no control character/, JSON.stringify(args));
+      assert.doesNotMatch(r.stderr, /quote/, `${JSON.stringify(args)}: the refusal no longer speaks of quote marks`);
     }
+  }
+});
+
+test('GRIM-285 F40: a path holding any of the five single-quote characters works, as a home folder like O\'Brien needs', () => {
+  for (const q of ["'", '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}']) {
+    const home = join(work, `O${q}Brien`);
+    mkdirSync(home, { recursive: true });
+    const p = join(home, 'measurement.interview.json');
+    writeFileSync(p, readFileSync(measurementDraft));
+    const checked = run(contractRender, [p, '--check']);
+    assert.equal(checked.code, 0, `--check ${JSON.stringify(q)}: ${checked.stderr}`);
+    for (const args of [[p, '--answers', join(home, 'answers.txt')], [measurementDraft, '--answers', join(home, 'answers.txt')]]) {
+      assert.doesNotMatch(run(contractRender, args).stderr, /path given holds/, `--answers ${JSON.stringify(q)}`);
+    }
+    const made = run(contractRender, ['--new-folder', home]);
+    assert.equal(made.code, 0, `--new-folder ${JSON.stringify(q)}: ${made.stderr}`);
+    const folder = made.stdout.trim();
+    assert.ok(folder.startsWith(home) && /^contract-interview-[0-9a-f]{16}$/.test(basename(folder)), folder);
+    writeFileSync(join(folder, 'interview.html'), '');
+    const cleaned = run(contractRender, ['--clean', folder]);
+    assert.equal(cleaned.code, 0, `--clean ${JSON.stringify(q)}: ${cleaned.stderr}`);
+    assert.ok(!existsSync(join(folder, 'interview.html')), `--clean ${JSON.stringify(q)} deleted the page`);
   }
 });
 
@@ -663,11 +686,17 @@ test('--answers prints every string from a file as one escaped, quoted literal, 
   assert.equal(f.code, 1);
   assert.ok(!(f.stdout + f.stderr).split('\n').some(l => l.startsWith('ok:')), 'a forged success line never prints as a line');
 });
-test('hiring.md refuses a quoted or control-character path before every command it gives', () => {
+test('hiring.md refuses a control-character path, and says how each shell takes a quote mark, before every command it gives', () => {
   const md = readFileSync(join(root, 'skills', 'contract', 'references', 'hiring.md'), 'utf8');
-  const refusal = md.indexOf('Before you compose any\ncommand, check each path, the skill base directory included.');
+  const refusal = md.indexOf('Before you compose any\ncommand, check each path, the skill base directory included. Refuse a path\nthat holds a control character.');
   assert.ok(refusal > 0, 'the refusal is stated');
-  for (const cp of ['U+0027', 'U+2018', 'U+2019', 'U+201A', 'U+201B']) assert.ok(md.includes(cp), cp);
+  // GRIM-285 F40: the quote marks are written for the shell, not refused, as quoting.md says.
+  assert.ok(md.includes('For a quote mark inside the quotes,\nfollow [`quoting.md`](quoting.md).'), 'hiring.md sends the agent to quoting.md');
+  const quoting = readFileSync(join(root, 'skills', 'contract', 'references', 'quoting.md'), 'utf8');
+  assert.ok(quoting.includes("`'\\''`; the\n  curly quotes need nothing"), "POSIX writes the ASCII quote as '\\'' and leaves the curly ones");
+  assert.match(quoting, /in PowerShell, write each of the five quote characters it honours twice/);
+  for (const cp of ['U+0027', 'U+2018', 'U+2019', 'U+201A', 'U+201B']) assert.ok(quoting.includes(cp), cp);
+  assert.match(quoting, /Refuse a path that holds a\ncontrol character/);
   // Each script is named by the skill's base directory, quoted, never by a path
   // relative to the working folder, which a stranger's repository can supply.
   const commands = [...md.matchAll(/```text\n(node [^\n]*)\n```/g)];

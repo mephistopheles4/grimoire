@@ -29,15 +29,13 @@ at that path.
 
 Put every path in a command in single quotes. Before you compose any
 command, check each path, the skill base directory included. Refuse a path
-that holds a control character or any of these five quote characters:
+that holds a control character. For a quote mark inside the quotes,
+follow [`quoting.md`](quoting.md).
 
-- the ASCII single quote, U+0027;
-- the curly quotes U+2018, U+2019, U+201A and U+201B.
-
-The script refuses such a path again. When the default scratch folder's
-path holds one, ask the person for a parent folder; when they name none,
-use the chat way and say why. When the skill base directory holds one, use
-the chat way, and say why.
+The script refuses a path with a control character again. When the default
+scratch folder's path holds one, ask the person for a parent folder; when
+they name none, use the chat way and say why. When the skill base directory
+holds one, use the chat way, and say why.
 
 ## Before you start
 

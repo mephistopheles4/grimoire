@@ -2777,11 +2777,19 @@ test('five parses of a 4 MiB transcript finish within 1 s, with no early stop to
   }
   const text = file(...lines);
   assert.ok(text.length <= MAX_TRANSCRIPT_BYTES && text.length > MAX_TRANSCRIPT_BYTES - 1000, `${text.length} characters, all ASCII`);
-  const started = performance.now();
+  // The claim: a poll reads at most 5 transcripts of at most 4 MiB (SECURITY.md), and their
+  // parses fit in 1 s. Only the parses are timed. Seen on Linux CI: 270 ms at the median, but
+  // 1,362 to 1,757 ms on a busy runner (GRIM-296). So, as Go's maplinear test does, a slow try
+  // is tried again, and the test fails only when three tries in a row are slow: a parse that
+  // really got slower is slow every time, a busy runner seldom is.
   let s;
-  for (let i = 0; i < 5; i++) s = callSeries(text, MTIME, NOW);
-  const took = performance.now() - started;
-  assert.ok(took < 1000, `five parses took ${Math.round(took)} ms`);
+  const tries = [];
+  for (let attempt = 0; attempt < 3 && !(tries.at(-1) < 1000); attempt++) {
+    const started = performance.now();
+    for (let i = 0; i < 5; i++) s = callSeries(text, MTIME, NOW);
+    tries.push(Math.round(performance.now() - started));
+  }
+  assert.ok(tries.at(-1) < 1000, `five parses took ${tries.join(', ')} ms, in three tries`);
   assert.equal(s.context.length, 30);
   assert.equal(s.last.windowMs, undefined);
   // Every line was parsed: each call's new tokens, input and output with no
@@ -5239,4 +5247,33 @@ test('issue 598: a step with a well-formed model id writes it, and the reader gi
   assert.equal(view.familyOf('claude-other-1'), undefined);
   assert.equal(view.compactSettings(view.settingsOrModel('', undefined)).text, '?');
   assert.deepEqual([...view.modelLines([{ name: 'a', value: 'opus' }, { name: 'b', value: 'free text' }])], [['a', 'opus']]);
+});
+
+// --- spec 0047, claim 6: a plain link's press opens only the checked address it was drawn for --
+
+const { plainPress, visitPlain } = view;
+const JIRA = 'https://example.atlassian.net/browse/ABC-12';
+
+test('spec 0047, claim 6: a plain press goes only for the address its link was drawn for, and only for a plain link', () => {
+  const drawn = linkDigest(JIRA);
+  assert.equal(plainPress(JIRA, drawn), JIRA);
+  // A bare host opens with the `/` URL adds, and the button is drawn for that address.
+  assert.equal(plainPress('https://jira.example', linkDigest('https://jira.example/')), 'https://jira.example/');
+  // A changed or removed link, or a digest of another address.
+  assert.equal(plainPress('https://example.atlassian.net/browse/ABC-13', drawn), undefined);
+  assert.equal(plainPress(undefined, drawn), undefined);
+  for (const word of [undefined, '', 'x', drawn.toUpperCase(), 7]) assert.equal(plainPress(JIRA, word), undefined, String(word));
+  // A GitHub link, a tracker key and a refused address are never a plain press, whatever digest they carry.
+  for (const link of ['https://github.com/o/r/pull/18', ISSUE_A, 'PACT-12', 'http://jira.example/x', 'https://u@jira.example/x', 'javascript:alert(1)']) {
+    assert.equal(plainPress(link, linkDigest(link)), undefined, link);
+  }
+});
+
+test('spec 0047, claim 6: a plain visit press finds its to-do by place and id slug, then by the digest', () => {
+  const word = linkDigest(JIRA);
+  const todos = [{ id: 'Read-ABC-12', link: JIRA }];
+  assert.equal(visitPlain(todos, 0, 'readabc12', word), JIRA);
+  assert.equal(visitPlain(todos, 1, 'readabc12', word), undefined);
+  assert.equal(visitPlain(todos, 0, 'other', word), undefined);
+  assert.equal(visitPlain([{ id: 'Read-ABC-12', link: 'https://example.atlassian.net/browse/ABC-13' }], 0, 'readabc12', word), undefined);
 });

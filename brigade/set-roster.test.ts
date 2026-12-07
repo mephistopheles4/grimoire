@@ -4962,7 +4962,8 @@ for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`#560 C5 ${surface}: a roster planted in plugin state, past the file check, with a hostile link draws no link button and no Link, so there is nothing to press`, async ($, on) => {
-    const HOSTILE = { cards: [], todos: [{ id: 't1', text: 'Look', link: 'https://github.com.evil.example/o/r/pull/18' }, { id: 't2', text: 'Look', link: 7 }] }
+    // Spec 0047: a look-alike host is a plain link now, drawn host first; userinfo is refused by every rule.
+    const HOSTILE = { cards: [], todos: [{ id: 't1', text: 'Look', link: 'https://github.com@evil.example/o/r/pull/18' }, { id: 't2', text: 'Look', link: 7 }] }
     await grouped(on, $, { cards: [], todos: [] }, (key, value) => (key === 'roster' ? HOSTILE : value))
     const m = await mountOn($, surface)
     const all = await nodes(m)
@@ -5036,23 +5037,26 @@ test('#567 C2: the registered set_roster schema takes the anchored shapes by the
   await start($)
   await brigade($)
   const link = w.schemas.get('set_roster').properties.todos.items.properties.link
-  expect(link.maxLength).toBe(210)
+  expect(link.maxLength).toBe(400)
   // The engine's validators may read a pattern with or without the unicode flag.
   for (const flags of ['', 'u']) {
     const re = new RegExp(link.pattern, flags)
     for (const ok of [COMMENT_LINK, PR_COMMENT_LINK, REVIEW_LINK, REVIEW_COMMENT_LINK, ISSUE_LINK, PR_LINK]) expect(re.test(ok), `${flags} ${ok}`).toBe(true)
-    for (const bad of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x', 'https://github.com/o/r/pull/1#issuecomment-5#issuecomment-6']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
+    // Spec 0047: each of these is no GitHub link, but a whole https address, so the schema takes it as a plain link.
+    for (const plain of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x', 'https://github.com/o/r/pull/1#issuecomment-5#issuecomment-6']) expect(re.test(plain), `${flags} ${plain}`).toBe(true)
+    for (const bad of ['https://github.com/o/r/pull/1#issuecomment-5 ', 'http://github.com/o/r/pull/1', 'https://user@github.com/o/r/pull/1']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
   }
   const r = await call($, { cards: [], todos: ANCHORED.todos })
   expect(r.ok).toBe(true)
   expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual(ANCHORED.todos.map(t => t.link))
-  // The one named exception: the pattern takes `..` in the name, and the tool's check (parseLink) refuses it.
+  // The pattern takes `..` in the name and parseLink refuses it as a GitHub link; since spec 0047 the whole
+  // address is a plain link, so the tool keeps it, and the pane draws it host first, with no pill.
   expect(new RegExp(link.pattern).test('https://github.com/o/a..b/issues/1')).toBe(true)
   const dots = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/a..b/issues/1' }] })
-  expect(dots.ok).toBe(false)
-  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/r/issues/1#issuecomment-0' }] })
+  expect(dots.ok).toBe(true)
+  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/r/issues/1#issuecomment-0 ' }] })
   expect(refused.ok).toBe(false)
-  expect(refused.text).toContain('link is not a github.com issue, pull request or comment link, or a Linear identifier')
+  expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
   expect(refused.text).not.toContain('issuecomment-0')
 })
 
@@ -5082,19 +5086,19 @@ test('the-pact#580 C1: the schema takes a Linear identifier and the tool keeps i
   await start($)
   await brigade($)
   const link = w.schemas.get('set_roster').properties.todos.items.properties.link
-  expect(link.maxLength).toBe(210)
+  expect(link.maxLength).toBe(400)
   for (const flags of ['', 'u']) {
     const re = new RegExp(link.pattern, flags)
     for (const ok of ['PACT-12', 'GRIM-1', 'A1B2C3D4E5-987654321', PR_LINK, ISSUE_LINK]) expect(re.test(ok), `${flags} ${ok}`).toBe(true)
-    for (const bad of ['pact-12', 'PACT-', 'PACT-012', 'PACT-12 ', 'ABCDEFGHIJK-1', 'PACT-1234567890', 'https://linear.app/acme/issue/PACT-12']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
+    for (const bad of ['pact-12', 'PACT-', 'PACT-012', 'PACT-12 ', 'ABCDEFGHIJK-1', 'PACT-1234567890', 'linear.app/acme/issue/PACT-12']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
   }
   const ok = await call($, LINEAR_TODOS)
   expect(ok.ok).toBe(true)
   expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual(['PACT-12', 'GRIM-3', undefined])
-  for (const bad of ['pact-12', 'PACT-012', 'https://linear.app/acme/issue/PACT-12']) {
+  for (const bad of ['pact-12', 'PACT-012', 'linear.app/acme/issue/PACT-12']) {
     const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: bad }] })
     expect(refused.ok).toBe(false)
-    expect(refused.text).toContain('link is not a github.com issue, pull request or comment link, or a Linear identifier')
+    expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
     expect(refused.text).not.toContain(bad)
   }
 })
@@ -5157,6 +5161,79 @@ test('the-pact#580 C3: a slug read that fails draws plain label text and runs no
   expect(visitKeys(all)).toEqual([])
   expect(await textOf(m)).toContain('PACT-12')
   expect(w.procs).toEqual([])
+})
+
+// --- spec 0047, claims 4 and 6: a plain https link draws with its host first and opens on a press ---
+
+const PLAIN_TODOS = {
+  cards: [],
+  todos: [
+    { id: 't1', text: 'Read the ticket', link: 'https://example.atlassian.net/browse/ABC-12' },
+    { id: 't2', text: 'Read the issue', link: 'https://gitlab.com/group/sub/project/-/issues/4' },
+  ],
+}
+const PLAIN_ADDRESS = 'https://example.atlassian.net/browse/ABC-12'
+const PLAIN_ADDRESS_2 = 'https://gitlab.com/group/sub/project/-/issues/4'
+
+test('spec 0047, claim 4: set_roster keeps a Jira and a GitLab link; a refused link fails the call and is never echoed', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  const ok = await call($, PLAIN_TODOS)
+  expect(ok.ok).toBe(true)
+  expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual([PLAIN_ADDRESS, PLAIN_ADDRESS_2])
+  // One refusal shows the tool passes it on without the value; the roster rules test holds every kind of bad link.
+  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://u@jira.example/x' }] })
+  expect(refused.ok).toBe(false)
+  expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
+  expect(refused.text).not.toContain('jira.example')
+})
+
+test('spec 0047, claim 6 desktop: a plain link draws a press button keyed by place, id and a digest of its address, labelled with its host first', async ($, on) => {
+  const w = await grouped(on, $, PLAIN_TODOS)
+  withSlug(w, undefined)
+  const m = await mountOn($, 'desktop')
+  const all = await nodes(m)
+  expect(visitKeys(all)).toEqual([visitKey(0, 't1', PLAIN_ADDRESS), visitKey(1, 't2', PLAIN_ADDRESS_2)])
+  expect(all.some(n => n.type === 'Link')).toBe(false)
+  const text = await textOf(m)
+  expect(text).toContain('example.atlassian.net/browse/ABC-12')
+  expect(text).toContain('gitlab.com/group/sub/project/-/issues/4')
+})
+
+test('spec 0047, claim 4 desktop: a look-alike of github.com draws as a plain link with its whole host first, and no pill', async ($, on) => {
+  const lookAlike = 'https://github.com.evil.example/o/r/pull/18'
+  await grouped(on, $, { cards: [], todos: [{ id: 't1', text: 'Look', link: lookAlike }] })
+  const m = await mountOn($, 'desktop')
+  const all = await nodes(m)
+  // A pull request pill would key its press by the rebuilt github.com address; this one keys the look-alike's own.
+  expect(visitKeys(all)).toEqual([visitKey(0, 't1', lookAlike)])
+  expect(await textOf(m)).toContain('github.com.evil.example/o/r/pull/18')
+})
+
+for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
+  test(`spec 0047, claim 6 ${surface}: a plain link draws as the engine's Link on its checked address`, async ($, on) => {
+    const w = await grouped(on, $, PLAIN_TODOS)
+    const m = await mountOn($, surface)
+    const all = await nodes(m)
+    expect(visitKeys(all)).toEqual([])
+    expect(all.filter(n => n.type === 'Link').map(l => l.props.href)).toEqual([PLAIN_ADDRESS, PLAIN_ADDRESS_2])
+    expect(w.procs).toEqual([])
+  })
+}
+
+// A press drawn for another address is the view's visitPlain test (tests/brigade-view.test.mjs): the engine
+// takes no press of a button it did not draw.
+test('spec 0047, claim 6 desktop: pressing a plain link runs the host opener with exactly its address', async ($, on) => {
+  const w = await grouped(on, $, PLAIN_TODOS)
+  const m = await mountOn($, 'desktop')
+  await nodes(m)
+  await m.press({ key: visitKey(0, 't1', PLAIN_ADDRESS) })
+  expect(w.procs).toEqual([['explorer.exe', PLAIN_ADDRESS]])
+  expect(w.ghCalls).toEqual([])
+  expect(w.toasts).toEqual([])
+  await m.press({ key: visitKey(1, 't2', PLAIN_ADDRESS_2) })
+  expect(w.procs).toEqual([['explorer.exe', PLAIN_ADDRESS], ['explorer.exe', PLAIN_ADDRESS_2]])
 })
 
 test('the-pact#580 C4 desktop: pressing a Linear link runs the host opener with exactly the built address and nothing else, and shows no toast on a finished run', async ($, on) => {
@@ -10874,15 +10951,21 @@ test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop'
   expect(asked.length).toBe(1)
 })
 
-test('0043 S7.2: a card with no member, or none at all, is refused, and a background session from before the move is the owner\'s to stop with claude stop', async ($, on) => {
+test('0043 S7.2 and S8.1: a card with no member, or none at all, is refused, and one that names a background session by a job id alone runs nothing on it', async ($, on) => {
   const { stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: title: no roster card has this title. Nothing was stopped.')
   expect((await stopTool($, { title: 'no-member' })).text).toBe('stop_background_session refused: member: no member of the Brigade service is on this card. Nothing was stopped.')
-  for (const title of ['old', 'gone']) {
-    expect((await stopTool($, { title })).text).toBe('stop_background_session refused: stop: this session started before Claude Code members moved to ACP, and may still run outside the brigade. Nothing was stopped.')
-    expect(lastNext).toBe('Ask the owner to stop it with claude stop, or let it ask to rejoin as itself.')
-  }
+  // The card's job id is the lead's own words: nothing is run or asked on it.
+  expect((await stopTool($, { title: 'gone' })).text).toBe('stop_background_session refused: member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept. Nothing was stopped.')
+  expect(lastNext).toBe('Ask the owner to stop it with claude stop.')
   expect([stops, asked]).toEqual([[], []])
+})
+
+test('0043 S8.1: a member from before the move is stopped through the service, by its id, as any member is; the mod runs no claude', async ($, on) => {
+  const { stops, asked, answer } = await stopWorld(on, $)
+  answer(() => ({ value: { content: [{ type: 'text', text: 'old is stopped: its background session from before the move to ACP was ended with claude stop.' }], isError: false } }))
+  expect(await stopTool($, { title: 'old' })).toEqual({ ok: true, text: 'old is stopped: its background session from before the move to ACP was ended with claude stop.' })
+  expect([stops, asked]).toEqual([[], [['stop', { member: '2'.padStart(32, '0') }]]])
 })
 
 test("516 C2: the stop tool refuses a subagent's call, the rules, any other input and a closed pane, each in its fixed words", async ($, on) => {

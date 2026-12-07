@@ -46,6 +46,7 @@ import {
   openerArgv,
   parseLinear,
   parseLink,
+  parsePlainLink,
   parsePrList,
   placeArchive,
   placeDecisions,
@@ -68,7 +69,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  BEFORE_ACP, BEFORE_ACP_NEXT, ENVELOPE as STOP_ENVELOPE,
+  ENVELOPE as STOP_ENVELOPE,
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
@@ -235,6 +236,7 @@ import {
   linkDigest,
   slug,
   visitLinear,
+  visitPlain,
   visitPress,
   prRepo,
   prUrl,
@@ -1911,7 +1913,8 @@ async function openTodoLink($: EngineInterface, id: string, parts: LinkParts) {
 // A to-do's Linear link press on Desktop (the-pact#580): the page address, built
 // by `visitLinear` from constants, the slug the environment holds now and the
 // parsed identifier, goes to the host opener the card's Open in app uses
-// (`hostOpen`), as one argument with no shell. One press per to-do at a time,
+// (`hostOpen`), as one argument with no shell. A plain link's checked address
+// (`visitPlain`, spec 0047) takes the same route. One press per to-do at a time,
 // and one per address. Any failure shows the one fixed toast; a finished run
 // shows nothing, as explorer.exe exits 1 even when it hands the page on.
 async function openLinearLink($: EngineInterface, id: string, address: string) {
@@ -3656,13 +3659,14 @@ async function openInBrowser($: EngineInterface, proof: unknown): Promise<string
 // no subagent, every verdict set_roster refuses, and offered by this module since
 // its last reload. Past them it stops the card's member through the Brigade
 // service's `stop`, by the member's id and not a job id
-// (docs/spec/0043-brigade-claude-on-acp.md, S7.2). A background session started
-// before the move is the owner's to stop; the service never runs `claude` on it.
+// (docs/spec/0043-brigade-claude-on-acp.md, S7.2). A member started before the
+// move is stopped the same way: the service ends it as `claude stop` does, by the
+// job id it kept (S8.1).
 
 const STOP_TOOL = 'stop_background_session'
 const STOP_NAME = 'mcp__grimoire__stop_background_session'
 const STOP_DESCRIPTION =
-  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works only while the Brigade pane is open, removes nothing, and its refusal names the rule that failed. A session started before Claude Code members moved to ACP is the owner's to stop."
+  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works only while the Brigade pane is open, removes nothing, and its refusal names the rule that failed. A member started before Claude Code members moved to ACP is stopped the same way."
 const STOP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -3671,6 +3675,9 @@ const STOP_SCHEMA = {
 }
 const refuseStop = (rule: string, next: string) => ({ deny: `stop_background_session refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
 const TELL_OWNER_NEXT = 'Tell the owner what was refused.'
+/** A card with a background session's job id and no member of the service: the job id is the card's, which the lead writes, so nothing runs on it. */
+const BG_ONLY = "member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept"
+const BG_ONLY_NEXT = 'Ask the owner to stop it with claude stop.'
 /** The service ended, failed or was cut off before it answered, so the member may have stopped. */
 const STOP_UNKNOWN = {
   deny: 'stop_background_session refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card in the Brigade pane, and tell the owner when it still runs.',
@@ -3692,7 +3699,8 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (membersUnread) return refuseStop("records: the Brigade service's records were not read yet", 'Call again in a moment.')
   // The member as the pane's last poll read its record: by the card's bgId, which is read and never written, else by its title.
   const member = memberOf(card, members, await $.clock.now())
-  if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(BEFORE_ACP, BEFORE_ACP_NEXT)
+  // A card that names a background session by a job id alone has no member the service knows: the service stops only by a job id it kept.
+  if (member === undefined && card.bgId !== undefined) return refuseStop(BG_ONLY, BG_ONLY_NEXT)
   if (member === undefined) return refuseStop('member: no member of the Brigade service is on this card', "Call again with the title of a member's card, or tell the owner.")
   // The pane's host rule, as for the start.
   if (!(await hostTold($))) return refuseStop('host: the host could not be told, so nothing is stopped', AGAIN_NEXT)
@@ -4688,7 +4696,14 @@ export const register: Register = on => {
         // A Linear link (the-pact#580): visitLinear builds the address again from the
         // slug as it is now and the identifier as the roster holds it now.
         const address = visitLinear(current.todos, i, slugged, await linearSlugNow($), word)
-        if (address !== undefined) await openLinearLink($, item.id, address)
+        if (address !== undefined) {
+          await openLinearLink($, item.id, address)
+          return { element: e.element }
+        }
+        // A plain link (spec 0047, S4.3): visitPlain parses the link again and goes only
+        // for the checked address the button was drawn for.
+        const plain = visitPlain(current.todos, i, slugged, word)
+        if (plain !== undefined) await openLinearLink($, item.id, plain)
         return { element: e.element }
       }
       if (verb === 'todo') {
@@ -5719,10 +5734,15 @@ export const register: Register = on => {
       // issue). A Linear identifier (the-pact#580) draws its label alone with no workspace; with a
       // slug set it is the same button on Desktop and the engine's Link on the built address
       // elsewhere, and with none it is that label as plain text, with no press and no address.
+      // A plain link (spec 0047, S4.3) draws as a Linear link with a slug does: its label is its
+      // host in full, then the start of its path; its address is the checked one, a button on
+      // Desktop and the engine's Link elsewhere.
       const linkParts = parseLink(t.link)
       const linearParts = linkParts === undefined ? parseLinear(t.link) : undefined
-      const linkHref = linkParts !== undefined ? linkUrl(linkParts) : linearUrl(linearParts, linearSlugValue)
-      const linkText = linkParts !== undefined ? linkLabel(linkParts) : linearParts !== undefined ? linearLabel(linearParts) : undefined
+      const plainParts = linkParts === undefined && linearParts === undefined ? parsePlainLink(t.link) : undefined
+      const linkHref = linkParts !== undefined ? linkUrl(linkParts) : plainParts !== undefined ? plainParts.url : linearUrl(linearParts, linearSlugValue)
+      const linkText =
+        linkParts !== undefined ? linkLabel(linkParts) : linearParts !== undefined ? linearLabel(linearParts) : plainParts !== undefined ? plainParts.label : undefined
       const linkButton = pointer && (linkParts !== undefined ? linkParts.anchor === undefined && linkParts.kind === 'pr' : linkHref !== undefined)
       return (
         <Box flexDirection="row" alignItems="flex-start" columnGap={1} paddingX={terminal ? 0 : 'md'}>

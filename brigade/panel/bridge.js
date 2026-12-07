@@ -23,7 +23,6 @@ function connectHost(page) {
   'use strict';
   const MAX_CALLS = 4;
   const PATIENCE = 30_000;
-  const LINKS = ['https://github.com/', 'https://linear.app/'];
   // By the name that the service gives the app (`Host` in brigade/service/wire.ts).
   const WORDS = {
     antigravity: {
@@ -162,7 +161,18 @@ function connectHost(page) {
     }).observe(document.documentElement);
   });
 
-  const isLink = url => typeof url === 'string' && LINKS.some(start => url.startsWith(start));
+  // Spec 0047, S4.3: any https address with a named host, no userinfo and no port, read back
+  // unchanged. The service builds each address from a checked parse; this is the page's own check.
+  const isLink = url => {
+    if (typeof url !== 'string' || !url.startsWith('https://')) return false;
+    try {
+      const u = new URL(url);
+      const last = u.hostname.split('.').at(-1) ?? '';
+      return u.protocol === 'https:' && u.username === '' && u.password === '' && u.port === '' && u.href === url && u.hostname.includes('.') && /^[a-z]/.test(last);
+    } catch {
+      return false;
+    }
+  };
 
   const howTaken = ({ result, error }) => (error || result?.isError ? 'refused' : result ? 'taken' : 'silent');
 
