@@ -1,9 +1,12 @@
 # 0047: Any host and any link
 
-A draft, revision 1. Thorough tier, approved by the lead (pick d777, flagged as
+A draft, revision 2. Thorough tier, approved by the lead (pick d777, flagged as
 the owner's call), with the lead's defaults for the five open questions and no
 adversarial-lens: each guard this spec keeps names the threat-model entry it
-answers.
+answers. Revision 1 was approved by the lead (pick d779), with the spec pair
+skipped. Revision 2 takes [spec 0046](0046-start-for-any-lead-and-tracker.md)'s
+repository rule (GRIM-280, PR 894) as the one rule (S3). It cuts S7 to what
+0046 leaves, and reorders the tickets so T2 goes first (lead's pick d783).
 
 Request: GRIM-284, from the GRIM-281 audit's findings F21 to F26. The owner,
 by voice on 2026-12-07: "we should definitely do that". The F21 build (S7,
@@ -64,34 +67,29 @@ pill, a Linear key with `GRIMOIRE_LINEAR_SLUG` still links to linear.app.
 
 ## S3. Repository names (F22)
 
-S3.1. **The form.** A repository is either:
+S3.1. **One rule.** A repository is what spec 0046 S2.5's `repositoryPlace`
+takes: `owner/name` (today's `REPO`), which means github.com, or `host/path`,
+a host name with an optional `:port`, then two to ten path segments, each
+passing `REPO`'s name rule, at most 200 characters. This spec adds no second
+rule. T1 moves `repositoryPlace` from `brigade/start.ts` into
+`brigade/roster.ts` beside `REPO`, unchanged, and the start imports it from
+there.
 
-- **Short:** `owner/name`, exactly today's `REPO`. It means github.com.
-- **Full:** `host/seg/.../name`: a host, then 2 to 20 path segments.
+S3.2. **Cards take it.** A card's `repo` is checked with `repositoryPlace`
+where `checkRoster` checks it today, from the file and from the tool. The tool
+schemas (`register.tsx`, `service/panel-tools.ts`) take `REPO_ANY`, a pattern
+built from the same parts. A value `repositoryPlace` refuses fails with "repo
+is not owner/name or host/path", which never echoes the value.
 
-S3.2. **The host** is lower-case, 4 to 253 characters, two or more labels of
-`[a-z0-9-]` joined by dots, no label starting or ending with `-`. No
-userinfo, port, scheme or trailing dot. The first segment is a host exactly
-when the value has three or more segments and its first segment holds a dot.
-A value of three or more segments whose first holds no dot is refused with
-"repository: name the host first, as host/owner/name".
+S3.3. **One spelling for github.com.** A card's `github.com/owner/name` is
+stored as `owner/name`, so a card names a GitHub repository one way, and every
+card, pin and roster written today reads the same.
 
-S3.3. **A path segment** is `[A-Za-z0-9_][A-Za-z0-9._-]{0,99}`, never `.` or
-`..`, and never ending in `.git`. The whole value is at most 300 characters.
-
-S3.4. **One spelling.** `github.com/owner/name` is stored and compared as
-`owner/name`, so every card, pin and roster written today reads the same.
-Compare is case-insensitive, as today's `cardRepo`.
-
-S3.5. **One parse.** `parseRepo(v)` in `brigade/roster.ts` returns
-`{ host, path, short }` or undefined; `REPO` stays the schema pattern, built
-from the same parts so the tool schemas (`register.tsx`,
-`service/panel-tools.ts`) and the run builders never disagree. Every reader
-named in S2 calls it. A refusal names the rule broken, never the value.
-
-S3.6. **Who may run `gh` on it:** a repository whose host is github.com, or
-another host under S5, with exactly two path segments (`gh` takes only
-`[HOST/]OWNER/REPO`). Any other repository is never handed to `gh`.
+S3.4. **`gh` keeps `REPO`.** As spec 0046 says, the `gh` runs (`ghRun`,
+`ghViewRun`, `watchRun`), the cards' Merge, a lead's `pinnedRepo` and
+`cardRepo`, the key `gh` answers are kept under, keep `REPO`. A card on
+another host has no pull request state until S5. This ticket never hands
+`gh` a repository on another host.
 
 ## S4. To-do links and the panel (F23, F24)
 
@@ -164,29 +162,18 @@ S6.4. **Documented** in the README's Brigade setup and in
 
 ## S7. The start's origin (F21), held
 
-Built after GRIM-280 lands, on the lead's go; the code below may move with
-GRIM-280's change, and this section is revised then.
+Spec 0046 (PR 894) takes origins on any host: https, ssh and scp forms with
+any user, and https userinfo accepted, dropped and never echoed (lead's pick
+d782). What is left for T5 is settled once 894 merges. This section is revised
+then, and T5 waits for the lead's go. The candidates:
 
-S7.1. **The read.** The origin is one of `https://[userinfo@]host/path`,
-`ssh://[user@]host[:port]/path` and `user@host:path`, with an optional `.git`
-and trailing `/`. Userinfo and an ssh port are dropped before the compare and
-never shown. The host and path must then pass S3.
+S7.1. **The refusal's words.** A well-read origin that names another
+repository says so, never "not a main checkout", if 0046 leaves that refusal
+as it is.
 
-S7.2. **The compare** is host and path against the start's `repository` under
-S3.4, so `owner/name` matches a github.com origin only, as today.
-
-S7.3. **The refusal** for a well-read origin that names another repository is
-"origin: the checkout's origin names another host or repository", never
-"not a main checkout", and never names the origin. "not a main checkout"
-stays for its own cases.
-
-S7.4. **`originRepository`** (`brigade/service/checkout.ts`) returns the
-repository in S3.4's spelling for any host.
-
-S7.5. The test at `brigade/set-roster.test.ts` that asserts a GitLab origin is
-refused changes: a GitLab origin starts when the repository names it, and
-still refuses with S7.3's words when it does not. The token case keeps its
-check that no token is echoed.
+S7.2. **`originRepository`** (`brigade/service/checkout.ts`), which pins a
+lead's repository from its folder, reads any host's origin with the same parse
+as the start, if 0046 leaves it github.com-only.
 
 ## S8. Security and data
 
@@ -212,9 +199,8 @@ S8.3. **A planted tracker template.** Entry: *Code that runs*; the setting is
 the owner's environment, which the threat model's Scope puts out. No guard
 beyond S6.1's parse.
 
-S8.4. **The start (S7).** Entry: *A steered lead can start a session in any
-trusted folder* stays as it is; this change widens which origins match, not
-which folders. Guard kept: no origin text, and so no token, in a refusal.
+S8.4. **The start (S7).** Spec 0046 carries its own guards. Kept here: no
+origin text, and so no token, in a refusal.
 
 S8.5. **Docs.** `docs/security/brigade.md`: "What a link opens", the to-do
 `link` data row, the `gh` run row and the `$.env.get` row change in the
@@ -243,14 +229,14 @@ S9.2. **P2, GHE through `gh`.** With no GHE at hand, T3's tests stand in for
 
 ## S11. Claims
 
-1. `parseRepo` takes `owner/name`, `gitlab.com/group/sub/project`,
-   `dev.azure.com/org/project/_git/repo` and `gitlab.example/my.group/app`,
-   and refuses `a/b/c`, a host with a port or userinfo, `.`/`..` segments, a
-   `.git` ending and 21 segments. (T1)
-2. `github.com/owner/name` and `owner/name` are one repository everywhere a
-   card, pin or member repository is compared. (T1)
-3. Every reader in S2 uses `parseRepo`; a roster that passed before passes
-   unchanged. (T1)
+1. A card takes `gitlab.com/group/sub/project`,
+   `dev.azure.com/org/project/_git/repo` and `gitlab.example/my.group/app`, from
+   the file and from the tool, and refuses `a/b/c`, userinfo, a scheme, `.` or
+   `..` segments and eleven segments, naming the field and not the value. (T1)
+2. A card's `github.com/owner/name` is stored as `owner/name`. (T1)
+3. `repositoryPlace` is one function, in `roster.ts`, used by the start and
+   by cards. No `gh` run is built for a repository on another host, and a
+   roster that passed before passes unchanged. (T1)
 4. A to-do with a Jira browse link or a GitLab issue link is accepted and
    drawn as a plain link labelled with its host; `set_roster` no longer fails
    on it. (T2)
@@ -270,31 +256,29 @@ S9.2. **P2, GHE through `gh`.** With no GHE at hand, T3's tests stand in for
 12. `GRIMOIRE_LINEAR_SLUG` alone links as today; with both set, the template
     wins; a template with no `{id}`, two of them or a bad host is no tracker.
     (T4)
-13. A GitLab origin starts a member for a `gitlab.com/...` repository; any
-    origin naming another repository refuses with S7.3's words, which hold no
-    origin text. (T5, held)
+13. Revised with S7 after PR 894 merges. (T5, held)
 14. GitHub behaviour is unchanged: today's tests for the start, the roster,
-    the links and the pull request poll pass with no change but S7.5's. (every
+    the links and the pull request poll pass with no change but S7's. (every
     ticket)
 
 ## S12. Tickets
 
-One pull request per ticket, each its own session, T1 first.
+One pull request per ticket, each its own session. T2 goes first. T1 follows once
+PR 894 merges, because it moves 0046's `repositoryPlace`.
 
 | Ticket | Findings | Claims | Depends on |
 | --- | --- | --- | --- |
-| T1 Repository names | F22 | 1–3, 14 | none |
+| T1 Repository names | F22 | 1–3, 14 | GRIM-280 (PR 894) |
 | T2 To-do links and the panel | F23, F24 | 4–7, 14 | none |
 | T3 Pull request state | F25 | 8–10, 14 | T1 |
 | T4 Tracker links | F26 | 11, 12, 14 | T2 |
 | T5 The start's origin (held) | F21 | 13, 14 | T1, GRIM-280, the lead's go |
 
-T1 and T2 can run at once. Each ticket updates the `docs/security/brigade.md`
+Each ticket updates the `docs/security/brigade.md`
 rows S8.5 names for it.
 
 ## S13. Deferred
 
-- A port in a host (self-hosted on a non-standard port).
 - Pull request state for GitLab or Bitbucket through their own tools.
 - A live check against a GitHub Enterprise host (needs the owner's access).
 - F27 to F29: the head chef's `gh` requirement, merge method and start prompt
