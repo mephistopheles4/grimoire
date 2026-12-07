@@ -19,10 +19,10 @@ test('an untouched copy of the tree passes', () => {
   assertPasses(tree({ renderers: true }));
 });
 
-test('a copy with no git history says the version check was skipped', () => {
+test('a copy with no git history says the version check skipped', () => {
   // The rule cannot run without a merge base. It has to say so out loud: a
   // check that quietly does nothing is indistinguishable from one that passed.
-  assert.match(assertPasses(tree()).stdout, /version bump check skipped/);
+  assert.match(assertPasses(tree()).stdout, /version check skipped/);
 });
 
 test('a stale worktree is not walked, because .gitignore excludes it', () => {
