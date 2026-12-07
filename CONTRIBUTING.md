@@ -788,13 +788,15 @@ or none.
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.
 3. Leave `version` alone in all three manifests. After each merge the release
-   job, `.github/workflows/release.yml`, keeps one release pull request open
-   from the branch `release/next`, which moves the version and nothing else;
-   merging it is the release. The check fails any other change that moves the
-   version ([spec 0040](docs/spec/0040-merge-queue-and-release-job.md)). A
-   patch is the default; label the pull request `release:minor` for a minor,
-   and only the owner sets `release:major`. The `release-label` check says
-   which bump it will get. The same holds for a change to the mod.
+   job, `.github/workflows/release.yml`, runs release-please, which keeps one
+   release pull request open that moves the version and nothing else; merging
+   it is the release. The check fails any other change that moves the version
+   ([spec 0040](docs/spec/0040-merge-queue-and-release-job.md)). Title the pull
+   request as a Conventional Commit with the issue key as its scope:
+   `fix(GRIM-<n>): ...` releases a patch, `feat(GRIM-<n>): ...` a minor, and
+   `docs`, `test`, `chore`, `ci`, `build`, `refactor`, `perf`, `style` or
+   `revert` nothing. Only the owner marks a major with `!`. The `pr-title`
+   check fails any other title. The same holds for a change to the mod.
 
    The check compares with the `origin/main` on your disk, so run
    `git fetch origin` first.

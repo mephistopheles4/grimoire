@@ -622,7 +622,7 @@ for (const base of ['skills', ...pluginNames.map(n => `${PLUGINS_DIR}/${n}/skill
 // (code.claude.com/docs/en/plugins) Until spec 0040 each pull request moved it,
 // and that put every open pull request in conflict on the same line the moment
 // one merged. Now a branch never touches it, and the one release pull request,
-// which .github/workflows/release.yml keeps open on release/next, moves it and
+// which release-please keeps open through .github/workflows/release.yml, moves it and
 // nothing else. This rule holds both halves.
 //
 // The version at the merge base with the base branch is what a branch may
@@ -666,10 +666,28 @@ if (!mergeBase) {
   ];
   // A release: it changes the three root manifests, every file it changes is
   // one of the manifests, and each differs in the top-level `version` alone.
+  // release-please's record of the version, and the text file its `simple`
+  // release type keeps, may move with them, holding the version and nothing
+  // else (spec 0040, S6).
+  const RELEASE_RECORDS = {
+    '.release-please-manifest.json': text => {
+      const o = JSON.parse(text);
+      return Object.keys(o).length === 1 && typeof o['.'] === 'string';
+    },
+    'version.txt': text => /^\d+\.\d+\.\d+$/.test(text.trim()),
+  };
   const versionOnly = ([from, to]) => {
     const changed = (git('diff', '--name-only', '--no-renames', from, to) ?? '').split('\n').filter(Boolean);
     if (!manifests.slice(0, 3).every(m => changed.includes(m))) return false;
     for (const f of changed) {
+      if (RELEASE_RECORDS[f]) {
+        try {
+          if (!RELEASE_RECORDS[f](git('show', `${to}:${f}`) ?? '')) return false;
+        } catch {
+          return false;
+        }
+        continue;
+      }
       if (!manifests.includes(f)) return false;
       try {
         const was = JSON.parse(git('show', `${from}:${f}`));
@@ -711,7 +729,7 @@ if (!mergeBase) {
     }
     if (was !== now) {
       fail(
-        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but manifest versions, moves it (spec 0040). Put it back to ${shown(String(was))}, and label the pull request release:minor or release:major if a patch is not enough.`,
+        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but manifest versions, moves it (spec 0040). Put it back to ${shown(String(was))}, and title the pull request feat(GRIM-<n>): for a minor; only the owner marks a major with !.`,
       );
     }
   }

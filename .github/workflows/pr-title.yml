@@ -1,0 +1,61 @@
+# The pull request title is the release (spec 0040, S4 and S5).
+#
+# The repository squash-merges, so a pull request's title becomes the commit
+# subject on main, and release-please reads those subjects to choose the next
+# version: `feat` a minor, `fix` a patch, a `!` a major, the other types none.
+# This job fails a title that is no Conventional Commit subject, so no pull
+# request releases nothing by accident; fails a `!` that the repository
+# owner's account did not set; fails a commit or body footer (BREAKING CHANGE,
+# Release-As) that would set the release past the title; and fails a version
+# move from any pull request but release-please's own. It runs again in the
+# merge queue, so a title edited while the pull request waits is read again.
+#
+# **The base's script, not the pull request's.** The checkout is the commit the
+# pull request merges into (or main, when started by hand). It is not a control
+# against a pull request that edits this file: GitHub runs it as the pull
+# request has it. Review is the guard for those (the threat model's "Merges
+# and acts"). A pull request that changes only versions edits neither, so the
+# version rule holds for it.
+#
+# **Read-only.** `contents`, `pull-requests` and `issues` read, no secret, and
+# the checkout keeps no credential. The title reaches the script through the
+# API, never through `${{ }}`.
+
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  merge_group:
+  # The release job starts it by hand on release-please's branch (spec 0040,
+  # S6). Then it judges each open pull request whose head is the commit.
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Started by hand, main's script judges the commit it was started on.
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'refs/heads/main' }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+      # Every value from the event arrives through env:, never inside run:.
+      - name: The title, the commits and the version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          DISPATCH_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
+        run: node scripts/release.mjs title

@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, rmSync } from 'node:fs';
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, codexManifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead } from './check-fixture.mjs';
 
@@ -25,7 +25,7 @@ test('C2: moving the version alongside other changes fails, names the manifest a
   git('commit', '-aqm', 'change the skill and bump the version');
   const r = assertFails(dir, new RegExp(`\\.claude-plugin/plugin\\.json: version moved from ${was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} to 99\\.0\\.0 since origin/main`));
   assert.match(r.stderr, /only the release pull request, which changes nothing but manifest versions, moves it/);
-  assert.match(r.stderr, /release:minor or release:major/);
+  assert.match(r.stderr, /feat\(GRIM-<n>\): for a minor; only the owner marks a major with !/);
   // Each of the three manifests is named on its own.
   assert.match(r.stderr, /\.antigravity-plugin\/plugin\.json: version moved/);
   assert.match(r.stderr, /\.codex-plugin\/plugin\.json: version moved/);
@@ -81,6 +81,21 @@ test('C17: a commit that changes nothing but the manifest versions passes as a r
   setVersion(dir, '99.0.0');
   git('commit', '-aqm', 'Release 99.0.0');
   assert.match(assertPasses(dir).stdout, /note: a release commit since origin\/main/);
+});
+
+test('C17: release-please\'s manifest and version.txt may move with a release, holding the version alone', () => {
+  const dir = tree();
+  const git = repo(dir);
+  setVersion(dir, '99.0.0');
+  writeFileSync(join(dir, '.release-please-manifest.json'), '{\n  ".": "99.0.0"\n}\n');
+  writeFileSync(join(dir, 'version.txt'), '99.0.0\n');
+  git('add', '-A');
+  git('commit', '-qm', 'chore(main): release 99.0.0');
+  assertPasses(dir);
+  // Anything else in either file is no release.
+  writeFileSync(join(dir, 'version.txt'), '99.0.0\nand a line more\n');
+  git('commit', '-aqm', 'more');
+  assertFails(dir, /alongside other changes/);
 });
 
 test('C17: a release commit that also changes another field of a manifest fails', () => {

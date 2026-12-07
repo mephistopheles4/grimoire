@@ -41,8 +41,8 @@ on:
   # The merge queue (spec 0040, S3): the ruleset requires this workflow's job,
   # so it runs for each merge group too.
   merge_group:
-  # The release job starts it by hand on release/next, whose push and pull
-  # request, made with the workflow's own token, start no workflow (spec 0040,
+  # The release job starts it by hand on release-please's branch, whose push
+  # and pull request, made with the workflow's own token, start no workflow (spec 0040,
   # S6).
   workflow_dispatch:
 
