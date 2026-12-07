@@ -250,6 +250,7 @@ function connectHost() {
     if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
     if (taken.data.isGuest === false) localStorage.removeItem('guest');
     sound.isMine = true;
+    holds.textContent = holdsLine();
     drawBar();
   }
 

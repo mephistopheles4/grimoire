@@ -897,7 +897,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, and their words steer the chat, which can run commands on this PC\.Turn it on/, 'revision 16: the warning is one sentence');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer the chat, which can run commands on this PC\.Turn it on/, 'revision 16: the warning is one sentence');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -929,6 +929,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   await settle();
   assert.doesNotMatch(pop.textContent, /Maya/);
   assert.match(pop.textContent, /Joined1/);
+  assert.match(pop.textContent, /They can join again with the code. Turn Multiplayer off and on for a new one./, 'Remove does not change the code, and the popup says so');
   await pressIn(pop, 'switch');
   assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: false });
   assert.doesNotMatch(seen(), /Multiplayer is on/);
@@ -1216,6 +1217,7 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.deepEqual([...socket.protocols], ['t'.repeat(43)], 'the ticket goes as the protocol, not in the address');
   assert.equal(page.calls('phone_take').length, 1);
   assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic, so its press is gone');
+  assert.match(page.bar().textContent, /This phone has the mic./, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(socket.sent.at(-1), frame);
@@ -1230,6 +1232,7 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
   assert.equal(page.audio.contexts.length, 1, 'the sound made in the press of Join is the one used');
   assert.equal(page.calls('phone_take').length, 1);
   assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic');
+  assert.match(page.bar().textContent, /This phone has the mic./, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(page.sockets[0].sent.at(-1), frame);

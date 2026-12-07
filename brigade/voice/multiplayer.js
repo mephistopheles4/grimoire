@@ -37,6 +37,7 @@ function createMultiplayer(given) {
   let busy = false;
   let said = ''; // what went wrong with the last press
   const removing = new Set(); // the handles of phones whose Remove has no answer yet (S4.6)
+  let hasRemoved = false; // a Remove went through while this on lasts: the popup says the code still works (S4.6)
   let copied = false;
   let qrFor = '';
   let qr = { size: 0, path: '' };
@@ -102,7 +103,8 @@ function createMultiplayer(given) {
     redraw();
     const { data, refused } = await call('voice_multiplayer', { remove: ref });
     removing.delete(ref);
-    if (!take(data)) said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
+    if (take(data)) hasRemoved = true;
+    else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
   }
 
@@ -164,6 +166,7 @@ function createMultiplayer(given) {
               'aria-disabled': isGoing || busy ? 'true' : undefined, onclick: () => remove(ref),
             }, isGoing ? 'Removing' : 'Remove'));
         })),
+      hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the code. Turn Multiplayer off and on for a new one.'),
       joined.length > 0 && h('p', { key: 'mine', class: 'small soft' }, 'To mark your own phone, type /incantation phones in the chat.'));
   }
 
@@ -179,7 +182,7 @@ function createMultiplayer(given) {
       h('div', { class: 'pop-body' },
         // The up-front notice, in one sentence by the owner's ask (S4.6, revision 16).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
-          'Anyone on this Wi-Fi with the code can join, and their words steer the chat, which can run commands on this PC.'),
+          'Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer the chat, which can run commands on this PC.'),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
         isOn && !why && link && code(link),

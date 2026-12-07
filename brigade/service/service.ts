@@ -285,7 +285,7 @@ export async function startService({ place, version, settings, harnesses = new M
       if (refused) return refused
       // Remove (S4.6, revision 16): the phone with that handle is disconnected, as `/incantation phone disconnect` does; an unknown handle removes nothing.
       const removed = remove === undefined ? undefined : [...phoneRefs].find(([, ref]) => ref === remove)?.[0]
-      if (removed !== undefined) phone.disconnect(removed)
+      if (removed !== undefined) { phone.disconnect(removed); phoneRefs.delete(removed) }
       const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
       const code = phone.joinCode()
       return {

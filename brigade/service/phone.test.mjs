@@ -946,6 +946,8 @@ test('claim 2, S4.1: the toggle is a call of the page on 127.0.0.1 alone; a phon
     // Revision 16: Remove, by the handle alone; one press changes one thing, and a handle the service does not know removes nothing.
     assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, isOn: false }), { refused: VOICE_PAGE_SAYS.tool });
     assert.deepEqual(await call('voice_multiplayer', { remove: 7 }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, owner: 'Ali' }), { refused: VOICE_PAGE_SAYS.tool });
+    assert.deepEqual(await call('voice_multiplayer', { remove: 'abc' }), { refused: VOICE_PAGE_SAYS.tool });
     assert.equal((await call('voice_multiplayer', { remove: '0123456789abcdef' })).data.joined.length, 1);
     assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [], 'Remove disconnects that phone');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'its key is refused at once');
