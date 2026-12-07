@@ -139,8 +139,9 @@ export function rig(options = {}) {
       dip: options.dip,
       aec: options.aec,
       pipe: options.pipe,
-      // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike.
-      source: options.source ?? null,
+      // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike;
+      // `defaultSource` leaves the listener its own choice (docs/spec/0044, S8.1).
+      source: options.defaultSource ? undefined : (options.source ?? null),
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),
