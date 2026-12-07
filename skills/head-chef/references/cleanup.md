@@ -31,8 +31,8 @@ owner, who cleans it up by hand.
    you touched, by title, repository and branch, never a path.
 2. **Archive or stop.** Archive each Desktop session with Desktop's archive
    tool, and stop each background session with `stop_background_session` and
-   the card's title. A session already archived or stopped goes on to step
-   3, and a stop refused with "session: no session file carries its job id" for a session you stopped earlier is not a failed stop; any other refusal is. Name the linked side sessions each archive takes with it. A refused or
+   the card's title: the Brigade service stops its member. A session already archived or stopped goes on to step
+   3, and a stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is. A stop refused because the session started before Claude Code members moved to ACP keeps it: tell the owner, who stops it. Name the linked side sessions each archive takes with it. A refused or
    failed archive or stop, the auto-mode classifier's refusal included, keeps
    that session and its worktree: tell the owner, who can archive or stop it
    by hand.
@@ -59,17 +59,18 @@ owner, who cleans it up by hand.
 
 If its worktree went, first recreate it at `.claude/worktrees/<name>` with
 `git worktree add`, from its remote branch or, if the cleaner printed one,
-the tip it printed. Then unarchive the Desktop session, or `claude attach` the
-stopped one. What the cleaner kept for a recovery is its own promise.
+the tip it printed. Then unarchive the Desktop session, or `resume` the
+stopped member when `status` marks it `resumable`, as "A member that stopped"
+in `SKILL.md` says. What the cleaner kept for a recovery is its own promise.
 
 ## Removing a stopped session for good
 
-A cleaner the owner's instructions name may also take a stopped session off
-Claude Code's session list once its worktree has gone; that is its own
-promise, and step 3 is how you run it. Where none does, the owner runs
-`claude rm <id>` by hand, after its worktree has gone or after saving what it
-holds. `claude rm` deletes the worktree with whatever is left in it. It keeps
-the transcript; what it keeps of the job's own store is not checked.
+A member the Brigade service stopped leaves no background job to remove: its
+worktree and branch go only through the cleaner, as step 3 says. A session
+started before Claude Code members moved to ACP is the owner's: the owner
+stops it with `claude stop` and runs `claude rm` by hand, after its worktree
+has gone or after saving what it holds. `claude rm` deletes the worktree with
+whatever is left in it.
 
 ## What never happens
 

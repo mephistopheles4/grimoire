@@ -343,8 +343,8 @@ against the harness in `brigade/service/stand-in.mjs`, and reads the files the
 service keeps. It imports `openMembers` for the one wait that needs a fake clock.
 `brigade/service/acp.test.mjs` starts members on `brigade/service/fake-agent.mjs`, a program that speaks ACP, in real
 worktrees of a checkout whose origin is a folder.
-`brigade/service/claude.test.mjs` gives the Claude Code adapter a runner of its own in place of `claude` and git's network, and calls the
-service as the mod does. The start's checks and runs are `brigade/start-run.ts`, which `brigade/set-roster.test.ts` also runs, as its stand-in
+It starts Claude Code members there too, on the same fake agent in place of the adapter, and calls the service as the mod does.
+The checkout's checks are `brigade/start-run.ts`, which `brigade/set-roster.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
 `brigade/service/code.test.mjs` drives the code tools through the pipe, against
 `brigade/service/fake-language-server.mjs`, which it installs in each test's own tools

@@ -4,6 +4,8 @@ Status: Draft. In force when the owner merges it.
 Request: GRIM-105. It changes [spec 0017](0017-brigade-service.md), S3.6, S3.7, S5.5, S11 and claims 1, 9, 11, 12 and 20. What it does not name stays as it is there.
 Tier: Standard, on the lead's word.
 
+Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces this spec's Claude Code parts. A Claude Code member runs over ACP, so it takes its messages as S4.2 says for Antigravity and Codex: S4.3, S5, and the rows and refusals of S6 and S7 for a Claude Code member no longer apply.
+
 <!-- toc -->
 
 - [S1. Objective, driver and trade-offs](#s1-objective-driver-and-trade-offs)

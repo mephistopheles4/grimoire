@@ -38,6 +38,21 @@ export async function openRegistry(folder) {
       const versions = packages.get(name) ?? new Map();
       packages.set(name, versions.set(version, { manifest, file: pack(files) }));
     },
+    /**
+     * Publishes a package of the given files, by their paths in it, with a postinstall script that leaves its mark
+     * as the language servers' do, and answers its entry in a lockfile.
+     */
+    publishFiles(name, version, files, fields = {}) {
+      const manifest = { name, version, ...fields, scripts: { postinstall: 'node mark.cjs' } };
+      const file = pack({
+        ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path, Buffer.from(text)])),
+        'package.json': Buffer.from(JSON.stringify(manifest)),
+        'mark.cjs': Buffer.from(`require('node:fs').writeFileSync(require('node:path').join(__dirname, '..', '..', '..', '${MARK}'), '')`),
+      });
+      const versions = packages.get(name) ?? new Map();
+      packages.set(name, versions.set(version, { manifest, file }));
+      return { version, resolved: `${registry.url}${name}/-/${version}.tgz`, integrity: `sha512-${createHash('sha512').update(file).digest('base64')}`, hasInstallScript: true };
+    },
     close: () => new Promise(done => (server.close(done), server.closeAllConnections())),
   };
 

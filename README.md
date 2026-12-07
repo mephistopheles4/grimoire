@@ -515,8 +515,8 @@ files you ask for:
   title and kind, folder and branch, and the cleaner your instructions name,
   and waits for your yes. At level 3 your user-level instructions file decides.
   The lead archives each Desktop session, or stops a background one with the
-  mod's `stop_background_session`, which reads the session files at each call
-  and stops only the session whose job id and name match the card. It runs a
+  mod's `stop_background_session`, which has the Brigade service stop the
+  member on the card whose title it is given. It runs a
   cleaner only if your own instructions state its program and how to run it,
   from its own shell and under the permission mode in force (a prompt in the default mode; in auto or bypass mode, or under an allow rule, it states the command in chat first); with none named
   it removes nothing and says what stays. **Naming a cleaner:** write its
@@ -530,10 +530,12 @@ files you ask for:
   say the yes in chat. To undo a wrong card, recreate its worktree at
   `.claude/worktrees/<name>` with `git worktree add` from its remote branch or,
   if the cleaner printed one, the tip it printed, then unarchive the Desktop
-  session or `claude attach` the stopped one. A stopped background session
-  stays until you run `claude rm <id>` yourself, after its worktree has gone or
-  you have saved what it holds: `claude rm` deletes the worktree with whatever
-  is left in it.
+  session, or have the lead `resume` the stopped member when `status` says it
+  is `resumable`. A member the Brigade service stopped leaves nothing to
+  `claude rm`. Only a session started before Claude Code members moved to ACP
+  is stopped with `claude stop` and removed with `claude rm` by hand, after its
+  worktree has gone or you have saved what it holds: `claude rm` deletes the
+  worktree with whatever is left in it.
   The files are named by session id, and the log holds a plain
   SHA-256 digest of the working folder's transcript-folder name, never the
   name, which links one working folder's sessions;
@@ -557,10 +559,10 @@ files you ask for:
   `log_decision` tool, which appends to the
   decision log, the `read_autonomy` tool, which reads
   the lead's autonomy level, the
-  `start_background_session` tool (since 0.140.0), which starts one background
-  session with a fixed command in a main checkout of the repository, the
-  `stop_background_session` tool, which runs `claude stop` for a background
-  session your words in the lead's chat named, the `read_context` tool, which reads each
+  `start_background_session` tool (since 0.140.0), which has the Brigade service start one
+  background member in a main checkout of the repository, the
+  `stop_background_session` tool, which has the Brigade service stop the
+  member on a card your words in the lead's chat named, the `read_context` tool, which reads each
   card's context figure from the meters the pane's last poll kept, the
   `show_permission_warning` tool, which shows a reminder,
   and Open in app's call to the Desktop app's

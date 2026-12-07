@@ -4,6 +4,8 @@ Status: Draft. It is in force when the owner merges it. The text below is revisi
 
 Request: GRIM-35.
 
+Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces S5, `claude-adapter`: a Claude Code member is started and run over ACP as S4 says, with the rules of spec 0043's S3. What 0043 does not name stays as it is here.
+
 <!-- toc -->
 
 - [S1. Objective, driver and trade-offs](#s1-objective-driver-and-trade-offs)

@@ -1,7 +1,6 @@
 // The machine as the start's rules ask for it (../start.ts and ../start-run.ts): a
 // path looked at, a file read, a program found and run. The rules hold no Node.
 
-import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -25,16 +24,6 @@ export const ownConfig = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), 
 /** The folder Codex keeps its settings in. */
 export const codexHome = (home = homedir()) => process.env.CODEX_HOME || join(home, '.codex')
 
-/** The Claude Code config folder, as a record names it. */
-export function configDigest(): string {
-  let own = ownConfig()
-  try {
-    own = realpathSync.native(own)
-  } catch {
-    // A folder that is not there yet goes by its given path.
-  }
-  return createHash('sha256').update(own).digest('hex').slice(0, 16)
-}
 
 /** Whether a Claude Code config folder is the one `claude` uses here: it holds the account, the settings and the folders the owner trusts. */
 export function isOwnConfig(folder: unknown): boolean {

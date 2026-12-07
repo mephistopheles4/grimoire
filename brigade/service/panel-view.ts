@@ -5,7 +5,7 @@
 
 import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_ENTRIES, markKey, reviewCards, searchWords } from '../decisions.ts'
 import type { Row } from '../decisions.ts'
-import { chatLink, harnessName, hasMessages, memberCards, memberOf, memberWord } from '../dispatch.ts'
+import { chatLink, harnessName, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
 import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
@@ -29,20 +29,20 @@ export const requestsOf = (members: readonly DispatchRecord[]): { member: Dispat
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
 /** Where one lead's panel comes from. `moves` is for a lead whose own session says them. */
-export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'graphs' | 'plans'>; moves?: Moves }
+export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'autonomy'>; members: Pick<Members, 'of' | 'figures'>; pullRequests: Pick<PullRequests, 'look'>; usage: Pick<Usage, 'plans'>; moves?: Moves }
 
 /** One lead's whole panel, but for its requests, which the panel's own page has a say in. `canOpenChats` is whether this computer can open a Codex chat. */
 export function viewOf({ leads, members, pullRequests, usage, moves: said }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean) {
   const now = Date.now()
   const own = members.of(connection, lead)
-  const graphs = usage.graphs(own)
+  // Every member's figures are its program's, a Claude Code member's included (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
     const { settings, context, burn } = members.figures(found.id) ?? {}
-    const graph: Graph | undefined = graphs.get(found.id) ?? (context && {
+    const graph: Graph | undefined = context && {
       ...context,
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), burnByTurn: true }),
-    })
+    }
     return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats), ...(settings ? { settings } : {}) }
   }
   const list = leads.roster(lead)
@@ -94,7 +94,7 @@ function shownCard(card: Card, moves: Moves) {
 
 function shownMember(member: DispatchRecord, now: number, graph: Graph | undefined, canOpenChats: boolean) {
   const { id, name, harness, repository, issue, leadGone } = member
-  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone, hasMessages: hasMessages(member), ...(canOpenChats && chatLink(member) ? { canOpen: true } : {}) }, graph }
+  return { member: { id, name, harness: harnessName(harness), repository, issue, state: memberWord(member, now), isLive: isLive(member), leadGone, hasMessages: true, ...(canOpenChats && chatLink(member) ? { canOpen: true } : {}) }, graph }
 }
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {

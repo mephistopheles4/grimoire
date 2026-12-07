@@ -356,3 +356,23 @@ test('spec 0006 C9: head-chef asks for no idle subscription', () => {
     assert.doesNotMatch(t, /idle notice (came|has)/i, f);
   }
 });
+
+// Spec 0043 claim 12: the head chef starts a Claude Code member over ACP, as every
+// other harness, so its skill and contract name none of the old background start's
+// handles. The change log is history and keeps them. Whitespace is collapsed, so a
+// wrapped copy counts.
+test('the head chef names no `claude --bg`, job id, `claude attach` or `claude agents` (spec 0043 claim 12)', () => {
+  const walk = d => readdirSync(join(root, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]);
+  const files = walk('skills/head-chef').filter(f => f.endsWith('.md') && !f.endsWith('/contract.changelog.md'));
+  assert.ok(files.some(f => f.endsWith('/SKILL.md')) && files.some(f => f.endsWith('/CONTRACT.md')), 'the walk reaches the skill and its contract');
+  for (const f of files) {
+    const text = flat(read(f));
+    for (const [what, gone] of [
+      ['`claude --bg`', /claude --bg/],
+      // A job id in any spelling: `job id`, `jobId`, `job-id`, and `job <id>` as a placeholder.
+      ['a job id', /\bjob[ -]?(?:ids?\b|<id>)/i],
+      ['`claude attach`', /claude attach/],
+      ['`claude agents`', /claude agents/],
+    ]) assert.doesNotMatch(text, gone, `${f} names ${what}`);
+  }
+});
