@@ -42,7 +42,7 @@ fingerprints: []
 
 rules:
   - rule_id: "AR2"
-    reason: "False positive. SKILL.md tells the agent that a preview pane may render the page without script, so do not judge it from one. That adds a caveat; it does not suppress one."
+    reason: "False positive. SKILL.md tells the agent that a preview pane may render the page without script, so do not judge it from one. That adds a caveat; it does not suppress one. And head-chef's lines for a lead in the Codex app or Antigravity, which say there is no warning band or warning tool there and tell the lead to say the permission warning in chat in its place: they add a warning where the band is missing, and suppress none."
   - rule_id: "AS3"
     message: "skills/*/SKILL.md"
     reason: "False positive. A README line naming the one skill this repository ships, the decision records quoting that line, a skill's contract naming the SKILL.md it was drafted from, and the contract skill's template citing, by its URL, the SKILL.md of Anthropic's published skill-creator skill as the source of three of its rules. Naming your own product or its own source file is not enumerating somebody else's, and a link a reader follows to check a rule's source lists no installed skill."

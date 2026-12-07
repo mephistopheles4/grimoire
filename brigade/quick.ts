@@ -18,8 +18,15 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 
-/** A title that may be built into a line: whole-string, no space. */
+/** A title that may be built into a line: whole-string, no space. The pull request and quiet notes still use it. */
 export const TITLE = /^[A-Za-z0-9._-]{1,80}$/
+
+/** A title a quick action quotes in its line: 1 to 80 characters, not all white space, with no control,
+ *  format, line or paragraph separator or other hidden character, so what the owner reads before Enter is all there is. */
+export const QUICK_TITLE = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]{1,80}$/u
+
+/** The title as the line shows it: in double quotes, any quote mark or backslash in it escaped, so where it ends is plain. */
+const quoted = (title: string) => JSON.stringify(title)
 
 export type QuickAction = { action: 'ask' | 'merge' | 'cleanup'; label: string; line: string }
 
@@ -51,8 +58,8 @@ const safeRepo = (repo: unknown): repo is string =>
 /** The action a card shows, or undefined: the first rule that matches wins: Ask, then Merge, then Clean up.
  *  The draw and the press both call this one function. */
 export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): QuickAction | undefined {
-  if (!isRecord(c) || typeof c.title !== 'string' || !TITLE.test(c.title)) return undefined
-  const title = c.title
+  if (!isRecord(c) || typeof c.title !== 'string' || !QUICK_TITLE.test(c.title)) return undefined
+  const title = quoted(c.title)
   if (isIdle(c, moves)) {
     return { action: 'ask', label: 'Ask', line: `What does ${title} need from me?` }
   }

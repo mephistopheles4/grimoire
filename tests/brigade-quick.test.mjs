@@ -17,7 +17,7 @@ const NONE = answers();
 
 test('claim 1: an idle card with a title that passes the rule gets Ask, and its line asks what it needs', () => {
   const q = quickAction(card('alpha', { status: 'idle' }), NONE, new Map());
-  assert.deepEqual(q, { action: 'ask', label: 'Ask', line: 'What does alpha need from me?' });
+  assert.deepEqual(q, { action: 'ask', label: 'Ask', line: 'What does "alpha" need from me?' });
 });
 
 test('581 C7: a working card the poll moved to waiting or idle gets Ask too', () => {
@@ -42,7 +42,7 @@ test('claim 2: a done card with no repo field and an open PR gh answered gets Me
 test('claim 3: a done or stopped card with no PR gets Clean up, and its line asks for the list', () => {
   for (const status of ['done', 'stopped']) {
     const q = quickAction(card('alpha', { status }), NONE, new Map());
-    assert.deepEqual(q, { action: 'cleanup', label: 'Clean up', line: 'Show me what cleaning up alpha would remove.' });
+    assert.deepEqual(q, { action: 'cleanup', label: 'Clean up', line: 'Show me what cleaning up "alpha" would remove.' });
   }
 });
 
@@ -70,9 +70,25 @@ test('claim 4: no button on a working card, a draft PR, a stopped card with an o
   none(card('alpha', { status: 'done', pr: '18' }), answers());
 });
 
-test('claim 5: a title outside the rule gets no button, on any row', () => {
+test('GRIM-285 F39: a title with spaces, letters outside ASCII or quote marks gets its button, quoted in the line', () => {
+  const lines = [
+    ['fix the login', 'What does "fix the login" need from me?'],
+    ['Ünïcode café', 'What does "Ünïcode café" need from me?'],
+    ['O\'Brien\'s "home"', 'What does "O\'Brien\'s \\"home\\"" need from me?'],
+    ['back\\slash', 'What does "back\\\\slash" need from me?'],
+  ];
+  for (const [title, line] of lines) {
+    assert.deepEqual(quickAction(card(title, { status: 'idle' }), NONE, new Map()), { action: 'ask', label: 'Ask', line }, title);
+    assert.equal(quickAction(card(title, { status: 'stopped' }), NONE, new Map())?.line, `Show me what cleaning up ${JSON.stringify(title)} would remove.`, title);
+  }
+  assert.equal(quickAction(card('has space', { status: 'done', pr: '18' }), answers([gh(18)]), new Map())?.line, 'Merge PR #18 in o/r.');
+  // The pull request and quiet notes keep the bare-word rule.
   assert.equal(TITLE.test('has space'), false);
-  for (const title of ['has space', '', 'a'.repeat(81), 'tab\there', 'ünï', 'new\nline']) {
+});
+
+test('claim 5: a title outside the rule gets no button, on any row', () => {
+  const hidden = ['tab\there', 'new\nline', 'zero​width', 'bidi‮flip', 'soft­hyphen', 'line sep', 'bom﻿'];
+  for (const title of ['', '   ', 'a'.repeat(81), ...hidden]) {
     assert.equal(quickAction(card(title, { status: 'idle' }), NONE, new Map()), undefined, `ask ${JSON.stringify(title)}`);
     assert.equal(quickAction(card(title, { status: 'done' }), NONE, new Map()), undefined, `cleanup ${JSON.stringify(title)}`);
     assert.equal(quickAction(card(title, { status: 'done', pr: '18' }), answers([gh(18)]), new Map()), undefined, `merge ${JSON.stringify(title)}`);
