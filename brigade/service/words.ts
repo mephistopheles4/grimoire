@@ -70,6 +70,18 @@ export const REFUSALS = {
   notRejoined: 'You are not a rejoined member',
   reportText: 'text: at most 20,000 characters',
   rejoinSends: 'messages to a rejoined member are switched off until the owner turns them on',
+  // The lead resumes a stopped ACP member (docs/spec/0041-brigade-resume-acp-member.md).
+  resumeLive: 'member: that member is live, so there is nothing to resume',
+  resumeDone: 'member: that member finished its work',
+  resumeHarness: 'member: only a member on an ACP harness, such as Antigravity or Codex, can be resumed here',
+  resumeNoSession: 'member: the service kept no session for that member',
+  resumeWorktree: "member: that member's worktree is gone",
+  resumeRejoin: 'member: a session asks to rejoin as that member, or has rejoined as it',
+  resumeName: "name: a live member has that member's name now",
+  resumeNone: 'its harness cannot open a session again',
+  resumeRefused: 'its harness would not open that session again',
+  resumeTimedOut: 'its harness did not open that session in time',
+  resumeLock: "that member's worktree could not be locked again",
   service: MAY_HAVE_RUN,
 } as const
 
@@ -283,10 +295,13 @@ export const RESTART_SAYS = {
   waits: (version: string, newer: string | undefined): string =>
     `A newer version of the Brigade service${newer ? `, ${newer},` : ''} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
   none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
-  ends: (ending: readonly { name: string; hasUnread: boolean }[], starts: number, open: number): string => {
+  ends: (ending: readonly { name: string; hasUnread: boolean; resumes?: boolean }[], starts: number, open: number): string => {
     const unread = ending.filter(({ hasUnread }) => hasUnread).map(({ name }) => name)
+    const resumed = ending.filter(({ resumes }) => resumes).map(({ name }) => name)
     return [
       ending.length > 0 ? `It ends these members, and each loses its lead: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
+      // docs/spec/0041-brigade-resume-acp-member.md, S6.4.
+      ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle until its lead takes it over and sends it a message: ${resumed.join(', ')}.`] : []),
       ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
       ...(starts > 0 ? [`It cuts ${starts === 1 ? 'a start' : `${starts} starts`} under way.`] : []),
       ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet ${open === 1 ? 'gets an error and is' : 'get an error and are'} not sent again.`] : []),
@@ -320,6 +335,21 @@ export const FAILED = {
 } as const
 
 export type FailedReason = keyof typeof FAILED
+
+/** Why a resume failed once its member was being opened again (docs/spec/0041-brigade-resume-acp-member.md, S5.5). The record goes back as it was. */
+export class ResumeFailed extends Error {
+  why: 'resumeNone' | 'resumeRefused' | 'resumeTimedOut' | 'resumeLock'
+  constructor(why: ResumeFailed['why'], cause?: unknown) {
+    super(why, { cause })
+    this.why = why
+  }
+}
+
+/** What a lead is told of a member that a confirmed restart resumed, or could not (0041, S6.3). */
+export const RESUME_SAYS = {
+  resumed: (name: string): string => `${name} was resumed after the restart and is idle. Send it a message to go on.`,
+  notResumed: (name: string, why: string): string => `${name} could not be resumed after the restart: ${why}.`,
+} as const
 
 /** Why a start failed once its record was written. */
 export class StartFailed extends Error {
@@ -402,6 +432,17 @@ export const REFUSAL_NEXTS = {
   notRejoined: 'Call rejoin first.',
   reportText: 'Send the report in parts of at most 20,000 characters.',
   rejoinSends: 'Leave it: the rejoined session reads nothing from you until the owner turns messages on.',
+  resumeLive: 'Send it a message instead.',
+  resumeDone: 'Start a new member for more work.',
+  resumeHarness: 'Resume a Claude Code session in its own app, or start a new member.',
+  resumeNoSession: 'Start a new member and give it the work.',
+  resumeWorktree: 'Start a new member.',
+  resumeRejoin: 'Answer that request with admit, or end the tie with stop, then resume it.',
+  resumeName: 'Stop the live member of that name first, or start a new member.',
+  resumeNone: 'Start a new member.',
+  resumeRefused: 'If the owner has that session open in its app, ask them to close it there and resume again; else start a new member.',
+  resumeTimedOut: 'Resume it again, or start a new member.',
+  resumeLock: AGAIN_LATER,
   service: 'Check what the call changed before you make it again, and tell the owner when it fails again.',
 } as const satisfies Nexts<typeof REFUSALS>
 

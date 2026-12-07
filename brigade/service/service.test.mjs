@@ -30,7 +30,7 @@ const HERE = import.meta.dirname;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
 const TOOLS = [
-  'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report',
+  'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'resume',
   'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart',
 ];
 
