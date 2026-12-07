@@ -1451,7 +1451,7 @@ Home: `references/cleanup.md`, the section "The steps". Carries out: "Cleanup", 
    tool, and stop each background session with `stop_background_session` and
    the card's title: the Brigade service stops its member. From the Antigravity or
    the Codex app, stop each member with the Brigade server's `stop` and its name. A session already archived or stopped goes on to step
-   3, and a stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is. A session started before Claude Code members moved to ACP stops the same way, when the service kept its job id; a stop refused for one keeps it: tell the owner, who stops it. Name the linked side sessions each archive takes with it. A refused or
+   3, and a stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is. A session started before Claude Code members moved to ACP stops the same way; a stop refused for one keeps it: tell the owner, who stops it. Name the linked side sessions each archive takes with it. A refused or
    failed archive or stop, the auto-mode classifier's refusal included, keeps
    that session and its worktree: tell the owner, who can archive or stop it
    by hand.
