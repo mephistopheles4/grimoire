@@ -42,7 +42,8 @@ in chat instead, and it cannot start a background session, because the start
 tool is part of the plugin. It offers the Desktop start then.
 
 It needs Claude Code, Claude Desktop, git, and the GitHub command line (`gh`)
-installed and signed in. The background start needs Claude Code 2.1.319.
+installed and signed in. The background start needs Claude Code 2.1.328 or
+later, which the Brigade service runs through an ACP adapter it installs itself.
 
 Then, in Claude Desktop, ask for work to run elsewhere, for example *"start a
 session to build ticket 4 of issue 312, Sonnet medium."* Or type
@@ -53,13 +54,13 @@ or type `/brigade` to open it.
 
 - **Starts sessions in the background.** Each one is a background session
   with Remote Control by default, started with the Brigade start tool, with its name, model and effort as
-  fields, so there is no approval card to accept. The model and effort
+  fields, so there is no approval card to accept. The Brigade service runs it,
+  as it runs a Codex or Antigravity member. The model and effort
   come from your words or your own process. Its start prompt is one sentence
   pair: the issue, which holds the brief, and the lead to send questions and
   reports to. It may add one short note from the head chef, labelled as the
-  head chef's words and not yours. You open it from its card in the Brigade pane, from the
-  claude.ai session list on the phone, or with `claude attach <name>` in a
-  terminal.
+  head chef's words and not yours. You open it from its card in the Brigade pane, or from the
+  claude.ai session list on the phone.
 - **Starts a Desktop session only on your words.** Say "as a Desktop
   session", and the head chef uses Desktop's start tool and setters, as it did
   before head-chef 1.20.0. When that start is refused, or the background start
@@ -85,9 +86,9 @@ or type `/brigade` to open it.
   takes in the new base then, once. Only a merge that breaks what it is
   building is passed on at once.
 - **What you give up with a background session.** A member's chat in the
-  Desktop sidebar, Desktop's split view, and the approval card that showed an
-  effort raise. Whether a background session survives the app closing is not
-  checked.
+  Desktop sidebar, Desktop's split view, attaching to it from a terminal, and
+  the approval card that showed an effort raise. A member ends when the
+  Brigade service ends or restarts.
 - **Never relies on a card** to start work you asked for. When a start can
   only happen through a card, such as an approval above the lead's settings,
   it says in one line that the card needs a tap in the desktop app.
@@ -139,13 +140,10 @@ or type `/brigade` to open it.
   permission mode in force (a prompt in the default mode; in auto or bypass
   mode, or under an allow rule, it states the command in chat first); with none named it removes nothing and says what
   stays. Whether a removal can be undone, and what it keeps, is that
-  cleaner's own promise. The lead removes no worktree or branch itself and
-  never runs `claude rm` itself. A cleaner your instructions name may take a
-  stopped session off the session list once its worktree has gone; where none
-  does, you run `claude rm <id>` by hand, which deletes the worktree with
-  whatever is left in it. A wrong card is undone by recreating its worktree with
+  cleaner's own promise. The lead removes no worktree or branch itself. A
+  stopped member leaves no background job to remove. A wrong card is undone by recreating its worktree with
   `git worktree add` from its remote branch or the tip the cleaner printed,
-  then unarchiving or attaching the session. At level 3 your user-level
+  then unarchiving the Desktop session or resuming the member. At level 3 your user-level
   instructions file decides cleanup, as it does merges.
 - **Acts on GitHub** on your own words in its chat: merge, close, edit,
   delete or label an issue or a pull request, file an issue, or post a comment, each named in

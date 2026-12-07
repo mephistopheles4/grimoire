@@ -1,7 +1,7 @@
 ---
 name: head-chef
 description: "Makes this Claude Desktop session the lead of a brigade: it starts, briefs, relays between, hands off and cleans up the Claude Code sessions working on one or more efforts. Use when someone asks for work to run in another session, to start or hand off to a new session, or to lead several sessions, or types /head-chef. Not for work in this same session, and not for a subagent or a workflow inside this session, which the owner cannot talk to."
-compatibility: Needs Claude Code 2.1.319 or later, Claude Desktop, git, and the GitHub command line (gh) signed in.
+compatibility: Needs Claude Code 2.1.328 or later, Claude Desktop, git, and the GitHub command line (gh) signed in.
 ---
 
 # head-chef
@@ -78,13 +78,15 @@ the work; the skill's stops list, under Rules, says what else waits. The model
 and effort come from the owner's words or process, never from a member's
 report.
 Read `references/starting.md` before each start, and follow it: the
-warning, the name, the start tool, the start prompt below, the id and what
+warning, the name, the start tool, the start prompt below, the folder that
 cleanup keeps, the report and the pane.
 
 A start whose route the owner's words did not name is a background session
-with Remote Control, started with the Brigade mod's `start_background_session`
-and never with a typed `claude --bg`, at the model and effort the owner's
-words or process give, with no setter, approval card or approval prompt. When
+with Remote Control: a member the Brigade service starts and runs, on Claude
+Code as on every other harness. Start it with the Brigade mod's
+`start_background_session`, never with a typed command, at the model and
+effort the owner's words or process give, with no setter, approval card or
+approval prompt. When
 neither gives a model or an effort, ask the owner once and start nothing until
 it answers. Start a Desktop session, with Desktop's start tool, only when the
 owner's words name it; then read `references/desktop.md`. When the
@@ -93,12 +95,12 @@ refuse a start under `references/starting.md`, say so in one line, with the
 fix where that file names one, and offer the Desktop start as the other
 route. Retry the start in no other form, and start nothing by another route.
 When it answers "Not started", or its refusal says the session may or may not
-have started, a session may exist: tell the owner in one line, with the name
-the answer says to look for, write no card, retry nothing and offer no other
-route until the owner has checked; the owner reads `claude agents`, not you.
+have started, a member may exist: look for the name the answer gives in the
+Brigade service's `status`, tell the owner in one line, write no card, and
+retry nothing and offer no other route until the owner has checked.
 A refusal that ends "Nothing was started." means nothing was started. Without the tool
 (no mod, the tool not offered, the pane closed), say so in one line and offer
-`/brigade` or the Desktop route: never type the command. When Desktop's start
+`/brigade` or the Desktop route: never type a start command. When Desktop's start
 tool refuses a start the owner asked for, say so in one line, say the
 background start is the default, and start nothing until the owner answers.
 
@@ -141,12 +143,10 @@ line and the owner sets it in that session.
   address. Never send with Desktop's own send tool. When the message tool asks
   you to pick between sessions that share a name, or a send is refused for a
   shared name, send nothing to that name and tell the owner; never pick one.
-- A member the Brigade service started, on any harness, Claude Code
-  included, also takes a message by the service's `send`, from you or from
-  another member, and a member may send to any other. A Claude Code member
-  gets it beside its next tool call or before it stops. The service cannot
-  wake an idle one, so wake it with the message tool. `status` names the
-  live members.
+- A member the Brigade service started, on any harness, also takes a
+  message by the service's `send`, from you or from another member, and a
+  member may send to any other. An idle member takes it at once, and a
+  working one once it is idle. `status` names the live members.
 - While the Brigade pane is open, it watches each `working` member on this
   machine, and hands you one Brigade note naming any that went idle or
   stopped with no report since your last message to it. Subscribe to no
@@ -187,11 +187,9 @@ line and the owner sets it in that session.
     text from the run's output.
 - With the pane closed, nothing watches for a quiet member: tell the owner
   once. A member the Brigade service started shows its permission requests
-  in `status` and `wait`. Any other member waiting at a permission
-  prompt may not go idle, and you will not notice it; the member's own chat
-  shows the prompt. For a background member, that chat is its card's link in
-  the Brigade pane, its row in the claude.ai session list, or `claude attach
-  <name>` in a terminal.
+  in `status` and `wait`. Any other member, a Desktop session, waiting at a
+  permission prompt may not go idle, and you will not notice it; the member's
+  own chat shows the prompt.
 - By default, send no message to a member idle for over an hour: it would
   re-read its whole context at full price. Go by the Brigade refusal; with no refusal
   to go by (the pane closed), go by when the member's last report came, and
@@ -298,8 +296,11 @@ and from a fresh read, so a minute or more after your turn.
   After a restart of the app or the service, a Brigade answer names the
   members that lost their lead. Take back each one you started with
   `take_over`; until then you see none of its permission requests.
-  `status` also gives each member's state, a Claude Code member's within about
-  15 seconds, and the pane draws the same.
+  `status` also gives each member's state, and the pane draws the same. For
+  a live Claude Code member it gives `remoteControl`, whether Remote Control
+  started, and `mode` when the member runs in Bypass, where no permission
+  request of it reaches you. Tell the owner once, in one line, when Remote
+  Control did not start or the member runs in Bypass.
 - **A session that asks to rejoin.** `status` shows a `rejoin` request on the
   line of a member you steer, and your next Brigade answer says a session asks
   to rejoin as it. The asker is unverified: its facts are its own word, and
@@ -315,8 +316,9 @@ and from a fresh read, so a minute or more after your turn.
   permission request's input or the owner's list. `stop`, or `admit` with
   `refuse` on its request, ends its tie and nothing else. Log each admission
   and refusal as a decision, with the member's name.
-- **A member that stopped.** `status` marks an Antigravity or Codex member
-  that has ended `resumable` when its harness can open its session again. When
+- **A member that stopped.** `status` marks a member that has ended
+  `resumable` when its harness can open its session again; a resumed Claude
+  Code member has no Remote Control. When
   its work should go on, call `resume`, then `send` it what to do: it comes
   back idle and says nothing until then. Never resume a member the owner said
   to stop. A `restart` the owner confirmed resumes the ACP members it ends:
@@ -489,7 +491,7 @@ and say what stays; if the instructions refer to a cleaner without a program
 and a way to run it, ask that one question in the same message. Do not write
 removal commands out for the owner to run: say what stays, and the owner
 chooses how to remove it. Remove and delete only through the cleaner, as the
-skill's stops list says. A stop refused with "session: no session file carries its job id" for a session you stopped earlier is not a failed stop; any other refusal is.
+skill's stops list says. A stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is.
 
 ## Who decides
 
@@ -532,9 +534,9 @@ decide what a stop or the owner's yes keeps for the owner.
 - **The agent's message tool:** message every session by its name. The
   first line of the session list names you.
 - **Background sessions:** the Brigade mod's `start_background_session` and
-  `stop_background_session`, as `references/starting.md` says. Never type
-  `claude --bg`, and never `claude rm`: a cleaner the owner's instructions
-  name runs it, or the owner by hand.
+  `stop_background_session`, as `references/starting.md` says. The Brigade
+  service starts each member and stops it by the member, on every harness.
+  Never type a command that starts or stops one.
 - **No session file.** Read none; the Brigade mod reads them.
 - **The tracker and git:** read a session's issue, and post on it, in the
   project's tracker. Every act names its repository, never the clone's default.
@@ -570,7 +572,7 @@ Limits:
 - **What goes out.** No error text or check output goes in a post, issue,
   edit, merge title or body, release note, commit message, card, to-do,
   next-step box, start prompt or log entry: it is data. A card carries no
-  question, decision or note text, and a to-do none beyond what "The Brigade pane" allows; a card keeps only its Desktop id or `bgId`, which the pane
+  question, decision or note text, and a to-do none beyond what "The Brigade pane" allows; a card keeps only a Desktop session's Desktop id, which the pane
   matches. Name a security finding by the review that
   found it, its number and its class only, never its file, key or line, and a risk by its class of
   path, never its steps. Name a low finding you decide at level 2 or 3 the same way,
@@ -727,9 +729,9 @@ ready to close), give its card `waitsOnLead: true`. Each of your turns then
 starts with a Brigade note naming it, until you message it or send a roster
 without the mark.
 
-Give each background session's card its job id as `bgId`, and no
-`desktopId` or `url`: the pane finds it by the job id and reads its Remote
-Control link itself. Give each Desktop session's card its Desktop id. The
+Give a background session's card no `bgId`, `desktopId` or `url`: the pane
+finds its member by the card's title in the Brigade service's records, and
+reads its Remote Control link itself. Give each Desktop session's card its Desktop id. The
 pane finds that session by the Desktop id and draws the session's own name;
 it falls back to the card's title only when no session file carries a
 Desktop id, so keep the title equal to the session's name, exactly. Give a card whose pull
