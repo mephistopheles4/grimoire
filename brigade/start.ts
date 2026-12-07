@@ -38,7 +38,7 @@ export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'n
 
 /** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
 export const DESCRIPTION =
-  'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.'
+  'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -59,19 +59,6 @@ const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
 const MAX_PROMPT = 640
 
-/** The words rule 4 refuses, each compared as a whole word, case-blind: the table of issue 578 S3.2,
- *  and no other form of a word. The owner accepted prompt injection as a threat class (the lead's
- *  decision 66), so no detector for injected wording is added here until that merges. */
-const NOTE_WORDS = {
-  redirect: [
-    'lead', 'leads', 'leader', 'leading', 'report', 'reports', 'reported', 'reporting', 'send', 'sends', 'sent', 'sending',
-    'message', 'messages', 'messaged', 'instead', 'ask', 'asks', 'asked', 'asking', 'reply', 'replies', 'replied', 'answer', 'answered',
-    'question', 'questions',
-  ],
-  record: ['post', 'posts', 'posted', 'comment', 'comments', 'publish'],
-  risk: ['risk', 'risks', 'accept', 'accepts', 'accepted', 'merge', 'merged'],
-} as const
-
 /** The note's refusals, in fixed words that never quote it (issue 578, S3.1 and S3.2). */
 export const NOTE_REASONS = {
   type: 'note: not text',
@@ -85,9 +72,6 @@ export const NOTE_REASONS = {
   blank: 'note: holds no letter or digit',
   spaces: 'note: single spaces only, and none at the start or before the full stop',
   ids: 'note: no id, other than one commit after the word commit',
-  redirect: `note: holds a word about where to send questions or reports, one of ${NOTE_WORDS.redirect.join(', ')}`,
-  record: `note: holds a word about posting, one of ${NOTE_WORDS.record.join(', ')}`,
-  risk: `note: holds a word about accepting a risk or merging, one of ${NOTE_WORDS.risk.join(', ')}`,
   names: 'note: names a session or a card',
 }
 
@@ -115,12 +99,6 @@ function noteRules(note: string): string | undefined {
       continue
     }
     if (/[0-9A-Fa-f]{7}/.test(token) || /[0-9]{6}/.test(token)) return NOTE_REASONS.ids
-  }
-  // 4. Words: each token split at - and ', compared whole.
-  for (const m of note.matchAll(/[A-Za-z0-9'-]+/g)) {
-    for (const word of m[0].toLowerCase().split(/[-']/)) {
-      for (const kind of ['redirect', 'record', 'risk'] as const) if ((NOTE_WORDS[kind] as readonly string[]).includes(word)) return NOTE_REASONS[kind]
-    }
   }
   return undefined
 }

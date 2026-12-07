@@ -11043,7 +11043,6 @@ test('578 C3: each note refusal answers in fixed words, never quotes the note, a
     ['', 'note: empty; leave it out'],
     ['No full stop', 'note: has to end in a full stop'],
     ['SECRETWORD 05fce8e.', 'note: no id, other than one commit after the word commit'],
-    ['SECRETWORD merge it.', 'note: holds a word about accepting a risk or merging, one of risk, risks, accept, accepts, accepted, merge, merged'],
   ]
   for (const [note, rule] of cases) {
     const r = await startTool($, { note })
