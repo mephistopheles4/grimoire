@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "f997c35f1b47743ba2c0a6ae670bf04af12c63ac",
+  "include-component-in-tag": false,
+  "skip-changelog": true,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "grimoire",
+      "extra-files": [
+        { "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": ".antigravity-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": ".codex-plugin/plugin.json", "jsonpath": "$.version" }
+      ]
+    }
+  }
+}
