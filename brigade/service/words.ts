@@ -60,6 +60,7 @@ export const REFUSALS = {
   rejoinLiveCaller: 'you are a live member, so you have not left the brigade',
   rejoinOwn:'you may ask to rejoin only as the member whose worktree or id you connected with',
   rejoinOpen: 'you already have a request open: call rejoin for that member to learn its answer',
+  rejoinTiedCaller: 'you have rejoined as another member: end that tie first',
   rejoinFull: 'as many sessions ask to rejoin as the limit allows',
   admitDecision: 'decision: allow or refuse',
   admitRequest: 'request: no open request to rejoin has this id',

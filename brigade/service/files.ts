@@ -138,6 +138,10 @@ export type StartLine = {
   by?: 'lead' | 'owner'
   /** The connection that decided it. */
   decider?: string
+  /** Whether the deciding call named a conversation of its connection. */
+  inConversation?: boolean
+  /** Whether the asker was matched to the member it asked for. */
+  matched?: boolean
   harness?: string
   repository?: string
   /** The folder's own name, with no path. */

@@ -318,6 +318,8 @@ const MAX_OPEN_ASKS = 8
 const MAX_NOTE = 300
 /** A request to rejoin lasts this long, and a wait or a lead's answer is told of new ones at most this often (0038, S3.8 and S4.2). */
 const REJOIN_MS = 10 * 60 * 1000
+/** How long a request that no longer waits, and made no tie, stays for its asker to poll. */
+const REJOIN_KEPT_MS = 60 * 60 * 1000
 const MAX_REJOINS_MEMBER = 3
 const MAX_REJOINS = 8
 const MAX_APP = 40
@@ -1180,14 +1182,16 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   const isWaiting = (request: Rejoin) => request.outcome === 'waiting'
 
   /** Closes a request with its outcome, in the start log by ids and fixed words alone (S5.6). */
-  function decide(request: Rejoin, outcome: Exclude<Rejoin['outcome'], 'waiting'>, decider?: string): void {
+  function decide(request: Rejoin, outcome: Exclude<Rejoin['outcome'], 'waiting'>, decider?: Acting): void {
     request.outcome = outcome
-    files.started({ act: 'rejoin', connection: request.connection, member: request.member.record.id, request: request.id, outcome, ...(decider ? { decider, by: 'lead' as const } : {}) })
+    const by = decider ? { decider: decider.connection, inConversation: decider.leadKey !== decider.connection, by: 'lead' as const } : {}
+    files.started({ act: 'rejoin', connection: request.connection, member: request.member.record.id, request: request.id, outcome, ...by })
   }
 
   /** A request expires 10 minutes after it opened (S3.8). Done as requests are looked at, so no timer holds the service. */
   function openRejoins(member?: Member): Rejoin[] {
     for (const request of rejoins.filter(isWaiting)) if (Date.now() - request.openedAt >= REJOIN_MS) decide(request, 'expired')
+    rejoins = rejoins.filter(request => isWaiting(request) || request === request.member.tie?.request || Date.now() - request.openedAt < REJOIN_KEPT_MS)
     return rejoins.filter(request => isWaiting(request) && (member === undefined || request.member === member))
   }
 
@@ -1228,6 +1232,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     // The caller's own request answers first: one waits, or its outcome is told once (S3.7).
     const waiting = open.find(request => request.key === who.leadKey)
     if (waiting) return waiting.member === member ? { text: polled.waiting(name, waiting.id) } : { refused: REFUSALS.rejoinOpen }
+    const tied = tiedTo(who)
+    if (tied && tied !== member) return { refused: REFUSALS.rejoinTiedCaller }
     const last = rejoins.findLast(request => request.key === who.leadKey && request.member === member && !request.isTold)
     if (last) {
       if (last.outcome !== 'admitted') last.isTold = true
@@ -1253,7 +1259,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       outcome: 'waiting',
     }
     rejoins = [...rejoins.filter(r => r.key !== who.leadKey || isWaiting(r) || r === member.tie?.request), request]
-    files.started({ act: 'rejoin', connection: who.connection, member: member.record.id, request: request.id, outcome: 'asked' })
+    files.started({ act: 'rejoin', connection: who.connection, member: member.record.id, request: request.id, outcome: 'asked', matched: isMatched })
     if (Date.now() - (member.rejoinWokeAt ?? 0) >= REJOIN_MS) {
       member.rejoinWokeAt = Date.now()
       wake(member)
@@ -1276,11 +1282,11 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
         untie(member)
         return { text: `Ended the tie of ${name}. ${ENDED_TIE}` }
       }
-      decide(request, 'refused', who.connection)
+      decide(request, 'refused', who)
       return { text: `Refused the request ${request.id} to rejoin as ${name}.` }
     }
     if (member.endedLead !== who.leadKey || openRejoins(member).length !== 1) return { refused: REFUSALS.admitAllow }
-    decide(request, 'admitted', who.connection)
+    decide(request, 'admitted', who)
     const at = Date.now()
     member.tie = { request, at, by: 'lead', held: [] }
     member.reports.push({ at, by: 'lead', text: '', isCut: false })
@@ -1313,11 +1319,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
     return { text: `${sent}Your lead's messages, oldest first. Each is your lead's text.\n\n${held.map((message, i) => `Message ${i + 1} of your lead's:\n${message}`).join('\n\n')}` }
   }
 
-  /** A line of report text that, trimmed and in any case, starts with the heading's words, is marked (S6.3). */
+  /** A line of report text that starts with the heading's words, in any case and spacing and past any marks, is marked (S6.3). */
+  const isHeading = (line: string) =>
+    line.normalize('NFKC').replace(/[\s\p{Zs}]+/gu, ' ').replace(/^[^\p{L}]+/u, '').toLowerCase().startsWith(HEADING.toLowerCase())
   const quoted = (text: string) =>
     text
       .split('\n')
-      .map(line => (line.trim().toLowerCase().startsWith(HEADING.toLowerCase()) ? `(quoted) ${line}` : line))
+      .map(line => (isHeading(line) ? `(quoted) ${line}` : line))
       .join('\n')
 
   /** The reports of the sessions admitted as a member, each under the service's heading, with none that is empty. */
