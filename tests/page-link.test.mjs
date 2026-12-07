@@ -190,7 +190,7 @@ test('claim 2: a send ends a waiting wait, and sends with nobody waiting come on
   assert.match((await command(['wait', page])).text, /^Send 4, 6 bytes, 0 more waiting: .*\nfourth\n$/);
   const none = await command(['wait', page]);
   assert.equal(none.code, 1);
-  assert.match(none.text, /^The link has ended\./);
+  assert.match(none.text, /^The link has ended\.\nNEXT: Run open to start it again\.\n$/);
 });
 
 test('claim 2: what a send holds cannot pass for another line of the command, and a long one is only in its file', LIMIT, async () => {
@@ -230,7 +230,7 @@ test('claim 7: with a send that nobody took, close changes nothing until it is t
   await tab.send('unread');
   const refused = await command(['close', page]);
   assert.equal(refused.code, 1);
-  assert.match(refused.text, /1 send .*--drop/);
+  assert.match(refused.text, /^Not closed: 1 send was not handed over\.\nNEXT: [^\n]*--drop[^\n]*\n$/);
   assert.equal(await listens(tab.port), true);
   assert.match((await command(['wait', page])).text, /\nunread\n$/);
   await tab.send('unread too');
@@ -466,13 +466,14 @@ test('claim 4, on a page with every kind of control: an unclear name changes not
   ]);
 
   const unclear = await command(['press', page, 'Pick']);
-  assert.deepEqual([unclear.code, unclear.text], [1, '2 controls match “Pick”. Nothing was done. Say which with --nth:\n1. [button] Pick\n2. [button] Pick\n']);
+  assert.deepEqual([unclear.code, unclear.text], [1, '2 controls match “Pick”. Nothing was done. They are:\n1. [button] Pick\n2. [button] Pick\nNEXT: Say which with --nth and its number.\n']);
   const blue = await command(['pick', page, 'Colour', 'blue']);
-  assert.deepEqual([blue.code, blue.text], [1, '2 options match “blue”. Nothing was done. Say more of the name:\n1. Dark blue\n2. Light blue\n']);
+  assert.deepEqual([blue.code, blue.text], [1, '2 options match “blue”. Nothing was done. They are:\n1. Dark blue\n2. Light blue\nNEXT: Pick it again with more of the name.\n']);
   for (const [args, why] of [[['press', page, 'nowhere'], /Nothing .* “nowhere”/], [['press', page, 'Off'], /disabled/]]) {
     const result = await command(args);
     assert.equal(result.code, 1);
     assert.match(result.text, why);
+    assert.match(result.text, /\nNEXT: [^\n]+\.\n$/, 'a refusal ends with its next step');
   }
   assert.deepEqual(await tab.js('[pressed, changed]'), [[], []]);
 
@@ -493,7 +494,7 @@ test('claim 4, on a page with every kind of control: an unclear name changes not
   assert.deepEqual([tagged.code, tagged.text], [0, 'Filled in “Add a tag”.\nTags: milk\n']);
   // A field that drops the text is one, and the person is told that it is empty now.
   const dropped = await command(['fill', page, 'Count', '-'], { input: async () => 'old' });
-  assert.deepEqual([dropped.code, dropped.text], [1, '“Count” did not take this text, and is empty now.\n']);
+  assert.deepEqual([dropped.code, dropped.text], [1, '“Count” did not take this text, and is empty now.\nNEXT: Fill it with a text of the kind the field asks for.\n']);
   assert.equal(await tab.js(CORNER), 'Your agent emptied “Count”.');
   assert.equal((await command(['fill', page, 'Notes', '-'], { input: async () => '' })).code, 0);
   assert.equal(await tab.js(CORNER), 'Your agent emptied “Notes”.');

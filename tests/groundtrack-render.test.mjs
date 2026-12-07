@@ -757,6 +757,8 @@ test('an op or a move kind named like a built-in object member is refused as unk
 function oneLineEach(r, file) {
   assert.equal(r.code, 1, r.stderr);
   const lines = r.stderr.replace(/\r?\n$/, '').split(/\r?\n/);
+  // The refusals, their count, then the next step (AGENTS.md, "Refusals").
+  assert.match(lines.pop(), /^NEXT: \S/, r.stderr);
   const count = Number(/: (\d+) refusal\(s\)$/.exec(lines[lines.length - 1])?.[1]);
   assert.ok(count > 0, r.stderr);
   assert.equal(lines.length, count + 1, r.stderr);
@@ -824,7 +826,8 @@ test('a title and a tag holding a line break print the ok line, a finding and th
   try { writeFileSync(odd, readFileSync(derive(() => {}), 'utf8')); } catch { made = false; }
   if (made && existsSync(odd)) {
     const g = run(groundtrack, [odd, '--check', '--graph', 'greet']);
-    assert.equal(g.stderr.trim().split(/\r?\n/).length, 1, g.stderr);
+    assert.equal(g.stderr.trim().split(/\r?\n/).length, 2, g.stderr);
+    assert.match(g.stderr, /\nNEXT: Drop --graph, or add --text\.\n$/);
     assert.match(g.stderr, /odd\\u000aforged\.flightpath\.json: --graph names/);
   }
 });
@@ -874,13 +877,16 @@ test('a crash left in the renderer prints one line naming the file, and exits 2'
   writeFileSync(crash, "JSON.stringify = () => { throw new RangeError('Maximum call stack size exceeded'); };\n");
   const r = run(groundtrack, [file, '--check'], { env: { NODE_OPTIONS: `--import=${pathToFileURL(crash).href}` } });
   assert.equal(r.code, 2, r.stderr.slice(0, 400));
-  assert.equal(r.stderr.trim(), `${file}: the renderer stopped on this file (RangeError)`);
+  const [stopped, next, ...more] = r.stderr.trim().split(/\r?\n/);
+  assert.equal(stopped, `${file}: the renderer stopped on this file (RangeError)`);
+  assert.match(next, /^NEXT: Run --check on the file\b/);
+  assert.deepEqual(more, []);
   // A page that cannot be written names the page, not a good input file.
   // A fake home, so the temp folder is never under it whatever the machine.
   const target = join(work, 'no-such-folder', 'page.html');
   const w = run(groundtrack, [derive(() => {}), '--out', target], { env: fakeHome().env });
   assert.equal(w.code, 2, w.stderr);
-  assert.equal(w.stderr.trim(), `cannot write ${target}: ENOENT`);
+  assert.equal(w.stderr.trim(), `cannot write ${target}: ENOENT\nNEXT: Name a page in a folder you can write to.`);
 });
 
 /* -- an absolute path (#249) ---------------------------------------------------
@@ -1690,7 +1696,7 @@ test('a several-graph file without --graph lists the graphs and stops', () => {
   assert.equal(r.code, 1);
   assert.match(r.stdout, /^greet {2}greet a user$/m);
   assert.match(r.stdout, /^panel-apply {2}apply the panel$/m);
-  assert.match(r.stderr, /this file states 2 graphs\. Name one with --graph <id>/);
+  assert.match(r.stderr, /this file states 2 graphs; their ids are listed above\.\r?\nNEXT: Name one with --graph <id>\./);
   assert.doesNotMatch(r.stdout, /\[handler\]/, 'no tree was printed');
 });
 
@@ -2679,7 +2685,7 @@ test('a default render writes nothing and says so', () => {
   const before = readdirSync(examples).sort();
   const r = run(groundtrack, [exampleFlightpath]);
   assert.equal(r.code, 2);
-  assert.match(r.stderr, /name the page to write with --out/);
+  assert.match(r.stderr, /\nNEXT: Name the page to write with --out/);
   assert.deepEqual(readdirSync(examples).sort(), before, 'nothing landed beside the input');
   assert.ok(!existsSync(exampleFlightpath.replace(/\.flightpath\.json$/, '.html')));
 });
@@ -2770,7 +2776,7 @@ test('a missing file given by an absolute path under the home folder is named fr
   // A sibling that only starts with home's name, and a path outside home, print as given.
   for (const given of [`${home}x${sep}nope.json`, join(work, 'nope.json')]) {
     const o = run(groundtrack, [given, '--check'], { env });
-    assert.equal(o.stderr.trim(), `cannot read ${given}: ENOENT`);
+    assert.equal(o.stderr.trim(), `cannot read ${given}: ENOENT\nNEXT: Name a flightpath file that is at that path and readable.`);
   }
 
   // The not-JSON line names its file the same way.

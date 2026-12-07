@@ -225,7 +225,7 @@ The lead writes the card and the service writes the member's state, so the two c
 
 - A card that the lead marked done or stopped keeps that word and its icon, whatever its member does. Done is about the work, and a program that ends after it changes nothing.
 - A card marked working or idle whose member is done or stopped moves to `Done and stopped`.
-- A failed session stays under **Working** until the owner dismisses it, because a folded group would hide it. This also holds for a failed session that the lead wrote no card for, whatever its `word` and `group`. Such a row has no `settings` in the data.
+- A failed session stays under **Working** until the owner dismisses it, because a folded group would hide it. This also holds for a failed session that the lead wrote no card for, whatever its `word` and `group`.
 
 The acts in C8 follow what is drawn. The quick action is always the one in the data.
 
@@ -257,7 +257,7 @@ C12. No session at all: `No session yet. Ask the lead in its chat to start one.`
 
 A session has them when the data has a `graph`, which only a Claude Code session has today. The data holds the tokens in use (`used`), where the session compacts (`full`), when its cache goes cold (`warmUntil`) and the new tokens of each of the last 30 minutes (`burn`).
 
-C13. **The dial** is 36 px. Its outer ring is how full the context is, up to where the session compacts, from the top and clockwise. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
+C13. **The dial** is 36 px. Its outer ring is how full the context is, from the top and clockwise. Claude Code measures against its compaction line. An ACP member measures against the context window its adapter reports. The disc inside is the part of an hour that the cache stays warm. It shrinks clockwise, and a session that works has a whole one, because each step renews it. The status sign of C5 stands in the middle. Without a `warmUntil` there is no disc.
 
 C14. **Nothing is only in the dial.** A screen reader does not see it, and all of it is in words in C15 and C16.
 
@@ -396,7 +396,7 @@ M4. **Mute** and **Unmute** change only when a new state says so. If the service
 
 ### The plan usage
 
-U1. It shows what is used of each app's plan, between the mic line and the Autonomy control. An app stands there only when there are figures for it, and without any the part is not there. Today that is Claude alone.
+U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has separate entries for Gemini and Claude and GPT. Each entry appears only when figures are available. A quota window that has yet to start shows `starts on use` when opened and has no pace mark.
 
 U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring.
 
@@ -517,7 +517,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | A code on a refusal | It compares the exact words of one refusal (L5). |
 | Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
-| The figures of a Codex or an Antigravity session, and of their plans | A plain status icon, and no rings (C13, U1). |
+| Plan figures from Codex | Codex has no entry in the plan strip (U1). |
 | Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
 
 ## Where the spec's safety rules are

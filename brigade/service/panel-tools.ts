@@ -4,7 +4,7 @@
 
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO, STATUSES, TODO_LINK_ANY } from '../roster.ts'
-import { PLAN_HARNESSES } from './usage.ts'
+import { PLAN_KEYS } from './usage.ts'
 import type { Host } from './wire.ts'
 import { APP_WORDS } from './words.ts'
 
@@ -122,7 +122,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_stop_member', 'Ends one member.', { member: text }),
   appOnly('panel_take_over', 'Makes this lead the lead of a member it had before the app or the service restarted.', { member: text }),
   appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app.", { member: text }),
-  appOnly('panel_open_plan', 'Keeps whether the plan usage of one harness is open.', { harness: { type: 'string', enum: PLAN_HARNESSES }, isOpen: { type: 'boolean' } }, {}, false),
+  appOnly('panel_open_plan', 'Keeps whether one plan or quota group is open.', { harness: { type: 'string', enum: PLAN_KEYS }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   appOnly('panel_mic_command', "Mutes or unmutes Incantation's mic, or ends voice.", { command: { type: 'string', enum: ['mute', 'unmute', 'stop'] } }, {}, false),
 ]

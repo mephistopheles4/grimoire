@@ -141,7 +141,7 @@ export function refusalOf(who: Caller, engine: Args, meta: unknown): string | un
   return isOwnConfig(engine.config) ? undefined : REFUSALS.config
 }
 
-export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
+export function openSeats({ folder, leads, members, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; members: Pick<Members, 'ofConnection' | 'figures'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen'> }): Seats {
   /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
@@ -309,7 +309,7 @@ export function openSeats({ folder, leads, members, web }: { folder: string; lea
       who: seat.who,
       sources: {
         leads: { roster: () => roster, ticks: () => ticks, review: () => review, autonomy: () => level },
-        members: { of: () => membersOf(seat) },
+        members: { of: () => membersOf(seat), figures: members.figures },
         pullRequests: { look: () => ({ cards: 'value' in roster ? (roster.value?.cards ?? []) : [], answers, isDown: pulls.isDown }) },
         moves: movesFrom(moves.map(({ name, value }) => ({ name, value, move: value as 'waiting' | 'idle' }))),
       },

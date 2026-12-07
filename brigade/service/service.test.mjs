@@ -23,7 +23,7 @@ import { isNewer } from './copies.ts';
 import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { ownOptions } from './shim.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
@@ -31,7 +31,7 @@ const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
 const TOOLS = [
   'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over',
-  'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server',
+  'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart',
 ];
 
 // For the tests that wait for a service to end: one that never does fails them.
@@ -115,7 +115,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists sixteen tools', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists seventeen tools', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);
@@ -130,7 +130,7 @@ test('claim 1: a shim with no service running starts one, and a lead lists sixte
   assert.ok((await lead.ask('tools/call', { name: 'other', arguments: {} })).error);
   // The service as it ships starts Claude Code members: this start gets as far as its folder.
   const start = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work }) });
-  assert.equal(start.result.content[0].text, `Refused: ${NOT_MAIN}.`);
+  assert.equal(whyOf(start.result.content[0].text), `Refused: ${NOT_MAIN}.`);
   await lead.close();
 });
 
@@ -193,7 +193,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
     const { result } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work, lead: `from-${name}` }) });
-    assert.equal(result?.content[0].text, `Refused: ${NOT_MAIN}.`, name);
+    assert.equal(whyOf(result?.content[0].text), `Refused: ${NOT_MAIN}.`, name);
     await lead.close();
   }));
   const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
@@ -207,7 +207,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   const chat = shimOf(args, short, join(copies.codex, cwd));
   assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
   // A call with none of Codex's marks is refused, so the registration made it Codex's.
-  assert.equal((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text, `Refused: ${REFUSALS.codexForm}.`);
+  assert.equal(whyOf((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text), `Refused: ${REFUSALS.codexForm}.`);
   await chat.close();
 });
 
@@ -357,6 +357,35 @@ test('claim 30: with a live member the older service stays and says a restart wa
   const [waited, stopped] = await Promise.all([lead.call('wait', { member: 'keeper' }), lead.call('stop', { member: 'keeper' })]);
   assert.match(waited, /^Changed./);
   assert.match(stopped, /keeper is stopped/);
+  assert.equal(await old.done, 'restart');
+  await until('the new service answers', () => answers(at));
+  assert.equal((await newer.open()).result.serverInfo.version, VERSION);
+  await newer.close();
+});
+
+test('GRIM-222: a lead learns what a restart now would end, and restarts the waiting service on confirm; a member may not', LIMIT, async () => {
+  const at = place();
+  const harness = standIn();
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  const lead = await connect(at, { folder: work });
+  assert.equal(await lead.call('restart', { confirm: 'yes' }), 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.');
+  await lead.call('start', request({ folder: checkout(join(work, 'forced')), name: 'keeper' }));
+  const newer = shim(at);
+  const { result } = await newer.open();
+  assert.equal(result.serverInfo.version, '0.0.2');
+  assert.match(result.instructions, new RegExp(`A newer version of the Brigade service, ${VERSION.replaceAll('.', '\\.')}, is installed, and this one, 0\\.0\\.2, goes on serving`));
+
+  const member = await connect(at, { folder: work, member: harness.members.get('keeper').id });
+  assert.equal(await member.call('restart', { confirm: 'yes' }), `Refused: ${REFUSALS.leadOnly}.`);
+  assert.ok(!(await member.tools()).includes('restart'));
+
+  const asked = await lead.call('restart');
+  assert.match(asked, /^The Brigade service is version 0\.0\.2, and version .+ is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./);
+  assert.match(asked, /A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded\./);
+  await sleep(200);
+  assert.ok(await answers(at), 'nothing restarts without confirm');
+
+  assert.match(await lead.call('restart', { confirm: 'yes' }), /^The Brigade service restarts now as version .+\. It ends these members, and each loses its lead: keeper\./);
   assert.equal(await old.done, 'restart');
   await until('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);

@@ -34,15 +34,16 @@ const REF = /^[A-Za-z0-9_-]{1,80}$/
 /** The most pages of one listing read for a send. */
 export const MAX_PAGES = 10
 
+// Each refusal says what failed, then its next step on a line of its own (AGENTS.md, "Every refusal names its way out").
 const refusal = (why: string) =>
-  `Brigade: nothing was sent and nothing subscribed. ${why} Send nothing to that name by a ref; tell the owner which name it is, so they can stop or rename the extra session, then send again.`
+  `Brigade: nothing was sent and nothing subscribed. ${why}\nNEXT: Send nothing to that name by a ref; tell the owner which name it is, so they can stop or rename the extra session, then send again.`
 
 export const REFUSE_TWO_LOCAL = refusal('Two sessions on this machine have that name.')
 export const REFUSE_MANY = refusal('Three or more rows have that name.')
 export const REFUSE_NO_LOCAL = refusal('More than one row has that name and none is on this machine.')
 export const REFUSE_UNKNOWN = refusal('Two rows have that name and they are not one session on this machine with its Remote Control row.')
 export const REFUSE_PARTIAL =
-  'Brigade: nothing was sent and nothing subscribed. Two rows have that name and the session list could not be read in full. Send nothing to that name by a ref; send again shortly, and if it is refused again, tell the owner the session list is incomplete.'
+  'Brigade: nothing was sent and nothing subscribed. Two rows have that name and the session list could not be read in full.\nNEXT: Send nothing to that name by a ref; send again shortly, and if it is refused again, tell the owner the session list is incomplete.'
 
 /** Whether `to` is a bare session name: no ref, no address, not a fixed word. */
 export const needsListing = (to: unknown): to is string =>
@@ -121,7 +122,7 @@ export const resolveListed = async (name: string, listed: (cursor?: string) => P
 export const COLD_MS = 60 * 60 * 1000
 
 export const REFUSE_COLD =
-  `Brigade: nothing was sent. That session has been idle for over an hour, so a message would make it re-read its whole context at full price. For new work on its issue, start a fresh session from the record on the issue, as "When the model changes or the member is cold" in head-chef's starting.md says, and ask the owner to stop the old one. To wake it on purpose, on your own judgment at level 3 and only on the owner's words at levels 1 and 2: log it with log_decision (source lead, with a flag giving the reason), then make the message's first line "COLD WAKE: <your reason>".`
+  `Brigade: nothing was sent. That session has been idle for over an hour, so a message would make it re-read its whole context at full price.\nNEXT: For new work on its issue, start a fresh session from the record on the issue, as "When the model changes or the member is cold" in head-chef's starting.md says, and ask the owner to stop the old one. To wake it on purpose, on your own judgment at level 3 and only on the owner's words at levels 1 and 2: log it with log_decision (source lead, with a flag giving the reason), then make the message's first line "COLD WAKE: <your reason>".`
 
 /** The wake line (GRIM-87), at the very start of a message: the marker, then a
  *  reason on the same line. A reason opening `<` is the refusal's own

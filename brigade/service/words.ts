@@ -3,41 +3,42 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { NONE_STARTED, NOT_STARTED } from '../start.ts'
-import { MAY_HAVE_RUN } from '../start-run.ts'
+import { NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED } from '../start.ts'
+import { ABANDONED, MAY_HAVE_RUN } from '../start-run.ts'
+import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
+import { stopAnswer } from '../stop.ts'
 
 export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
   callerEnded: 'you are a member that has ended or is being stopped, so you may only call status',
   subagent: 'a subagent may not call this, only the conversation it belongs to',
-  codexForm: 'Codex did not say which chat this call comes from, or whether it is a helper agent of it, so nothing was done. Tell the owner that grimoire may have to be updated',
+  codexForm: 'Codex did not say which chat this call comes from, or whether it is a helper agent of it, so nothing was done',
   leadOnly: "only a lead may call this, never a member's connection",
   member: 'member: not the id or the name of a member',
   notYours: 'you did not start that member and did not take it over',
   message: 'message: not text, or empty',
   decision: 'decision: deny, with a reason, or owner, to pass it to the owner',
-  leadAllows: "Only the owner allows a member's request. Deny it with a reason, or pass it to the owner",
+  leadAllows: "Only the owner allows a member's request",
   ownerOnly: "only the owner answers an entry on the owner's list",
-  notKept: "the input of this entry was not kept after the service restarted, so it cannot be shown or allowed: it can only be left",
+  notKept: 'the input of this entry was not kept after the service restarted, so it cannot be shown or allowed',
   reason: 'reason: what the member should do instead, 1 to 500 characters in one paragraph',
-  noReason:
-    "reason: missing; give what the member should do instead, 1 to 500 characters in one paragraph. If your tool list shows no reason for answer, it is an older Brigade service's list: reconnect the Brigade server (in Claude Code, /mcp) to list the tools again",
+  noReason: 'reason: missing',
   note: 'note: text of at most 300 characters',
   entryDecision: 'decision: allow or leave',
   entry: "entry: not on the owner's list of a member this lead leads",
-  noPass: 'its input was cut when held, or names no raw input, so no pass can cover it: it can only be left',
+  noPass: 'its input was cut when held, or names no raw input, so no pass can cover it',
   harness: 'harness: not one this service can start',
   input: 'input: exactly harness, name, repository, issue, model, effort, lead and folder, and optionally note',
-  config: "service: the Brigade service runs with another Claude Code config folder than this session's. It ends ten minutes after the last session with the plugin closes, when no member needs it",
+  config: "service: the Brigade service runs with another Claude Code config folder than this session's",
   depth: 'members are nested as deep as the limit allows',
   full: 'as many members are live as the limit allows',
   name: 'name: a live member already has this name',
   record: 'the dispatch record could not be written',
-  trust: "folder: the owner has not trusted this exact folder in Antigravity. They must open it in Antigravity's terminal and trust it, or add it as a project in the Antigravity app",
+  trust: 'folder: the owner has not trusted this exact folder in Antigravity',
   trustUnread: "folder: neither Antigravity's list of trusted folders nor its projects could be read, so no folder passes",
-  codexTrust: 'folder: the owner has not trusted this exact folder in Codex. They must open it in Codex and trust it',
+  codexTrust: 'folder: the owner has not trusted this exact folder in Codex',
   codexUnread: "folder: Codex's settings file is missing or in a form the service does not read, so no folder passes",
-  codexUnset: "harness: the service's settings file names no usable command for codex. The owner must install the adapter and name it there, as grimoire's README says",
+  codexUnset: "harness: the service's settings file names no usable command for codex",
   codexShape: "harness: the command for codex is not a program and one full path, that of the adapter's file",
   codexAdapter: "harness: the adapter's file in the command for codex is not there, or is inside the folder",
   codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
@@ -47,15 +48,15 @@ export const REFUSALS = {
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
   byHarness: 'a Claude Code member takes no message and gives no text through this service',
   held: 'as many messages are held for that member as the limit allows',
-  cold: 'that member has been idle for over an hour, so a message makes it read its whole context again: stop it and start a new one, or make the first line COLD WAKE: <reason>',
+  cold: 'that member has been idle for over an hour, so a message makes it read its whole context again',
   request: 'request: no waiting request has this id',
-  cut: 'the end of its input was not kept, so nobody can read all of it: it can only be denied',
+  cut: 'the end of its input was not kept, so nobody can read all of it',
   noOption: 'the request offers no option that gives this answer once, so it still waits',
   leadConnected: "that member's lead is still connected",
   service: MAY_HAVE_RUN,
 } as const
 
-const damaged = (file: string) => `the ${file} on disk failed its check, so it was neither used nor changed: the owner can mend or delete it`
+const damaged = (file: string) => `the ${file} on disk failed its check, so it was neither used nor changed`
 
 /** Why a lead's state could not be read or changed (docs/spec/0020-brigade-panel-antigravity.md, S3). The mod's own rules have words of their own. */
 export const LEAD_REFUSALS = {
@@ -67,14 +68,21 @@ export const LEAD_REFUSALS = {
   workspace: 'workspace: not a plain absolute local path of at most 260 characters',
   todo: 'that to-do is done or not in the roster',
   entry: 'that entry is not in the decision log',
-  changed: 'what is to review has changed since: look again',
+  changed: 'what is to review has changed since',
   marksFull: 'no more marks fit without losing one that still counts',
   level: 'level: 1, 2 or 3',
-  levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says: set it again',
+  levelUnwritten: 'the level could not be written, so it is 1, whatever the decision log says',
 } as const
 
-/** A refusal as a model and a page are told it. The page knows one of them by these words. */
-export const refusalText = ({ refused, more }: { refused: string; more?: string }): string => `Refused: ${refused}${refused.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}`
+/** What starts the line of a refusal's next step. */
+export const NEXT_LINE = '\nNEXT: '
+
+/** A refusal as a model and a page are told it: what failed, then on a line of its own what to do instead (AGENTS.md, "Every refusal names its way out"). The page knows one of them by its first line.
+ *  A refusal built elsewhere, such as a field's in ../decisions.ts, may carry its own next step after a line that starts `NEXT: `. */
+export const refusalText = ({ refused, more, next }: { refused: string; more?: string; next?: string }): string => {
+  const [why, own] = refused.split(NEXT_LINE)
+  return `Refused: ${why}${why.endsWith('.') ? '' : '.'}${more ? ` ${more}` : ''}${NEXT_LINE}${next ?? own ?? nextOf(why)}`
+}
 
 /** Why a tool for the panel, or one of the panel itself, was refused (S6). */
 export const PANEL_REFUSALS = {
@@ -82,11 +90,11 @@ export const PANEL_REFUSALS = {
   noConversation: 'this call names no conversation, so there is no lead to keep it for',
   ownerOnly: 'only the Brigade panel may call this, when the owner presses something there',
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
-  unread: 'its input is longer than the panel shows at first: load the whole input before you allow it',
+  unread: 'its input is longer than the panel shows at first',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',
   notInBrowser: 'the Brigade panel in a browser has no such tool',
-  browserAllow: 'the Brigade panel in a browser cannot allow: a model can drive that page. Allow it from the pane or the panel in the app',
+  browserAllow: 'the Brigade panel in a browser cannot allow: a model can drive that page',
   noChat: 'this member has no chat that the Codex app on this computer can open',
   unopened: 'the Codex app could not be opened on this machine',
 } as const
@@ -131,7 +139,8 @@ export const PHONE_SAYS = {
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
   call: 'The Incantation page has no such call on a phone.',
   unmute: 'Unmute the mic at the computer.',
-  noSound: 'Talking from a phone comes in a later version.',
+  noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
+  voiceOff: 'Voice is off. Start it in a chat at the computer.',
   failed: 'The computer did not answer. Try again.',
 } as const
 
@@ -150,8 +159,10 @@ export const SEAT_REFUSALS = {
   state: 'input: not what the Brigade mod sends',
   /** A heard line from any mod but the one whose chat holds voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.3). */
   holder: 'heard: this connection and chat do not hold voice',
+  /** A heard line while no chat holds voice, as after the service starts again: the mod of the chat that started voice answers with `started` (0035, S3.9). */
+  noHolder: 'heard: no chat holds voice',
   refused: "the lead's session does not take that press",
-  level: "the lead's level or goal is not what you set: look again",
+  level: "the lead's level or goal is not what you set",
   /** The panel says this as it is. */
   unheard: "The lead's session did not answer, so nothing changed.",
 } as const
@@ -196,7 +207,7 @@ export const CODE_REFUSALS = {
   elsewhere: "file: a link leads it off this machine's local disks, where the code tools stay",
   file: 'file: no file is there',
   noCheckout: 'file: no folder above it is a git checkout',
-  untrusted: "nothing was changed, because your app's own list of trusted folders does not name the file's git checkout. Reading it works. The owner adds it: they open that folder in the app and answer its question about trust",
+  untrusted: "nothing was changed, because your app's own list of trusted folders does not name the file's git checkout. Reading it works",
   noList: 'nothing was changed, because your session may change files of its own worktree alone. Reading works in any',
   language: 'file: neither TypeScript, JavaScript nor Python',
   noMarker: 'the code tools are off for this file: no folder from its own up to the top of its worktree holds a tsconfig.json or a package.json, or for Python a pyproject.toml',
@@ -207,25 +218,25 @@ export const CODE_REFUSALS = {
   taken: 'new_path: something is there already, so nothing was moved',
   noMove: 'nothing was moved, because the language server for this language does not say which imports a moved file changes',
   notOffered: 'nothing was changed, because the language server offers no fix with that title there',
-  noProblem: 'nothing was changed, because no problem starts at that line and column. code_diagnostics with fixes lists them',
-  stale: 'nothing was changed, because a file has changed since the language server was given it: ask again',
+  noProblem: 'nothing was changed, because no problem starts at that line and column',
+  stale: 'nothing was changed, because a file has changed since the language server was given it',
   notGiven: 'nothing was changed, because it would also change a file that the language server was not given: one outside the project, one too large, or a settings file',
-  noTypescript: 'no language server for TypeScript is installed, or no TypeScript 6 beside it. install_language_server with typescript installs both',
-  noPyright: 'no language server for Python is installed. install_language_server with python installs it',
+  noTypescript: 'no language server for TypeScript is installed, or no TypeScript 6 beside it',
+  noPyright: 'no language server for Python is installed',
   installLanguage: 'language: typescript or python, and no other input',
-  installing: 'a language server is being installed: ask again when that is done',
-  noNpm: 'the Node that runs the service has no npm beside it, so nothing was installed: tell the owner',
-  npmFailed: 'npm could not install it, and a language server that worked before still does: ask again later, and tell the owner when it fails again',
-  npmStopped: 'npm was stopped before it was done, so no language server for that language is installed now: ask again',
-  busy: 'as many language servers are working as may run: ask again later',
-  slow: 'the language server took too long, so nothing was changed or answered: ask again, for it goes on working',
+  installing: 'a language server is being installed',
+  noNpm: 'the Node that runs the service has no npm beside it, so nothing was installed',
+  npmFailed: 'npm could not install it, and a language server that worked before still does',
+  npmStopped: 'npm was stopped before it was done, so no language server for that language is installed now',
+  busy: 'as many language servers are working as may run',
+  slow: 'the language server took too long, so nothing was changed or answered, and it goes on working',
   ended: 'the language server ended before it answered',
   refused: 'the language server cannot do this here',
-  definition: 'nothing was changed: a rename from here would not reach the symbol itself, for it, or one it overrides or implements, is defined in another project of the worktree, or it gets this name at an export. Ask there',
+  definition: 'nothing was changed: a rename from here would not reach the symbol itself, for it, or one it overrides or implements, is defined in another project of the worktree, or it gets this name at an export',
   outside: 'an edit is in a file outside the worktree, or in a link, so nothing was changed',
   unfit: 'an edit does not fit the text of its file, so nothing was changed',
   unwritten: 'a file could not be written, so every file is as it was',
-  halfWritten: 'a file could not be written, and not every other could be put back: look at what changed',
+  halfWritten: 'a file could not be written, and not every other could be put back',
 } as const
 
 /** What the service tells a member and its lead of a permission request (docs/spec/0033-brigade-permission-policy.md, S4 and S5.3). */
@@ -248,6 +259,28 @@ export const POLICY_SAYS = {
 /** What a lead that names no conversation is told, once, of members whose lead has gone (S3.6). */
 export const leftToTakeBack = (names: readonly string[]): string =>
   `These members lost their lead when the app or the Brigade service restarted: ${names.join(', ')}. The service cannot tell which chat started each, so some may be another chat's. Take back each one you started with take_over; its helpers come back with it. Until you do, you see none of their permission requests.`
+
+/** What the lead's `restart` tool says (spec 0017, S3.14): what a restart now would end, before the owner says to. */
+export const RESTART_SAYS = {
+  /** Beside `initialize` while a restart waits. */
+  waits: (version: string, newer: string | undefined): string =>
+    `A newer version of the Brigade service${newer ? `, ${newer},` : ''} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
+  none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
+  ends: (ending: readonly { name: string; hasUnread: boolean }[], starts: number, open: number): string => {
+    const unread = ending.filter(({ hasUnread }) => hasUnread).map(({ name }) => name)
+    return [
+      ending.length > 0 ? `It ends these members, and each loses its lead: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
+      ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
+      ...(starts > 0 ? [`It cuts ${starts === 1 ? 'a start' : `${starts} starts`} under way.`] : []),
+      ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet ${open === 1 ? 'gets an error and is' : 'get an error and are'} not sent again.`] : []),
+      'A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded.',
+    ].join(' ')
+  },
+  ask: (version: string, newer: string | undefined, ends: string): string =>
+    `The Brigade service is version ${version}, and ${newer ? `version ${newer}` : 'a newer version'} is installed. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
+  now: (newer: string | undefined, ends: string): string =>
+    `The Brigade service restarts now${newer ? ` as version ${newer}` : ''}. ${ends} Your next call reaches the new service.`,
+} as const
 
 /** Why a member failed. */
 export const FAILED = {
@@ -281,4 +314,244 @@ export class StartFailed extends Error {
     this.reason = reason
     this.more = more
   }
+}
+
+/** What to do instead, one for each key of a table of refusals: the type requires every key and no other (AGENTS.md, "Every refusal names its way out"). */
+type Nexts<T> = { readonly [K in keyof T]: string }
+
+const AGAIN_LATER = 'Ask again, and tell the owner when it fails again.'
+const BY_HAND = 'Make that change by hand.'
+const TEXT_SEARCH = 'Search the text instead.'
+
+export const REFUSAL_NEXTS = {
+  stranger: 'Reconnect the Brigade server (in Claude Code, /mcp), and tell the owner when it is refused again.',
+  callerEnded: 'Call status alone, or end your turn.',
+  subagent: 'Leave this call to the conversation you belong to, and say in your report what you needed.',
+  codexForm: 'Tell the owner that grimoire may have to be updated.',
+  leadOnly: 'Leave this call to your lead.',
+  member: 'Use the id or the name of a member, as status lists them.',
+  notYours: 'Take it over with take_over first, or leave it to the lead that started it.',
+  message: 'Send the message as text that is not empty.',
+  decision: 'Answer again with deny and a reason, or with owner, to pass it to the owner.',
+  leadAllows: 'Deny it with a reason, or pass it to the owner.',
+  ownerOnly: 'Leave the entry to the owner, who answers it from the pane or the panel.',
+  notKept: 'Leave it.',
+  reason: 'Give the reason again: what the member should do instead, 1 to 500 characters in one paragraph.',
+  noReason:
+    "Give what the member should do instead, 1 to 500 characters in one paragraph. If your tool list shows no reason for answer, it is an older Brigade service's list: reconnect the Brigade server (in Claude Code, /mcp) to list the tools again.",
+  note: 'Give a note of at most 300 characters, or none.',
+  entryDecision: 'Answer again with allow or leave.',
+  entry: "Use the id of an entry on the owner's list of a member you lead.",
+  noPass: 'Leave it.',
+  harness: 'Use a harness the tool list names.',
+  input: 'Call again with exactly those inputs.',
+  config: 'Call again once it has ended: ten minutes after the last session with the plugin closes, when no member needs it.',
+  depth: 'Do the work in this session, or leave it to a lead nearer the top.',
+  full: 'Stop a member whose work is done, then start this one.',
+  name: 'Start it under another name.',
+  record: AGAIN_LATER,
+  trust: "Ask the owner to open the folder in Antigravity's terminal and trust it, or add it as a project in the Antigravity app, then start it again.",
+  trustUnread: "Tell the owner that Antigravity's list of trusted folders could not be read; once the owner has mended it, or trusted the folder in Antigravity, start it again.",
+  codexTrust: 'Ask the owner to open the folder in Codex and trust it, then start it again.',
+  codexUnread: "Tell the owner that Codex's settings file could not be read; once the owner has mended it, or trusted the folder in Codex, start it again.",
+  codexUnset: "Ask the owner to install the adapter and name it in the service's settings file, as grimoire's README says.",
+  codexShape: "Ask the owner to name a program and the full path of the adapter's file there, as grimoire's README says.",
+  codexAdapter: "Ask the owner to put the adapter outside the folder and name its file there, as grimoire's README says.",
+  codexProgram: 'Ask the owner to install Codex where the service finds it on its PATH, outside the folder, then start it again.',
+  program: "Ask the owner to name a program outside the folder for it in the service's settings file.",
+  closing: 'Call again once the service has started again.',
+  ended: 'Start a new member for the work, or leave it.',
+  notHeld: 'Leave it, since this service cannot reach it, or ask the owner to stop it in the app it runs in.',
+  byHarness: "Reach it with Claude Code's own message tool.",
+  held: 'Wait until it has read the messages it holds, then send again.',
+  cold: 'Stop it and start a new one, or make the first line COLD WAKE: <reason>.',
+  request: 'Use the id of a request that still waits.',
+  cut: 'Deny it.',
+  noOption: 'Answer it another way, or deny it with a reason.',
+  leadConnected: 'Leave it to its lead.',
+  service: 'Check what the call changed before you make it again, and tell the owner when it fails again.',
+} as const satisfies Nexts<typeof REFUSALS>
+
+const DAMAGED_NEXT = 'Tell the owner, who can mend or delete the file.'
+
+export const LEAD_REFUSAL_NEXTS = {
+  roster: DAMAGED_NEXT,
+  ticks: DAMAGED_NEXT,
+  decisions: DAMAGED_NEXT,
+  marks: DAMAGED_NEXT,
+  unwritten: AGAIN_LATER,
+  workspace: 'Call again with the workspace as a plain absolute local path.',
+  todo: 'Read the roster again, and use a to-do of it that is open.',
+  entry: 'Read the decision log again, and use an entry of it.',
+  changed: 'Look again, then mark what you see.',
+  marksFull: 'Unmark an entry that no longer counts, then mark again.',
+  level: 'Set the level to 1, 2 or 3.',
+  levelUnwritten: 'Set it again.',
+} as const satisfies Nexts<typeof LEAD_REFUSALS>
+
+export const PANEL_REFUSAL_NEXTS = {
+  input: 'Call again with only the inputs the tool lists.',
+  noConversation: "Call it from the lead's own conversation.",
+  ownerOnly: 'Leave this to the owner, in the Brigade panel.',
+  lead: 'Call it from a conversation that the panel shows as a lead.',
+  unread: 'Load the whole input before you allow it.',
+  action: 'Call again with one of those actions and its ids.',
+  unkept: 'Make the choice again, and tell the owner when it fails again.',
+  notInBrowser: 'Use the Brigade panel in the app for it.',
+  browserAllow: 'Allow it from the pane or the panel in the app.',
+  noChat: "Read the member's messages in the Brigade pane instead.",
+  unopened: 'Open the Codex app by hand, then press again.',
+} as const satisfies Nexts<typeof PANEL_REFUSALS>
+
+export const SEAT_REFUSAL_NEXTS = {
+  client: 'Leave this call to the Brigade mod.',
+  session: 'Send the id of a Claude Code session.',
+  seat: 'Reload the Brigade mod so it opens a new seat, and send the key that seat gives.',
+  state: 'Send what the Brigade mod sends.',
+  holder: 'Send heard lines from the chat that holds voice alone.',
+  noHolder: 'Send started from the chat that started voice, then send the line again.',
+  refused: "Check that the lead's session is open and not waiting on a question, then press again.",
+  level: 'Look again, then set it.',
+  unheard: "Press again once the lead's session is open.",
+} as const satisfies Nexts<typeof SEAT_REFUSALS>
+
+export const PANE_KEY_REFUSAL_NEXTS = {
+  given: 'Use the key this connection was given; if it is lost, reconnect the Brigade server for a new one.',
+  noKey: 'Ask for the key first, then press.',
+  nonce: 'Ask for a new nonce, then press again.',
+  mac: "Sign the press with this connection's key over what the service holds, then press again.",
+  decision: 'Press allow or deny for a held request, allow or leave for an entry.',
+  item: 'Read the list again, and press on an item it shows.',
+  input: 'Send what the Brigade mod sends.',
+} as const satisfies Nexts<typeof PANE_KEY_REFUSALS>
+
+export const MIC_REFUSAL_NEXTS = {
+  command: 'Send mute, unmute or stop.',
+  noFolder: 'Set Incantation up first: type /incantation install in the chat.',
+  unwritten: 'Press again, or use the mic band in the chat.',
+  unstopped: 'Look at the mic band in the chat, and stop it there.',
+} as const satisfies Nexts<typeof MIC_REFUSALS>
+
+export const CODE_REFUSAL_NEXTS = {
+  input: 'Call again with the inputs that tool takes.',
+  off: 'Search the text instead, or ask the owner to turn the code tools on in the settings.',
+  fullPath: 'Give the full path.',
+  notLocal: 'Give a plain path on this machine.',
+  elsewhere: TEXT_SEARCH,
+  file: 'Give the path of a file that is there.',
+  noCheckout: 'Give a file inside a git checkout, or search the text instead.',
+  untrusted: 'Ask the owner to open that folder in the app and answer its question about trust.',
+  noList: 'Change files of your own worktree alone.',
+  language: TEXT_SEARCH,
+  noMarker: TEXT_SEARCH,
+  symbol: 'Give the line the symbol stands on, and its occurrence on that line.',
+  newName: 'Give a new_name that is an identifier of the language.',
+  leftOut: BY_HAND,
+  newPath: 'Give a new_path that keeps those rules.',
+  taken: 'Give a new_path where nothing is.',
+  noMove: 'Move the file by hand, and change its imports.',
+  notOffered: 'Use a title the language server offers there: code_diagnostics with fixes lists them.',
+  noProblem: 'Call code_diagnostics with fixes, and use a line and a column it lists.',
+  stale: 'Ask again.',
+  notGiven: BY_HAND,
+  noTypescript: 'Call install_language_server with typescript, which installs both.',
+  noPyright: 'Call install_language_server with python, which installs it.',
+  installLanguage: 'Call again with language typescript or python alone.',
+  installing: 'Ask again when that is done.',
+  noNpm: 'Tell the owner.',
+  npmFailed: 'Ask again later, and tell the owner when it fails again.',
+  npmStopped: 'Ask again.',
+  busy: 'Ask again later.',
+  slow: 'Ask again.',
+  ended: AGAIN_LATER,
+  refused: TEXT_SEARCH,
+  definition: 'Rename it from the file in the other project where it is defined, or make the change by hand.',
+  outside: BY_HAND,
+  unfit: 'Ask again, for the file may have changed.',
+  unwritten: AGAIN_LATER,
+  halfWritten: 'Look at what changed, and put it right by hand.',
+} as const satisfies Nexts<typeof CODE_REFUSALS>
+
+const AGAIN_ELSEWHERE = 'Its worktree and branch stay, so start it again under another name.'
+
+export const FAILED_NEXTS = {
+  start: 'Start it again, and tell the owner when it fails again.',
+  abandoned: 'Start it again.',
+  claude: 'Tell the owner, who can check `claude agents`, and retry nothing.',
+  none: 'Start it again.',
+  signIn: 'Ask the owner to sign in to the harness, then start it again.',
+  model: AGAIN_ELSEWHERE,
+  effort: AGAIN_ELSEWHERE,
+  unset: AGAIN_ELSEWHERE,
+  mode: AGAIN_ELSEWHERE,
+  base: 'Run git remote set-head origin --auto in the folder, then start it again.',
+  worktree: 'Start it again under another name, and tell the owner when it fails again.',
+  turn: 'Read its last messages, then send it the next step or stop it.',
+  crash: AGAIN_ELSEWHERE,
+  send: 'Send it again, or stop it.',
+  stop: 'Ask the owner to end it in the app it runs in.',
+  ended: 'Start a new member when the work is not done.',
+} as const satisfies Nexts<typeof FAILED>
+
+/** The start's own refusals that reach the service (../start.ts and ../start-run.ts). */
+export const START_REFUSALS = { ...NAME_REASONS, spelled: NOT_SPELLED, main: NOT_MAIN, read: NOT_READ, abandoned: ABANDONED } as const
+
+const ANOTHER_NAME = 'Start it under another name.'
+
+export const START_REFUSAL_NEXTS = {
+  card: ANOTHER_NAME,
+  session: ANOTHER_NAME,
+  attempted: ANOTHER_NAME,
+  worktree: ANOTHER_NAME,
+  branch: ANOTHER_NAME,
+  incomplete: 'Start it again in a moment.',
+  spelled: 'Give the folder as a plain absolute local path.',
+  main: 'Give the main checkout of the repository as the folder.',
+  read: 'Check that the folder is there and can be read, then start it again.',
+  abandoned: 'Start it again.',
+} as const satisfies Nexts<typeof START_REFUSALS>
+
+/** The stop's refusal of a member that another run of the service started (../stop.ts). */
+export const STOP_REFUSALS = { notStopped: stopAnswer(undefined) } as const
+
+export const STOP_REFUSAL_NEXTS = { notStopped: 'Leave it to the owner, who can stop it by hand.' } as const satisfies Nexts<typeof STOP_REFUSALS>
+
+/** The decision log's own refusals that reach the service (../decisions.ts). */
+export const DECISION_REFUSALS = { todoWait: TODO_WAIT_RULE, goalLong: LEVEL_REPLIES.goalLong, notLogged: LEVEL_REPLIES.notLogged } as const
+
+export const DECISION_REFUSAL_NEXTS = {
+  todoWait: TODO_WAIT_NEXT,
+  goalLong: 'Set it again with a shorter goal.',
+  notLogged: 'Set it again, and tell the owner when it fails again.',
+} as const satisfies Nexts<typeof DECISION_REFUSALS>
+
+/** Every table of refusals with its next steps, for refusalText and for the test that holds each to one. */
+export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string, string>>, Readonly<Record<string, string>>])[] = [
+  ['REFUSALS', REFUSALS, REFUSAL_NEXTS],
+  ['LEAD_REFUSALS', LEAD_REFUSALS, LEAD_REFUSAL_NEXTS],
+  ['PANEL_REFUSALS', PANEL_REFUSALS, PANEL_REFUSAL_NEXTS],
+  ['SEAT_REFUSALS', SEAT_REFUSALS, SEAT_REFUSAL_NEXTS],
+  ['PANE_KEY_REFUSALS', PANE_KEY_REFUSALS, PANE_KEY_REFUSAL_NEXTS],
+  ['MIC_REFUSALS', MIC_REFUSALS, MIC_REFUSAL_NEXTS],
+  ['CODE_REFUSALS', CODE_REFUSALS, CODE_REFUSAL_NEXTS],
+  ['FAILED', FAILED, FAILED_NEXTS],
+  ['START_REFUSALS', START_REFUSALS, START_REFUSAL_NEXTS],
+  ['STOP_REFUSALS', STOP_REFUSALS, STOP_REFUSAL_NEXTS],
+  ['DECISION_REFUSALS', DECISION_REFUSALS, DECISION_REFUSAL_NEXTS],
+]
+
+const NEXTS = new Map<string, string>()
+for (const [, whys, nexts] of REFUSAL_TABLES) for (const [key, why] of Object.entries(whys)) if (!NEXTS.has(why)) NEXTS.set(why, nexts[key])
+
+/** An input's refusal names its field first, as `note: ...` does. */
+const FIELD = /^([a-z_]+): /
+/** The next step of a refusal that no table names, such as one built from its own parts. */
+export const NEXT_UNNAMED = 'Tell the owner what was refused, and go on with what does not need it.'
+
+/** What to do instead after a refusal in these words: its table's next step, or for an input's rule the call again. */
+export const nextOf = (why: string): string => {
+  const named = NEXTS.get(why)
+  if (named !== undefined) return named
+  const field = FIELD.exec(why)?.[1]
+  return field === undefined ? NEXT_UNNAMED : `Call again with ${field} changed to keep that rule.`
 }

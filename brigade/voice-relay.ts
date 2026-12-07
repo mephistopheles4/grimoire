@@ -28,8 +28,9 @@ import type { VoiceInput } from './start-run.ts'
 //
 // The relay also hands each heard line to the Brigade service, for the voice page of this chat
 // (docs/spec/0035-voice-page-shows-who-said-what.md, S3.1 and S3.2): once, when the engine takes its
-// delivery, and never for one that was dropped. It reads no answer, and nothing that the service does
-// changes what reaches the chat.
+// delivery, and never for one that was dropped. Nothing that the service does changes what reaches the
+// chat. The relay reads one answer, NO_HOLDER, which a restarted service with no holder gives. The relay
+// then sends `started` once and the line once more (S3.9).
 //
 // A reload of the plugin starts this module again and ends its wait, while the listener goes on. So the
 // binding alone is also kept in the session's plugin state, as the session's id and a time, and the new
@@ -68,13 +69,19 @@ export const HEARD_WHILE_WORKING = '(heard while you worked)'
 /** What the chat is told when a reload took the binding up again and no listener is there. */
 export const ENDED_AT_RELOAD = `${LABEL} listener error ended (voice has stopped; type /incantation to start it again)`
 
-/** One short line per delivery: the tag, then its lines joined, `timing:` left out, `plays` kept. */
+/** A phone's speaker, as the listener's `from` line gives it (docs/spec/0034-incantation-from-a-phone.md, S9.1). */
+const FROM_LINE = /^from (\[voice from [\p{L}\p{N} -]{1,32} on "[\p{L}\p{N} -]{1,32}"\])$/u
+/** The delivery's tag: a phone's, when the listener named one, else `[voice]`, the owner's at this computer. */
+const tagOfDelivery = (out: string): string =>
+  out.split('\n').map(l => FROM_LINE.exec(l.trimEnd())?.[1]).find(tag => tag !== undefined) ?? LABEL
+
+/** One short line per delivery: the tag, then its lines joined, `timing:` and the speaker left out, `plays` kept. */
 export const relayText = (out: string): string => {
   const lines = out
     .split('\n')
     .map(l => l.trimEnd())
-    .filter(l => l && !l.startsWith('timing:'))
-  return lines.length ? `${LABEL} ${lines.join(' · ')}` : ''
+    .filter(l => l && !l.startsWith('timing:') && !FROM_LINE.test(l))
+  return lines.length ? `${tagOfDelivery(out)} ${lines.join(' · ')}` : ''
 }
 
 /** A delivery worth a turn: something heard, or a notice the session must act on. */
@@ -82,17 +89,22 @@ export const worthATurn = (out: string): boolean =>
   /^(Heard|interrupted|stt-dropped|say-failed|dropped|mic-muted|mic-unmuted|ready|mic-fallback|progress-due|stopped|listener error (?!waiting|ended))/m.test(out)
 
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
-export const joinPending = (items: readonly string[]): string =>
-  items.length === 1 ? items[0]! : `${LABEL} ${items.map(t => t.replace(/^\[voice\] /, '')).join(' | then: ')}`
+// The first keeps its own tag. A later line drops `[voice]` only when the line before it is also the PC's, and a
+// phone's line always keeps its tag: no one's words come under another speaker's tag (0034, S9.1).
+export const joinPending = (items: readonly string[]): string => {
+  if (items.length === 1) return items[0]!
+  const isPc = (t: string) => t.startsWith('[voice] ')
+  return items.map((t, i) => (i > 0 && isPc(items[i - 1]!) ? t.replace(/^\[voice\] /, '') : t)).join(' | then: ')
+}
 
 const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
-/** The person's words in a delivery, each with its tag, in order: notices are not words (0035, S3.1). */
+/** The person's words in a delivery, each with its tag (a phone's, 0034 S9.1), in order: notices are not words (0035, S3.1). */
 export const heardOf = (out: string): string[] =>
   out
     .split('\n')
     .map(l => HEARD_LINE.exec(l.trimEnd())?.[1])
     .filter((words): words is string => words !== undefined)
-    .map(words => `${LABEL} ${words.replace(/\\(["\\])/g, '$1')}`)
+    .map(words => `${tagOfDelivery(out)} ${words.replace(/\\(["\\])/g, '$1')}`)
 
 /** A delivery that is only `progress-due`: the one kind the mod may speak for. */
 export const onlyProgress = (out: string): boolean => {
@@ -226,20 +238,45 @@ let telling: Promise<unknown> = Promise.resolve()
 // What voice-page.ts's `started` atom holds, read the way `read` reads it.
 const startKey = { plugin: 'grimoire', key: 'start' } as const
 
-// One call: a heard line of this chat, or the end of its voice. No answer is read, and an error is dropped unread.
-async function tellService($: EngineInterface, heard: { text: string } | { ended: true }): Promise<void> {
+/**
+ * The service's refusal of a heard line while no chat holds voice, as after it started again
+ * (docs/spec/0035-voice-page-shows-who-said-what.md, S3.9). The mod imports nothing of the service's, so
+ * this is a copy of its `SEAT_REFUSALS.noHolder`, which a test holds equal.
+ */
+export const NO_HOLDER = 'heard: no chat holds voice'
+
+/** What one call to the service came to: taken, the service's refusal, or undefined for no answer. */
+export type Told = string | true | undefined
+/** A call's answer as `browserAnswer` reads it, as `Told`. */
+export const toldOf = (answer: { refused: string } | object | undefined): Told =>
+  answer === undefined ? undefined : 'refused' in answer ? (answer as { refused: string }).refused : true
+
+// One call for this chat. Answers whether it was taken, or the service's refusal; an error is dropped unread.
+async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<Told> {
   const session = await $.session.id()
   const { value } = await $.state.get(startKey)
   const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
   const { config } = dataPlace($.plugin.root, $.plugin.name, start)
-  if (config === undefined || !SESSION_ID.test(session)) return
-  const voice: VoiceInput = { heard: { session, ...heard } }
-  await askPage($, { config, voice })
+  if (config === undefined || !SESSION_ID.test(session)) return undefined
+  const voice: VoiceInput = ask === 'started' ? { started: { session } } : { heard: { session, ...ask } }
+  return toldOf(await askPage($, { config, voice }))
 }
+
+/**
+ * One heard line, given how to ask the service. A service with no holder is told that this chat holds voice,
+ * once, and gets the line once more; any other refusal ends it there, so the relay never takes voice back
+ * from another chat (S3.9). Exported for the restart check, which runs it against a real service.
+ */
+export async function sendHeard(ask: (voice: { text: string } | 'started') => Promise<Told>, text: string, isBound: () => boolean): Promise<void> {
+  if ((await ask({ text })) !== NO_HOLDER || !isBound()) return
+  if ((await ask('started')) === true) await ask({ text })
+}
+
+const tellLine = ($: EngineInterface, text: string): Promise<void> => sendHeard(voice => tellService($, voice), text, () => bound)
 
 // Hands the heard lines of deliveries the engine took to the voice page. A failure there is not the relay's.
 function tell($: EngineInterface, taken: readonly Held[]): void {
-  for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellService($, { text })).catch(() => undefined)
+  for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellLine($, text)).catch(() => undefined)
 }
 
 /** The counts, for the tests. */

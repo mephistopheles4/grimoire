@@ -19,20 +19,28 @@ import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/f
 import { loadEngine } from './engines/index.mjs';
 import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanText, isName, observeDir, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
+// A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify | name [<8 hex>]',
-  recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder. See README step 1.',
-  devices: 'setup: ffmpeg listed no microphone. See README step 4.',
-  stale: 'setup: the microphone list changed since you listed it. Run setup.mjs devices again.',
-  index: 'setup: there is no microphone with that index.',
-  runtime: 'setup: the speech runtime is not installed. Run /incantation install.',
-  profile: 'setup: no Phonon voice with that id. Run setup.mjs profiles.',
-  voices: 'setup: no voice is installed. Run setup.mjs runtime install first.',
-  state: "setup: the ~/.grimoire/incantation folder cannot be used: part of it is missing or cannot be made or read, or a file and a folder stand in each other's place. See README step 3.",
-  failed: 'setup: could not save the settings.',
+  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify | name [<8 hex>]\nNEXT: Run it again as the usage line above shows.',
+  recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
+  devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
+  stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
+  index: 'setup: there is no microphone with that index.\nNEXT: Use a number that setup.mjs devices lists.',
+  runtime: 'setup: the speech runtime is not installed.\nNEXT: Run /incantation install.',
+  profile: 'setup: no Phonon voice with that id.\nNEXT: Run setup.mjs profiles, and use an id it lists.',
+  voices: 'setup: no voice is installed.\nNEXT: Run setup.mjs runtime install first.',
+  state: "setup: the ~/.grimoire/incantation folder cannot be used: part of it is missing or cannot be made or read, or a file and a folder stand in each other's place.\nNEXT: See README step 3.",
+  failed: 'setup: could not save the settings.\nNEXT: See README step 3, then run setup.mjs choose again.',
   saved: 'setup: saved. Run /incantation in a session.',
-  name: "setup: that name can't be used. Use 1 to 24 letters, with one space, hyphen or apostrophe between words.",
-  unset: 'setup: there are no usable settings yet. Run /incantation install first.',
+  name: "setup: that name can't be used.\nNEXT: Use 1 to 24 letters, with one space, hyphen or apostrophe between words.",
+  unset: 'setup: there are no usable settings yet.\nNEXT: Run /incantation install first.',
+};
+
+// The next step after a runtime command that ends in a failure, under its own lines.
+export const RUNTIME_NEXT = {
+  plan: 'NEXT: See README step 1 for what this machine needs, then run setup.mjs runtime plan again.',
+  install: 'NEXT: Fix what the lines above name (README step 1 lists what this machine needs), then run setup.mjs runtime install again: it fetches only the parts that are not ok.',
+  verify: 'NEXT: Run setup.mjs runtime install to fetch the failed parts again.',
 };
 
 // Every fresh `choose` writes this engine.
@@ -55,14 +63,18 @@ const runUv = (file, args, { cwd, env }) =>
 async function runtimeCommand(args, o, platform) {
   const arch = o.arch ?? process.arch;
   if (!['plan', 'install', 'verify'].includes(args[0]) || args.length !== 1) return { lines: [LINES.usage], code: 2 };
-  if (args[0] === 'verify') return verifyRuntime({ home: o.home, platform, arch });
+  if (args[0] === 'verify') {
+    const verified = verifyRuntime({ home: o.home, platform, arch });
+    return { lines: verified.code ? [...verified.lines, RUNTIME_NEXT.verify] : verified.lines, code: verified.code };
+  }
   const find = () => findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs });
   if (args[0] === 'plan') {
     const planned = planRuntime({ home: o.home, platform, arch, uv: find(), release: o.release });
-    return { lines: planned.lines, code: planned.ok ? 0 : 1 };
+    return { lines: planned.ok ? planned.lines : [...planned.lines, RUNTIME_NEXT.plan], code: planned.ok ? 0 : 1 };
   }
   const done = await installRuntime({ home: o.home, platform, arch, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, release: o.release, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
-  return { lines: o.log ? [] : done.lines, code: done.code };
+  if (done.code) o.log?.(RUNTIME_NEXT.install);
+  return { lines: o.log ? [] : done.code ? [...done.lines, RUNTIME_NEXT.install] : done.lines, code: done.code };
 }
 
 const runListing = cwd => (file, args) =>

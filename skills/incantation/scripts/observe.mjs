@@ -186,6 +186,9 @@ export function takeInbox(home, hex) {
   return text;
 }
 
+/** The next step after a refused add or freeze. */
+export const REFUSED_NEXT = 'NEXT: Write the line to a new inbox file as references/observe.md says, then run add with its 8 digits; run freeze only with a count the person gave.';
+
 function main(argv) {
   const home = homedir();
   const say = text => process.stdout.write(`${text}\n`);
@@ -201,9 +204,11 @@ function main(argv) {
       return say(`observe: froze ${freeze({ home, n: Number(arg) })}`), 0;
     }
   } catch {
-    return say('observe error: refused'), 1;
+    // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
+    return say('observe error: refused'), say(REFUSED_NEXT), 1;
   }
   say('usage: observe.mjs add <8 hex> | freeze <n>');
+  say('NEXT: Run it again as the usage line above shows.');
   return 2;
 }
 
