@@ -3,7 +3,9 @@
 // mod's tool refusals to a next step, and reads the service's refusals as a model and the mod do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SHAPE_TAIL } from '../brigade/decisions.ts';
 import { engineAnswer } from '../brigade/start-run.ts';
@@ -142,5 +144,40 @@ test("every deny of the mod's tools that the mod writes itself holds a NEXT line
       denies++;
     }
     assert.ok(denies > 0, file);
+  }
+});
+
+// --- the skills' scripts --------------------------------------------------------------------
+
+test('a refusal from each skill script says what failed, then its next step on the last line', t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'refusal-next-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const missing = join(scratch, 'missing.json');
+  const notBox = join(scratch, 'not-a-box.json');
+  writeFileSync(notBox, '{}');
+  // No key, route or endpoint of the audit's, and a home of the test's own.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(TYPESAFE|OPENROUTER|EAGLE_EYE)/i.test(k)));
+  Object.assign(env, { HOME: scratch, USERPROFILE: scratch, XDG_CACHE_HOME: scratch });
+  const cases = [
+    ['skills/contract/scripts/render.mjs', []],
+    ['skills/contract/scripts/render.mjs', [missing, '--check']],
+    ['skills/contract/scripts/page-link.mjs', []],
+    ['skills/contract/scripts/page-link.mjs', ['open', join(scratch, 'missing.html')]],
+    ['skills/eagle-eye/lib/page-link.mjs', []],
+    ['skills/eagle-eye/render.mjs', []],
+    ['skills/eagle-eye/render.mjs', [missing]],
+    ['skills/eagle-eye/audit.mjs', []],
+    ['skills/eagle-eye/audit.mjs', [notBox]],
+    ['skills/groundtrack/scripts/render.mjs', []],
+    ['skills/groundtrack/scripts/render.mjs', [missing, '--check']],
+    ['skills/incantation/scripts/setup.mjs', ['bogus']],
+  ];
+  for (const [script, args] of cases) {
+    const r = spawnSync(process.execPath, [join(root, script), ...args], { cwd: scratch, env, encoding: 'utf8', timeout: 30_000 });
+    const said = `${script} ${args.length ? 'with a bad argument' : 'with none'}`;
+    assert.notEqual(r.status, 0, said);
+    const lines = `${r.stdout}${r.stderr}`.trim().split(/\r?\n/);
+    assert.ok(lines.length >= 2 && !lines.at(-2).startsWith('NEXT:'), `${said}: what failed comes before its next step\n${lines.join('\n')}`);
+    assert.match(lines.at(-1), /^NEXT: [A-Z][^\n]*\.$/, `${said}: the last line is its next step\n${lines.join('\n')}`);
   }
 });

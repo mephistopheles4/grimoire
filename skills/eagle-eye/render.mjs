@@ -26,7 +26,9 @@ const flag = n => { const i = args.indexOf(n); return i >= 0 ? (args[i + 1] ?? t
 // parse differently from a positional implementation, and 48 of those select
 // the wrong file — `--out p p q` read q when the box the user named was p.
 const boxPath = args.find((a, i) => !a.startsWith('--') && !['--out', '--sel'].includes(args[i - 1]));
-const usage = () => { console.error('usage: node render.mjs <box.json> [--out page.html] [--check] [--sel "eagle-eye: ids"]'); process.exit(2); };
+// A refusal says what failed, then on a `NEXT:` line what to do instead (AGENTS.md, "Refusals").
+const refuse = (code, what, next) => { console.error(what); console.error(`NEXT: ${next}`); process.exit(code); };
+const usage = () => refuse(2, 'usage: node render.mjs <box.json> [--out page.html] [--check] [--sel "eagle-eye: ids"]', 'Run it again as the line above shows.');
 if (!boxPath) usage();
 // A flag that takes a value has two ways to arrive without one: last on the
 // line, where `flag` returns the boolean true, or followed by another flag.
@@ -219,7 +221,7 @@ function findings(box, code) {
   // The parser is the library's, so the audit reads the same code the same way. An unknown id is a
   // usage error, exit 2, as it is in the audit. It was an uncaught throw: exit 1 and a stack trace.
   let parsed;
-  try { parsed = EagleEye.parseSel(box, code); } catch (e) { console.error(`--sel: ${e.message}`); process.exit(2); }
+  try { parsed = EagleEye.parseSel(box, code); } catch (e) { refuse(2, `--sel: ${e.message}`, 'Copy the restore code again from the page, with its eagle-eye: prefix.'); }
   const { sel, touched } = parsed;
   const r = EagleEye.analyse(box, sel, touched), strip = s => { let p, o = String(s); do { p = o; o = o.replace(/<[^>]+>/g, ''); } while (o !== p); return o; };
   // The brief leads, because the findings are about something. An agent reads this output and says
@@ -242,10 +244,10 @@ function findings(box, code) {
 
 // ---- main ----
 let box;
-try { box = JSON.parse(readFileSync(boxPath, 'utf8')); } catch (e) { console.error(`cannot read ${boxPath}: ${e.message}`); process.exit(2); }
+try { box = JSON.parse(readFileSync(boxPath, 'utf8')); } catch (e) { refuse(2, `cannot read ${boxPath}: ${e.message}`, 'Name a box file that holds JSON, or fix its JSON where it says.'); }
 const { errors, warnings, stats } = validate(box);
 warnings.forEach(w => console.error(`warning: ${w}`));
-if (errors.length) { errors.forEach(e => console.error(`error: ${e}`)); process.exit(1); }
+if (errors.length) { errors.forEach(e => console.error(`error: ${e}`)); refuse(1, `${errors.length} error(s) in the box`, 'Fix the box where each error line says, then run --check again.'); }
 console.error(`ok: ${box.title} — ${stats.dims} decisions, ${stats.opts} options, ${stats.edges} edges (${stats.argued} argued), ${stats.strawmen} strawmen`);
 
 if (flag('--check') || flag('--sel') !== undefined) {
