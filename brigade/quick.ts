@@ -22,7 +22,7 @@ import {
 export const TITLE = /^[A-Za-z0-9._-]{1,80}$/
 
 /** A title a quick action quotes in its line: 1 to 80 characters, not all white space, with no control,
- *  format, separator or other hidden character, so what the owner reads before Enter is all there is. */
+ *  format, line or paragraph separator or other hidden character, so what the owner reads before Enter is all there is. */
 export const QUICK_TITLE = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]{1,80}$/u
 
 /** The title as the line shows it: in double quotes, any quote mark or backslash in it escaped, so where it ends is plain. */

@@ -169,7 +169,8 @@ holds its `.cmd` shim, the fixed script of its own package
 (`node_modules\npm\bin\npm-cli.js`, `node_modules\pnpm\bin\pnpm.cjs`,
 `node_modules\yarn\bin\yarn.js`), then corepack's
 (`node_modules\corepack\dist\pnpm.js` or `yarn.js`), never inside the folder.
-The shim's text is never read. Not found: reason `program`, naming the
+The shim's text is never read. Corepack's script may fetch the manager version a
+repository's `packageManager` names, the download S1 already lists. Not found: reason `program`, naming the
 manager, or `node` when node is the one missing. On the owner's Windows host
 node, pnpm and npm are mise `.exe` shims, found; yarn is not on PATH and
 answers `program`; an npm that comes only with the Node installer is

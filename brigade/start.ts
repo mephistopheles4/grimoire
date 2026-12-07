@@ -330,17 +330,30 @@ export function resolveProgram(name: string, pathValue: unknown, platform: Platf
 /** resolveProgram's answer when Windows has the program only as an npm `.cmd` shim. */
 export const SHIM_ONLY = 'program: only a .cmd shim was found'
 
-/** The JavaScript entry of each package manager, below the `node_modules` beside its `.cmd` shim: its own package first, then corepack's. */
-const SHIM_ENTRIES: Record<string, string[]> = {
-  npm: ['npm\\bin\\npm-cli.js'],
-  pnpm: ['pnpm\\bin\\pnpm.cjs', 'corepack\\dist\\pnpm.js'],
-  yarn: ['yarn\\bin\\yarn.js', 'corepack\\dist\\yarn.js'],
+/** Codex's native program, inside the package npm installs for the processor: nested under `@openai\codex`, or hoisted beside it. */
+const codexNative = (arch: string): string[] => {
+  const [pkg, triple] = arch === 'arm64' ? ['codex-win32-arm64', 'aarch64-pc-windows-msvc'] : ['codex-win32-x64', 'x86_64-pc-windows-msvc']
+  const inside = `@openai\\${pkg}\\vendor\\${triple}\\bin\\codex.exe`
+  return [`@openai\\codex\\node_modules\\${inside}`, inside]
 }
 
-/** On Windows, the JavaScript file a package manager's `.cmd` shim runs, for node to run with no shell: found below the
- *  first PATH entry that holds the shim, never read out of the shim, and refused inside the folder, as resolveProgram is. */
-export function shimEntry(name: string, pathValue: unknown, platform: Platform, folder: string, exists: (path: string) => boolean): Checked<string> {
-  const entries = SHIM_ENTRIES[name]
+/** What each `.cmd` shim npm writes runs, below the `node_modules` beside it. A package manager's JavaScript entry: its own package
+ *  first, then corepack's. Claude Code's and Codex's native program, which their adapters run as one program. */
+const shimEntries = (name: string, arch: string): string[] | undefined => {
+  const all: Record<string, string[]> = {
+    npm: ['npm\\bin\\npm-cli.js'],
+    pnpm: ['pnpm\\bin\\pnpm.cjs', 'corepack\\dist\\pnpm.js'],
+    yarn: ['yarn\\bin\\yarn.js', 'corepack\\dist\\yarn.js'],
+    claude: ['@anthropic-ai\\claude-code\\bin\\claude.exe'],
+    codex: codexNative(arch),
+  }
+  return Object.hasOwn(all, name) ? all[name] : undefined
+}
+
+/** On Windows, the file an npm `.cmd` shim for a package manager, Claude Code or Codex runs: found below the first PATH entry that
+ *  holds the shim, never read out of the shim, and refused inside the folder, as resolveProgram is. `arch` is the processor's, as Node names it. */
+export function shimEntry(name: string, pathValue: unknown, platform: Platform, folder: string, exists: (path: string) => boolean, arch = 'x64'): Checked<string> {
+  const entries = shimEntries(name, arch)
   if (platform !== 'win32' || entries === undefined || typeof pathValue !== 'string') return { why: 'program: not found on PATH' }
   const root = pathKey(folder, true)
   for (const raw of pathValue.split(';')) {
@@ -348,7 +361,7 @@ export function shimEntry(name: string, pathValue: unknown, platform: Platform, 
     if ('why' in folderSpelling(entry, platform)) continue
     if (!exists(`${entry}\\${name}.cmd`)) continue
     const file = entries.map(at => `${entry}\\node_modules\\${at}`).find(exists)
-    if (file === undefined) return { why: 'program: the .cmd shim has no script beside it' }
+    if (file === undefined) return { why: 'program: the .cmd shim has nothing it runs beside it' }
     if (pathKey(file, true).startsWith(`${root}/`)) return { why: 'program: found inside the folder' }
     return { value: file }
   }
@@ -465,7 +478,7 @@ export type InstallPorts = {
   read: (path: string) => Promise<string>
   program: (name: string) => Promise<{ value: string } | { why: string }>
   /** A package manager's script behind its Windows `.cmd` shim, run through node when it has no program of its own (shimEntry). */
-  entry?: (name: string) => Promise<{ value: string } | { why: string }>
+  entry: (name: string) => Promise<{ value: string } | { why: string }>
 }
 
 const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', '.yarnrc.yml'] as const
@@ -551,7 +564,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     // S3.5: the programs, by absolute path; the manager is named before node.
     // On Windows npm, and often pnpm and yarn, are only .cmd shims: then node runs the script the shim would run.
     const program = await ports.program(manager)
-    const script = 'why' in program && ports.entry ? await ports.entry(manager) : undefined
+    const script = 'why' in program ? await ports.entry(manager) : undefined
     if ('why' in program && (script === undefined || 'why' in script)) return answer(notInstalled({ program: manager }))
     const node = await ports.program('node')
     if ('why' in node) return answer(notInstalled({ program: 'node' }))

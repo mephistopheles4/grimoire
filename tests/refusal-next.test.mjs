@@ -37,10 +37,10 @@ test('0043 claim 1: each refusal of a Claude Code start over ACP has its own nex
   assert.equal(new Set(keys.map(key => REFUSAL_NEXTS[key])).size, keys.length, 'six steps of their own');
 });
 
-test('GRIM-285 F6: a claude or codex found only as an npm .cmd launcher names an install with the .exe as its next step', () => {
-  for (const [key, program] of [['claudeShim', 'claude.exe'], ['codexShim', 'codex.exe']]) {
-    assert.match(REFUSALS[key], /only as the \.cmd launcher npm installs/, key);
-    assert.match(REFUSAL_NEXTS[key], new RegExp(program.replace('.', '\\.')), key);
+test('GRIM-285 F6: npm\'s launcher with no native program beside it names the missing .exe, and the next step reinstalls the npm package', () => {
+  for (const [key, program, pkg] of [['claudeShim', 'claude.exe', '@anthropic-ai/claude-code'], ['codexShim', 'codex.exe', '@openai/codex']]) {
+    assert.ok(REFUSALS[key].includes(program), key);
+    assert.ok(REFUSAL_NEXTS[key].includes(`npm install -g ${pkg}`), key);
     assert.notEqual(REFUSAL_NEXTS[key], REFUSAL_NEXTS[key.replace('Shim', 'Program')], key);
   }
 });

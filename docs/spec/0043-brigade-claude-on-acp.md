@@ -183,14 +183,17 @@ hooks (P6), and anything on macOS or Linux.
    | `claudeShape` | not two entries, or the second not a full path | write it as `["node", "<full path to dist/index.js>"]` |
    | `claudeAdapter` | the file is missing or inside the folder | install the adapter outside every repository and name that file |
    | `claudeProgram` | no `claude` found | install Claude Code, or put it on `PATH` as an `.exe` on Windows |
-   | `claudeShim` | on Windows, only npm's `claude.cmd` found (GRIM-285; `codexShim` for Codex) | install Claude Code with its native installer, which puts `claude.exe` on `PATH` |
+   | `claudeShim` | on Windows, only npm's `claude.cmd` found, with no `claude.exe` in its package (GRIM-285; `codexShim` for Codex) | reinstall it with `npm install -g @anthropic-ai/claude-code`, with its install script and optional packages, or with the native installer |
    | `claudeOld` | `claude --version` is older than 2.1.328, or unreadable | update Claude Code to 2.1.328 or newer |
    | `claudeTrust` | S3.5 refuses | open Claude Code once in that folder and answer yes to its trust box, then start again |
 
 4. **The Claude Code it runs** is the owner's own. The service finds `claude`
-   with `programPath` (`ports.ts`), the finder the mod's start uses today, so
-   what it accepts does not change: on Windows a program found only as a
-   `.cmd` launcher refuses, as it does now. Before it runs the adapter it runs
+   with `programPath` (`ports.ts`), the finder the mod's start uses today. On
+   Windows a `claude` found only as npm's `claude.cmd` launcher is the
+   `claude.exe` the launcher runs, in `node_modules\@anthropic-ai\claude-code\bin`
+   beside it (`agentPath`, GRIM-285); with none there it refuses
+   (`claudeShim`). Codex is found the same way, as its package's native
+   `codex.exe` for the processor. Before it runs the adapter it runs
    `claude --version` and refuses one older than 2.1.328 (R1). It sets
    `CLAUDE_CODE_EXECUTABLE` in the adapter's environment to the found
    `claude`'s full path, so a member runs the installed version, not the

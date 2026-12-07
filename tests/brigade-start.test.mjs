@@ -303,12 +303,27 @@ test('GRIM-285 F7: shimEntry finds the script below the first PATH entry holding
   assert.deepEqual(S.shimEntry('npm', 'C:\\x;C:\\node', 'win32', F, exists), { value: 'C:\\node\\node_modules\\npm\\bin\\npm-cli.js' });
   assert.deepEqual(S.shimEntry('pnpm', 'C:\\node;C:\\roam', 'win32', F, exists), { value: 'C:\\node\\node_modules\\corepack\\dist\\pnpm.js' }, 'corepack, when its shim comes first');
   assert.deepEqual(S.shimEntry('pnpm', 'C:\\roam\\;C:\\node', 'win32', F, exists), { value: 'C:\\roam\\node_modules\\pnpm\\bin\\pnpm.cjs' }, 'its own package');
-  assert.equal(refused(S.shimEntry('yarn', 'C:\\empty;C:\\later', 'win32', F, exists)), 'program: the .cmd shim has no script beside it', 'the first shim is the one a shell would run');
+  assert.equal(refused(S.shimEntry('yarn', 'C:\\empty;C:\\later', 'win32', F, exists)), 'program: the .cmd shim has nothing it runs beside it', 'the first shim is the one a shell would run');
   assert.equal(refused(S.shimEntry('npm', `${F};C:\\node`, 'win32', F, exists)), 'program: found inside the folder');
   assert.deepEqual(S.shimEntry('npm', 'C:\\src\\..\\src\\grimoire;C:\\node', 'win32', F, exists), { value: 'C:\\node\\node_modules\\npm\\bin\\npm-cli.js' }, 'an entry spelled with .. is skipped');
-  assert.equal(refused(S.shimEntry('git', 'C:\\node', 'win32', F, () => true)), 'program: not found on PATH', 'only the three package managers');
+  assert.equal(refused(S.shimEntry('git', 'C:\\node', 'win32', F, () => true)), 'program: not found on PATH', 'only the package managers, Claude Code and Codex');
+  assert.equal(refused(S.shimEntry('constructor', 'C:\\node', 'win32', F, () => true)), 'program: not found on PATH', 'no inherited name');
   assert.equal(refused(S.shimEntry('npm', '/usr/bin', 'posix', '/home/o/r', () => true)), 'program: not found on PATH', 'POSIX has no shims');
   assert.equal(refused(S.shimEntry('npm', undefined, 'win32', F, exists)), 'program: not found on PATH');
+});
+
+test('GRIM-285 F6: shimEntry finds the native claude.exe and codex.exe that npm\'s launchers run, Codex\'s for the processor, nested or hoisted', () => {
+  const F = 'C:\\src\\grimoire';
+  const NM = 'C:\\npm\\node_modules';
+  const x64 = '@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe';
+  const arm = '@openai\\codex-win32-arm64\\vendor\\aarch64-pc-windows-msvc\\bin\\codex.exe';
+  const have = new Set(['C:\\npm\\claude.cmd', `${NM}\\@anthropic-ai\\claude-code\\bin\\claude.exe`, 'C:\\npm\\codex.cmd', `${NM}\\@openai\\codex\\node_modules\\${x64}`, `${NM}\\${arm}`]);
+  const exists = p => have.has(p);
+  assert.deepEqual(S.shimEntry('claude', 'C:\\npm', 'win32', F, exists), { value: `${NM}\\@anthropic-ai\\claude-code\\bin\\claude.exe` });
+  assert.deepEqual(S.shimEntry('codex', 'C:\\npm', 'win32', F, exists, 'x64'), { value: `${NM}\\@openai\\codex\\node_modules\\${x64}` }, 'nested under @openai\\codex');
+  assert.deepEqual(S.shimEntry('codex', 'C:\\npm', 'win32', F, exists, 'arm64'), { value: `${NM}\\${arm}` }, 'hoisted, for arm64');
+  assert.equal(refused(S.shimEntry('codex', 'C:\\npm', 'win32', F, p => p === 'C:\\npm\\codex.cmd', 'x64')), 'program: the .cmd shim has nothing it runs beside it', 'no optional package installed');
+  assert.equal(refused(S.shimEntry('claude', 'C:\\npm', 'win32', 'C:\\npm', exists)), 'program: found inside the folder');
 });
 
 test('programs: POSIX uses colon and the bare file name', () => {
@@ -552,8 +567,7 @@ function world(opts = {}) {
       calls.program.push(name);
       return name === missingProgram ? { why: 'program: not found on PATH' } : { value: name === 'node' ? NODE : `C:\\bin\\${name}.exe` };
     },
-    // A port some engines lack: with none, the install looks for no script behind a shim.
-    ...(entries && { entry: async name => (entries[name] ? { value: entries[name] } : { why: 'program: not found on PATH' }) }),
+    entry: async name => (entries?.[name] ? { value: entries[name] } : { why: 'program: not found on PATH' }),
   };
   return { ports, calls };
 }
@@ -794,6 +808,10 @@ test('0008 C9: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed 
     // GRIM-285 F7: a manager that is a script runs on the wrapper's own node, in the worktree, with the same variables.
     const script = spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, stand, out, '5'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 30000 });
     assert.equal(script.status, 5, "a script manager's status passes through");
+    // npm's and yarn's scripts end in .js, pnpm's in .cjs.
+    const js = path.join(dir, 'stand-in.js');
+    fs.copyFileSync(stand, js);
+    assert.equal(spawnSync(process.execPath, ['-e', S.INSTALL_WRAPPER, work, js, out, '6'], { env: parent, cwd: os.tmpdir(), stdio: 'ignore', timeout: 30000 }).status, 6, 'a .js script runs on node too');
     const viaScript = JSON.parse(fs.readFileSync(out, 'utf8'));
     assert.equal(fs.realpathSync(viaScript.cwd), fs.realpathSync(work));
     assert.deepEqual(Object.keys(viaScript.env).sort(), Object.keys(env).sort(), 'the same variables as a program manager gets');
