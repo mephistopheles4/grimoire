@@ -915,9 +915,6 @@ export async function startListener(options = {}) {
         if (gone()) return dropped();
         if (!dipOn()) break;
         lift = await dip.down();
-        // The browser that plays the line while the page holds the mic is one of the programs the dip
-        // lowers, so the line is lifted by the dip's dB, as on macOS (docs/spec/0044, S5.6).
-        if (micFrom === 'page' && !dip.missing) lift = Math.max(lift, knobs.dipDb);
         if (dip.missing && !toldNoDip) {
           toldNoDip = true;
           notices.set('dip-none', true);
@@ -928,7 +925,7 @@ export async function startListener(options = {}) {
         dip.up();
       }
       try {
-        await playLine(text, wav, lift, reply, started);
+        await playLine(text, wav, lift, reply, started, dipped);
       } finally {
         if (dipped) dip.up();
       }
@@ -936,8 +933,12 @@ export async function startListener(options = {}) {
 
     // The line itself, until it ended, failed or was cut. `started` is called when it
     // begins, and the function it returns is called with how the line went.
-    const playLine = async (text, wav, lift, reply, started) => {
-      const handle = player.play(wav, liftWav(wav, lift));
+    const playLine = async (text, wav, lift, reply, started, dipped = false) => {
+      // The browser that plays the line while the page holds the mic is one of the programs the dip
+      // lowers, so the line is lifted by the dip's dB, as on macOS (docs/spec/0044, S5.6). Read at the
+      // moment the line goes out, with the holder it goes to.
+      const up = dipped && micFrom === 'page' && !dip?.missing ? Math.max(lift, knobs.dipDb) : lift;
+      const handle = player.play(wav, liftWav(wav, up));
       if (!handle) return reply('say-failed');
       current = handle;
       noteSpoken(text);
@@ -1344,6 +1345,9 @@ export async function startListener(options = {}) {
     const pageTakes = () => {
       if (finished || settings.pageMic === false) return false;
       if (micFrom === 'phone' || micFrom === 'none') return false;
+      // A recorder that has given only silence so far may be no mic at all (a remote host): the
+      // listener ends there, as before, and no page takes its place (S4.1).
+      if (micFrom === 'pc' && !anySound) return false;
       if (micFrom === 'pc') {
         endTurn(null, { keepFloor: true });
         closeRecorder();

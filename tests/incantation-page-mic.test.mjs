@@ -136,7 +136,7 @@ test('S4.3: a turn ffmpeg had open when the page takes ends as a turn, and the p
   assert.match(await wait(r.home), /^Heard: "hello there"$/m, 'the page\'s next turn is heard');
 });
 
-test('S5.5: the page\'s frames pass no canceller, and its words are still matched against what was said', async t => {
+test('S5.5: the page\'s frames pass no canceller', async t => {
   const processed = [];
   const aec = { active: true, process: async f => (processed.push(f), f), close() {} };
   const { r, s } = await pageRig(t, { aec });
@@ -147,6 +147,24 @@ test('S5.5: the page\'s frames pass no canceller, and its words are still matche
   await tick(150);
   assert.match(await wait(r.home), /^Heard: "hello there"$/m);
   assert.equal(processed.length, before, 'no page frame went through the canceller');
+});
+
+test('S5.5: a page turn that repeats the line it talked over is dropped as its echo, and the next real turn is heard', async t => {
+  const { r, s } = await pageRig(t, { engineOptions: { text: texts('hello there', 'Something new.') } });
+  await takes(r, s);
+  s.answer = null; // the page holds the line, so the turn begins over it
+  r.page(1000, 50);
+  assert.equal(await say(readChannel(r.home), 'hello there', 3000), 'speaking\n');
+  await until(() => s.wavs.length === 1, 'the line is on the page', 2000);
+  r.page(3163, 23); // the line heard back through the room
+  r.page(1000, 23);
+  await tick(150);
+  r.page(1000, 200); // past the echo hold
+  r.pageTurn();
+  await tick(150);
+  const out = await wait(r.home);
+  assert.match(out, /^Heard[^:]*: "Something new\."$/m);
+  assert.doesNotMatch(out, /hello there/, 'the echo of the line is not a turn');
 });
 
 test('S5.6: while the page holds the mic each line comes lifted by the dip\'s dB', async t => {
@@ -267,9 +285,11 @@ test('claim 4: a phone takes the mic from the page; when it leaves the listener 
   assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
   await until(() => r.recorder.spawned.length === 2, 'unmute opens ffmpeg', 2000);
   assert.equal(r.mic(), null, 'micFrom reads pc');
+  r.push(1000, 5); // the reopened ffmpeg has given sound
+  const kills = r.recorder.signals.length;
   s.send('g');
-  await until(() => r.recorder.spawned[1].killed || r.mic() === 'page\n', 'the page takes the mic from ffmpeg', 2000);
   await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
+  await until(() => r.recorder.signals.length === kills + 1, 'the page takes the mic from the reopened ffmpeg, which closes', 2000);
 });
 
 test('claim 13: with pageMic off the listener refuses g, and ffmpeg keeps the mic', async t => {
@@ -287,6 +307,32 @@ test('claim 13: with pageMic on, or absent, the listener takes g', async t => {
   await takes(r, s);
 });
 
+test('S4.1: a g before ffmpeg has given any sound is refused, so a listener with no real mic still ends', async t => {
+  const r = rig({ source: openPhonePipe });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  const s = await service(r.home);
+  t.after(() => s.socket.destroy());
+  s.send('g');
+  await until(() => s.refusals.length === 1, 'the take is refused', 2000);
+  assert.equal(r.recorder.killed, false, 'ffmpeg keeps the mic');
+  r.push(0, 120); // only silence: the listener ends with `mic`, as before
+  assert.equal(await l.done, 'mic');
+});
+
+test('S5.3: a refused g is no take: the phone that holds the mic keeps its take number', async t => {
+  const { r, s } = await pageRig(t, { knobs: { phoneQuietMs: 300 } });
+  s.send('t', TAG);
+  await until(() => r.mic() === 'phone\n', 'the phone holds the mic', 2000);
+  s.send('g');
+  await until(() => s.refusals.length === 1, 'refused', 2000);
+  assert.deepEqual(s.refusals, [2], 'r names the number the take would have had');
+  await until(() => s.drops.length === 1, 'the phone goes quiet and is dropped', 3000);
+  assert.deepEqual(s.drops, [1], 'd still names the phone\'s own take');
+});
+
 test('S5.3: a g with a body closes the pipe, and takes nothing', async t => {
   const { r, s } = await pageRig(t);
   s.send('g', 'x');
@@ -301,6 +347,20 @@ test('claim 9: the listener opens the pipe on Windows, macOS and Linux, but not 
   assert.equal(pickSource({ holder: {} }), null);
   assert.equal(pickSource({ holder: {}, given: openPhonePipe }), null, 'not even when given one');
   assert.equal(pickSource({ holder: null, given: null }), null, 'a test may open none');
+});
+
+test('claim 9: with no source given, the listener opens the pipe on this OS, and a page takes the mic through it', async t => {
+  const r = rig({ defaultSource: true });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  r.push(1000, 34);
+  const s = await service(r.home);
+  t.after(() => s.socket.destroy());
+  if (process.platform !== 'win32') assert.match(s.given.pipe, /phone-[0-9a-f]{8}\.sock$/, 'a Unix socket in the run folder');
+  s.send('g');
+  await until(() => r.recorder.killed, 'the page takes the mic', 2000);
 });
 
 test('claim 13: page-mic-off and page-mic-on write the setting, with no listener running', async t => {

@@ -18,7 +18,7 @@
 //                               over the phone, 0 when it no longer does), d dropped (4-byte take: the
 //                               phone or page was let go after the quiet time), r refused (4-byte take:
 //                               the page's take was refused, and the PC's own mic keeps the mic)
-// A take, `t` or `g`, is counted on each client from 1; `m` and `d` name the take they are about, so the service
+// A take, `t` or a `g` that is not refused, is counted on each client from 1; `m` and `d` name the take they are about, so the service
 // ignores one that crossed a newer take on the pipe. The service counts each take as not muted, and `m`
 // goes only when that changes.
 //
@@ -148,9 +148,14 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       // The PC's page (docs/spec/0044, S5.3): no body, so nothing in it can name a speaker.
       if (type === 'g') {
         if (body.length !== 0) return void socket.destroy();
+        // A refused take does not count: the holder before it keeps its number, and `r` names the one this would have had.
+        const wasToldMuted = isToldMuted;
         takes += 1;
         isToldMuted = false;
-        if (on.pageTake?.() !== true) socket.write(messageOf('r', idOf(takes)));
+        if (on.pageTake?.() === true) return;
+        takes -= 1;
+        isToldMuted = wasToldMuted;
+        socket.write(messageOf('r', idOf(takes + 1)));
         return;
       }
       if (type === 'l') return void on.leave();
