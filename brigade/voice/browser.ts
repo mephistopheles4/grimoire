@@ -159,8 +159,8 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
     answered,
     ended: () => [...waiting].forEach(end => end()),
     failed,
-    // The Incantation page opens on every system an opener has (0044, S8.2); the Brigade panel's stays on Windows.
-    platforms: ['win32', 'darwin', 'linux'],
+    // Windows alone until ticket 3 of 0044 gives each opener its fixed environment (S8.2): no opener gets the service's own.
+    platforms: ['win32'],
     ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
     upgrade: (request, socket, caller) => pageSound.upgrade(request, socket, caller),
     ...(counted ? { counted } : {}),

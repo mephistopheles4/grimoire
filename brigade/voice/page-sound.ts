@@ -5,7 +5,7 @@
 //
 // Up, from the page: binary samples, and the text `{"played": <line>}`, `{"failed": <line>}` or `{"leave": true}`.
 // Down, to the page: a binary line (a 4-byte line number and the WAV), and the text `{"stop": <line>}`,
-// `{"ended": true}`, `{"letGo": true}` or `{"mutedAtPc": <boolean>}`.
+// `{"ended": true}`, `{"letGo": true}` (with `"refused": true` when the take was not made) or `{"mutedAtPc": <boolean>}`.
 
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
@@ -72,7 +72,12 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
       muted: (_id, isMuted) => textTo({ mutedAtPc: isMuted }),
       // 5 seconds with no frame (S4.5), the listener's no to the take (S5.3), or a phone's **Use this phone** (S4.4).
       dropped: () => letGo(),
-      refused: () => letGo(),
+      // The page waits before it asks again, so a listener that keeps refusing opens no mic each second.
+      refused: () => {
+        letGo({ letGo: true, refused: true })
+        // A `g` again while the page held the mic leaves it the holder under its earlier take; its socket is gone, so it leaves.
+        if (view?.holder() === PAGE_HOLDER) view.leave(PAGE_HOLDER)
+      },
       taken: () => letGo(),
     },
     id => id === PAGE_HOLDER,
@@ -136,9 +141,11 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
         view?.leave(PAGE_HOLDER)
       })
       readPage(socket)
-      // The socket is the take (S4.2): with no listener to take it, the page lets go at once.
+      // The socket is the take (S4.2): with no listener to take it, or a phone holding the mic, the page lets go at once.
       void (view ? view.takePage(PAGE_HOLDER) : Promise.resolve(false)).then(taken => {
-        if (!taken && open === socket) letGo({ ended: true })
+        if (!taken && open === socket) letGo({ letGo: true, refused: true })
+        // The socket closed while the pipe was joined: the take holds no socket, so the page leaves at once.
+        else if (taken && open === undefined && view?.holder() === PAGE_HOLDER) view.leave(PAGE_HOLDER)
       })
       return true
     },

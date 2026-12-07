@@ -247,6 +247,8 @@ export async function startService({ place, version, settings, harnesses = new M
   sound = openSharedSound({ home: home ?? homedir() })
   voice = openVoiceBrowser({
     opener, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
+    // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (0044, S6.5).
+    counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
     // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page,
     // and the join code, which this page alone gets (S6.1).
     multiplayer: async ({ isOn, owner }) => {

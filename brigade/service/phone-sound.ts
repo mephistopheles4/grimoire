@@ -35,6 +35,10 @@ export type PhoneSound = {
 
 /** The largest line the listener sends down: a WAV of a long reply. Anything longer closes the pipe. */
 const MAX_DOWN = 32 * 1024 * 1024
+/** How long the page's `g` waits for the listener's `a` or `r` before it counts as refused (contract amendment 2). */
+export const ANSWER_MS = 5000
+/** The page's frames kept while its `g` waits: 5 seconds of 16 kHz 16-bit samples. */
+const MAX_ASKED_BYTES = 5 * 32_000
 const PIPE = /^\\\\\.\\pipe\\grimoire-phone-[0-9a-f]{32}$/
 const SOCKET = /[\\/]phone-[0-9a-f]{8}\.sock$/
 
@@ -90,9 +94,36 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   let isMuted = false
   /** The takes sent on this pipe: the listener's `m` and `d` name the one they are about (S8.2). */
   let takes = 0
-  /** The page's `g` still open to the listener's `r`, and what held the mic before it: a refused `g` is no take (contract amendment 1). */
-  let asked: { take: number; holder: string | undefined; isMuted: boolean } | undefined
+  /**
+   * The page's `g` waiting for its answer, `a` or `r` (contract amendments 1 and 2). Until it comes, the take is not counted, no
+   * later take is sent, and the page's frames wait here: on `a` they go up, on `r` they are dropped, so no page sound is heard under
+   * the holder before it.
+   */
+  let asked: { id: string; take: number; frames: Buffer[]; bytes: number; isLeft: boolean; answered: Promise<boolean>; done(isTaken: boolean): void; late: NodeJS.Timeout } | undefined
   let isClosed = false
+
+  /** Settles the waiting `g`: taken, or refused (an `r`, the listener's silence past ANSWER_MS, or the pipe gone). */
+  function answer(isTaken: boolean, { isGone = false } = {}): void {
+    const now = asked
+    if (!now) return
+    asked = undefined
+    clearTimeout(now.late)
+    if (isTaken && pipe && !pipe.destroyed) {
+      const before = holder
+      holder = now.id
+      isMuted = false
+      takes = now.take
+      if (before !== undefined && before !== now.id) taken(before, now.id)
+      if (now.isLeft) {
+        holder = undefined
+        pipe.write(messageOf('l'))
+      } else for (const frame of now.frames) pipe.write(messageOf('s', frame))
+    } else if (!isGone) {
+      // A refused `g` is no take: its number is the next take's, and the holder before it holds on under its own.
+      refused(now.id)
+    }
+    now.done(isTaken)
+  }
 
   /** One join at a time: two takes at once share it. */
   let joining: Promise<Socket | undefined> | undefined
@@ -114,6 +145,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         resolve(undefined)
         if (pipe !== socket) return
         pipe = undefined
+        answer(false, { isGone: true })
         const was = holder
         holder = undefined
         if (was !== undefined && !isClosed) ended(was)
@@ -123,7 +155,6 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         socket.write(messageOf('k', at.token))
         pipe = socket
         takes = 0
-        asked = undefined
         read(socket)
         resolve(socket)
       })
@@ -149,23 +180,17 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
           if (body.readUInt32BE(0) !== takes || holder === undefined) continue
           isMuted = body[4] === 1
           muted(holder, isMuted)
-        } else if (type === 'd' || type === 'r') {
-          // `r` is the listener's no to the page's take `g` (0044, S5.3); `d` a holder let go after the quiet time. Each names its take.
+        } else if (type === 'a' || type === 'r') {
+          // The listener's answer to the page's `g` (0044, S5.3; contract amendment 2), naming the take it would be.
           if (body.length !== 4) return void socket.destroy()
-          if (body.readUInt32BE(0) !== takes || holder === undefined) continue
+          if (asked?.take === line) answer(type === 'a')
+        } else if (type === 'd') {
+          // A holder let go after the quiet time, naming its take.
+          if (body.length !== 4) return void socket.destroy()
+          if (line !== takes || holder === undefined) continue
           const was = holder
-          if (type === 'r') {
-            // Only a `g` is refused. Its number goes back, for the next take to reuse, and the holder before it holds on under its own.
-            if (asked?.take !== takes) continue
-            ;({ holder, isMuted } = asked)
-            takes -= 1
-            asked = undefined
-            refused(was)
-            continue
-          }
           holder = undefined
           isMuted = false
-          asked = undefined
           dropped(was)
         } else if (type === 'w') {
           // A line with no phone to play it fails at once, and the listener goes on.
@@ -182,11 +207,19 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   async function takeAs(id: string, message: Buffer): Promise<boolean> {
     const socket = await joinPipe()
     if (!socket || isClosed) return false
+    // No later take while a `g` waits for its answer (contract amendment 2).
+    while (asked) await asked.answered
+    if (pipe !== socket || socket.destroyed || isClosed) return false
     const before = holder
-    const isPage = message[0] === 0x67
-    // The listener refuses the page's `g` while a phone holds the mic (S4.4): it is not sent, and the phone is not told it was taken.
-    if (isPage && before !== undefined && before !== id) return false
-    asked = isPage ? { take: takes + 1, holder: before, isMuted } : undefined
+    if (message[0] === 0x67) {
+      // The listener refuses the page's `g` while a phone holds the mic (S4.4): it is not sent, and the phone is not told it was taken.
+      if (before !== undefined && before !== id) return false
+      let done: (isTaken: boolean) => void = () => {}
+      const answered = new Promise<boolean>(resolve => (done = resolve))
+      asked = { id, take: takes + 1, frames: [], bytes: 0, isLeft: false, answered, done, late: setTimeout(() => answer(false), ANSWER_MS) }
+      socket.write(message)
+      return answered
+    }
     holder = id
     isMuted = false
     takes += 1
@@ -202,12 +235,25 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
       if (id === holder && pipe && !pipe.destroyed) pipe.write(messageOf('n', Buffer.from(tag, 'utf8')))
     },
     samples(id, frame) {
-      if (id === holder && frame.length % 2 === 0 && pipe && !pipe.destroyed) pipe.write(messageOf('s', frame))
+      if (frame.length % 2 !== 0) return
+      // The page's frames before the listener's answer wait for it, up to a few seconds of them.
+      if (asked?.id === id) {
+        if (!asked.isLeft && asked.bytes + frame.length <= MAX_ASKED_BYTES) asked.frames.push(Buffer.from(frame))
+        asked.bytes += frame.length
+        return
+      }
+      if (id === holder && pipe && !pipe.destroyed) pipe.write(messageOf('s', frame))
     },
     played(id, line, isPlayed) {
       if (id === holder && pipe && !pipe.destroyed) pipe.write(messageOf(isPlayed ? 'p' : 'f', lineOf(line)))
     },
     leave(id) {
+      // The page left before the answer: its frames go, and a take the listener grants is left at once.
+      if (asked?.id === id) {
+        asked.isLeft = true
+        asked.frames = []
+        return
+      }
       if (id !== holder) return
       holder = undefined
       isMuted = false
@@ -217,6 +263,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
     isMutedAtPc: () => holder !== undefined && isMuted,
     close() {
       isClosed = true
+      answer(false, { isGone: true })
       holder = undefined
       isMuted = false
       pipe?.destroy()

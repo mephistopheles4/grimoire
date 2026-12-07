@@ -162,13 +162,12 @@ test('claim 5: for the Browser pane the mod gets the link and no browser opens, 
   assert.notEqual(first.link, links[0].href);
 });
 
-test('0044 S8.2: the page opens on macOS as on Windows, and where no opener is yet (Linux, until ticket 3) nothing opens and the answer says so', async () => {
-  const mac = await serve({ platform: 'darwin' });
-  assert.deepEqual(await mac.mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened });
-  assert.equal(mac.links.length, 1);
-  const { mod, links } = await serve({ platform: 'linux' });
-  for (const isInPane of [true, false]) assert.deepEqual(await mod({ open: { session: CHAT, isInPane } }), { said: VOICE_PAGE_SAYS.unsupported });
-  assert.deepEqual(links, []);
+test('S5, 0044 S8.2: off Windows nothing opens until ticket 3 gives the openers their fixed environment, and the answer says so', async () => {
+  for (const platform of ['darwin', 'linux']) {
+    const { mod, links } = await serve({ platform });
+    for (const isInPane of [true, false]) assert.deepEqual(await mod({ open: { session: CHAT, isInPane } }), { said: VOICE_PAGE_SAYS.unsupported }, platform);
+    assert.deepEqual(links, [], platform);
+  }
 });
 
 test('claim 6: the Brigade panel and this page are open together, and neither takes the other\'s token or calls', async () => {
@@ -515,7 +514,9 @@ async function pageListener(home, { page = true } = {}) {
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard = { types: [], samples: [], played: [] };
+  const heard = { types: [], samples: [], played: [], auto: true };
+  // The takes the listener counted: a `t` each, and a `g` it answered `a` (contract amendment 2).
+  let counted = 0;
   let client;
   const server = net.createServer(socket => {
     let held = Buffer.alloc(0);
@@ -534,6 +535,7 @@ async function pageListener(home, { page = true } = {}) {
           continue;
         }
         heard.types.push(type);
+        if (type === 'g' && heard.auto) client.write(message('a', id(++counted)));
         if (type === 's') heard.samples.push(body);
         if (type === 'p' || type === 'f') heard.played.push([type, body.readUInt32BE(0)]);
       }
@@ -559,6 +561,7 @@ async function pageListener(home, { page = true } = {}) {
     takes: () => heard.types.filter(type => type === 'g').length,
     line: (n, wav) => client.write(message('w', Buffer.concat([id(n), wav]))),
     refuse: take => client.write(message('r', id(take))),
+    accept: take => ((counted = take), client.write(message('a', id(take)))),
     drop: take => client.write(message('d', id(take))),
     close,
   };
@@ -631,7 +634,7 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
 
 const texts = frames => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
 async function until(check, what, ms = 2000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await check()) return;
+  for (const end = performance.now() + ms; performance.now() < end; await sleep(20)) if (await check()) return;
   assert.fail(`not in time: ${what}`);
 }
 
@@ -730,56 +733,57 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
   await socket.closed;
   await until(() => pipe.heard.types.includes('l'), 'the leave');
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
-  assert.ok((await page.call('voice_view')).data);
+  assert.equal((await page.call('voice_view')).data.micFrom, 'pc', 'the listener writes page into run/mic, not the service');
 });
 
 test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed socket each let go of the page; the listener ending tells it voice ended', async () => {
   const { pipe, ticket, links } = await servePageMic();
   const { origin } = links.at(-1);
-  // `gs` counts the g messages; `take` is the number of the take on the pipe, which a refused g gives back (contract amendment 1).
-  let [gs, take] = [0, 0];
+  let gs = 0; // the g messages so far
   const takeIt = async (options = {}) => {
     const socket = await upgrade(origin, { ticket: await ticket(), ...options });
     assert.equal(socket.status, 101);
     await until(() => pipe.takes() === gs + 1, 'a take');
     gs++;
-    take++;
     return socket;
   };
-  // An `r` about an older take crossed a newer one, and is ignored.
-  (await takeIt()).socket.destroy();
-  await sleep(50);
   const leaves = () => pipe.heard.types.filter(type => type === 'l').length;
+  // The listener's r answers the page's g by its take's number: the page lets go, and its frames before the answer never reach the pipe (amendment 2).
+  pipe.heard.auto = false;
   let socket = await takeIt();
-  pipe.refuse(take - 1);
-  await sleep(150);
-  assert.equal(socket.socket.destroyed, false, 'an older take\'s r');
-  pipe.refuse(take);
-  take--;
+  socket.socket.write(clientFrame(0x2, Buffer.alloc(640, 5)));
+  await sleep(50);
+  pipe.refuse(2);
+  await sleep(100);
+  assert.equal(socket.socket.destroyed, false, 'an r about another take');
+  pipe.refuse(1);
   await socket.closed;
-  assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
-  // F1: a frame from a socket that was let go goes nowhere, even once a newer socket holds the mic.
-  const sent = pipe.heard.samples.length;
+  assert.deepEqual(texts(socket.frames), [{ letGo: true, refused: true }]);
+  assert.deepEqual(pipe.heard.samples, [], 'no frame of a refused take');
+  pipe.heard.auto = true;
+  // F1: a frame from a socket that was let go goes nowhere, even once a newer socket holds the mic. The refused g gave its number back: this is take 1.
   const old = await takeIt({ halfOpen: true });
-  pipe.refuse(take);
-  take--;
-  await until(() => texts(old.frames).length === 1, 'the let-go');
-  // A `d` names the take it is about: here the one the refused g gave back.
+  pipe.drop(1);
+  await until(() => texts(old.frames).length === 1, 'the let-go after the quiet time');
+  assert.deepEqual(texts(old.frames), [{ letGo: true }]);
   socket = await takeIt();
+  await sleep(50);
   old.socket.write(clientFrame(0x2, Buffer.alloc(640, 3)));
   await sleep(150);
-  assert.equal(pipe.heard.samples.length, sent, 'no frame from the socket let go');
+  assert.deepEqual(pipe.heard.samples, [], 'no frame from the socket let go');
   old.socket.destroy();
-  pipe.drop(take);
+  pipe.drop(2);
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   // A closed socket: the listener hears the page leave.
   socket = await takeIt();
+  await sleep(50);
   const before = leaves();
   socket.socket.destroy();
   await until(() => leaves() === before + 1, 'the leave of a closed socket');
   // The listener goes: voice ended.
   socket = await takeIt();
+  await sleep(50);
   pipe.close();
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ ended: true }]);
@@ -835,6 +839,8 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
     clientFrame(0x2, Buffer.alloc(0), { length: 64 * 1024 + 1 }),
     clientFrame(0x9, Buffer.alloc(126)),
     Buffer.concat(Array.from({ length: 22 }, () => clientFrame(0x2, Buffer.alloc(3200)))),
+    // Pings count toward the rate (S6.4): 600 of 125 bytes are over 64 KiB.
+    Buffer.concat(Array.from({ length: 600 }, () => clientFrame(0x9, Buffer.alloc(125)))),
   ]) {
     const socket = await upgrade(origin, { ticket: await ticket() });
     assert.equal(socket.status, 101);
@@ -852,7 +858,7 @@ test('claim 6: a frame unmasked, fragmented, over 64 KiB or a control frame over
 });
 
 test('claim 7: no sound or ticket is in a file, a log or a run file, and a malformed text frame leaves only a count', async () => {
-  const { page, pipe, ticket, links, place } = await servePageMic();
+  const { mod, pipe, ticket, links, place } = await servePageMic();
   const given = await ticket();
   const socket = await upgrade(links.at(-1).origin, { ticket: given });
   const marker = Buffer.from('a sound no file holds'.padEnd(640, '!'));
@@ -860,7 +866,10 @@ test('claim 7: no sound or ticket is in a file, a log or a run file, and a malfo
   socket.socket.write(clientFrame(0x1, Buffer.from('not json {')));
   await until(() => pipe.heard.samples.length === 1, 'the samples');
   socket.socket.destroy();
-  assert.ok((await page.call('voice_view')).data);
+  // A status answer, as the mod reads it, holds no ticket.
+  assert.ok(!JSON.stringify(await mod({ started: { session: CHAT } })).includes(given));
+  const log = join(place.folder, 'service.log');
+  await until(() => readFileSync(log, 'utf8').includes('page sound refused: text'), 'the count of the malformed frame');
   const found = [];
   const look = folder => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -868,7 +877,7 @@ test('claim 7: no sound or ticket is in a file, a log or a run file, and a malfo
       if (entry.isDirectory()) look(path);
       else if (entry.isFile()) {
         const text = readFileSync(path, 'latin1');
-        if (text.includes(given) || text.includes('a sound no file holds')) found.push(path);
+        if (text.includes(given) || text.includes('a sound no file holds') || text.includes('not json {')) found.push(path);
       }
     }
   };
@@ -1015,9 +1024,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   // A phone takes the mic: the listener writes `phone`, and the page is told to let go.
   writeFileSync(join(run, 'mic'), 'phone\n');
   pipe.refuse(1);
-  const at = Date.now();
   await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take', 2_000);
-  assert.ok(Date.now() - at <= 2_000);
   const sent = pipe.heard.samples.length;
   await sleep(500);
   assert.equal(pipe.heard.samples.length, sent, 'nothing more goes up');
@@ -1029,9 +1036,88 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await until(async () => (await tracks()).at(-1) === 'live', 'a new live track', 5_000);
   clearInterval(fresh);
   off();
-  const ending = Date.now();
   await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended', 2_000);
-  assert.ok(Date.now() - ending <= 2_000);
   await until(() => pipe.heard.types.at(-1) === 'l', 'the page left', 2_000);
   await tab.close();
+});
+
+/**
+ * page-mic.js alone, with the browser's parts made up: what it asks the browser for, the calls it makes and the sockets it opens.
+ * `answers` gives the answer of each tool; `onOpen(socket)` answers what the socket hears once it is open.
+ */
+function pageMicAlone({ answers, onOpen = () => {} }) {
+  const seen = { mics: 0, calls: [], sockets: 0, stopped: 0 };
+  class FakeSocket {
+    static OPEN = 1;
+    constructor() {
+      seen.sockets++;
+      this.readyState = 1;
+      setTimeout(() => this.onopen?.(), 0);
+      setTimeout(() => onOpen(this), 10);
+    }
+    send() {}
+    close() {
+      this.readyState = 3;
+    }
+    hear(value) {
+      this.onmessage?.({ data: JSON.stringify(value) });
+    }
+  }
+  const stream = { getTracks: () => [{ stop: () => seen.stopped++ }] };
+  const parts = {
+    askMic: async () => (seen.mics++, stream),
+    hear: async () => ({ port: {} }),
+    play() {},
+    stopLine() {},
+    close: ({ stream: given, socket }) => (given?.getTracks().forEach(track => track.stop()), socket?.close()),
+  };
+  const globals = {
+    micAndSpeaker: () => parts,
+    WebSocket: FakeSocket,
+    AudioContext: class {
+      resume = async () => {};
+    },
+    window: { addEventListener() {} },
+    navigator: { userAgent: 'Chrome/140' },
+    location: { host: '127.0.0.1:20000' },
+  };
+  const source = readFileSync(new URL('./page-mic.js', import.meta.url), 'utf8');
+  const make = new Function(...Object.keys(globals), `${source}\nreturn createPageMic;`)(...Object.values(globals));
+  const mic = make({
+    call: async tool => (seen.calls.push(tool), answers[tool]),
+    changed() {},
+  });
+  open.push(async () => mic.voiceIs(false));
+  return { mic, seen };
+}
+
+test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 20_000 }, async t => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  for (const why of ['off', 'pane', 'app', 'engine']) {
+    const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });
+    mic.voiceIs(true);
+    await until(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
+    await sleep(30);
+    assert.equal(seen.mics, 0, why);
+    assert.deepEqual(mic.line(), { text: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
+    mic.voiceIs(false);
+  }
+  // The listener refuses each take: the page lets go, and asks again only after 5 seconds, then 10.
+  const { mic, seen } = pageMicAlone({
+    answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: { data: { ticket: 't'.repeat(43) } } },
+    onOpen: socket => socket.hear({ letGo: true, refused: true }),
+  });
+  mic.see({ state: 'on', micFrom: 'pc' });
+  await until(() => seen.stopped === 1, 'the first take let go');
+  for (let i = 0; i < 5; i++) mic.see({ state: 'on', micFrom: 'pc' });
+  await sleep(30);
+  assert.deepEqual([seen.mics, seen.sockets], [1, 1], 'no take in the 5 seconds after a refusal');
+  t.mock.timers.tick(5000);
+  mic.see({ state: 'on', micFrom: 'pc' });
+  await until(() => seen.stopped === 2, 'the second take let go');
+  t.mock.timers.tick(5000);
+  mic.see({ state: 'on', micFrom: 'pc' });
+  await sleep(30);
+  assert.equal(seen.mics, 2, 'the second refusal waits 10 seconds');
+  mic.voiceIs(false);
 });

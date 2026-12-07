@@ -58,7 +58,7 @@ function world(on: On, { hasPane = false } = {}) {
     order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
     runs: [] as string[][], // what the mod ran and waited for
-    runExit: 0, // the exit code of each run
+    runExit: 0, // the exit code of each run; below 0, the run throws
   }
   w.clock = mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
@@ -85,6 +85,7 @@ function world(on: On, { hasPane = false } = {}) {
   })
   on('process.run', (_$, e: any) => {
     w.runs.push([...e.argv])
+    if (w.runExit < 0) throw new Error('node is gone')
     return { value: { exitCode: w.runExit, stdout: '', stderr: '', isStdoutTruncated: false } } as any
   })
   on('prompt.submit', (_$, e: any) => {
@@ -300,6 +301,8 @@ describe('the Incantation page', () => {
     expect(w.runs.length).toBe(2)
     w.runExit = 1
     expect((await typed($, 'page-mic on')).text).toBe(PAGE_MIC_SAYS.failed)
+    w.runExit = -1
+    expect((await typed($, 'page-mic off')).text).toBe(PAGE_MIC_SAYS.failed)
     // Not the command: on to the skill, as before.
     for (const args of ['page-mic', 'page-mic maybe']) await typed($, args)
     expect(w.skills.map((one: any) => one.args)).toEqual(['page-mic', 'page-mic maybe'])

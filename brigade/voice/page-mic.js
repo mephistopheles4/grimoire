@@ -29,6 +29,10 @@ function createPageMic(given) {
   let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step
   let isOffKeptPort = false;
   let looking = false;
+  /** After the listener refused a take (S5.3), no take before this time; each refusal in a row waits twice as long, up to a minute. */
+  let calmUntil = 0;
+  let calmMs = 0;
+  let heldAt = 0;
 
   /** The browser's engine, as the service asks (S8.4). */
   function engine() {
@@ -71,17 +75,33 @@ function createPageMic(given) {
       return;
     }
     if (Number.isInteger(said?.stop)) parts.stopLine(sound.plays, said.stop);
+    // The listener refused the take (S5.3): ffmpeg keeps the mic, and the page waits before it asks again, so no mic opens each second.
+    if (said?.refused === true) {
+      // A take that held the mic a while ends the run of refusals: the next wait is short again.
+      if (Date.now() - heldAt > 30 * SECOND) calmMs = 0;
+      calmMs = Math.min(Math.max(calmMs * 2, 5 * SECOND), 60 * SECOND);
+      calmUntil = Date.now() + calmMs;
+    }
     // Voice ended, the listener refused the take or let go after 5 seconds, or a phone took the mic (S4.4 to S4.6).
     if (said?.ended === true || said?.letGo === true) letGo();
   }
 
-  /** The take (S4.2): the mic first, then the ticket, then the socket. A refusal holds until voice starts again. */
+  /**
+   * The take (S4.2): the ticket first, so no mic opens where the service refuses one (pageMic off, the pane, another app's voice);
+   * then the mic, before anything plays (GRIM-266); then the socket. A refusal holds until voice starts again.
+   */
   async function take() {
     isBusy = true;
     let stream;
     let ctx;
     let socket;
     try {
+      const { data, refused, next } = await call('voice_sound', { engine: engine() });
+      if (!isOn) return;
+      if (typeof data?.ticket !== 'string') {
+        why = typeof refused === 'string' ? { text: refused, next } : { text: SAYS.lost };
+        return;
+      }
       try {
         stream = await parts.askMic();
       } catch {
@@ -92,12 +112,7 @@ function createPageMic(given) {
       const mic = await parts.hear(ctx, stream, SAMPLES);
       // With a mic stream held, the browser lets the page play with no press (GRIM-266).
       await ctx.resume().catch(() => {});
-      const { data, refused, next } = await call('voice_sound', { engine: engine() });
       if (!isOn) return parts.close({ stream, ctx });
-      if (typeof data?.ticket !== 'string') {
-        why = typeof refused === 'string' ? { text: refused, next } : { text: SAYS.lost };
-        return parts.close({ stream, ctx });
-      }
       // The ticket goes as the socket's protocol, never in its address (S6.2).
       socket = new WebSocket(`ws://${location.host}/sound`, [data.ticket]);
       socket.binaryType = 'arraybuffer';
@@ -109,6 +124,7 @@ function createPageMic(given) {
       if (!isOn) return parts.close({ stream, socket, ctx });
       Object.assign(sound, { ctx, stream, socket });
       isHolding = true;
+      heldAt = Date.now();
       socket.onmessage = heard;
       socket.onerror = null;
       socket.onclose = () => letGo();
@@ -132,7 +148,7 @@ function createPageMic(given) {
     isOn = true;
     // A phone holds the mic, or it left and the PC's mic stays closed (S4.4): the page lets go.
     if (isHolding && (view.micFrom === 'phone' || view.micFrom === 'none')) letGo();
-    if (view.state === 'on' && view.micFrom === 'pc' && !isHolding && !isBusy && why === undefined) void take();
+    if (view.state === 'on' && view.micFrom === 'pc' && !isHolding && !isBusy && why === undefined && Date.now() >= calmUntil) void take();
   }
 
   /** Looks for itself while voice is on and it does not hold the mic, as a hidden page does not look (S4.2). */
@@ -154,6 +170,7 @@ function createPageMic(given) {
     if (on) return void look();
     // Voice ended: the mic goes within 2 seconds (S4.6), and the next voice tries again.
     why = undefined;
+    [calmUntil, calmMs] = [0, 0];
     letGo();
   }
 
