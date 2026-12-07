@@ -1,6 +1,7 @@
 # The checks that are not security scans, as one job per platform (GRIM-62).
 #
-# - `check`, on Linux: the check script, the table-of-contents check, Claude
+# - `check`, on Linux: the check script, the table-of-contents check, the type
+#   check, Claude
 #   Code's own validation of the manifests and skills, the Brigade mod's tests,
 #   and, when a change touches it, Incantation's speech runtime.
 # - `macos`: the table-of-contents check and, when a change touches it,
@@ -88,6 +89,34 @@ jobs:
       # Fails on a missing or stale table of contents in a doc
       # scripts/toc.config.json covers.
       - run: node scripts/toc.mjs --check
+
+      # **Zero TypeScript complaints (GRIM-277).** scripts/typecheck.mjs runs
+      # TypeScript over the root tsconfig.json and fails on any complaint;
+      # there is no baseline. It runs after the check script, since it needs
+      # tools beside the tree. TypeScript's native compiler and Node's types
+      # are fetched and unpacked in $RUNNER_TEMP, outside the checkout, the
+      # same way as Claude Code below: `npm pack`, no install, no package
+      # script, no package.json or lockfile written. undici-types sits beside
+      # @types/node because Node's types import it; its version is the newest
+      # in the range @types/node 24.19.2 names.
+      #
+      # Without the engine's types, which only a session that loads the mod
+      # writes, the files that import `claude-code` are left out, and the
+      # script names them. CONTRIBUTING.md ("Type check") says why.
+      #
+      # **Dependabot does not watch these pins** either; bump them by hand,
+      # and keep the three versions in CONTRIBUTING.md in step.
+      - name: Type check
+        run: |
+          T="$RUNNER_TEMP/typecheck"
+          mkdir -p "$T/tsc" "$T/node_modules/@types/node" "$T/node_modules/undici-types"
+          cd "$T"
+          npm pack --ignore-scripts --pack-destination "$T" "@typescript/typescript-linux-x64@7.0.2" "@types/node@24.19.2" "undici-types@7.24.6"
+          tar -xzf "$T/typescript-typescript-linux-x64-7.0.2.tgz" --strip-components=1 -C "$T/tsc"
+          tar -xzf "$T/types-node-24.19.2.tgz" --strip-components=1 -C "$T/node_modules/@types/node"
+          tar -xzf "$T/undici-types-7.24.6.tgz" --strip-components=1 -C "$T/node_modules/undici-types"
+          cd "$GITHUB_WORKSPACE"
+          node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types"
 
       # **The platform package, not the wrapper.** @anthropic-ai/claude-code
       # copies the native binary into place from a postinstall script. Without
