@@ -1,19 +1,19 @@
-// The usage the Brigade panel draws (GRIM-126 and GRIM-127): each Claude Code member's
-// context, cache and burn, and the account's plan limits. The mod writes both to files
-// in the plugin's data folder (../writer.ts). Antigravity limits come from its CLI, and
-// Codex limits from its app server, for the owner's panel alone. Which plans the owner
+// The usage the Brigade panel draws (GRIM-126): the account's plan limits, which the mod
+// writes to a file in the plugin's data folder (../writer.ts). A member's own figures are
+// its program's (members.ts), a Claude Code member's included since it runs over ACP
+// (docs/spec/0043-brigade-claude-on-acp.md, S7.3). Antigravity limits come from its CLI,
+// and Codex limits from its app server, for the owner's panel alone. Which plans the owner
 // opened in the panel is kept here too.
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkPlan, checkSummary, compactionLine, compactWindowFrom, HOUR_SUMMARY_MS, INSTALL_NAME, isoTime, MAX_PLAN_BYTES, MAX_SETTINGS_BYTES, MAX_SUMMARY_BYTES, shiftBurn } from '../view.ts'
-import type { PlanLimit, Summary } from '../view.ts'
+import { checkPlan, INSTALL_NAME, isoTime, MAX_PLAN_BYTES } from '../view.ts'
+import type { PlanLimit } from '../view.ts'
 import { openFiles } from './files.ts'
-import type { DispatchRecord } from './files.ts'
 import { VERSION } from './names.ts'
-import { configDigest, ownConfig, PLATFORM, programPath } from './ports.ts'
+import { ownConfig, PLATFORM, programPath } from './ports.ts'
 import { killTree, run } from './processes.ts'
 import { onLines, parse } from './wire.ts'
 
@@ -40,8 +40,6 @@ export type CodexReading = { readAt: number; hours?: PlanLimit; week?: PlanLimit
 export type ReadCodexUsage = () => Promise<CodexReading | undefined>
 
 export type Usage = {
-  /** The numbers of each member that has any, by the member's id. */
-  graphs(members: readonly DispatchRecord[]): Map<string, Graph>
   plans(): ShownPlan[]
   /** Keeps whether the owner has a plan or quota group open. False when it could not be written. */
   turn(key: string, isOpen: boolean): boolean
@@ -176,7 +174,6 @@ export function readCodexUsage(folder: string, command?: readonly string[]): Rea
   }
 }
 
-const SESSION_FILE = /^([0-9a-f]{8})-[0-9a-f-]{27}\.json$/
 /** How far a file's time may lie ahead of the clock. */
 const AHEAD_MS = 2 * 60000
 
@@ -202,38 +199,6 @@ function namesIn(folder: string): string[] {
 function installs(): string[] {
   const data = join(ownConfig(), 'plugins', 'data')
   return namesIn(data).filter(name => INSTALL_NAME.test(name)).map(name => join(data, name, 'brigade'))
-}
-
-/** The newest usage file of each job. A background session's job id is the start of its session id, which names its file. */
-function summaries(jobs: ReadonlySet<string>, now: number): Map<string, Summary> {
-  const newest = new Map<string, Summary>()
-  for (const usage of installs().map(install => join(install, 'usage'))) {
-    for (const name of namesIn(usage)) {
-      const job = SESSION_FILE.exec(name)?.[1]
-      if (job === undefined || !jobs.has(job)) continue
-      const read = checkSummary(readSmall(join(usage, name), MAX_SUMMARY_BYTES))
-      if ('error' in read || read.value.at > now + AHEAD_MS) continue
-      if (read.value.lastAt > (newest.get(job)?.lastAt ?? -1)) newest.set(job, read.value)
-    }
-  }
-  return newest
-}
-
-function graphs(members: readonly DispatchRecord[]): Map<string, Graph> {
-  const config = configDigest()
-  const own = members.flatMap(({ id, job, config: of }) => (job !== undefined && of === config ? [{ id, job }] : []))
-  if (own.length === 0) return new Map()
-  const now = Date.now()
-  const found = summaries(new Set(own.map(({ job }) => job)), now)
-  const compactAt = compactWindowFrom(readSmall(join(ownConfig(), 'settings.json'), MAX_SETTINGS_BYTES))
-  return new Map(
-    own.flatMap(({ id, job }) => {
-      const read = found.get(job)
-      if (read?.window === undefined) return []
-      const warm = read.cache === 1 ? { warmUntil: read.lastAt + HOUR_SUMMARY_MS } : {}
-      return [[id, { used: read.lastTokens, full: compactionLine(read.window, compactAt).line, ...warm, burn: shiftBurn(read.burn, read.at, now) }] as const]
-    }),
-  )
 }
 
 export function openUsage({ folder, readAgy, readCodex }: { folder: string; readAgy?: ReadAgyUsage; readCodex?: ReadCodexUsage }): Usage {
@@ -285,7 +250,6 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
   }
 
   return {
-    graphs,
     plans() {
       const now = Date.now()
       void refreshAgy(now)

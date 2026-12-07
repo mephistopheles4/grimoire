@@ -68,7 +68,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  ENVELOPE as STOP_ENVELOPE, stopAnswer, stopTarget,
+  BEFORE_ACP, BEFORE_ACP_NEXT, ENVELOPE as STOP_ENVELOPE,
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
@@ -169,7 +169,7 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, awayTitles, harnessName, hasMessages, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
+  RECORDS_UNREAD, awayTitles, harnessName, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { Kept } from './messages.ts'
@@ -683,7 +683,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     // lead's last message hands the lead one fixed note, not awaited.
     // A card is noted only once its submit lands with no drop, and only a
     // complete read counts a missing row as a session gone. A Codex or
-    // Antigravity member has no session file, so its dispatch record stands
+    // Antigravity member, or a Claude Code one no session file names, has its dispatch record stand
     // in for one, with or without a roster card (S13).
     if (files !== undefined) quietRows = matched
     if (files?.complete === true) {
@@ -730,8 +730,15 @@ async function pollLive($: EngineInterface, open: () => boolean) {
       // in this plugin's data folder or another install's when one passes its checks, else from
       // its transcript's call series, found by the transcript finder. The
       // rules for what is found and read, and when, are in view.ts.
-      // The matched rows are handed over under their card's title.
-      const retitled = cards.flatMap(c => (matched.get(c.title) ?? []).map(row => ({ ...row, name: c.title })))
+      // The matched rows are handed over under their card's title. A Claude Code member's card that
+      // no session file names has its transcript found by the session id and the worktree on its
+      // record, for its figures and its Remote Control link (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+      const retitled = cards.flatMap(c => {
+        const own = matched.get(c.title) ?? []
+        if (own.length > 0) return own.map(row => ({ ...row, name: c.title }))
+        const m = memberOf(c, records.members, now)
+        return m?.transcript === undefined ? [] : [{ name: c.title, status: m.state, sessionId: m.transcript.session, cwd: m.transcript.folder }]
+      })
       const found = await readCalls(retitled, cards.map(c => c.title), config, memory, io, finder, { plugin: at.plugin, held: summaries })
       if (found === undefined || !open()) return
       await update($, warmth, () => found.warmth)
@@ -3235,7 +3242,7 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
-async function askService($: EngineInterface, tool: 'start' | 'stop', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
+async function askService($: EngineInterface, tool: 'start', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
   const server = await $.mcp.connect('brigade').catch(() => undefined)
   if (server === undefined || !server.isConnected) return NOT_CONNECTED
   return engineAnswer(await $.mcp.call(server.server, tool, args))
@@ -3638,27 +3645,31 @@ async function openInBrowser($: EngineInterface, proof: unknown): Promise<string
 // --- the stop tool (issue 516; ADR 0016) -------------------------------------------
 //
 // Cleanup is the owner's words in the lead's chat. Brigade keeps no window,
-// binding or cleaner, and removes nothing. It stops one background session,
-// by its card's title (brigade/stop.ts holds the rules). The tool's guards
-// are read_autonomy's: no subagent, every verdict set_roster refuses, and
-// offered by this module since its last reload.
+// binding or cleaner, and removes nothing. The tool's guards are read_autonomy's:
+// no subagent, every verdict set_roster refuses, and offered by this module since
+// its last reload. Past them it stops the card's member through the Brigade
+// service's `stop`, by the member's id and not a job id
+// (docs/spec/0043-brigade-claude-on-acp.md, S7.2). A background session started
+// before the move is the owner's to stop; the service never runs `claude` on it.
 
 const STOP_TOOL = 'stop_background_session'
 const STOP_NAME = 'mcp__grimoire__stop_background_session'
 const STOP_DESCRIPTION =
-  "Stops one background session on the roster, by its card's title, with `claude stop`; it removes nothing. It works only while the Brigade pane is open. A refusal names the rule that failed."
+  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works only while the Brigade pane is open, removes nothing, and its refusal names the rule that failed. A session started before Claude Code members moved to ACP is the owner's to stop."
 const STOP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['title'],
   properties: { title: field(80) },
 }
-const STOP_BY_HAND = 'Tell the owner, who can stop it by hand.'
 const refuseStop = (rule: string, next: string) => ({ deny: `stop_background_session refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
+const TELL_OWNER_NEXT = 'Tell the owner what was refused.'
+/** The service ended, failed or was cut off before it answered, so the member may have stopped. */
+const STOP_UNKNOWN = {
+  deny: 'stop_background_session refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card in the Brigade pane, and tell the owner when it still runs.',
+}
 
-// The background stop: the model's own call on the main loop, for the one
-// background session its title names, read live from the session files at
-// each call. No output or error text of the run is shown.
+// The background stop: the model's own call on the main loop. No output or error text of anything is shown.
 async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (e.agentId !== undefined) return refuseStop("subagent: only the lead session's own turns stop a session", SUBAGENT_NEXT)
   // The engine's keys as the stop rules list them, `requestMeta` included.
@@ -3668,30 +3679,37 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (!(await paneOpen($))) return refuseStop(PANE_CLOSED, PANE_NEXT)
   const { title } = input
   if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop('shape: send `title`, one card title', 'Call again with `title` alone.')
-  const { cards } = await read($, roster)
-  const at = await where($)
-  if ('error' in at) return refuseStop('session: the session files cannot be placed', STOP_BY_HAND)
-  const sessions = await readSessions(at.config, sessionIo($))
-  if (sessions === undefined) return refuseStop('session: the session files could not be read', STOP_BY_HAND)
-  const target = stopTarget(oneLine(title, 80), cards, sessions)
-  if ('why' in target) return refuseStop(target.why, 'Call again with the title of a background session card as the roster shows it, or tell the owner, who can stop it by hand.')
-  // The pane's host rule, as for `gh`.
-  if (!(await hostTold($))) return { result: stopAnswer(undefined) }
-  const answer = await askService($, 'stop', { engine: { job: target.jobId, config: at.config } }).catch(() => undefined)
-  if (answer === undefined) return { result: stopAnswer(undefined) }
-  if ('refused' in answer) return refuseStop(answer.refused, answer.next ?? STOP_BY_HAND)
-  return answer
+  const card = (await read($, roster)).cards.find(c => c.title === oneLine(title, 80))
+  if (card === undefined) return refuseStop('title: no roster card has this title', 'Call again with the title of a card as the roster shows it.')
+  // A poll that could not read every record may have missed this card's member.
+  if (membersUnread) return refuseStop("records: the Brigade service's records were not read yet", 'Call again in a moment.')
+  // The member as the pane's last poll read its record: by the card's bgId, which is read and never written, else by its title.
+  const member = memberOf(card, members, await $.clock.now())
+  if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(BEFORE_ACP, BEFORE_ACP_NEXT)
+  if (member === undefined) return refuseStop('member: no member of the Brigade service is on this card', "Call again with the title of a member's card, or tell the owner.")
+  // The pane's host rule, as for the start.
+  if (!(await hostTold($))) return refuseStop('host: the host could not be told, so nothing is stopped', AGAIN_NEXT)
+  const server = await $.mcp.connect('brigade').catch(() => undefined)
+  if (server === undefined || !server.isConnected) return refuseStop(NOT_CONNECTED.refused, NOT_CONNECTED.next)
+  const answer = await Promise.resolve($.mcp.call(server.server, 'stop', { member: member.id })).catch(() => undefined)
+  const text = (answer?.content as { text?: unknown }[] | undefined)?.[0]?.text
+  if (answer === undefined || typeof text !== 'string') return { ...STOP_UNKNOWN }
+  if (answer.isError !== true) return { result: oneLine(text, 200) }
+  const refused = engineAnswer(answer)
+  if (refused === undefined || !('refused' in refused)) return { ...STOP_UNKNOWN }
+  return refuseStop(refused.refused, refused.next ?? TELL_OWNER_NEXT)
 }
 // end stopBackground
 
 // --- the start tool (issue 543; spec rev 4; issue 579) -------------------------------
 //
 // brigade/start.ts holds the rules; this is the wiring. The tool starts one
-// background member with a fixed command, in a main checkout of the repository,
-// which the harness's folder trust refuses unless the owner trusted it. It writes no file, no store
-// key and no card: the lead writes the card with set_roster. The Brigade service
-// does the rest, and starts go there one at a time, through a queue of their own,
-// so a start that takes a minute holds no roster write.
+// Claude Code member through the Brigade service, in a main checkout of the
+// repository, which the service checks (docs/spec/0043-brigade-claude-on-acp.md,
+// S7.1). It writes no file, no store key and no card: the lead writes the card
+// with set_roster. Starts take their guards and send their call one at a time,
+// through a queue of their own, so the names one tried are known to the next; the
+// service's answer, its install included, holds neither the queue nor a roster write.
 
 const START_TOOL = 'start_background_session'
 const START_NAME = 'mcp__grimoire__start_background_session'
@@ -3711,7 +3729,7 @@ const START_SCHEMA = {
   },
 }
 const START_CAUGHT = {
-  deny: 'start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.\nNEXT: Tell the owner, who can check `claude agents`, and retry nothing.',
+  deny: "start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.\nNEXT: Look for it in the Brigade service's status, tell the owner, and retry nothing.",
 }
 const refuseStart = (rule: string, next: string) => ({
   deny: `start_background_session refused: ${rule}${rule.endsWith('Nothing was started.') ? '' : '. Nothing was started.'}\nNEXT: ${next}`,
@@ -3748,15 +3766,13 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
     return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)
   })
-  // Spec 0008 S2: the start's queue turn is over, so a second start does not wait on the install.
-  if (!('member' in done) || done.member === undefined) return done
-  // The member runs: with no answer about its install, the first one stands (S3.7).
-  const end = await askService($, 'start', { engine: { finish: done.member } }).catch(() => undefined)
-  return { result: end !== undefined && 'result' in end ? end.result : done.result }
+  // The queue moves on once the call is sent; the answer is waited for here.
+  return 'answered' in done ? await done.answered : done
 }
 
-// The service checks the folder, the name, the note's names, the programs and the origin, then
-// fetches and starts (brigade/start-run.ts). Its first answer comes once `claude` has run.
+// The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
+// members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
+// fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
 async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
   const engine: EngineInput = {
@@ -3776,13 +3792,17 @@ async function startRun($: EngineInterface, i: StartInputs, config: string, sess
   progress.ran = true
   progress.name = i.name
   // A call that throws reached no answer either.
-  const answer = await askService($, 'start', { ...i, harness: 'claude-code', engine }).catch(() => undefined)
-  // The service ended, failed or was cut off before it answered (spec 0031 S2.2).
-  if (answer === undefined) return { result: mayHaveStarted('service', i.name) }
-  if ('result' in answer) return answer
-  if (isNew) attempted.delete(name)
-  progress.ran = false
-  return refuseStart(answer.refused, answer.next ?? 'Call again with that changed, or tell the owner.')
+  const answered = askService($, 'start', { ...i, harness: 'claude-code', engine })
+    .catch(() => undefined)
+    .then(answer => {
+      // The service ended, failed or was cut off before it answered (spec 0031 S2.2).
+      if (answer === undefined) return { result: mayHaveStarted('service', i.name) }
+      if ('result' in answer) return answer
+      if (isNew) attempted.delete(name)
+      progress.ran = false
+      return refuseStart(answer.refused, answer.next ?? 'Call again with that changed, or tell the owner.')
+    })
+  return { answered }
 }
 
 // end startBackground
@@ -5082,7 +5102,7 @@ export const register: Register = on => {
     // What a member wrote, under its card (docs/spec/0026-brigade-member-messages.md, S5): a
     // button, and the newest messages as text alone. `place` keeps two cards' keys apart.
     const messagesOf = (member: Member | undefined, place: string) => {
-      if (member === undefined || !hasMessages(member)) return null
+      if (member === undefined) return null
       const opened = openedMember?.id === member.id ? openedMember : undefined
       const { rows: shownRows, hasMore } = newest(opened?.kept ?? { messages: [], isCut: false })
       const none = opened?.kept === undefined ? "The messages can't be read now." : isLive(member) ? 'It has written nothing yet.' : 'No messages are kept of it.'

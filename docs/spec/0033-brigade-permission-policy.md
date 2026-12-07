@@ -4,6 +4,8 @@ Status: Approved by the lead, revision 5. In force when the owner merges it. Rev
 
 Request: GRIM-202. The owner, by voice on 2026-12-06, as the item that a session wrote for them says: when a member stops at a permission prompt while the owner is away, the work never moves. The owner wants to talk only to the lead, and wants Claude Code, Codex and Antigravity members to behave the same. The item's agreed intent, relayed: "The lead never allows a prompt: an allow comes only from the owner, by voice or a tap." The owner confirmed it by voice on 2026-12-06, with S11's other rulings, relayed by the lead.
 
+Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces S3.1, S3.4 and the Claude Code half of S4.3: a Claude Code member runs over ACP, so its request takes S3.2's ACP route.
+
 It changes [spec 0017](0017-brigade-service.md): S1's trade-off "Security against autonomy", S3.6's `answer`, `status` and `wait`, S4.5 and S5.6; and [spec 0021](0021-brigade-panel-browser.md): the panel in a browser no longer allows. What it does not name stays as it is there.
 
 Route: Thorough. The probe is done (S2). The spec pair and the security pair read this spec. It is built in three tickets (S9), each with the standard review route; the security pair reads the diffs of tickets 1, 2 and 3, and P5 runs before ticket 3.
