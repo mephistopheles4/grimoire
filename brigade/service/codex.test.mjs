@@ -185,7 +185,7 @@ test("claim 4: a call that lacks one mark of the chat's model, or has one of som
     }
   }
   // The mod's own inputs are no way round it.
-  assert.equal(await lead.call('stop', { engine: { job: '0123abcd' } }, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
+  assert.equal(await lead.call('start', { engine: { config: 'x' } }, ofHelper(A, B)), `Refused: ${REFUSALS.subagent}.`);
   assert.deepEqual([recordOf('worker').state, recordOf('worker').answered, harness.members.size], ['waiting', [], 1]);
   assert.match(await lead.call('answer', args.answer, ofChat(A.toUpperCase())), /^Denied request/);
 });

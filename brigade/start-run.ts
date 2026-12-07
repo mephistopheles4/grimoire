@@ -1,9 +1,8 @@
 import {
-  FETCH_INIT, fetchArgv, folderSpelling, mainCheckout, nameFresh, NOT_MAIN, NOT_READ, noteNames, ORIGIN_TIMEOUT_MS, originArgv, originMatch,
-  outcomeOf, samePath, START_TIMEOUT_MS, startAnswer, startArgv, worktreeBranch, worktreeFolder,
+  folderSpelling, mainCheckout, NOT_MAIN, NOT_READ, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
-import type { Inputs, InstallPorts, Outcome, Platform } from './start.ts'
+import type { InstallPorts, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
 import type { GhPr } from './roster.ts'
 import type { Pair, Roster } from './types'
@@ -12,10 +11,9 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
-// The background start of a Claude Code member: its checks and its run, in order
-// (issue 543, issue 579, spec 0010), by the rules of start.ts. The Brigade service
-// runs it (docs/spec/0017-brigade-service.md, S5.2). Every answer from the machine
-// comes through the ports, and there is no engine or Node import, so the mod's
+// The folder's and the origin's checks of a start (issue 579), by the rules of start.ts, and what the
+// mod and the Brigade service tell each other (docs/spec/0017-brigade-service.md, S5.2). Every answer
+// from the machine comes through the ports, and there is no engine or Node import, so the mod's
 // in-engine tests run it too, over their own files and programs.
 
 export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' | 'program' | 'sleep'>
@@ -33,8 +31,8 @@ export type Known = {
 /** What only the mod's engine holds, sent with a start (S5.2): its own session id and the names in use. It has checked that `lead` is the caller's own name. */
 export type EngineFacts = Known & { session: string }
 
-/** What the mod's `engine` input holds: it starts, waits for an install, or stops. `config` is its session's Claude Code config folder. */
-export type EngineInput = (EngineFacts & { config: string }) | { finish: string } | { job: string; config: string }
+/** What the mod's `engine` input holds for a start. `config` is its session's Claude Code config folder. */
+export type EngineInput = EngineFacts & { config: string }
 
 /** The facts in a start's `engine` input, or undefined when it holds anything else. */
 export function engineFacts(value: unknown): EngineFacts | undefined {
@@ -48,8 +46,8 @@ export function engineFacts(value: unknown): EngineFacts | undefined {
 export type EngineAnswer =
   /** The rule that refused it, and what to do instead. Nothing ran. */
   | { refused: string; next?: string }
-  /** `claude` ran, or may have. With a member the install goes on, and a call with `finish` answers its end. */
-  | { result: string; member?: string }
+  /** The member started, or may have. */
+  | { result: string }
 
 // --- the Brigade panel in a browser (docs/spec/0021-brigade-panel-browser.md, S5) ---
 //
@@ -151,9 +149,9 @@ export function engineAnswer(answer: { isError?: boolean; content?: unknown }): 
     return { refused: refused.replace(/\.$/, ''), ...(next === undefined ? {} : { next }) }
   }
   try {
-    const { refused, next, result, member } = JSON.parse(text)
+    const { refused, next, result } = JSON.parse(text)
     if (typeof refused === 'string') return { refused, ...(typeof next === 'string' ? { next } : {}) }
-    if (typeof result === 'string') return { result, ...(typeof member === 'string' ? { member } : {}) }
+    if (typeof result === 'string') return { result }
   } catch {
     // Not the service's answer.
   }
@@ -204,104 +202,3 @@ export async function originRefusal({ run }: Pick<StartPorts, 'run'>, git: strin
   const matched = originMatch(ran, repository)
   return 'why' in matched ? matched.why : undefined
 }
-
-// Whether a name is held by a worktree folder or a branch of the checkout: the
-// folder by a stat, the branch by its loose ref and its line in packed-refs, with
-// no process. Anything unreadable counts as held.
-async function nameHeld({ stat, read }: StartPorts, folder: string, name: string, platform: Platform): Promise<{ worktreeExists: boolean; branchExists: boolean }> {
-  const sep = platform === 'win32' ? '\\' : '/'
-  const git = `${folder}${sep}.git${sep}`
-  const worktreeExists = !('missing' in (await stat(worktreeFolder(folder, name, platform))))
-  const loose = await stat(`${git}refs${sep}heads${sep}${worktreeBranch(name)}`)
-  // A reftable keeps its branches outside the two places read here, so it holds every name.
-  const reftable = await stat(`${git}reftable`)
-  if (!('missing' in loose) || !('missing' in reftable)) return { worktreeExists, branchExists: true }
-  const packed = await stat(`${git}packed-refs`)
-  if ('missing' in packed) return { worktreeExists, branchExists: false }
-  if ('failed' in packed || packed.found.size > 5_000_000) return { worktreeExists, branchExists: true }
-  const text = await read(`${git}packed-refs`).catch(() => '')
-  // Each line is "<sha> <ref>": compared as text, with no pattern built from the name.
-  const ref = `refs/heads/${worktreeBranch(name)}`.toLowerCase()
-  const holdsIt = text.split(/\r?\n/).some(l => /^[0-9a-f]+ /i.test(l) && l.slice(l.indexOf(' ') + 1).toLowerCase() === ref)
-  return { worktreeExists, branchExists: text === '' || holdsIt }
-}
-
-/**
- * The checks before a start: the folder, the name, the note's names, the programs
- * and the origin. The first that fails answers, in fixed words.
- */
-export async function startRefusal(ports: StartPorts, i: Inputs, known: Known, platform: Platform): Promise<string | undefined> {
-  const folderWhy = await folderRefusal(ports, i.folder, platform)
-  if (folderWhy !== undefined) return folderWhy
-  const fresh = nameFresh(i.name, {
-    titles: known.titles,
-    sessionNames: known.sessionNames,
-    attempted: new Set(known.tried),
-    ...(await nameHeld(ports, i.folder, i.name, platform)),
-    sessionsComplete: known.isComplete,
-  })
-  if ('why' in fresh) return fresh.why
-  // A note names no live session and no card (issue 578, rule 5).
-  if (i.note !== undefined) {
-    const named = noteNames(i.note, [...known.titles, ...known.sessionNames], [i.name, i.lead])
-    if ('why' in named) return named.why
-  }
-  const git = await ports.program('git')
-  if ('why' in git) return git.why
-  const claude = await ports.program('claude')
-  if ('why' in claude) return claude.why
-  return originRefusal(ports, git.value, i.folder, i.repository)
-}
-
-export const ABANDONED = 'abandoned: the call ran out of time or was interrupted before its run'
-
-export type Started =
-  /** Nothing ran. */
-  | { refused: string }
-  /** What `claude` answered, for `startAnswer`, whether origin was fetched, and the clock just before `claude` ran. */
-  | { ran: unknown; fetched: boolean; since: number }
-
-/**
- * The fetch of spec 0010, which never refuses and whose output nothing reads, then
- * the start itself: the fixed command, in the folder. Its settings allow the member code tools only when the caller
- * says so (spec 0039, S4).
- */
-export async function startRun(ports: StartPorts, i: Inputs, allowsCodeTools = false): Promise<Started> {
-  const git = await ports.program('git')
-  if ('why' in git) return { refused: git.why }
-  const claude = await ports.program('claude')
-  if ('why' in claude) return { refused: claude.why }
-  const fetch = (await ports.run(fetchArgv(git.value, i.folder), FETCH_INIT).catch(() => undefined)) as { exitCode?: unknown } | undefined
-  if (ports.aborted()) return { refused: ABANDONED }
-  const since = Date.now()
-  const ran = await ports.run(startArgv(i, claude.value, allowsCodeTools), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
-  return { ran, fetched: fetch?.exitCode === 0, since }
-}
-
-/**
- * Spec 0031 S2.1: whether a start made its session. A run that printed its job id answers at once; any other
- * looks at the listing, which `list` reads (`claude agents --json --all`), and at the worktree folder and the
- * branch `-w` makes. Nothing it reads is kept or shown.
- */
-export async function startOutcome(ports: StartPorts, i: Inputs, { ran, since }: { ran: unknown; since: number }, platform: Platform, list: () => Promise<unknown>): Promise<Outcome> {
-  const job = startedJob(ran, i, platform)
-  if (job !== undefined) return { job }
-  const look = async (): Promise<Outcome> => {
-    const listing = await list().catch(() => undefined)
-    // Anything unreadable counts as held, which leaves the answer "may have started".
-    const held = await nameHeld(ports, i.folder, i.name, platform).catch(() => ({ worktreeExists: true, branchExists: true }))
-    return outcomeOf({ ran, listing, ...held, since }, i, platform)
-  }
-  const first = await look()
-  if (!('none' in first)) return first
-  // Before "nothing started", one more look a moment later, for a session Claude Code is still writing down.
-  await ports.sleep(SETTLE_AGAIN_MS).catch(() => undefined)
-  return look()
-}
-
-/** How long the second look before "nothing started" waits. */
-const SETTLE_AGAIN_MS = 1000
-
-/** The job id of a start that worked. */
-export const startedJob = (ran: unknown, i: Inputs, platform: Platform): string | undefined =>
-  /^Started \S+: job ([0-9a-f]{8})\./.exec(startAnswer(ran, i, platform))?.[1]

@@ -1,78 +1,14 @@
-// The stop tool's rules (issue 516; ADR 0016), tested at their own seam:
-// brigade/stop.ts holds them with no engine import. brigade/register.tsx wires
-// them to the engine, and the later tests here read its text for that wiring,
-// and for what the mod must no longer hold: a removal command, a window, the
-// typed cleanup commands, or the other package's name.
+// The stop tool (issue 516; ADR 0016). brigade/stop.ts holds its envelope with
+// no engine import. The stop by a job id is gone (docs/spec/0043-brigade-claude-on-acp.md,
+// S6). brigade/register.tsx wires the tool to the engine, and the later tests here
+// read its text for that wiring, and for what the mod must no longer hold: a
+// removal command, a window, the typed cleanup commands, or the other package's name.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const { ENVELOPE, stopAnswer, stopTarget } = await import('../brigade/stop.ts');
-
-const JOB = '0123abcd';
-const cards = [
-  { title: 'bg-1', bgId: JOB },
-  { title: 'build-1', desktopId: 'local_11111111-2222-3333-4444-555555555555' },
-  { title: 'twin', bgId: 'aaaa0001' },
-  { title: 'twin', bgId: 'aaaa0002' },
-  { title: 'renamed', bgId: 'bbbb0001' },
-  { title: 'gone', bgId: 'cccc0001' },
-  { title: 'dup-rows', bgId: 'dddd0001' },
-  { title: 'both-ids', bgId: 'eeee0001', desktopId: 'local_22222222-2222-3333-4444-555555555555' },
-  { title: 'folded  title', bgId: 'ffff0001' },
-];
-const rows = [
-  { name: 'bg-1', status: 'idle', jobId: JOB },
-  { name: 'something else', status: 'idle', jobId: 'bbbb0001' },
-  { name: 'dup-rows', status: 'idle', jobId: 'dddd0001' },
-  { name: 'dup-rows', status: 'idle', jobId: 'dddd0001' },
-  { name: 'both-ids', status: 'idle', jobId: 'eeee0001' },
-  { name: 'folded title', status: 'idle', jobId: 'ffff0001' },
-];
-const whole = { rows, complete: true, fileGone: false };
-
-test('C2: stopTarget accepts exactly one background card whose one session file has the same name', () => {
-  assert.deepEqual(stopTarget('bg-1', cards, whole), { jobId: JOB });
-});
-
-test('C2: titles and names are compared as the roster draws them, not raw', () => {
-  assert.deepEqual(stopTarget('folded title', cards, whole), { jobId: 'ffff0001' });
-  assert.deepEqual(stopTarget('  folded   title ', cards, whole), { jobId: 'ffff0001' });
-});
-
-test('C2: stopTarget refuses in fixed words that name no id or path', () => {
-  const why = (title, sessions = whole) => {
-    const r = stopTarget(title, cards, sessions);
-    assert.ok('why' in r, `${title} was not refused`);
-    assert.match(r.why, /^session: [a-z ]+$/);
-    assert.ok(!r.why.includes(JOB), 'no id in the reason');
-    return r.why;
-  };
-  assert.match(why('nobody'), /no card/);
-  assert.match(why('twin'), /more than one card/);
-  assert.match(why('build-1'), /not a background session/);
-  assert.match(why('both-ids'), /not a background session/);
-  assert.match(why('gone'), /no session file/);
-  assert.match(why('dup-rows'), /two session files/);
-  assert.match(why('renamed'), /not the card title/);
-});
-
-test('C2: a read that skipped a file, or lost one, can accept no stop', () => {
-  for (const sessions of [{ rows, complete: false, fileGone: false }, { rows, complete: true, fileGone: true }]) {
-    const r = stopTarget('bg-1', cards, sessions);
-    assert.match(r.why, /could not be read whole/);
-  }
-});
-
-test('C2: stopAnswer is fixed words, and only an exit of 0 is a stop', () => {
-  const stopped = stopAnswer({ exitCode: 0, stdout: 'C:\\Users\\someone\\x', stderr: 'TOKEN=abc' });
-  assert.equal(stopped, 'Stopped: claude stop ran and exited 0. Its worktree and branch stay.');
-  for (const ran of [undefined, { exitCode: 1 }, { exitCode: '0' }, 'spawn failed: TOKEN=abc', null]) {
-    assert.equal(stopAnswer(ran), 'Not stopped: claude stop did not run, or did not exit 0. Tell the owner, who can stop it by hand.');
-  }
-  assert.doesNotMatch(stopped, /clean_up|\/brigade done/);
-});
+const { ENVELOPE } = await import('../brigade/stop.ts');
 
 test('C2: the engine\'s own fields are left out of a tool\'s input', () => {
   assert.ok(ENVELOPE.includes('requestMeta') && ENVELOPE.includes('agentId'));
@@ -88,10 +24,9 @@ const between = (from, to) => {
 // The statements of a slice: each line trimmed, comments and blank lines left out.
 const live = text => text.split('\n').map(l => l.trim()).filter(l => l !== '' && !l.startsWith('//'));
 
-test('C2: the stop tool refuses a subagent, reads the files live, has the service stop its job alone, and answers only in fixed words', () => {
+test('C2, 0043 S6: the stop tool refuses a subagent, keeps its guards, and past them refuses in fixed words: it reads no file, runs nothing and asks the service nothing', () => {
   const stop = between('async function stopBackground', '// end stopBackground');
-  // Every live line, in order, up to each refusal's fixed rule: no guard can be
-  // commented out, no exit added, and only stopAnswer or the service answers after the call.
+  // Every live line, in order, up to each refusal's fixed rule: no guard can be commented out and no exit added.
   const lines = live(stop).map(l => l.replace(/return refuseStop\(.*\)$/, 'return refuseStop(…)'));
   assert.deepEqual(lines, [
     'async function stopBackground($: EngineInterface, e: Record<string, unknown>) {',
@@ -102,23 +37,13 @@ test('C2: the stop tool refuses a subagent, reads the files live, has the servic
     'if (!(await paneOpen($))) return refuseStop(…)',
     'const { title } = input',
     "if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop(…)",
-    'const { cards } = await read($, roster)',
-    'const at = await where($)',
-    "if ('error' in at) return refuseStop(…)",
-    'const sessions = await readSessions(at.config, sessionIo($))',
-    'if (sessions === undefined) return refuseStop(…)',
-    'const target = stopTarget(oneLine(title, 80), cards, sessions)',
-    "if ('why' in target) return refuseStop(…)",
-    'if (!(await hostTold($))) return { result: stopAnswer(undefined) }',
-    "const answer = await askService($, 'stop', { engine: { job: target.jobId, config: at.config } }).catch(() => undefined)",
-    'if (answer === undefined) return { result: stopAnswer(undefined) }',
-    "if ('refused' in answer) return refuseStop(…)",
-    'return answer',
+    'return refuseStop(…)',
     '}',
   ]);
-  // Each refusal's rule is a fixed string, or stopTarget's fixed reason, and so is its next step: no typed value reaches either.
-  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|target\.why|answer\.refused), (?:[A-Z_]+|'[^'$]*'|answer\.next \?\? [A-Z_]+)\)$/, l);
+  // Each refusal's rule is a fixed string, and so is its next step: no typed value reaches either.
+  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|STOP_GONE), (?:[A-Z_]+|'[^'$]*')\)$/, l);
   assert.ok(!/["'`]rm["'`]/.test(stop), 'no claude rm');
+  assert.doesNotMatch(stop, /askService|readSessions|\.run\(/);
   const handler = between("on('tool.call', { tool: STOP_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /return await stopBackground\(\$, e as unknown as Record<string, unknown>\)/);
   assert.match(handler, /\}\)\.catch\(\(\) => \(\{ deny: 'stop_background_session refused: /);
@@ -144,21 +69,18 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
     "if ('why' in checked) return refuseStart(…)",
     "return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)",
     '})',
-    "if (!('member' in done) || done.member === undefined) return done",
-    "const end = await askService($, 'start', { engine: { finish: done.member } }).catch(() => undefined)",
-    "return { result: end !== undefined && 'result' in end ? end.result : done.result }",
+    'return done',
     '}',
   ]);
   for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|checked\.why), (?:[A-Z_]+|'[^'$]*'|answer\.next \?\? [A-Z_]+)\)$/, l);
   const handler = between("on('tool.call', { tool: START_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /startBackground\(\$, e as unknown as Record<string, unknown>, next\.signal, progress\)/, "the handler passes the call's own signal");
-  // The service checks and runs (brigade/start-run.ts); its order is tested beside it, in claude.test.mjs.
+  // The service checks and starts the member; its order is tested in brigade/service/acp.test.mjs.
   const run = start.slice(start.indexOf('async function startRun'));
   const order = ['tried: [...attempted]', 'hostTold($)', 'attempted.add(', 'progress.ran = true', "askService($, 'start'"];
   const at = order.map(s => run.indexOf(s));
   assert.ok(at.every(n => n >= 0), `a step is missing: ${order.filter((s, k) => at[k] < 0)}`);
   assert.deepEqual(at, [...at].sort((a, b) => a - b), 'the steps are out of order');
-  assert.ok(start.indexOf('await startTurn(') < start.indexOf('finish: done.member'), 'the install comes after the queue turn');
   // Issue 579: the start reads no store and holds no list check.
   assert.doesNotMatch(run, /\$\.store\.get|listed\(/);
 });
@@ -178,7 +100,7 @@ test('C1, C2: the mod holds no window, no cleaner, no archive hook and no typed 
 
 test('C2: the stop tool\'s description names no window and no clean_up', () => {
   const d = between('const STOP_DESCRIPTION', 'const STOP_SCHEMA');
-  assert.doesNotMatch(d, /window|clean_up|\/brigade done/);
+  assert.doesNotMatch(d, /window|clean_up|\/brigade done|claude stop|job id/);
 });
 
 test('C2: brigade/ holds no removal command text', () => {

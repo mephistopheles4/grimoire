@@ -758,20 +758,14 @@ test('GRIM-250: the Codex plan stands beside the others, is read once in five mi
   assert.deepEqual(codex(), []);
 });
 
-test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, and the service remembers what is open', () => withConfig(async config => {
+test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service remembers what is open', () => withConfig(async config => {
   const now = Date.now();
   ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now, seven_day: { percent: 32, resetsAt: now + 9000 * MINUTE } });
-  ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now));
-  // The stand-in has no job, so its listing gives the record the config folder and its start the job.
-  const start = harness.start.bind(harness);
-  harness.start = async (...given) => ({ ...(await start(...given)), job: '0000000a' });
-  harness.listing = { source: configDigest(), read: async () => undefined };
   const service = await serve({ readCodex: async () => ({ readAt: now, week: { percent: 40, resetsAt: now + 9000 * MINUTE } }) });
   const lead = await app();
   await run(lead, 'worker');
   await lead.snapshot(); // It starts the Codex read, which the next one has.
-  const { cards, usage } = await lead.snapshot();
-  assert.equal(cards[0].graph.used, 90000);
+  const { usage } = await lead.snapshot();
   assert.deepEqual(usage.map(({ name, isOpen }) => [name, isOpen]), [['Claude', false], ['Codex', false]]);
   isRefused(await lead.press('panel_open_plan', { harness: 'gemini', isOpen: true }), PANEL_REFUSALS.input);
   assert.deepEqual((await lead.press('panel_open_plan', { harness: 'codex', isOpen: false })).structuredContent, { isOpen: false });
