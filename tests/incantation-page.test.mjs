@@ -558,7 +558,13 @@ async function openInBrowser(view, options = {}) {
     voice_stop: () => ({ data: {} }),
     voice_start: () => ({ data: {} }),
     // Multiplayer voice (docs/spec/0034-incantation-from-a-phone.md): what the service says of phone access, and what a press makes it.
-    voice_multiplayer: ({ isOn }) => {
+    voice_multiplayer: ({ isOn, owner }) => {
+      // The owner's display name (S6.8.1): this stand-in refuses Maya, as a joined guest's name.
+      if (typeof owner === 'string') {
+        if (owner === 'Maya') return { refused: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.' };
+        server.multi = { ...server.multi, owner: owner || undefined };
+        return { data: server.multi };
+      }
       if (typeof isOn === 'boolean') server.multi = isOn ? { isOn, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] } : { isOn, joined: [] };
       return { data: server.multi };
     },
@@ -885,6 +891,30 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.doesNotMatch(seen(), /Multiplayer is on/);
 });
 
+test("0034 claim 14: the popup's Your name opens with the saved name, saves the name alone, says why one was not saved, and marks the owner's phone (host)", async () => {
+  const { server, page, press, callsOf } = await openInBrowser(listening());
+  server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', host: true }, { person: 'AIi', phone: 'Tab' }] };
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  const field = page.getElementById('owner-name');
+  assert.equal(field.value, 'Ali', 'the field opens with the saved name');
+  assert.equal(field.getAttribute('placeholder'), 'the owner');
+  assert.match(pop.textContent, /Your nameSavePeople who join see this name until you clear it\. Changing it does not change which lines count as yours\./);
+  assert.match(pop.textContent, /JoinedAli \(host\) on “Pixel 8”AIi on “Tab”/, "S6.8.3: (host) marks the owner's phone, and no look-alike");
+  field.value = 'Maya';
+  field.oninput({ target: field });
+  await pressIn(pop, 'Save');
+  assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', owner: 'Maya' }, 'the name alone, with no isOn');
+  assert.match(pop.textContent, /Someone who joined goes by that name\./);
+  assert.equal(field.value, 'Maya', 'what was typed stays');
+  field.value = ' Sam ';
+  field.oninput({ target: field });
+  await pressIn(pop, 'Save');
+  assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', owner: 'Sam' });
+  assert.equal(field.value, 'Sam');
+  assert.doesNotMatch(pop.textContent, /Someone who joined/);
+});
+
 test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {
   const { server, page, press } = await openInBrowser(listening());
   server.multi = { isOn: true, why: 'public', joined: [] };
@@ -904,7 +934,7 @@ test('S4.1: the app\'s page and a phone\'s page have no QR button and no multipl
 // --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
 
 /** The phone's page, not joined: `hash` is what its address holds after '#'. */
-async function openOnPhone(hash) {
+async function openOnPhone(hash, view = { state: 'ready' }) {
   const sent = [];
   const kept = new Map();
   const address = { hash, pathname: '/', search: '' };
@@ -915,7 +945,7 @@ async function openOnPhone(hash) {
     AbortSignal: { timeout: () => undefined },
     fetch: async (path, { body }) => {
       sent.push({ path, body: JSON.parse(body) });
-      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: { state: 'ready' } };
+      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: view };
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -939,6 +969,14 @@ test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the
   await submit();
   assert.deepEqual(sent.find(one => one.path === '/join').body, { person: 'Maya', phone: 'Pixel', code: 'ABCD-EFGH' });
   assert.equal(form.parent, undefined, 'joined: the form is gone');
+});
+
+test('0034 claim 14: a joined phone shows who hosts the session, from its view', async () => {
+  const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'Ali' });
+  field('join-person').value = 'Maya';
+  await submit();
+  await settle();
+  assert.match(page.body.textContent, /Hosted by Ali/);
 });
 
 test('S6.1: with no code in the address the phone asks for it, and sends what was typed', async () => {

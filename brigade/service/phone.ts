@@ -12,9 +12,9 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
-import { nameOf, openPhoneStore, tagOf } from './phone-store.ts'
+import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
-import { PHONE_SAYS } from './words.ts'
+import { OWNER_NAME_SAYS, PHONE_SAYS } from './words.ts'
 
 /** The one interface the service may listen on, or why there is none (S4.2). */
 export type Network = { address: string; name: string } | { refused: 'public' | 'adapter' | 'unread' | 'unsupported' }
@@ -80,7 +80,7 @@ export type PhoneAccess = {
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
-  /** Off, and nothing of the feature stays: phones, certificate and switch (S6.5). */
+  /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
   disconnect(id: string): boolean
@@ -88,6 +88,10 @@ export type PhoneAccess = {
   mark(id: string, mine: boolean): boolean
   /** What starts a line of that phone (S9.1), or undefined for one that is not joined. */
   tagOf(id: string): string | undefined
+  /** The owner's display name, or undefined for none (S6.8). Never in `status`, whose answer reaches a mod (S6.8.3). */
+  ownerName(): string | undefined
+  /** Sets it from the PC's own page alone (S6.8.1): '' clears it. Answers a refusal in fixed words, or nothing. */
+  setOwnerName(typed: unknown): { refused: string } | undefined
   /** The join code while the switch is on, for this computer's own page alone (S6.1): never in `status`, a file or a log. */
   joinCode(): string | undefined
   /** Here for the tests: the address it listens on. */
@@ -411,6 +415,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
     if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
+    if (store.isOwners(personName)) return replyJson(response, { refused: PHONE_SAYS.ownerName })
     const joined = store.join(personName, phoneName, from, at)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
     changed()
@@ -601,6 +606,16 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
         return status()
       }),
     status,
+    ownerName: () => store.owner(),
+    setOwnerName(typed) {
+      // An empty name clears it; one with no letter or digit, such as `---`, is no name people can read.
+      const name = nameOf(typed)
+      if (name === null || (name !== '' && foldName(name) === '')) return { refused: OWNER_NAME_SAYS.name }
+      const set = store.setOwner(name)
+      if (set !== 'set') return { refused: OWNER_NAME_SAYS[set] }
+      changed()
+      return undefined
+    },
     joinCode: () => (isOn && server ? code : undefined),
     disconnect(id) {
       const was = store.disconnect(id)
