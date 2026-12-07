@@ -1,6 +1,8 @@
 # 0043: Claude Code members run through ACP
 
-A draft, revision 3. Thorough tier. Revision 2 took in the spec pair's first
+A draft, revision 4. Revision 4 adds the plugin's own install of the adapter
+(S3.2, S9.3, claims 15 and 16, ticket 1b), on the owner's ask relayed by the
+lead; revision 3 was approved by the lead. Thorough tier. Revision 2 took in the spec pair's first
 round, and revision 3 the second and final round: the spec pair and the
 security pair, on GRIM-254. No lens has read revision 3's changes; the
 security pair reads ticket 1's diff. Data-lens's high finding, a new flow of a
@@ -108,19 +110,36 @@ hooks (P6), and anything on macOS or Linux.
 
 1. **The name stays `claude-code`.** Records, cards, `start`'s `harness` field
    and the tool texts keep it.
-2. **The adapter is the owner's install,** as Codex's is (spec 0017, S4.10).
-   The owner installs it once, outside every repository, at the version this
-   spec measured:
-
-   ```
-   npm install --ignore-scripts --omit=optional @agentclientprotocol/claude-agent-acp@0.115.0
-   ```
-
-   and names it in the service's `settings.json` under `agents["claude-code"]`
-   as `["node", "<full path to its dist/index.js>"]`. No tool writes that file.
-   `--omit=optional` leaves out the Claude Code the adapter brings, which the
-   member does not run (S3.4). A later version is the owner's to install; the
-   start's answer names the version that ran (R6), so drift shows.
+2. **The plugin manages the adapter** (revision 4, the owner's ask, relayed by
+   the lead: no user runs an npm line or edits settings by hand).
+   - **What ships.** The plugin carries `brigade/adapters/claude-code/`, a
+     `package.json` naming `@agentclientprotocol/claude-agent-acp` at exactly
+     0.115.0 and a `package-lock.json` that pins the whole tree, each package
+     with its `integrity` hash. Nothing else of the adapter is in the plugin.
+   - **Where it goes.** `<data folder>/adapters/claude-code/`, in the
+     service's own data folder, outside every repository. The service copies
+     the two files there and runs `npm ci --ignore-scripts --omit=optional`
+     through `npm.ts` (spec 0017, S6.6: npm of the service's own Node, no
+     shell, the owner's registry settings kept). `npm ci` installs only what
+     the lockfile names and fails on any hash that does not match.
+     `--omit=optional` leaves out the Claude Code the adapter brings, which a
+     member does not run (S3.4).
+   - **When.** At the first Claude Code start that finds no install of the
+     plugin's version there, before the worktree is made; again after a
+     plugin update changes the lockfile (the copied lockfile differs). One
+     install runs at a time; a second start waits for it. An install that
+     fails or passes 5 minutes refuses the start with `claudeInstall`, removes
+     the half-made folder, and the next start tries again. The start's answer
+     says when it installed the adapter.
+   - **The owner's setting wins.** When `settings.json` names
+     `agents["claude-code"]`, the service runs that command under S3.3's rule
+     and installs nothing. No tool writes that file.
+   - **Drift shows.** The start's answer names the adapter version that ran
+     (R6).
+   - **Codex** gets the same, `brigade/adapters/codex/` with
+     `@agentclientprotocol/codex-acp` pinned, only if its lockfile installs and
+     its existing claims pass with the same code; otherwise it is a follow-up
+     item and Codex keeps spec 0017, S4.10's owner install.
 3. **The command** follows Codex's rule (`codexCommandRefusal`): a program and
    one full path, of a file that exists outside the folder. Each refusal of S3
    is a new key of `REFUSALS` in `words.ts`, with its `NEXT:` line, and
@@ -128,7 +147,8 @@ hooks (P6), and anything on macOS or Linux.
 
    | Key | Fails when | `NEXT:` says |
    | -- | -- | -- |
-   | `claudeUnset` | no `agents["claude-code"]` | run the install line of S3.2, then name its `dist/index.js` under `agents["claude-code"]` in the service's settings |
+   | `claudeUnset` | ticket 1 alone: no `agents["claude-code"]`; ticket 1b replaces it with the plugin's install | name an adapter install under `agents["claude-code"]` in the service's settings |
+   | `claudeInstall` | the plugin's install of S3.2 failed or timed out | start again to retry; if it fails again, check that npm can reach the registry, or name an adapter of your own under `agents["claude-code"]` in the service's settings |
    | `claudeShape` | not two entries, or the second not a full path | write it as `["node", "<full path to dist/index.js>"]` |
    | `claudeAdapter` | the file is missing or inside the folder | install the adapter outside every repository and name that file |
    | `claudeProgram` | no `claude` found | install Claude Code, or put it on `PATH` as an `.exe` on Windows |
@@ -308,9 +328,8 @@ hooks (P6), and anything on macOS or Linux.
    it. The owner stops it with `claude stop`, or it asks to rejoin
    (spec 0038, rejoin).
 2. **The rollout.** The stack merges as one when no Claude Code member is
-   live, and the owner installs the adapter (S3.2) before the first start.
-   Until then, a Claude Code `start` refuses with `claudeUnset`; no other
-   harness is touched.
+   live. The first Claude Code start after it installs the adapter (S3.2); no
+   other harness is touched.
 3. **Rollback** is a revert of the stack. An older service, at the base
    commit, loads a `claude-code` record with no job id through its own Claude
    Code adapter: having no job, the member is marked `failed` with `crash`
@@ -336,12 +355,18 @@ ticket 1's diff.
    person either. What the backstop also did, keep a Remote Control device
    from answering a prompt, may go with it: P2 measures it, and S5.5 stops
    the build if it does.
-3. **A new program** runs with the owner's account: the adapter, an npm
-   package of the `agentclientprotocol` organisation that the owner installs
-   and pins, with its install scripts off. It sees every prompt, tool call and
-   answer, as Codex's adapter does. Only the top package is pinned; its
-   dependencies resolve at install, as for Codex's. A threat-model row names
-   both, as an open issue for the owner at the merge, beside Codex's.
+3. **A new program, and a new download.** The adapter, an npm package of the
+   `agentclientprotocol` organisation, runs with the owner's account and sees
+   every prompt, tool call and answer, as Codex's adapter does. The service
+   itself now downloads it (S3.2): a new send off the machine, to the
+   registry the owner's npm settings name, at a start, as spec 0008's
+   lockfile install already does for a member's worktree. The whole tree is
+   pinned by the plugin's lockfile, each package by its hash, with install
+   scripts off, so a registry or a publisher can't swap a dependency in
+   unseen; a new adapter version comes only with a plugin update, whose diff
+   shows the lockfile. A threat-model row names the download and the
+   adapter, for the owner at the merge, beside Codex's. The security pair
+   reads the install's diff (ticket 1b).
 4. **Remote Control** stays on for every Claude Code member. The class "Every
    background member runs with Remote Control on" names background members,
    and these are no longer background sessions; the service, not a command
@@ -415,7 +440,7 @@ adapter, as one did for the first probe, it stops and asks the lead.
 | Upkeep against members that outlive the service | Upkeep: a restart ends them (S5.7) | Restarts already wait for no live member; resume comes with GRIM-246 |
 | A deny's reason in the tool's result (today's hook) against one ACP route | One route: the reason comes as the next message (S5.5) | Spec 0033 already accepts this for Codex and Antigravity, and it is cheap to change later (S16.2) |
 | The adapter's own Claude Code against the owner's | The owner's, by `CLAUDE_CODE_EXECUTABLE` (S3.4) | The lag the owner accepted shrinks to the adapter's own code; the CLI is never behind |
-| An install the plugin brings against the owner's | The owner's (S3.2) | As for Codex: the owner pins it, and the plugin adds no npm dependency |
+| An install the plugin brings against the owner's | The plugin's, with the owner's setting winning (S3.2) | The owner asked that no user run an npm line; the plugin's lockfile pins the whole tree, which the owner's single-line install did not |
 | A refusal of a Bypass start against today's behaviour | Today's: named in the answer, not refused (S3.8) | A Bypass member skips the lead today too; a refusal would be a new guard with no attacker in the threat model |
 | Bypass offered mid-session against today's harness | Today's: Bypass stays off the list unless it is the owner's default (S3.8) | `claude --bg` offers no Bypass; keeping it off keeps a control the move would otherwise drop |
 | Today's `GIT_` variables against the ACP rule that drops them | Today's, for Claude Code members (S3.6) | Dropping them could make members commit and push as the owner instead of an identity the owner set |
@@ -467,6 +492,17 @@ adapter, as one did for the first probe, it stops and asks the lead.
     a failed start's log line holds no secret (S9.6).
 14. (Live, the owner's slot) P1, P2's owner half (the owner's allow lands, and
     the phone) and P5 pass.
+15. With no `agents["claude-code"]`, the first Claude Code start installs the
+    plugin's lockfile into `<data folder>/adapters/claude-code/` with
+    `npm ci --ignore-scripts --omit=optional`, runs it, and says so; a later
+    start installs nothing; a changed lockfile installs again; an install
+    that fails or times out refuses with `claudeInstall` and leaves no
+    half-made folder; two starts at once run one install; with
+    `agents["claude-code"]` set, nothing is installed and that command runs.
+    Tests use a stand-in npm and a local package, with nothing fetched.
+16. (Live, by the building session) The plugin's lockfile installs from the
+    registry on a clean data folder of a test copy of the service, and a
+    hash changed in a copy of the lockfile makes `npm ci` fail.
 
 ## S13. Readiness
 
@@ -474,8 +510,8 @@ adapter, as one did for the first probe, it stops and asks the lead.
   measured. macOS and Linux are deferred (S15).
 - **Done means:** `athanor run check` passes on each pull request of the
   stack, and `athanor run scan` is clean for ticket 4. Tests use the fake agent
-  (`fake-agent.mjs`) as Codex's do; claims 1 to 12 each have a test, claim 13
-  is the building session's live run and claim 14 the owner's.
+  (`fake-agent.mjs`) as Codex's do; claims 1 to 12 and 15 each have a test, claims 13
+  and 16 are the building session's live runs and claim 14 the owner's.
 - **Stop and ask the lead** if P2, P3 or P6 fails, if P2 shows a Remote
   Control device can allow (S5.5), if the adapter's log held a secret, if the
   adapter can't be given the owner's `claude`, or if a Claude-only path turns
@@ -492,6 +528,10 @@ Stacked pull requests, bottom first; each keeps `athanor run check` green.
    on, every new start takes it, and the `CLAUDE_CODE` branches of
    `members.ts` stay only for records loaded from before, until ticket 2.
    Security pair on the diff.
+1b. **The plugin installs the adapter** (S3.2, S9.3). Claims 15 and 16, and
+   Codex's install if it fits (S3.2). Its base is ticket 1's branch;
+   ticket 2's base becomes 1b's. Security pair on the diff: it is a new
+   download.
 2. **The old path goes** (S6, S8). Claims 9 and 10. Deletes `claude.ts`,
    the hook route, `MEMBER_SETTINGS`, spec 0031's outcome code and the
    job-id stop; with GRIM-105 on main, the inbox's Claude hooks too.
@@ -500,7 +540,7 @@ Stacked pull requests, bottom first; each keeps `athanor run check` green.
    contract, `docs/security/`, and the notes in specs 0017, 0031 and 0033
    that point here. Claim 12.
 
-Each ticket's base is the branch of the one before: 2 on 1, 3 on 2, 4 on 3.
+Each ticket's base is the branch of the one before: 1b on 1, 2 on 1b, 3 on 2, 4 on 3.
 Tickets 3 and 4 may be built while 2 is still open, on 1's branch, and are
 rebased in that order before the stack is marked ready. Claim 14 runs on the
 whole stack in the owner's slot, before it is marked ready.
@@ -511,8 +551,6 @@ whole stack in the owner's slot, before it is marked ready.
 - macOS and Linux: where `claude` and `.claude.json` live there is read by the
   same finders, but nothing was measured. Trigger: the first start of a
   Claude Code member on either.
-- A ready-made install of the adapter from the plugin, so the owner need not
-  run S3.2.
 - Starting a member in a mode the lead picks.
 
 ## S16. Needs a human
@@ -531,7 +569,7 @@ confirms or changes it at the slot of S16.4.
    does not open it on Desktop: the owner decides whether to move anyway. The
    stack is still draft then, so not moving is closing it.
 4. **The owner's slot,** in the owner's next morning, after the stack is up as
-   drafts: install the adapter (S3.2), run P1, P2's owner half and P5 with a
+   drafts: run P1, P2's owner half and P5 with a
    member the lead starts, and answer 1 to 3 and 5 to 7. The lead names the
    slot to the owner.
 5. **The new flow of a member's text** (S9.5). Pick: build it, as Codex and
