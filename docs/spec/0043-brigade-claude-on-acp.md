@@ -277,6 +277,13 @@ hooks (P6), and anything on macOS or Linux.
      ticket 1 stops and brings it to the owner (S16.6): it would be an allow
      outside spec 0033, S5, through a control this move takes away
      (`denyInsteadOfPrompting`).
+   - **Spec 0039, S4's allow is kept over ACP.** The service allows once, with
+     no hold, a request whose `_meta.claudeCode` the adapter filled from Claude
+     Code's own call with a tool name `mcp__brigade__<tool>` of the eight
+     member code tools and a server named `brigade` of `source: 'dynamic'`, the
+     session's own; a title, an input or a server of that name from a
+     repository or a settings file is held (the lead's pick, decision 722,
+     flagged for the owner; the source value is not measured live).
 6. **The card's figures** are an ACP member's: context from `usage_update`
    (M7), tokens burned from a prompt's answer or, failing that,
    `usage_update` (P4), model and effort from `configOptions`.

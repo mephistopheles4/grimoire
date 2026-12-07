@@ -185,6 +185,7 @@ const claudeCode = (home: string, command: readonly string[], runs: typeof run, 
     namesMode: true,
     remoteMs,
     peerTurns: true,
+    allowsCodeTools: 'claudeCode',
   })
 
 async function claudeRefusal(command: readonly string[], folder: string, runs: typeof run): Promise<string | undefined> {
@@ -349,10 +350,14 @@ type Own = {
   /** How long a member waits before its first prompt. */
   pauseMs?: number
   /**
-   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5),
-   * by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`.
+   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5).
+   * `true` goes by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`. `'claudeCode'`
+   * goes by what Claude Code's adapter puts in the request's `_meta.claudeCode` from Claude Code's own call, never from
+   * the member's text: the tool name `mcp__brigade__<tool>`, and the server that serves it, named `brigade`, from the
+   * session's own servers (`source: 'dynamic'`), so a server of that name that a repository or a settings file gives is
+   * held (0039 S4, kept over ACP by docs/spec/0043-brigade-claude-on-acp.md, S5.5).
    */
-  allowsCodeTools?: boolean
+  allowsCodeTools?: boolean | 'claudeCode'
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
   openMs?: number
 }
@@ -471,7 +476,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
       resolve(new AgentEnded(code ?? by))
     })
   })
-  const allowed = new Set(own.allowsCodeTools ? MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`) : [])
+  const allows = codeToolRule(own.allowsCodeTools)
 
   /** Set once the service ends it, so that its end is no news. */
   let isStopped = false
@@ -497,7 +502,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
       isIdle = true
       events.state('idle')
     }
-  }, allowed)
+  }, allows)
 
   async function stop(): Promise<void> {
     isStopped = true
@@ -831,7 +836,26 @@ const numberOf = (value: unknown): number | undefined => (Number.isInteger(value
 const tokenCount = (value: unknown): number | undefined => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, heard: Heard, allowed: ReadonlySet<string> = new Set()): Agent {
+/** Whether a permission request's own tool call is for a member code tool that the service allows itself (`Own.allowsCodeTools`). */
+type CodeToolRule = (given: Message) => boolean
+
+function codeToolRule(kind: Own['allowsCodeTools']): CodeToolRule {
+  if (kind === 'claudeCode') {
+    const names = new Set(MEMBER_CODE_TOOLS.map(tool => `mcp__${BRIGADE}__${tool}`))
+    return given => {
+      const { toolName, mcpServer } = object(object(object(given)._meta).claudeCode)
+      const server = object(mcpServer)
+      return typeof toolName === 'string' && names.has(toolName) && server.name === BRIGADE && server.source === 'dynamic'
+    }
+  }
+  if (kind) {
+    const names = new Set(MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`))
+    return given => typeof given.name === 'string' && names.has(given.name)
+  }
+  return () => false
+}
+
+function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, heard: Heard, allows: CodeToolRule = () => false): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream; stderr: NodeJS.ReadableStream }
   const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
@@ -961,9 +985,9 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
-    // Spec 0039, S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
+    // Spec 0039, S4 and S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
     const once = options.find(option => option.kind === 'allow_once')
-    if (typeof given.name === 'string' && allowed.has(given.name) && once) {
+    if (allows(given) && once) {
       write({ id, result: { outcome: { outcome: 'selected', optionId: once.optionId } } })
       return
     }
