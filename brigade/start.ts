@@ -384,7 +384,48 @@ export function resolveProgram(name: string, pathValue: unknown, platform: Platf
     }
     if (win && exists(`${entry}\\${name}.cmd`)) shim = true
   }
-  return { why: shim ? 'program: only a .cmd shim was found' : 'program: not found on PATH' }
+  return { why: shim ? SHIM_ONLY : 'program: not found on PATH' }
+}
+
+/** resolveProgram's answer when Windows has the program only as an npm `.cmd` shim. */
+export const SHIM_ONLY = 'program: only a .cmd shim was found'
+
+/** Codex's native program, inside the package npm installs for the processor: nested under `@openai\codex`, or hoisted beside it. */
+const codexNative = (arch: string): string[] => {
+  const [pkg, triple] = arch === 'arm64' ? ['codex-win32-arm64', 'aarch64-pc-windows-msvc'] : ['codex-win32-x64', 'x86_64-pc-windows-msvc']
+  const inside = `@openai\\${pkg}\\vendor\\${triple}\\bin\\codex.exe`
+  return [`@openai\\codex\\node_modules\\${inside}`, inside]
+}
+
+/** What each `.cmd` shim npm writes runs, below the `node_modules` beside it. A package manager's JavaScript entry: its own package
+ *  first, then corepack's. Claude Code's and Codex's native program, which their adapters run as one program. */
+const shimEntries = (name: string, arch: string): string[] | undefined => {
+  const all: Record<string, string[]> = {
+    npm: ['npm\\bin\\npm-cli.js'],
+    pnpm: ['pnpm\\bin\\pnpm.cjs', 'corepack\\dist\\pnpm.js'],
+    yarn: ['yarn\\bin\\yarn.js', 'corepack\\dist\\yarn.js'],
+    claude: ['@anthropic-ai\\claude-code\\bin\\claude.exe'],
+    codex: codexNative(arch),
+  }
+  return Object.hasOwn(all, name) ? all[name] : undefined
+}
+
+/** On Windows, the file an npm `.cmd` shim for a package manager, Claude Code or Codex runs: found below the first PATH entry that
+ *  holds the shim, never read out of the shim, and refused inside the folder, as resolveProgram is. `arch` is the processor's, as Node names it. */
+export function shimEntry(name: string, pathValue: unknown, platform: Platform, folder: string, exists: (path: string) => boolean, arch = 'x64'): Checked<string> {
+  const entries = shimEntries(name, arch)
+  if (platform !== 'win32' || entries === undefined || typeof pathValue !== 'string') return { why: 'program: not found on PATH' }
+  const root = pathKey(folder, true)
+  for (const raw of pathValue.split(';')) {
+    const entry = raw.replace(/[\\/]+$/, '')
+    if ('why' in folderSpelling(entry, platform)) continue
+    if (!exists(`${entry}\\${name}.cmd`)) continue
+    const file = entries.map(at => `${entry}\\node_modules\\${at}`).find(exists)
+    if (file === undefined) return { why: 'program: the .cmd shim has nothing it runs beside it' }
+    if (pathKey(file, true).startsWith(`${root}/`)) return { why: 'program: found inside the folder' }
+    return { value: file }
+  }
+  return { why: 'program: not found on PATH' }
 }
 
 // --- a start that may have run (spec 0031) ------------------------------------------------
@@ -464,7 +505,8 @@ const WRAPPER_FIXED = {
   npm_config_fund: 'false',
 }
 
-/** Spec 0008 S3.6: run by `node -e`, given the worktree, the manager's path, then its words as arguments. It hands the manager only the
+/** Spec 0008 S3.6: run by `node -e`, given the worktree, the manager's path, then its words as arguments. A manager that is a `.js` or
+ *  `.cjs` script, the one behind a Windows shim, runs on the wrapper's own node, never a shim's. It hands the manager only the
  *  named variables (compared without case) and six fixed words, runs it in the worktree with no shell and no streams, and exits with its
  *  status, or 124 when it was killed at 240 s or could not start. A fixed constant: nothing typed reaches it. */
 export const INSTALL_WRAPPER = `
@@ -472,7 +514,8 @@ const keep = new Set(${JSON.stringify(WRAPPER_KEEP)});
 const env = {};
 for (const [k, v] of Object.entries(process.env)) if (keep.has(k.toUpperCase())) env[k] = v;
 Object.assign(env, ${JSON.stringify(WRAPPER_FIXED)});
-const r = require('node:child_process').spawnSync(process.argv[2], process.argv.slice(3), { cwd: process.argv[1], env, stdio: 'ignore', windowsHide: true, timeout: 240000 });
+const [file, ...args] = /\\.c?js$/i.test(process.argv[2]) ? [process.execPath, ...process.argv.slice(2)] : process.argv.slice(2);
+const r = require('node:child_process').spawnSync(file, args, { cwd: process.argv[1], env, stdio: 'ignore', windowsHide: true, timeout: 240000 });
 process.exit(typeof r.status === 'number' ? r.status : 124);
 `
 
@@ -494,6 +537,8 @@ export type InstallPorts = {
   /** The file's text (spec 0008 S3.5a). */
   read: (path: string) => Promise<string>
   program: (name: string) => Promise<{ value: string } | { why: string }>
+  /** A package manager's script behind its Windows `.cmd` shim, run through node when it has no program of its own (shimEntry). */
+  entry: (name: string) => Promise<{ value: string } | { why: string }>
 }
 
 const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', '.yarnrc.yml'] as const
@@ -577,10 +622,13 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       if (text.length > HTTP_READ_MAX || /http:\/\//i.test(text)) return answer(notInstalled('http'))
     }
     // S3.5: the programs, by absolute path; the manager is named before node.
-    const managerPath = await ports.program(manager)
-    if ('why' in managerPath) return answer(notInstalled({ program: manager }))
+    // On Windows npm, and often pnpm and yarn, are only .cmd shims: then node runs the script the shim would run.
+    const program = await ports.program(manager)
+    const found = 'why' in program ? await ports.entry(manager) : program
+    if ('why' in found) return answer(notInstalled({ program: manager }))
     const node = await ports.program('node')
     if ('why' in node) return answer(notInstalled({ program: 'node' }))
+    const managerFile = found.value
     // S3.2 again, then S3.6: the install, through the wrapper.
     if (ports.aborted()) return answer(notInstalled('abandoned'))
     // The wrapper starts in the node program's own folder, outside the repository (resolveProgram's rule), so a
@@ -588,7 +636,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     const cut = Math.max(node.value.lastIndexOf('\\'),node.value.lastIndexOf('/'))
     let start = node.value.slice(0, cut)
     if (start === '' || /^[A-Za-z]:$/.test(start)) start = node.value.slice(0, cut + 1)
-    const code = await ports.spawn([node.value, '-e', INSTALL_WRAPPER, worktree, managerPath.value, ...rest], { cwd: start }, INSTALL_CAP_MS)
+    const code = await ports.spawn([node.value, '-e', INSTALL_WRAPPER, worktree, managerFile, ...rest], { cwd: start }, INSTALL_CAP_MS)
     return answer(code === 0 ? installed(command) : notInstalled({ install: command }))
   } catch {
     // S3.7: a throw is reason install, and nothing else.
