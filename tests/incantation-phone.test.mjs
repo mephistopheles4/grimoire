@@ -29,13 +29,11 @@ async function service(home, { token } = {}) {
   const socket = connect(given.pipe);
   socket.on('error', () => {});
   await once(socket, 'connect');
-  const s = { socket, wavs: [], stops: [], mutes: [], drops: [], closed: false, answer: 'p', closeOn: null };
+  const s = { socket, wavs: [], stops: [], mutes: [], drops: [], closed: false, answer: 'p' };
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
     (type, body) => {
-      // A service from before `m` and `d` closes the pipe on a type it does not know.
-      if (type === s.closeOn) return void socket.destroy();
       if (type === 'w') {
         s.wavs.push({ id: body.readUInt32BE(0), wav: body.subarray(4) });
         // A phone that plays each line to its end, unless the test says otherwise.
@@ -124,37 +122,63 @@ test('claim 6: a line cut by a barge-in is stopped on the phone', async t => {
   await until(() => s.stops.includes(s.wavs[0].id), 'the phone is told to stop the line', 2000);
 });
 
-test('claim 7, S7.6: a phone\'s words never unmute, a phone\'s take keeps a mute the person set, and only the PC unmutes', async t => {
+test('claim 7, S7.6: a phone\'s words never mute or unmute this computer, and only the PC unmutes', async t => {
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Mute.', 'Unmute.', 'hello there') } });
   s.send('t', TAG);
   await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
   const status = () => ask(readChannel(r.home), 'status', 1000);
   r.phoneTurn(); // "Mute."
-  await until(async () => (await status()) === 'muted\n', 'a phone may mute', 2000);
+  await tick(150);
+  const said = await wait(r.home);
+  assert.match(said, /^Heard: "Mute\."$/m, 'a phone\'s "mute" is its words, delivered under its tag');
+  assert.doesNotMatch(said, /^mic-muted$/m, 'and mutes nothing here');
+  assert.notEqual(await status(), 'muted\n');
+  await ask(readChannel(r.home), 'mute', 1000); // the person mutes the PC
   r.phoneTurn(); // "Unmute."
-  await tick(300);
-  s.send('l'); // and gone at once, while its last words are still being heard
+  await tick(150);
+  const unmute = await wait(r.home);
+  assert.match(unmute, /^Heard: "Unmute\."$/m, 'a phone\'s "unmute" is its words too');
+  assert.doesNotMatch(unmute, /^mic-unmuted$/m, 'and unmutes nothing here');
+  s.send('l');
   await tick(300);
   assert.equal(await status(), 'muted\n', 'a phone\'s unmute is not taken');
   assert.equal(r.recorder.spawned.length, 1, 'the PC mic did not open');
-  s.send('t', TAG);
-  await tick(200);
-  assert.equal(await status(), 'muted\n', 'a phone\'s take does not lift the person\'s mute');
   assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
-  assert.equal(r.recorder.spawned.length, 1, 'unmuted at the PC while a phone holds the mic, the PC mic stays closed');
+  await until(() => r.recorder.spawned.length === 2, 'only an unmute at the PC opens its mic', 2000);
 });
 
-test('claim 7, S7.6: the person\'s mute over a lost phone\'s mute is theirs, so the phone\'s next take keeps it', async t => {
+test('claim 7, S8.3: the person\'s mute at the PC is the PC\'s alone: a phone that holds the mic is heard through it', async t => {
   const { r, s } = await phoneRig(t);
+  const status = () => ask(readChannel(r.home), 'status', 1000);
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n'); // muted before the take
   s.send('t', TAG);
   await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
-  const status = () => ask(readChannel(r.home), 'status', 1000);
+  assert.equal(await status(), 'listening\n', 'the phone is heard, not muted');
+  r.phoneTurn();
+  await tick(150);
+  const out = await wait(r.home);
+  assert.match(out, /^from \[voice from Ana on "Kitchen"\]$/m);
+  assert.match(out, /^Heard: "hello there"$/m, 'the phone\'s words reach the session');
+  // Muted again at the PC while the phone's words wait: they are the phone's, and stay.
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  r.phoneTurn();
+  await tick(150);
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  assert.match(await wait(r.home), /^Heard: "hello there"$/m, 'a mute at the PC drops no phone\'s words');
+  // Talking over a line still cuts it on the phone.
+  s.answer = null;
+  r.phone(1000, 10);
+  const before = s.wavs.length; // the cues played on the phone at the end of each turn
+  assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', 3000), 'speaking\n');
+  const line = () => s.wavs.slice(before).find(w => w.wav.toString() === 'RIFF-made-up-audio');
+  await until(() => line(), 'the line is on the phone', 2000);
+  r.phone(3163, 16);
+  await until(() => s.stops.includes(line().id), 'a barge-in from the phone stops the line', 2000);
+  // When the phone leaves, the PC's mute holds, and its mic stays closed.
   s.send('l');
-  await until(async () => (await status()) === 'muted\n', 'the lost phone mutes', 2000);
-  await ask(readChannel(r.home), 'mute', 1000); // the person mutes at the PC as well
-  s.send('t', TAG);
-  await tick(200);
-  assert.equal(await status(), 'muted\n', 'the take keeps the person\'s mute');
+  await until(async () => (await status()) === 'muted\n', 'muted again once the phone leaves', 2000);
+  assert.equal(r.recorder.spawned.length, 1, 'the PC mic did not open');
+  assert.deepEqual(s.mutes, [], 'the service is never told the PC\'s mute holds over a phone');
 });
 
 test('S8.2: a run/phone a killed listener left is removed when the next one starts', async t => {
@@ -257,36 +281,6 @@ test('claim 7: a phone that sends nothing for the quiet time is lost, and the li
   assert.equal(await ask(readChannel(r.home), 'status', 1000), 'listening\n', 'silence frames keep the phone held');
   await until(async () => (await ask(readChannel(r.home), 'status', 1000)) === 'muted\n', 'no frame for the quiet time mutes', 3000);
   assert.equal(r.recorder.spawned.length, 1, 'and opens no PC mic');
-});
-
-test('claim 7: a take while the person\'s mute holds tells the service, and so do the person\'s mute and unmute while a phone holds the mic', async t => {
-  const { r, s } = await phoneRig(t);
-  s.send('t', TAG);
-  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
-  await tick(100);
-  assert.deepEqual(s.mutes, [], 'a take while the person is not muted sends nothing new');
-  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
-  await until(() => s.mutes.length === 1, 'the person\'s mute reaches the service', 2000);
-  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
-  await until(() => s.mutes.length === 2, 'the person\'s unmute reaches the service', 2000);
-  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
-  await until(() => s.mutes.length === 3, 'the mute again', 2000);
-  s.send('l');
-  s.send('t', TAG); // another press of Use this phone, while the person's mute holds
-  await until(() => s.mutes.length === 4, 'the take is told the mute holds', 2000);
-  assert.deepEqual(s.mutes, [{ take: 1, isMuted: true }, { take: 1, isMuted: false }, { take: 1, isMuted: true }, { take: 2, isMuted: true }]);
-});
-
-test('claim 7, S8.2: a service that closes the pipe on m, as one from before it, leaves the listener muted with the PC mic closed', async t => {
-  const { r, s } = await phoneRig(t);
-  s.closeOn = 'm';
-  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
-  s.send('t', TAG); // a take while the person's mute holds sends m
-  await until(() => s.closed, 'the service closes the pipe', 2000);
-  await until(() => readFileSync(micPath(r.home), 'utf8') === 'left\n', 'the listener lets the phone go', 2000);
-  assert.equal(await ask(readChannel(r.home), 'status', 1000), 'muted\n');
-  await tick(200);
-  assert.equal(r.recorder.spawned.length, 1, 'no PC mic opens');
 });
 
 test('claim 7: a phone let go after the quiet time is told to the service, and a leave is not', async t => {

@@ -11,6 +11,7 @@ computer. That is the reason for the rules below, and it is the only reason.
   - [The agent guard](#the-agent-guard)
 - [Tests](#tests)
   - [The code tools on this repository](#the-code-tools-on-this-repository)
+  - [Type check](#type-check)
 - [Eval cases](#eval-cases)
 - [Docs say what holds now](#docs-say-what-holds-now)
 - [What a good patch looks like](#what-a-good-patch-looks-like)
@@ -441,8 +442,8 @@ check; there is nothing to install, link, or copy first.
 
 The root `tsconfig.json` is there for editors and for the Brigade service's code
 tools (`code_diagnostics`, `code_references`, `code_symbol`, `code_find`, `code_rename`,
-`code_fix`, `code_move`). Nothing builds with
-it, and neither the check nor CI checks types. It covers `brigade/`, `scripts/`,
+`code_fix`, `code_move`), and for the [type check](#type-check). Nothing builds with
+it. It covers `brigade/`, `scripts/`,
 `tests/` and the skills' scripts as one project, so a search from any of them finds
 uses in the others. JavaScript files are searched, and their types are not checked.
 
@@ -474,6 +475,38 @@ the engine's types it lists the first 200 problems of a file, and
 its own and reports TS5097 at each import of a `.ts` file. That is why the mod's imports
 carry `// @ts-ignore TS5097` and not `@ts-expect-error`: this config allows the
 extension, so an expected error here would be an unused one.
+
+### Type check
+
+`scripts/typecheck.mjs` runs TypeScript over the root `tsconfig.json` and fails on any
+complaint. Main has none, and there is no baseline: fix a complaint in the code. The
+`check` job in CI runs it after the check script. It is not a rule of
+`scripts/check.mjs`, because it needs TypeScript and Node's types, and the check runs
+with nothing installed.
+
+You pass both in, from a folder outside this tree. CI fetches the same three pins this way;
+change them there and here together:
+
+```bash
+T="$(mktemp -d)"   # any folder outside the checkout
+cd "$T"
+npm pack --ignore-scripts "@typescript/typescript-linux-x64@7.0.2" "@types/node@24.19.2" "undici-types@7.24.6"
+mkdir -p tsc node_modules/@types/node node_modules/undici-types
+tar -xzf typescript-typescript-linux-x64-7.0.2.tgz --strip-components=1 -C tsc
+tar -xzf types-node-24.19.2.tgz --strip-components=1 -C node_modules/@types/node
+tar -xzf undici-types-7.24.6.tgz --strip-components=1 -C node_modules/undici-types
+cd -
+node scripts/typecheck.mjs --tsc "$T/tsc/lib/tsc" --types "$T/node_modules/@types"
+```
+
+On another platform, fetch `@typescript/typescript-<platform>-<arch>` instead
+(`win32-x64` holds `lib/tsc.exe`). `npm pack` installs nothing and runs no package script.
+
+A file that imports `claude-code` needs [the engine's types](#the-code-tools-on-this-repository),
+which only a session that loads the mod writes. CI has none, so there the script leaves
+those files' complaints out and names the files; `claude plugin validate --strict`, which
+CI runs, checks the mod with options of its own. Where the engine's types are present,
+every file counts, so run the script on your machine before you push a change to the mod.
 
 ## Eval cases
 

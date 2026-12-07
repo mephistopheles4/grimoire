@@ -377,8 +377,10 @@ export async function startListener(options = {}) {
     let micFrom = 'pc';
     let phoneTag = null;
     let phonePipe = null;
-    // Who muted: `person`, or `phone` when the phone was lost. A phone's turn still being transcribed then goes on.
-    let mutedBy = 'person';
+    // Each mute is one device's (docs/spec/0034, S8.3): `userMuted` is this computer's, its mic or its page's,
+    // and a phone's mute is that phone's own, which sends silence. While a phone holds the mic it is heard
+    // whatever this computer's mute says, and its words are delivered.
+    const silenced = () => userMuted && micFrom !== 'phone';
     const player = {
       available: rawPlayer.available,
       name: rawPlayer.name,
@@ -422,7 +424,7 @@ export async function startListener(options = {}) {
     // Is the session acting now (`working`), and has the status word not lapsed?
     const isWorking = () => workingUntil !== null && clock() < workingUntil;
     // The one word on screen (T9): muted, hearing, speaking, working, thinking or listening.
-    const stateWord = () => (userMuted ? 'muted' : gate.hearing ? 'hearing' : playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < thinkingUntil ? 'thinking' : 'listening');
+    const stateWord = () => (silenced() ? 'muted' : gate.hearing ? 'hearing' : playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < thinkingUntil ? 'thinking' : 'listening');
     const writeStatus = (force = false) => {
       const word = stateWord();
       writeLevels(force);
@@ -627,31 +629,27 @@ export async function startListener(options = {}) {
 
     const armIdle = () => {
       clearTimeout(idleTimer);
-      idleTimer = userMuted ? null : setTimeout(() => finish('ended'), knobs.idleMs);
+      idleTimer = silenced() ? null : setTimeout(() => finish('ended'), knobs.idleMs);
     };
 
     // The person's mute, and nobody else's (T11). The mic stays open either way:
     // while muted a turn is still transcribed here, on this machine, only to
     // catch "unmute", and nothing else reaches the session.
-    // A phone that was lost mutes too (docs/spec/0034, S8.3), with `by` 'phone': what it said before it went still counts.
+    // A phone that was lost mutes this computer too (docs/spec/0034, S8.3), with `by` 'phone', so its mic stays closed.
     // Unmuted here after that, the PC's mic opens again; nothing a phone sends opens it.
     const setMuted = (muted, by = 'person') => {
-      if (muted === userMuted) {
-        // The person's mute over a lost phone's is theirs now: a phone's next take does not lift it.
-        if (muted && by === 'person') mutedBy = 'person';
-        return;
-      }
+      if (muted === userMuted) return;
       userMuted = muted;
-      mutedBy = by;
       notices.delete(muted ? 'mic-unmuted' : 'mic-muted');
       notices.set(muted ? 'mic-muted' : 'mic-unmuted', true);
+      // The person's mute drops this computer's words not yet delivered; a phone's are that phone's (S8.3).
       if (muted && by === 'person') {
-        queue.items = [];
-        joiner.take();
+        queue.items = queue.items.filter(item => item.tag);
+        if (!joiner.hold?.tag) joiner.take();
       }
       if (!muted && micFrom === 'none') useThisMic();
-      // The phone or page that holds the mic is told whether anyone hears it (docs/spec/0034, S8.3).
-      if (micFrom === 'phone' || micFrom === 'page') phonePipe?.muted(muted);
+      // The PC's page that holds the mic is told whether anyone hears it (docs/spec/0044); a phone is heard either way.
+      if (micFrom === 'page') phonePipe?.muted(muted);
       armIdle();
       writeStatus();
       serve();
@@ -710,7 +708,7 @@ export async function startListener(options = {}) {
     // Is a turn being heard now: one open in the gate, one waiting for its text, or a held part waiting for its rest?
     // Never with the mic muted: nothing said then reaches the session, so it holds no line,
     // no idle wait and no progress beat. The mic mute is not the voice mute (S5.1).
-    const hearingTurn = () => !userMuted && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding);
+    const hearingTurn = () => !silenced() && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding);
 
     // Does the listener have words that it has not delivered, in any stage from the mic to the queue?
     const hasWords = () => {
@@ -776,7 +774,7 @@ export async function startListener(options = {}) {
     // comes with the end of the rest, or when the gate says no rest came. A muted mic
     // skips it (and a muted voice plays nothing).
     const earlyCue = () => {
-      if (userMuted) return;
+      if (silenced()) return;
       playSpinner(true);
     };
 
@@ -801,7 +799,7 @@ export async function startListener(options = {}) {
       if (text === null) {
         spinner?.stop(); // nothing was understood: no cue for it
         if (turn.cut) lostChains.add(turn.chain);
-        if (userMuted) return;
+        if (userMuted && !turn.tag) return;
         sttFails++;
         if (sttFails >= knobs.sttFailures) return finish('stt');
         if (notices.get('stt-dropped') !== 'urgent') notices.set('stt-dropped', chained ? 'urgent' : true);
@@ -809,14 +807,15 @@ export async function startListener(options = {}) {
         return serve();
       }
       sttFails = 0;
-      if (userMuted && !(mutedBy === 'phone' && turn.tag)) {
+      // This computer's mute holds over its own words alone: a phone's are heard through it (docs/spec/0034, S8.3).
+      if (userMuted && !turn.tag) {
         // A holder speaks for a model that may not undo the mute. So near one of its lines the
         // word is not taken, whatever the line said: it can be that line, heard back.
-        // A phone's words never unmute: only the person at the PC does (docs/spec/0034, S7.6 and claim 7).
-        if (!turn.tag && isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
+        if (isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
         return;
       }
-      if (isMuteWord(text)) {
+      // A phone's words never mute or unmute this computer; its own mute is on its page (docs/spec/0034, S7.6 and claim 7).
+      if (!turn.tag && isMuteWord(text)) {
         spinner?.stop();
         return setMuted(true);
       }
@@ -870,7 +869,7 @@ export async function startListener(options = {}) {
     // so the turn goes on as any other; the session is told its reply was cut.
     // The player is killed, and a reply that was waiting behind it never plays (T18).
     const bargeIn = () => {
-      if (userMuted) return;
+      if (silenced()) return;
       const cut = current;
       current = null;
       speechEpoch++;
@@ -1194,7 +1193,7 @@ export async function startListener(options = {}) {
       turnHold.tick(clock(), gate.hearing);
       checkProgress();
       const lineLevel = lineLevels.shift() ?? -Infinity;
-      meter.add(playing ? lineLevel : -100, clock(), userMuted);
+      meter.add(playing ? lineLevel : -100, clock(), silenced());
       writeStatus();
     };
     const onFrame = (clean, raw, tag = null, cancelled = false) => {
@@ -1217,7 +1216,7 @@ export async function startListener(options = {}) {
       // frames count it off. The digits run a little ahead of the speaker, and readers see the file
       // about as much later, so nothing corrects for either.
       const lineLevel = lineLevels.shift() ?? -Infinity;
-      meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), userMuted);
+      meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), silenced());
       writeStatus();
     };
     // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
@@ -1322,10 +1321,8 @@ export async function startListener(options = {}) {
       carry = Buffer.alloc(0);
       writeMic('phone');
       armPhoneQuiet();
-      // A phone's take lifts only the mute a lost phone left; a mute the person set at the PC holds until they lift it there.
-      if (mutedBy !== 'person') setMuted(false, 'phone');
-      // A take while the person's mute holds is told to the service, so the phone can say nobody hears it.
-      phonePipe?.muted(userMuted);
+      // This computer's mute is left as it is: the phone is heard through it, and it holds again when the phone leaves.
+      armIdle();
       writeStatus(true);
     };
     // The holder's mark changed (S9.1): its next words go under the new tag. Never a take: a phone
@@ -1390,6 +1387,7 @@ export async function startListener(options = {}) {
       writeMic('left');
       beatWithoutMic();
       setMuted(true, 'phone');
+      armIdle();
       writeStatus(true);
     };
     useThisMic = () => {

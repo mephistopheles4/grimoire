@@ -132,8 +132,8 @@ const WRONG_CODES_MS = 60 * 1000
 
 /** What a phone may call (S7.6). `voice_start` is not here: a phone cannot start voice. */
 const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute', 'voice_stop'])
-/** The acts of `voice_mute` a phone may ask for. Unmute would open this computer's mic (S8.3). */
-const PHONE_ACTS = new Set(['mute', 'mute-voice', 'unmute-voice'])
+/** The acts of `voice_mute` a phone may ask for. Each mute is one device's (S8.3): a phone mutes only itself, on its own page, so it neither mutes nor unmutes this computer's mic. */
+const PHONE_ACTS = new Set(['mute-voice', 'unmute-voice'])
 
 const HEADERS = {
   'Cache-Control': 'no-store',
@@ -486,6 +486,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       sound?.leave(phone.id)
       return { data: {} }
     }
+    // A joined phone shows the code, to share the room as the PC's popup does (S6.1). It goes to that phone alone.
+    if (tool === 'phone_share') return code === undefined ? { refused: PHONE_SAYS.failed } : { data: { code } }
     if (typeof tool !== 'string' || !PAGE_CALLS.has(tool)) {
       counted('refused: call')
       return { refused: PHONE_SAYS.call }
