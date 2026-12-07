@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { acpHarnesses, antigravity } from './acp.ts';
 import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
+import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
@@ -469,6 +470,61 @@ test('claims 6 and 7, and 0033 claim 3: a request is held whole, denied once wit
     await until(`${name} has its answer`, async () => (await lead.call('read', { member: name })).includes(`chose ${chosen}`));
   }
   assert.equal(got('session/cancel').length, 1);
+});
+
+test('spec 0039 claims 3, 4 and 5: an Antigravity member\'s request named for a member code tool is allowed once at once, and any other, or another harness\'s, is held', LIMIT, async t => {
+  const { command: codexCommand } = codexSetup(t);
+  trust([folder]);
+  codexTrust(entry(folder));
+  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
+  const named = name => ({ call, options: OPTIONS, request: { name } });
+  const allowed = MEMBER_CODE_TOOLS.map(tool => named(`mcp_brigade_${tool}`));
+  const held = [
+    ...['mcp_brigade_start', 'mcp_brigade_answer', 'mcp_other_code_rename', 'mcp_brigade_code_rename_extra'].map(named),
+    // The name only in a tool call the agent told of before, under the same id.
+    { call: { ...call, name: 'mcp_brigade_code_rename' }, options: OPTIONS },
+    { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: { name: 'mcp_brigade_code_rename' } },
+    named('mcp_brigade_code_rename'),
+  ];
+  plan({ modes: CODEX_MODES, asks: [...allowed, ...held] });
+  await serve(harnessesOf({ fake: command(), codex: codexCommand }).set('antigravity', antigravity(home, command(), 1)));
+  const lead = await connect(at, { folder });
+  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
+  const ask = async (name, n) => {
+    await becomes('idle', name);
+    await lead.call('send', { member: name, message: `ask ${n}` });
+  };
+
+  assert.match(await run(lead, { harness: 'antigravity' }), /^Started worker/);
+  for (const [n] of allowed.entries()) {
+    await ask('worker', n);
+    const asked = Date.now();
+    await until(`ask ${n} is answered`, () => answers().length === n + 1);
+    assert.ok(Date.now() - asked < 1000);
+    assert.equal(answers().at(-1), 'yes');
+    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
+  }
+  assert.doesNotMatch(await lead.call('status'), /"request"/);
+
+  const deny = async name => {
+    await becomes('waiting', name);
+    const { id } = recordOf(name).request;
+    assert.match(await lead.call('answer', { request: id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
+  };
+  for (const n of held.slice(0, -1).keys()) {
+    const denied = prompts().filter(text => text.endsWith('Not now.')).length;
+    await ask('worker', allowed.length + n);
+    await deny('worker');
+    await until('the reason is given', () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
+  }
+  assert.ok(!answers().slice(allowed.length).includes('yes'));
+
+  // Claim 5: a Codex member's and a named agent's request of the same name is held for the lead.
+  for (const [name, harness] of [['named', 'fake'], ['codexer', 'codex']]) {
+    assert.match(await run(lead, { harness, name }), new RegExp(`^Started ${name}`));
+    await ask(name, allowed.length + held.length - 1);
+    await deny(name);
+  }
 });
 
 test("0033 claim 5: a request nobody answers, a Codex file change among them, is denied at its deadline and is on the owner's list", LIMIT, async () => {
