@@ -583,6 +583,7 @@ export async function startListener(options = {}) {
       current = null;
       aec.close?.();
       turnJudge.close?.();
+      engine?.close?.(); // the recognizer's workers
       output.close();
       const raised = dip?.close(); // after the player, so a lifted line is not left to play
       if (child && childExited) await stopRecorder(child, childExited, { platform });
