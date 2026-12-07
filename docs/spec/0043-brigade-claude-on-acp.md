@@ -219,7 +219,10 @@ hooks (P6), and anything on macOS or Linux.
      `_meta.claudeCode.options.allowDangerouslySkipPermissions: false`, unless
      the owner's default mode is Bypass, so no device or client can switch a
      member to it mid-session. A `current_mode_update` to Bypass is named to
-     the lead in `status`.
+     the lead in `status`. The owner's default mode is read from the user
+     `settings.json` alone (in `CLAUDE_CONFIG_DIR` when it is set), and this
+     fails safe: a default set anywhere else, or a file that can't be read,
+     keeps Bypass off the list.
 9. **The model and the effort** are set as for every ACP agent
    (spec 0017, S4.8): `start`'s model must be one the adapter offers, by its
    own id (M2).
