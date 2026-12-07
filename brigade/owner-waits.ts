@@ -11,6 +11,9 @@
 // @ts-ignore TS5097: Node needs the extension.
 import { hmacSha256Hex, inputDigest, pressMessage, viewMessage } from './pane-key.ts'
 
+/** An entry the member's agent cancelled: answered on another device, or its turn was cancelled (docs/spec/0043-brigade-claude-on-acp.md, S5.5). The service's own words, as ./service/owner-list.ts has them. */
+const ELSEWHERE = 'answered elsewhere or cancelled'
+
 /** One request or entry as the service lists it, with no input. */
 export type Waiting = {
   id: string
@@ -24,7 +27,7 @@ export type Waiting = {
   isCut: boolean
   isKept: boolean
   note?: string
-  why?: 'passed' | 'timed out'
+  why?: 'passed' | 'timed out' | typeof ELSEWHERE
   /** The nonce the next Show input signs, given only to a connection with the key. */
   view?: string
 }
@@ -55,7 +58,7 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[] } |
         typeof one === 'object' && one !== null && text(one.id) && ID.test(one.id) && (one.is === 'request' || one.is === 'entry') &&
         text(one.member, 64) && text(one.name, 200) && text(one.kind, 200) && text(one.title) && count(one.lines) && count(one.length) &&
         typeof one.isCut === 'boolean' && typeof one.isKept === 'boolean' && (one.note === undefined || text(one.note, 1000)) &&
-        (one.why === undefined || one.why === 'passed' || one.why === 'timed out') && (one.view === undefined || (text(one.view, 64) && ID.test(one.view))),
+        (one.why === undefined || one.why === 'passed' || one.why === 'timed out' || one.why === ELSEWHERE) && (one.view === undefined || (text(one.view, 64) && ID.test(one.view))),
     )
     return { hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
   } catch {
@@ -119,12 +122,12 @@ export const UNTITLED = 'its title was not kept when the Brigade service started
 export function headOf(item: Waiting): string {
   if (item.is === 'request') return `${item.name} · ${item.title}`
   const title = !item.isKept ? UNTITLED : item.title === '' ? 'no title given' : item.title
-  return `${item.why === 'passed' ? 'Passed to you' : 'Timed out'}: ${item.name} · ${title}`
+  return `${item.why === 'passed' ? 'Passed to you' : item.why === ELSEWHERE ? 'Answered elsewhere or cancelled' : 'Timed out'}: ${item.name} · ${title}`
 }
 
 /** The words under an item's title: its member, kind and line count, and for an entry why it is there. */
 export function factsOf(item: Waiting): string {
   const lines = `${item.lines} ${item.lines === 1 ? 'line' : 'lines'}`
-  const why = item.why === 'passed' ? 'the lead passed it to you, denied' : item.why === 'timed out' ? 'nobody answered in time, denied' : 'waiting'
+  const why = item.why === 'passed' ? 'the lead passed it to you, denied' : item.why === 'timed out' ? 'nobody answered in time, denied' : item.why === ELSEWHERE ? ELSEWHERE : 'waiting'
   return `${item.kind} · ${lines} · ${why}`
 }

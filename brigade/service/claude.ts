@@ -1,13 +1,16 @@
-// Claude Code members (docs/spec/0017-brigade-service.md, S5): background sessions
-// of Claude Code's own, which go on without the service. Claude Code's folder trust
-// decides where one may start. Its permission prompts reach the service through a hook
-// that the start's settings add (docs/spec/0033-brigade-permission-policy.md, S3.1).
+// Claude Code members started before they moved to ACP (docs/spec/0017-brigade-service.md, S5;
+// docs/spec/0043-brigade-claude-on-acp.md, S14): background sessions of Claude Code's own, which
+// go on without the service. The service follows and stops those alone, until ticket 2 of 0043
+// removes this file. Claude Code's folder trust decided where one could start. Its permission
+// prompts reach the service through a hook that the start's settings add
+// (docs/spec/0033-brigade-permission-policy.md, S3.1).
 
 import { baseSentence, fetchSentence, installAfterStart, notInstalled, startedText, worktreeBranch } from '../start.ts'
 import { startOutcome, startRefusal, startRun } from '../start-run.ts'
+import { envFor } from './acp.ts'
 import { JOB } from './files.ts'
 import type { Adapter, Seen } from './members.ts'
-import { isTestCopy, MEMBER_VARIABLE } from './names.ts'
+import { isTestCopy } from './names.ts'
 import { configDigest, nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -45,24 +48,6 @@ function seenIn(listing: string): Map<string, Seen> | undefined {
     return undefined
   }
 }
-
-/**
- * What tells a program which Claude Code session or which member it belongs to, and the
- * variable that turns the folder trust check off. The service has these from whichever session
- * started it, which is not the one that calls now.
- */
-const OF_A_SESSION = [
-  'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
-  'CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR',
-  'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_CODE_SESSION_KIND', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
-  'CLAUDE_CODE_SANDBOXED', MEMBER_VARIABLE,
-]
-
-/** The environment of a program run for one session, or for none. */
-export const envFor = (session?: string): RunOptions['env'] => ({
-  ...Object.fromEntries(OF_A_SESSION.map(name => [name, undefined])),
-  ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
-})
 
 /**
  * `runs` is for a test, which has no Claude Code, and so are `everyMs` and `root`, the root of the copy of the plugin

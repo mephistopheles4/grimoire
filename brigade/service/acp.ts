@@ -1,25 +1,26 @@
 // Members on harnesses that speak the Agent Client Protocol
-// (docs/spec/0017-brigade-service.md, S4): Antigravity, Codex through its adapter,
-// and the agents the owner names in the settings file. Each runs as a child of the service, in a worktree
-// of its own, and gets and gives one JSON-RPC message a line.
+// (docs/spec/0017-brigade-service.md, S4): Antigravity, Codex and Claude Code through
+// their adapters (docs/spec/0043-brigade-claude-on-acp.md), and the agents the owner names
+// in the settings file. Each runs as a child of the service, in a worktree of its own, and
+// gets and gives one JSON-RPC message a line.
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
-import { envFor } from './claude.ts'
-import type { Adapter, Events, Running } from './members.ts'
-import { MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
+import type { Adapter, Ask, Events, Running } from './members.ts'
+import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
-import { codexHome, isFile, PLATFORM } from './ports.ts'
-import { endGroup, errorsOf, killTree, runningAs } from './processes.ts'
-import { codexProjects, projectFolders, trustedWorkspaces } from './trust.ts'
+import { codexHome, isFile, PLATFORM, programPath } from './ports.ts'
+import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
+import type { RunOptions } from './processes.ts'
+import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
 import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
@@ -42,17 +43,47 @@ const END_MS = 3000
 const MAX_LINE = 64 * 1024 * 1024
 /** ACP's code for an agent that nobody is signed in to. */
 const NOT_SIGNED_IN = -32000
+/** How long Claude Code's adapter gets to start Remote Control (docs/spec/0043-brigade-claude-on-acp.md, S4.3). */
+const REMOTE_MS = 30000
+/** How long `claude --version` may take. */
+const VERSION_MS = 15000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
 /** The name the service gives its own server in a member's session, which an agent puts before each of its tools' names. */
 const BRIGADE = 'brigade'
 
+/**
+ * What tells a program which Claude Code session or which member it belongs to, and the
+ * variable that turns the folder trust check off. The service has these from whichever session
+ * started it, which is not the one that calls now.
+ */
+const OF_A_SESSION = [
+  'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
+  'CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_JOB_DIR',
+  'CLAUDE_PID', 'CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_CODE_SESSION_KIND', 'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
+  'CLAUDE_CODE_SANDBOXED', MEMBER_VARIABLE,
+]
+
+/** The environment of a program run for one session, or for none. */
+export const envFor = (session?: string): RunOptions['env'] => ({
+  ...Object.fromEntries(OF_A_SESSION.map(name => [name, undefined])),
+  ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
+})
+
+/** What a test gives in place of the machine's: the runner of `claude --version`, and how long Remote Control may take to start. */
+export type AcpOptions = { runs?: typeof run; remoteMs?: number }
+
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
-export function acpHarnesses({ agents }: Settings, data: string, home = homedir()): Map<string, Adapter> {
-  const { codex: command = [], ...others } = agents
+export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS }: AcpOptions = {}): Map<string, Adapter> {
+  const { codex: command = [], [CLAUDE_CODE]: claudeCommand = [], ...others } = agents
   const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
-  return new Map([['antigravity', antigravity(home)], ['codex', codex(home, command, join(data, 'tmp'))], ...named])
+  return new Map([
+    ['antigravity', antigravity(home)],
+    ['codex', codex(home, command, join(data, 'tmp'))],
+    [CLAUDE_CODE, claudeCode(home, claudeCommand, runs, remoteMs)],
+    ...named,
+  ])
 }
 
 // --- Antigravity (S4.1) ---
@@ -91,11 +122,11 @@ const codex = (home: string, command: readonly string[], temps: string): Adapter
     mode: 'agent',
     needsMode: true,
     withheld: OF_A_CHAT,
-    given: folder => {
+    given: async folder => {
       const program = programOf(['codex'], folder)
       // With none the adapter would run the copy it brings.
       if (!program) throw new StartFailed('start')
-      return { CODEX_PATH: program }
+      return { env: { CODEX_PATH: program } }
     },
     temps,
   })
@@ -115,6 +146,161 @@ function codexTrustRefusal(folder: string, home: string): string | undefined {
   if (!projects) return REFUSALS.codexUnread
   const own = projects.filter(({ path }) => leadsTo(path, folder))
   return own.length > 0 && own.every(({ isTrusted }) => isTrusted) ? undefined : REFUSALS.codexTrust
+}
+
+// --- Claude Code (docs/spec/0043-brigade-claude-on-acp.md, S3 and S4) ---
+
+/** The oldest Claude Code that the adapter runs: an older one fails its session at the start (R1). */
+const OLDEST_CLAUDE = [2, 1, 328]
+/** The mode in which Claude Code asks nobody, and so no request reaches the lead. */
+const BYPASS = 'bypassPermissions'
+/** It names the Claude Code that the adapter runs, which only the service sets. */
+const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
+
+/**
+ * `command` is the owner's, for the adapter, and empty when they named none. The member runs the
+ * owner's own Claude Code, found as the mod's start finds it (S3.4), and keeps the git settings (S3.6).
+ * Its command is checked before its folder, so that an install that is not there yet is what a start says.
+ */
+const claudeCode = (home: string, command: readonly string[], runs: typeof run, remoteMs: number): Adapter =>
+  acpAdapter(command, {
+    commandRefusal: async folder => (await claudeRefusal(command, folder, runs)) ?? claudeTrustRefusal(folder, home),
+    keepsGit: true,
+    withheld: EXECUTABLE,
+    given: async folder => {
+      const program = claudePath(folder)
+      const version = program && (await claudeVersion(program, runs))
+      if (!program || !version) throw new StartFailed('start')
+      return { env: { CLAUDE_CODE_EXECUTABLE: program }, runs: `Claude Code ${version.join('.')}` }
+    },
+    sessionMeta: (folder, worktree) => {
+      const keptOff = unapprovedServers(folder, worktree, home)
+      const options = {
+        ...(ownerSkips(home) ? {} : { allowDangerouslySkipPermissions: false }),
+        ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
+      }
+      return Object.keys(options).length > 0 ? { claudeCode: { options } } : undefined
+    },
+    notices: true,
+    namesMode: true,
+    remoteMs,
+    peerTurns: true,
+    // No code tool is allowed under an adapter the owner names (docs/spec/0039-brigade-code-tools-allowed.md, S6): what
+    // its requests carry is its own. Only the plugin's own install of the adapter gets 0039 S4's allow (0043, S5.5).
+  })
+
+async function claudeRefusal(command: readonly string[], folder: string, runs: typeof run): Promise<string | undefined> {
+  if (command.length === 0) return REFUSALS.claudeUnset
+  const [, file] = command
+  if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.claudeShape
+  if (!isFile(file) || isInside(file, folder)) return REFUSALS.claudeAdapter
+  const program = claudePath(folder)
+  if (!program) return REFUSALS.claudeProgram
+  return (await claudeVersion(program, runs)) ? undefined : REFUSALS.claudeOld
+}
+
+function claudePath(folder: string): string | undefined {
+  const found = programPath('claude', folder)
+  return 'value' in found ? found.value : undefined
+}
+
+/** The found Claude Code's version, when it is one the adapter runs. */
+async function claudeVersion(program: string, runs: typeof run): Promise<number[] | undefined> {
+  const ran = await runs([program, '--version'], { timeoutMs: VERSION_MS, env: envFor() }).catch(() => undefined)
+  const [, ...parts] = (ran?.exitCode === 0 && /^\s*(\d+)\.(\d+)\.(\d+)(?![\d.])/.exec(ran.stdout)) || []
+  const version = parts.map(Number)
+  if (version.length !== 3) return undefined
+  const order = version.map((part, i) => part - OLDEST_CLAUDE[i]).find(difference => difference !== 0) ?? 0
+  return order >= 0 ? version : undefined
+}
+
+// Over the SDK Claude Code asks nobody about trust, so the service looks, in the list its own trust box writes (S3.5).
+function claudeTrustRefusal(folder: string, home: string): string | undefined {
+  try {
+    return isTrusted(realpathSync.native(folder), 'claude-code', home) ? undefined : REFUSALS.claudeTrust
+  } catch {
+    return REFUSALS.claudeTrust
+  }
+}
+
+/** Claude Code's user settings, or nothing when they can't be read. */
+function userSettings(home: string): Message {
+  try {
+    return object(JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'settings.json'), 'utf8')))
+  } catch {
+    return {}
+  }
+}
+
+/** Whether the owner's own default mode is Bypass, by Claude Code's user settings. Then the session may offer it (S3.8). */
+const ownerSkips = (home: string): boolean => object(userSettings(home).permissions).defaultMode === BYPASS
+
+/** The most of one `.mcp.json` the service reads for its servers' names. */
+const MAX_MCP_JSON = 1024 * 1024
+const MCP_UNREAD =
+  "A .mcp.json in its worktree or a folder above it could not be read for the names of its servers, so the service could not keep the ones the owner has not approved from starting."
+
+/**
+ * The project's own MCP servers, from a `.mcp.json`, that the owner has not approved for this folder, as Claude
+ * Code's approval box would have it: one named in the folder's `enabledMcpjsonServers`, or any when
+ * `enableAllProjectMcpServers` is set, in its entry of `.claude.json` or in the user settings, and none named in a
+ * `disabledMcpjsonServers`. Over the SDK, Claude Code starts every one it has not rejected, so the session's settings
+ * reject the rest (0043, S9). The owner's own servers and those the service passes are not in a `.mcp.json`.
+ * Approvals kept in the folder's `.claude/settings.local.json` are not read, so such a server is kept off.
+ */
+function unapprovedServers(folder: string, worktree: string, home: string): string[] {
+  const named = mcpJsonNames(worktree)
+  if (named.length === 0) return []
+  const sources = [...folderEntries(folder, home), userSettings(home)]
+  const listed = (key: string) => sources.flatMap(source => list(source[key]).filter(name => typeof name === 'string'))
+  const enabled = listed('enabledMcpjsonServers')
+  const disabled = listed('disabledMcpjsonServers')
+  const isAll = sources.some(source => source.enableAllProjectMcpServers === true)
+  return named.filter(name => disabled.includes(name) || !(isAll || enabled.includes(name)))
+}
+
+/** The entries of `.claude.json` for this very folder. One for any other folder counts for nothing. */
+function folderEntries(folder: string, home: string): Message[] {
+  try {
+    const real = realpathSync.native(folder)
+    const projects = object(object(JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR || home, '.claude.json'), 'utf8'))).projects)
+    return Object.keys(projects)
+      .filter(path => isAbsolute(path) && samePath(path.replace(/^\\\\\?\\/, ''), real, PLATFORM))
+      .map(path => object(projects[path]))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The names of the servers in each `.mcp.json` of the worktree and of the folders above it. Claude Code takes the
+ * entries of a file with no `mcpServers` as its servers. Throws when one is there and can't be read whole.
+ */
+function mcpJsonNames(worktree: string): string[] {
+  const names = new Set<string>()
+  for (let at = worktree; ; at = dirname(at)) {
+    const file = join(at, '.mcp.json')
+    let isThere: boolean
+    try {
+      // A pipe or a folder of that name is no file Claude Code reads, and reading a pipe would hold the service.
+      const stat = statSync(file)
+      if (stat.isFile() && stat.size > MAX_MCP_JSON) throw new StartFailed('start', MCP_UNREAD)
+      isThere = stat.isFile()
+    } catch (problem) {
+      if (problem instanceof StartFailed) throw problem
+      isThere = false
+    }
+    if (isThere) {
+      let given: Message
+      try {
+        given = object(JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')))
+      } catch {
+        throw new StartFailed('start', MCP_UNREAD)
+      }
+      for (const name of Object.keys(Object.hasOwn(given, 'mcpServers') ? object(given.mcpServers) : given)) names.add(name)
+    }
+    if (dirname(at) === at) return [...names]
+  }
 }
 
 // --- any ACP agent ---
@@ -138,48 +324,64 @@ function programOf(command: readonly string[], folder: string): string | undefin
 type Own = {
   /** Its rule on which folders it may start in. */
   folderRefusal?: (folder: string) => string | undefined
-  /** Its rule on the command the owner named for it. */
-  commandRefusal?: (folder: string) => string | undefined
+  /** Its rule on the command the owner named for it, after the folder's. */
+  commandRefusal?: (folder: string) => Promise<string | undefined> | string | undefined
   /** The mode its members start in where it offers that one. With none they start in its own. */
   mode?: string
   /** A start fails when the agent does not take that mode. */
   needsMode?: boolean
   /** Which variables of the service's environment it does not get, beside git's. */
   withheld?: RegExp
-  /** Variables it gets, for a start in this folder. */
-  given?: (folder: string) => NodeJS.ProcessEnv
+  /** It gets the service's git settings too: an identity the owner gives through them reaches its commits (0043, S3.6). */
+  keepsGit?: boolean
+  /** Variables it gets, for a start in this folder, and the program its adapter runs, by name and version, for the start's answer. */
+  given?: (folder: string) => Promise<{ env: NodeJS.ProcessEnv; runs?: string }>
+  /** The `_meta` of its `session/new`, for the owner's folder and the member's worktree. It may throw a `StartFailed`. */
+  sessionMeta?: (folder: string, worktree: string) => object | undefined
+  /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (0043, S4.2). */
+  notices?: boolean
+  /** The start's answer names its adapter's version and its mode, and `status` names a mode in which it asks nobody (0043, S3.8). */
+  namesMode?: boolean
+  /** It starts Remote Control before its first prompt, and waits this long for that (0043, S4.3). */
+  remoteMs?: number
+  /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (0043, S5.3). */
+  peerTurns?: boolean
   /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
   temps?: string
   /** How long a member waits before its first prompt. */
   pauseMs?: number
   /**
-   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5),
-   * by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`.
+   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5).
+   * `true` goes by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`. `'claudeCode'`
+   * goes by what Claude Code's adapter puts in the request's `_meta.claudeCode` from Claude Code's own call, never from
+   * the member's text: the tool name `mcp__brigade__<tool>`, and the server that serves it, named `brigade`, from the
+   * session's own servers (`source: 'dynamic'`), so a server of that name that a repository or a settings file gives is
+   * held (0039 S4, kept over ACP by docs/spec/0043-brigade-claude-on-acp.md, S5.5).
    */
-  allowsCodeTools?: boolean
+  allowsCodeTools?: boolean | 'claudeCode'
   /** How long an agent gets to open its session: `OPEN_MS`, but for a test. */
   openMs?: number
 }
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
   function environment(folder: string, temp: string | undefined): NodeJS.ProcessEnv {
-    const isKept = (name: string) => !OF_GIT.test(name) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
+    const isKept = (name: string) => (own.keepsGit || !OF_GIT.test(name)) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
     return {
       ...Object.fromEntries(Object.entries(process.env).filter(([name]) => isKept(name))),
-      ...own.given?.(folder),
       ...(temp ? Object.fromEntries(TEMP_VARIABLES.map(name => [name, temp])) : {}),
     }
   }
 
   return {
     async refusal({ folder, name, repository }) {
-      const commandRefusal = () => own.commandRefusal?.(folder) ?? (programOf(command, folder) ? undefined : REFUSALS.program)
-      return (await checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? commandRefusal() ?? (await nameRefusal(folder, name))
+      const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder) : programOf(command, folder) ? undefined : REFUSALS.program)
+      return (await checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? (await commandRefusal()) ?? (await nameRefusal(folder, name))
     },
 
     async start({ id, input, worktree, signal }, events) {
       const program = programOf(command, input.folder)
       if (!program) throw new StartFailed('start')
+      const given = await own.given?.(input.folder)
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
         await unlockWorktree(input.folder, id)
@@ -192,7 +394,8 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         const installed = await install(input, signal)
         signal.throwIfAborted()
         if (temp) mkdirSync(temp, { recursive: true })
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, worktree, signal, own, env: environment(input.folder, temp), release }, events)
+        const env = { ...environment(input.folder, temp), ...given?.env }
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release }, events)
         return { ...agent, said: `${fetched} ${installed} ${agent.said}` }
       } catch (problem) {
         // One that could not be ended may still work there.
@@ -212,8 +415,13 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         if (temp) await rmdir(temp).catch(() => {})
       }
       try {
+        // A Claude Code member runs the owner's own Claude Code again (0043, S3.4).
+        const given = await own.given?.(folder).catch(problem => {
+          throw new ResumeFailed('resumeRefused', problem)
+        })
         if (temp) mkdirSync(temp, { recursive: true })
-        return await openAgent([program, ...command.slice(1)], { id, worktree, signal, own, env: environment(folder, temp), release, resume: session }, events)
+        const env = { ...environment(folder, temp), ...given?.env }
+        return await openAgent([program, ...command.slice(1)], { id, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session }, events)
       } catch (problem) {
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
@@ -246,15 +454,19 @@ type Started = {
   input?: Inputs
   /** For a resume, the session to open again. */
   resume?: string
+  /** The owner's folder, which the worktree is of. */
+  folder: string
   worktree: string
   signal: AbortSignal
   own: Own
   env: NodeJS.ProcessEnv
+  /** The program its adapter runs, by name and version. */
+  runs?: string
   /** Gives back what the member held, once its program has ended. */
   release(): Promise<void>
 }
 
-async function openAgent([program, ...args]: string[], { id, input, resume, worktree, signal, own, env: passed, release }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, resume, folder, worktree, signal, own, env: passed, runs, release }: Started, events: Events): Promise<Running> {
   const env = { ...passed, ...envFor(), [MEMBER_VARIABLE]: id }
   const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
   const withErrors = errorsOf(child)
@@ -265,13 +477,33 @@ async function openAgent([program, ...args]: string[], { id, input, resume, work
       resolve(new AgentEnded(code ?? by))
     })
   })
-  const allowed = new Set(own.allowsCodeTools ? MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`) : [])
-  const agent = talk(child, ended, events, allowed)
+  const allows = codeToolRule(own.allowsCodeTools)
 
   /** Set once the service ends it, so that its end is no news. */
   let isStopped = false
   let isIdle = false
   let isOpen = false
+  /** A prompt of the service's is open. */
+  let isPrompted = false
+  /** A turn the agent started by itself is under way (0043, S5.3). */
+  let isOwnTurn = false
+
+  const agent = talk(child, ended, events, (kind, fields) => {
+    if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
+    if (!own.peerTurns || !isOpen || isStopped || isPrompted) return
+    // Its first update that is not a setting or usage starts the turn, a thought or a plan included (0043, S5.3).
+    if (!SETTING.has(kind) && !QUIET.has(kind)) {
+      if (isOwnTurn) return
+      isOwnTurn = true
+      isIdle = false
+      events.state('working')
+    } else if (kind === 'usage_update' && isOwnTurn && typeof fields.cost === 'object' && fields.cost !== null) {
+      // Claude Code ends such a turn at its result, whose usage alone carries the cost (R2, P3): one of the turn's middle has none.
+      isOwnTurn = false
+      isIdle = true
+      events.state('idle')
+    }
+  }, allows)
 
   async function stop(): Promise<void> {
     isStopped = true
@@ -300,17 +532,23 @@ async function openAgent([program, ...args]: string[], { id, input, resume, work
   // A turn lasts until the agent answers the prompt.
   function prompt(text: string): void {
     isIdle = false
+    isPrompted = true
+    isOwnTurn = false
     agent.newParagraph()
     agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
       ({ usage }) => {
+        agent.capture?.end?.()
         const { totalTokens, cachedReadTokens } = object(usage)
         const total = tokenCount(totalTokens)
         const cached = cachedReadTokens === undefined ? 0 : tokenCount(cachedReadTokens)
         if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached)
+        isPrompted = false
         isIdle = true
         events.state('idle')
       },
       async problem => {
+        agent.capture?.end?.()
+        isPrompted = false
         // When the program itself ended, that is the news, below.
         if (isStopped || problem instanceof AgentEnded) return
         await stop().then(() => events.failed('turn', withErrors(problem)), still => events.failed('stop', withErrors(still)))
@@ -331,17 +569,20 @@ async function openAgent([program, ...args]: string[], { id, input, resume, work
   let modes: unknown
   try {
     await within(own.openMs ?? OPEN_MS, signal, async () => {
-      const { protocolVersion, agentCapabilities: capabilities } = await agent.ask('initialize', {
+      const { protocolVersion, agentInfo, agentCapabilities: capabilities } = await agent.ask('initialize', {
         protocolVersion: PROTOCOL,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, ...(own.notices ? { session: { notices: {} } } : {}) },
         clientInfo: { name: SERVER_NAME, version: VERSION },
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
       const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
+      // A resume gets the same `_meta` as a start: it is a new process of the adapter's, with its options (0043, S3.8 and S9).
+      const meta = own.sessionMeta?.(folder, worktree)
+      const place = { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}) }
       if (resume !== undefined) {
-        modes = await reopen(agent, capabilities, resume, { cwd: worktree, mcpServers: [brigade] })
+        modes = await reopen(agent, capabilities, resume, place)
       } else {
-        const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
+        const { sessionId, modes: offered, configOptions } = await agent.ask('session/new', place)
         if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
         agent.session = sessionId
         // Kept for every ACP member: it is what a resume opens again, and a Codex chat the owner can open (0041, S3).
@@ -355,11 +596,18 @@ async function openAgent([program, ...args]: string[], { id, input, resume, work
       const isTaken = own.mode !== undefined && isOffered && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
       if (own.needsMode && !isTaken) throw new StartFailed('mode')
+      if (own.namesMode) said = `${said} ${runsSentence(runs, agentInfo)} ${modeSentence(object(modes).currentModeId, events)}`
     })
     // A resumed one says nothing until its lead sends it a message, so it waits for no connector.
     if (own.pauseMs && !resume) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
     signal.throwIfAborted()
+    // A resume starts no Remote Control: it has no start's name, and no start's answer to say it in.
+    if (own.remoteMs !== undefined && input !== undefined) {
+      const isOn = await remoteControl(agent, input.name, own.remoteMs, signal, events)
+      said = `${said} ${isOn ? 'Remote Control started.' : 'Remote Control did not start.'}`
+      signal.throwIfAborted()
+    }
     if (await endsWithin(0)) throw await agent.drained.then(() => ended)
     isOpen = true
     if (resume !== undefined) {
@@ -385,7 +633,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, work
  * Opens a session again (0041, S5.3): `session/resume` where the agent offers it, which sends no history back,
  * else `session/load`, whose replay of the conversation is dropped until it answers. Answers the modes it offers.
  */
-async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[] }): Promise<unknown> {
+async function reopen(agent: Agent, capabilities: unknown, sessionId: string, place: { cwd: string; mcpServers: object[]; _meta?: object }): Promise<unknown> {
   const offers = object(capabilities)
   const method = object(offers.sessionCapabilities).resume !== undefined ? 'session/resume' : offers.loadSession === true ? 'session/load' : undefined
   if (!method) throw new ResumeFailed('resumeNone')
@@ -411,6 +659,76 @@ function resumeFailure(problem: unknown, signal: AbortSignal): unknown {
 function takesMode(agent: Agent, modeId: string): Promise<boolean> {
   const taken = agent.ask('session/set_mode', { sessionId: agent.session, modeId }).then(() => true, () => false)
   return Promise.race([taken, sleep(MODE_MS, false, { ref: false })])
+}
+
+/** An id or a version an agent gives, when it is a plain word: anything else is not shown. */
+const PLAIN = /^[A-Za-z0-9][\w.+-]{0,39}$/
+const plain = (value: unknown): string | undefined => (typeof value === 'string' && PLAIN.test(value) ? value : undefined)
+
+/** What runs the member, for the start's answer: the program the adapter runs, and the adapter's own version (0043, S3.2 and S3.4). */
+function runsSentence(runs: string | undefined, agentInfo: unknown): string {
+  const version = plain(object(agentInfo).version)
+  return `${runs ?? 'Its agent'} runs it, through ${version ? `adapter ${version}` : 'an adapter that named no version'}.`
+}
+
+/** The mode the session reports as current, and when that one asks nobody, that no request will reach the lead (0043, S3.8). */
+function modeSentence(current: unknown, events: Events): string {
+  const mode = plain(current)
+  // A start's or a resume's answer that names no mode leaves what is known of Bypass as it was.
+  if (mode) events.bypass(mode === BYPASS)
+  if (!mode) return 'It named no mode.'
+  return `Its mode is ${mode}.${mode === BYPASS ? ' No permission request of it reaches you: that mode skips them all.' : ''}`
+}
+
+/** The fixed first line of the adapter's own answer to `/remote-control`. */
+const REMOTE_ON = 'Remote Control is active.'
+
+/** Whether the first `https://` address after that line, as a whole word, is on claude.ai itself. */
+function isRemoteAddress(text: string): boolean {
+  const [address] = /(?<=\s)https:\/\/\S+/.exec(text.slice(REMOTE_ON.length)) ?? []
+  if (!address) return false
+  try {
+    const { protocol, hostname } = new URL(address)
+    return protocol === 'https:' && hostname === 'claude.ai'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Sends `/remote-control <name>` and says whether the adapter itself started Remote Control within `ms`
+ * (0043, S4.3). The turn's updates are held until its own answer, however late it comes: the adapter's answer is
+ * then kept nowhere, and a turn of anything else, such as a repository's own command of that name, is the
+ * member's, and its updates count as they would have. A late answer of the adapter's changes what `status` says,
+ * not the start's answer. An error's text goes to the service log alone.
+ */
+async function remoteControl(agent: Agent, name: string, ms: number, signal: AbortSignal, events: Events): Promise<boolean> {
+  const capture: Capture = { text: '', isOther: false, held: [] }
+  agent.capture = capture
+  const prompt = { sessionId: agent.session, prompt: [{ type: 'text', text: `/remote-control ${name}` }] }
+  const answered = agent.ask('session/prompt', prompt, id => (capture.request = id)).then(
+    () => true,
+    problem => {
+      if (problem instanceof AgentError) events.logged('remote control', problem)
+      return false
+    },
+  )
+  /** Whether the adapter started it, once that is known: the first call decides, and a later one answers the same. */
+  let isOn: boolean | undefined
+  const finish = (isAnswered: boolean) => {
+    if (isOn !== undefined) return isOn
+    if (agent.capture === capture) agent.capture = undefined
+    isOn = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && isRemoteAddress(capture.text)
+    if (!isOn) for (const apply of capture.held) apply()
+    events.remote(isOn)
+    return isOn
+  }
+  // Its turn ends at its own answer, whatever is read in the same chunk after it.
+  capture.answered = isAnswer => void finish(isAnswer)
+  // An agent that answers a later prompt first runs its turns side by side, so what was held may be that prompt's.
+  capture.end = () => void finish(false)
+  const settled = answered.then(finish)
+  return Promise.race([settled, sleep(ms, false, { signal, ref: false }).catch(() => false)])
 }
 
 /** Runs `work`, and gives up on it when the time is up or the signal comes. */
@@ -488,13 +806,31 @@ type Agent = {
   session?: string
   /** Set while a session is being opened again: what the agent replays of it is not news (0041, S5.3). */
   isLoading?: boolean
-  ask(method: string, params: object): Promise<Message>
+  /** Sends a request. `sent` is told its id. */
+  ask(method: string, params: object, sent?: (id: number) => void): Promise<Message>
   notify(method: string, params: object): void
   /** What the agent writes next is a message of its own. */
   newParagraph(): void
   /** Settles once everything the agent wrote has been read. */
   drained: Promise<unknown>
+  /** While it is set, the session's own updates are held here, and not told. */
+  capture?: Capture
 }
+
+/**
+ * A turn's updates, held until it is known whose turn it was: its text, whether it had a tool call or usage, and each
+ * update's effect. `request` is the id of the prompt whose turn it is, and `answered` is told, as its answer is read,
+ * whether it was one: the lines after it are another turn's.
+ */
+type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () => void; request?: number; answered?: (isAnswer: boolean) => void }
+
+/** The updates that change the session's mode or settings, which a capture does not hold. */
+const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update'])
+/** The other updates that say nothing of a turn: its usage, and what the session offers or is called. */
+const QUIET = new Set<unknown>(['usage_update', 'available_commands_update', 'session_info_update'])
+
+/** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
+type Heard = (kind: unknown, fields: Message) => void
 
 const object = (value: unknown): Message => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Message) : {})
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
@@ -502,11 +838,32 @@ const numberOf = (value: unknown): number | undefined => (Number.isInteger(value
 const tokenCount = (value: unknown): number | undefined => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, allowed: ReadonlySet<string> = new Set()): Agent {
+/** Whether a permission request's own tool call is for a member code tool that the service allows itself (`Own.allowsCodeTools`). */
+type CodeToolRule = (given: Message) => boolean
+
+function codeToolRule(kind: Own['allowsCodeTools']): CodeToolRule {
+  if (kind === 'claudeCode') {
+    const names = new Set(MEMBER_CODE_TOOLS.map(tool => `mcp__${BRIGADE}__${tool}`))
+    return given => {
+      const { toolName, mcpServer } = object(object(object(given)._meta).claudeCode)
+      const server = object(mcpServer)
+      return typeof toolName === 'string' && names.has(toolName) && server.name === BRIGADE && server.source === 'dynamic'
+    }
+  }
+  if (kind) {
+    const names = new Set(MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`))
+    return given => typeof given.name === 'string' && names.has(given.name)
+  }
+  return () => false
+}
+
+function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, heard: Heard, allows: CodeToolRule = () => false): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream; stderr: NodeJS.ReadableStream }
   const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
+  /** The permission requests not answered yet, by their JSON-RPC id, which the agent's `$/cancel_request` names. */
+  const held = new Map<unknown, Ask>()
   let asked = 0
   let isGap = false
   let hasSaid = false
@@ -515,9 +872,10 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
   stdin.on('error', () => {})
 
   const agent: Agent = {
-    ask: (method, params) =>
+    ask: (method, params, sent) =>
       new Promise((resolve, reject) => {
         open.set(++asked, { resolve, reject })
+        sent?.(asked)
         write({ id: asked, method, params })
       }),
     notify: (method, params) => write({ method, params }),
@@ -555,6 +913,9 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
     if (typeof method !== 'string') {
       const answered = open.get(id)
       open.delete(id)
+      // Before the next line is read, which may already be a later prompt's turn: its promise settles only after.
+      const { capture } = agent
+      if (capture && capture.request === id) capture.answered?.(error === undefined)
       if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code), words(object(error).message)))
       else answered?.resolve(object(result))
     } else if (method === 'session/update') {
@@ -563,6 +924,12 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
       // Nobody asked for what a replay would ask.
       if (agent.isLoading) write({ id, result: { outcome: { outcome: 'cancelled' } } })
       else permission(id, object(message.params))
+    } else if (method === '$/cancel_request' && id === undefined) {
+      // The agent no longer waits on that request: its turn was cancelled, or it was answered elsewhere (0043, S5.5).
+      const { requestId } = object(message.params)
+      const ask = held.get(requestId)
+      held.delete(requestId)
+      if (ask) events.withdrawn(ask)
     } else if (id !== undefined) {
       write({ id, error: { code: -32601, message: 'The Brigade service offers no such method.' } })
     }
@@ -571,6 +938,31 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
   function update({ sessionId, update: given }: Message): void {
     const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)
     const isOwn = typeof sessionId === 'string' && sessionId === agent.session
+    const isCall = kind === 'tool_call' || kind === 'tool_call_update'
+    // Known at once, whoever's turn it is: a permission request may name only its call.
+    if (isCall && (fields.status === 'completed' || fields.status === 'failed')) calls.delete(id)
+    else if (isCall) calls.set(id, { ...calls.get(id), ...fields })
+    const { capture } = agent
+    // A change of the session's mode or settings is no part of what the turn says, so it counts at once.
+    if (isOwn && capture && !SETTING.has(kind)) {
+      const { type, text } = object(fields.content)
+      if (isCall || kind === 'usage_update') capture.isOther = true
+      if (kind === 'agent_message_chunk' && type === 'text' && typeof text === 'string') capture.text += text
+      // Told later, if at all, as it would have been now.
+      capture.held.push(() => live(kind, isOwn, fields))
+      return
+    }
+    live(kind, isOwn, fields)
+  }
+
+  /** An update of the session's, or another's, as it counts for the member: its state, then what it tells. */
+  function live(kind: unknown, isOwn: boolean, fields: Message): void {
+    if (isOwn) heard(kind, fields)
+    tell(kind, isOwn, fields)
+  }
+
+  /** What one update tells: the context, the settings, a piece of the member's message, or that its next piece starts a new one. */
+  function tell(kind: unknown, isOwn: boolean, fields: Message): void {
     if (isOwn && kind === 'usage_update') {
       const used = tokenCount(fields.used)
       const full = tokenCount(fields.size)
@@ -588,8 +980,6 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
       hasSaid = true
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {
       agent.newParagraph()
-      if (fields.status === 'completed' || fields.status === 'failed') calls.delete(id)
-      else calls.set(id, { ...calls.get(id), ...fields })
     }
   }
 
@@ -597,13 +987,13 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
-    // Spec 0039, S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
+    // Spec 0039, S4 and S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
     const once = options.find(option => option.kind === 'allow_once')
-    if (typeof given.name === 'string' && allowed.has(given.name) && once) {
+    if (allows(given) && once) {
       write({ id, result: { outcome: { outcome: 'selected', optionId: once.optionId } } })
       return
     }
-    events.asks({
+    const ask: Ask = {
       kind: words(kind) || 'other',
       title: words(title),
       input: JSON.stringify({ rawInput, locations, content }, null, 2),
@@ -611,6 +1001,8 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
       // A deny always lands (docs/spec/0033-brigade-permission-policy.md, S4.2): reject once, else
       // reject always, else the turn is cancelled. An allow is once, never always.
       answer(allow) {
+        // The agent cancelled it: nothing waits on an answer.
+        if (held.get(id) !== ask) return false
         const kinds = allow ? ['allow_once'] : ['reject_once', 'reject_always']
         const option = kinds.map(kind => options.find(option => option.kind === kind)).find(Boolean)
         if (option) write({ id, result: { outcome: { outcome: 'selected', optionId: option.optionId } } })
@@ -618,9 +1010,13 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, a
           if (agent.session) agent.notify('session/cancel', { sessionId: agent.session })
           write({ id, result: { outcome: { outcome: 'cancelled' } } })
         }
-        return option !== undefined || !allow
+        const isAnswered = option !== undefined || !allow
+        if (isAnswered) held.delete(id)
+        return isAnswered
       },
-    })
+    }
+    held.set(id, ask)
+    events.asks(ask)
   }
 
   return agent

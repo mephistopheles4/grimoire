@@ -27,6 +27,16 @@ test('each table of refusals gives every refusal in it a next step, and no other
   }
 });
 
+test('0043 claim 1: each refusal of a Claude Code start over ACP has its own next step', () => {
+  const keys = ['claudeUnset', 'claudeShape', 'claudeAdapter', 'claudeProgram', 'claudeOld', 'claudeTrust'];
+  for (const key of keys) {
+    assert.equal(typeof REFUSALS[key], 'string', key);
+    assert.equal(nextOf(REFUSALS[key]), REFUSAL_NEXTS[key], key);
+    assert.match(REFUSAL_NEXTS[key], STEP, key);
+  }
+  assert.equal(new Set(keys.map(key => REFUSAL_NEXTS[key])).size, keys.length, 'six steps of their own');
+});
+
 test('the service prints each refusal of a table with its own next step on the line after it', () => {
   const stepsOf = new Map();
   for (const [, whys, nexts] of REFUSAL_TABLES) for (const [key, why] of Object.entries(whys)) stepsOf.set(why, new Set([...(stepsOf.get(why) ?? []), nexts[key]]));

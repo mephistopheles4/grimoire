@@ -156,7 +156,7 @@ export type StartLine = {
 }
 
 /** A line of the service log that is no failure. It holds no input, title, reason or note. */
-export type Noted = { what: string; member?: string; surface?: string }
+export type Noted = { what: string; member?: string; surface?: string; request?: string }
 
 export type Files = {
   /** Every dispatch record on disk. A file there that is none is left alone. */

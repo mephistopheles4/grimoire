@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { envFor } from './claude.ts'
+import { envFor } from './acp.ts'
 
 /** npm's entry file, where Node's own packages put it: beside `node` on Windows, under `lib` elsewhere. */
 function npmEntry(): string | undefined {

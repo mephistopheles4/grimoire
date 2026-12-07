@@ -92,8 +92,8 @@ const MAX_IDLE_EXIT_MINUTES = 1440
 
 export const CLAUDE_CODE = 'claude-code'
 
-/** The harness names the service keeps for its own adapters. */
-const BUILT_IN = ['antigravity', CLAUDE_CODE]
+/** The harness names the service keeps for its own adapters. Claude Code's and Codex's are the owner's to name, as each runs an adapter the owner installs (docs/spec/0043-brigade-claude-on-acp.md, S3.2). */
+const BUILT_IN = ['antigravity']
 
 const isAgent = ([name, command]: [string, unknown]) =>
   /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')
