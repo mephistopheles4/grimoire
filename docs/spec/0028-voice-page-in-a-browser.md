@@ -86,8 +86,9 @@ A call held open by the mod, as for the Brigade panel's presses, would do the sa
 | **Open page** in the mic band, beside the two mutes | A new page opens. The one before it ends, as 0021 has it |
 | `/incantation browser`, for when voice is off | The same. It counts when it was typed at this computer, also in an app that hosts the chat, and not from a phone |
 | `/incantation browser off` and `on` | Switches the opening by itself, for all chats from then on. `$.store` keeps it. The button and the command go on working. It is on at first |
+| `/incantation browser default` | Opens a new page in the default browser even where the Browser pane exists, since the pane keeps the page with its mic off. Typed at this computer only, as `browser` is |
 
-The mod answers the three commands itself, and the model gets no turn. A page counts as there for up to 10 seconds after its tab has closed. A voice start in that time opens none, and **Open page** does. A tab that the browser has put to sleep counts as gone, so a new one opens.
+The mod answers the four commands itself, and the model gets no turn. A page counts as there for up to 10 seconds after its tab has closed. A voice start in that time opens none, and **Open page** does. A tab that the browser has put to sleep counts as gone, so a new one opens.
 
 **Where: in the Browser pane beside the chat, and else in the default browser.**
 

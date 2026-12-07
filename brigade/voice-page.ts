@@ -73,9 +73,9 @@ async function setPageMic($: EngineInterface, asked: 'on' | 'off', origin: { kin
 }
 
 /** What `/incantation`'s args ask of the mod: the page, or whether it opens by itself. Any other text is the skill's. */
-export function voicePageCommand(args: unknown): 'open' | 'on' | 'off' | undefined {
-  const asked = typeof args === 'string' ? /^\s*browser(?:\s+(on|off))?\s*$/i.exec(args) : null
-  return asked ? ((asked[1]?.toLowerCase() as 'on' | 'off' | undefined) ?? 'open') : undefined
+export function voicePageCommand(args: unknown): 'open' | 'default' | 'on' | 'off' | undefined {
+  const asked = typeof args === 'string' ? /^\s*browser(?:\s+(on|off|default))?\s*$/i.exec(args) : null
+  return asked ? ((asked[1]?.toLowerCase() as 'default' | 'on' | 'off' | undefined) ?? 'open') : undefined
 }
 
 /** The ids of this chat that the service was given. A page from before a clear still names the old one. */
@@ -114,11 +114,11 @@ async function openInPane($: EngineInterface, at: Place): Promise<boolean> {
   }
 }
 
-/** Opens a new page: beside the chat, and else in the default browser. Answers what the owner is told. */
-export async function openVoicePage($: EngineInterface): Promise<string> {
+/** Opens a new page: beside the chat, and else in the default browser. With `inDefault`, in the default browser even beside a Browser pane, where the page's mic is off. Answers what the owner is told. */
+export async function openVoicePage($: EngineInterface, inDefault = false): Promise<string> {
   const at = await place($)
   if (at === undefined) return BROWSER_SAYS.noFolder
-  if (await openInPane($, at)) return VOICE_SAYS.beside
+  if (!inDefault && (await openInPane($, at))) return VOICE_SAYS.beside
   const answer = await ask($, at, { open: { session: at.id } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
   if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
@@ -157,8 +157,8 @@ export async function takeStart($: EngineInterface, home: string, now: number): 
 /** Typed at this computer, at the prompt or in an app that hosts the chat. From a phone the page would open where nobody is. */
 const isHere = (origin: { kind?: string } | undefined) => origin?.kind === 'composer' || origin?.kind === 'sdk'
 
-async function reply($: EngineInterface, asked: 'open' | 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
-  if (asked === 'open') return isHere(origin) ? openVoicePage($) : BROWSER_SAYS.elsewhere
+async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
+  if (asked === 'open' || asked === 'default') return isHere(origin) ? openVoicePage($, asked === 'default') : BROWSER_SAYS.elsewhere
   try {
     await $.store.set(PAGE_OFF, asked === 'off')
     return VOICE_SAYS[asked]
@@ -168,7 +168,7 @@ async function reply($: EngineInterface, asked: 'open' | 'on' | 'off', origin: {
 }
 
 export function registerVoicePage(on: On): void {
-  // `browser`, with `on` and `off`, is the mod's. All else goes on to the skill.
+  // `browser`, with `on`, `off` and `default`, is the mod's. All else goes on to the skill.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
     const mic = pageMicCommand(e.args)
     if (mic !== undefined) return { text: await setPageMic($, mic, e.origin) }
