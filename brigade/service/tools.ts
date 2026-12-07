@@ -23,12 +23,10 @@ import type { VoiceBrowser } from '../voice/browser.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import { clientName, hostOf, protocolOf, showsPages } from './wire.ts'
 import type { Message } from './wire.ts'
-import { leftToTakeBack, refusalText } from './words.ts'
+import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
 
 /** What the apps' own hooks call, before and after an edit. It is in no list, so no model sees it. */
 export const ERRORS_SINCE_EDIT = 'errors_since_edit'
-
-const RESTART_WAITS = 'A newer version of the Brigade service is installed. Its restart waits until no member is live.'
 
 type Tool = { name: string; description: string; inputSchema: object; annotations?: object }
 
@@ -84,6 +82,25 @@ const STEERING: Tool[] = [
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
 ]
 
+/** A lead's alone (spec 0017, S3.14). It has no Codex hint, so Codex asks the owner before each call too. */
+const RESTART: Tool = tool(
+  'restart',
+  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
+  {},
+  { confirm: "yes, to restart now. Only on the owner's own words." },
+)
+
+/** What a service tells its tools of a restart that a newer shim asked for. */
+export type Restart = {
+  waits: boolean
+  /** The newest version that asked, when its shim said one. */
+  newer?: string
+  /** The calls not answered yet, the asking one left out. */
+  open(): number
+  /** Restarts once this call is answered. */
+  now(): void
+}
+
 // Codex asks the owner before a call of a tool that says nothing of itself. These change nothing, or what is the lead's alone.
 const CODEX_HINTS = new Map<string, object>([['status', READS_ONLY], ['wait', READS_ONLY], ['read', OWN_STATE]])
 const steeringOf = (who: Caller): Tool[] => (isCodexLead(who) ? STEERING.map(one => (CODEX_HINTS.has(one.name) ? { ...one, annotations: CODEX_HINTS.get(one.name) } : one)) : STEERING)
@@ -93,7 +110,7 @@ const said = (text: string, isError = false) => ({ content: [{ type: 'text', tex
 /** The answer to one JSON-RPC message, or undefined for one that asks for none. */
 export async function answer(
   message: Message | undefined,
-  service: { version: string; restartWaits: boolean; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser; phone: PhoneCalls },
+  service: { version: string; restart: Restart; members: Members; code: Code; edits: EditsCheck; leads: Leads; panel: Panel; seats: Seats; paneKeys: PaneKeys; voice: VoiceBrowser; phone: PhoneCalls },
   who: Caller,
   signal: AbortSignal,
 ): Promise<Message | undefined> {
@@ -114,7 +131,7 @@ export async function answer(
       who.client = clientName(params)
       who.isGreeted = true
       const notes = [
-        ...(service.restartWaits ? [RESTART_WAITS] : []),
+        ...(service.restart.waits ? [RESTART_SAYS.waits(service.version, service.restart.newer)] : []),
         ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : who.client)] : []),
       ]
       return result({
@@ -128,7 +145,7 @@ export async function answer(
       return result({})
     case 'tools/list': {
       const isLead = !who.member && !who.isStranger
-      return result({ tools: [...[...steeringOf(who), ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)), ...panelTools(who)] })
+      return result({ tools: [...[...steeringOf(who), ...CODE_TOOLS].filter(({ name }) => isLead || !LEAD_ONLY.has(name)), ...(isLead ? [RESTART] : []), ...panelTools(who)] })
     }
     case 'resources/list':
       if (hasPanel(who)) return result({ resources: panelResources(who) })
@@ -148,13 +165,14 @@ export async function answer(
       }
       const isCode = CODE_TOOLS.some(({ name }) => name === params.name)
       const isPanel = panelTools(who).some(({ name }) => name === params.name)
-      if (!isCode && !isPanel && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
+      if (!isCode && !isPanel && params.name !== RESTART.name && !STEERING.some(({ name }) => name === params.name)) return error(-32602, 'The Brigade service has no such tool.')
       const args = (params.arguments ?? {}) as Args
       const name = params.name as string
       const from = service.members.leadOf(who, params._meta, name)
       // It acts for nobody, so it installs nothing either.
       if (isCodexLead(who) && 'refused' in from) return result(toResult(from))
       if ('lead' in from && from.lead) service.leads.seen(who, from.lead)
+      if (name === RESTART.name) return result(toResult(restart(who, from, args.confirm, service)))
       if (isPanel) {
         const { data, ...given } = await service.panel.call(name, who, args, signal, params._meta)
         return result({ ...toResult(given), ...(data ? { structuredContent: data } : {}) })
@@ -185,6 +203,17 @@ export async function answer(
     }
   }
   return error(-32601, 'The Brigade service does not know this method.')
+}
+
+function restart(who: Caller, from: { lead?: string } | { refused: string }, confirm: unknown, { version, restart, members }: { version: string; restart: Restart; members: Members }): Answer {
+  if (who.member || who.isStranger) return { refused: REFUSALS.leadOnly }
+  if ('refused' in from) return from
+  if (!restart.waits) return { text: RESTART_SAYS.none(version) }
+  const ending = members.holding()
+  const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open())
+  if (confirm !== 'yes') return { text: RESTART_SAYS.ask(version, restart.newer, ends) }
+  restart.now()
+  return { text: RESTART_SAYS.now(restart.newer, ends) }
 }
 
 function toResult(given: Answer) {
