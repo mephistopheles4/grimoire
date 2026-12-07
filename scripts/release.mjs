@@ -12,7 +12,7 @@
 // replaces both and needs no network.
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -31,6 +31,9 @@ export const RELEASE_BRANCH = 'release/next';
 // with the built-in token starts no workflow, so the job starts these by hand
 // on the release branch (S6, step 3).
 export const RELEASE_CHECKS = ['check.yml', 'skillspector.yml', 'zizmor.yml', 'release-label.yml'];
+// GitHub's words when the Actions setting keeps the token from opening a pull
+// request (S6, step 3).
+const ACTIONS_MAY_NOT_OPEN = /GitHub Actions is not permitted to create or approve pull requests/;
 
 export function bumpVersion(version, level) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version));
@@ -145,6 +148,17 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
   return {
     pull: n => get(`/repos/${repo}/pulls/${n}`),
     events: n => get(`/repos/${repo}/issues/${n}/events?per_page=100`),
+    files: n => get(`/repos/${repo}/pulls/${n}/files?per_page=100`),
+    // A file's text at a commit, or null when it has none there.
+    fileAt: async (path, sha) => {
+      try {
+        const f = await get(`/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${sha}`);
+        return Buffer.from(f.content, 'base64').toString('utf8');
+      } catch (e) {
+        if (e.status === 404) return null;
+        throw e;
+      }
+    },
     pullsOf: sha => get(`/repos/${repo}/commits/${sha}/pulls?per_page=100`),
     headOf: async branch => (await get(`/repos/${repo}/branches/${encodeURIComponent(branch)}`)).commit.sha,
     treeOf: async sha => (await get(`/repos/${repo}/git/commits/${sha}`)).tree.sha,
@@ -172,7 +186,29 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
 export async function labelFor(api, number, ownerId) {
   const pull = await api.pull(number);
   const state = labelState(await api.events(number), { mergedAt: pull.merged_at ?? null, ownerId });
-  return { number, title: pull.title, ...levelOf(state, ownerId) };
+  return { number, title: pull.title, pull, ...levelOf(state, ownerId) };
+}
+
+// A pull request that moves the version (S4). Rule 5 of scripts/check.mjs
+// passes any branch that changes only versions, and a pull request that does
+// cannot edit the base's script, which this check runs. So here: only the
+// release pull request, from RELEASE_BRANCH in this repository, moves the
+// version, and only by one patch, minor or major step from the base's. `read`
+// reads the base's checkout.
+export async function versionMoveProblem({ api, repo, pull, read }) {
+  const [root] = ROOT_MANIFESTS;
+  const files = ((await api.files(pull.number)) ?? []).map(f => f.filename);
+  if (!ROOT_MANIFESTS.some(m => files.includes(m))) return null;
+  const was = versionOf(read(root));
+  const at = await api.fileAt(root, pull.head.sha);
+  const now = at === null ? was : versionOf(at);
+  if (was === now) return null;
+  if (pull.head.ref !== RELEASE_BRANCH || pull.head.repo?.full_name !== repo) {
+    return `it moves the version from ${was} to ${now}, and only the release pull request, from ${RELEASE_BRANCH} in ${repo}, moves it (spec 0040, S4)`;
+  }
+  const steps = LEVELS.map(l => bumpVersion(was, l));
+  if (!steps.includes(now)) return `it moves the version from ${was} to ${now}, which is no one patch, minor or major step (spec 0040, S4)`;
+  return null;
 }
 
 export const gitIn = dir => (...args) => {
@@ -252,12 +288,14 @@ export function message(p) {
   return { headline: `Release ${p.version}`, body: `A ${p.level} release.\n\n${lines.join('\n')}` };
 }
 
-// The release pull request's text. Merging it is the release.
-export function pullText(p) {
+// The release pull request's text. Merging it is the release. It names the
+// job's own commit, so a reader can tell a push on top of it from the release
+// (S9): merge it only at that head.
+export function pullText(p, oid) {
   const m = message(p);
   return {
     title: m.headline,
-    body: `${m.body}\n\nMerging this pull request releases ${p.version}. \`release.yml\` keeps it current with \`main\` after each merge, on the branch \`${RELEASE_BRANCH}\`, and started the required checks on it by hand, because a pull request the workflow's own token opens starts none.`,
+    body: `${m.body}\n\nMerging this pull request releases ${p.version}. \`release.yml\` made its one commit, ${oid}, on \`main\`'s head, keeps it current with \`main\` after each merge on the branch \`${RELEASE_BRANCH}\`, and started the required checks on it by hand, because a pull request the workflow's own token opens starts none.\n\nMerge it only while its head is ${oid}. A release changes nothing but manifest versions: any other file under Files changed, or any other head, means someone pushed onto the branch, so do not merge it.`,
   };
 }
 
@@ -280,7 +318,7 @@ export async function openRelease({ api, repo, branch = 'main', p }) {
   if (await api.refOf(RELEASE_BRANCH)) await api.moveRef(RELEASE_BRANCH, commit.sha);
   else await api.createRef(RELEASE_BRANCH, commit.sha);
 
-  const text = pullText(p);
+  const text = pullText(p, commit.sha);
   const [owner] = repo.split('/');
   const open = (await api.openPulls(`${owner}:${RELEASE_BRANCH}`, branch)) ?? [];
   let number = null;
@@ -295,8 +333,9 @@ export async function openRelease({ api, repo, branch = 'main', p }) {
       status = 'opened';
     } catch (e) {
       // The repository setting "Allow GitHub Actions to create and approve pull
-      // requests" is off. The branch is current; the pull request waits.
-      if (e.status !== 403) throw e;
+      // requests" is off. The branch is current; the pull request waits. Any
+      // other refusal, a 403 for another reason included, fails the run.
+      if (e.status !== 403 || !ACTIONS_MAY_NOT_OPEN.test(e.message)) throw e;
       notes.push(`GitHub refused to open the release pull request (${e.message}).`);
       notes.push(`NEXT: open a pull request from ${RELEASE_BRANCH} into ${branch}, or turn on "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings (the owner's step).`);
       status = 'branch';
@@ -352,7 +391,6 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
     return n;
   };
   const repo = need('GITHUB_REPOSITORY');
-  const planFile = join(env.RUNNER_TEMP ?? root, 'release-plan.json');
   if (cmd === 'label') {
     const api = apiFor({ token: env.GITHUB_TOKEN, repo });
     const ownerId = ownerIdFromEnv();
@@ -376,6 +414,12 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
         say('NEXT: remove the label, or have the owner add it.');
         code = 1;
       }
+      const moved = await versionMoveProblem({ api, repo, pull: one.pull, read: readManifest(root) });
+      if (moved) {
+        say(`Refused: #${number}: ${moved}.`);
+        say(`NEXT: put the version back to the base's; release.yml opens the release pull request from ${RELEASE_BRANCH}.`);
+        code = 1;
+      }
     }
     return code;
   }
@@ -383,8 +427,13 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
     const api = apiFor({ token: env.GITHUB_TOKEN, repo });
     const p = await plan({ git: gitIn(root), api, ownerId: ownerIdFromEnv(), head: need('GITHUB_SHA'), read: readManifest(root) });
     for (const n of p.notes ?? []) say(`note: ${n}`);
-    writeFileSync(planFile, JSON.stringify(p));
     output('status', p.status);
+    // The open job, which holds the write token, gets the plan as one line,
+    // with no pull request title in it.
+    if (p.status === 'release' || p.status === 'nothing') {
+      const slim = { ...p, prs: (p.prs ?? []).map(({ title, pull, ...x }) => x) };
+      output('plan', Buffer.from(JSON.stringify(slim)).toString('base64'));
+    }
     if (p.status === 'blocked') {
       say('No release: the labels above block it.');
       say('NEXT: fix the labels, then run release.yml by hand.');
@@ -398,7 +447,7 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
   }
   if (cmd === 'open') {
     const api = apiFor({ token: need('GITHUB_TOKEN'), repo });
-    const p = JSON.parse(readFileSync(planFile, 'utf8'));
+    const p = JSON.parse(Buffer.from(need('PLAN'), 'base64').toString('utf8'));
     if (p.status === 'nothing') {
       const closed = await closeStale({ api, repo });
       for (const n of closed) say(`Closed #${n}: a release landed since it was opened, so its bump is out of date.`);

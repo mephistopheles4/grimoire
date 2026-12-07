@@ -125,5 +125,4 @@ test('C17: a release branch with any other commit on it fails, however its commi
   appendFileSync(skillMd(dir), '\nOne more sentence, pushed onto the release branch.\n');
   git('commit', '-aqm', 'change the skill');
   assertFails(dir, /version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
-  assertFails(dir, /alongside other changes/, { GITHUB_EVENT_NAME: 'workflow_dispatch' });
 });

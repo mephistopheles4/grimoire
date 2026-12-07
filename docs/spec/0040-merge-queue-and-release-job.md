@@ -92,6 +92,15 @@ past every check here. Review is the guard for those. This change's own `release
 script yet. Every value from the event reaches the script through `env:`, never
 through `${{ }}` inside `run:`.
 
+**Only the release pull request moves the version.** Rule 5 passes a branch
+that changes nothing but versions (S2), and so would pass one any account
+opened with a version it chose. A pull request like that edits no script or
+workflow, so the base's script here is a real guard for it: when a pull
+request moves the version in `.claude-plugin/plugin.json`, read at its head
+through the API, `release-label` fails unless its head is `release/next` in
+this repository and the new version is one patch, minor or major step from the
+base's. This holds once the owner makes `release-label` a required check (S8).
+
 ## S5. Only the owner sets a major
 
 The script reads the pull request's issue events, every page, and replays the
@@ -118,13 +127,16 @@ can set patch or minor only.
 
 `release.yml` runs on a push to `main` and by hand (`workflow_dispatch`, on
 `main` only), one run at a time (`concurrency: release`, never cancelling a run
-in progress). The checkout has `persist-credentials: false` and
-`fetch-depth: 0`. The job runs on the workflow's own token, with
-`contents: write`, `pull-requests: write`, `actions: write` and `issues: read`.
-It names no environment, reads no secret or variable, and mints no other token.
-The `main` ruleset requires a pull request of that token as of any other, so
-the job cannot write `main`: a release reaches it only as a pull request that
-the owner merges. Its steps:
+in progress). Every checkout has `persist-credentials: false`. It runs on the
+workflow's own token, in two jobs: `plan`, with `contents`, `pull-requests` and
+`issues` read, and `open`, with `contents`, `pull-requests` and `actions`
+write, which runs only the checkout and `scripts/release.mjs open`, on the
+runner's own Node, so no setup action gets the write token. The plan reaches
+`open` as one job output, with no pull request title in it. The workflow names
+no environment, reads no secret or variable, and mints no other token. The
+`main` ruleset requires a pull request of that token as of any other, so the
+workflow cannot write `main`: a release reaches it only as a pull request that
+someone merges. Its steps:
 
 1. **Plan**: `node scripts/release.mjs plan`. It writes nothing.
    - The last release is the newest first-parent commit on `main` that moved
@@ -157,11 +169,13 @@ the owner merges. Its steps:
 3. **The release pull request**: GitHub keeps one open pull request per head
    and base, so the open pull request from `release/next` into `main`, when
    there is one, is retitled `Release <version>` with the same body; when none
-   is open, the job opens it. Opening it needs the repository setting "Allow
+   is open, the job opens it. Its body names the job's commit and says to merge
+   it only while that commit is its head, and that any file but manifests
+   under Files changed means someone pushed onto the branch. Opening it needs the repository setting "Allow
    GitHub Actions to create and approve pull requests" (S8). With it off,
-   GitHub refuses with 403, and the run says on a `NEXT:` line to open the
+   GitHub refuses with 403 and its own words for that setting, and the run says on a `NEXT:` line to open the
    pull request from `release/next` by hand or turn the setting on; any other
-   refusal fails the run.
+   refusal, a 403 for another reason included, fails the run.
 4. **The required checks**: a push or a pull request made with the workflow's
    own token starts no workflow, so the job starts `check.yml`,
    `skillspector.yml`, `zizmor.yml` and `release-label.yml` on `release/next`
@@ -174,7 +188,8 @@ When the plan finds an empty range and a release pull request is still open,
 because a release landed another way, the job closes it, so the open one is
 never out of date.
 
-`release-label`, started by hand, has no pull request in its event: it judges
+`release-label`, started by hand, checks out `main` and runs its script,
+whatever ref it was started on. It has no pull request in its event: it judges
 each open pull request whose head is the commit it runs on, and passes with a
 note when there is none, so its green check never stands for a pull request it
 did not read.
@@ -224,13 +239,19 @@ any of them was already set, the owner removes it; the job reads none.
 opens by itself, and each run's summary shows the version and the pull
 requests it would release.
 
+**Before the `main` ruleset ever requires an approving review,** turn the
+setting of step 1 off (S9).
+
 ## S9. Trade-offs
 
 - **Release cadence against queue churn.** Each release still moves `main`
   through the queue, and the job moves `release/next` after every merge, so
   its checks run again each time. The owner asked for releasing often
   (driver: "releasing updates constantly"); the release pull request lets the
-  owner pick when, so the churn is the checks on one branch, accepted.
+  owner pick when, so the churn is the checks on one branch, accepted. A
+  release pull request waiting in the merge queue leaves it whenever another
+  merge lands first, because the job moves its head; with merges coming fast,
+  it goes back in after the run, or the owner releases at a quiet moment.
 - **Pull requests from Actions, against opening them by hand.** The setting
   that lets the job open the release pull request also lets any workflow
   whose token has `pull-requests: write` open or approve one, a workflow a
@@ -240,14 +261,22 @@ requests it would release.
   off, the job still keeps `release/next` current and the pull request is
   opened by hand. The pick is the owner's, at S8 step 1.
 - **One branch moved by force.** The job drops whatever is on
-  `release/next` and moves it to its own commit each run. Anyone who can push
-  can push there between runs; rule 5 then fails the release pull request,
-  because the branch taken whole no longer changes versions alone, and the
-  next run moves it back. No other branch is ever written.
-- **A wider token on `main`.** The job's token can write contents, pull
-  requests and Actions runs. It reaches `main` only as a pull request, and it
-  runs only the merged `scripts/release.mjs`, so review of that file is the
-  guard, as for every workflow on `main`.
+  `release/next` and moves it to its own commit each run. No other branch is
+  ever written. No ruleset covers `release/next`, so anyone who can push can
+  push there between runs, and the next run moves it back only after the
+  next merge. A pushed commit that leaves `scripts/check.mjs` and the
+  workflows alone fails rule 5, because the branch taken whole no longer
+  changes versions alone; one that also edits them can make every check pass,
+  as on any branch. So the guard is the merge itself: the pull request names
+  the job's commit, and is merged only while that commit is its head, which a
+  merge can pin by the head it names. A session merges it only at that head;
+  the owner reads the head before merging.
+- **A wider token on `main`, held by one job.** The `open` job's token can
+  write contents, pull requests and Actions runs. It runs only the pinned
+  checkout and the merged `scripts/release.mjs`, on the runner's own Node;
+  the `plan` job and its setup action hold a read-only token. It reaches
+  `main` only as a pull request, so review of that script is the guard, as
+  for every workflow on `main`.
 
 ## S10. Claims
 
@@ -269,5 +298,7 @@ requests it would release.
 - **C17.** A branch that changes the three root manifests' versions and nothing else passes `check`; one that also changes anything else fails, however its commits split it; in a merge group a pull request queued behind the release is held to the release's version.
 - **C18.** The job makes one commit on `main`'s head, moves only `release/next` to it, and keeps one release pull request open: it opens one when none is, retitles the open one otherwise, and closes one left open after a release landed another way.
 - **C19.** The job starts `check`, `scan`, `audit` and `release-label` by hand on `release/next`; `release-label` started by hand judges each open pull request whose head is its commit, and only those.
-- **C20.** With the Actions setting off, the run keeps `release/next` current and says on a `NEXT:` line how to open the pull request; any other refusal fails the run.
+- **C20.** With the Actions setting off, the run keeps `release/next` current and says on a `NEXT:` line how to open the pull request; any other refusal, a 403 for another reason included, fails the run.
+- **C21.** A pull request that moves the root version fails `release-label` unless its head is `release/next` in this repository and the new version is one patch, minor or major step from the base's.
+- **C22.** The release pull request's body names the job's commit and says to merge it only at that head; only the `open` job holds a write token, and it runs no setup action.
 - **C10.** Done, by the owner, after S8: a release pull request opens after a merge, its required checks run, and merging it through the queue moves the version on `main`, with no secret in the repository and no bypass on the `main` ruleset.

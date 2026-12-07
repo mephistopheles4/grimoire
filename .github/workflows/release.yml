@@ -9,7 +9,10 @@
 #
 # **The workflow's own token, nothing stored.** No app, no key, no secret, no
 # environment, and no bypass of the main ruleset: the token cannot push to
-# main, so the release reaches main only as a reviewed pull request.
+# main, so the release reaches main only as a pull request someone merges. The
+# ruleset requires no approving review, so the guard is the merge itself: the
+# pull request names the job's commit, and is merged only at that head (S9).
+# The plan job reads only; the open job alone holds the write token.
 #
 # **One branch, one pull request.** The job makes one commit on main's head
 # and moves release/next to it by force, in one ref update; it writes no other
@@ -52,21 +55,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  # Reads only. The plan reaches the open job as one output line.
+  plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
-      # contents: the release commit and the release/next ref. The main
-      # ruleset still requires a pull request, so this token cannot write main.
-      contents: write
-      pull-requests: write
-      # actions: start the required checks on release/next.
-      actions: write
+      contents: read
+      pull-requests: read
       issues: read
+    outputs:
+      status: ${{ steps.plan.outputs.status }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       # fetch-depth: 0, because the plan walks main's history back to the last
-      # release. persist-credentials: false: git only reads here, and every
-      # write goes through the API.
+      # release. persist-credentials: false: git only reads here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -81,8 +83,26 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ github.repository_owner_id }}
         run: node scripts/release.mjs plan
+
+  # Writes. The write token reaches the checkout and this one script, and no
+  # other action: Node comes from the runner image, so no setup action holds it.
+  open:
+    needs: plan
+    if: needs.plan.outputs.status == 'release' || needs.plan.outputs.status == 'nothing'
+    runs-on: ubuntu-24.04
+    permissions:
+      # contents: the release commit and the release/next ref. The main
+      # ruleset still requires a pull request, so this token cannot write main.
+      contents: write
+      pull-requests: write
+      # actions: start the required checks on release/next.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Open or update the release pull request
-        if: steps.plan.outputs.status == 'release' || steps.plan.outputs.status == 'nothing'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
         run: node scripts/release.mjs open
