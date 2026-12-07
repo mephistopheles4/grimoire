@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.44.0
+Version: 2.45.0
 Kind: skill
 Level: Thorough
 
