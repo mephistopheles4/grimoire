@@ -532,13 +532,19 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     return { data: { person: named.person, isGuest: named.isGuest } }
   }
 
-  /** A phone's view of the page, with who holds the mic (S6.7): this phone, another by its names, or none. */
+  /**
+   * A phone's view of the page, with who holds the mic (S6.7): this phone, another by its names, or none. A phone
+   * marked **This is me** goes by the owner's display name and `(host)`, when one is set, as in the band's and the
+   * popup's lists (`shownPhones`, S6.8.3).
+   */
   function withMic(answer: object, phone: Phone): object {
     const data = (answer as { data?: unknown }).data
     if (sound === undefined || typeof data !== 'object' || data === null) return answer
     const holder = sound?.holder()
     const held = holder === undefined ? undefined : store.list().find(p => p.id === holder)
-    return { ...answer, data: { ...data, phoneMic: { isMine: holder === phone.id, ...(held && holder !== phone.id ? { who: `${held.person} on "${held.phone}"` } : {}) } } }
+    const owner = store.owner()
+    const person = held?.mine && owner ? `${owner} (host)` : held?.person
+    return { ...answer, data: { ...data, phoneMic: { isMine: holder === phone.id, ...(held && holder !== phone.id ? { who: `${person} on "${held.phone}"` } : {}) } } }
   }
 
   // --- the WebSocket (S6.3, S7.5) ---

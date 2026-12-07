@@ -1209,6 +1209,25 @@ test('claim 6, S6.7: one phone at a time holds the mic; another takes it over, a
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false, who: 'Omar on "Galaxy"' });
 });
 
+test('claim 14, S6.7: another phone names the owner\'s phone that holds the mic as the display name with (host), and by its typed name with none set', async t => {
+  const home = join(work, `home-${places}`);
+  const { pipe, heard } = await fakeListener(home);
+  t.after(() => pipe.close());
+  const { access, port } = await serve({ home });
+  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
+  const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
+  t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
+  access.mark(access.status().phones.find(p => p.person === 'Omar').id, true);
+  await omar.call({ tool: 'phone_take' });
+  await until(() => heard.takes.length === 1, 'the take reaches the listener');
+  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false, who: 'Omar on "Galaxy"' }, 'with no display name, the typed name');
+  assert.equal(access.setOwnerName('Ali'), undefined);
+  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false, who: 'Ali (host) on "Galaxy"' });
+  assert.deepEqual((await omar.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true }, 'the holder\'s own page names no one');
+  access.mark(access.status().phones.find(p => p.person === 'Omar').id, false);
+  assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: false, who: 'Omar on "Galaxy"' }, 'marked not-me, no (host)');
+});
+
 test('claim 7: the holder leaving, its socket closing, or its disconnection lets go of the mic; the listener ending tells the phone', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
