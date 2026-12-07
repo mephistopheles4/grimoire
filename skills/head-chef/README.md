@@ -11,7 +11,8 @@ actions by hand: starting a session, managing its context, handing work to
 another session, and archiving it. head-chef takes care of those, so you can
 stay on the bigger picture, keep its direction, and step in where you need to.
 
-head-chef makes one Claude Desktop session the **head chef**: the lead of a
+head-chef makes one chat in Claude Desktop, the Codex app or Antigravity the
+**head chef**: the lead of a
 **brigade**, the sessions it starts. Unlike a subagent or a workflow, every
 session it starts is one you can talk to directly, at any time. When and why
 to start a session comes from your own process or your request.
@@ -19,7 +20,8 @@ to start a session comes from your own process or your request.
 ## The words it uses
 
 - **Head chef:** the session this skill runs in, which leads the others.
-- **Lead:** the Desktop session the head chef runs in.
+- **Lead:** the session the head chef runs in: a Claude Desktop session, or a
+  chat in the Codex app or Antigravity.
 - **Brigade:** the sessions the lead started.
 - **Name-back:** the list the head chef shows before an act that cannot be
   undone, naming exactly what it will touch.
@@ -44,6 +46,13 @@ tool is part of the plugin. It offers the Desktop start then.
 It needs Claude Code, Claude Desktop, git, and the GitHub command line (`gh`)
 installed and signed in. The background start needs Claude Code 2.1.328 or
 later, which the Brigade service runs through an ACP adapter it installs itself.
+
+In the Codex app or Antigravity, with grimoire installed there as a plugin, a
+chat leads with the Brigade service's own tools: it starts and stops members
+with the service's `start` and `stop`, and reads their reports with `wait` and
+`read`. It has no warning band, context figures, usage figures or Desktop
+route there: it says the warning in chat once, and tells you once that it
+cannot read those figures.
 
 Then, in Claude Desktop, ask for work to run elsewhere, for example *"start a
 session to build ticket 4 of issue 312, Sonnet medium."* Or type

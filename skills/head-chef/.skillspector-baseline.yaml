@@ -1,8 +1,8 @@
 # SkillSpector baseline for this skill.
 #
 # You are reading this because you scanned this directory before installing
-# what is in it, which is the right thing to do with a skill. Three of
-# SkillSpector's rules fire on the files here. All three are wrong, and this
+# what is in it, which is the right thing to do with a skill. Four of
+# SkillSpector's rules fire on the files here. All four are wrong, and this
 # file says why, so you can disagree with a reason rather than with silence.
 #
 # The first finding is on `README.md`, where a sentence names the `npx skills`
@@ -29,6 +29,12 @@
 # for what waits. That part is accepted on the owner's word (2026-10-28, reworded
 # on 2026-11-04), not a false positive.
 #
+# The fourth, AR2, fires on "no warning" in `README.md` and
+# `references/CONTRACT.md`, where they say that a lead in the Codex app or
+# Antigravity has no warning band or warning tool. The same lines tell the lead
+# to say the permission warning in chat in its place: they add a warning, and
+# suppress none. Each entry names its file and the words "no warning".
+#
 # EA2 is a whole-file entry: it is off for all of `SKILL.md`,
 # `references/CONTRACT.md`, `references/contract.changelog.md` and `README.md`. Review of those files holds what the scan does not.
 # The files here hold no HTML comment and no link-reference line, and the
@@ -39,8 +45,8 @@
 # --show-suppressed.
 #
 # Each entry except TR2 names the one file its rule fired on when the entries were
-# measured, with SkillSpector v2.13.0 on 2026-10-17, and EA2 on
-# 2026-10-21. The path is exact, and the
+# measured, with SkillSpector v2.13.0 on 2026-10-17, EA2 on
+# 2026-10-21 and AR2 on 2026-12-07. The path is exact, and the
 # scanner matches it ignoring letter case. A finding of the same rule in any
 # other file is reported, and it fails this repository's build. That holds for a
 # scan of this skill's own folder. A scanner that ignores `file` applies each
@@ -85,3 +91,11 @@ rules:
   - rule_id: "EA2"
     file: "references/contract.changelog.md"
     reason: "False positive. Texts that describe what an agent may do on its own and give no such instruction: the why text on an edge in an example box file, which a renderer prints for a reader; the labels, headings and comments in a format check, its bindings and its README that name the settings the check warns on because they let an agent act without asking; a step that lists unconfirmed drafts as Proposed without asking about each one, which keeps them unconfirmed until the person agrees; eagle-eye's rule that when the person asks for the box by name, it builds the box without asking again, because the request is the go-ahead; head-chef's cleanup, which at levels 1 and 2 acts at once on the owner's words naming each session, without a second yes; and head-chef's level 3, which acts toward a goal without a per-act word once a press of the slider or the level command sets level 3, and follows the owner's user-level instructions file for what waits: that part is no false positive, and is accepted on the owner's word (2026-10-28; reworded on 2026-11-04 for a press or a level command that sets level 3 at once, on the owner's word, relayed by the lead). And head-chef's README, which tells the owner that a session it starts takes its model and effort on the command line, so there is no approval card to accept: it describes the start the owner asks for, and the head chef starts a session only on the owner's ask, or toward a goal of the owner's that names the work. And the contract skill's README, which tells the person that the skill writes its interview scratch files and renders the hiring page without asking: that part is no false positive, and is accepted on the owner's word (GRIM-49, 2026-11-22), since those are the skill's own scratch files on the person's machine. None of the rest tells an agent to act without the person's say-so."
+  - rule_id: "AR2"
+    file: "README.md"
+    message: "no warning"
+    reason: "False positive. SKILL.md tells the agent that a preview pane may render the page without script, so do not judge it from one. That adds a caveat; it does not suppress one. And head-chef's lines for a lead in the Codex app or Antigravity, which say there is no warning band or warning tool there and tell the lead to say the permission warning in chat in its place: they add a warning where the band is missing, and suppress none."
+  - rule_id: "AR2"
+    file: "references/CONTRACT.md"
+    message: "no warning"
+    reason: "False positive. SKILL.md tells the agent that a preview pane may render the page without script, so do not judge it from one. That adds a caveat; it does not suppress one. And head-chef's lines for a lead in the Codex app or Antigravity, which say there is no warning band or warning tool there and tell the lead to say the permission warning in chat in its place: they add a warning where the band is missing, and suppress none."
