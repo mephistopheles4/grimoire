@@ -11057,7 +11057,8 @@ test('543 C6: a folder that is not a main checkout, or whose origin is another r
   expect((await startTool($)).text).toBe(refusedStart(NOT_MAIN))
   w.drop(`${parent}${SEP}.git`)
   expect(runs()).toEqual([])
-  for (const stdout of ['https://github.com/someone/else.git\n', 'git@gitlab.com:mephistopheles4/grimoire\n', 'https://token@github.com/mephistopheles4/grimoire\n', 'https://github.com/mephistopheles4/grimoire\nhttps://github.com/x/y\n']) {
+  for (const stdout of ['https://github.com/someone/else.git\n', 'git@gitlab.com:mephistopheles4/grimoire\n', 'https://token@github.com/someone/else\n', 'https://github.com/mephistopheles4/grimoire\nhttps://github.com/x/y\n']) {
+    // 0046 S2.5: https userinfo is dropped before the compare, so a token origin is refused only for another repository.
     out.origin = asRun(stdout)
     const r = await startTool($, { name: `n${runs().length}` })
     expect(r.text).toBe(refusedStart(stdout.split('\n').length > 2 ? NOT_READ : NOT_MAIN))
