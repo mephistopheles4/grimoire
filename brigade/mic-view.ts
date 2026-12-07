@@ -93,11 +93,18 @@ export const commandFile = (home: string): string => runFile(home, 'command')
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 
-/** `phone` while a phone holds the mic, `left` once it left; no file is the PC's own mic (docs/spec/0034-incantation-from-a-phone.md, S8.3). */
+/**
+ * `phone` while a phone holds the mic, `left` once it left; no file is the PC's own mic (docs/spec/0034-incantation-from-a-phone.md, S8.3).
+ * `page` while the PC's Incantation page holds it, and `page-left` once the page let go and the PC's own mic holds it again (docs/spec/0044, S4.5).
+ */
 export const micFile = (home: string): string => runFile(home, 'mic')
 export const PHONE_LEFT = "The phone left. Unmute here to use this PC's mic."
-/** The band's line for what run/mic holds: only a phone that left has one. */
-export const micNote = (text: unknown): string | null => (typeof text === 'string' && text.trim() === 'left' ? PHONE_LEFT : null)
+export const PAGE_LEFT = "The page let go of the mic, so the PC's mic is used."
+/** The band's line for what run/mic holds: a phone that left, or a page that let go. */
+export const micNote = (text: unknown): string | null => {
+  const word = typeof text === 'string' ? text.trim() : ''
+  return word === 'left' ? PHONE_LEFT : word === 'page-left' ? PAGE_LEFT : null
+}
 
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
