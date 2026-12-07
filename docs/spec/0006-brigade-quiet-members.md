@@ -246,9 +246,9 @@ went idle a few minutes ago, so it is warm.
 - **Left as they are, and why.** ADR 0013 says the lead subscribes to a twin's
   local row: it records its time, and this spec supersedes that line without
   rewriting the ADR. `brigade/send.ts`'s refusals ("nothing was sent and
-  nothing subscribed") stay: the mod still readdresses any subscription
-  another configuration makes. `docs/security/brigade.md`'s row for that
-  readdress stays for the same reason.
+  nothing subscribed") stay: the mod still checks any subscription another
+  configuration makes. GRIM-298 later replaced its readdress with a refusal
+  that names the row on this machine, so the mod no longer rewrites a send.
 
 ## S6. Security
 
