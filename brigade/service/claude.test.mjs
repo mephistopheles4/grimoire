@@ -324,7 +324,7 @@ test('claim 17: a program runs in its folder, and the install\'s own gives its e
   assert.ok(!existsSync(file));
 });
 
-test('S5.2 and claim 20: a lead on another harness starts by the records, under the limits, and can stop the member but not write to it', LIMIT, async () => {
+test('S5.2 and claim 20: a lead on another harness starts by the records, under the limits, can stop the member and send to its inbox, but not read it', LIMIT, async () => {
   await serve({ maxMembers: 1 });
   const lead = await asLead();
   const told = await lead.call('start', fields());
@@ -688,7 +688,7 @@ test('spec 0038 claims 6 to 9 and 11: a Claude Code member\'s inbox goes beside 
   const beside = { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: both } };
   assert.deepEqual(await handOff(member, 'tool'), beside);
   assert.deepEqual(await handOff(member, 'tool'), beside, "the hook's second call");
-  assert.equal(await handOff(member, 'stop'), undefined, 'a stop is not handed the tool call's answer');
+  assert.equal(await handOff(member, 'stop'), undefined, "a stop is not handed the tool call's answer");
   await new Promise(done => setTimeout(done, 2100));
   assert.equal(await handOff(member, 'tool'), undefined, 'handed once');
   assert.equal(await handOff(member, 'stop'), undefined, 'an empty inbox lets it stop');
@@ -705,8 +705,9 @@ One more.` } }, 'beside a tool call it goes all the same');
 
   sessions = [row('ab12cd34', 'blocked', alive)];
   await until(() => worker().state === 'idle');
-  assert.equal(await acp.call('send', { member: 'worker', message: 'Still there?' }), INBOX_SAYS.idle('worker'));
-  assert.match(await lead.call('status'), /"name":"worker".*"heldMessages":1/);
+  assert.equal(await acp.call('send', { member: 'worker', message: 'Still there?' }), INBOX_SAYS.capped('worker'), 'idle, and past the cap');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Wake when you can.' }), INBOX_SAYS.idle('worker'), "a lead's message is not capped");
+  assert.match(await lead.call('status'), /"name":"worker".*"heldMessages":2/);
 });
 
 test('spec 0038 S5.5: a Claude Code member started before members had an inbox is refused a message, which nothing would hand it', LIMIT, async () => {
