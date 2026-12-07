@@ -27,7 +27,7 @@ export type Member = {
   state: string
   stateAt: number
   heartbeat: number
-  /** The job id of a Claude Code member started before the move to ACP, which a roster card may hold as `bgId`. It is read, never written. */
+  /** The job id of a Claude Code member started before the move to ACP, which an older roster card may hold as `bgId`. It is read, never written. */
   job?: string
   /** The link to a Codex member's chat (`chatLink`). It is for the host's opener alone, so it goes into no state, tool answer or text. */
   chat?: string
@@ -199,10 +199,11 @@ export const memberWord = (m: Member, now: number): string => (isLive(m) && now 
 /** Whether a member lives, or ended under a day ago. */
 const isRecent = (m: Member, now: number) => isLive(m) || now - m.stateAt < ENDED_SHOWN_MS
 
-/** The member a roster card is about: the one whose job it holds, else the recent one with its title, a live one first and then the newest. */
+/** The member a roster card is about: the one whose member id or job it holds, else the recent one with its title, a live one first and then the newest. */
 export function memberOf(card: { title: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): Member | undefined {
   if (card.desktopId !== undefined) return undefined
-  const same = members.filter(m => (card.bgId === undefined ? m.name === card.title && isRecent(m, now) : m.job === card.bgId))
+  // A `bgId` is the member id the start answered (GRIM-298), or an older card's job id.
+  const same = members.filter(m => (card.bgId === undefined ? m.name === card.title && isRecent(m, now) : m.id === card.bgId || m.job === card.bgId))
   return same.sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.stateAt - a.stateAt)[0]
 }
 

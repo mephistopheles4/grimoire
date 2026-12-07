@@ -20,6 +20,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { Member } from './dispatch.ts'
+import {
+  memberNamed,
+// @ts-ignore TS5097: Node needs the extension.
+} from './reminder.ts'
 import type { Card } from './types'
 import type { SessionRow } from './roster.ts'
 
@@ -54,6 +58,8 @@ export type Watch = {
   armed: Set<string>
   /** The watch's own cards at the last complete read of the records. */
   loose: Set<string>
+  /** The member id of each card given a row from a dispatch record, for the note to name (GRIM-298). */
+  ids: Map<string, string>
   /** When the last note went. */
   lastNote?: number
 }
@@ -69,6 +75,7 @@ export const newWatch = (): Watch => ({
   fromRecord: new Set(),
   armed: new Set(),
   loose: new Set(),
+  ids: new Map(),
 })
 
 /** A note the poll found: its text, and each card it names with the window
@@ -125,15 +132,15 @@ export function heardFrom(w: Watch, cards: readonly Card[], matched: ReadonlyMap
 }
 
 /** The note's text for these titles: those that pass the title check, at
- *  most ten, and a count for the rest. Nothing else from the roster or a
- *  session reaches it. */
-export function quietNote(titles: readonly string[], namesServiceMember = false): string {
+ *  most ten, each with its member id when `ids` holds one in its shape, and a
+ *  count for the rest. Nothing else from the roster or a session reaches it. */
+export function quietNote(titles: readonly string[], namesServiceMember = false, ids: ReadonlyMap<string, string> = new Map()): string {
   const shown = titles.filter(t => TITLE.test(t)).slice(0, MAX_TITLES)
   const rest = titles.length - shown.length
   const who =
     shown.length === 0
       ? `${rest} ${rest === 1 ? 'member' : 'members'}`
-      : `${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`
+      : `${shown.map(t => memberNamed(t, ids.get(t))).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`
   return `Brigade (plugin note): ${who} went idle or stopped with no report since your last message. Ask each once, as head-chef's "Sending and idle notices" says.${namesServiceMember ? ` ${READ_FIRST}` : ''}`
 }
 
@@ -187,6 +194,7 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
   }
   const all = [...cards, ...loose]
   const fromRecord = new Set<string>()
+  const ids = new Map<string, string>()
   for (const c of all) {
     if ((matched.get(c.title) ?? []).length > 0) continue
     if (!complete) {
@@ -196,6 +204,7 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
     const m = memberOf(c, members, now)
     if (m === undefined) continue
     fromRecord.add(c.title)
+    ids.set(c.title, m.id)
     const idle = ENDED.has(m.state)
     rows.set(c.title, [{ name: m.name, status: idle ? 'idle' : m.state, updatedAt: m.stateAt }])
     if (idle) w.sent.set(c.title, Math.max(w.sent.get(c.title) ?? -Infinity, m.stateAt - 1))
@@ -203,6 +212,7 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
   if (complete) {
     for (const t of w.fromRecord) if (!fromRecord.has(t) && (matched.get(t) ?? []).length === 0) w.seen.delete(t)
     w.fromRecord = fromRecord
+    w.ids = ids
     w.loose = new Set(loose.map(c => c.title))
   }
   return { cards: all, rows }
@@ -253,7 +263,7 @@ export function quietCheck(w: Watch, cards: readonly Card[], matched: ReadonlyMa
   if (w.lastNote !== undefined && now - w.lastNote < QUIET_GAP_MS) return undefined
   w.lastNote = now
   for (const [title] of quiet) w.pending.add(title)
-  return { text: quietNote(quiet.map(q => q[0]), quiet.some(([title]) => w.fromRecord.has(title))), cards: quiet }
+  return { text: quietNote(quiet.map(q => q[0]), quiet.some(([title]) => w.fromRecord.has(title)), w.ids), cards: quiet }
 }
 
 /** A note's submit resolved with no drop: each card it named is noted for its

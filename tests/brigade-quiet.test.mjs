@@ -186,6 +186,12 @@ test('C6: the note is the fixed text, titles checked and capped at ten, with cou
   assert.match(quietNote(['a b', 'c d']), /^Brigade \(plugin note\): 2 members went idle/);
 });
 
+test('GRIM-298: a member the service runs is named by its title and member id', () => {
+  const id = 'cd'.repeat(16);
+  assert.match(quietNote(['a', 'b'], true, new Map([['a', id]])), new RegExp(`^Brigade \\(plugin note\\): a \\(member ${id}\\), b went idle`));
+  assert.match(quietNote(['a'], true, new Map([['a', 'x y']])), /^Brigade \(plugin note\): a went idle/);
+});
+
 test('C7: the maps keep only cards still in the roster', () => {
   const w = newWatch();
   const { cards, matched } = world(0);
@@ -285,6 +291,14 @@ test('C12, 0043 S7.5: a working card whose Codex, Antigravity or Claude Code mem
     assert.match(note, READ, state);
     assert.equal(pollRecords(w, cards, members, 1000 + 10 * GRACE_MS), undefined, `${state}: once`);
   }
+});
+
+test('GRIM-298: the note names a member seen through its record by its title and member id', () => {
+  const w = newWatch();
+  const id = 'ef'.repeat(16);
+  const members = [{ ...member('build-1', 'idle', 1000), id }];
+  const note = pollRecords(w, [card('build-1', { since: 0 })], members, 1000 + GRACE_MS);
+  assert.match(note, new RegExp(`^Brigade \\(plugin note\\): build-1 \\(member ${id}\\) went idle`));
 });
 
 test('C12, 0043 S7.5: no note while starting, working, waiting or stopped, and a Claude Code record adds a row as any other does', () => {
