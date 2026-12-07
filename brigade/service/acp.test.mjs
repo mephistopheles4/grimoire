@@ -1943,7 +1943,8 @@ test('0043 claim 15: an install that fails, or runs past its time, refuses with 
   // A package whose hash is not the lockfile's: npm ci fails on it.
   npm.ship({ ...entry, integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
   const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 8000 }, null);
-  // Its next step is claim 1's.
+  // Its next step is claim 1's, and names the wait a copy that Windows would not replace needs.
+  assert.match(refusalText({ refused: REFUSALS.claudeInstall }), /\nNEXT: Start it again to retry, or wait until the running Claude Code members end and start it again: on Windows they hold the old copy in place\. If it fails again, /);
   const refusal = `Refused: ${REFUSALS.claudeInstall}.`;
   assert.equal(await runClaude(lead), refusal);
   assert.deepEqual([npm.runs.length, existsSync(installed()), existsSync(`${installed()}.new`), records(), seen()], [1, false, false, [], []]);
@@ -2055,7 +2056,7 @@ test("0043 S3.2: the plugin's lockfile pins every package to the registry by its
     assert.match(entry.integrity ?? '', /^sha512-[A-Za-z0-9+/]{86}==$/, path);
     assert.ok(typeof entry.resolved === 'string' && entry.resolved.startsWith('https://registry.npmjs.org/'), path);
     assert.ok(!entry.link && !entry.hasInstallScript, path);
-    assert.ok(!/^(git|file|link)[+:]|^github:/.test(entry.resolved) && !/^(git|file|link)[+:]/.test(entry.version ?? ''), path);
+    assert.ok(!/^(git|file|link)[+:]/.test(entry.version ?? ''), path);
   }
   assert.equal(lock.packages[`node_modules/${ADAPTER_PACKAGE}`].version, '0.115.0');
 });
@@ -2072,6 +2073,8 @@ test('0043 claim 15: two starts at once run one install, and both wait for it', 
   release();
   const [first, second] = await both;
   assert.ok(first.startsWith('Started worker: ') && second.startsWith('Started second: '), `${first}\n${second}`);
+  // Both waited for the one install, and each says so.
+  assert.ok(first.includes(` ${INSTALLED_FIRST} `) && second.includes(` ${INSTALLED_FIRST} `), `${first}\n${second}`);
   assert.equal(npm.runs.length, 1);
 });
 

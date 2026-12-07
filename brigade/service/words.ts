@@ -433,7 +433,7 @@ export const REFUSAL_NEXTS = {
   codexProgram: 'Ask the owner to install Codex where the service finds it on its PATH, outside the folder, then start it again.',
   program: "Ask the owner to name a program outside the folder for it in the service's settings file.",
   claudeInstall:
-    'Start it again to retry. If it fails again, ask the owner to check that npm reaches its registry, or to name an adapter of their own under agents["claude-code"] in the service\'s settings file.',
+    'Start it again to retry, or wait until the running Claude Code members end and start it again: on Windows they hold the old copy in place. If it fails again, ask the owner to check that npm reaches its registry, or to name an adapter of their own under agents["claude-code"] in the service\'s settings file.',
   claudeShape: 'Ask the owner to write it in the service\'s settings file as ["node", "<full path to dist/index.js>"].',
   claudeAdapter: "Ask the owner to install the adapter outside every repository and name that file in the service's settings file.",
   claudeProgram: "Ask the owner to install Claude Code, or put it on the service's PATH, as an .exe on Windows, then start it again.",
