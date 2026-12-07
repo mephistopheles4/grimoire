@@ -28,7 +28,8 @@ import { phoneVoicePage } from '../voice/page.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
 import { phoneFile } from '../mic-view.ts';
 
-const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
+// macOS's temp folder is long, and a unix socket path there is capped at 104 bytes; the fake listener's socket sits under `work`, so on darwin it goes under /tmp.
+const work = realpathSync.native(mkdtempSync(join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'gbp-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const opened = [];
 afterEach(() => opened.splice(0).forEach(access => access.close()));

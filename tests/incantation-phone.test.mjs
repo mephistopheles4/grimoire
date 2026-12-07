@@ -5,14 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { lineMs, messageOf, micPath, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
-import { heldRig, rig, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
+import { heldRig, rig, shortTmp, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
 import { ensureState } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 
@@ -172,7 +171,7 @@ test('a listener another app holds takes no phone', async t => {
 });
 
 test('S8.2: a line the phone never answers fails once its length and the margin have passed, so the voice goes on', { timeout: 5000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'phone-late-'));
+  const home = mkdtempSync(join(shortTmp(), 'phone-late-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   ensureState(home);
   const pipe = await openPhonePipe({ home, lineMarginMs: 100, on: { take: () => {}, samples: () => {}, leave: () => {}, lost: () => {} } });
@@ -192,7 +191,7 @@ test('S8.2: a line the phone never answers fails once its length and the margin 
 });
 
 test('S8.2: the pipe\'s name and token are new at each start, and a client is told nothing before its token matches', async t => {
-  const home = mkdtempSync(join(tmpdir(), 'phone-fresh-'));
+  const home = mkdtempSync(join(shortTmp(), 'phone-fresh-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   ensureState(home);
   const on = { take: () => {}, samples: () => {}, leave: () => {}, lost: () => {} };
@@ -348,7 +347,7 @@ test('S8.2: run/phone is gone when the listener ends', async t => {
 });
 
 test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak one protocol, both ways', async t => {
-  const home = mkdtempSync(join(tmpdir(), 'phone-ends-'));
+  const home = mkdtempSync(join(shortTmp(), 'phone-ends-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   ensureState(home);
   const heard = { takes: [], samples: [], leaves: 0 };
