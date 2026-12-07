@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.44.0
+Version: 2.45.0
 Kind: skill
 Level: Thorough
 
@@ -1145,7 +1145,9 @@ or the step is in one comment or review, and the issue or pull request link
 otherwise. Take a comment's address only from a comment you or a member posted
 on that issue or pull request, as read back from GitHub through `gh`. When the
 step is on a Linear item, give its identifier alone, such as `PACT-12`, as the
-`link`; `references/roster.md` has its shape.
+`link`. When it is on any other page, such as a Jira or GitLab issue, give that
+page's whole `https://` address as the `link`. `references/roster.md` has the
+shapes.
 
 ### SKILL.md: Leading from the Antigravity or the Codex app
 
@@ -1665,14 +1667,20 @@ the file itself.
   The owner and the name
   follow the `repo` rule below, with no `..` in the name, the number is 1 to 7
   digits with no leading zero, and nothing else is allowed: no other host, no
-  query, no other fragment, no second `#`, no trailing slash. A link that does
-  not fit is refused as a shape. The pane never opens a link until the owner
+  query, no other fragment, no second `#`, no trailing slash. A github.com
+  address that does not fit is no pull request or issue link: it is taken as a
+  plain link, below, if it passes that rule. The pane never opens a link until the owner
   presses it, and shows the repository beside the number.
   When the answer or step is on a Linear item, give its identifier alone as the
   `link`, written whole, such as `PACT-12`: 2 to 10 capital letters or digits,
   the first a letter, then `-` and 1 to 9 digits with no leading zero. The pane
   shows the identifier only, and opens the item's page only when the owner has
   set `GRIMOIRE_LINEAR_SLUG` to the workspace's name in its address.
+  When the answer or step is on any other page, such as a Jira or GitLab issue,
+  give the page's whole `https://` address: a host of lower-case letters, digits,
+  `-` and `.`, with no user name or port, and at most 400 characters. The pane
+  shows its host in full, then the start of its path, and opens it only when the
+  owner presses it.
 - Caps: `repo`: the owner 1 to 39 letters, digits or `-`, not starting with `-`;
   the name 1 to 100 letters, digits, `-`, `.` or `_`, not starting with `-`
   or `.`. At most 50 cards and 50 to-dos. No other field, no title twice, no to-do id twice.

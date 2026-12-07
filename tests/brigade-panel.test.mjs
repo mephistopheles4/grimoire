@@ -113,17 +113,17 @@ test('claim 12: the app\'s variables pass only with a plain name, and its colour
   assert.equal(page.body.style.has('--text'), false, 'the set is no longer whole');
 });
 
-test('claim 12: a link opens only on a press, through the app, and only to the two places', async () => {
+test('claim 12, spec 0047: a link opens only on a press, through the app, and only to an https address with no userinfo, port or IP host', async () => {
   const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
-  const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'http://github.com/1', 'javascript:alert(1)'];
+  const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'https://example.atlassian.net/browse/ABC-12', 'http://github.com/1', 'javascript:alert(1)', 'https://u@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x', 'https://jira.example/a/../b', 'https://localhost/x'];
   const { app, find, press } = await openPage({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
   assert.deepEqual(app.links, []);
   let kept = 0;
-  for (const number of [1, 2]) await press(`open pull request PR ${number}`, { preventDefault: () => kept++ });
-  assert.equal(kept, 2, 'the page itself goes nowhere');
-  assert.deepEqual(app.links, urls.slice(0, 2));
-  for (const number of [3, 4, 5]) assert.equal(find(`open pull request PR ${number}`), undefined);
+  for (const number of [1, 2, 3, 4]) await press(`open pull request PR ${number}`, { preventDefault: () => kept++ });
+  assert.equal(kept, 4, 'the page itself goes nowhere');
+  assert.deepEqual(app.links, urls.slice(0, 4));
+  for (const number of [5, 6, 7, 8, 9, 10, 11]) assert.equal(find(`open pull request PR ${number}`), undefined);
 });
 
 test('E6: a link that the app does not open shows its address', async () => {
@@ -1113,12 +1113,12 @@ test('claim 9: in a browser the level goes up and down, with a goal, and a lower
   assert.match(opened.seen(), /the lead was not told\. Send this in its chat:Autonomy level is now 1/);
 });
 
-test('S4.1: in a browser a link is the page\'s own, only to the two places, and tells them nothing of the page', async () => {
+test('S4.1, spec 0047: in a browser a link is the page\'s own, only to an https address with no userinfo, port or IP host, and tells them nothing of the page', async () => {
   const pull = (number, url) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
-  const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'javascript:alert(1)'];
+  const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'https://example.atlassian.net/browse/ABC-12', 'http://github.com/1', 'javascript:alert(1)', 'https://u@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x', 'https://jira.example/a/../b', 'https://localhost/x'];
   const { root, press } = await openInBrowser({ pullRequests: { open: urls.map((url, index) => pull(String(index + 1), url)), draft: [], merged: [], closed: [] } });
   await press('tab-pulls');
-  assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 2).map(url => [url, '_blank', 'noopener noreferrer']));
+  assert.deepEqual(root.querySelectorAll('a').map(node => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
 });
 
 test('S4.3: in a browser the page itself remembers which plan is open', async () => {
