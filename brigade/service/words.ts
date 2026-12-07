@@ -604,8 +604,12 @@ export const START_REFUSALS = { ...NAME_REASONS, spelled: NOT_SPELLED, main: NOT
 const ANOTHER_NAME = 'Start it under another name.'
 
 export const START_REFUSAL_NEXTS = {
+  card: ANOTHER_NAME,
+  session: ANOTHER_NAME,
+  attempted: ANOTHER_NAME,
   worktree: ANOTHER_NAME,
   branch: ANOTHER_NAME,
+  incomplete: 'Start it again in a moment.',
   spelled: 'Give the folder as a plain absolute local path.',
   main: 'Give the main checkout of the repository as the folder.',
   read: 'Check that the folder is there and can be read, then start it again.',

@@ -1687,19 +1687,47 @@ test('0043 claim 10: no file under brigade/ runs claude --bg, claude agents or c
   const brigade = new URL('../', import.meta.url);
   // The code that ships: tests and their fakes are left out.
   const isShipped = name => /\.(?:ts|tsx|mjs|js)$/.test(name) && !/node_modules|\.test\.|(?:^|[\\/])(?:fake-[^\\/]*|stand-in\.mjs)$/.test(name);
-  // Each way the removed code spelled a run, as an argv after the program or as its `ask` helper's arguments, and the hook's names.
+  // The string literals of a file, comments left out: a command line is one of them.
+  const LITERAL = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
+  const literals = text => [...text.matchAll(LITERAL)].map(([, single, double, template]) => single ?? double ?? template).filter(one => one !== undefined);
+  // A literal that is a command line: the program, by name, by path or as a template's value, then the subcommand. Words
+  // that name one for the owner, such as "stop it with claude stop," or "check `claude agents`", start no run, and pass.
+  const COMMAND = /^\s*(?:(?:\S*[\\/])?claude(?:\.exe|\.cmd)?|\$\{[^}]*\})\s+(?:--bg|agents|stop)\b/;
+  // Each way the removed code spelled a run, as an argv after the program, at an argv's head, as its `ask` helper's
+  // arguments or as a command line, and the hook's names. At an argv's head the subcommand is followed by a flag, a
+  // value or the argv's end, so a list of words such as voice's that starts with 'stop' passes.
   const forms = [
-    [/['"]--bg['"]/, 'claude --bg'],
-    [/(?:\bask\(|\[\s*[\w.$'"]+\s*,)\s*['"]agents['"]\s*[,)\]]/, 'claude agents'],
-    [/(?:\bask\(|\[\s*[\w.$'"]+\s*,)\s*['"]stop['"]\s*,/, 'claude stop'],
-    [/\b(?:MEMBER_SETTINGS|PERMISSION_REQUEST|permission_request)\b/, 'the hook settings'],
+    [text => /['"]--bg['"]/.test(text), 'claude --bg'],
+    [text => /(?:\bask\(|\[\s*[\w.$'"]+\s*,)\s*['"]agents['"]\s*[,)\]]/.test(text), 'claude agents'],
+    [text => /(?:\bask\(|\[\s*[\w.$'"]+\s*,)\s*['"]stop['"]\s*,/.test(text), 'claude stop'],
+    [text => /\[\s*['"](?:agents|stop)['"]\s*(?:\]|,\s*(?:['"]--|[\w.$]+\s*[,\]]|\.\.\.))/.test(text), 'a subcommand at the head of an argv'],
+    [text => literals(text).some(one => COMMAND.test(one)), 'a command line'],
+    [text => /\b(?:MEMBER_SETTINGS|PERMISSION_REQUEST|permission_request)\b/.test(text), 'the hook settings'],
   ];
+  const caught = text => forms.filter(([form]) => form(text)).map(([, what]) => what);
+  // Each form catches the spellings it is for, and none of the words that only name a command.
+  for (const [text, what] of [
+    ["const argv = ['agents', '--json', '--all']", 'a subcommand at the head of an argv'],
+    ["const argv = ['stop', job]", 'a subcommand at the head of an argv'],
+    ["const argv = ['agents']", 'a subcommand at the head of an argv'],
+    ["const argv = ['stop', ...rest]", 'a subcommand at the head of an argv'],
+    ["exec('claude stop ' + job)", 'a command line'],
+    ['exec("claude agents --json")', 'a command line'],
+    ['exec(`claude --bg --name ${name}`)', 'a command line'],
+    ['exec(`C:\\\\bin\\\\claude.exe stop ${job}`)', 'a command line'],
+    ['exec(`${program} agents --json`)', 'a command line'],
+  ]) assert.deepEqual(caught(text), [what], text);
+  for (const text of [
+    "const CLOSING = ['stop', 'thats all', 'goodbye']",
+    "const NEXT = 'Ask the owner to stop it with claude stop, or let it ask to rejoin as itself.'",
+    "const NEXT = 'Tell the owner, who can check `claude agents`, and retry nothing.'",
+    'const said = `look for the name ${name} in \\`claude agents\\`, and retry nothing.`',
+    '// runs no `claude agents --json`',
+    "/** The job id of a Claude Code member, which `claude stop` takes. */",
+  ]) assert.deepEqual(caught(text), [], text);
   const files = readdirSync(brigade, { recursive: true }).map(String).filter(isShipped);
   assert.ok(files.some(file => file.endsWith('members.ts')) && files.some(file => file.endsWith('register.tsx')), 'the scan reads the service and the mod');
-  const found = files.flatMap(file => {
-    const text = readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8');
-    return forms.filter(([form]) => form.test(text)).map(([, what]) => `${file}: ${what}`);
-  });
+  const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
   assert.deepEqual(found, []);
 });
 

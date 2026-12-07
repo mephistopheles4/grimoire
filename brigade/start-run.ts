@@ -2,7 +2,7 @@ import {
   folderSpelling, mainCheckout, NOT_MAIN, NOT_READ, ORIGIN_TIMEOUT_MS, originArgv, originMatch, samePath,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start.ts'
-import type { InstallPorts, Platform } from './start.ts'
+import type { InstallPorts, Known, Platform } from './start.ts'
 import type { DecisionLog, MarksFile } from './decisions.ts'
 import type { GhPr } from './roster.ts'
 import type { Pair, Roster } from './types'
@@ -18,15 +18,7 @@ import {
 
 export type StartPorts = Pick<InstallPorts, 'aborted' | 'stat' | 'run' | 'read' | 'program' | 'sleep'>
 
-/** What the caller knows of names already in use. */
-export type Known = {
-  titles: readonly string[]
-  sessionNames: readonly string[]
-  /** Names already tried, lower case. */
-  tried: readonly string[]
-  /** Whether every session file was read. */
-  isComplete: boolean
-}
+export type { Known } from './start.ts'
 
 /** What only the mod's engine holds, sent with a start (S5.2): its own session id and the names in use. It has checked that `lead` is the caller's own name. */
 export type EngineFacts = Known & { session: string }

@@ -24,7 +24,7 @@ import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 import { RECORDED } from './recorded-stats.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
-import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, worktreeFolder } from './start.ts'
+import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, NO_SERVICE, originRefusal } from './start-run.ts'
 import { hmacSha256Hex, keyOf, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
@@ -732,7 +732,8 @@ const BRIGADE_SERVER = 'plugin:grimoire:brigade'
 
 // A stand-in for the Brigade service's answer to the mod's start (docs/spec/0043-brigade-claude-on-acp.md, S3.7): the
 // checkout's checks as brigade/service/checkout.ts runs them, over this world's files and programs, the one-live-name
-// rule, and then a member that starts. What the service runs for it is tested in brigade/service/acp.test.mjs; this
+// rule, the name and note rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
+// member that starts. What the service runs for it is tested in brigade/service/acp.test.mjs; this
 // proves the mod's side alone.
 function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
   const platform = ON_WINDOWS ? 'win32' : 'posix'
@@ -760,7 +761,13 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
     if ('why' in git) return said({ refused: git.why })
     const origin = await originRefusal(ports, git.value, input.folder, input.repository)
     if (origin !== undefined) return said({ refused: origin })
-    if (w.started.some(one => String(one.name).toLowerCase() === input.name.toLowerCase())) return said({ refused: 'name: a live member already has this name' })
+    const live = w.started.map(one => String(one.name))
+    if (live.some(name => name.toLowerCase() === input.name.toLowerCase())) return said({ refused: 'name: a live member already has this name' })
+    const known = { titles: [...engine.titles, ...live], sessionNames: [...engine.sessionNames, input.lead], tried: engine.tried, isComplete: engine.isComplete }
+    const fresh = nameKnown(input.name, known)
+    if ('why' in fresh) return said({ refused: fresh.why })
+    const named = noteNames(input.note ?? '', [...known.titles, ...known.sessionNames], [input.name, input.lead])
+    if ('why' in named) return said({ refused: named.why })
     w.started.push(input)
     return said({ result: `Started ${input.name}: member m${w.started.length}. Folder: ${worktreeFolder(input.folder, input.name, platform)}.` })
   }
@@ -10971,6 +10978,35 @@ test('543 C5/C13: two concurrent calls with one name start one, and set_roster a
   release()
   const [a, b] = await Promise.all([first, second])
   expect([a.ok, b.ok].sort()).toEqual([false, true])
+  expect(starts()).toBe(1)
+})
+
+test('543 C5, 0017 S5.2: a name a card, a live session or an earlier try holds, or an incomplete read of the session files, is refused', async ($, on) => {
+  const { w, starts } = await startWorld(on, $)
+  expect((await call($, { cards: [card('Clash')], todos: [] })).ok).toBe(true)
+  expect((await startTool($, { name: 'clash' })).text).toBe(refusedStart(NAME_REASONS.card))
+  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'Taken', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
+  expect((await startTool($, { name: 'taken' })).text).toBe(refusedStart(NAME_REASONS.session))
+  expect(starts()).toBe(0)
+  expect((await startTool($, { name: 'fresh' })).ok).toBe(true)
+  // The service ends a member that the mod tried: its name stays held by the try.
+  w.started.length = 0
+  expect((await startTool($, { name: 'Fresh' })).text).toBe(refusedStart(NAME_REASONS.attempted))
+  w.ghosts = ['777.json']
+  expect((await startTool($, { name: 'late' })).text).toBe(refusedStart(NAME_REASONS.incomplete))
+  expect(w.asked).toEqual(['clash', 'taken', 'fresh', 'Fresh', 'late'])
+})
+
+test('578 C7, 0017 S5.2: a note naming a live session or a card title is refused, the new member and lead names pass, and a refusal does not hold the name', async ($, on) => {
+  const { w, starts } = await startWorld(on, $)
+  const named = refusedStart(NOTE_REASONS.names)
+  expect((await call($, { cards: [card('Build the start')], todos: [] })).ok).toBe(true)
+  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'grimoire-601', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
+  for (const note of ['Work with grimoire 601 here.', 'Work with GRIMOIRE 601 here.', 'Go with build the start here.', 'Go with Grimoire-601; now.', 'Use (grimoire-601) here.']) {
+    expect((await startTool($, { note })).text).toBe(named)
+  }
+  expect(starts()).toBe(0)
+  expect((await startTool($, { note: 'Work with delta and head chef here.' })).ok).toBe(true)
   expect(starts()).toBe(1)
 })
 

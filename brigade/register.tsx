@@ -3740,7 +3740,8 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
   return done
 }
 
-// The service checks the folder, the name, the note's names, the programs and the origin, then
+// The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
+// members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
 // fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
 async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)

@@ -10,7 +10,7 @@ import { keepPiece } from '../messages.ts'
 import type { Kept } from '../messages.ts'
 import { oneLine, REPO } from '../roster.ts'
 import { coldRefusal } from '../send.ts'
-import { checkInputs, folderSpelling, LEAD, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
+import { checkInputs, folderSpelling, LEAD, nameKnown, NOTE_REASONS, noteNames, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
@@ -803,14 +803,19 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   async function begin(who: Acting, harness: unknown, fields: Args, engine: unknown, signal: AbortSignal): Promise<Answer> {
     const adapter = harnesses.get(harness as string)
     if (!adapter) return { refused: REFUSALS.harness }
+    const facts = engine === undefined ? undefined : engineFacts(engine)
     const isMods = engine !== undefined
-    if (isMods && (!engineFacts(engine) || harness !== CLAUDE_CODE)) return { refused: REFUSALS.input }
+    if (isMods && (!facts || harness !== CLAUDE_CODE)) return { refused: REFUSALS.input }
     // The service cannot know a caller's name, so the one it gives passes by its shape alone.
     const checked = checkInputs(fields, fields.lead)
     if ('why' in checked) return { refused: checked.why === NOTE_REASONS.keys ? REFUSALS.input : checked.why }
     const input = checked.value
     const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
-    const known = { titles: liveNames(), sessionNames: [input.lead], tried: [], isComplete: true }
+    // The mod's start sends what its pane knows of the names in use: the cards, the sessions and its own tries (spec 0017, S5.2).
+    const known = (): Known =>
+      facts
+        ? { titles: [...facts.titles, ...liveNames()], sessionNames: [...facts.sessionNames, input.lead], tried: facts.tried, isComplete: facts.isComplete }
+        : { titles: liveNames(), sessionNames: [input.lead], tried: [], isComplete: true }
     const depth = (who.member?.record.depth ?? 0) + 1
     // The limits, the name and the note.
     const placeRefusal = (): string | undefined => {
@@ -818,10 +823,13 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       if (depth > settings.maxDepth) return REFUSALS.depth
       if (names.length >= settings.maxMembers) return REFUSALS.full
       if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return REFUSALS.name
-      const named = noteNames(input.note ?? '', names, [input.name, input.lead])
+      const now = known()
+      const fresh = facts ? nameKnown(input.name, now) : undefined
+      if (fresh && 'why' in fresh) return fresh.why
+      const named = noteNames(input.note ?? '', facts ? [...now.titles, ...now.sessionNames] : names, [input.name, input.lead])
       return 'why' in named ? named.why : undefined
     }
-    const why = adapter.refusal ? await adapter.refusal(input, known) : await checkoutRefusal(input.folder, input.repository)
+    const why = adapter.refusal ? await adapter.refusal(input, known()) : await checkoutRefusal(input.folder, input.repository)
     if (why) return { refused: why }
     // The checks took a while.
     const waited = (): string | undefined => {

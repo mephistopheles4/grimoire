@@ -1,5 +1,5 @@
 import {
-  foldsCase, LINEAR_ID, pathKey, REPO,
+  foldsCase, LINEAR_ID, oneLine, pathKey, REPO,
   type StatAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
@@ -37,8 +37,12 @@ export const DESCRIPTION =
   'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
+  card: 'name: a roster card already has this name',
+  session: 'name: a live session already has this name',
+  attempted: 'name: already started or tried since the pane loaded',
   worktree: 'name: a worktree folder with this name exists',
   branch: 'name: a branch with this name exists',
+  incomplete: 'name: the session files could not be read whole',
 }
 
 // --- the seven inputs (S2.1) and the note (issue 578) ----------------------------------
@@ -124,7 +128,8 @@ const normalised = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g,
  *  `names` are those names and titles; `own` are the two the fixed line already holds: the new
  *  member's and the lead's. A name is exempt only when it is one of those exactly, in lower case:
  *  a live `grimoire-601` is never exempt for a new member called `grimoire_601`. It needs the
- *  roster, so the service runs it with the names of its live members. */
+ *  roster, so the service runs it with the names of its live members, and for the mod's start with the
+ *  cards' titles and the sessions' names that the mod sends as well. */
 export function noteNames(note: string, names: readonly string[], own: readonly string[]): Checked<true> {
   const skip = new Set(own.map(n => n.trim().toLowerCase()))
   const text = ` ${normalised(note)} `
@@ -133,6 +138,29 @@ export function noteNames(note: string, names: readonly string[], own: readonly 
     if (norm === '' || skip.has(n.trim().toLowerCase())) continue
     if (text.includes(` ${norm} `)) return { why: NOTE_REASONS.names }
   }
+  return { value: true }
+}
+
+/** What the caller knows of the names in use when it starts a member (docs/spec/0017-brigade-service.md, S5.2). */
+export type Known = {
+  /** The roster's card titles. */
+  titles: readonly string[]
+  /** The live sessions' names. */
+  sessionNames: readonly string[]
+  /** Names already tried, lower case. */
+  tried: readonly string[]
+  /** Whether every session file was read. */
+  isComplete: boolean
+}
+
+/** A name that no card, live session or earlier try holds. A worktree folder or a branch is the service's own check. */
+export function nameKnown(name: string, known: Known): Checked<true> {
+  const lower = name.toLowerCase()
+  const same = (title: string) => oneLine(title, 80).toLowerCase() === lower
+  if (!known.isComplete) return { why: NAME_REASONS.incomplete }
+  if (known.titles.some(same)) return { why: NAME_REASONS.card }
+  if (known.sessionNames.some(same)) return { why: NAME_REASONS.session }
+  if (known.tried.includes(lower)) return { why: NAME_REASONS.attempted }
   return { value: true }
 }
 
