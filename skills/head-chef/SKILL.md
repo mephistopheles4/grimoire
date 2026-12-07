@@ -819,7 +819,8 @@ holds there as written, with these differences.
   gives one, ask the owner once, with the model and the effort. Stop a member,
   cleanup's stops included, with the server's `stop` and its name. Codex asks the
   owner to approve each `start` and `stop` call: that approval is not the ask a
-  start needs. There is no Desktop route: a refused start goes as "When a start is
+  start needs. There is no Desktop route: offer it nowhere, a permission mode
+  in the owner's words included, and a refused start goes as "When a start is
   refused" in `references/starting.md` says, with no other route offered.
 - **Your name and the members' reports.** You have no session list. Name yourself
   once, as "Names" in `references/starting.md` says, tell the owner that name, and

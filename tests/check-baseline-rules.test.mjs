@@ -67,6 +67,8 @@ function dropHeadChefAr2(dir) {
   const text = lf(path);
   const at = text.indexOf('  - rule_id: "AR2"\n');
   assert.ok(at > 0, `${path} holds no AR2 entry`);
+  // The AR2 entries are the file's last: an entry after them would drop out of these cases unseen.
+  assert.deepEqual([...text.slice(at).matchAll(/rule_id: "(\w+)"/g)].map(m => m[1]), ['AR2', 'AR2'], `${path}: its AR2 entries are not the last two`);
   writeFileSync(path, text.slice(0, at));
 }
 const ROOT_AR2 = '  - rule_id: "AR2"\n';
