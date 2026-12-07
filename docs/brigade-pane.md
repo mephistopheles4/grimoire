@@ -71,10 +71,11 @@ button left of the `⋯`: **Ask** on an idle row, **Merge** on a done
 row with no `repo` whose pull request `gh` says is open, and **Clean up** on a
 done or stopped row with no pull request or one `gh` says is merged or closed.
 A button puts one line in your prompt box and sends nothing: you read it and
-press Enter, so the yes is still yours. Ask fills `What does <title> need from
+press Enter, so the yes is still yours. Ask fills `What does "<title>" need from
 me?`, Merge fills `Merge PR #<n> in <owner>/<name>.`, and Clean up fills `Show me
-what cleaning up <title> would remove.`, which asks for the list first. A title
-with anything but letters, digits, `.`, `_` or `-`, or over 80 characters, gets no button, and a button does nothing while the box holds a
+what cleaning up "<title>" would remove.`, which asks for the list first. The
+title sits in double quotes, with any `"` or `\` in it escaped. A title over 80
+characters, all white space, or holding a control or other hidden character gets no button, and a button does nothing while the box holds a
 draft (a toast says so). If the box cannot be filled, a toast shows the line to type.
 The terminal, the phone and VS Code draw no button; ask the lead in chat there.
 Tick several rows and a bar at the foot dismisses them together. An idle row has no
