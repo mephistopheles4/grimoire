@@ -163,16 +163,24 @@ read that fails gives reason `read`.
 
 **S3.5 The programs** `node` and the manager are found by `program`, as
 `git` and `claude` are: an absolute path from PATH, never inside the folder,
-and on Windows an `.exe`, never a `.cmd` shim. Not found: reason `program`,
-naming the manager, or `node` when node is the one missing. On the owner's
-Windows host node, pnpm and npm are mise `.exe` shims, found; yarn is not on
-PATH and answers `program`; an npm that comes only with the Node installer
-is `npm.cmd` and answers `program`.
+and on Windows an `.exe`, never a `.cmd` shim. On Windows a manager with no
+`.exe` falls back to `shimEntry` (GRIM-285): below the first PATH entry that
+holds its `.cmd` shim, the fixed script of its own package
+(`node_modules\npm\bin\npm-cli.js`, `node_modules\pnpm\bin\pnpm.cjs`,
+`node_modules\yarn\bin\yarn.js`), then corepack's
+(`node_modules\corepack\dist\pnpm.js` or `yarn.js`), never inside the folder.
+The shim's text is never read. Not found: reason `program`, naming the
+manager, or `node` when node is the one missing. On the owner's Windows host
+node, pnpm and npm are mise `.exe` shims, found; yarn is not on PATH and
+answers `program`; an npm that comes only with the Node installer is
+`npm.cmd`, and its `npm-cli.js` runs.
 
 **S3.6 The install** spawns `[<node>, '-e', INSTALL_WRAPPER, <worktree>,
 <manager>, ...words]` with `cwd` the folder of the node program (outside the
 repository by S3.5, so a version manager's shim for node does not start in the
-worktree), no input, and a 250 s cap.
+worktree), no input, and a 250 s cap. A `<manager>` that is a `.js` or `.cjs`
+script, from `shimEntry`, runs on the wrapper's own node (`process.execPath`),
+so no shim for node starts in the worktree then either.
 `INSTALL_WRAPPER` is a fixed constant in `start.ts`. It builds the child's
 environment from its own, keeping only these names, compared without case:
 `PATH`, `PATHEXT`, `SYSTEMROOT`, `WINDIR`, `COMSPEC`, `SYSTEMDRIVE`, `HOME`,

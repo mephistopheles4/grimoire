@@ -774,8 +774,12 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
   for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused({ codex: wrong }, /^Refused: harness: the command for codex is not a program and one full path/);
   for (const file of [`${adapter}x`, inside]) await refused({ codex: [node, file] }, /^Refused: harness: the adapter's file in the command for codex is not there, or is inside the folder/);
   rmSync(codex);
-  if (WINDOWS) writeFileSync(join(dirname(codex), 'codex.cmd'), '');
   await refused({ codex: [node, adapter] }, /^Refused: harness: Codex itself was not found/);
+  // GRIM-285 F6: npm's .cmd launcher alone gets its own refusal, whose next step names an install with codex.exe.
+  if (WINDOWS) {
+    writeFileSync(join(dirname(codex), 'codex.cmd'), '');
+    await refused({ codex: [node, adapter] }, /^Refused: harness: on Windows Codex was found only as the \.cmd launcher npm installs[^]*NEXT: .*codex\.exe/);
+  }
   assert.deepEqual([seen(), records()], [[], []]);
 });
 
@@ -1350,8 +1354,13 @@ test('0043 claim 1: each refusal of a Claude Code start fires for its case, with
   assert.deepEqual(setup.ran, [], 'no claude runs before the command passes');
 
   rmSync(setup.claude);
-  if (WINDOWS) writeFileSync(join(dirname(setup.claude), 'claude.cmd'), '');
   await refused(setup.harnesses(), 'claudeProgram');
+  // GRIM-285 F6: npm's .cmd launcher alone gets its own refusal, whose next step names the native installer.
+  if (WINDOWS) {
+    writeFileSync(join(dirname(setup.claude), 'claude.cmd'), '');
+    await refused(setup.harnesses(), 'claudeShim');
+    rmSync(join(dirname(setup.claude), 'claude.cmd'));
+  }
   writeFileSync(setup.claude, '');
 
   for (const version of ['2.1.327', '1.9.999', 'not a version', undefined]) {

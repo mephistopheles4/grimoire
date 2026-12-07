@@ -183,6 +183,7 @@ hooks (P6), and anything on macOS or Linux.
    | `claudeShape` | not two entries, or the second not a full path | write it as `["node", "<full path to dist/index.js>"]` |
    | `claudeAdapter` | the file is missing or inside the folder | install the adapter outside every repository and name that file |
    | `claudeProgram` | no `claude` found | install Claude Code, or put it on `PATH` as an `.exe` on Windows |
+   | `claudeShim` | on Windows, only npm's `claude.cmd` found (GRIM-285; `codexShim` for Codex) | install Claude Code with its native installer, which puts `claude.exe` on `PATH` |
    | `claudeOld` | `claude --version` is older than 2.1.328, or unreadable | update Claude Code to 2.1.328 or newer |
    | `claudeTrust` | S3.5 refuses | open Claude Code once in that folder and answer yes to its trust box, then start again |
 

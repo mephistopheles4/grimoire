@@ -506,10 +506,12 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   const shown = await lead.snapshot();
   const { cards: [first, second, third, fourth], pullRequests } = shown;
   assert.deepEqual(looks, [A]);
-  const line = 'What does build-1 need from me?';
+  const line = 'What does "build-1" need from me?';
   assert.deepEqual([first.status, first.word, first.member.state, first.member.harness], ['working', 'idle', 'idle', 'stand-in']);
   assert.deepEqual(first.quickAction, { action: 'ask', label: 'Ask', line, quickDigest: quickDigest('ask', 'build-1', line) });
-  assert.deepEqual([second.quickAction.action, second.member, third.quickAction.line, fourth.quickAction], ['cleanup', undefined, 'Merge PR #8 in owner/repo.', undefined]);
+  assert.deepEqual([second.quickAction.action, second.member, third.quickAction.line], ['cleanup', undefined, 'Merge PR #8 in owner/repo.']);
+  // GRIM-285 F39: a title of two words gets its button, quoted in the line.
+  assert.equal(fourth.quickAction.line, 'What does "two words" need from me?');
   const { lead: owner, worktree, session } = recordOf('build-1');
   assert.equal(session, 'session-of-build-1');
   for (const hidden of [session, 'local_1', 'claude.ai', 'abcd1234', owner.split(':')[0], ...[folder, worktree].map(path => JSON.stringify(path).slice(1, -1))]) assert.ok(!JSON.stringify(shown).includes(hidden), hidden);

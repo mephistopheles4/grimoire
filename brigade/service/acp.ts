@@ -11,7 +11,7 @@ import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
+import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, resolveProgram, samePath, SHIM_ONLY, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { adapterInstall, SHIPPED } from './adapters.ts'
 import type { AdapterInstall } from './adapters.ts'
@@ -153,7 +153,8 @@ function codexCommandRefusal(command: readonly string[], folder: string): string
   const [, file] = command
   if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.codexShape
   if (!isFile(file) || isInside(file, folder)) return REFUSALS.codexAdapter
-  return programOf(['codex'], folder) ? undefined : REFUSALS.codexProgram
+  if (programOf(['codex'], folder)) return undefined
+  return isShimOnly('codex', folder) ? REFUSALS.codexShim : REFUSALS.codexProgram
 }
 
 // The protocol has no trust step, and the adapter marks every folder as trusted, so
@@ -236,8 +237,14 @@ function claudeFileRefusal(command: readonly string[], folder: string): string |
 /** Whether the Claude Code it would run is found, and new enough. */
 async function claudeProgramRefusal(folder: string, runs: typeof run): Promise<string | undefined> {
   const program = claudePath(folder)
-  if (!program) return REFUSALS.claudeProgram
+  if (!program) return isShimOnly('claude', folder) ? REFUSALS.claudeShim : REFUSALS.claudeProgram
   return (await claudeVersion(program, runs)) ? undefined : REFUSALS.claudeOld
+}
+
+/** Whether Windows has the program only as an npm `.cmd` shim, which the adapter cannot be handed as one program. */
+const isShimOnly = (name: string, folder: string): boolean => {
+  const found = programPath(name, folder)
+  return 'why' in found && found.why === SHIM_ONLY
 }
 
 function claudePath(folder: string): string | undefined {

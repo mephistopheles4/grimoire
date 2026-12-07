@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { StatAnswer } from '../roster.ts'
-import { folderSpelling, resolveProgram } from '../start.ts'
+import { folderSpelling, resolveProgram, shimEntry } from '../start.ts'
 import type { InstallPorts, Platform } from '../start.ts'
 import { endGroup, killTree, run } from './processes.ts'
 
@@ -48,6 +48,7 @@ export const nodePorts = (folder: string, signal: AbortSignal): InstallPorts => 
   now: () => Date.now(),
   read: async path => readFileSync(path, 'utf8'),
   program: async name => programPath(name, folder),
+  entry: async name => shimEntry(name, process.env.PATH, PLATFORM, folder, isFile),
 })
 
 function stat(path: string): StatAnswer {

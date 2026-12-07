@@ -12207,7 +12207,7 @@ const QUICK_ROSTER = {
   cards: [card('alpha', { status: 'idle' }), card('beta', { status: 'done', pr: '18' }), card('gamma', { status: 'stopped' })],
   todos: [],
 }
-const QUICK_LINES = ['What does alpha need from me?', 'Merge PR #18 in o/r.', 'Show me what cleaning up gamma would remove.']
+const QUICK_LINES = ['What does "alpha" need from me?', 'Merge PR #18 in o/r.', 'Show me what cleaning up "gamma" would remove.']
 const QUICK_KEYS = [
   ['alpha', 'ask'],
   ['beta', 'merge'],
