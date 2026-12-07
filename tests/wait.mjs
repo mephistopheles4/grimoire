@@ -42,7 +42,12 @@ export const isRunning = pid => {
  * Waits until none of `pids` is running. Check this with a wait, never once right after the act: Windows reports a
  * child's exit late, so a process that is ending can still answer for a moment (GRIM-261).
  */
-export const untilEnded = (pids, what = 'every process has ended', ms = 20000) => until(() => ![pids].flat().some(isRunning), what, ms);
+export const untilEnded = (pids, what = 'every process has ended', ms = 20000) => {
+  const all = [pids].flat();
+  // A pid that is not a number would read as ended with nothing checked.
+  if (!all.length || !all.every(pid => Number.isInteger(pid) && pid > 0)) throw new Error(`untilEnded needs pids, not ${JSON.stringify(pids)}: ${what}`);
+  return until(() => !all.some(isRunning), what, ms);
+};
 
 // macOS caps a unix socket path at 104 bytes (Linux at 108), and a socket a test makes can sit some 70 bytes below the temp
 // folder. So on darwin a temp folder over 32 bytes (the default one is longer) is swapped for /tmp; a short one, as a test
