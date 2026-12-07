@@ -293,6 +293,8 @@ test('claim 4: a phone takes the mic from the page; when it leaves the listener 
   s.send('g');
   await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
   await until(() => r.recorder.signals.length === kills + 1, 'the page takes the mic from the reopened ffmpeg, which closes', 2000);
+  // The accept comes down the pipe after run/mic is written, so it is waited for, not read at once (GRIM-296).
+  await until(() => s.accepts.length === 2, 'the service is told the take is taken', 2000);
   assert.deepEqual(s.accepts, [1, 3], 'each take is answered with its number; the refused ones used none');
 });
 
