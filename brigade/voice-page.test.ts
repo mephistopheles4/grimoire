@@ -261,11 +261,14 @@ describe('the Incantation page', () => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
+    // A second at a time keeps the levels line fresh; one settle at the end is enough, as the band's
+    // reads and asks all run on the clock. A settle each second spent a real second of the 5 s budget (GRIM-237).
     const goOn = async (ms: number) => {
       for (let i = 0; i < ms; i += 1000) {
         w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
-        await pass(w, 1000)
+        await w.clock.advance(1000)
       }
+      await settle()
     }
     await startVoice($, w)
     await band.press({ key: 'hide-band' })
