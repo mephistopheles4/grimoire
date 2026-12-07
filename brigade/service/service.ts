@@ -75,6 +75,8 @@ export type ServiceOptions = {
   home?: string
   /** Here for the tests: the network and the certificate of phone access. */
   phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
+  /** Here for the tests: the switch of docs/spec/0038-brigade-rejoin.md, S6.4, which ships off. */
+  rejoinSends?: boolean
 }
 
 /**
@@ -103,7 +105,7 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, ...webOptions } = {}, home, phone: phoneOptions }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   let restartWanted = false
   /** The version of the newest shim that asked for the restart, when it said one. */
@@ -230,7 +232,7 @@ export async function startService({ place, version, settings, harnesses = new M
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   const opener = makeOpener({ folder: place.folder, platform, start })
