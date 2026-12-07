@@ -6,10 +6,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { assemblePage, HOST_MARK, readPart } from '../brigade/panel/assemble.ts';
@@ -846,6 +847,34 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   assert.equal(new Set(pictures).size, 3, '0029 claim 2: the picture moves');
   const { shown: [bare] } = await run(probed.replace(HOST_MARK, 'codex').replace(/<meta http-equiv[^>]*>/, ''), [{ view: { state: 'elsewhere' } }]);
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
+});
+
+test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voice on has one scroll, the lines\'', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage().html);
+  const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
+  // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
+  // GRIM-276: with the QR code open the bar is taller, and on a short phone the page still has one scroll.
+  const sharing = '<button class="button">Share this room</button><div class="phone-share"><svg viewBox="0 0 37 37"><path d="M0 0h1v1H0z"/></svg><p class="join-code">Code <span class="line">ABCD-EFGH</span></p><p class="small soft">Scan it with another phone.</p></div>';
+  const page = share => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
+    + '<canvas id="creature"></canvas><p class="host small soft">Hosted by Ali</p>'
+    + `<section class="phone-mic"><p class="hint">Where your words go.</p><button class="button main">Stop using this phone</button><p class="soft">This phone has the mic.</p>${share}</section>`
+    + `<main id="page" class="on"><div class="band"><span class="state">Listening</span></div><div class="rest"><div class="home"></div><ol class="lines">${lines}</ol></div></main>`
+    + '<script>const d = document.scrollingElement, l = document.querySelector(".lines");'
+    + 'document.body.dataset.seen = JSON.stringify({ page: d.scrollHeight > d.clientHeight, lines: l.scrollHeight > l.clientHeight });</script>';
+  const folder = mkdtempSync(join(tmpdir(), 'incantation-phone-scroll-'));
+  try {
+    for (const [share, size] of [['', '390,844'], [sharing, '390,844'], [sharing, '375,667']]) {
+      const file = join(folder, 'phone.html');
+      writeFileSync(file, page(share));
+      const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, `--window-size=${size}`, '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const dumped = Buffer.concat(await browser.stdout.toArray()).toString();
+      const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
+      assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, `the lines scroll, and the page does not: ${size}${share ? ', sharing' : ''}`);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 });
 
 // --- multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6) ---
