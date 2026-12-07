@@ -103,7 +103,7 @@ const STEERING: Tool[] = [
 /** A lead's alone (spec 0017, S3.14). It has no Codex hint, so Codex asks the owner before each call too. */
 const RESTART: Tool = tool(
   'restart',
-  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
+  "Restarts the Brigade service as the newer version a plugin update installed, which otherwise waits until no member is live, or from this chat's copy when that is another build of the same version. Without confirm it changes nothing and says what restarting now would end: live members, what they wrote that you have not read, and calls not answered yet. Call it with confirm only on the owner's own words, after they have seen that.",
   {},
   { confirm: "yes, to restart now. Only on the owner's own words." },
 )
@@ -111,6 +111,8 @@ const RESTART: Tool = tool(
 /** What a service tells its tools of a restart that a newer shim asked for. */
 export type Restart = {
   waits: boolean
+  /** The caller's copy is another build of the service's version, which a confirmed restart starts from (GRIM-300). */
+  otherBuild?: boolean
   /** The newest version that asked, when its shim said one. */
   newer?: string
   /** The calls not answered yet, the asking one left out. */
@@ -229,14 +231,15 @@ export async function answer(
 function restart(who: Caller, from: { lead?: string } | { refused: string }, confirm: unknown, { version, restart, members }: { version: string; restart: Restart; members: Members }): Answer {
   if (who.member || who.isStranger) return { refused: REFUSALS.leadOnly }
   if ('refused' in from) return from
-  if (!restart.waits) return { text: RESTART_SAYS.none(version) }
+  if (!restart.waits && !restart.otherBuild) return { text: RESTART_SAYS.none(version) }
   const ending = members.holding()
   const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open())
-  if (confirm !== 'yes') return { text: RESTART_SAYS.ask(version, restart.newer, ends) }
+  // A restart asked for goes as it would. With none, the caller's own copy starts the next service (GRIM-300).
+  if (confirm !== 'yes') return { text: restart.waits ? RESTART_SAYS.ask(version, restart.newer, ends) : RESTART_SAYS.askBuild(version, ends) }
   // The next service resumes the members this one ends now (docs/spec/0041-brigade-resume-acp-member.md, S6.1).
   members.forRestart()
   restart.now()
-  return { text: RESTART_SAYS.now(restart.newer, ends) }
+  return { text: restart.waits ? RESTART_SAYS.now(restart.newer, ends) : RESTART_SAYS.nowBuild(ends) }
 }
 
 function toResult(given: Answer) {
