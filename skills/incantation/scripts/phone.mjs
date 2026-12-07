@@ -16,10 +16,12 @@
 //   down, listener to service   w wav (4-byte line id, then the WAV), x stop (4-byte line id),
 //                               m muted (4-byte take, then 1 when the person's mute at the PC holds
 //                               over the phone, 0 when it no longer does), d dropped (4-byte take: the
-//                               phone or page was let go after the quiet time), r refused (4-byte take:
-//                               the page's take was refused, and the PC's own mic keeps the mic)
+//                               phone or page was let go after the quiet time), a taken (4-byte take:
+//                               the page holds the mic), r refused (4-byte take: the number the page's
+//                               take would have had; whoever held the mic keeps it)
 // A take, `t` or a `g` that is not refused, is counted on each client from 1; `m` and `d` name the take they are about, so the service
-// ignores one that crossed a newer take on the pipe. The service counts each take as not muted, and `m`
+// ignores one that crossed a newer take on the pipe. Every `g` is answered with `a` or `r`; the service sends no page
+// `s` and no later take until the answer arrives, so it counts a `g` only once it knows. The service counts each take as not muted, and `m`
 // goes only when that changes.
 //
 // It keeps no sound, word or tag in a file. Only the newest authenticated client is heard.
@@ -87,7 +89,7 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
 
 /**
  * Makes the pipe and writes `run/phone`. `on` hears the client that holds it:
- * take(tag), pageTake() (true when taken; on false the client is sent `r`), retag(tag), samples(buffer), leave(), and lost()
+ * take(tag), pageTake() (true when taken, and the client is sent `a`; on false it is sent `r`), retag(tag), samples(buffer), leave(), and lost()
  * when it closes. Resolves { play, failAll, muted, dropped, close, isJoined }.
  */
 export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, on }) {
@@ -152,7 +154,8 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
         const wasToldMuted = isToldMuted;
         takes += 1;
         isToldMuted = false;
-        if (on.pageTake?.() === true) return;
+        // Every `g` is answered, `a` taken or `r` refused, so the service numbers it only once it knows (amendment 2).
+        if (on.pageTake?.() === true) return void socket.write(messageOf('a', idOf(takes)));
         takes -= 1;
         isToldMuted = wasToldMuted;
         socket.write(messageOf('r', idOf(takes + 1)));

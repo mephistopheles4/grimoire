@@ -49,7 +49,7 @@ async function service(home) {
   const socket = connect(given.pipe);
   socket.on('error', () => {});
   await once(socket, 'connect');
-  const s = { socket, given, wavs: [], stops: [], mutes: [], drops: [], refusals: [], closed: false, answer: 'p' };
+  const s = { socket, given, wavs: [], stops: [], mutes: [], drops: [], refusals: [], accepts: [], closed: false, answer: 'p' };
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
@@ -62,6 +62,7 @@ async function service(home) {
       if (type === 'm') s.mutes.push({ take: body.readUInt32BE(0), isMuted: body[4] === 1 });
       if (type === 'd') s.drops.push(body.readUInt32BE(0));
       if (type === 'r') s.refusals.push(body.readUInt32BE(0));
+      if (type === 'a') s.accepts.push(body.readUInt32BE(0));
     },
     { max: 1 << 24 },
   );
@@ -99,7 +100,9 @@ async function pageRig(t, options = {}) {
 
 /** The page takes, and the listener has closed ffmpeg. */
 async function takes(r, s) {
+  const answered = s.accepts.length;
   s.send('g');
+  await until(() => s.accepts.length === answered + 1, 'the service is told the take is taken', 2000);
   await until(() => r.recorder.killed, 'ffmpeg closes when the page takes the mic', 2000);
   await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
 }
@@ -290,6 +293,7 @@ test('claim 4: a phone takes the mic from the page; when it leaves the listener 
   s.send('g');
   await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
   await until(() => r.recorder.signals.length === kills + 1, 'the page takes the mic from the reopened ffmpeg, which closes', 2000);
+  assert.deepEqual(s.accepts, [1, 3], 'each take is answered with its number; the refused ones used none');
 });
 
 test('claim 13: with pageMic off the listener refuses g, and ffmpeg keeps the mic', async t => {
@@ -331,6 +335,7 @@ test('S5.3: a refused g is no take: the phone that holds the mic keeps its take 
   s.send('g');
   await until(() => s.refusals.length === 1, 'refused', 2000);
   assert.deepEqual(s.refusals, [2], 'r names the number the take would have had');
+  assert.deepEqual(s.accepts, [], 'a refused take is answered only with r');
   assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
   await until(() => s.mutes.length === 2, 'the unmute is told: the refusal kept what the service knew', 2000);
   assert.deepEqual(s.mutes, [{ take: 1, isMuted: true }, { take: 1, isMuted: false }]);
