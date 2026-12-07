@@ -126,7 +126,6 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
     });
   });
   server.on('error', () => {});
-  rmSync(address, { force: true }); // a socket file left by a killed listener (not on Windows)
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(address, resolve);
