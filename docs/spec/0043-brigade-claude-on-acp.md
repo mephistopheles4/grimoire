@@ -249,7 +249,8 @@ hooks (P6), and anything on macOS or Linux.
    is open, `idle` when it is answered. A turn that Claude Code starts by
    itself (R2), for a peer's `SendMessage`, a task notification or a wakeup,
    makes the member `working` at its first update while no prompt is open,
-   and `idle` at the next `usage_update` while no prompt is open. Its text
+   and `idle` at the `usage_update` that carries `cost`, which P3 showed ends
+   every turn; a `usage_update` mid-turn carries none and changes nothing. Its text
    goes to the member's messages, as a prompt's does. If P3 shows that turn
    ending with no `usage_update`, the ticket stops and asks the lead (S13).
 4. **`stop`** is an ACP stop: `session/cancel`, then the end of the child and
@@ -279,8 +280,10 @@ hooks (P6), and anything on macOS or Linux.
 7. **A service restart** ends a Claude Code member, as it ends every ACP
    member (spec 0017, S3.12); today a background member outlives it. The
    restart of a newer service already waits until no member is live.
-8. **Resume** is GRIM-246's `session/load` for ACP members, which a Claude Code
-   member gets once 246 is on main (M5). This spec builds none of it.
+8. **Resume** is GRIM-246's resume for ACP members (spec 0041), on main
+   since this ticket's merge of main. A Claude Code member's resume sends
+   the same `_meta` as its start (S3.8, S9.1's project servers) and runs the
+   owner's own `claude` again, and starts no Remote Control.
 9. **An adapter that ends** mid-turn, or writes what can't be read, is
    spec 0017's ACP rule: the record goes `failed` with `ended`, and the
    worktree is unlocked.
@@ -348,6 +351,14 @@ flow, so the security pair read revision 2 with the threat model, and reads
 ticket 1's diff.
 
 1. **The folder trust check** moves from Claude Code into the service (S3.5).
+   So does the approval of a project's `.mcp.json` servers, so that a member
+   starts only those the owner approved for that folder. At each `session/new` and resume the service names
+   every `.mcp.json` server of the worktree and the folders above it that the
+   owner has not approved for that folder (its `enabledMcpjsonServers`, or
+   `enableAllProjectMcpServers`, less `disabledMcpjsonServers`) in
+   `_meta.claudeCode.options.settings.disabledMcpjsonServers`; a `.mcp.json`
+   it can't read fails the start. Approvals kept in a folder's
+   `.claude/settings.local.json` are not read, so those servers stay off.
    It refuses at least what `claude --bg` refused: the same list, with an
    exact match.
 2. **The permission route** moves from a hook with a backstop to the ACP
@@ -440,7 +451,7 @@ adapter, as one did for the first probe, it stops and asks the lead.
 | Pull | Side taken | Why |
 | -- | -- | -- |
 | Upkeep against `claude attach` | Upkeep: `attach` is lost | The owner accepted it in the decision |
-| Upkeep against members that outlive the service | Upkeep: a restart ends them (S5.7) | Restarts already wait for no live member; resume comes with GRIM-246 |
+| Upkeep against members that outlive the service | Upkeep: a restart ends them (S5.7) | Restarts already wait for no live member, and the lead can resume one (S5.8) |
 | A deny's reason in the tool's result (today's hook) against one ACP route | One route: the reason comes as the next message (S5.5) | Spec 0033 already accepts this for Codex and Antigravity, and it is cheap to change later (S16.2) |
 | The adapter's own Claude Code against the owner's | The owner's, by `CLAUDE_CODE_EXECUTABLE` (S3.4) | The lag the owner accepted shrinks to the adapter's own code; the CLI is never behind |
 | An install the plugin brings against the owner's | The plugin's, with the owner's setting winning (S3.2) | The owner asked that no user run an npm line; the plugin's lockfile pins the whole tree, which the owner's single-line install did not |
@@ -550,7 +561,6 @@ whole stack in the owner's slot, before it is marked ready.
 
 ## S15. Deferred
 
-- Resume of a stopped Claude Code member: GRIM-246.
 - macOS and Linux: where `claude` and `.claude.json` live there is read by the
   same finders, but nothing was measured. Trigger: the first start of a
   Claude Code member on either.
@@ -562,7 +572,7 @@ Each has a pick the build goes on with, so nothing waits overnight; the owner
 confirms or changes it at the slot of S16.4.
 
 1. **Ending with the service** (S5.7). Pick: accept that a service restart
-   ends every Claude Code member until GRIM-246 lets the lead resume one.
+   ends every Claude Code member, and the lead resumes one (S5.8).
    Restarts already wait for no live member, and the side is the driver's.
 2. **The deny's reason** (S5.5). Pick: keep spec 0033's ACP rule, where the
    reason arrives after the turn. The other way, deny and then
