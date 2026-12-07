@@ -1,6 +1,7 @@
-// The stop tool (issue 516; ADR 0016). brigade/stop.ts holds its envelope with
-// no engine import. The stop by a job id is gone (docs/spec/0043-brigade-claude-on-acp.md,
-// S6). brigade/register.tsx wires the tool to the engine, and the later tests here
+// The stop tool (issue 516; ADR 0016). brigade/stop.ts holds its envelope and its
+// words with no engine import. The tool stops a member through the Brigade service,
+// by the member and not a job id (docs/spec/0043-brigade-claude-on-acp.md, S7.2).
+// brigade/register.tsx wires the tool to the engine, and the later tests here
 // read its text for that wiring, and for what the mod must no longer hold: a
 // removal command, a window, the typed cleanup commands, or the other package's name.
 
@@ -24,7 +25,7 @@ const between = (from, to) => {
 // The statements of a slice: each line trimmed, comments and blank lines left out.
 const live = text => text.split('\n').map(l => l.trim()).filter(l => l !== '' && !l.startsWith('//'));
 
-test('C2, 0043 S6: the stop tool refuses a subagent, keeps its guards, and past them refuses in fixed words: it reads no file, runs nothing and asks the service nothing', () => {
+test("C2, 0043 S7.2: the stop tool refuses a subagent, keeps its guards, and past them stops the card's member through the service's stop, by its id: it reads no session file and runs nothing", () => {
   const stop = between('async function stopBackground', '// end stopBackground');
   // Every live line, in order, up to each refusal's fixed rule: no guard can be commented out and no exit added.
   const lines = live(stop).map(l => l.replace(/return refuseStop\(.*\)$/, 'return refuseStop(…)'));
@@ -37,11 +38,25 @@ test('C2, 0043 S6: the stop tool refuses a subagent, keeps its guards, and past 
     'if (!(await paneOpen($))) return refuseStop(…)',
     'const { title } = input',
     "if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop(…)",
+    'const card = (await read($, roster)).cards.find(c => c.title === oneLine(title, 80))',
+    'if (card === undefined) return refuseStop(…)',
+    'const member = memberOf(card, members, await $.clock.now())',
+    'if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(…)',
+    'if (member === undefined) return refuseStop(…)',
+    'if (!(await hostTold($))) return refuseStop(…)',
+    "const server = await $.mcp.connect('brigade').catch(() => undefined)",
+    'if (server === undefined || !server.isConnected) return refuseStop(…)',
+    "const answer = await Promise.resolve($.mcp.call(server.server, 'stop', { member: member.id })).catch(() => undefined)",
+    'const text = (answer?.content as { text?: unknown }[] | undefined)?.[0]?.text',
+    "if (answer === undefined || typeof text !== 'string') return { ...STOP_UNKNOWN }",
+    'if (answer.isError !== true) return { result: oneLine(text, 200) }',
+    'const refused = engineAnswer(answer)',
+    "if (refused === undefined || !('refused' in refused)) return { ...STOP_UNKNOWN }",
     'return refuseStop(…)',
     '}',
   ]);
-  // Each refusal's rule is a fixed string, and so is its next step: no typed value reaches either.
-  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|STOP_GONE), (?:[A-Z_]+|'[^'$]*')\)$/, l);
+  // Each refusal's rule is a fixed string, or the service's own, and so is its next step: no typed value reaches either.
+  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|BEFORE_ACP|NOT_CONNECTED\.refused|refused\.refused), (?:[A-Z_]+|'[^'$]*'|"[^"$]*"|NOT_CONNECTED\.next|refused\.next \?\? [A-Z_]+)\)$/, l);
   assert.ok(!/["'`]rm["'`]/.test(stop), 'no claude rm');
   assert.doesNotMatch(stop, /askService|readSessions|\.run\(/);
   const handler = between("on('tool.call', { tool: STOP_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
@@ -69,7 +84,7 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
     "if ('why' in checked) return refuseStart(…)",
     "return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)",
     '})',
-    'return done',
+    "return 'answered' in done ? await done.answered : done",
     '}',
   ]);
   for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|checked\.why), (?:[A-Z_]+|'[^'$]*'|answer\.next \?\? [A-Z_]+)\)$/, l);

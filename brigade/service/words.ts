@@ -5,6 +5,7 @@
 
 import { NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
+import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
 
 export const REFUSALS = {
@@ -595,7 +596,7 @@ export const FAILED_NEXTS = {
   send: 'Send it again, or stop it.',
   stop: 'Ask the owner to end it in the app it runs in.',
   ended: 'Start a new member when the work is not done.',
-  beforeAcp: 'Ask the owner to stop it with claude stop, or let it ask to rejoin as itself.',
+  beforeAcp: BEFORE_ACP_NEXT,
 } as const satisfies Nexts<typeof FAILED>
 
 /** The start's own refusals that reach the service (../start.ts and ../start-run.ts). */

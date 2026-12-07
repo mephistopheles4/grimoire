@@ -302,10 +302,10 @@ test('programs: POSIX uses colon and the bare file name', () => {
 
 // --- C11: the description ---------------------------------------------------------
 
-test('C11: the description is exactly the spec S2.0 text, as issue 578 S3.4, spec 0008 S5 and spec 0010 S5 amended it, on one line', () => {
+test('C11: the description is exactly the spec S2.0 text, as issue 578 S3.4, spec 0008 S5, spec 0010 S5 and spec 0043 S7.1 amended it, on one line', () => {
   assert.equal(
     S.DESCRIPTION,
-    'The only way to start a background member: never type `claude --bg`. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the harness refuses a folder the owner has not trusted). It starts one session on Remote Control with a fixed command and a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.',
+    'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.',
   );
   assert.ok(!/\n/.test(S.DESCRIPTION));
 });
@@ -787,7 +787,7 @@ test('0008 C9: INSTALL_WRAPPER, run by Node, hands the manager the allow-listed 
 // --- spec 0031: a start that may have run ---------------------------------------------
 
 test('0031 C4, C5: "may have started" begins Not started, says why, and names the one name to look for', () => {
-  const tail = 'It may have started: tell the owner, who can look for the name build-543 in `claude agents`, and retry nothing.';
+  const tail = "It may have started: look for the name build-543 in the Brigade service's status, tell the owner, and retry nothing.";
   assert.equal(S.mayHaveStarted('service', 'build-543'), `Not started: the Brigade service did not answer. ${tail}`);
   assert.equal(S.mayHaveStarted('tool', 'build-543'), `Not started: the tool failed after its run began. ${tail}`);
 });
