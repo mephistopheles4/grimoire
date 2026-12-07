@@ -5827,6 +5827,28 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`GRIM-234, ${surface}: a working member with no roster card shows the working mark a roster card shows, whatever its harness`, async ($, on) => {
+    const w = world(on, w => {
+      w.dirs(BRIGADE)
+      w.dirs(SERVICE_RECORDS)
+      w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('carded')], todos: [] }) } })
+    })
+    putRecord(w, 1, { name: 'carded', harness: 'claude-code', state: 'working' })
+    putRecord(w, 2, { name: 'codex-alone', harness: 'codex', state: 'working' })
+    putRecord(w, 3, { name: 'agy-alone', harness: 'antigravity', state: 'working' })
+    await start($)
+    await brigade($)
+    await w.clock.settle()
+    const m = await mountOn($, surface)
+    expect((await textOf(m)).includes('Working 3')).toBe(true)
+    const drawn = (await m.findAll({})) as Drawn[]
+    const marks = (glyph: string) => drawn.filter(n => n.type === 'Text' && n.text === glyph && n.props.color === 'suggestion').length
+    // The terminal draws the status glyph on every card; a desktop draws the circle on every card.
+    expect([marks('◐'), marks('○')]).toEqual(surface === 'terminal' ? [3, 0] : [0, 3])
+  })
+}
+
 const CHAT = '0a1b2c3d-0000-4000-8000-0000000000cc'
 const CHAT_LINK = `codex://threads/${CHAT}`
 
