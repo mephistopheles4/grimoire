@@ -260,6 +260,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       } else textTo(id, { stop: what.stop })
     },
     ended: id => textTo(id, { ended: true }),
+    // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
+    muted: (id, isMuted) => textTo(id, { mutedAtPc: isMuted }),
+    dropped: id => textTo(id, { dropped: true }),
   })
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
 
@@ -533,7 +536,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   }
 
   /**
-   * A phone's view of the page, with who holds the mic (S6.7): this phone, another by its names, or none. A phone
+   * A phone's view of the page, with who holds the mic (S6.7): this phone, and whether the person's mute at the PC
+   * holds over it (S8.3), another by its names, or none. A phone
    * marked **This is me** goes by the owner's display name and `(host)`, when one is set, as in the band's and the
    * popup's lists (`shownPhones`, S6.8.3).
    */
@@ -544,7 +548,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     const held = holder === undefined ? undefined : store.list().find(p => p.id === holder)
     const owner = store.owner()
     const person = held?.mine && owner ? `${owner} (host)` : held?.person
-    return { ...answer, data: { ...data, phoneMic: { isMine: holder === phone.id, ...(held && holder !== phone.id ? { who: `${person} on "${held.phone}"` } : {}) } } }
+    const isMine = holder === phone.id
+    const mic = { isMine, ...(isMine && sound.isMutedAtPc() ? { isMutedAtPc: true } : {}), ...(held && !isMine ? { who: `${person} on "${held.phone}"` } : {}) }
+    return { ...answer, data: { ...data, phoneMic: mic } }
   }
 
   // --- the WebSocket (S6.3, S7.5) ---

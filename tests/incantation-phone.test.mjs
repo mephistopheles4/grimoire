@@ -29,7 +29,7 @@ async function service(home, { token } = {}) {
   const socket = connect(given.pipe);
   socket.on('error', () => {});
   await once(socket, 'connect');
-  const s = { socket, wavs: [], stops: [], closed: false, answer: 'p' };
+  const s = { socket, wavs: [], stops: [], mutes: [], drops: [], closed: false, answer: 'p' };
   socket.once('close', () => (s.closed = true));
   readMessages(
     socket,
@@ -40,6 +40,9 @@ async function service(home, { token } = {}) {
         if (s.answer) socket.write(messageOf(s.answer, body.subarray(0, 4)));
       }
       if (type === 'x') s.stops.push(body.readUInt32BE(0));
+      // Whether the person's mute holds over the phone, and the phone let go, each with the number of its take.
+      if (type === 'm') s.mutes.push({ take: body.readUInt32BE(0), isMuted: body[4] === 1 });
+      if (type === 'd') s.drops.push(body.readUInt32BE(0));
     },
     { max: 1 << 24 },
   );
@@ -254,6 +257,38 @@ test('claim 7: a phone that sends nothing for the quiet time is lost, and the li
   assert.equal(r.recorder.spawned.length, 1, 'and opens no PC mic');
 });
 
+test('claim 7: a take while the person\'s mute holds tells the service, and so do the person\'s mute and unmute while a phone holds the mic', async t => {
+  const { r, s } = await phoneRig(t);
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  await tick(100);
+  assert.deepEqual(s.mutes, [], 'a take while the person is not muted sends nothing new');
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  await until(() => s.mutes.length === 1, 'the person\'s mute reaches the service', 2000);
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  await until(() => s.mutes.length === 2, 'the person\'s unmute reaches the service', 2000);
+  assert.equal(await ask(readChannel(r.home), 'mute', 1000), 'mic-muted\n');
+  await until(() => s.mutes.length === 3, 'the mute again', 2000);
+  s.send('l');
+  s.send('t', TAG); // another press of Use this phone, while the person's mute holds
+  await until(() => s.mutes.length === 4, 'the take is told the mute holds', 2000);
+  assert.deepEqual(s.mutes, [{ take: 1, isMuted: true }, { take: 1, isMuted: false }, { take: 1, isMuted: true }, { take: 2, isMuted: true }]);
+});
+
+test('claim 7: a phone let go after the quiet time is told to the service, and a leave is not', async t => {
+  const { r, s } = await phoneRig(t, { knobs: { phoneQuietMs: 300 } });
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  s.send('s', Buffer.alloc(3200));
+  s.send('l');
+  await tick(500);
+  assert.deepEqual(s.drops, [], 'the service already knows of a leave');
+  s.send('t', TAG);
+  await until(() => s.drops.length === 1, 'no frame for the quiet time drops the phone', 3000);
+  assert.deepEqual(s.drops, [2], 'with the number of the take it is about');
+  assert.deepEqual(s.mutes, [], 'the lost phone\'s mute is no mute of the person\'s');
+});
+
 test('claim 7, S9.1: a new tag for a phone the listener has let go is no take: the mute and the closed mic hold', async t => {
   const { r, s } = await phoneRig(t, { knobs: { phoneQuietMs: 300 } });
   s.send('t', TAG);
@@ -355,7 +390,9 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   t.after(() => pipe.close());
   const downs = [];
   const ends = [];
-  const sound = openPhoneSound({ home, down: (id, what) => downs.push({ id, what }), ended: id => ends.push(id) });
+  const mutes = [];
+  const drops = [];
+  const sound = openPhoneSound({ home, down: (id, what) => downs.push({ id, what }), ended: id => ends.push(id), muted: (id, isMuted) => mutes.push({ id, isMuted }), dropped: id => drops.push(id) });
   t.after(() => sound.close());
   assert.equal(await sound.take('maya', TAG), true);
   await until(() => heard.takes.length === 1, 'the other end answers', 2000);
@@ -379,6 +416,16 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   await until(() => heard.leaves === 1, 'the other end answers', 2000);
   await sound.take('maya', TAG);
   await until(() => heard.takes.length === 2, 'the other end answers', 2000);
+  pipe.muted(true);
+  await until(() => mutes.length === 1, 'the other end answers', 2000);
+  assert.deepEqual(mutes, [{ id: 'maya', isMuted: true }]);
+  assert.equal(sound.isMutedAtPc(), true);
+  pipe.dropped();
+  await until(() => drops.length === 1, 'the other end answers', 2000);
+  assert.deepEqual(drops, ['maya']);
+  assert.equal(sound.holder(), undefined, 'the phone let go holds the mic no more');
+  await sound.take('maya', TAG);
+  await until(() => heard.takes.length === 3, 'the other end answers', 2000);
   pipe.close();
   await until(() => ends.length === 1, 'the other end answers', 2000);
   assert.deepEqual(ends, ['maya'], 'the listener ending tells the holder');

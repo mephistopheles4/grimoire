@@ -642,6 +642,8 @@ export async function startListener(options = {}) {
         joiner.take();
       }
       if (!muted && micFrom === 'none') useThisMic();
+      // The phone that holds the mic is told whether anyone hears it (docs/spec/0034, S8.3).
+      if (micFrom === 'phone') phonePipe?.muted(muted);
       armIdle();
       writeStatus();
       serve();
@@ -1283,7 +1285,7 @@ export async function startListener(options = {}) {
     };
     const armPhoneQuiet = () => {
       clearTimeout(phoneQuiet);
-      phoneQuiet = setTimeout(phoneGone, knobs.phoneQuietMs);
+      phoneQuiet = setTimeout(() => phoneGone('quiet'), knobs.phoneQuietMs);
     };
     // **Use this phone** (S8.3): the recorder stops, and the phone's frames are heard under its tag.
     const phoneTakes = tag => {
@@ -1300,6 +1302,8 @@ export async function startListener(options = {}) {
       armPhoneQuiet();
       // A phone's take lifts only the mute a lost phone left; a mute the person set at the PC holds until they lift it there.
       if (mutedBy !== 'person') setMuted(false, 'phone');
+      // A take while the person's mute holds is told to the service, so the phone can say nobody hears it.
+      phonePipe?.muted(userMuted);
       writeStatus(true);
     };
     // The holder's mark changed (S9.1): its next words go under the new tag. Never a take: a phone
@@ -1315,9 +1319,11 @@ export async function startListener(options = {}) {
       feed(body, phoneTag);
     };
     // The phone left, closed, went still for phoneQuietMs, or the service went: the listener mutes,
-    // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7).
-    phoneGone = () => {
+    // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7). Gone `quiet`, the
+    // service is told, as it still holds the phone; it knows of the rest already.
+    phoneGone = why => {
       if (finished || micFrom !== 'phone') return;
+      if (why === 'quiet') phonePipe?.dropped();
       clearTimeout(phoneQuiet);
       endTurn(phoneTag);
       micFrom = 'none';
