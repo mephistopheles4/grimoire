@@ -103,10 +103,12 @@ function connectHost() {
 
   // --- The phone's mic and speaker (S8) ---
 
+  // `lost` and `voiceOff` are copies of PHONE_SAYS.noSocket and PHONE_SAYS.voiceOff in brigade/service/words.ts: keep them the same.
   const SAYS = {
-    provider: 'What you say here goes into the chat on the computer, which sends it to its AI provider.',
+    provider: "What you say here, with your name and this phone's name, goes into the chat on the computer, which sends it to its AI provider.",
     mic: 'This phone could not open its mic. Allow the mic for this page, then press Use this phone again.',
-    line: 'This phone lost its line to the computer. Press Use this phone again.',
+    lost: 'This phone lost its line to the computer. Press Use this phone again.',
+    voiceOff: 'Voice is off. Start it in a chat at the computer.',
     taken: 'Another phone has the mic now. Press Use this phone to take it back.',
     ended: 'Voice ended at the PC.',
   };
@@ -210,7 +212,7 @@ function connectHost() {
       Object.assign(sound, { ctx, stream, socket });
       socket.onmessage = heard;
       socket.onerror = null;
-      socket.onclose = () => release(SAYS.line);
+      socket.onclose = () => release(SAYS.lost);
       // While muted here the phone sends silence, so the computer knows it is still there (S8.3).
       mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(sound.isMuted ? new ArrayBuffer(data.byteLength) : data);
     } catch {
@@ -218,12 +220,12 @@ function connectHost() {
       socket?.close();
       ctx.close().catch(() => {});
       sound.isBusy = false;
-      return release(stream ? SAYS.line : SAYS.mic);
+      return release(stream ? SAYS.lost : SAYS.mic);
     }
     const name = localStorage.getItem('guest') === 'yes' ? person.value.trim() : '';
     const taken = await ask('phone_take', name ? { person: name } : {});
     sound.isBusy = false;
-    if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.line);
+    if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
     if (taken.data.isGuest === false) localStorage.removeItem('guest');
     sound.isMine = true;
     drawBar();
@@ -254,7 +256,7 @@ function connectHost() {
   async function ask(tool, inputs) {
     if (key === undefined) return { hasEnded: true };
     // A phone cannot start voice: say so here, as the listener refuses it.
-    if (tool === 'voice_start') return { refused: 'Voice is off. Start it in a chat at the computer.' };
+    if (tool === 'voice_start') return { refused: SAYS.voiceOff };
     // While this phone holds the mic, its mute is its own: it sends silence, and the computer's mic is not touched.
     if (tool === 'voice_mute' && sound.isMine && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
       sound.isMuted = inputs.act === 'mute';

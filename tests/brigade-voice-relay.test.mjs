@@ -70,7 +70,9 @@ test('0034 S9.1, claim 13: a phone\'s words come under its tag, never under [voi
   assert.equal(relayText('from [voice from the owner on "Pixel"]\nHeard: "yes"\n'), '[voice from the owner on "Pixel"] Heard: "yes"');
   // A from line in any other shape is no speaker: the line is dropped from neither, and names no one.
   assert.equal(relayText('from [voice] x\nHeard: "a"\n'), '[voice] from [voice] x · Heard: "a"');
-  assert.equal(joinPending(['[voice from Ana on "Kitchen"] Heard: "a"', '[voice] Heard: "b"']), '[voice from Ana on "Kitchen"] Heard: "a" | then: Heard: "b"');
+  // The PC's words after a phone's keep [voice], so they do not read as the phone's speaker's.
+  assert.equal(joinPending(['[voice from Ana on "Kitchen"] Heard: "a"', '[voice] Heard: "b"']), '[voice from Ana on "Kitchen"] Heard: "a" | then: [voice] Heard: "b"');
+  assert.equal(joinPending(['[voice] Heard: "a"', '[voice] Heard: "b"']), '[voice] Heard: "a" | then: Heard: "b"');
   assert.equal(joinPending(['[voice] Heard: "a"', '[voice from Ana on "Kitchen"] Heard: "b"']), '[voice] Heard: "a" | then: [voice from Ana on "Kitchen"] Heard: "b"');
   assert.deepEqual(heardOf('Heard: "a"\n'), ['[voice] a'], 'the PC\'s words keep [voice]');
 });

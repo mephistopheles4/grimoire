@@ -88,9 +88,13 @@ export const worthATurn = (out: string): boolean =>
   /^(Heard|interrupted|stt-dropped|say-failed|dropped|mic-muted|mic-unmuted|ready|mic-fallback|progress-due|stopped|listener error (?!waiting|ended))/m.test(out)
 
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
-// The first keeps its own tag, and a phone's line keeps its tag: a phone's words never come under `[voice]` alone (0034, S9.1).
-export const joinPending = (items: readonly string[]): string =>
-  items.length === 1 ? items[0]! : [items[0]!, ...items.slice(1).map(t => t.replace(/^\[voice\] /, ''))].join(' | then: ')
+// The first keeps its own tag. A later line drops `[voice]` only when the first is also the PC's, and a phone's line
+// always keeps its tag: no one's words come under another speaker's tag (0034, S9.1).
+export const joinPending = (items: readonly string[]): string => {
+  if (items.length === 1) return items[0]!
+  const isPc = items[0]!.startsWith('[voice] ')
+  return [items[0]!, ...items.slice(1).map(t => (isPc ? t.replace(/^\[voice\] /, '') : t))].join(' | then: ')
+}
 
 const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
 /** The person's words in a delivery, each with its tag (a phone's, 0034 S9.1), in order: notices are not words (0035, S3.1). */

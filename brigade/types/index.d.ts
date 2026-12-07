@@ -189,7 +189,7 @@ declare module 'claude-code' {
        *  or `on`): a flag. A missing or unreadable file is a voice that is on. */
       micVoiceMuted: boolean
       /** The band's line once a phone left the mic, from run/mic (docs/spec/0034-incantation-from-a-phone.md, S8.3):
-       *  fixed text, or empty. Nothing that was said. */
+       *  fixed text, or empty. Nothing that was said. No tool gives the lead this state. */
       micPhoneNote: string
       /** A count that moves when the spoken lines in the mic band change. The
        *  lines themselves are in the module's memory, never in state. */

@@ -40,7 +40,7 @@ import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
-import { TAG, micPath, openPhonePipe } from './phone.mjs';
+import { TAG, micPath, openPhonePipe, phonePath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
 class Stop extends Error {
@@ -215,7 +215,7 @@ export async function stopRecorder(child, exited, { platform = process.platform,
 // engine, the recorder (its listing and its spawn), the parent, a clock and
 // the knobs. The command line passes only `home`, and `pipe` (its input and
 // output) when a holder started it. `source` opens the phone pipe (phone.mjs,
-// docs/spec/0034, S8.3): by default on Windows only, and none when it is null. Resolves { done, stop } once
+// docs/spec/0034, S8.2 and S8.3): by default on Windows only, and none when it is null. Resolves { done, stop } once
 // it is listening; rejects with { reason } when it cannot start. `done`
 // resolves with the reason it ended.
 export async function startListener(options = {}) {
@@ -330,7 +330,7 @@ export async function startListener(options = {}) {
     let heartbeat = null;
     let commandTimer = null;
     let phoneQuiet = null; // a phone that holds the mic and sends nothing this long is lost
-    let noMicTimer = null; // the beat while no mic is heard
+    let noMicTimer = null; // a timer that pumps the player while no mic is open (beatWithoutMic)
     let phoneGone = () => {};
     let useThisMic = () => {};
     let lastState = '';
@@ -628,7 +628,11 @@ export async function startListener(options = {}) {
     // A phone that was lost mutes too (docs/spec/0034, S8.3), with `by` 'phone': what it said before it went still counts.
     // Unmuted here after that, the PC's mic opens again; nothing a phone sends opens it.
     const setMuted = (muted, by = 'person') => {
-      if (muted === userMuted) return;
+      if (muted === userMuted) {
+        // The person's mute over a lost phone's is theirs now: a phone's next take does not lift it.
+        if (muted && by === 'person') mutedBy = 'person';
+        return;
+      }
       userMuted = muted;
       mutedBy = by;
       notices.delete(muted ? 'mic-unmuted' : 'mic-muted');
@@ -798,7 +802,8 @@ export async function startListener(options = {}) {
       if (userMuted && !(mutedBy === 'phone' && turn.tag)) {
         // A holder speaks for a model that may not undo the mute. So near one of its lines the
         // word is not taken, whatever the line said: it can be that line, heard back.
-        if (isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
+        // A phone's words never unmute: only the person at the PC does (docs/spec/0034, S7.6 and claim 7).
+        if (!turn.tag && isUnmuteWord(text) && !(holder && turn.nearLine)) setMuted(false);
         return;
       }
       if (isMuteWord(text)) {
@@ -1131,6 +1136,7 @@ export async function startListener(options = {}) {
     saveShown();
     rmSync(typedPath(home), { force: true });
     rmSync(micPath(home), { force: true });
+    rmSync(phonePath(home), { force: true }); // and its pipe's token, which opens nothing now
     writeWhole(listenFile(home), JSON.stringify({ port: server.address().port, token: token.toString('hex') }));
 
     // Warm in the background; `ready` goes to the next waiter.
@@ -1292,7 +1298,8 @@ export async function startListener(options = {}) {
       carry = Buffer.alloc(0);
       writeMic('phone');
       armPhoneQuiet();
-      setMuted(false);
+      // A phone's take lifts only the mute a lost phone left; a mute the person set at the PC holds until they lift it there.
+      if (mutedBy !== 'person') setMuted(false, 'phone');
       writeStatus(true);
     };
     const phoneSamples = body => {
@@ -1322,7 +1329,9 @@ export async function startListener(options = {}) {
     };
 
     openRecorder();
-    const openSource = options.source !== undefined ? options.source : platform === 'win32' ? openPhonePipe : null;
+    // A listener another app holds (Codex, Antigravity) takes no phone: spec 0034 is for a Claude Code chat's voice,
+    // and that app's voice label would put a guest's words where the owner's go.
+    const openSource = holder ? null : options.source !== undefined ? options.source : platform === 'win32' ? openPhonePipe : null;
     if (openSource) {
       try {
         phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, samples: phoneSamples, leave: () => phoneGone(), lost: () => phoneGone() } });

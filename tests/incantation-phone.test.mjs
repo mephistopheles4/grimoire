@@ -11,8 +11,8 @@ import { connect } from 'node:net';
 import { once } from 'node:events';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
-import { messageOf, micPath, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
-import { rig, wait, tick, until } from './incantation-listen-fixture.mjs';
+import { lineMs, messageOf, micPath, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
+import { heldRig, rig, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
 import { ensureState } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 
@@ -94,7 +94,21 @@ test('claim 6: on take the PC mic closes, a phone\'s words reach the session und
   assert.equal(await ask(readChannel(r.home), 'ping', 1000), 'alive\n');
 });
 
-test('claim 6: a line the phone reports failed is a failed say, and one cut by a barge-in is stopped on the phone', async t => {
+test('claim 6: a line the phone reports failed is a failed say', async t => {
+  const { r, s } = await phoneRig(t);
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  s.answer = 'f'; // the phone could not play it
+  r.phone(1000, 10); // the phone's frames pace the player
+  assert.equal(await say(readChannel(r.home), 'A line that will not play.', 3000), 'speaking\n');
+  await until(() => s.wavs.length === 1, 'the failing line is on the phone', 2000);
+  await tick(100);
+  r.phoneTurn(); // the notice rides on the next delivery
+  await tick(150);
+  assert.match(await wait(r.home), /^say-failed$/m, 'the session hears the line failed');
+});
+
+test('claim 6: a line cut by a barge-in is stopped on the phone', async t => {
   const { r, s } = await phoneRig(t);
   s.send('t', TAG);
   await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
@@ -104,6 +118,84 @@ test('claim 6: a line the phone reports failed is a failed say, and one cut by a
   await until(() => s.wavs.length === 1, 'the line is on the phone', 2000);
   r.phone(3163, 16); // talking over it
   await until(() => s.stops.includes(s.wavs[0].id), 'the phone is told to stop the line', 2000);
+});
+
+test('claim 7, S7.6: a phone\'s words never unmute, a phone\'s take keeps a mute the person set, and only the PC unmutes', async t => {
+  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Mute.', 'Unmute.', 'hello there') } });
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  const status = () => ask(readChannel(r.home), 'status', 1000);
+  r.phoneTurn(); // "Mute."
+  await until(async () => (await status()) === 'muted\n', 'a phone may mute', 2000);
+  r.phoneTurn(); // "Unmute."
+  await tick(300);
+  s.send('l'); // and gone at once, while its last words are still being heard
+  await tick(300);
+  assert.equal(await status(), 'muted\n', 'a phone\'s unmute is not taken');
+  assert.equal(r.recorder.spawned.length, 1, 'the PC mic did not open');
+  s.send('t', TAG);
+  await tick(200);
+  assert.equal(await status(), 'muted\n', 'a phone\'s take does not lift the person\'s mute');
+  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
+  assert.equal(r.recorder.spawned.length, 1, 'unmuted at the PC while a phone holds the mic, the PC mic stays closed');
+});
+
+test('a listener another app holds takes no phone', async t => {
+  const r = heldRig({ source: openPhonePipe });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  await tick(100);
+  assert.equal(existsSync(phonePath(r.home)), false);
+});
+
+test('S8.2: a line the phone never answers fails once its length and the margin have passed, so the voice goes on', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'phone-late-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  ensureState(home);
+  const pipe = await openPhonePipe({ home, lineMarginMs: 100, on: { take: () => {}, samples: () => {}, leave: () => {}, lost: () => {} } });
+  t.after(() => pipe.close());
+  const s = await service(home);
+  s.answer = null; // a phone that never says
+  s.send('t', TAG);
+  await tick(50);
+  const wav = Buffer.alloc(44 + 4800);
+  wav.write('RIFF', 0, 'latin1');
+  wav.writeUInt32LE(48_000, 28); // 100 ms of 24 kHz 16-bit sound
+  assert.equal(lineMs(wav), 100);
+  const sent = performance.now();
+  const line = pipe.play(wav);
+  assert.equal(await line.done, 'failed');
+  assert.ok(performance.now() - sent >= 190, 'not before its length and the margin');
+});
+
+test('S8.2: the pipe\'s name and token are new at each start, and a client is told nothing before its token matches', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'phone-fresh-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  ensureState(home);
+  const on = { take: () => {}, samples: () => {}, leave: () => {}, lost: () => {} };
+  const first = await openPhonePipe({ home, on });
+  const a = JSON.parse(readFileSync(phonePath(home), 'utf8'));
+  first.close();
+  const pipe = await openPhonePipe({ home, on, handshakeMs: 200 });
+  t.after(() => pipe.close());
+  const b = JSON.parse(readFileSync(phonePath(home), 'utf8'));
+  assert.notEqual(a.pipe, b.pipe);
+  assert.notEqual(a.token, b.token);
+  if (process.platform === 'win32') assert.match(b.pipe, /^\\\\\.\\pipe\\grimoire-phone-[0-9a-f]{32}$/);
+  // A client that sends nothing hears nothing, while the service's client takes and is sent a line, and is closed.
+  const silent = connect(b.pipe);
+  silent.on('error', () => {});
+  let heard = 0;
+  silent.on('data', d => (heard += d.length));
+  await once(silent, 'connect');
+  const s = await service(home);
+  s.send('t', TAG);
+  await tick(50);
+  pipe.play(Buffer.from('RIFF'));
+  await until(() => s.wavs.length === 1, 'the service gets the line', 2000);
+  await until(() => silent.destroyed || silent.readableEnded, 'the silent client is closed after the handshake time', 2000);
+  assert.equal(heard, 0);
 });
 
 test('claim 7: when the phone leaves, the listener mutes, and the PC mic stays closed until the person unmutes it here', async t => {
@@ -192,6 +284,24 @@ test('S9.1: words of two speakers are never joined into one turn', () => {
   assert.deepEqual(out.map(i => [i.text, i.tag]), [['and then the', null], ['build is green.', TAG]]);
 });
 
+test('S9.1: turns of two speakers waiting together go as two deliveries, each under its own speaker', async t => {
+  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('From the PC.', 'From the phone.') } });
+  r.push(1000, 40);
+  r.turn(); // the PC's turn, not yet taken
+  await tick(150);
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  r.phoneTurn();
+  await tick(150);
+  const first = await wait(r.home);
+  assert.match(first, /^Heard: "From the PC\."$/m);
+  assert.doesNotMatch(first, /^from |From the phone/m, 'the PC\'s delivery holds no phone\'s words');
+  const second = await wait(r.home);
+  assert.match(second, /^from \[voice from Ana on "Kitchen"\]$/m);
+  assert.match(second, /^Heard: "From the phone\."$/m);
+  assert.doesNotMatch(second, /From the PC/);
+});
+
 test('S8.2: run/phone is gone when the listener ends', async t => {
   const r = rig({ source: openPhonePipe });
   t.after(r.cleanup);
@@ -214,28 +324,28 @@ test('S8.2: the Brigade service\'s end of the pipe and the listener\'s end speak
   const sound = openPhoneSound({ home, down: (id, what) => downs.push({ id, what }), ended: id => ends.push(id) });
   t.after(() => sound.close());
   assert.equal(await sound.take('maya', TAG), true);
-  await until(() => heard.takes.length === 1);
+  await until(() => heard.takes.length === 1, 'the other end answers', 2000);
   assert.deepEqual(heard.takes, [TAG]);
   sound.samples('maya', frame(800));
   sound.samples('omar', frame(800));
-  await until(() => heard.samples.length === 1);
+  await until(() => heard.samples.length === 1, 'the other end answers', 2000);
   assert.deepEqual(heard.samples[0], frame(800));
   const line = pipe.play(Buffer.from('RIFF'));
-  await until(() => downs.length === 1);
+  await until(() => downs.length === 1, 'the other end answers', 2000);
   assert.equal(downs[0].id, 'maya');
   assert.equal(downs[0].what.wav.toString(), 'RIFF');
   sound.played('maya', downs[0].what.line, true);
   assert.equal(await line.done, 'ended');
   const cut = pipe.play(Buffer.from('RIFF2'));
-  await until(() => downs.length === 2);
+  await until(() => downs.length === 2, 'the other end answers', 2000);
   cut.stop();
-  await until(() => downs.length === 3);
+  await until(() => downs.length === 3, 'the other end answers', 2000);
   assert.deepEqual(downs[2].what, { stop: downs[1].what.line });
   sound.leave('maya');
-  await until(() => heard.leaves === 1);
+  await until(() => heard.leaves === 1, 'the other end answers', 2000);
   await sound.take('maya', TAG);
-  await until(() => heard.takes.length === 2);
+  await until(() => heard.takes.length === 2, 'the other end answers', 2000);
   pipe.close();
-  await until(() => ends.length === 1);
+  await until(() => ends.length === 1, 'the other end answers', 2000);
   assert.deepEqual(ends, ['maya'], 'the listener ending tells the holder');
 });

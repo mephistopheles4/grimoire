@@ -22,8 +22,16 @@ import { runDir, writeWhole } from './lib.mjs';
 
 /** Where the pipe's name and token are, while the listener runs. */
 export const phonePath = home => join(runDir(home), 'phone');
-/** One word for the band while the PC's mic is not the one heard: `phone` (a phone holds it) or `left` (the phone left, and the PC's mic stays closed until the owner unmutes it here). */
+/** One word for the band while the PC's mic is not the one heard: `phone` (a phone holds it) or `left` (the phone left, and the PC's mic stays closed until the person unmutes it at the PC). */
 export const micPath = home => join(runDir(home), 'mic');
+
+/** How long past a line's own length the phone may take to say it played. */
+export const LINE_MARGIN_MS = 10_000;
+/** A WAV's length in ms from its header, or a minute when it has none to read. */
+export const lineMs = wav => {
+  const byteRate = wav.length >= 44 && wav.toString('latin1', 0, 4) === 'RIFF' ? wav.readUInt32LE(28) : 0;
+  return byteRate > 0 ? Math.ceil(((wav.length - 44) / byteRate) * 1000) : 60_000;
+};
 
 /** The largest message the listener takes: one frame of samples is 3200 bytes, a tag far less. */
 export const MAX_UP = 64 * 1024;
@@ -67,7 +75,7 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
  * Makes the pipe and writes `run/phone`. `on` hears the client that holds it:
  * take(tag), samples(buffer), leave(), and lost() when it closes. Resolves { play, close, isJoined }.
  */
-export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, on }) {
+export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, on }) {
   const token = randomBytes(32);
   const address = addressOf(home, platform, randomBytes(16).toString('hex'));
   let client = null;
@@ -80,7 +88,7 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
 
   const server = createServer(socket => {
     socket.on('error', () => {});
-    let isMine = false;
+    let isAuthed = false;
     const late = setTimeout(() => socket.destroy(), handshakeMs);
     socket.once('close', () => {
       clearTimeout(late);
@@ -90,12 +98,12 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       on.lost();
     });
     readMessages(socket, (type, body) => {
-      if (!isMine) {
+      if (!isAuthed) {
         if (type !== 'k' || body.length !== token.length || !timingSafeEqual(body, token)) {
           socket.destroy();
           return false;
         }
-        isMine = true;
+        isAuthed = true;
         clearTimeout(late);
         // The newest client is the one heard: a service that restarted joins again.
         const old = client;
@@ -140,8 +148,11 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       const id = nextId++;
       const to = client;
       let settle;
+      // A phone that never answers does not hold the voice: past the line's own length and a margin, it failed.
+      const late = setTimeout(() => settle('failed'), lineMs(wav) + lineMarginMs);
       const done = new Promise(resolve => {
         settle = outcome => {
+          clearTimeout(late);
           lines.delete(id);
           resolve(outcome);
         };

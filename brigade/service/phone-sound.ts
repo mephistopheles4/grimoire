@@ -70,13 +70,13 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
 
   /** One join at a time: two takes at once share it. */
   let joining: Promise<Socket | undefined> | undefined
-  function join(): Promise<Socket | undefined> {
+  function joinPipe(): Promise<Socket | undefined> {
     if (pipe && !pipe.destroyed) return Promise.resolve(pipe)
-    joining ??= joinNow().finally(() => (joining = undefined))
+    joining ??= joinPipeNow().finally(() => (joining = undefined))
     return joining
   }
 
-  function joinNow(): Promise<Socket | undefined> {
+  function joinPipeNow(): Promise<Socket | undefined> {
     const at = pipeOf(home)
     if (!at) return Promise.resolve(undefined)
     return new Promise(resolve => {
@@ -128,7 +128,7 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
 
   return {
     async take(id, tag) {
-      const socket = await join()
+      const socket = await joinPipe()
       if (!socket || isClosed) return false
       holder = id
       socket.write(messageOf('t', Buffer.from(tag, 'utf8')))

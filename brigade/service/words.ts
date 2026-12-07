@@ -130,6 +130,7 @@ export const PHONE_SAYS = {
   call: 'The Incantation page has no such call on a phone.',
   unmute: 'Unmute the mic at the computer.',
   noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
+  voiceOff: 'Voice is off. Start it in a chat at the computer.',
   failed: 'The computer did not answer. Try again.',
 } as const
 

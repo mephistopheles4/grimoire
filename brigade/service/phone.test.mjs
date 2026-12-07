@@ -12,6 +12,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
@@ -1221,6 +1222,45 @@ test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy 
   assert.match(worklet.headers['content-type'], /^text\/javascript/);
   assert.match(worklet.text, /registerProcessor\('grimoire-mic'/);
   const page = await ask(port, '/', { method: 'GET' });
-  assert.match(page.headers['content-security-policy'], new RegExp(`script-src https://${ADDRESS.replaceAll('.', '\\.')}:${port}/worklet\\.js 'sha256-`));
+  const scripts = /script-src ([^;]*)/.exec(page.headers['content-security-policy'])[1];
+  assert.match(scripts, new RegExp(`^https://${ADDRESS.replaceAll('.', '\\.')}:${port}/worklet\\.js 'sha256-`));
+  assert.equal(scripts.match(/https?:/g).length, 1, 'no other address may give a script');
   assert.equal((await ask(port, '/worklet.js')).status, 405, 'a POST is no way to it');
+});
+
+test('S7.4: an open socket leaves its address\'s two connections, and one address holds at most two sockets', async t => {
+  const home = join(work, `home-${places}`);
+  const { port } = await serve({ home });
+  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
+  const omar = await phoneWithSocket(port, 'Omar', 'Galaxy');
+  t.after(() => (maya.socket.destroy(), omar.socket.destroy()));
+  // With two sockets open, calls from the same address still pass.
+  assert.ok((await maya.call({ tool: 'voice_view' })).data);
+  const keys = await joined(port, 'Ana', 'Fold');
+  const { json } = await ask(port, '/ticket', keys);
+  const third = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` });
+  third.on('error', () => {});
+  await once(third, 'secureConnect');
+  third.write(`GET /socket HTTP/1.1\r\nHost: ${ADDRESS}:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nOrigin: https://${ADDRESS}:${port}\r\nSec-WebSocket-Protocol: ${json.ticket}\r\nCookie: ${COOKIE}=${keys.cookie}\r\n\r\n`);
+  let said = '';
+  third.on('data', d => (said += d));
+  await until(() => third.destroyed || third.readableEnded, 'a third socket from one address is refused');
+  assert.doesNotMatch(said, /101 Switching/);
+  // One closes, and the next is taken.
+  maya.socket.destroy();
+  await settled();
+  const ana = await phoneWithSocket(port, 'Ana', 'Fold');
+  t.after(() => ana.socket.destroy());
+});
+
+test('S6.1: a named phone keeps the name it joined with at Use this phone', async t => {
+  const home = join(work, `home-${places}`);
+  const { pipe, heard } = await fakeListener(home);
+  t.after(() => pipe.close());
+  const { port } = await serve({ home });
+  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
+  t.after(() => maya.socket.destroy());
+  assert.deepEqual(await maya.call({ tool: 'phone_take', inputs: { person: 'Omar' } }), { data: { person: 'Maya', isGuest: false } });
+  await until(() => heard.takes.length === 1, 'the take reaches the listener');
+  assert.deepEqual(heard.takes, ['[voice from Maya on "Pixel"]']);
 });

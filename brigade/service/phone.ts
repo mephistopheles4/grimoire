@@ -74,7 +74,7 @@ export type PhoneOptions = {
   /** Makes the join code at each `on`. Here for the tests. */
   newCode?(): string
   /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. */
-  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; wrongCodes?: number }
+  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number }
 }
 
 export type PhoneAccess = {
@@ -112,6 +112,10 @@ const CALL_MS = 30 * 1000
 const TICKET_MS = 30 * 1000
 const MAX_CONNECTIONS = 8
 const MAX_PER_ADDRESS = 2
+/** Open sockets from one address: a phone keeps one while it calls, so a socket leaves the 2 above, and counts here (S7.4). */
+const MAX_SOCKETS_PER_ADDRESS = 2
+/** Bytes a phone may leave unread before the next frame cuts it off: one line of the longest (32 MiB). */
+const MAX_UNREAD = 32 * 1024 * 1024
 const MAX_BODY = 64 * 1024
 const MAX_FRAME = 64 * 1024
 /** RFC 6455, 5.5: a control frame carries at most 125 bytes. */
@@ -137,8 +141,6 @@ const HEADERS = {
 
 const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/join', 'POST'], ['/ticket', 'POST'], ['/call', 'POST']])
 
-/** The page's line when voice is off at the PC (S3.3): a phone cannot start it. */
-const VOICE_OFF = 'Voice is off. Start it in a chat at the computer.'
 
 async function reply(response: ServerResponse, status: number, body = '', headers: { [name: string]: string | string[] } = {}): Promise<void> {
   response.writeHead(status, { ...HEADERS, ...headers }).end(body)
@@ -231,9 +233,13 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const sockets = new Map<string, Set<Duplex>>()
   const connections = new Set<Socket>()
 
-  /** Sends one frame to every open socket of that phone. */
+  /** Sends one frame to every open socket of that phone. A phone that leaves a whole line unread is cut off. */
   const toPhone = (id: string, frame: Buffer) => {
-    for (const socket of sockets.get(id) ?? []) if (!socket.destroyed) socket.write(frame)
+    for (const socket of sockets.get(id) ?? []) {
+      if (socket.destroyed) continue
+      if (socket.writableLength > MAX_UNREAD) socket.destroy()
+      else socket.write(frame)
+    }
   }
   const textTo = (id: string, value: object) => toPhone(id, frameOf(0x1, Buffer.from(JSON.stringify(value), 'utf8')))
   // The mic of one phone at a time (S6.7, S8): its samples go to the listener, and the listener's lines come back to it.
@@ -335,7 +341,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   if (isOn) void recheck()
 
   async function listen(address: string, tls: Tls): Promise<https.Server> {
-    const { handshakeMs = HANDSHAKE_MS, headersMs = HEADERS_MS, perAddress: maxPerAddress = MAX_PER_ADDRESS } = options.limits ?? {}
+    const { handshakeMs = HANDSHAKE_MS, headersMs = HEADERS_MS, perAddress: maxPerAddress = MAX_PER_ADDRESS, socketsPerAddress: maxSockets = MAX_SOCKETS_PER_ADDRESS } = options.limits ?? {}
     const made = https.createServer({ ...tls, handshakeTimeout: handshakeMs, requestTimeout: CALL_MS, headersTimeout: headersMs, requireHostHeader: true, connectionsCheckingInterval: 500 })
     made.maxConnections = MAX_CONNECTIONS
     const perAddress = new Map<string, number>()
@@ -344,8 +350,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       if (left > 0) perAddress.set(from, left)
       else perAddress.delete(from)
     }
-    /** Connections, by address and port, that became a phone's one socket: they count toward the 8, not the address's 2. */
+    /** Connections, by address and port, that became a phone's one socket: they count toward the 8 and the address's sockets, not its 2. */
     const asSocket = new Set<string>()
+    const socketsAt = new Map<string, number>()
     made.on('connection', (socket: Socket) => {
       const from = socket.remoteAddress ?? ''
       const count = (perAddress.get(from) ?? 0) + 1
@@ -361,6 +368,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       socket.on('close', () => {
         connections.delete(socket)
         if (!asSocket.delete(at)) release(from)
+        else if ((socketsAt.get(from) ?? 1) > 1) socketsAt.set(from, socketsAt.get(from)! - 1)
+        else socketsAt.delete(from)
         counted('disconnection')
       })
     })
@@ -373,7 +382,12 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       try {
         // A phone keeps its socket open while it calls, as the page polls: the socket leaves the address's count (S7.4).
         const from = (socket as Socket).remoteAddress ?? ''
+        if ((socketsAt.get(from) ?? 0) >= maxSockets) {
+          counted('refused: connections')
+          return void socket.destroy()
+        }
         if (upgrade(request, socket)) {
+          socketsAt.set(from, (socketsAt.get(from) ?? 0) + 1)
           asSocket.add(`${from}|${(socket as Socket).remotePort}`)
           release(from)
         }
@@ -490,7 +504,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   async function take(phone: Phone, person: unknown): Promise<object> {
     if (!(sockets.get(phone.id)?.size)) return { refused: PHONE_SAYS.noSocket }
     let named = phone
-    if (person !== undefined && person !== '') {
+    // Only a guest names itself here (S6.1, Who's speaking?); a named phone keeps the name it joined with.
+    if (phone.isGuest && person !== undefined && person !== '') {
       const name = nameOf(person)
       const renamed = name === null || name === '' ? undefined : store.rename(phone.id, name)
       if (!renamed) return { refused: PHONE_SAYS.name }
@@ -498,7 +513,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       changed()
     }
     const before = sound?.holder()
-    if (!sound || !(await sound.take(phone.id, tagOf(named)))) return { refused: VOICE_OFF }
+    if (!sound || !(await sound.take(phone.id, tagOf(named)))) return { refused: PHONE_SAYS.voiceOff }
     if (before !== undefined && before !== phone.id) textTo(before, { taken: true })
     return { data: { person: named.person, isGuest: named.isGuest } }
   }
