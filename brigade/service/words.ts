@@ -151,6 +151,8 @@ export const SEAT_REFUSALS = {
   state: 'input: not what the Brigade mod sends',
   /** A heard line from any mod but the one whose chat holds voice (docs/spec/0035-voice-page-shows-who-said-what.md, S3.3). */
   holder: 'heard: this connection and chat do not hold voice',
+  /** A heard line while no chat holds voice, as after the service starts again: the mod of the chat that started voice answers with `started` (0035, S3.9). */
+  noHolder: 'heard: no chat holds voice',
   refused: "the lead's session does not take that press",
   level: "the lead's level or goal is not what you set: look again",
   /** The panel says this as it is. */
@@ -249,6 +251,28 @@ export const POLICY_SAYS = {
 /** What a lead that names no conversation is told, once, of members whose lead has gone (S3.6). */
 export const leftToTakeBack = (names: readonly string[]): string =>
   `These members lost their lead when the app or the Brigade service restarted: ${names.join(', ')}. The service cannot tell which chat started each, so some may be another chat's. Take back each one you started with take_over; its helpers come back with it. Until you do, you see none of their permission requests.`
+
+/** What the lead's `restart` tool says (spec 0017, S3.14): what a restart now would end, before the owner says to. */
+export const RESTART_SAYS = {
+  /** Beside `initialize` while a restart waits. */
+  waits: (version: string, newer: string | undefined): string =>
+    `A newer version of the Brigade service${newer ? `, ${newer},` : ''} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
+  none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
+  ends: (ending: readonly { name: string; hasUnread: boolean }[], starts: number, open: number): string => {
+    const unread = ending.filter(({ hasUnread }) => hasUnread).map(({ name }) => name)
+    return [
+      ending.length > 0 ? `It ends these members, and each loses its lead: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
+      ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
+      ...(starts > 0 ? [`It cuts ${starts === 1 ? 'a start' : `${starts} starts`} under way.`] : []),
+      ...(open > 0 ? [`${open === 1 ? 'A call' : `${open} calls`} not answered yet ${open === 1 ? 'gets an error and is' : 'get an error and are'} not sent again.`] : []),
+      'A page it serves in a browser, the Incantation page or the Brigade panel, stops working until it is reloaded.',
+    ].join(' ')
+  },
+  ask: (version: string, newer: string | undefined, ends: string): string =>
+    `The Brigade service is version ${version}, and ${newer ? `version ${newer}` : 'a newer version'} is installed. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
+  now: (newer: string | undefined, ends: string): string =>
+    `The Brigade service restarts now${newer ? ` as version ${newer}` : ''}. ${ends} Your next call reaches the new service.`,
+} as const
 
 /** Why a member failed. */
 export const FAILED = {
