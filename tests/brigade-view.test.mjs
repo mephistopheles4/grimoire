@@ -4753,6 +4753,9 @@ test('a card finds its row by Desktop id first, by job id for a background card,
   // Two sessions sharing a name are both handed on, as the title match always did.
   assert.deepEqual(matchRows([cardWith('twin')], [rowOf('twin'), rowOf('twin')]).get('twin').length, 2);
   assert.equal(got.get('Missing'), undefined);
+  // GRIM-298: a member id names a dispatch record, not a session file, so such a card is found by its title.
+  const id = 'ab'.repeat(16);
+  assert.deepEqual(matchRows([cardWith('member-card', { bgId: id })], [rowOf('member-card'), rowOf('x', { jobId: id })]).get('member-card').map(r => r.name), ['member-card']);
 });
 
 test('a Desktop card falls back to its title only when no file carries any Desktop id', () => {

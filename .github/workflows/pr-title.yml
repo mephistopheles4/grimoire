@@ -7,8 +7,9 @@
 # request releases nothing by accident; fails a `!` that the repository
 # owner's account did not set; fails a commit or body footer (BREAKING CHANGE,
 # Release-As) that would set the release past the title; and fails a version
-# move from any pull request but release-please's own. It runs again in the
-# merge queue, so a title edited while the pull request waits is read again.
+# move from any pull request but release-please's own. An edited title runs it
+# again. The merge_group trigger is unused until the repository is on an
+# account that offers a merge queue (spec 0040, S3).
 #
 # **The base's script, not the pull request's.** The checkout is the commit the
 # pull request merges into (or main, when started by hand). It is not a control
@@ -27,8 +28,8 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
   merge_group:
-  # The release job starts it by hand on release-please's branch (spec 0040,
-  # S6). Then it judges each open pull request whose head is the commit.
+  # By hand, it judges each open pull request whose head is the commit
+  # (spec 0040, S6).
   workflow_dispatch:
 
 permissions: {}

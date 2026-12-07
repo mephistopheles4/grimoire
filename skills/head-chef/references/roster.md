@@ -61,11 +61,12 @@ the file itself.
   the id a Desktop session's card carries: the pane finds the session by it,
   and its Open in app needs it. A value read back from the pane is never a
   source for it.
-- `bgId` is never written. A background session's card carries no
-  `bgId`, `desktopId` or `url`: the pane finds its member by the card's title
-  in the Brigade service's records, and reads its Remote Control link itself.
-  The pane still reads a `bgId` on a card from before Claude Code members
-  moved to ACP.
+- `bgId` is a background session's member id, the one its start answered
+  (`member <id>`), copied from that answer. Its card carries no `desktopId` or
+  `url`: the pane finds its member by that id in the Brigade service's
+  records, and reads its Remote Control link itself. The pane still reads an
+  older card's `bgId`, from before Claude Code members moved to ACP,
+  and a card with none by its title.
 - `pr` and `prState` are the session's pull request, once it has one: its
   number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
   a draft pull request has its own grey pill and group.

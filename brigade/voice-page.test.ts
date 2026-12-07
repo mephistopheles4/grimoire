@@ -191,7 +191,9 @@ async function finish($: any, w: World, band: any) {
 }
 
 describe('the Incantation page', () => {
-  test('claim 4: a voice start opens one page, and none where one is there', async ($, on) => {
+  // A Windows tail: median 2.72 s, slowest pass 4.04 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+  // 2026-12-07). 40 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+  test('claim 4: a voice start opens one page, and none where one is there', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     expect(w.asked).toEqual([])

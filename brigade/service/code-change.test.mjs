@@ -195,7 +195,9 @@ for (const version of ['6', '7']) {
     write({ 'alone.ts': 'export {}' });
     assert.equal(await move('alone.ts', 'lib/alone.ts'), 'Moved alone.ts to lib/alone.ts. No import had to change, in the project at the top of the worktree.');
     // A change of capital letters alone, on a disk that takes the two for one file too. The server of before would keep the old ones.
-    const servers = () => new Set(log().map(({ pid }) => pid)).size;
+    // Each server writes one line with its `cwd` as it starts, before it answers. Count those, not pids: Windows hands an ended
+    // server's pid to the next one, so distinct pids came out one short there (GRIM-282).
+    const servers = () => log().filter(line => 'cwd' in line).length;
     const before = servers();
     assert.match(await move('lib/c.ts', 'lib/C.ts'), /^Moved lib\/c\.ts to lib\/C\.ts\./);
     assert.deepEqual(readdirSync(join(repo, 'lib')).sort(), ['C.ts', 'alone.ts']);

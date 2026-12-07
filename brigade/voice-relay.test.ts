@@ -252,7 +252,9 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
-  test('a refused submit is tried again every second, in order; after 20 tries the batch is dropped and the next delivery says how many', async ($, on) => {
+  // A Windows tail: median 1.87 s, slowest pass 4.49 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+  // 2026-12-07). 45 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+  test('a refused submit is tried again every second, in order; after 20 tries the batch is dropped and the next delivery says how many', { timeoutMs: 45_000 }, async ($, on) => {
     const w = world(on)
     await bind($, w)
     w.refuse = 100
@@ -295,7 +297,9 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
-  test('a listener that is not up yet (listener error ended) is waited for; waiting three times in a row ends the binding', async ($, on) => {
+  // Its work is fixed, not a tail (median 3.51 s): slowest pass 3.98 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+  // 2026-12-07). 40 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+  test('a listener that is not up yet (listener error ended) is waited for; waiting three times in a row ends the binding', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     await bind($, w)
     wait(w, 'listener error ended\n')
@@ -479,7 +483,9 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
-  test('claims 3 and 4: the fixed line with no call and after a tool with no words; fixed words for a description the filter stops', async ($, on) => {
+  // Its work is fixed, not a tail (median about 3.6 s): slowest pass 3.85 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+  // 2026-12-07). 40 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+  test('claims 3 and 4: the fixed line with no call and after a tool with no words; fixed words for a description the filter stops', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     await bind($, w)
     await turnStart($)
@@ -492,7 +498,9 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
-  test('claim 3: the fixed line after a call that was denied, came back as an error or threw', async ($, on) => {
+  // Its work is fixed, not a tail (median about 3.6 s): slowest pass 3.85 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+  // 2026-12-07). 40 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+  test('claim 3: the fixed line after a call that was denied, came back as an error or threw', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     await bind($, w)
     await turnStart($)
@@ -505,7 +513,9 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
-  test('claim 5: Incantation\'s own calls and a subagent\'s never become the step, and no step outlives its turn or its binding', async ($, on) => {
+  // Its work is fixed, not a tail (median about 3.6 s): slowest pass 3.85 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+  // 2026-12-07). 40 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+  test('claim 5: Incantation\'s own calls and a subagent\'s never become the step, and no step outlives its turn or its binding', { timeoutMs: 40_000 }, async ($, on) => {
     const w = world(on)
     await bind($, w)
     await turnStart($)

@@ -42,7 +42,7 @@ test("C2, 0043 S7.2: the stop tool refuses a subagent, keeps its guards, and pas
     'if (card === undefined) return refuseStop(…)',
     'if (membersUnread) return refuseStop(…)',
     'const member = memberOf(card, members, await $.clock.now())',
-    'if (member === undefined && card.bgId !== undefined) return refuseStop(…)',
+    'if (member === undefined && card.bgId !== undefined && !isMemberId(card.bgId)) return refuseStop(…)',
     'if (member === undefined) return refuseStop(…)',
     'if (!(await hostTold($))) return refuseStop(…)',
     "const server = await $.mcp.connect('brigade').catch(() => undefined)",
