@@ -24,13 +24,28 @@ const FLAGS = ['--no-dry-run', '--no-package-lock-only', '--no-usage', '--no-glo
 /** How a run of npm ended. `stopped`: by the time limit or from outside, so a package may be half there. */
 export type NpmEnd = { end: 'done' | 'noNpm' } | { end: 'failed' | 'stopped'; problem: Error }
 
+/** How `npm ci` installs a lockfile: as `install` does, but with nothing saved, and with no optional package, however the settings include one. */
+const CI_FLAGS = [...FLAGS.filter(flag => !flag.startsWith('--save')), '--include=prod', '--omit=optional']
+
 /** Installs packages into a folder's `node_modules`. The signal ends npm at once. */
 export function npmInstall(folder: string, packages: string[], timeout: number, signal: AbortSignal): Promise<NpmEnd> {
+  return runNpm(folder, ['install', '--prefix', folder, ...FLAGS, ...packages], timeout, signal)
+}
+
+/**
+ * Installs exactly what the folder's `package-lock.json` names, each package by its hash, with no install
+ * script and no optional package (docs/spec/0043-brigade-claude-on-acp.md, S3.2). The signal ends npm at once.
+ */
+export function npmCi(folder: string, timeout: number, signal: AbortSignal): Promise<NpmEnd> {
+  return runNpm(folder, ['ci', '--prefix', folder, ...CI_FLAGS], timeout, signal)
+}
+
+function runNpm(folder: string, args: string[], timeout: number, signal: AbortSignal): Promise<NpmEnd> {
   const entry = npmEntry()
   if (!entry) return Promise.resolve({ end: 'noNpm' })
   return new Promise(resolve => {
     const options = { cwd: folder, env: { ...process.env, ...envFor() }, timeout, killSignal: 'SIGKILL', windowsHide: true } as const
-    const npm = execFile(process.execPath, [entry, 'install', '--prefix', folder, ...FLAGS, ...packages], options, (problem, _, errors) => {
+    const npm = execFile(process.execPath, [entry, ...args], options, (problem, _, errors) => {
       signal.removeEventListener('abort', kill)
       if (!problem) resolve({ end: 'done' })
       // On Windows a program ended from outside has an exit code too. npm says why when it fails

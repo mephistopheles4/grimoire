@@ -14,6 +14,8 @@ import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
+import { MARK, openRegistry } from './fake-registry.mjs';
+import { npmCi } from './npm.ts';
 import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
@@ -1308,16 +1310,18 @@ function claudeSetup(t) {
     return state.version === undefined ? undefined : { exitCode: 0, stdout: `${state.version} (Claude Code)\n`, isStdoutTruncated: false };
   };
   const command = [process.execPath, adapter];
-  const harnesses = (given = command, more = {}) => acpHarnesses({ ...DEFAULTS, agents: given ? { 'claude-code': given } : {} }, at.folder, home, { runs, remoteMs: 2000, ...more });
+  // With no command named, a start installs the plugin's adapter: from a folder that is not there, unless a test names its own.
+  const harnesses = (given = command, more = {}) =>
+    acpHarnesses({ ...DEFAULTS, agents: given ? { 'claude-code': given } : {} }, at.folder, home, { runs, remoteMs: 2000, adapters: join(seat, 'no-adapters'), ...more });
   return { claude, adapter, command, state, ran, runs, harnesses };
 }
 
 /** A lead of a service whose Claude Code members run the fake agent, which does what is planned, in a folder Claude Code trusts. */
-async function claudeReady(t, planned = {}, more) {
+async function claudeReady(t, planned = {}, more, given) {
   const setup = claudeSetup(t);
   claudeTrust([folder]);
   plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), ...planned });
-  await serve(setup.harnesses(undefined, more));
+  await serve(setup.harnesses(given, more));
   return { lead: await connect(at, { folder }), setup };
 }
 const runClaude = (lead, fields) => run(lead, { harness: 'claude-code', ...fields });
@@ -1339,7 +1343,6 @@ test('0043 claim 1: each refusal of a Claude Code start fires for its case, with
     await lead.close();
     await service.close();
   };
-  await refused(setup.harnesses(null), 'claudeUnset');
   for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused(setup.harnesses(wrong), 'claudeShape');
   for (const file of [`${adapter}x`, inside]) await refused(setup.harnesses([node, file]), 'claudeAdapter');
   assert.deepEqual(setup.ran, [], 'no claude runs before the command passes');
@@ -1358,6 +1361,11 @@ test('0043 claim 1: each refusal of a Claude Code start fires for its case, with
   await refused(setup.harnesses(), 'claudeTrust');
   assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'worker'))], [[], [], false]);
   assert.deepEqual(setup.ran.at(-1), [setup.claude, '--version']);
+
+  // With no command named, the plugin's install runs last, and here it has nothing to install.
+  claudeTrust([folder]);
+  await refused(setup.harnesses(null), 'claudeInstall');
+  assert.deepEqual([seen(), records(), existsSync(join(at.folder, 'adapters', 'claude-code'))], [[], [], false]);
 
   // The settings file names the adapter under its harness's own name.
   writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents: { 'claude-code': setup.command } }));
@@ -1751,4 +1759,123 @@ test("0043 S9 and 0041: a resumed Claude Code member runs the owner's claude aga
     [setup.claude, setup.claude],
   );
   assert.equal(prompts().filter(text => text.startsWith('/remote-control')).length, remotes);
+});
+
+// --- The plugin's own install of the adapter (0043, S3.2 and claim 15) ---
+
+const ADAPTER_PACKAGE = '@agentclientprotocol/claude-agent-acp';
+const installed = () => join(at.folder, 'adapters', 'claude-code');
+const INSTALLED_FIRST = "The plugin's adapter was installed first.";
+
+/**
+ * A registry of the test's own that npm asks, with the adapter in it as a package whose dist/index.js runs the fake
+ * agent, and an optional package beside it. `ship` writes the plugin's two files for an entry `publish` answered.
+ * The real npm installs from it; these settings keep it off the machine's npm settings and cache.
+ */
+async function adapterRegistry(t) {
+  const registry = await openRegistry(work);
+  const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1' };
+  // Settings a session that npm started can leave in the environment. The install keeps to the lockfile all the same.
+  const theirs = { ignore_scripts: 'false', include: 'optional', dry_run: 'true', package_lock_only: 'true', global: 'true' };
+  const before = { ...process.env };
+  for (const [key, value] of Object.entries({ ...own, ...theirs })) process.env[`npm_config_${key}`] = value;
+  t.after(async () => {
+    for (const key of Object.keys({ ...own, ...theirs })) delete process.env[`npm_config_${key}`];
+    Object.assign(process.env, before);
+    await registry.close();
+  });
+  const index = `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`;
+  const optional = registry.publishFiles('fake-optional', '1.0.0', { 'index.js': '' });
+  const shipped = join(work, `adapters-${count}`);
+  const ship = entry => {
+    const name = 'grimoire-claude-code-adapter';
+    const dependencies = { [ADAPTER_PACKAGE]: entry.version };
+    const packages = {
+      '': { name, dependencies },
+      [`node_modules/${ADAPTER_PACKAGE}`]: { ...entry, optionalDependencies: { 'fake-optional': '1.0.0' } },
+      'node_modules/fake-optional': { ...optional, optional: true },
+    };
+    mkdirSync(join(shipped, 'claude-code'), { recursive: true });
+    writeFileSync(join(shipped, 'claude-code', 'adapter-package.json'), JSON.stringify({ name, private: true, dependencies }));
+    writeFileSync(join(shipped, 'claude-code', 'adapter-package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, requires: true, packages }, null, 2));
+  };
+  const publish = version => registry.publishFiles(ADAPTER_PACKAGE, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' } });
+  // Each run of npm, by the folder it ran in.
+  const runs = [];
+  const ci = (...args) => (runs.push(args[0]), npmCi(...args));
+  return { registry, shipped, ship, publish, runs, ci };
+}
+
+/** Whether any install script ran anywhere in the service's data folder. */
+const scriptRan = () => readdirSync(at.folder, { recursive: true }).some(path => path.endsWith(MARK));
+const installedVersion = () => JSON.parse(readFileSync(join(installed(), 'node_modules', ADAPTER_PACKAGE, 'package.json'), 'utf8')).version;
+
+test("0043 claim 15: with no agents[\"claude-code\"], the first start installs the plugin's lockfile with npm ci, runs it and says so; a later start installs nothing; a changed lockfile installs again", LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
+
+  const said = await runClaude(lead);
+  assert.ok(said.startsWith('Started worker: ') && said.includes(` ${INSTALLED_FIRST} `), said);
+  assert.deepEqual(npm.runs, [installed()]);
+  assert.equal(installedVersion(), '0.115.0');
+  assert.equal(seen()[0].member, recordOf().id, "the installed adapter's file is what ran");
+  assert.ok(!existsSync(join(installed(), 'node_modules', 'fake-optional')), 'no optional package, though the settings include them');
+  assert.ok(!scriptRan(), 'no install script, though the settings turn them on');
+  await becomes('idle');
+
+  const again = await runClaude(lead, { name: 'second' });
+  assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
+  assert.equal(npm.runs.length, 1, 'a later start installs nothing');
+
+  npm.ship(npm.publish('0.115.1'));
+  const changed = await runClaude(lead, { name: 'third' });
+  assert.ok(changed.startsWith('Started third: ') && changed.includes(INSTALLED_FIRST), changed);
+  assert.deepEqual([npm.runs.length, installedVersion()], [2, '0.115.1']);
+});
+
+test('0043 claim 15: an install that fails, or runs past its time, refuses with claudeInstall, leaves no half-made folder, and the next start tries again', LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  const entry = npm.publish('0.115.0');
+  // A package whose hash is not the lockfile's: npm ci fails on it.
+  npm.ship({ ...entry, integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
+  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci, installMs: 8000 }, null);
+  // Its next step is claim 1's.
+  const refusal = `Refused: ${REFUSALS.claudeInstall}.`;
+  assert.equal(await runClaude(lead), refusal);
+  assert.deepEqual([npm.runs.length, existsSync(installed()), records(), seen()], [1, false, [], []]);
+
+  // npm waits on the registry past the install's time.
+  npm.ship(entry);
+  npm.registry.held = new Promise(() => {});
+  assert.equal(await runClaude(lead), refusal);
+  assert.deepEqual([npm.runs.length, existsSync(installed()), records(), seen()], [2, false, [], []]);
+
+  npm.registry.held = undefined;
+  const said = await runClaude(lead);
+  assert.ok(said.startsWith('Started worker: ') && said.includes(INSTALLED_FIRST), said);
+  assert.equal(npm.runs.length, 3);
+});
+
+test('0043 claim 15: two starts at once run one install, and both wait for it', LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  let release;
+  npm.registry.held = new Promise(resolve => (release = resolve));
+  const { lead, setup } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
+  const both = Promise.all([runClaude(lead), runClaude(lead, { name: 'second' })]);
+  // Each has run claude --version, the check just before the install, and npm has asked for the package.
+  await until('both starts are at the install', () => setup.ran.length === 2 && npm.registry.asked.some(path => path.endsWith('.tgz')));
+  release();
+  const [first, second] = await both;
+  assert.ok(first.startsWith('Started worker: ') && second.startsWith('Started second: '), `${first}\n${second}`);
+  assert.equal(npm.runs.length, 1);
+});
+
+test('0043 claim 15: with agents["claude-code"] set, the service installs nothing and runs that command', LIMIT, async t => {
+  const runs = [];
+  const { lead } = await claudeReady(t, {}, { adapters: join(seat, 'shipped'), ci: (...args) => (runs.push(args), Promise.resolve({ end: 'done' })) });
+  const said = await runClaude(lead);
+  assert.ok(said.startsWith('Started worker: ') && !said.includes(INSTALLED_FIRST), said);
+  assert.deepEqual([runs, existsSync(join(at.folder, 'adapters'))], [[], false]);
 });

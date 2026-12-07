@@ -13,10 +13,13 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
+import { adapterInstall, SHIPPED } from './adapters.ts'
+import type { AdapterInstall } from './adapters.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import type { Adapter, Ask, Events, Running } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
+import type { npmCi } from './npm.ts'
 import { codexHome, isFile, PLATFORM, programPath } from './ports.ts'
 import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
 import type { RunOptions } from './processes.ts'
@@ -74,17 +77,24 @@ export const envFor = (session?: string): RunOptions['env'] => ({
   ...(session ? { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: session } : {}),
 })
 
-/** What a test gives in place of the machine's: the runner of `claude --version`, and how long Remote Control may take to start. */
-export type AcpOptions = { runs?: typeof run; remoteMs?: number }
+/**
+ * What a test gives in place of the machine's: the runner of `claude --version`, how long Remote Control may take to
+ * start, the folder the plugin's adapter files are in, and how long their install may take and how it runs.
+ */
+export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: string; installMs?: number; ci?: typeof npmCi }
+
+/** The adapter's own file, in the folder its lockfile installs to. */
+const CLAUDE_ENTRY = join('node_modules', '@agentclientprotocol', 'claude-agent-acp', 'dist', 'index.js')
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
-export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS }: AcpOptions = {}): Map<string, Adapter> {
+export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci }: AcpOptions = {}): Map<string, Adapter> {
   const { codex: command = [], [CLAUDE_CODE]: claudeCommand = [], ...others } = agents
   const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
+  const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, ms: installMs, ci })
   return new Map([
     ['antigravity', antigravity(home)],
     ['codex', codex(home, command, join(data, 'tmp'))],
-    [CLAUDE_CODE, claudeCode(home, claudeCommand, runs, remoteMs)],
+    [CLAUDE_CODE, claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall)],
     ...named,
   ])
 }
@@ -161,13 +171,28 @@ const BYPASS = 'bypassPermissions'
 const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
 
 /**
- * `command` is the owner's, for the adapter, and empty when they named none. The member runs the
- * owner's own Claude Code, found as the mod's start finds it (S3.4), and keeps the git settings (S3.6).
- * Its command is checked before its folder, so that an install that is not there yet is what a start says.
+ * `owner` is the owner's command for the adapter, and empty when they named none: then the member runs the plugin's
+ * own install of it, made at the first start that finds none (S3.2). The member runs the owner's own Claude Code,
+ * found as the mod's start finds it (S3.4), and keeps the git settings (S3.6). The owner's command is checked before
+ * the folder, so that an install that is not there yet is what a start says; the plugin's install runs after every
+ * other check, so a start that would be refused fetches nothing.
  */
-const claudeCode = (home: string, command: readonly string[], runs: typeof run, remoteMs: number): Adapter =>
-  acpAdapter(command, {
-    commandRefusal: async folder => (await claudeRefusal(command, folder, runs)) ?? claudeTrustRefusal(folder, home),
+function claudeCode(home: string, owner: readonly string[], runs: typeof run, remoteMs: number, plugins: AdapterInstall): Adapter {
+  const command = owner.length > 0 ? owner : [process.execPath, plugins.entry]
+  /** The inputs of each start whose refusal ran an install. */
+  const installedFor = new WeakSet<Inputs>()
+  async function commandRefusal(folder: string, input: Inputs): Promise<string | undefined> {
+    if (owner.length > 0) return claudeFileRefusal(command, folder) ?? (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home)
+    const why = (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home)
+    if (why) return why
+    const done = await plugins.ensure()
+    if (done === 'failed') return REFUSALS.claudeInstall
+    if (done === 'installed') installedFor.add(input)
+    return claudeFileRefusal(command, folder)
+  }
+  return acpAdapter(command, {
+    commandRefusal,
+    said: input => (installedFor.has(input) ? "The plugin's adapter was installed first." : undefined),
     keepsGit: true,
     withheld: EXECUTABLE,
     given: async folder => {
@@ -189,12 +214,18 @@ const claudeCode = (home: string, command: readonly string[], runs: typeof run, 
     remoteMs,
     peerTurns: true,
   })
+}
 
-async function claudeRefusal(command: readonly string[], folder: string, runs: typeof run): Promise<string | undefined> {
-  if (command.length === 0) return REFUSALS.claudeUnset
+/** S3.3's rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */
+function claudeFileRefusal(command: readonly string[], folder: string): string | undefined {
   const [, file] = command
   if (command.length !== 2 || !isAbsolute(file)) return REFUSALS.claudeShape
   if (!isFile(file) || isInside(file, folder)) return REFUSALS.claudeAdapter
+  return undefined
+}
+
+/** Whether the Claude Code it would run is found, and new enough. */
+async function claudeProgramRefusal(folder: string, runs: typeof run): Promise<string | undefined> {
   const program = claudePath(folder)
   if (!program) return REFUSALS.claudeProgram
   return (await claudeVersion(program, runs)) ? undefined : REFUSALS.claudeOld
@@ -325,8 +356,10 @@ function programOf(command: readonly string[], folder: string): string | undefin
 type Own = {
   /** Its rule on which folders it may start in. */
   folderRefusal?: (folder: string) => string | undefined
-  /** Its rule on the command the owner named for it, after the folder's. */
-  commandRefusal?: (folder: string) => Promise<string | undefined> | string | undefined
+  /** Its rule on the command the owner named for it, after the folder's. It is given the start's inputs, as `said` is. */
+  commandRefusal?: (folder: string, input: Inputs) => Promise<string | undefined> | string | undefined
+  /** What the start's answer says first, for the inputs its refusal passed. */
+  said?: (input: Inputs) => string | undefined
   /** The mode its members start in where it offers that one. With none they start in its own. */
   mode?: string
   /** A start fails when the agent does not take that mode. */
@@ -370,8 +403,9 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
   }
 
   return {
-    async refusal({ folder, name, repository }) {
-      const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder) : programOf(command, folder) ? undefined : REFUSALS.program)
+    async refusal(input) {
+      const { folder, name, repository } = input
+      const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder, input) : programOf(command, folder) ? undefined : REFUSALS.program)
       return (await checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? (await commandRefusal()) ?? (await nameRefusal(folder, name))
     },
 
@@ -393,7 +427,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(input.folder, temp), ...given?.env }
         const agent = await openAgent([program, ...command.slice(1)], { id, input, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release }, events)
-        return { ...agent, said: `${fetched} ${installed} ${agent.said}` }
+        return { ...agent, said: [own.said?.(input), fetched, installed, agent.said].filter(Boolean).join(' ') }
       } catch (problem) {
         // One that could not be ended may still work there.
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()

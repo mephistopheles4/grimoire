@@ -44,7 +44,7 @@ export const REFUSALS = {
   codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
   program: "harness: its command is not a program the service can run, or is one inside the folder",
   // A Claude Code member over ACP (docs/spec/0043-brigade-claude-on-acp.md, S3.3).
-  claudeUnset: "harness: the service's settings file names no usable command for claude-code",
+  claudeInstall: "harness: the plugin's install of the adapter for claude-code failed or ran past five minutes",
   claudeShape: "harness: the command for claude-code is not a program and one full path, that of the adapter's dist/index.js",
   claudeAdapter: "harness: the adapter's file in the command for claude-code is not there, or is inside the folder",
   claudeProgram: 'harness: Claude Code itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
@@ -413,8 +413,8 @@ export const REFUSAL_NEXTS = {
   codexAdapter: "Ask the owner to put the adapter outside the folder and name its file there, as grimoire's README says.",
   codexProgram: 'Ask the owner to install Codex where the service finds it on its PATH, outside the folder, then start it again.',
   program: "Ask the owner to name a program outside the folder for it in the service's settings file.",
-  claudeUnset:
-    'Ask the owner to install the adapter outside every repository with npm install --ignore-scripts --omit=optional @agentclientprotocol/claude-agent-acp@0.115.0, then name its dist/index.js under agents["claude-code"] in the service\'s settings file.',
+  claudeInstall:
+    'Start it again to retry. If it fails again, ask the owner to check that npm reaches its registry, or to name an adapter of their own under agents["claude-code"] in the service\'s settings file.',
   claudeShape: 'Ask the owner to write it in the service\'s settings file as ["node", "<full path to dist/index.js>"].',
   claudeAdapter: "Ask the owner to install the adapter outside every repository and name that file in the service's settings file.",
   claudeProgram: "Ask the owner to install Claude Code, or put it on the service's PATH, as an .exe on Windows, then start it again.",
