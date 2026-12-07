@@ -18,7 +18,7 @@
 // 3. The single-pass tag strip does not come back, and no code fence in any
 //    markdown file declares no language.
 // 4. Every plugin in the marketplace manifest exists on disk with a manifest.
-// 5. A branch leaves the version in every manifest alone (spec 0038).
+// 5. A branch leaves the version in every manifest alone (spec 0040).
 // 6. Nothing in the tree takes a dependency: no manifest, no lockfile,
 //    no package-manager settings file (.npmrc, .yarnrc.yml),
 //    no root binding.gyp, and no import of a bare specifier. A root
@@ -615,11 +615,11 @@ for (const base of ['skills', ...pluginNames.map(n => `${PLUGINS_DIR}/${n}/skill
   }
 }
 
-// 5. A branch leaves the version alone (spec 0038, S2).
+// 5. A branch leaves the version alone (spec 0040, S2).
 //
 // Claude Code delivers an update only when the version field moves: "If set,
 // users only receive updates when you bump this field."
-// (code.claude.com/docs/en/plugins) Until spec 0038 each pull request moved it,
+// (code.claude.com/docs/en/plugins) Until spec 0040 each pull request moved it,
 // and that put every open pull request in conflict on the same line the moment
 // one merged. Now the release job (.github/workflows/release.yml) moves it on
 // main after each merge, by the pull request's `release:` label, and a branch
@@ -680,7 +680,7 @@ if (!mergeBase) {
     }
     if (was !== now) {
       fail(
-        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} — a pull request leaves the version alone; the release job sets it after the merge (spec 0038). Put it back to ${shown(String(was))}, and label the pull request release:minor or release:major if a patch is not enough.`,
+        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} — a pull request leaves the version alone; the release job sets it after the merge (spec 0040). Put it back to ${shown(String(was))}, and label the pull request release:minor or release:major if a patch is not enough.`,
       );
     }
   }

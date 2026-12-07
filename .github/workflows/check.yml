@@ -25,7 +25,7 @@
 # Code and the speech runtime are fetched after, outside the checkout.
 #
 # **Not on the publishing path.** `contents: read` and no secret. The one
-# workflow that writes to main is release.yml (spec 0038); the help site deploys
+# workflow that writes to main is release.yml (spec 0040); the help site deploys
 # from the site branch.
 
 name: check
@@ -34,7 +34,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The merge queue (spec 0038, S3): the ruleset requires this workflow's job,
+  # The merge queue (spec 0040, S3): the ruleset requires this workflow's job,
   # so it runs for each merge group too.
   merge_group:
   # By hand, for the Incantation runtime steps on a branch that does not

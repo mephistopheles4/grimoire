@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The release after the merge (spec 0038). Zero dependencies, like the check.
+// The release after the merge (spec 0040). Zero dependencies, like the check.
 //
 //   node scripts/release.mjs label    the bump one pull request will get (S4, S5)
 //   node scripts/release.mjs plan     what the next release holds (S6, step 1)
@@ -90,7 +90,7 @@ export function levelOf({ labels, majorBy }, ownerId) {
   const levels = [...labels].map(l => LABELS.get(l));
   const level = highest(levels);
   const problem = labels.has('release:major') && majorBy !== ownerId
-    ? 'release:major was not added by the repository owner\'s account — only the owner sets a major (spec 0038, S5)'
+    ? 'release:major was not added by the repository owner\'s account — only the owner sets a major (spec 0040, S5)'
     : null;
   const note = levels.length > 1 ? `more than one release label (${[...labels].sort().join(', ')}): the highest, ${level}, counts` : levels.length === 0 ? 'no release label: a patch' : null;
   return { level, problem, note };

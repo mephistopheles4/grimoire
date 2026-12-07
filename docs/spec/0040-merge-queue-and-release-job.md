@@ -1,4 +1,4 @@
-# 0038: Merge through a queue, and release after the merge
+# 0040: Merge through a queue, and release after the merge
 
 A draft, for GRIM-248. Pull requests stop moving the version. They merge through
 a GitHub merge queue, and a job on `main` sets the next version after each merge,

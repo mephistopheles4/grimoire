@@ -1,5 +1,5 @@
 // Tests of scripts/check.mjs: rule 5, a branch leaves the version alone
-// (spec 0038, S2). The fixture they share, and why every case copies the tree,
+// (spec 0040, S2). The fixture they share, and why every case copies the tree,
 // is in check-fixture.mjs.
 
 import { test } from 'node:test';
@@ -23,7 +23,7 @@ test('C2: moving the version fails, names the manifest and says the release job 
   appendFileSync(fixtureMd(dir), '\nOne more sentence, and a bump the old rule asked for.\n');
   setVersion(dir, '99.0.0');
   git('commit', '-aqm', 'change the skill and bump the version');
-  const r = assertFails(dir, new RegExp(`\\.claude-plugin/plugin\\.json: version moved from ${was.replace(/\./g, '\\.')} to 99\\.0\\.0 since origin/main`));
+  const r = assertFails(dir, new RegExp(`\\.claude-plugin/plugin\\.json: version moved from ${was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} to 99\\.0\\.0 since origin/main`));
   assert.match(r.stderr, /the release job sets it after the merge/);
   assert.match(r.stderr, /release:minor or release:major/);
   // Each of the three manifests is named on its own.

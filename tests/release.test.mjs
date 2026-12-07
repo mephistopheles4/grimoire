@@ -1,4 +1,4 @@
-// Tests of scripts/release.mjs (spec 0038). The GitHub client is a fake and
+// Tests of scripts/release.mjs (spec 0040). The GitHub client is a fake and
 // the history is a git repository built in a temporary folder, so nothing here
 // reaches the network.
 

@@ -1,4 +1,4 @@
-# The bump a pull request will get when it releases (spec 0038, S4 and S5).
+# The bump a pull request will get when it releases (spec 0040, S4 and S5).
 #
 # A pull request carries release:patch, release:minor or release:major, and
 # none means a patch. This job prints which, and fails when release:major was
@@ -16,7 +16,7 @@
 # **Read-only.** `contents`, `pull-requests` and `issues` read, no secret, and
 # the checkout keeps no credential. A fork's pull request gets the same.
 #
-# The ruleset requires `release-label` once the owner adds it (spec 0038, S8).
+# The ruleset requires `release-label` once the owner adds it (spec 0040, S8).
 
 name: release-label
 

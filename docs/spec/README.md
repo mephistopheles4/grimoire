@@ -13,7 +13,7 @@ None yet.
 
 ## All specs
 
-- [0038-merge-queue-and-release-job](0038-merge-queue-and-release-job.md) — a draft: pull requests leave the version alone and merge through a merge queue; a job on main releases after each merge by the pull request's `release:` label, and only the owner's account sets a major
+- [0040-merge-queue-and-release-job](0040-merge-queue-and-release-job.md) — a draft: pull requests leave the version alone and merge through a merge queue; a job on main releases after each merge by the pull request's `release:` label, and only the owner's account sets a major
 - [0037-incantation-introduces-itself](0037-incantation-introduces-itself.md) — a draft: the voice gives its name, Wisp, in one short clause of the greeting, and the person can rename it by voice after a say-back; the name is kept in incantation's settings
 - [0034-incantation-from-a-phone](0034-incantation-from-a-phone.md) — revision 10, after ticket 2's review: one address holds at most 4, 2 connections and 2 live sockets (S7.4); revision 9, for the owner's display name in the popup (GRIM-230), after revision 8's yes to its boundary (decisions 521 and 538): a multiplayer voice session on the same Wi-Fi, switched on at the PC by the popup beside **Stop voice** or `/incantation phone on`, only on a network Windows marks Private; anyone on it joins with the join code that the QR code carries or that they type, and each line says who spoke
 - [0036-decision-log-archive](0036-decision-log-archive.md) — approved by the lead, not yet merged: a full decision log moves its oldest unread entries to an archive the Decisions tab still draws, so the lead never drops to level 1 for a full log
