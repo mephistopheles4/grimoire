@@ -665,6 +665,19 @@ test('C13 to C16: a closed card says when a context is nearly full, the cache of
   assert.match(seen(), /Context284k of 400k71%Cacherenewed at each stepwarmBurna minute, over 30 minutes22k/);
 });
 
+test('GRIM-240: context can be shown before any turn has reported its token counts', async () => {
+  const { seen, root, press } = await openPage({ cards: [
+    card('codex', { graph: { used: 35000, full: 100000 } }),
+    card('agy', { graph: { used: 210000, full: 250000 }, member: member('agy', { harness: 'Antigravity' }) }),
+  ] });
+  assert.equal(root.querySelectorAll('.dial').length, 2);
+  await press('codex');
+  await press('agy');
+  assert.match(seen(), /Context35k of 100k35%/);
+  assert.match(seen(), /Context210k of 250k84%/);
+  assert.doesNotMatch(seen(), /Cache|Burn/);
+});
+
 // --- what a member wrote (docs/spec/0026-brigade-member-messages.md, S4) ---
 
 /** The service's side of one member's messages: `kept` is the file, and `asked` what the page named. */
@@ -768,6 +781,21 @@ const plan = (more = {}) => {
   const now = Date.parse('2026-12-03T14:20:00Z');
   return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 3.75 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
 };
+
+test('GRIM-240: the browser opens each Antigravity quota group separately', async () => {
+  const usage = [
+    plan({ key: 'antigravity-gemini', harness: 'antigravity', name: 'Gemini' }),
+    plan({ key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', hours: { percent: 0 } }),
+  ];
+  const { root, press, passed, app } = await openPage({ usage }, { answers: () => undefined });
+  await press('Claude and GPTweek 32%');
+  await passed(2500);
+  assert.deepEqual(root.querySelectorAll('.plan-open').map(node => node.getAttribute('id')), ['plan-antigravity-claude-gpt']);
+  assert.equal(root.querySelectorAll('.plan').filter(node => node.is('.of-antigravity')).length, 2);
+  assert.match(root.querySelector('.plan-open').textContent, /starts on use/);
+  assert.equal(root.querySelectorAll('.mark').length, 1);
+  assert.equal(app.posts.some(({ body }) => body.tool === 'panel_open_plan'), false);
+});
 
 test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
   // A lead was picked, and the choice is still of no lead.

@@ -102,7 +102,7 @@ function connectHost() {
         queue.push({ tool, inputs, isPoll, done });
         next();
       });
-      for (const plan of answer.data?.usage ?? []) plan.isOpen = openPlans.get(plan.harness) ?? plan.isOpen;
+      for (const plan of answer.data?.usage ?? []) plan.isOpen = openPlans.get(plan.key ?? plan.harness) ?? plan.isOpen;
       return answer;
     },
     canSend: () => false,

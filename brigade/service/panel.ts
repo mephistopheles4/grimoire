@@ -24,7 +24,7 @@ import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-
 import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
 import type { SeatLead, Seats } from './seats.ts'
-import { PLAN_HARNESSES } from './usage.ts'
+import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
@@ -150,7 +150,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
     if (tool === 'panel_open_plan') {
       const { harness, isOpen } = args
-      if (!PLAN_HARNESSES.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
+      if (!PLAN_KEYS.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
       return usage.turn(harness as string, isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
     }
     const from = members.leadOf(who, meta, tool)

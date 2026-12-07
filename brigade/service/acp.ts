@@ -276,7 +276,11 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     isIdle = false
     agent.newParagraph()
     agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
-      () => {
+      ({ usage }) => {
+        const { totalTokens, cachedReadTokens } = object(usage)
+        const total = tokenCount(totalTokens)
+        const cached = cachedReadTokens === undefined ? 0 : tokenCount(cachedReadTokens)
+        if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached)
         isIdle = true
         events.state('idle')
       },
@@ -311,7 +315,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
       if (own.isChat) events.session(sessionId)
-      said = await setChoices(agent, configOptions, input)
+      said = await setChoices(agent, configOptions, input, events)
       const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
       if (own.needsMode && !isTaken) throw new StartFailed('mode', START_AGAIN)
@@ -352,6 +356,16 @@ async function within(ms: number, signal: AbortSignal, work: () => Promise<void>
 
 type Choice = { id: unknown; current: unknown; values: string[] }
 
+/** Report only selections that the adapter identifies as current. */
+function showChoices(options: unknown, events: Events): void {
+  const model = choiceIn(options, 'model')
+  const effort = choiceIn(options, 'thought_level')
+  const settings = [model, effort].flatMap(choice =>
+    typeof choice?.current === 'string' && choice.values.includes(choice.current) ? [choice.current] : [],
+  ).join(', ')
+  events.settings(settings)
+}
+
 /** What an agent lets its client choose, by its list of settings: only the values a start can ask for, and no choice where it has none of those. */
 function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): Choice | undefined {
   const option = list(configOptions).map(object).find(option => option.type === 'select' && (option.category ?? option.id) === category)
@@ -361,7 +375,7 @@ function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): 
 }
 
 /** Sets the model and then the effort, where the agent offers them, and answers what the start says of it. */
-async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs): Promise<string> {
+async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs, events: Events): Promise<string> {
   let options = configOptions
   const set = async ({ id }: Choice, value: string) => {
     const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value }).catch(problem => {
@@ -392,6 +406,7 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
     confirm('thought_level', effort)
   }
 
+  showChoices(options, events)
   if (models && efforts) return `Model ${model} and effort ${effort} are set.`
   if (models) return `Model ${model} is set. Effort was not passed: this harness offers none for it.`
   if (efforts) return `Effort ${effort} is set. Model was not passed: this harness takes its own.`
@@ -413,6 +428,7 @@ type Agent = {
 const object = (value: unknown): Message => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Message) : {})
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 const numberOf = (value: unknown): number | undefined => (Number.isInteger(value) ? (value as number) : undefined)
+const tokenCount = (value: unknown): number | undefined => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): Agent {
@@ -481,7 +497,14 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
 
   function update({ sessionId, update: given }: Message): void {
     const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)
-    if (kind === 'agent_message_chunk' && sessionId === agent.session) {
+    const isOwn = typeof sessionId === 'string' && sessionId === agent.session
+    if (isOwn && kind === 'usage_update') {
+      const used = tokenCount(fields.used)
+      const full = tokenCount(fields.size)
+      if (used !== undefined && full !== undefined && full > 0) events.context(used, full)
+    } else if (isOwn && kind === 'config_option_update') {
+      if (Array.isArray(fields.configOptions)) showChoices(fields.configOptions, events)
+    } else if (isOwn && kind === 'agent_message_chunk') {
       const { type, text } = object(fields.content)
       if (type !== 'text' || typeof text !== 'string' || text === '') return
       events.text(text, isGap)
