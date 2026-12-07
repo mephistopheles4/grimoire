@@ -169,7 +169,7 @@ import {
 } from './decisions.ts'
 import type { Member, MemberCard, RecordMemory } from './dispatch.ts'
 import {
-  RECORDS_UNREAD, awayTitles, harnessName, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
+  RECORDS_UNREAD, scopedMembers, awayTitles, harnessName, isFinished, isLive, liveOf, memberCards, memberOf, memberWord, putAwayWith, readMembers, recordsFolder, stillAway,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import type { Kept } from './messages.ts'
@@ -607,7 +607,10 @@ const linkFrom = new Map<string, string>()
 let polling = false
 // The members the Brigade service has records of, as the last poll read them, and
 // what that read keeps by file. Module memory only: no other plugin can change it.
-let members: Member[] = []
+let members: readonly Member[] = []
+// The ids of this connection's own members, as the service's list of what waits gave them last
+// (GRIM-292). Undefined until it has, or with an older service: the pane then draws every member.
+let ownMembers: ReadonlySet<string> | undefined
 let membersUnread = false
 const recordMemory: RecordMemory = new Map()
 let recordsAt: string | undefined
@@ -670,7 +673,9 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) }, testRoot)
     const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
     if (!open()) return
-    members = records.members
+    // The members the panel draws for this lead: its own, and one left behind that a card is about (GRIM-292).
+    const scoped = scopedMembers(cards, records.members, ownMembers, now)
+    members = scoped
     membersUnread = !records.complete
     recordsAt = folder
     const wanted = openedMember?.id
@@ -688,7 +693,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     if (files !== undefined) quietRows = matched
     if (files?.complete === true) {
       try {
-        const served = recordRows(watch, cards, matched, records.members, records.complete, now)
+        const served = recordRows(watch, cards, matched, scoped, records.complete, now)
         const q = quietCheck(watch, served.cards, served.rows, now)
         if (q !== undefined) {
           void Promise.resolve($.prompt.submit({ text: q.text }))
@@ -736,7 +741,7 @@ async function pollLive($: EngineInterface, open: () => boolean) {
       const retitled = cards.flatMap(c => {
         const own = matched.get(c.title) ?? []
         if (own.length > 0) return own.map(row => ({ ...row, name: c.title }))
-        const m = memberOf(c, records.members, now)
+        const m = memberOf(c, scoped, now)
         return m?.transcript === undefined ? [] : [{ name: c.title, status: m.state, sessionId: m.transcript.session, cwd: m.transcript.folder }]
       })
       const found = await readCalls(retitled, cards.map(c => c.title), config, memory, io, finder, { plugin: at.plugin, held: summaries })
@@ -3378,6 +3383,8 @@ async function pollWaits($: EngineInterface, live: () => boolean) {
     // model has it unraced. A reconnect after the service started again gets none, nor a connection
     // whose key a model asked first.
     if (!list.hasKey && paneKey !== undefined) await keyGone($)
+    // The next poll of the records draws only this lead's members (GRIM-292).
+    if (list.own !== undefined) ownMembers = new Set(list.own)
     const before = JSON.stringify(ownerWaits)
     ownerWaits = list.items
     for (const id of [...shownInputs.keys(), ...waitSaid.keys()]) {
@@ -4596,7 +4603,13 @@ export const register: Register = on => {
       const now = await $.clock.now()
       const rows = paneRows((await read($, roster)).cards, now).filter(isFinished)
       await update($, putAway, list => putAwayWith(list, rows, members, now))
-      const gone = new Set(rows.map(row => row.title))
+      // A working or idle card whose member ended is drawn under Done and stopped
+      // too (GRIM-292). Its stored status is not finished, so it joins the
+      // dismissed list, as the bar's Dismiss does with it.
+      const moves = await movesOf($)
+      const moved = (await read($, roster)).cards.filter(c => !isFinished(c) && movedLook(c, moves)?.group === 'finished').map(c => c.title)
+      if (moved.length > 0) await update($, dismissed, list => [...list, ...moved.filter(t => !list.includes(t))])
+      const gone = new Set([...rows.map(row => row.title), ...moved])
       await update($, picked, list => pickedFrom(list).filter(t => !gone.has(t)))
       return { element: e.element }
     }

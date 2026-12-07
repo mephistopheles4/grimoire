@@ -198,7 +198,7 @@ Controls and cards have corners of 6 px, or the app's `--border-radius-md` when 
 
 ### Sessions
 
-C1. Three groups: **Waiting on you**, **Working**, and **Done and stopped**. The last is folded at first, and the fold shows its count.
+C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones, as the pane's group does (GRIM-292). The last is folded at first, and the fold shows its count.
 
 C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. Empty: `Nothing. Permissions and to-dos show here.`
 

@@ -57,7 +57,7 @@ test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
 });
 
 test('C3: the Sessions groups are titled the same on both surfaces (S3.3, 1)', () => {
-  assert.deepEqual([...vm.SESSION_GROUPS.values()], ['Waiting on you', 'Working', 'Done and stopped']);
+  assert.deepEqual([...vm.SESSION_GROUPS.values()], ['Waiting on you', 'Working and idle', 'Done and stopped']);
 });
 
 test('C3: Dismiss is offered per surface (S3.3, 4)', () => {
@@ -136,7 +136,7 @@ const ROWS = [
 
 test('C5: the Sessions tree has its three groups in order, with titles, counts and rows in the order given, and a row of no known group in none', () => {
   const tree = vm.sessionsView({ surface: 'desktop', rows: ROWS, todos: [{}, { done: true }, { ticked: true }], hidden: 2 });
-  assert.deepEqual(tree.groups.map(({ key, title, count }) => [key, title, count]), [['waiting', 'Waiting on you', 1], ['working', 'Working', 3], ['finished', 'Done and stopped', 1]]);
+  assert.deepEqual(tree.groups.map(({ key, title, count }) => [key, title, count]), [['waiting', 'Waiting on you', 1], ['working', 'Working and idle', 3], ['finished', 'Done and stopped', 1]]);
   assert.deepEqual(tree.groups[1].rows.map(({ item }) => item), ['a', 'c', 'e']);
   assert.deepEqual(tree.groups[2].rows.map(({ item }) => item), ['b']);
   assert.equal(tree.hidden, 2);
