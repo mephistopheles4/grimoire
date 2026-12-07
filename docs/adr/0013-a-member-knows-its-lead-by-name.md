@@ -37,6 +37,14 @@ a lead's send to a bare name and readdresses it to the one row on this machine,
 or refuses a shared shape it can see that is not the twin (`brigade/send.ts`). A
 row the mod's listing does not hold cannot be refused.
 
+Amended by GRIM-298: the mod no longer readdresses a send. Auto mode judges the
+tool input the lead wrote, and it blocked every message whose `to` the mod had
+changed. A send to a twin's bare name is refused, and the refusal names the row
+on this machine as `name [ref]` for the lead to send itself; the row is still
+the mod's pick, not the lead's. A member the Brigade service runs is reached by
+its member id with the service's `send`, so it is no longer a twin the lead
+names at all.
+
 ## Options weighed
 
 - **Name only.** The harness delivers by name, so the skill needs no text of

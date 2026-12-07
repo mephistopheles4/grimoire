@@ -187,3 +187,15 @@ test('GRIM-76: one prefixed line per waiting title, the title last, and nothing 
   assert.equal(m.onLeadNote(two), `${m.ON_LEAD_LINE}plan-a\n${m.ON_LEAD_LINE}plan b`);
   assert.ok(m.ON_LEAD_LINE.startsWith(m.NOTE_PREFIX));
 });
+
+test('GRIM-298: a waiting member the service runs is named by its title and member id, and a send to that id clears it', async () => {
+  const m = await import('../brigade/reminder.ts');
+  const id = 'ab'.repeat(16);
+  const ids = new Map([['plan-a', id], ['plan-c', 'not an id']]);
+  const cards = [{ title: 'plan-a', waitsOnLead: true }, { title: 'plan-c', waitsOnLead: true }];
+  const waiting = m.onLeadMembers(cards, c => ids.get(c.title));
+  assert.equal(m.onLeadNote(waiting), `${m.ON_LEAD_LINE}plan-a (member ${id})\n${m.ON_LEAD_LINE}plan-c`);
+  assert.deepEqual(m.stillOnLead(waiting, { member: id }).map(w => w.title), ['plan-c']);
+  assert.equal(m.memberNamed('plan-a', id), `plan-a (member ${id})`);
+  for (const bad of [undefined, '', 'AB'.repeat(16), 'ab'.repeat(17), 'a b']) assert.equal(m.memberNamed('plan-a', bad), 'plan-a');
+});

@@ -9,7 +9,7 @@ export type Card = {
   status: Status
   /** A Desktop session's local id (local_...). */
   desktopId?: string
-  /** A background session's id. */
+  /** A background session's member id, as the start answered it (GRIM-298); an older card may hold its job id. */
   bgId?: string
   /** The session's https link on claude.ai, when the head chef knows it. */
   url?: string
