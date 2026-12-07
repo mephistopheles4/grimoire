@@ -68,7 +68,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  BEFORE_ACP, BEFORE_ACP_NEXT, ENVELOPE as STOP_ENVELOPE,
+  ENVELOPE as STOP_ENVELOPE,
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
@@ -3649,13 +3649,14 @@ async function openInBrowser($: EngineInterface, proof: unknown): Promise<string
 // no subagent, every verdict set_roster refuses, and offered by this module since
 // its last reload. Past them it stops the card's member through the Brigade
 // service's `stop`, by the member's id and not a job id
-// (docs/spec/0043-brigade-claude-on-acp.md, S7.2). A background session started
-// before the move is the owner's to stop; the service never runs `claude` on it.
+// (docs/spec/0043-brigade-claude-on-acp.md, S7.2). A member started before the
+// move is stopped the same way: the service ends it as `claude stop` does, by the
+// job id it kept (S8.1).
 
 const STOP_TOOL = 'stop_background_session'
 const STOP_NAME = 'mcp__grimoire__stop_background_session'
 const STOP_DESCRIPTION =
-  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works only while the Brigade pane is open, removes nothing, and its refusal names the rule that failed. A session started before Claude Code members moved to ACP is the owner's to stop."
+  "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works only while the Brigade pane is open, removes nothing, and its refusal names the rule that failed. A member started before Claude Code members moved to ACP is stopped the same way."
 const STOP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -3664,6 +3665,9 @@ const STOP_SCHEMA = {
 }
 const refuseStop = (rule: string, next: string) => ({ deny: `stop_background_session refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
 const TELL_OWNER_NEXT = 'Tell the owner what was refused.'
+/** A card with a background session's job id and no member of the service: the job id is the card's, which the lead writes, so nothing runs on it. */
+const BG_ONLY = "member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept"
+const BG_ONLY_NEXT = 'Ask the owner to stop it with claude stop.'
 /** The service ended, failed or was cut off before it answered, so the member may have stopped. */
 const STOP_UNKNOWN = {
   deny: 'stop_background_session refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card in the Brigade pane, and tell the owner when it still runs.',
@@ -3685,7 +3689,8 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (membersUnread) return refuseStop("records: the Brigade service's records were not read yet", 'Call again in a moment.')
   // The member as the pane's last poll read its record: by the card's bgId, which is read and never written, else by its title.
   const member = memberOf(card, members, await $.clock.now())
-  if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(BEFORE_ACP, BEFORE_ACP_NEXT)
+  // A card that names a background session by a job id alone has no member the service knows: the service stops only by a job id it kept.
+  if (member === undefined && card.bgId !== undefined) return refuseStop(BG_ONLY, BG_ONLY_NEXT)
   if (member === undefined) return refuseStop('member: no member of the Brigade service is on this card', "Call again with the title of a member's card, or tell the owner.")
   // The pane's host rule, as for the start.
   if (!(await hostTold($))) return refuseStop('host: the host could not be told, so nothing is stopped', AGAIN_NEXT)

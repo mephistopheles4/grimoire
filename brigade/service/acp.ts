@@ -168,6 +168,9 @@ function codexTrustRefusal(folder: string, home: string): string | undefined {
 
 // --- Claude Code (docs/spec/0043-brigade-claude-on-acp.md, S3 and S4) ---
 
+/** How long `claude stop` may take on a background session from before the move (S8.1). */
+const STOP_JOB_MS = 15000
+
 /** The oldest Claude Code that the adapter runs: an older one fails its session at the start (R1). */
 const OLDEST_CLAUDE = [2, 1, 328]
 /** The mode in which Claude Code asks nobody, and so no request reaches the lead. */
@@ -193,7 +196,14 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     if (done === 'installed') installedFor.add(input)
     return claudeFileRefusal(command, folder)
   }
-  return acpAdapter(command, {
+  // A background session from before the move to ACP ends as `claude stop` ends it, by the job id the service kept (S8.1).
+  async function stopJob(job: string, folder: string): Promise<boolean> {
+    const program = claudePath(folder)
+    if (!program) return false
+    const ran = await runs([program, 'stop', job], { timeoutMs: STOP_JOB_MS, env: envFor() })
+    return ran?.exitCode === 0
+  }
+  const adapter = acpAdapter(command, {
     commandRefusal: async folder =>
       owner.length > 0
         ? (claudeFileRefusal(command, folder) ?? (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home))
@@ -224,6 +234,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     // its requests carry is its own. Only the plugin's own install of the adapter gets 0039 S4's allow (0043, S5.5).
     ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
   })
+  return { ...adapter, stopJob }
 }
 
 /** S3.3's rule on the adapter's command: a program and one full path, of a file that exists outside the folder. */

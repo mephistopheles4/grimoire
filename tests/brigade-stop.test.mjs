@@ -42,7 +42,7 @@ test("C2, 0043 S7.2: the stop tool refuses a subagent, keeps its guards, and pas
     'if (card === undefined) return refuseStop(…)',
     'if (membersUnread) return refuseStop(…)',
     'const member = memberOf(card, members, await $.clock.now())',
-    'if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(…)',
+    'if (member === undefined && card.bgId !== undefined) return refuseStop(…)',
     'if (member === undefined) return refuseStop(…)',
     'if (!(await hostTold($))) return refuseStop(…)',
     "const server = await $.mcp.connect('brigade').catch(() => undefined)",
@@ -57,7 +57,7 @@ test("C2, 0043 S7.2: the stop tool refuses a subagent, keeps its guards, and pas
     '}',
   ]);
   // Each refusal's rule is a fixed string, or the service's own, and so is its next step: no typed value reaches either.
-  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|BEFORE_ACP|NOT_CONNECTED\.refused|refused\.refused), (?:[A-Z_]+|'[^'$]*'|"[^"$]*"|NOT_CONNECTED\.next|refused\.next \?\? [A-Z_]+)\)$/, l);
+  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|BG_ONLY|NOT_CONNECTED\.refused|refused\.refused), (?:[A-Z_]+|'[^'$]*'|"[^"$]*"|NOT_CONNECTED\.next|refused\.next \?\? [A-Z_]+)\)$/, l);
   assert.ok(!/["'`]rm["'`]/.test(stop), 'no claude rm');
   assert.doesNotMatch(stop, /askService|readSessions|\.run\(/);
   const handler = between("on('tool.call', { tool: STOP_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");

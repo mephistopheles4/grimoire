@@ -9,7 +9,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
@@ -1786,10 +1786,52 @@ test('0043 claim 9: an old record with a job id loads as ended with the fixed no
   await again.call('take_over', { member: 'worker' });
   assert.equal((await statusOf(again)).reason, FAILED_TEXT.beforeAcp);
   assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
-  assert.match(await again.call('stop', { member: 'worker' }), /^Refused: /);
   // Nothing followed it: its record stays as the load left it, and `claude` was never run.
   await new Promise(done => setTimeout(done, 300));
   assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
+});
+
+test('0043 S8.1: the lead stops a member from before the move as claude stop does, by the job id the service kept, and one with none is refused', LIMIT, async t => {
+  const { lead, setup } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('stop', { member: 'worker' });
+  await open.at(-1).close();
+  const { session, child, ...kept } = recordOf();
+  const stale = Date.now() - 3 * 60 * 1000;
+  keep({ ...kept, state: 'working', job: 'ab12cd34', heartbeat: stale });
+  keep({ ...kept, id: 'b'.repeat(32), name: 'unnamed', worktree: join(folder, '.claude', 'worktrees', 'unnamed'), state: 'idle', heartbeat: stale });
+  // One whose last turn had ended under the old path: it loads as it was, and may still run.
+  keep({ ...kept, id: 'c'.repeat(32), name: 'finished', worktree: join(folder, '.claude', 'worktrees', 'finished'), state: 'done', job: 'cd34ab12', heartbeat: stale });
+  await serve(setup.harnesses());
+  const again = await connect(at, { folder });
+  for (const name of ['worker', 'unnamed']) await becomes('failed', name);
+  for (const name of ['worker', 'unnamed', 'finished']) await again.call('take_over', { member: name });
+
+  // claude stop fails: the record stays as it was, and the refusal says so.
+  setup.ran.length = 0;
+  setup.state.version = undefined;
+  assert.equal(await again.call('stop', { member: 'worker' }), refusedAs(REFUSALS_TEXT.beforeAcpStop));
+  assert.deepEqual(setup.ran.map(argv => argv.slice(1)), [['stop', 'ab12cd34']]);
+  assert.deepEqual([recordOf().state, recordOf().reason], ['failed', 'beforeAcp']);
+
+  // It exits 0: the member is stopped, and a second stop finds it ended and runs nothing.
+  setup.ran.length = 0;
+  setup.state.version = '2.1.337';
+  assert.equal(await again.call('stop', { member: 'worker' }), 'worker is stopped: its background session from before the move to ACP was ended with claude stop.');
+  assert.deepEqual(setup.ran.map(argv => argv.slice(1)), [['stop', 'ab12cd34']]);
+  assert.equal(setup.ran[0][0], setup.claude, "the owner's own claude runs it");
+  assert.deepEqual([recordOf().state, recordOf().reason], ['stopped', undefined]);
+  assert.equal(await again.call('stop', { member: 'worker' }), refusedAs(REFUSALS_TEXT.ended));
+
+  setup.ran.length = 0;
+  assert.equal(await again.call('stop', { member: 'finished' }), 'finished is stopped: its background session from before the move to ACP was ended with claude stop.');
+  assert.deepEqual([setup.ran.map(argv => argv.slice(1)), recordOf('finished').state], [[['stop', 'cd34ab12']], 'stopped']);
+
+  // With no job id kept, nothing is run.
+  setup.ran.length = 0;
+  assert.equal(await again.call('stop', { member: 'unnamed' }), refusedAs(REFUSALS_TEXT.beforeAcpNoJob));
+  assert.deepEqual([recordOf('unnamed').state, setup.ran], ['failed', []]);
 });
 
 test('0043 S5.8 and S8: the lead resumes any member, and the words for a start from before the move send nobody to `claude agents`', LIMIT, async () => {
@@ -1801,7 +1843,7 @@ test('0043 S5.8 and S8: the lead resumes any member, and the words for a start f
   assert.match(FAILED_TEXT.claude, /before Claude Code members moved to ACP/);
 });
 
-test('0043 claim 10: no file under brigade/ runs claude --bg, claude agents or claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {
+test('0043 claim 10: no file under brigade/ runs claude --bg or claude agents, only S8.1 runs claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {
   const brigade = new URL('../', import.meta.url);
   // The code that ships: tests and their fakes are left out.
   const isShipped = name => /\.(?:ts|tsx|mjs|js)$/.test(name) && !/node_modules|\.test\.|(?:^|[\\/])(?:fake-[^\\/]*|stand-in\.mjs)$/.test(name);
@@ -1846,7 +1888,9 @@ test('0043 claim 10: no file under brigade/ runs claude --bg, claude agents or c
   const files = readdirSync(brigade, { recursive: true }).map(String).filter(isShipped);
   assert.ok(files.some(file => file.endsWith('members.ts')) && files.some(file => file.endsWith('register.tsx')), 'the scan reads the service and the mod');
   const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
-  assert.deepEqual(found, []);
+  // The one run kept: S8.1's stop of a member from before the move, by the job id the service kept.
+  assert.deepEqual(found, [`service${sep}acp.ts: claude stop`]);
+  assert.match(readFileSync(new URL('service/acp.ts', brigade), 'utf8'), /async function stopJob\(job: string, folder: string\)[^]*?runs\(\[program, 'stop', job\]/);
 });
 
 /** Puts a file in the repository's next commit, which a member's worktree starts from. */
