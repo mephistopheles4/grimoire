@@ -3376,8 +3376,9 @@ let keyGoing: Promise<void> | undefined
 
 /** One run at a time: a second caller waits for the run under way, so two never ask for the key at once (spec 0048, S6.2). */
 function keyGone($: EngineInterface): Promise<void> {
-  keyGoing ??= keyGoneOnce($).finally(() => (keyGoing = undefined))
-  return keyGoing
+  const going: Promise<void> = keyGoing ?? keyGoneOnce($).then(() => undefined).finally(() => (keyGoing = undefined))
+  keyGoing = going
+  return going
 }
 
 async function keyGoneOnce($: EngineInterface) {

@@ -1088,6 +1088,8 @@ test('0041 claim 3: an agent that only loads replays the session, and the replay
   assert.match(await resumeOf(lead), RESUMED);
   assert.deepEqual([got('session/load').length, got('session/resume').length], [1, 0]);
   assert.equal(await lead.call('read', { member: 'worker' }), 'worker has written nothing since the last read.');
+  // The agent writes the answer it got when it reads it, which on a slow runner comes after the read above.
+  await until('the agent has the replayed request answered', () => seen().some(message => message.id === 'r1' && message.result));
   const answered = seen().find(message => message.id === 'r1' && message.result);
   assert.equal(answered.result.outcome.outcome, 'cancelled', 'a replayed request is cancelled, never shown');
   assert.equal(recordOf().request, undefined);
