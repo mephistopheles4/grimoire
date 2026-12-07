@@ -2,14 +2,16 @@
 // the shim and the service talking to each other; any other line is a JSON-RPC
 // message the shim passes on as it came.
 //
-//   shim     hello    { version, folder, member? }   once, first
+//   shim     hello    { version, folder, member?,    once, first. `build` is a print of the shim's own copy (GRIM-300)
+//                      build? }
 //   service  welcome  { version, hosts }             the answer to hello. `hosts` names the apps it has rules for, beside Antigravity
 //   shim     client   { ui, name?, host?, page? }    which app its client is, said at each connection: `ui` true for Antigravity's with
 //                                                    the panel, or `host` codex, with whether that one can show a `page`. Any other
 //                                                    than Codex gives its `name`
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
-//   service  bye      {}                             to every shim, when it ends for a restart
+//   service  bye      { start? }                     to every shim, when it ends for a restart. `start`: to the lead whose own
+//                                                    copy, another build of the same version, starts the next service (GRIM-300)
 //
 // A service meets shims of later versions and a shim meets services of earlier
 // ones, so these six keep their meaning across versions.
@@ -19,7 +21,7 @@ import type { Socket } from 'node:net'
 /** An app whose calls say which of its conversations they come from. */
 export type Host = 'antigravity' | 'codex'
 
-export type Control = { brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string; paneKey?: number; again?: boolean; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[] }
+export type Control = { brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye'; version?: string; folder?: string; member?: string; paneKey?: number; again?: boolean; ui?: boolean; name?: string; host?: Host; page?: boolean; hosts?: Host[]; build?: string; start?: boolean }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */
 export type Message = { [key: string]: unknown }

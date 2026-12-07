@@ -262,7 +262,8 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   const member = shim(at, { member: 'abc123' });
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
-  assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, paneKey: 1, member: 'abc123' });
+  // The build is the print of the shim's own copy (GRIM-300).
+  assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, paneKey: 1, member: 'abc123', build: copyPrint(join(HERE, '..')) });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
   await until('the last message arrives', () => seen.length === 4);
@@ -399,6 +400,39 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   assert.equal(await old.done, 'copy');
   assert.ok(lead.told.includes('bye'), 'its connections are told it ends for a restart');
   await same.close();
+});
+
+test('GRIM-300: a lead whose copy is another build of the running version restarts the service from its copy, on confirm', LIMIT, async () => {
+  const at = place();
+  const running = 'a'.repeat(64);
+  const other = 'b'.repeat(64);
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, copy: { print: () => running } });
+  const restart = async (session, args = {}) => whyOf((await session.ask('tools/call', { name: 'restart', arguments: args })).result.content[0].text);
+  const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
+  // The same build, a build of an older version and a build that is no print restart nothing.
+  const same = shim(at, { version: '0.0.2', build: running });
+  await same.open();
+  assert.equal(await restart(same), nothing);
+  const older = await connect(at, { folder: work, version: '0.0.1', build: other });
+  assert.equal(await older.call('restart', { confirm: 'yes' }), nothing);
+  const odd = await connect(at, { folder: work, version: '0.0.2', build: 'not a print' });
+  assert.equal(await odd.call('restart', { confirm: 'yes' }), nothing);
+
+  const lead = shim(at, { version: '0.0.2', build: other });
+  assert.equal((await lead.open()).result.instructions, undefined, 'another build alone restarts nothing by itself');
+  assert.match(await restart(lead), /^The Brigade service is version 0\.0\.2, and this chat's copy of the plugin is another build of that version\. Nothing restarts until you call restart again with confirm yes\. It ends no member\./);
+  await sleep(200);
+  assert.ok(await answers(at), 'nothing restarts without confirm');
+
+  assert.match(await restart(lead, { confirm: 'yes' }), /^The Brigade service restarts now from this chat's copy\. It ends no member\./);
+  assert.equal(await old.done, 'restart');
+  await until('the other connections are told it ends', () => older.told.includes('bye') && odd.told.includes('bye'));
+  assert.ok([...older.controls, ...odd.controls].every(said => said.start === undefined), 'only the lead that confirmed starts the next service');
+  // The lead's shim starts the next service at once, from its own copy, before any call of its own.
+  await until('the new service answers', () => answers(at));
+  assert.equal((await lead.open()).result.serverInfo.version, VERSION);
+  // The two connections without a shim ended with the old service.
+  await Promise.all([same.close(), lead.close()]);
 });
 
 test('spec 0020, claim 1: an app that can show the Brigade panel still gets it from the service that replaces its own', LIMIT, async () => {
