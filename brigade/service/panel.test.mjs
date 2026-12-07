@@ -17,7 +17,6 @@ import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { configDigest } from './ports.ts';
 import { codexFigures, openUsage, readCodexUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
 
@@ -520,6 +519,21 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.equal(pullRequests.draft[0].url, 'https://github.com/owner/repo/pull/7');
 });
 
+test("0043 claim 11: a Claude Code member's card is drawn from its record as a Codex member's is: its state, context, tokens burned, model and effort, and its messages", async () => {
+  await serve({ harnesses: new Map([['stand-in', harness], ['claude-code', harness]]) });
+  const lead = await app();
+  await lead.call('start', request({ folder, name: 'cc-1', harness: 'claude-code' }), ofModel(A));
+  const { events } = harness.members.get('cc-1');
+  events.settings('claude-opus-5-5 · high');
+  events.context(50000, 200000);
+  events.burned(300);
+  events.state('idle');
+  const [shown] = (await lead.snapshot()).cards;
+  const { harness: named, state, hasMessages } = shown.member;
+  assert.deepEqual([shown.title, named, state, hasMessages], ['cc-1', 'Claude Code', 'idle', true]);
+  assert.deepEqual([shown.graph.used, shown.graph.full, shown.graph.burn.reduce((sum, tokens) => sum + tokens), shown.settings], [50000, 200000, 300, 'claude-opus-5-5 · high']);
+});
+
 test('S3.1: a damaged file is told of in its own tab, and the rest is still there', async () => {
   await serve();
   const lead = await app();
@@ -584,8 +598,6 @@ function ofMod(config, install, file, content) {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
 }
-const sessionFile = (job, end = '0') => join('usage', `${job}-1111-4222-8333-44444444444${end}.json`);
-const summary = (lastAt, more = {}) => ({ version: 1, at: Math.ceil(lastAt / MINUTE) * MINUTE, window: 1000000, burn: [...Array(29).fill(0), 600], context: [90000], lastAt, lastTokens: 90000, cache: 1, ...more });
 /** Runs with a config folder of its own, so no test sees another's files. */
 function withConfig(act) {
   const before = process.env.CLAUDE_CONFIG_DIR;
@@ -596,31 +608,6 @@ function withConfig(act) {
     else process.env.CLAUDE_CONFIG_DIR = before;
   });
 }
-
-test('GRIM-127: a member of this config folder has the newest numbers of its own job, up to where its session compacts', () => withConfig(config => {
-  const now = Date.now();
-  for (const install of ['grimoire-early', 'grimoire-market']) ofMod(config, install, sessionFile('0000000a'), summary(now - 9 * MINUTE, { lastTokens: 1 }));
-  ofMod(config, 'grimoire-inline', sessionFile('0000000a'), summary(now - 2 * MINUTE));
-  ofMod(config, 'other-plugin', sessionFile('0000000a'), summary(now, { lastTokens: 2 }));
-  ofMod(config, 'grimoire-inline', sessionFile('0000000b'), summary(now, { cache: 0, window: 200000 }));
-  ofMod(config, 'grimoire-inline', sessionFile('0000000c'), '{"version":1,');
-  ofMod(config, 'grimoire-inline', sessionFile('0000000d'), summary(now + 60 * MINUTE));
-  ofMod(config, 'grimoire-inline', sessionFile('0000000e'), summary(now));
-  ofMod(config, 'grimoire-inline', sessionFile('0000000f'), JSON.stringify(summary(now)).padEnd(1025));
-  const member = (id, more) => ({ id, job: `0000000${id}`, config: configDigest(), ...more });
-  const members = [...'abcdf'].map(id => member(id)).concat(member('e', { config: 'another' }), { id: 'acp', config: configDigest() });
-  const { graphs } = openUsage({ folder: at.folder });
-  const shown = graphs(members);
-  assert.deepEqual([...shown.keys()], ['a', 'b']);
-  const { burn, ...a } = shown.get('a');
-  assert.deepEqual(a, { used: 90000, full: 967000, warmUntil: now + 58 * MINUTE });
-  assert.equal(burn.length, 30);
-  assert.equal(burn.reduce((sum, tokens) => sum + tokens), 600);
-  assert.ok(burn.at(-1) === 0, 'the burn moved on with the clock');
-  assert.deepEqual(['full', 'warmUntil'].map(key => shown.get('b')[key]), [167000, undefined]);
-  writeFileSync(join(config, 'settings.json'), JSON.stringify({ autoCompactWindow: 400000 }));
-  assert.equal(graphs(members).get('a').full, 400000);
-}));
 
 test('GRIM-126: the plan is the newest one there is, without a limit whose reset has passed, and none when none is left', () => withConfig(config => {
   const now = Date.now();
