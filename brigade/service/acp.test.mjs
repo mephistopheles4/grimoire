@@ -1344,3 +1344,52 @@ test('0043 S14: a Claude Code member from before the move is followed and stoppe
   assert.match(await runClaude(lead), /^Started worker: member [0-9a-f]{32}\./);
   assert.deepEqual([recordOf().job, methods().slice(0, 2)], [undefined, ['initialize', 'session/new']]);
 });
+
+/** Puts a file in the repository's next commit, which a member's worktree starts from. */
+function upstream(file, text) {
+  const author = `${folder}-author`;
+  writeFileSync(join(author, file), text);
+  git(author, 'add', '.');
+  git(author, 'commit', '--quiet', '-m', file);
+  git(author, 'push', '--quiet', join(`${folder}-upstream`, 'repo.git'), 'trunk');
+}
+
+test("0043 S9: a project's .mcp.json server that the owner has not approved for the folder is rejected in the session's settings, and no other server is touched", LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  const project = (entry = {}) => writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true, ...entry } } }));
+  const sessionOf = name => got('session/new').find(({ params }) => params.cwd.endsWith(name)).params;
+  const keptOff = name => sessionOf(name)._meta?.claudeCode?.options?.settings?.disabledMcpjsonServers;
+
+  // With no .mcp.json there is nothing to keep off.
+  assert.match(await runClaude(lead, { name: 'none' }), /^Started none/);
+  assert.deepEqual(sessionOf('none')._meta, NO_SKIP);
+
+  upstream('.mcp.json', `﻿${JSON.stringify({ mcpServers: { approved: { command: 'a' }, unapproved: { command: 'u' }, refused: { command: 'r' } } })}`);
+  project({ enabledMcpjsonServers: ['approved', 'refused'], disabledMcpjsonServers: ['refused'] });
+  assert.match(await runClaude(lead, { name: 'named' }), /^Started named/);
+  assert.deepEqual(keptOff('named'), ['unapproved', 'refused']);
+  assert.equal(sessionOf('named')._meta.claudeCode.options.allowDangerouslySkipPermissions, false);
+  assert.deepEqual(sessionOf('named').mcpServers.map(({ name }) => name), ['brigade'], "the service's own server, and none of the project's, is passed");
+
+  // All of them, by the owner's user settings, but the one the folder refused.
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
+  assert.match(await runClaude(lead, { name: 'all' }), /^Started all/);
+  assert.deepEqual(keptOff('all'), ['refused']);
+
+  // Another folder's approval counts for nothing here.
+  rmSync(join(home, '.claude', 'settings.json'));
+  writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true }, [join(work, 'elsewhere')]: { enableAllProjectMcpServers: true, enabledMcpjsonServers: ['approved'] } } }));
+  assert.match(await runClaude(lead, { name: 'other' }), /^Started other/);
+  assert.deepEqual(keptOff('other'), ['approved', 'unapproved', 'refused']);
+
+  // Servers written with no mcpServers around them count too, as Claude Code reads them.
+  upstream('.mcp.json', JSON.stringify({ bare: { command: 'b' } }));
+  assert.match(await runClaude(lead, { name: 'bare' }), /^Started bare/);
+  assert.deepEqual(keptOff('bare'), ['bare']);
+
+  // One that can't be read for its names fails the start: the service can't say which servers to keep off.
+  upstream('.mcp.json', '{ "mcpServers": ');
+  assert.match(await runClaude(lead, { name: 'broken' }), /^Refused: .*\.mcp\.json/);
+  assert.equal(recordOf('broken').state, 'failed');
+});

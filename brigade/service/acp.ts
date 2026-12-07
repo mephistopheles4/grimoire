@@ -6,10 +6,10 @@
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { EFFORTS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
@@ -175,7 +175,14 @@ const claudeCode = (home: string, command: readonly string[], runs: typeof run, 
       if (!program || !version) throw new StartFailed('start')
       return { env: { CLAUDE_CODE_EXECUTABLE: program }, runs: `Claude Code ${version.join('.')}` }
     },
-    sessionMeta: () => (ownerSkips(home) ? undefined : { claudeCode: { options: { allowDangerouslySkipPermissions: false } } }),
+    sessionMeta: (folder, worktree) => {
+      const keptOff = unapprovedServers(folder, worktree, home)
+      const options = {
+        ...(ownerSkips(home) ? {} : { allowDangerouslySkipPermissions: false }),
+        ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
+      }
+      return Object.keys(options).length > 0 ? { claudeCode: { options } } : undefined
+    },
     notices: true,
     namesMode: true,
     remoteMs,
@@ -216,13 +223,83 @@ function claudeTrustRefusal(folder: string, home: string): string | undefined {
   }
 }
 
-/** Whether the owner's own default mode is Bypass, by Claude Code's user settings. Then the session may offer it (S3.8). */
-function ownerSkips(home: string): boolean {
+/** Claude Code's user settings, or nothing when they can't be read. */
+function userSettings(home: string): Message {
   try {
-    const folder = process.env.CLAUDE_CONFIG_DIR || join(home, '.claude')
-    return JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'))?.permissions?.defaultMode === BYPASS
+    return object(JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'settings.json'), 'utf8')))
   } catch {
-    return false
+    return {}
+  }
+}
+
+/** Whether the owner's own default mode is Bypass, by Claude Code's user settings. Then the session may offer it (S3.8). */
+const ownerSkips = (home: string): boolean => object(userSettings(home).permissions).defaultMode === BYPASS
+
+/** The most of one `.mcp.json` the service reads for its servers' names. */
+const MAX_MCP_JSON = 1024 * 1024
+const MCP_UNREAD =
+  "A .mcp.json in its worktree or a folder above it could not be read for the names of its servers, so the service could not keep the ones the owner has not approved from starting."
+
+/**
+ * The project's own MCP servers, from a `.mcp.json`, that the owner has not approved for this folder, as Claude
+ * Code's approval box would have it: one named in the folder's `enabledMcpjsonServers`, or any when
+ * `enableAllProjectMcpServers` is set, in its entry of `.claude.json` or in the user settings, and none named in a
+ * `disabledMcpjsonServers`. Over the SDK, Claude Code starts every one it has not rejected, so the session's settings
+ * reject the rest (0043, S9). The owner's own servers and those the service passes are not in a `.mcp.json`.
+ * Approvals kept in the folder's `.claude/settings.local.json` are not read, so such a server is kept off.
+ */
+function unapprovedServers(folder: string, worktree: string, home: string): string[] {
+  const named = mcpJsonNames(worktree)
+  if (named.length === 0) return []
+  const sources = [...folderEntries(folder, home), userSettings(home)]
+  const listed = (key: string) => sources.flatMap(source => list(source[key]).filter(name => typeof name === 'string'))
+  const enabled = listed('enabledMcpjsonServers')
+  const disabled = listed('disabledMcpjsonServers')
+  const isAll = sources.some(source => source.enableAllProjectMcpServers === true)
+  return named.filter(name => disabled.includes(name) || !(isAll || enabled.includes(name)))
+}
+
+/** The entries of `.claude.json` for this very folder. One for any other folder counts for nothing. */
+function folderEntries(folder: string, home: string): Message[] {
+  try {
+    const real = realpathSync.native(folder)
+    const projects = object(object(JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR || home, '.claude.json'), 'utf8'))).projects)
+    return Object.keys(projects)
+      .filter(path => isAbsolute(path) && samePath(path.replace(/^\\\\\?\\/, ''), real, PLATFORM))
+      .map(path => object(projects[path]))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The names of the servers in each `.mcp.json` of the worktree and of the folders above it. Claude Code takes the
+ * entries of a file with no `mcpServers` as its servers. Throws when one is there and can't be read whole.
+ */
+function mcpJsonNames(worktree: string): string[] {
+  const names = new Set<string>()
+  for (let at = worktree; ; at = dirname(at)) {
+    const file = join(at, '.mcp.json')
+    let isThere: boolean
+    try {
+      // A pipe or a folder of that name is no file Claude Code reads, and reading a pipe would hold the service.
+      const stat = statSync(file)
+      if (stat.isFile() && stat.size > MAX_MCP_JSON) throw new StartFailed('start', MCP_UNREAD)
+      isThere = stat.isFile()
+    } catch (problem) {
+      if (problem instanceof StartFailed) throw problem
+      isThere = false
+    }
+    if (isThere) {
+      let given: Message
+      try {
+        given = object(JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')))
+      } catch {
+        throw new StartFailed('start', MCP_UNREAD)
+      }
+      for (const name of Object.keys(Object.hasOwn(given, 'mcpServers') ? object(given.mcpServers) : given)) names.add(name)
+    }
+    if (dirname(at) === at) return [...names]
   }
 }
 
@@ -259,8 +336,8 @@ type Own = {
   keepsGit?: boolean
   /** Variables it gets, for a start in this folder, and the program its adapter runs, by name and version, for the start's answer. */
   given?: (folder: string) => Promise<{ env: NodeJS.ProcessEnv; runs?: string }>
-  /** The `_meta` of its `session/new`. */
-  sessionMeta?: () => object | undefined
+  /** The `_meta` of its `session/new`, for the owner's folder and the member's worktree. It may throw a `StartFailed`. */
+  sessionMeta?: (folder: string, worktree: string) => object | undefined
   /** It may tell its own notices as `notice` updates, which nothing keeps, rather than as its text (0043, S4.2). */
   notices?: boolean
   /** The start's answer names its adapter's version and its mode, and `status` names a mode in which it asks nobody (0043, S3.8). */
@@ -458,7 +535,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
       const brigade = { name: 'brigade', command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
-      const meta = own.sessionMeta?.()
+      const meta = own.sessionMeta?.(input.folder, worktree)
       const { sessionId, modes, configOptions } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade], ...(meta ? { _meta: meta } : {}) })
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
