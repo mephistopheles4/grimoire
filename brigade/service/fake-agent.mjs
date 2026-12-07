@@ -22,7 +22,13 @@ import { createInterface } from 'node:readline';
 const folder = process.argv[2];
 const plan = existsSync(join(folder, 'plan.json')) ? JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')) : {};
 const note = value => appendFileSync(join(folder, 'seen.jsonl'), `${JSON.stringify({ ...value, at: Date.now() })}\n`);
-const write = message => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+/** While set, what this program writes is kept here, to go out in one write. */
+let batch;
+const write = message => {
+  const line = `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`;
+  if (batch) batch.push(line);
+  else writeSync(1, line);
+};
 const sessionId = 'session-1';
 const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
 const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
@@ -101,12 +107,18 @@ function remote(id, name) {
   if (hangs) return;
   if (late && queued === undefined) {
     queued = [];
+    // The late answer and what the messages held behind it bring go out in one write, as a slow reader takes them:
+    // the service reads all of it before any of its promises settle.
     return void setTimeout(() => {
       const lines = queued;
       queued = null;
+      batch = [];
       remote(id, name);
       queued = undefined;
       for (const line of lines) onLine(line);
+      const written = batch.join('');
+      batch = undefined;
+      writeSync(1, written);
     }, late);
   }
   if (error) return write({ id, error: { code: -32603, message: error } });
