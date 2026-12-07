@@ -8,6 +8,7 @@
 //   node listen.mjs working the session is acting now: the status word shows working until the next line is spoken or turn heard
 //   node listen.mjs mute-voice | unmute-voice   incantation's own voice, apart from the mic: while muted a say counts as played and makes no audio
 //   node listen.mjs dip-off | dip-on    does other sound go down while a line plays? Kept in the settings; needs no running listener
+//   node listen.mjs page-mic-off | page-mic-on    may the PC's Incantation page hold the mic (docs/spec/0044)? Kept in the settings; read at the next start
 //   node listen.mjs idle    returns once no reply is playing and no turn is being heard (T12)
 //   node listen.mjs status  prints listening, hearing, thinking, working, speaking or muted
 //   node listen.mjs say <8 hex>  speaks the text in observe/say-<8 hex>.txt, in the person's voice (T18)
@@ -33,7 +34,7 @@ import { pathToFileURL } from 'node:url';
 import { captureArgs, fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes, heardLines, isClosing, isFragment, isMuteWord, isStopWord, isUnmuteWord, levelDb } from './gate.mjs';
-import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writeWhole } from './lib.mjs';
+import { checkFile, cleanText, commandPath, deviceDigest, levelsPath, observeDir, readKey, readSettings, readText, runDir, ensureState, spokenPath, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
 import { liftWav, makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { METER, Meter, levelsLine } from './meter.mjs';
@@ -211,11 +212,17 @@ export async function stopRecorder(child, exited, { platform = process.platform,
   await within(1000);
 }
 
+// The pipe a phone or the PC's page is heard through, on every OS (docs/spec/0044, S8.1). A listener
+// another app holds (Codex, Antigravity) opens none: specs 0034 and 0044 are for a Claude Code chat's
+// voice, and that app's voice label would put a guest's words where the owner's go. A test gives its own.
+export const pickSource = ({ holder, given }) => (holder ? null : given !== undefined ? given : openPhonePipe);
+
 // The listener. Everything a test replaces comes in through `options`: the
 // engine, the recorder (its listing and its spawn), the parent, a clock and
 // the knobs. The command line passes only `home`, and `pipe` (its input and
 // output) when a holder started it. `source` opens the phone pipe (phone.mjs,
-// docs/spec/0034, S8.2 and S8.3): by default on Windows only, and none when it is null. Resolves { done, stop } once
+// docs/spec/0034, S8.2 and S8.3), which also carries the PC's page (0044): by default on every OS (pickSource),
+// and none when it is null. Resolves { done, stop } once
 // it is listening; rejects with { reason } when it cannot start. `done`
 // resolves with the reason it ended.
 export async function startListener(options = {}) {
@@ -365,7 +372,8 @@ export async function startListener(options = {}) {
     const recentSpoken = () => spoken.filter(s => Date.now() - s.at < 30_000).map(s => s.text);
     // Whose mic is heard (docs/spec/0034, S8.3): `pc`, the recorder; `phone`, the phone that holds the mic,
     // through the pipe, and its lines play there; `none`, the phone left and the PC's mic stays closed
-    // until the person unmutes it here. `phoneTag` names that phone's speaker (S9.1).
+    // until the person unmutes it here. `phoneTag` names that phone's speaker (S9.1). `page`, the PC's own
+    // Incantation page (docs/spec/0044, S4): the owner's words with no tag, and its lines play there.
     let micFrom = 'pc';
     let phoneTag = null;
     let phonePipe = null;
@@ -376,8 +384,8 @@ export async function startListener(options = {}) {
       name: rawPlayer.name,
       // `heard` is what sounds; `wav`, the line without its lift, is the canceller's reference.
       play(wav, heard = wav) {
-        // While a phone holds the mic its lines play there; the phone's browser takes them out of what it hears (S8.4).
-        if (micFrom === 'phone' && phonePipe?.isJoined()) return phonePipe.play(heard);
+        // While a phone or the PC's page holds the mic its lines play there; that browser takes them out of what it hears (S8.4; 0044, S5.2).
+        if ((micFrom === 'phone' || micFrom === 'page') && phonePipe?.isJoined()) return phonePipe.play(heard);
         if (stream) return stream.play(wav, heard);
         const handle = rawPlayer.play(heard);
         if (!handle) return handle;
@@ -642,8 +650,8 @@ export async function startListener(options = {}) {
         joiner.take();
       }
       if (!muted && micFrom === 'none') useThisMic();
-      // The phone that holds the mic is told whether anyone hears it (docs/spec/0034, S8.3).
-      if (micFrom === 'phone') phonePipe?.muted(muted);
+      // The phone or page that holds the mic is told whether anyone hears it (docs/spec/0034, S8.3).
+      if (micFrom === 'phone' || micFrom === 'page') phonePipe?.muted(muted);
       armIdle();
       writeStatus();
       serve();
@@ -907,6 +915,9 @@ export async function startListener(options = {}) {
         if (gone()) return dropped();
         if (!dipOn()) break;
         lift = await dip.down();
+        // The browser that plays the line while the page holds the mic is one of the programs the dip
+        // lowers, so the line is lifted by the dip's dB, as on macOS (docs/spec/0044, S5.6).
+        if (micFrom === 'page' && !dip.missing) lift = Math.max(lift, knobs.dipDb);
         if (dip.missing && !toldNoDip) {
           toldNoDip = true;
           notices.set('dip-none', true);
@@ -1169,7 +1180,8 @@ export async function startListener(options = {}) {
     let carry = Buffer.alloc(0);
     // Frames reach the gate in order, through the echo canceller while it runs
     // (`clean` is the cleaned frame, `raw` the one the mic gave). A phone's frames
-    // pass no canceller: its browser has its own (docs/spec/0034, S8.4).
+    // pass no canceller: its browser has its own (docs/spec/0034, S8.4). Nor do the
+    // PC's page's: the browser that plays the lines cancels them (docs/spec/0044, S5.5).
     let aecChain = Promise.resolve();
     let aecPending = 0;
     // A frame with no mic in it (the phone's own mute sends silence, and no mic at all while the
@@ -1183,9 +1195,9 @@ export async function startListener(options = {}) {
       meter.add(playing ? lineLevel : -100, clock(), userMuted);
       writeStatus();
     };
-    const onFrame = (clean, raw, tag = null) => {
+    const onFrame = (clean, raw, tag = null, cancelled = false) => {
       if (finished) return;
-      for (const e of gate.frame(clean, clock(), aec.active && tag === null ? raw : null, speech ? speech(clean) : true)) {
+      for (const e of gate.frame(clean, clock(), cancelled ? raw : null, speech ? speech(clean) : true)) {
         if (e.type === 'turn') {
           if (!e.cut) earlyCue();
           e.tag = tag;
@@ -1206,18 +1218,19 @@ export async function startListener(options = {}) {
       meter.add(playing && !gate.hearing ? lineLevel : gate.level, clock(), userMuted);
       writeStatus();
     };
-    // One frame from the mic that is heard: the PC's (`tag` null) or a phone's.
+    // One frame from the mic that is heard: the recorder's, the PC's page's (`tag` null for both) or a phone's.
     const takeFrame = (frame, tag) => {
       stream?.pump(knobs.frameMs); // the mic's clock paces the player and the reference
       const ref = refFeed.take(frame.length / 2);
-      const isPc = tag === null;
+      const isPc = tag === null && micFrom === 'pc';
+      const cancel = isPc && aec.active;
       if (!isPc && aecPending === 0 && !gate.hearing && frame.every(b => b === 0)) return void quietFrame();
       // Without a canceller the frame goes straight on, in the same turn of the loop, as before.
-      if ((!aec.active || !isPc) && aecPending === 0) return void onFrame(frame, frame, tag);
+      if (!cancel && aecPending === 0) return void onFrame(frame, frame, tag);
       aecPending++;
       aecChain = aecChain
-        .then(() => (isPc && aec.active ? aec.process(frame, ref) : frame))
-        .then(clean => onFrame(clean, frame, tag), () => onFrame(frame, frame, tag))
+        .then(() => (cancel ? aec.process(frame, ref) : frame))
+        .then(clean => onFrame(clean, frame, tag, cancel), () => onFrame(frame, frame, tag))
         .finally(() => aecPending--);
     };
     const feed = (d, tag) => {
@@ -1225,7 +1238,7 @@ export async function startListener(options = {}) {
       while (carry.length >= size && !finished) {
         const frame = Buffer.from(carry.subarray(0, size));
         carry = carry.subarray(size);
-        if (tag === null && !anySound) {
+        if (tag === null && micFrom === 'pc' && !anySound) {
           framesSeen++;
           if (frame.some(b => b !== 0)) anySound = true;
           else if (framesSeen >= silentFrames) return void finish('mic');
@@ -1280,12 +1293,18 @@ export async function startListener(options = {}) {
       }
     };
     // A turn open when the mic changes hands ends with the mic it began on, so no words go under another name.
-    const endTurn = tag => {
+    // With `keepFloor`, the room's level the gate keeps is put back once the silence has ended the turn: else the
+    // next mic's ordinary room sound reads as speech that never ends (docs/spec/0044, S4.3 and S4.5).
+    const endTurn = (tag, { keepFloor = false } = {}) => {
+      const floor = gate.floor;
       for (let i = 0; gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) takeFrame(zero, tag);
+      if (keepFloor && floor !== null) aecChain = aecChain.then(() => void (gate.floor = floor));
     };
+    let pageGone = () => {};
+    // A phone or page that holds the mic and sends no frame this long is let go.
     const armPhoneQuiet = () => {
       clearTimeout(phoneQuiet);
-      phoneQuiet = setTimeout(() => phoneGone('quiet'), knobs.phoneQuietMs);
+      phoneQuiet = setTimeout(() => (micFrom === 'page' ? pageGone('quiet') : phoneGone('quiet')), knobs.phoneQuietMs);
     };
     // **Use this phone** (S8.3): the recorder stops, and the phone's frames are heard under its tag.
     const phoneTakes = tag => {
@@ -1294,6 +1313,7 @@ export async function startListener(options = {}) {
         endTurn(null);
         closeRecorder();
       } else if (micFrom === 'phone' && tag !== phoneTag) endTurn(phoneTag);
+      else if (micFrom === 'page') endTurn(null, { keepFloor: true }); // a phone takes the mic from the page (docs/spec/0044, S4.4)
       clearInterval(noMicTimer);
       micFrom = 'phone';
       phoneTag = tag;
@@ -1314,9 +1334,42 @@ export async function startListener(options = {}) {
       phoneTag = tag;
     };
     const phoneSamples = body => {
-      if (finished || micFrom !== 'phone') return;
+      if (finished || (micFrom !== 'phone' && micFrom !== 'page')) return;
       armPhoneQuiet();
-      feed(body, phoneTag);
+      feed(body, micFrom === 'page' ? null : phoneTag);
+    };
+    // The PC's page takes the mic (docs/spec/0044, S4.2 and S4.3), only from the recorder, and only while
+    // the person allows it: never from a phone, nor while a phone's leaving keeps the PC's mic closed.
+    // Its frames are the owner's own words, as the recorder's are; a mute the person set holds.
+    const pageTakes = () => {
+      if (finished || settings.pageMic === false) return false;
+      if (micFrom === 'phone' || micFrom === 'none') return false;
+      if (micFrom === 'pc') {
+        endTurn(null, { keepFloor: true });
+        closeRecorder();
+      }
+      micFrom = 'page';
+      carry = Buffer.alloc(0);
+      writeMic('page');
+      armPhoneQuiet();
+      phonePipe?.muted(userMuted);
+      writeStatus(true);
+      return true;
+    };
+    // The page left, closed, went still for the quiet time, or the service went (S4.5): the turn heard so
+    // far ends as a turn, a line still playing on the page fails, and the recorder holds the mic again.
+    // No mute: the page and the recorder are the same computer's mic. On `quiet` alone, tell the service with `d`.
+    pageGone = why => {
+      if (finished || micFrom !== 'page') return;
+      if (why === 'quiet') phonePipe?.dropped();
+      clearTimeout(phoneQuiet);
+      endTurn(null, { keepFloor: true });
+      phonePipe?.failAll();
+      micFrom = 'pc';
+      carry = Buffer.alloc(0);
+      writeMic('page-left');
+      openRecorder();
+      writeStatus(true);
     };
     // The phone left, closed, went still for phoneQuietMs, or the service went: the listener mutes,
     // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7). On `quiet` alone, tell
@@ -1342,12 +1395,11 @@ export async function startListener(options = {}) {
     };
 
     openRecorder();
-    // A listener another app holds (Codex, Antigravity) takes no phone: spec 0034 is for a Claude Code chat's voice,
-    // and that app's voice label would put a guest's words where the owner's go.
-    const openSource = holder ? null : options.source !== undefined ? options.source : platform === 'win32' ? openPhonePipe : null;
+    const openSource = pickSource({ holder, given: options.source });
     if (openSource) {
       try {
-        phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, retag: phoneRetags, samples: phoneSamples, leave: () => phoneGone(), lost: () => phoneGone() } });
+        const gone = () => (micFrom === 'page' ? pageGone() : phoneGone());
+        phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, pageTake: pageTakes, retag: phoneRetags, samples: phoneSamples, leave: gone, lost: gone } });
       } catch {
         phonePipe = null; // no phone this time; the PC's mic works as before
       }
@@ -1467,7 +1519,16 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | idle | status | say <8 hex>');
+  // The page's mic is a setting too: the listener reads it at its next start (docs/spec/0044, S11).
+  if (command === 'page-mic-off' || command === 'page-mic-on') {
+    try {
+      writePageMic(home, command === 'page-mic-on');
+    } catch {
+      return say('listener error settings'), 1;
+    }
+    return say(command), 0;
+  }
+  say('usage: listen.mjs start [pipe] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | idle | status | say <8 hex>');
   return 2;
 }
 

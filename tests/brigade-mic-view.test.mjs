@@ -74,6 +74,9 @@ test('0034 S8.3, claim 7: once the phone left, the band says how to get the PC\'
   assert.equal(micFile(home), micPath(home), 'the band reads the file the listener writes');
   assert.equal(micNote('left\n'), "The phone left. Unmute here to use this PC's mic.");
   assert.equal(micNote('phone'), null, 'a phone that holds the mic gets no line');
+  // The PC's page let go, and ffmpeg holds the mic again (docs/spec/0044, S4.5).
+  assert.equal(micNote('page-left\n'), "The page let go of the mic, so the PC's mic is used.");
+  assert.equal(micNote('page'), null, 'the page that holds the mic gets no line');
   assert.equal(micNote(''), null);
   assert.equal(micNote(undefined), null);
 });

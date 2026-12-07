@@ -128,6 +128,9 @@ export const SETTINGS_KEYS = {
   dip: v => typeof v === 'boolean',
   // The voice's own name, given in the greeting (docs/spec/0037). Absent until the person renames it.
   name: v => isName(v),
+  // May the PC's Incantation page hold the mic (docs/spec/0044, S8.4 and S11)? Absent is the default the
+  // Brigade service applies by OS and browser; the listener refuses the page's take only when it is false.
+  pageMic: v => typeof v === 'boolean',
 };
 
 // The name the greeting gives when the settings hold none.
@@ -185,6 +188,15 @@ export function writeDip(home, on) {
   const settings = JSON.parse(readText(settingsPath(home)));
   delete settings.dip;
   if (!on) settings.dip = false;
+  writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+// Turns the page's mic on or off in the settings (docs/spec/0044, S11), and
+// leaves every other key as it stands. Errors as writeDip gives them.
+export function writePageMic(home, on) {
+  readSettings(home);
+  const settings = JSON.parse(readText(settingsPath(home)));
+  settings.pageMic = on === true;
   writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
 }
 
