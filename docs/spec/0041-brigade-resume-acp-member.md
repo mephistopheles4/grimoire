@@ -339,10 +339,10 @@ is.
 
 ## S13. Open questions
 
-1. **For the owner:** should a confirmed restart resume its ACP members by
-   itself (S6), or only leave them `resumable` for the lead? The pick here is
-   to resume, since the owner's confirm is the act and the owner asked that a
-   restart lose no member.
+1. **Answered by the lead, flagged for the owner:** a confirmed restart
+   resumes its ACP members by itself (S6). It is the lead's pick, on the
+   owner's ask that a restart lose no member; the owner may still reverse it
+   at the merge, and S10 names the fallback.
 2. **For the build, checked first:** which of `session/resume` and
    `session/load` the installed `agy` and `codex-acp` offer in `initialize`,
    so the claims are tested against what they send. **Stop and go back to the
