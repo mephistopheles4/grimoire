@@ -98,7 +98,8 @@ async function serve(harnesses = harnessesOf({ fake: command() }), settings = DE
 
 const run = (who, fields) => who.call('start', request({ harness: 'fake', name: 'worker', folder, ...fields }));
 const seen = () => {
-  const lines = existsSync(join(seat, 'seen.jsonl')) ? readFileSync(join(seat, 'seen.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  // The agent may be in the middle of a line: only those that end in a newline are whole.
+  const lines = existsSync(join(seat, 'seen.jsonl')) ? readFileSync(join(seat, 'seen.jsonl'), 'utf8').split('\n').slice(0, -1).filter(Boolean).map(line => JSON.parse(line)) : [];
   for (const { pid } of lines) if (pid) agents.add(pid);
   return lines;
 };
@@ -1207,7 +1208,6 @@ test('0041 claim 4: a Codex member is resumed in the mode it starts in, and one 
 test('0041 claim 5: a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const harnesses = harnessesOf({ fake: command() });
-  harnesses.set('outliving', { ...harnesses.get('fake'), outlives: true });
   const service = await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
   const lead = await connect(at, { folder });
   await run(lead);
@@ -1228,10 +1228,10 @@ test('0041 claim 5: a member past the limit, on a harness that outlives the serv
   assert.match(await resumeOf(lead), RESUMED);
   await lead.call('stop', { member: 'worker' });
 
-  // A Claude Code member's harness outlives the service.
+  // A Claude Code member started before the move to ACP outlives the service as a background session (spec 0043, S8).
   await service.close();
   const file = join(at.folder, 'records', `${recordOf().id}.json`);
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), harness: 'outliving' }));
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), harness: 'claude-code', job: 'ab12cd34' }));
   await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
   const again = await connect(at, { folder });
   await again.call('take_over', { member: 'worker' });
@@ -1719,40 +1719,82 @@ test('0043 claim 8: stop cancels a Claude Code member, ends its program and thos
   else if (isRunning(helper)) process.kill(helper, 'SIGKILL');
 });
 
-test('0043 S14: a Claude Code member from before the move is followed and stopped by its old harness, and a new one starts over ACP', LIMIT, async t => {
-  const setup = claudeSetup(t);
-  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
-  const config = join(work, `claude-config-${count}`);
-  mkdirSync(config);
-  claudeTrust([folder], config);
-  process.env.CLAUDE_CONFIG_DIR = config;
-  const SOURCE = '0123456789abcdef';
-  mkdirSync(join(at.folder, 'records'), { recursive: true });
-  const before = (id, name, job) =>
-    keep({
-      id: id.repeat(32), name, harness: 'claude-code', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', name), issue: 'GRIM-1',
-      starter: 'gone', lead: 'gone', leadGone: true, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now() - 3 * 60 * 1000, job, config: SOURCE, answered: [],
-    });
-  before('a', 'listed', 'aaaaaaaa');
-  before('b', 'stopped', 'bbbbbbbb');
-  const stops = [];
-  const legacy = {
-    outlives: job => ({ job, stop: async () => void stops.push(job) }),
-    stopJob: async job => (stops.push(job), { exitCode: 0, stdout: '', isStdoutTruncated: false }),
-    listing: { everyMs: 50, source: SOURCE, read: async () => new Map([['aaaaaaaa', { state: 'done', hasProcess: false }], ['bbbbbbbb', { state: 'working', hasProcess: true }]]) },
-  };
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: setup.harnesses(), legacy });
-  open.push(service);
-  const lead = await connect(at, { folder });
+test('0043 claim 9: an old record with a job id loads as ended with the fixed note, its worktree is unlocked, and no claude run is made for it', LIMIT, async t => {
+  const { lead, setup } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('stop', { member: 'worker' });
+  await open.at(-1).close();
+  // The worker's record as a background session's was kept, live: a job id and no session; and one with neither a session nor a program.
+  const { session, child, ...kept } = recordOf();
+  assert.ok(session && child);
+  const stale = Date.now() - 3 * 60 * 1000;
+  keep({ ...kept, state: 'working', job: 'ab12cd34', heartbeat: stale });
+  keep({ ...kept, id: 'b'.repeat(32), name: 'unnamed', worktree: join(folder, '.claude', 'worktrees', 'unnamed'), state: 'idle', heartbeat: stale });
+  git(folder, 'worktree', 'lock', '--reason', `grimoire-brigade member ${kept.id}`, kept.worktree);
+  assert.ok(isLocked());
+  setup.ran.length = 0;
 
-  await becomes('done', 'listed');
-  assert.equal(recordOf('stopped').state, 'working');
-  const stopped = JSON.parse(await lead.call('stop', { engine: { config, job: 'bbbbbbbb' } }));
-  assert.equal(stopped.result, 'Stopped: claude stop ran and exited 0. Its worktree and branch stay.');
-  assert.deepEqual([stops, recordOf('stopped').state], [['bbbbbbbb'], 'stopped']);
+  await serve(setup.harnesses());
+  const again = await connect(at, { folder });
+  for (const name of ['worker', 'unnamed']) await becomes('failed', name);
+  assert.deepEqual(['worker', 'unnamed'].map(name => [recordOf(name).reason, recordOf(name).job]), [['beforeAcp', 'ab12cd34'], ['beforeAcp', undefined]]);
+  await until('its worktree is unlocked', () => !isLocked());
+  await again.call('take_over', { member: 'worker' });
+  assert.equal((await statusOf(again)).reason, FAILED_TEXT.beforeAcp);
+  assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
+  assert.match(await again.call('stop', { member: 'worker' }), /^Refused: /);
+  // Nothing followed it: its record stays as the load left it, and `claude` was never run.
+  await new Promise(done => setTimeout(done, 300));
+  assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
+});
 
-  assert.match(await runClaude(lead), /^Started worker: member [0-9a-f]{32}\./);
-  assert.deepEqual([recordOf().job, methods().slice(0, 2)], [undefined, ['initialize', 'session/new']]);
+test('0043 claim 10: no file under brigade/ runs claude --bg, claude agents or claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {
+  const brigade = new URL('../', import.meta.url);
+  // The code that ships: tests and their fakes are left out.
+  const isShipped = name => /\.(?:ts|tsx|mjs|js)$/.test(name) && !/node_modules|\.test\.|(?:^|[\\/])(?:fake-[^\\/]*|stand-in\.mjs)$/.test(name);
+  // The string literals of a file, comments left out: a command line is one of them.
+  const LITERAL = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
+  const literals = text => [...text.matchAll(LITERAL)].map(([, single, double, template]) => single ?? double ?? template).filter(one => one !== undefined);
+  // A literal that is a command line: the program, by name, by path or as a template's value, then the subcommand. Words
+  // that name one for the owner, such as "stop it with claude stop," or "check `claude agents`", start no run, and pass.
+  const COMMAND = /^\s*(?:(?:\S*[\\/])?claude(?:\.exe|\.cmd)?|\$\{[^}]*\})\s+(?:--bg|agents|stop)\b/;
+  // Each way the removed code spelled a run, as an argv after the program, at an argv's head, as its `ask` helper's
+  // arguments or as a command line, and the hook's names. At an argv's head the subcommand is followed by a flag, a
+  // value or the argv's end, so a list of words such as voice's that starts with 'stop' passes.
+  const forms = [
+    [text => /['"]--bg['"]/.test(text), 'claude --bg'],
+    [text => /(?:\bask\(|\[\s*[\w.$'"]+\s*,)\s*['"]agents['"]\s*[,)\]]/.test(text), 'claude agents'],
+    [text => /(?:\bask\(|\[\s*[\w.$'"]+\s*,)\s*['"]stop['"]\s*,/.test(text), 'claude stop'],
+    [text => /\[\s*['"](?:agents|stop)['"]\s*(?:\]|,\s*(?:['"]--|[\w.$]+\s*[,\]]|\.\.\.))/.test(text), 'a subcommand at the head of an argv'],
+    [text => literals(text).some(one => COMMAND.test(one)), 'a command line'],
+    [text => /\b(?:MEMBER_SETTINGS|PERMISSION_REQUEST|permission_request)\b/.test(text), 'the hook settings'],
+  ];
+  const caught = text => forms.filter(([form]) => form(text)).map(([, what]) => what);
+  // Each form catches the spellings it is for, and none of the words that only name a command.
+  for (const [text, what] of [
+    ["const argv = ['agents', '--json', '--all']", 'a subcommand at the head of an argv'],
+    ["const argv = ['stop', job]", 'a subcommand at the head of an argv'],
+    ["const argv = ['agents']", 'a subcommand at the head of an argv'],
+    ["const argv = ['stop', ...rest]", 'a subcommand at the head of an argv'],
+    ["exec('claude stop ' + job)", 'a command line'],
+    ['exec("claude agents --json")', 'a command line'],
+    ['exec(`claude --bg --name ${name}`)', 'a command line'],
+    ['exec(`C:\\\\bin\\\\claude.exe stop ${job}`)', 'a command line'],
+    ['exec(`${program} agents --json`)', 'a command line'],
+  ]) assert.deepEqual(caught(text), [what], text);
+  for (const text of [
+    "const CLOSING = ['stop', 'thats all', 'goodbye']",
+    "const NEXT = 'Ask the owner to stop it with claude stop, or let it ask to rejoin as itself.'",
+    "const NEXT = 'Tell the owner, who can check `claude agents`, and retry nothing.'",
+    'const said = `look for the name ${name} in \\`claude agents\\`, and retry nothing.`',
+    '// runs no `claude agents --json`',
+    "/** The job id of a Claude Code member, which `claude stop` takes. */",
+  ]) assert.deepEqual(caught(text), [], text);
+  const files = readdirSync(brigade, { recursive: true }).map(String).filter(isShipped);
+  assert.ok(files.some(file => file.endsWith('members.ts')) && files.some(file => file.endsWith('register.tsx')), 'the scan reads the service and the mod');
+  const found = files.flatMap(file => caught(readFileSync(new URL(file.replaceAll('\\', '/'), brigade), 'utf8')).map(what => `${file}: ${what}`));
+  assert.deepEqual(found, []);
 });
 
 /** Puts a file in the repository's next commit, which a member's worktree starts from. */

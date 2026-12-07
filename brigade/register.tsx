@@ -68,7 +68,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  ENVELOPE as STOP_ENVELOPE, stopAnswer, stopTarget,
+  ENVELOPE as STOP_ENVELOPE,
 // @ts-ignore TS5097: Node needs the extension.
 } from './stop.ts'
 import {
@@ -3235,7 +3235,7 @@ async function readContext($: EngineInterface, e: Record<string, unknown>) {
 
 
 /** Asks the service through this plugin's own MCP server. Undefined when nobody can tell whether the call ran. */
-async function askService($: EngineInterface, tool: 'start' | 'stop', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
+async function askService($: EngineInterface, tool: 'start', args: Partial<StartInputs> & { harness?: string; engine: EngineInput }): Promise<EngineAnswer | undefined> {
   const server = await $.mcp.connect('brigade').catch(() => undefined)
   if (server === undefined || !server.isConnected) return NOT_CONNECTED
   return engineAnswer(await $.mcp.call(server.server, tool, args))
@@ -3638,27 +3638,28 @@ async function openInBrowser($: EngineInterface, proof: unknown): Promise<string
 // --- the stop tool (issue 516; ADR 0016) -------------------------------------------
 //
 // Cleanup is the owner's words in the lead's chat. Brigade keeps no window,
-// binding or cleaner, and removes nothing. It stops one background session,
-// by its card's title (brigade/stop.ts holds the rules). The tool's guards
-// are read_autonomy's: no subagent, every verdict set_roster refuses, and
-// offered by this module since its last reload.
+// binding or cleaner, and removes nothing. The tool's guards are read_autonomy's:
+// no subagent, every verdict set_roster refuses, and offered by this module since
+// its last reload. A Claude Code member is the Brigade service's now, and the stop
+// by a background session's job id is gone (docs/spec/0043-brigade-claude-on-acp.md,
+// S6): past its guards the tool refuses, and names the service's stop instead.
 
 const STOP_TOOL = 'stop_background_session'
 const STOP_NAME = 'mcp__grimoire__stop_background_session'
 const STOP_DESCRIPTION =
-  "Stops one background session on the roster, by its card's title, with `claude stop`; it removes nothing. It works only while the Brigade pane is open. A refusal names the rule that failed."
+  "Takes one card's title, and refuses: a Claude Code member is stopped with the Brigade service's own stop tool, by its name. It works only while the Brigade pane is open, removes nothing, and its refusal names the rule that failed."
 const STOP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['title'],
   properties: { title: field(80) },
 }
-const STOP_BY_HAND = 'Tell the owner, who can stop it by hand.'
+/** What the tool answers past its guards, until it stops a member through the service (spec 0043, S7.2). */
+const STOP_GONE = 'stop: a Claude Code member is stopped through the Brigade service, by its name, and no longer by a job id'
+const STOP_GONE_NEXT = "Stop it with the Brigade service's stop tool, by the member's name. A background session started before the move stops with claude stop: tell the owner."
 const refuseStop = (rule: string, next: string) => ({ deny: `stop_background_session refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
 
-// The background stop: the model's own call on the main loop, for the one
-// background session its title names, read live from the session files at
-// each call. No output or error text of the run is shown.
+// The background stop: the model's own call on the main loop. No output or error text of anything is shown.
 async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (e.agentId !== undefined) return refuseStop("subagent: only the lead session's own turns stop a session", SUBAGENT_NEXT)
   // The engine's keys as the stop rules list them, `requestMeta` included.
@@ -3668,19 +3669,7 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (!(await paneOpen($))) return refuseStop(PANE_CLOSED, PANE_NEXT)
   const { title } = input
   if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop('shape: send `title`, one card title', 'Call again with `title` alone.')
-  const { cards } = await read($, roster)
-  const at = await where($)
-  if ('error' in at) return refuseStop('session: the session files cannot be placed', STOP_BY_HAND)
-  const sessions = await readSessions(at.config, sessionIo($))
-  if (sessions === undefined) return refuseStop('session: the session files could not be read', STOP_BY_HAND)
-  const target = stopTarget(oneLine(title, 80), cards, sessions)
-  if ('why' in target) return refuseStop(target.why, 'Call again with the title of a background session card as the roster shows it, or tell the owner, who can stop it by hand.')
-  // The pane's host rule, as for `gh`.
-  if (!(await hostTold($))) return { result: stopAnswer(undefined) }
-  const answer = await askService($, 'stop', { engine: { job: target.jobId, config: at.config } }).catch(() => undefined)
-  if (answer === undefined) return { result: stopAnswer(undefined) }
-  if ('refused' in answer) return refuseStop(answer.refused, answer.next ?? STOP_BY_HAND)
-  return answer
+  return refuseStop(STOP_GONE, STOP_GONE_NEXT)
 }
 // end stopBackground
 
@@ -3748,15 +3737,12 @@ async function startBackground($: EngineInterface, e: Record<string, unknown>, s
     if ('why' in checked) return refuseStart(checked.why, 'Call again with that input changed to keep the rule.')
     return startRun($, checked.value, 'error' in at ? '' : at.config, sessions, progress)
   })
-  // Spec 0008 S2: the start's queue turn is over, so a second start does not wait on the install.
-  if (!('member' in done) || done.member === undefined) return done
-  // The member runs: with no answer about its install, the first one stands (S3.7).
-  const end = await askService($, 'start', { engine: { finish: done.member } }).catch(() => undefined)
-  return { result: end !== undefined && 'result' in end ? end.result : done.result }
+  return done
 }
 
-// The service checks the folder, the name, the note's names, the programs and the origin, then
-// fetches and starts (brigade/start-run.ts). Its first answer comes once `claude` has run.
+// The service checks the folder and its origin, the program, the name against the worktrees, the branches, its live
+// members and the cards, sessions and tries sent here, and the note's names against the same cards and sessions, then
+// fetches and starts the member (docs/spec/0043-brigade-claude-on-acp.md, S3.7).
 async function startRun($: EngineInterface, i: StartInputs, config: string, sessions: Awaited<ReturnType<typeof readSessions>>, progress: StartProgress) {
   const { cards } = await read($, roster)
   const engine: EngineInput = {

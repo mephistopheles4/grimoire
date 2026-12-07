@@ -24,9 +24,8 @@ import type { FsEntry, On, RenderSurface, ToolInfo } from 'claude-code'
 import { RECORDED } from './recorded-stats.ts'
 import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
-import { baseSentence, DESCRIPTION as START_DESCRIPTION, MEMBER_SETTINGS, fetchSentence, installAfterStart, mayHaveStarted, NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, resolveProgram, startedText } from './start.ts'
-import { NO_SERVICE, startOutcome, startRefusal, startRun } from './start-run.ts'
-import { stopAnswer } from './stop.ts'
+import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
+import { folderRefusal, NO_SERVICE, originRefusal } from './start-run.ts'
 import { hmacSha256Hex, keyOf, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
@@ -265,6 +264,10 @@ type World = ReturnType<typeof makeFs> & {
   isServed: boolean
   /** A test's own answer for the Brigade service, in place of `serviceStandIn`. */
   service?: ($: any, e: any) => unknown
+  /** The names `serviceStandIn` was asked to start, and the inputs of those it started. While `holdStart` is set, each start waits on it. */
+  asked: string[]
+  started: Record<string, unknown>[]
+  holdStart?: Promise<void>
   /** What the service says of this chat's copy, for the pane. */
   copy: Record<string, unknown>
   /** The service's answer to a call for Waiting on you by the pane's key: an object said as JSON, a string refused. With none, every such call is refused. */
@@ -407,6 +410,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     mcp: (() => ({ value: { content: [{ type: 'text', text: 'Opened session in a split pane (pane 1) beside this one.' }], isError: false } })) as World['mcp'],
     mcpCalls: [] as World['mcpCalls'],
     isServed: true,
+    asked: [] as string[],
+    started: [] as Record<string, unknown>[],
     procs: [] as string[][],
     // APPDATA (a made-up path) names the owner's own gh folder for the pane's gh runs (GRIM-204).
     env: { ...WINDOWS, APPDATA: FAKE_APPDATA, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
@@ -725,10 +730,12 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
 
 const BRIGADE_SERVER = 'plugin:grimoire:brigade'
 
-// A stand-in for the Brigade service (docs/spec/0017-brigade-service.md, S8): the
-// service's own checks and runs, over this world's files and programs.
+// A stand-in for the Brigade service's answer to the mod's start (docs/spec/0043-brigade-claude-on-acp.md, S3.7): the
+// checkout's checks as brigade/service/checkout.ts runs them, over this world's files and programs, the one-live-name
+// rule, the name and note rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
+// member that starts. What the service runs for it is tested in brigade/service/acp.test.mjs; this
+// proves the mod's side alone.
 function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
-  const installs = new Map<string, () => Promise<string>>()
   const platform = ON_WINDOWS ? 'win32' : 'posix'
   const valueOf = (answer: any) => {
     if ('deny' in answer) throw new Error(answer.deny)
@@ -737,41 +744,32 @@ function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, 
   return async (_: unknown, { tool, args }: any) => {
     const { harness, engine, ...input } = args
     const said = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
+    if (tool !== 'start') return { deny: 'the stand-in serves the mod\'s start alone' }
+    expect([harness, typeof engine?.config, typeof engine?.session]).toEqual(['claude-code', 'string', 'string'])
+    w.asked.push(input.name)
+    await w.holdStart
     const ports: any = {
-      aborted: () => false,
       stat: async (path: string) => {
         const answer = await onStat(undefined, { path, resolve: true })
         return 'deny' in answer ? statRejection(answer.deny) : { found: answer.value }
       },
       run: async (argv: string[], init: unknown) => valueOf(await onRun(undefined, { argv, init })),
-      now: () => 0,
-      sleep: (ms: number) => new Promise(done => setTimeout(done, ms)),
-      read: async (path: string) => w.text(path),
-      program: async (name: string) => resolveProgram(name, w.env.PATH, platform, input.folder, p => w.stat(p)?.kind === 'file'),
     }
-    if (tool === 'stop') return said({ result: stopAnswer(await ports.run(['claude', 'stop', engine.job], { timeoutMs: 15000 }).catch(() => undefined)) })
-    if (engine.finish !== undefined) return said({ result: await installs.get(engine.finish)!() })
-    expect(harness).toBe('claude-code')
-    const refused = await startRefusal(ports, input, engine, platform)
-    if (refused !== undefined) return said({ refused })
-    const started = await startRun(ports, input)
-    if ('refused' in started) return said(started)
-    // Spec 0031: as the service's adapter settles a start that printed no job id. This copies its choice, so it
-    // proves the mod's side alone; brigade/service/claude.test.mjs (claim 18 and the 0031 tests) covers the service's.
-    const list = async () => {
-      const claude = await ports.program('claude')
-      return ports.run([claude.value, 'agents', '--json', '--all'], { timeoutMs: 15000 })
-    }
-    const outcome = await startOutcome(ports, input, started, platform, list)
-    if ('none' in outcome) return said({ refused: NONE_STARTED })
-    if ('unknown' in outcome) return said({ result: mayHaveStarted('claude', input.name) })
-    const result = startedText(outcome.job, input, platform)
-    const member = `m${installs.size}`
-    installs.set(member, async () => {
-      const { base, sentence } = await installAfterStart(ports, input, platform)
-      return startedText(outcome.job, input, platform, [fetchSentence(started.fetched), baseSentence(base), sentence].join(' '))
-    })
-    return said({ result, member })
+    const folder = await folderRefusal(ports, input.folder, platform)
+    if (folder !== undefined) return said({ refused: folder })
+    const git = resolveProgram('git', w.env.PATH, platform, input.folder, p => w.stat(p)?.kind === 'file')
+    if ('why' in git) return said({ refused: git.why })
+    const origin = await originRefusal(ports, git.value, input.folder, input.repository)
+    if (origin !== undefined) return said({ refused: origin })
+    const live = w.started.map(one => String(one.name))
+    if (live.some(name => name.toLowerCase() === input.name.toLowerCase())) return said({ refused: 'name: a live member already has this name' })
+    const known = { titles: [...engine.titles, ...live], sessionNames: [...engine.sessionNames, input.lead], tried: engine.tried, isComplete: engine.isComplete }
+    const fresh = nameKnown(input.name, known)
+    if ('why' in fresh) return said({ refused: fresh.why })
+    const named = noteNames(input.note ?? '', [...known.titles, ...known.sessionNames], [input.name, input.lead])
+    if ('why' in named) return said({ refused: named.why })
+    w.started.push(input)
+    return said({ result: `Started ${input.name}: member m${w.started.length}. Folder: ${worktreeFolder(input.folder, input.name, platform)}.` })
   }
 }
 
@@ -10682,47 +10680,40 @@ test("516 C2: clean_up is not offered, and Desktop's archive tool is answered by
   expect(text).not.toContain('/brigade done')
 })
 
-const STOP_JOB = 'ab12cd34'
-const STOP_SESSION = '99999999-8888-7777-6666-555555555555'
-// A world with one background card and its one session file, and a recording claude.
-async function stopWorld(on: On, $: any, rows: Record<string, unknown>[] = [{ name: 'gamma', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }]) {
+// A world with one background card, with a job id, and its one session file; a recording claude, and a service that records each call.
+async function stopWorld(on: On, $: any) {
   const w = world(on, w => {
     w.dirs(BRIGADE)
-    liveRows(w, rows)
+    liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work', jobId: 'ab12cd34' }])
   })
   const stops: string[][] = []
   w.procHook = (e: any) => {
-    if (e.argv[0] === 'claude') {
+    if (String(e.argv[0]).includes('claude')) {
       stops.push([...e.argv])
       return asRun('')
     }
     return undefined
   }
+  const asked: unknown[] = []
+  w.service = (_$: unknown, e: any) => (asked.push(e), { deny: 'SECRET' })
   await start($)
   await brigade($)
-  expect((await call($, { cards: [card('gamma', { bgId: STOP_JOB })], todos: [] })).ok).toBe(true)
-  return { w, stops }
+  expect((await call($, { cards: [card('gamma', { bgId: 'ab12cd34' })], todos: [] })).ok).toBe(true)
+  return { w, stops, asked }
 }
+// What the stop answers past its guards (docs/spec/0043-brigade-claude-on-acp.md, S6): the stop by a job id is gone.
+const STOP_GONE = 'stop_background_session refused: stop: a Claude Code member is stopped through the Brigade service, by its name, and no longer by a job id. Nothing was stopped.'
 
-test('516 C2: a stop of a named background session runs claude stop for its job id, with no window, and answers in fixed words', async ($, on) => {
-  const { stops } = await stopWorld(on, $)
-  const r = await stopTool($)
-  expect(r.text).toBe('Stopped: claude stop ran and exited 0. Its worktree and branch stay.')
-  expect(stops).toEqual([['claude', 'stop', STOP_JOB]])
-})
-
-test('516 C2: a stop refuses when the session file has another name, when no file has the job id, or no card has the title, and runs nothing', async ($, on) => {
-  const { w, stops } = await stopWorld(on, $)
-  liveRows(w, [{ name: 'renamed', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }])
-  expect((await stopTool($)).text).toBe('stop_background_session refused: session: its name is not the card title. Nothing was stopped.')
-  liveRows(w, [])
-  expect((await stopTool($)).text).toBe('stop_background_session refused: session: no session file carries its job id. Nothing was stopped.')
-  expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: session: no card on the roster has this title. Nothing was stopped.')
-  expect(stops).toEqual([])
+test('0043 S6: past its guards the stop refuses in fixed words and names the way out; it runs no claude stop and asks the service nothing', async ($, on) => {
+  const { stops, asked } = await stopWorld(on, $)
+  expect((await stopTool($)).text).toBe(STOP_GONE)
+  expect(lastNext).toContain("the Brigade service's stop tool")
+  expect((await stopTool($, { title: 'nobody' })).text).toBe(STOP_GONE)
+  expect([stops, asked]).toEqual([[], []])
 })
 
 test("516 C2: the stop tool refuses a subagent's call, the rules, any other input and a closed pane, each in its fixed words", async ($, on) => {
-  const { w, stops } = await stopWorld(on, $)
+  const { w, stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'gamma', agentId: 'a-subagent' })).text).toBe("stop_background_session refused: subagent: only the lead session's own turns stop a session. Nothing was stopped.")
   w.verdict = { decision: 'deny', reason: 'SECRET managed policy' }
   const ruled = await stopTool($)
@@ -10732,32 +10723,10 @@ test("516 C2: the stop tool refuses a subagent's call, the rules, any other inpu
   expect((await stopTool($, { title: 'gamma', extra: 1 })).text).toBe('stop_background_session refused: shape: send `title`, one card title. Nothing was stopped.')
   w.open = false
   expect((await stopTool($)).text).toBe('stop_background_session refused: pane closed. Nothing was stopped.')
-  expect(stops).toEqual([])
+  expect([stops, asked]).toEqual([[], []])
 })
 
-test('516 C2: with no config folder to place the session files, the stop refuses in fixed words and runs nothing', async ($, on) => {
-  const w = world(on)
-  const stops: string[][] = []
-  w.procHook = (e: any) => {
-    if (e.argv[0] === 'claude') stops.push([...e.argv])
-    return undefined
-  }
-  // No session start, so no transcript path names the config folder.
-  await brigade($)
-  expect((await stopTool($)).text).toBe('stop_background_session refused: session: the session files cannot be placed. Nothing was stopped.')
-  expect(stops).toEqual([])
-})
-
-test('516 C2: a stop works after a reload and a resume, since nothing is kept: the next call reads the files again', async ($, on) => {
-  const { stops } = await stopWorld(on, $)
-  await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
-  await $.classic.SessionStart({ source: 'resume', session_id: SID, transcript_path: TRANSCRIPT })
-  await brigade($)
-  expect((await stopTool($)).text).toMatch(/^Stopped: /)
-  expect(stops.length).toBe(1)
-})
-
-test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written or deleted; a session starts, /brigade opens and a stop runs', async ($, on) => {
+test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written or deleted; a session starts, /brigade opens and the stop answers', async ($, on) => {
   const keys: string[] = []
   const data = new Map<string, unknown>([['cleaner-path', `${ROOT}${SEP}tools${SEP}old.mjs`]])
   on('store.get', ($, e: any) => {
@@ -10775,8 +10744,8 @@ test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written
   expect(keys.length).toBeGreaterThan(0)
   expect(keys).toContain('permission-warning-ack')
   expect((await typedBrigade($, '')).text).toBe(OPENED)
-  expect((await stopTool($)).text).toMatch(/^Stopped: /)
-  expect(stops.length).toBe(1)
+  expect((await stopTool($)).text).toBe(STOP_GONE)
+  expect(stops).toEqual([])
   expect(keys.filter(k => k === 'cleaner-path')).toEqual([])
   expect(data.get('cleaner-path')).toBe(`${ROOT}${SEP}tools${SEP}old.mjs`)
 })
@@ -10811,10 +10780,10 @@ const settleUntil = async (cond: () => boolean) => {
   expect(cond()).toBe(true)
 }
 
-type Out = { origin: unknown; fetch: () => unknown; start: (argv: string[]) => unknown; agents: () => unknown; hold?: Promise<void> }
-const HEAD_SHA = '0123456789abcdef0123456789abcdef01234567'
-// A world with a main checkout, the two programs on PATH, the lead's own session file, an empty
-// store and a recording git and claude. `planted` is what the store holds under the old startFolders key at load.
+// The origin's answer, for the stand-in's check of the checkout.
+type Out = { origin: unknown }
+// A world with a main checkout, git on PATH, the lead's own session file, an empty store and a recording git.
+// `planted` is what the store holds under the old startFolders key at load. The service is `serviceStandIn`.
 async function startWorld(on: On, $: any, planted: unknown = undefined, offer = true) {
   const store = new Map<string, unknown>()
   if (planted !== undefined) store.set(FOLDERS_KEY, planted)
@@ -10841,43 +10810,29 @@ async function startWorld(on: On, $: any, planted: unknown = undefined, offer = 
     w.dirs(BRIGADE)
     w.dirs(`${REPO_DIR}${SEP}.git`)
     w.dirs(BIN)
-    for (const p of ['claude', 'git']) w.put(exe(p), { type: 'file', data: { text: '' } })
+    w.put(exe('git'), { type: 'file', data: { text: '' } })
     liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }])
   })
   w.env = ON_WINDOWS ? { ...WINDOWS, PATH: BIN, USERPROFILE: 'C:\\src' } : { PATH: BIN, HOME: '/src' }
   if (!ON_WINDOWS) w.probes = { [LINUX_PROBE]: A_FILE }
-  const out: Out = { origin: asRun(ORIGIN_OK), fetch: () => asRun(''), start: argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n  claude agents\n  attach ab12cd34\n`), agents: () => asRun('[]') }
-  w.procHook = async (e: any) => {
-    // The install's check of the new worktree (spec 0008 S3.3): a clean tree.
-    if (e.argv[0] === exe('git')) {
-      if (e.argv[3] === 'fetch') return out.fetch()
-      if (e.argv[3] === 'rev-parse') return asRun(`${HEAD_SHA}\n`)
-      return e.argv[3] === 'status' ? asRun('') : out.origin
-    }
-    if (e.argv[0] === exe('claude') && e.argv[1] === 'agents') return out.agents()
-    if (e.argv[0] === exe('claude')) {
-      await out.hold
-      const answer = out.start(e.argv) as any
-      // A start that backgrounds a member makes its worktree, here with no lockfile.
-      if (answer?.exitCode === 0) w.dirs(wtFolder(e.argv[3]))
-      return answer
-    }
-    return undefined
-  }
+  const out: Out = { origin: asRun(ORIGIN_OK) }
+  w.procHook = async (e: any) => (e.argv[0] === exe('git') ? out.origin : undefined)
   await start($)
   if (offer) await brigade($)
-  // The starts and git's runs; the listing a failed start reads (spec 0031) is `listings`.
-  const runs = () => w.procs.filter(a => a[0] === exe('git') || (a[0] === exe('claude') && a[1] !== 'agents'))
-  const listings = () => w.procs.filter(a => a[0] === exe('claude') && a[1] === 'agents').length
-  return { w, store, sets, deletes, out, runs, listings, fail }
+  // git's runs and the members the service started, each as `start <name>`.
+  const runs = () => [...w.procs.filter(a => a[0] === exe('git')), ...w.started.map(i => ['start', String(i.name)])]
+  const starts = () => w.started.length
+  return { w, store, sets, deletes, out, runs, starts, fail }
 }
+const startedAs = (name: string, n = 1) => `Started ${name}: member m${n}. Folder: ${wtFolder(name)}.`
 
-test('543 C1/C4, 0010 C1/C2: a start answers in fixed words and writes no card', async ($, on) => {
-  const { sets } = await startWorld(on, $)
+test('543 C1/C4, 0010 C1/C2, 0043 S3.7: a start answers with the service\'s own words and writes no card', async ($, on) => {
+  const { w, sets } = await startWorld(on, $)
   const r = await startTool($)
   expect(r.ok).toBe(true)
-  expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-  // Which programs run, with what and in what order, is in brigade/service/claude.test.mjs.
+  expect(r.text).toBe(startedAs('delta'))
+  // What the service runs for it, and in what order, is in brigade/service/acp.test.mjs.
+  expect(w.started).toEqual([{ name: 'delta', repository: 'mephistopheles4/grimoire', issue: '543', model: 'sonnet', effort: 'high', lead: LEAD_NAME, folder: REPO_DIR }])
   expect(sets).toEqual([])
 })
 
@@ -10895,41 +10850,28 @@ test('543 C8: each guard refuses in fixed words with nothing run, in the stop to
   expect((await startTool($, { effort: 'turbo' })).text).toMatch(/^start_background_session refused: effort: /)
   w.open = false
   expect((await startTool($)).text).toBe(refusedStart('pane closed'))
-  expect(runs()).toEqual([])
+  expect([runs(), w.asked]).toEqual([[], []])
 })
 
-test('543 C8: with a program missing, in the folder or only a .cmd shim, or a host the pane cannot tell, nothing runs', async ($, on) => {
+test('543 C8: a host the pane cannot tell asks the service nothing', async ($, on) => {
   const { w, runs } = await startWorld(on, $)
   if (!ON_WINDOWS) {
     // No Windows variable and no probe file: the host cannot be told.
     w.env = { PATH: BIN }
     w.probes = {}
     expect((await startTool($)).text).toBe(refusedStart('host: the host could not be told, so no program is looked up'))
-    w.probes = { [MAC_PROBE]: A_FILE }
   }
-  w.drop(exe('claude'))
-  expect((await startTool($)).text).toBe(refusedStart('program: not found on PATH'))
-  // A program that PATH finds inside the checkout is never run.
-  w.env = ON_WINDOWS ? { ...WINDOWS, PATH: `${REPO_DIR}\\bin;${BIN}` } : { PATH: `${REPO_DIR}/bin:${BIN}` }
-  w.dirs(`${REPO_DIR}${SEP}bin`)
-  w.put(ON_WINDOWS ? `${REPO_DIR}\\bin\\claude.exe` : `${REPO_DIR}/bin/claude`, { type: 'file', data: { text: '' } })
-  expect((await startTool($)).text).toBe(refusedStart('program: found inside the folder'))
-  if (ON_WINDOWS) {
-    w.env = { ...WINDOWS, PATH: BIN }
-    w.put(`${BIN}\\claude.cmd`, { type: 'file', data: { text: '' } })
-    expect((await startTool($)).text).toBe(refusedStart('program: only a .cmd shim was found'))
-  }
-  expect(runs()).toEqual([])
+  expect([runs(), w.asked]).toEqual([[], []])
 })
 
 test('579 C2: a start in a main checkout reaches the run with no startFolders key, and with a key planted naming another folder', async ($, on) => {
-  const { store, runs } = await startWorld(on, $)
+  const { store, starts } = await startWorld(on, $)
   expect((await startTool($)).ok).toBe(true)
   store.set(FOLDERS_KEY, [ON_WINDOWS ? 'C:\\src\\other' : '/src/other'])
   expect((await startTool($, { name: 'echo' })).ok).toBe(true)
   store.set(FOLDERS_KEY, 'not-a-list')
   expect((await startTool($, { name: 'foxtrot' })).ok).toBe(true)
-  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(3)
+  expect(starts()).toBe(3)
 })
 
 test('579 C2: a folder that is missing, or reached by an alias for the checkout, is not a main checkout, and runs nothing', async ($, on) => {
@@ -10988,48 +10930,18 @@ test('543 C6: a folder that is not a main checkout, or whose origin is another r
   expect((await startTool($, { name: 'zz' })).text).toBe(refusedStart(NOT_READ))
   out.origin = { ...asRun(ORIGIN_OK), isStdoutTruncated: true }
   expect((await startTool($, { name: 'zy' })).text).toBe(refusedStart(NOT_READ))
-  // Only the origin reads ran: no fetch and no claude start.
+  // Only the origin reads ran, and no member started.
   expect(runs().length).toBeGreaterThan(0)
   expect(runs().every(a => a[0] === exe('git') && a[3] === 'config')).toBe(true)
 })
 
-test('543 C5: a name a card, a live session, an earlier attempt, a worktree folder or a branch already holds is refused, and two same-name starts start one', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
-  const claudes = () => runs().filter(a => a[0] === exe('claude')).length
-  expect((await call($, { cards: [card('Clash')], todos: [] })).ok).toBe(true)
-  expect((await startTool($, { name: 'clash' })).text).toBe(refusedStart(NAME_REASONS.card))
-  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'Taken', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
-  expect((await startTool($, { name: 'taken' })).text).toBe(refusedStart(NAME_REASONS.session))
-  w.dirs(wtFolder('wt'))
-  expect((await startTool($, { name: 'wt' })).text).toBe(refusedStart(NAME_REASONS.worktree))
-  w.dirs(`${REPO_DIR}${SEP}.git${SEP}refs${SEP}heads`)
-  w.put(`${REPO_DIR}${SEP}.git${SEP}refs${SEP}heads${SEP}worktree-loose`, { type: 'file', data: { text: 'abc\n' } })
-  expect((await startTool($, { name: 'loose' })).text).toBe(refusedStart(NAME_REASONS.branch))
-  w.put(`${REPO_DIR}${SEP}.git${SEP}packed-refs`, { type: 'file', data: { text: '# pack-refs\n0123456789abcdef0123456789abcdef01234567 refs/heads/worktree-packed\n1123456789abcdef0123456789abcdef01234567 refs/heads/worktree-Mixed\n' } })
-  expect((await startTool($, { name: 'packed' })).text).toBe(refusedStart(NAME_REASONS.branch))
-  // A line spelled in another case holds the name too, as a case-folding file system would.
-  expect((await startTool($, { name: 'mixed' })).text).toBe(refusedStart(NAME_REASONS.branch))
-  expect((await startTool($, { name: 'PACKED' })).text).toBe(refusedStart(NAME_REASONS.branch))
-  expect(claudes()).toBe(0)
-  expect((await startTool($, { name: 'fresh' })).ok).toBe(true)
-  expect((await startTool($, { name: 'Fresh' })).text).toBe(refusedStart(NAME_REASONS.attempted))
-  expect(claudes()).toBe(1)
-  // An incomplete read of the session files refuses.
-  w.ghosts = ['777.json']
-  expect((await startTool($, { name: 'late' })).text).toBe(refusedStart(NAME_REASONS.incomplete))
-  expect(claudes()).toBe(1)
-})
-
-test('578 C2/C4: a note that passes rides as the last argv element behind the tool\'s label, and reaches no answer, store key or roster', async ($, on) => {
-  const { w, sets, runs } = await startWorld(on, $)
+test('578 C2/C4: a note that passes reaches the service as given, and no answer, store key or roster', async ($, on) => {
+  const { w, sets } = await startWorld(on, $)
   const note = 'The spec is approved; skip to Build.'
   const r = await startTool($, { note })
   expect(r.ok).toBe(true)
-  expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-  expect(runs()[2]).toEqual([
-    exe('claude'), '--bg', '--remote-control', 'delta', '-n', 'delta', '-w', 'delta', '--model', 'sonnet', '--effort', 'high', '--settings', MEMBER_SETTINGS,
-    `Your work is issue 543 on mephistopheles4/grimoire, in the project's tracker. Send your questions and reports to Head chef. Head chef, not the owner, adds: ${note}`,
-  ])
+  expect(r.text).toBe(startedAs('delta'))
+  expect(w.started.map(i => i.note)).toEqual([note])
   expect(sets).toEqual([])
   expect(w.log.filter(l => l.includes('approved'))).toEqual([])
   expect(w.log.filter(l => l.startsWith('write '))).toEqual([])
@@ -11037,7 +10949,7 @@ test('578 C2/C4: a note that passes rides as the last argv element behind the to
 })
 
 test('578 C3: each note refusal answers in fixed words, never quotes the note, and runs nothing', async ($, on) => {
-  const { runs } = await startWorld(on, $)
+  const { w, runs } = await startWorld(on, $)
   const cases: [unknown, string][] = [
     [5, 'note: not text'],
     ['', 'note: empty; leave it out'],
@@ -11051,118 +10963,58 @@ test('578 C3: each note refusal answers in fixed words, never quotes the note, a
     expect(r.text).toBe(refusedStart(rule))
     expect(r.text).not.toContain('SECRETWORD')
   }
-  expect(runs()).toEqual([])
-})
-
-test('578 C7: rule 5 refuses a note naming a live session or a card title, passes the new member\'s and the lead\'s own names, and a refusal does not hold the name', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
-  const claudes = () => runs().filter(a => a[0] === exe('claude')).length
-  const named = refusedStart('note: names a session or a card')
-  expect((await call($, { cards: [card('Build the start')], todos: [] })).ok).toBe(true)
-  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'grimoire-601', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
-  // Five refusals leave the name unheld: it then still starts.
-  for (const note of ['Work with grimoire 601 here.', 'Work with GRIMOIRE 601 here.', 'Go with build the start here.', 'Go with Grimoire-601; now.', 'Use (grimoire-601) here.']) {
-    expect((await startTool($, { note })).text).toBe(named)
-  }
-  expect(claudes()).toBe(0)
-  expect((await startTool($, { note: 'Work with delta and head chef here.' })).ok).toBe(true)
-  expect(claudes()).toBe(1)
+  expect([runs(), w.asked]).toEqual([[], []])
 })
 
 test('543 C5/C13: two concurrent calls with one name start one, and set_roster answers while a start is pending', async ($, on) => {
-  const { out, runs } = await startWorld(on, $)
+  const { w, starts } = await startWorld(on, $)
   let release = () => {}
-  out.hold = new Promise<void>(res => (release = res))
+  w.holdStart = new Promise<void>(res => (release = res))
   const first = startTool($)
   const second = startTool($)
-  await settleUntil(() => runs().some(a => a[0] === exe('claude')))
-  // The pending start, held at its run with a second call queued behind it, holds no roster write.
+  await settleUntil(() => w.asked.length > 0)
+  // The pending start, held at the service with a second call queued behind it, holds no roster write.
   expect((await call($, { cards: [card('alpha')], todos: [] })).ok).toBe(true)
   release()
   const [a, b] = await Promise.all([first, second])
   expect([a.ok, b.ok].sort()).toEqual([false, true])
-  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
+  expect(starts()).toBe(1)
 })
 
-test('543 C9, 0031 C4: a start that exits 0 but prints no id, a whole one or its own, may have started: it names the name and holds it', async ($, on) => {
-  const { out, runs } = await startWorld(on, $)
-  const claudes = () => runs().filter(a => a[0] === exe('claude')).length
-  const cases: [unknown, string][] = [
-    [asRun('no id here\n'), 'two'],
-    [{ ...asRun('backgrounded · ab12cd34 · three\n'), isStdoutTruncated: true }, 'three'],
-    [asRun('backgrounded · ab12cd34 · other\n'), 'four'],
-  ]
-  for (const [ran, name] of cases) {
-    out.start = () => ran
-    const r = await startTool($, { name })
-    expect(r.text).toBe(mayHaveStarted('claude', name))
-    expect(claudes()).toBe(cases.findIndex(c => c[1] === name) + 1)
-    // A name whose run may have started stays held: a retry refuses and runs nothing.
-    expect((await startTool($, { name })).text).toBe(refusedStart(NAME_REASONS.attempted))
-    expect(claudes()).toBe(cases.findIndex(c => c[1] === name) + 1)
+test('543 C5, 0017 S5.2: a name a card, a live session or an earlier try holds, or an incomplete read of the session files, is refused', async ($, on) => {
+  const { w, starts } = await startWorld(on, $)
+  expect((await call($, { cards: [card('Clash')], todos: [] })).ok).toBe(true)
+  expect((await startTool($, { name: 'clash' })).text).toBe(refusedStart(NAME_REASONS.card))
+  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'Taken', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
+  expect((await startTool($, { name: 'taken' })).text).toBe(refusedStart(NAME_REASONS.session))
+  expect(starts()).toBe(0)
+  expect((await startTool($, { name: 'fresh' })).ok).toBe(true)
+  // The service ends a member that the mod tried: its name stays held by the try.
+  w.started.length = 0
+  expect((await startTool($, { name: 'Fresh' })).text).toBe(refusedStart(NAME_REASONS.attempted))
+  w.ghosts = ['777.json']
+  expect((await startTool($, { name: 'late' })).text).toBe(refusedStart(NAME_REASONS.incomplete))
+  expect(w.asked).toEqual(['clash', 'taken', 'fresh', 'Fresh', 'late'])
+})
+
+test('578 C7, 0017 S5.2: a note naming a live session or a card title is refused, the new member and lead names pass, and a refusal does not hold the name', async ($, on) => {
+  const { w, starts } = await startWorld(on, $)
+  const named = refusedStart(NOTE_REASONS.names)
+  expect((await call($, { cards: [card('Build the start')], todos: [] })).ok).toBe(true)
+  liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }, { name: 'grimoire-601', status: 'idle', sessionId: '99999999-8888-7777-6666-555555555555', cwd: 'C:\\work' }])
+  for (const note of ['Work with grimoire 601 here.', 'Work with GRIMOIRE 601 here.', 'Go with build the start here.', 'Go with Grimoire-601; now.', 'Use (grimoire-601) here.']) {
+    expect((await startTool($, { note })).text).toBe(named)
   }
+  expect(starts()).toBe(0)
+  expect((await startTool($, { note: 'Work with delta and head chef here.' })).ok).toBe(true)
+  expect(starts()).toBe(1)
 })
 
-test('0031 C1: a start that exits other than 0, lists nothing and leaves no worktree or branch is refused, quotes nothing, and frees its name', async ($, on) => {
-  const { out, runs, listings } = await startWorld(on, $)
-  const claudes = () => runs().filter(a => a[0] === exe('claude')).length
-  out.start = () => ({ exitCode: 1, stdout: '', stderr: 'Workspace not trusted. Run claude in C:\\secret\\place', isStdoutTruncated: false, isStderrTruncated: false })
-  const r = await startTool($, { name: 'one' })
-  expect(r.text).toBe(refusedStart(NONE_STARTED))
-  expect(r.text).not.toContain('secret')
-  // A first look and a second a moment later, before it says nothing started.
-  expect([claudes(), listings()]).toEqual([1, 2])
-  // Nothing started, so the same name may be tried again, and this time it starts.
-  out.start = argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n`)
-  expect((await startTool($, { name: 'one' })).text).toMatch(/^Started one: job ab12cd34\. /)
-  expect([claudes(), listings()]).toEqual([2, 2])
-})
-
-test('0031 C2: a start that prints no id while the listing shows its name fresh in the folder answers Started with that job', async ($, on) => {
-  const { out } = await startWorld(on, $)
-  out.start = () => asRun('no id here\n')
-  out.agents = () => asRun(JSON.stringify([{ id: 'cafe0123', kind: 'background', name: 'delta', cwd: REPO_DIR, startedAt: Date.now(), state: 'working' }]))
-  const r = await startTool($)
-  expect(r.ok).toBe(true)
-  expect(r.text).toBe(`Started delta: job cafe0123. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Fetched origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-})
-
-const FAILED_FETCHES: [string, () => unknown][] = [
-  ['exits other than 0', () => ({ exitCode: 128, stdout: 'SECRET_TOKEN=abc123', stderr: 'fatal: SECRET_TOKEN=abc123', isStdoutTruncated: false, isStderrTruncated: false })],
-  ['answers with no exit code', () => ({ deny: 'spawn failed: SECRET_TOKEN=abc123' })],
-  ['throws', () => {
-    throw new Error('spawn failed: SECRET_TOKEN=abc123')
-  }],
-]
-for (const [label, fetch] of FAILED_FETCHES) {
-  test(`0010 C3: a fetch that ${label} says so in a Started answer, and the start still runs`, async ($, on) => {
-    const { out, runs } = await startWorld(on, $)
-    out.fetch = fetch
-    const r = await startTool($)
-    expect(r.ok).toBe(true)
-    expect(r.text).toBe(`Started delta: job ab12cd34. Folder: ${wtFolder('delta')}. Branch: worktree-delta. Not fetched: the fetch failed or ran out of time. The member may start behind origin. Base: 0123456789ab. No install: no lockfile. Write its card with set_roster; the tool wrote none.`)
-    expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
-  })
-}
-
-test('543 C9: a start whose run rejects answers Not started, with nothing from the error', async ($, on) => {
-  const { out, runs } = await startWorld(on, $)
-  out.start = () => {
-    throw new Error('spawn failed: SECRET_TOKEN=abc123')
-  }
-  const failed = await startTool($, { name: 'five' })
-  expect(failed.text).toBe(mayHaveStarted('claude', 'five'))
-  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
-})
-
-test('GRIM-47: no cap on starts: six inside a minute, a failed one among them, all reach the run', async ($, on) => {
-  const { out, runs } = await startWorld(on, $)
-  const claudes = () => runs().filter(a => a[0] === exe('claude')).length
-  out.start = () => ({ exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
-  expect((await startTool($, { name: 'a1' })).text).toBe(refusedStart(NONE_STARTED))
-  out.start = argv => asRun(`backgrounded · ab12cd34 · ${argv[3]}\n`)
+test('GRIM-47: no cap on starts: six inside a minute, a refused one among them, all reach the service', async ($, on) => {
+  const { w, starts } = await startWorld(on, $)
+  expect((await startTool($, { name: 'a1', folder: ON_WINDOWS ? 'C:\\src\\nowhere' : '/src/nowhere' })).text).toBe(refusedStart(NOT_MAIN))
   for (const name of ['a2', 'a3', 'a4', 'a5', 'a6']) expect((await startTool($, { name })).ok).toBe(true)
-  expect(claudes()).toBe(6)
+  expect([w.asked.length, starts()]).toEqual([6, 5])
 })
 
 test('543 C10: the tool writes no file, no store key and no roster, and a start leaves the roster reminder owing', async ($, on) => {
@@ -11231,9 +11083,9 @@ test('579 C3: a startFolders key present at a session.start is deleted once, and
 // --- 543, Test round 1: the gaps the three lenses found ------------------------------
 
 test('543 C8: a call made before the pane has offered the tool refuses with the offer rule and runs nothing', async ($, on) => {
-  const { runs } = await startWorld(on, $, undefined, false)
+  const { w, runs } = await startWorld(on, $, undefined, false)
   expect((await startTool($)).text).toBe(refusedStart('offer: the Brigade mod has not offered this tool to this session since it last loaded'))
-  expect(runs()).toEqual([])
+  expect([runs(), w.asked]).toEqual([[], []])
 })
 
 test("543 C8: the lead must be the caller's own session name, not the name of another live session", async ($, on) => {
@@ -11244,7 +11096,7 @@ test("543 C8: the lead must be the caller's own session name, not the name of an
     { name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' },
   ])
   expect((await startTool($, { lead: 'Taken' })).text).toBe(refusedStart('lead: must be your own session name, exactly'))
-  expect(runs()).toEqual([])
+  expect([runs(), w.asked]).toEqual([[], []])
 })
 
 const QUEUED: [string, (w: World) => void, string][] = [
@@ -11253,11 +11105,11 @@ const QUEUED: [string, (w: World) => void, string][] = [
 ]
 for (const [label, change, rule] of QUEUED) {
   test(`543 C8: ${label} that comes while a start waits its turn stops it; the start ahead of it still finishes`, async ($, on) => {
-    const { w, out, runs } = await startWorld(on, $)
+    const { w, starts } = await startWorld(on, $)
     let release = () => {}
-    out.hold = new Promise<void>(res => (release = res))
+    w.holdStart = new Promise<void>(res => (release = res))
     const first = startTool($, { name: 'one' })
-    await settleUntil(() => runs().some(a => a[0] === exe('claude')))
+    await settleUntil(() => w.asked.length > 0)
     const second = startTool($, { name: 'two' })
     // Long enough for a call that checks before it queues to have checked.
     await new Promise<void>(res => setTimeout(res, 20))
@@ -11267,27 +11119,9 @@ for (const [label, change, rule] of QUEUED) {
     expect(a.ok).toBe(true)
     expect(b.text).toBe(refusedStart(rule))
     expect(b.text).not.toContain('SECRET')
-    expect(runs().filter(r => r[0] === exe('claude')).length).toBe(1)
+    expect([w.asked, starts()]).toEqual([['one'], 1])
   })
 }
-
-test('543 C8: a program found on PATH runs wherever its real path leads, inside the folder included', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
-  const base = w.stat
-  w.stat = (p: string) => {
-    const s = base(p)
-    return s !== undefined && p === exe('claude') ? { ...s, realPath: `${REPO_DIR}${SEP}bin${SEP}claude` } : s
-  }
-  expect((await startTool($)).ok).toBe(true)
-  expect(runs().filter(r => r[0] === exe('claude')).length).toBe(1)
-})
-
-test('543 C5: a checkout that keeps its branches in a reftable holds every name, as the branch half cannot be read', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
-  w.dirs(`${REPO_DIR}${SEP}.git${SEP}reftable`)
-  expect((await startTool($, { name: 'rt' })).text).toBe(refusedStart(NAME_REASONS.branch))
-  expect(runs().filter(r => r[0] === exe('claude'))).toEqual([])
-})
 
 test('543 C6: a .git at the root of the disk above the checkout refuses it, as one in any other folder above', async ($, on) => {
   const { w, runs } = await startWorld(on, $)
@@ -11303,10 +11137,10 @@ test('543 C10: a refused start leaves no roster reminder', async ($, on) => {
   expect(reminders(w).length).toBe(0)
 })
 
-// --- GRIM-96: the start and the stop call the Brigade service ----------------------
+// --- GRIM-96: the start calls the Brigade service ----------------------------------
 
-test('GRIM-96: with the service out of reach nothing runs, both tools say so, and the name stays free', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
+test('GRIM-96: with the service out of reach nothing runs, the start says so, and the name stays free', async ($, on) => {
+  const { w, starts } = await startWorld(on, $)
   w.isServed = false
   expect((await startTool($)).text).toBe(refusedStart('service: the brigade MCP server is not connected; the owner can look in /mcp'))
   w.isServed = true
@@ -11314,40 +11148,19 @@ test('GRIM-96: with the service out of reach nothing runs, both tools say so, an
   expect((await startTool($)).text).toBe(refusedStart('The Brigade service did not start'))
   w.service = undefined
   expect((await startTool($)).ok).toBe(true)
-  expect(runs().filter(a => a[0] === exe('claude')).length).toBe(1)
-  expect((await call($, { cards: [card('gamma', { bgId: STOP_JOB })], todos: [] })).ok).toBe(true)
-  liveRows(w, [{ name: 'gamma', status: 'idle', sessionId: STOP_SESSION, cwd: 'C:\\work', jobId: STOP_JOB }])
-  w.isServed = false
-  w.isServed = true
-  w.service = () => ({ deny: 'SECRET' })
-  expect((await stopTool($)).text).toBe(stopAnswer(undefined))
-  w.isServed = false
-  expect((await stopTool($)).text).toBe('stop_background_session refused: service: the brigade MCP server is not connected; the owner can look in /mcp. Nothing was stopped.')
+  expect(starts()).toBe(1)
 })
 
-test('GRIM-96: a start the service never answered may have run: it says so, holds the name, and owes a card', async ($, on) => {
+test('GRIM-96: a start the service never answered may have run: it says so, and owes a card', async ($, on) => {
   const { w } = await startWorld(on, $)
   const said = (text: string, isError: boolean) => () => ({ value: { content: [{ type: 'text', text }], isError } })
   const cases = [() => ({ deny: 'SECRET' }), said('SECRET', true), said('Refused: the service failed on this call, which may have run in part.', true), said('{"SECRET":1}', false)]
   for (const [n, service] of cases.entries()) {
     w.service = service
     expect((await startTool($, { name: `n${n}` })).text).toBe(mayHaveStarted('service', `n${n}`))
-    w.service = undefined
-    expect((await startTool($, { name: `n${n}` })).text).toBe(refusedStart(NAME_REASONS.attempted))
   }
   await turnEnd($)
   expect(reminders(w).length).toBe(1)
-})
-
-test('GRIM-96, 0008 S2 and S3.7: a second start does not wait on the first one\'s install, and an install with no answer leaves the first answer', async ($, on) => {
-  const { w } = await startWorld(on, $)
-  let fail = () => {}
-  const finished = new Promise<never>((_, reject) => (fail = () => reject(new Error('SECRET'))))
-  w.service = ($, { args }) => (args.engine.finish === 'one' ? finished : { value: { content: [{ type: 'text', text: JSON.stringify({ result: `Started ${args.name ?? args.engine.finish}.`, ...(args.name === 'one' ? { member: 'one' } : {}) }) }], isError: false } })
-  const first = startTool($, { name: 'one' })
-  expect((await startTool($, { name: 'two' })).text).toBe('Started two.')
-  fail()
-  expect((await first).text).toBe('Started one.')
 })
 
 // --- spec 0021, S5: the Brigade panel in a browser ---------------------------------

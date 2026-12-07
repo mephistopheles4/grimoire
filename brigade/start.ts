@@ -26,11 +26,7 @@ export const NOT_SPELLED = 'folder: not a plain absolute local path'
 export const NOT_MAIN = 'folder: not a main checkout of this repository'
 export const NOT_READ = 'folder: the checkout could not be read'
 
-export const NOT_STARTED =
-  'Not started: claude did not run, did not exit 0, or printed no job id. It may have started: tell the owner, who can check `claude agents`, and retry nothing.'
-
 export const ORIGIN_TIMEOUT_MS = 15000
-export const START_TIMEOUT_MS = 60000
 export const FETCH_TIMEOUT_MS = 30000
 /** The fetch's two variables stop git's terminal prompt and Git Credential Manager's window, so a fetch that
  *  needs one fails. They are not trust checks (spec 0010 S2). */
@@ -132,7 +128,8 @@ const normalised = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g,
  *  `names` are those names and titles; `own` are the two the fixed line already holds: the new
  *  member's and the lead's. A name is exempt only when it is one of those exactly, in lower case:
  *  a live `grimoire-601` is never exempt for a new member called `grimoire_601`. It needs the
- *  roster, so the mod runs it beside `nameFresh`. */
+ *  roster, so the service runs it with the names of its live members, and for the mod's start with the
+ *  cards' titles and the sessions' names that the mod sends as well. */
 export function noteNames(note: string, names: readonly string[], own: readonly string[]): Checked<true> {
   const skip = new Set(own.map(n => n.trim().toLowerCase()))
   const text = ` ${normalised(note)} `
@@ -141,6 +138,29 @@ export function noteNames(note: string, names: readonly string[], own: readonly 
     if (norm === '' || skip.has(n.trim().toLowerCase())) continue
     if (text.includes(` ${norm} `)) return { why: NOTE_REASONS.names }
   }
+  return { value: true }
+}
+
+/** What the caller knows of the names in use when it starts a member (docs/spec/0017-brigade-service.md, S5.2). */
+export type Known = {
+  /** The roster's card titles. */
+  titles: readonly string[]
+  /** The live sessions' names. */
+  sessionNames: readonly string[]
+  /** Names already tried, lower case. */
+  tried: readonly string[]
+  /** Whether every session file was read. */
+  isComplete: boolean
+}
+
+/** A name that no card, live session or earlier try holds. A worktree folder or a branch is the service's own check. */
+export function nameKnown(name: string, known: Known): Checked<true> {
+  const lower = name.toLowerCase()
+  const same = (title: string) => oneLine(title, 80).toLowerCase() === lower
+  if (!known.isComplete) return { why: NAME_REASONS.incomplete }
+  if (known.titles.some(same)) return { why: NAME_REASONS.card }
+  if (known.sessionNames.some(same)) return { why: NAME_REASONS.session }
+  if (known.tried.includes(lower)) return { why: NAME_REASONS.attempted }
   return { value: true }
 }
 
@@ -200,7 +220,7 @@ function passed(i: unknown): Inputs {
   return r.value
 }
 
-// --- the prompt and the argv (S2.3) -------------------------------------------------
+// --- the prompt (S2.3) --------------------------------------------------------------
 
 /** The prompt's text for inputs that passed their own rules: the fixed first sentence (a Linear
  *  identifier names the Linear item, the-pact#580; a GitHub number names the issue as before), the fixed question line, and with a note the tool's
@@ -222,70 +242,11 @@ export function startPrompt(input: Inputs): string {
   return prompt
 }
 
-/** The hidden tool of the Brigade service that a member's permission hook calls (docs/spec/0033-brigade-permission-policy.md, S3.1). */
-export const PERMISSION_REQUEST = 'permission_request'
-
-/** The hidden tool of the Brigade service that hands a Claude Code member its inbox (docs/spec/0042-brigade-inbox-for-every-member.md, S5). */
-export const INBOX_HAND_OFF = 'inbox_hand_off'
-
-/** One hook that asks the service for the member's inbox. A service that is not there, or answers nothing, changes nothing. */
-const inboxHook = (event: 'tool' | 'stop') => ({
-  hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: INBOX_HAND_OFF, timeout: 3, input: { event, session: '${session_id}', agent: '${agent_id}' } }],
-})
-
 /**
- * A member's own settings (spec 0033, S3.1), given as one argument and so held by no file. Fixed, with nothing of a
- * member's in it: its permission prompts go to the Brigade service, and when the service is not there or does not
- * answer within the hook's 420 seconds, Claude Code denies the call, so nothing waits on a person. Its inbox comes
- * beside each tool's result and in place of a stop (spec 0042, S5).
- */
-export const MEMBER_SETTINGS = JSON.stringify({
-  permissions: { denyInsteadOfPrompting: true },
-  hooks: {
-    PermissionRequest: [
-      {
-        matcher: '*',
-        hooks: [
-          {
-            type: 'mcp_tool',
-            server: 'plugin:grimoire:brigade',
-            tool: PERMISSION_REQUEST,
-            timeout: 420,
-            input: { session: '${session_id}', agent: '${agent_id}', tool: '${tool_name}', input: '${tool_input}' },
-          },
-        ],
-      },
-    ],
-    PostToolUse: [{ matcher: '*', ...inboxHook('tool') }],
-    Stop: [inboxHook('stop')],
-  },
-})
-
-/**
- * The service's code tools a member calls with no permission request (spec 0039, S3.1). A test holds this list equal
- * to the service's code tools, so one added later is not allowed until this list takes it.
+ * The service's code tools a member calls with no permission request (spec 0039, S3.1; spec 0043, S3.9). A test holds
+ * this list equal to the service's code tools, so one added later is not allowed until this list takes it.
  */
 export const MEMBER_CODE_TOOLS: readonly string[] = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server']
-
-/**
- * The same settings with an allow rule for each member code tool (spec 0039, S4), which Claude Code adds to the
- * owner's and the repository's rules and applies before the hook. Only an installed copy's service gives them.
- */
-export const MEMBER_SETTINGS_ALLOWING = JSON.stringify({
-  ...JSON.parse(MEMBER_SETTINGS),
-  permissions: { denyInsteadOfPrompting: true, allow: MEMBER_CODE_TOOLS.map(tool => `mcp__plugin_grimoire_brigade__${tool}`) },
-})
-
-/**
- * The start's argv: the fixed flags and the member's fixed settings, no permission mode, no other flag. The settings
- * allow the member code tools only when the caller says so (spec 0039, S4): a test copy's service, or a caller that
- * says nothing, gives none.
- */
-export function startArgv(input: Inputs, claude: string, allowsCodeTools = false): string[] {
-  const i = passed(input)
-  const settings = allowsCodeTools === true ? MEMBER_SETTINGS_ALLOWING : MEMBER_SETTINGS
-  return [claude, '--bg', '--remote-control', i.name, '-n', i.name, '-w', i.name, '--model', i.model, '--effort', i.effort, '--settings', settings, startPrompt(i)]
-}
 
 /** The origin read: git keeps -C, reads every value, and takes nothing else. */
 export function originArgv(git: string, folder: string): string[] {
@@ -363,29 +324,6 @@ export const worktreeBranch = (name: string): string => `worktree-${name}`
 export const worktreeFolder = (folder: string, name: string, platform: Platform): string =>
   platform === 'win32' ? `${folder}\\.claude\\worktrees\\${name}` : `${folder}/.claude/worktrees/${name}`
 
-export type NameFacts = {
-  titles: readonly string[]
-  sessionNames: readonly string[]
-  /** Names this load attempted, lower case. */
-  attempted: ReadonlySet<string>
-  worktreeExists: boolean
-  branchExists: boolean
-  sessionsComplete: boolean
-}
-
-/** A fresh name: unused by a card, a live session, an earlier attempt, a worktree folder or a branch. */
-export function nameFresh(name: string, facts: NameFacts): Checked<true> {
-  const lower = name.toLowerCase()
-  const same = (t: string) => oneLine(t, 80).toLowerCase() === lower
-  if (!facts.sessionsComplete) return { why: NAME_REASONS.incomplete }
-  if (facts.titles.some(same)) return { why: NAME_REASONS.card }
-  if (facts.sessionNames.some(same)) return { why: NAME_REASONS.session }
-  if (facts.attempted.has(lower)) return { why: NAME_REASONS.attempted }
-  if (facts.worktreeExists) return { why: NAME_REASONS.worktree }
-  if (facts.branchExists) return { why: NAME_REASONS.branch }
-  return { value: true }
-}
-
 // --- programs (S2.3) --------------------------------------------------------------------
 
 /** The absolute path of a program from the session's PATH: absolute entries only,
@@ -411,34 +349,9 @@ export function resolveProgram(name: string, pathValue: unknown, platform: Platf
   return { why: shim ? 'program: only a .cmd shim was found' : 'program: not found on PATH' }
 }
 
-// --- the answer (S2.4, S5) ----------------------------------------------------------------
-
-/** The start's answer, in fixed words whatever the run printed: the id comes
- *  from the first line alone, `backgrounded · <8 hex> · <name>`, from a run that
- *  exited 0 with whole output; the folder and branch are the ones `-w` makes. */
-export function startAnswer(ran: unknown, input: Inputs, platform: Platform = 'win32', extraText?: string): string {
-  if (!isRecord(ran) || ran.exitCode !== 0 || ran.isStdoutTruncated !== false || typeof ran.stdout !== 'string') return NOT_STARTED
-  const lines = ran.stdout.split(/\r?\n/)
-  if (lines.filter(l => l.startsWith('backgrounded')).length !== 1) return NOT_STARTED
-  const m = /^backgrounded · ([0-9a-f]{8}) · (.+)$/.exec(lines[0]!)
-  if (m === null || m[2] !== input.name) return NOT_STARTED
-  // Spec 0008 S4 and spec 0010 S4: the fetch, base and install sentences sit before "Write its card".
-  return startedText(m[1]!, input, platform, extraText)
-}
-
-/** The `Started` answer for a job id, whether the run printed it or the listing showed it (spec 0031 S2.1). */
-export function startedText(job: string, input: Inputs, platform: Platform, extraText?: string): string {
-  const extra = extraText === undefined ? '' : ` ${extraText}`
-  return `Started ${input.name}: job ${job}. Folder: ${worktreeFolder(input.folder, input.name, platform)}. Branch: ${worktreeBranch(input.name)}.${extra} Write its card with set_roster; the tool wrote none.`
-}
-
-// --- whether a start with no job id started (spec 0031) ------------------------------------
-
-/** The refusal for a start that made nothing, in fixed words. */
-export const NONE_STARTED = 'claude did not start it: no session, worktree or branch with its name exists'
+// --- a start that may have run (spec 0031) ------------------------------------------------
 
 const MAY_HAVE_CAUSES = {
-  claude: 'claude did not run, did not exit 0, or printed no job id, and no check could tell whether it made a session',
   service: 'the Brigade service did not answer',
   tool: 'the tool failed after its run began',
 } as const
@@ -446,43 +359,6 @@ const MAY_HAVE_CAUSES = {
 /** "Not started" for a start that may have run: why, and the one name the owner can look for (spec 0031 S2.2). The name passed its own rule. */
 export const mayHaveStarted = (cause: keyof typeof MAY_HAVE_CAUSES, name: string): string =>
   `Not started: ${MAY_HAVE_CAUSES[cause]}. It may have started: tell the owner, who can look for the name ${name} in \`claude agents\`, and retry nothing.`
-
-/** How much earlier than the run a listed start time may be, for a clock that ticks coarsely. */
-const SINCE_SLACK_MS = 1000
-const JOB_ID = /^[0-9a-f]{8}$/
-
-export type Outcome = { job: string } | { none: true } | { unknown: true }
-
-/**
- * Spec 0031 S2.1: whether a start made its session. `ran` is what `claude --bg` answered, `listing` what
- * `claude agents --json --all` answered after it, the two booleans what the name check reads, and `since`
- * the clock just before `claude` ran. Exit 0 never counts as nothing started: its row may not be listed yet.
- */
-export function outcomeOf(facts: { ran: unknown; listing: unknown; worktreeExists: boolean; branchExists: boolean; since: number }, input: Inputs, platform: Platform): Outcome {
-  const printed = /^Started \S+: job ([0-9a-f]{8})\./.exec(startAnswer(facts.ran, input, platform))?.[1]
-  if (printed !== undefined) return { job: printed }
-  const worktree = worktreeFolder(input.folder, input.name, platform)
-  let rows: unknown[] | undefined
-  const l = facts.listing
-  if (isRecord(l) && l.exitCode === 0 && l.isStdoutTruncated === false && typeof l.stdout === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(l.stdout)
-      if (Array.isArray(parsed)) rows = parsed
-    } catch {
-      // Not a listing.
-    }
-  }
-  const ours = (rows ?? []).filter(
-    (r): r is { id: string } =>
-      isRecord(r) && r.name === input.name && r.kind === 'background' && typeof r.id === 'string' && JOB_ID.test(r.id) &&
-      typeof r.cwd === 'string' && (samePath(r.cwd, input.folder, platform) || samePath(r.cwd, worktree, platform)) &&
-      typeof r.startedAt === 'number' && r.startedAt >= facts.since - SINCE_SLACK_MS,
-  )
-  if (ours.length === 1) return { job: ours[0]!.id }
-  const exitedBadly = isRecord(facts.ran) && typeof facts.ran.exitCode === 'number' && facts.ran.exitCode !== 0
-  if (rows !== undefined && ours.length === 0 && !facts.worktreeExists && !facts.branchExists && exitedBadly) return { none: true }
-  return { unknown: true }
-}
 
 /** Spec 0010 S4: fixed words that quote no path, error or output. */
 export const fetchSentence = (fetched: boolean): string =>
