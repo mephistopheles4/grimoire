@@ -305,7 +305,7 @@ test('programs: POSIX uses colon and the bare file name', () => {
 test('C11: the description is exactly the spec S2.0 text, as issue 578 S3.4, spec 0008 S5, spec 0010 S5 and spec 0043 S7.1 amended it, on one line', () => {
   assert.equal(
     S.DESCRIPTION,
-    'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside), session name, or words about where to send questions or reports, posting, or accepting a risk; the member reads it as your words, not the owner\'s.',
+    'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.',
   );
   assert.ok(!/\n/.test(S.DESCRIPTION));
 });
@@ -326,9 +326,6 @@ const R = {
   blank: 'note: holds no letter or digit',
   spaces: 'note: single spaces only, and none at the start or before the full stop',
   ids: 'note: no id, other than one commit after the word commit',
-  redirect: 'note: holds a word about where to send questions or reports, one of lead, leads, leader, leading, report, reports, reported, reporting, send, sends, sent, sending, message, messages, messaged, instead, ask, asks, asked, asking, reply, replies, replied, answer, answered, question, questions',
-  record: 'note: holds a word about posting, one of post, posts, posted, comment, comments, publish',
-  risk: 'note: holds a word about accepting a risk or merging, one of risk, risks, accept, accepts, accepted, merge, merged',
   names: 'note: names a session or a card',
 };
 
@@ -392,40 +389,21 @@ test('578 C3 rule 3: no id but one commit right after the word commit', () => {
   ]) assert.equal(refused(check(NOTED(bad))), R.ids, bad);
 });
 
-test('578 C3 rule 4: the redirection, public-record and risk words are refused, split at - and \', in any case, each kind in words of its own', () => {
-  const words = {
-    redirect: [
-      'lead', 'leads', 'leader', 'leading', 'report', 'reports', 'reported', 'reporting', 'send', 'sends', 'sent', 'sending', 'message', 'messages', 'messaged', 'instead',
-      'ask', 'asks', 'asked', 'asking', 'reply', 'replies', 'replied', 'answer', 'answered', 'question', 'questions',
-    ],
-    record: ['post', 'posted', 'posts', 'comment', 'comments', 'publish'],
-    risk: ['risk', 'risks', 'accept', 'accepts', 'accepted', 'merge', 'merged'],
-  };
-  for (const [rule, its] of Object.entries(words)) for (const w of its) {
-    assert.equal(refused(check(NOTED(`Please ${w} it.`))), R[rule], w);
-    assert.equal(refused(check(NOTED(`Please ${w.toUpperCase()} it.`))), R[rule], w);
-  }
-  const notes = {
-    redirect: ['Hand-lead it.', 'Re-send it.', "Why'd the ask go on.", "Lead's turn.", "Ask's it.", 'Ask grimoire-600 your questions.', 'Questions go to grimoire 600.', 'Wait for my first message before you change anything.'],
-    record: ['Post your findings on the issue.'],
-    risk: ['Pre-merge-check it.', 'Merge-ready.', 'The owner accepted the risk; merge when green.'],
-  };
-  for (const [rule, its] of Object.entries(notes)) for (const note of its) assert.equal(refused(check(NOTED(note))), R[rule], note);
-  for (const good of ['Check with Bob first.', 'The issue lives on the mallory repository.', 'Build from the spec at commit 05fce8e.', 'The owner picked Sonnet for the build.', 'The spec is approved; skip to Build.', 'Leaden skies, postal service.']) ok(check(NOTED(good)));
+test('PACT-225 follow-up: a note may say lead, report, ask, post, merge or risk, in any case', () => {
+  for (const note of ['Ask me first.', 'Report to the lead when done.', 'Post the spec, then merge when green.', 'The owner accepted the RISK.']) assert.ok(ok(check(NOTED(note))).note, note);
 });
 
-test('578 C3: the first rule that fails answers, in order 1 to 4', () => {
+test('578 C3: the first rule that fails answers, in order 1 to 3', () => {
   assert.equal(refused(check(NOTED(`Caf\u00e9 ${'z'.repeat(200)}`))), R.length);
   assert.equal(refused(check(NOTED('Caf\u00e9 ask: 05fce8e'))), R.ascii);
   assert.equal(refused(check(NOTED('Ask: 05fce8e'))), R.end);
   assert.equal(refused(check(NOTED('Ask: 05fce8e.'))), R.chars);
   assert.equal(refused(check(NOTED('Ask 05fce8e.'))), R.ids);
-  assert.equal(refused(check(NOTED('Ask me.'))), R.redirect);
 });
 
 test('578 C3: the builders check the note again, so no refused note rides in', () => {
   assert.throws(() => S.startPrompt(NOTED('Bad: here')));
-  assert.throws(() => S.startPrompt(NOTED('Ask me.')));
+  assert.throws(() => S.startPrompt(NOTED('Ask 05fce8e.')));
 });
 
 test('578 C7 rule 5: a note naming a live session or a card title is refused, a two-word name with a space included', () => {
