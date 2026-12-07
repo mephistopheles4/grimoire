@@ -2,7 +2,7 @@
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
 
-A start whose route the owner's words did not name is a background session with Remote Control. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below.
+A start whose route the owner's words did not name is a background session with Remote Control: a member the Brigade service starts and runs, on Claude Code as on every other harness. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below.
 
 1. **Before your first launch in this lead,** call the Brigade mod's
    `mcp__grimoire__show_permission_warning` tool, loading it first if it is deferred. It
@@ -37,32 +37,33 @@ A start whose route the owner's words did not name is a background session with 
    `medium`, `high`, `xhigh` or `max`), `lead` (your own name, exactly as
    the first line of your session list gives it) and `folder`, and optionally
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
-   Leave it out unless the member needs one fact at the start. The tool builds the fixed command and the start
-   prompt in "The start prompt" in `SKILL.md` from them, runs it with no shell, and prints nothing from the run. Type no
-   `claude --bg` command, in any shell. Without the tool (no mod, the tool is
+   Leave it out unless the member needs one fact at the start. The tool hands them to the Brigade service, which
+   checks the folder, makes the member's worktree and starts it with the start prompt in "The start prompt" in
+   `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, the tool is
    not offered, or the pane is closed), say so in one line and offer
    `/brigade` or the Desktop start. Send later updates to the session as
    messages, by its name.
-5. **Keep its id,** its folder and its branch, as the tool's answer gives them
-   ("Started <name>: job <id>. Folder: <folder>. Branch: <branch>.", the fetch sentence, the base sentence, one sentence on whether it installed the packages, and a note to write its card), in this
-   chat only: its card and cleanup use them. The tool writes no card: write it
+5. **Keep its folder,** as the tool's answer gives it ("Started <name>: member <id>. Folder: <folder>.", then the
+   fetch, base and install sentences, what it set, what it runs on, its mode, and whether Remote Control
+   started), and its branch, `worktree-<name>`, in this chat only: its card and cleanup use them. The tool writes no card: write it
    in step 7. When the answer begins "Not started", or a refusal says the
    session may or may not have started, a session may exist: see "When a start
    is refused". Any other refusal says nothing started: see that section too.
 6. **Report the start in chat,** in the form of the example in `SKILL.md`'s "What a good
    report looks like": the session, its issue, a background session with
    Remote Control, its model and effort plainly, the answer's fetch, base and
-   install sentences word for word, where the owner opens it
+   install sentences word for word, its mode when it is Bypass and that Remote
+   Control did not start when it did not, where the owner opens it
    (its card in the Brigade pane, or the claude.ai session list on the
    phone), what the owner must do, and the 5-hour and weekly usage, read with
    Desktop's usage tool. Usage figures go in this chat only.
 7. **Update the Brigade pane** in the same step, as "The Brigade pane" in
-   `SKILL.md` says. Give the card the job id as `bgId`, and no `desktopId` or
-   `url`.
+   `SKILL.md` says. Give the card no `bgId`, `desktopId` or `url`: the pane
+   finds its member by the title.
 
-When the session shows as offline for Remote Control, it still runs: keep its
-id and its card, and tell the owner to open it from `claude agents`. You do not
-read that list yourself: it holds every session's row and folder.
+When Remote Control did not start, or the session shows as offline for it, the
+member still runs: keep its card, and tell the owner in one line that it does
+not open on the phone. The Brigade service's `read` and `send` still reach it.
 
 ## Names
 
@@ -109,25 +110,21 @@ too, so a fresh session costs no more than waking it.
 
 ## When a start is refused
 
-- **The tool refuses with a line that names a rule and says nothing was
-  started:** say it in one line in plain words, with the fix the rule names.
+- **The tool refuses with a line that names a rule, or what failed:** say it
+  in one line in plain words, with the fix or the next step it names.
   A folder that is not a plain absolute local path, not a main checkout, or
   could not be read: say so in one line. The pane closed or the tool
   not offered: the owner types `/brigade`. A name already used: pick another.
   The lead name: it is your own session name, exactly. Offer the Desktop start as the other
   route: a click in the desktop app, or the owner's words naming it. Start it
   that way only on those words. Retry the start in no other form, never type
-  `claude --bg`, and start nothing by another route.
+  a start command, and start nothing by another route.
 - **The tool answers "Not started", or a refusal says the session "may or may
-  not have started"** (claude did not run, did not exit 0, or printed no job
-  id, and no check could tell whether it made a session; the Brigade service
-  did not answer; or the tool failed after its run began): a session may
-  exist. Tell the owner in one line, with the name the answer says to look
-  for, write no card, retry nothing under that name or any other, and offer no
-  other route until the owner has checked. The owner reads `claude agents`,
-  not you: it lists every session's row and folder. A refusal that ends
-  "Nothing was started." is the branch above: no session, worktree or branch
-  with the name exists, and the name is free again.
+  not have started"** (the Brigade service did not answer, or the tool failed
+  after its call began): a member may exist. Look for the name the answer
+  gives in the Brigade service's `status`, tell the owner in one line, write
+  no card, retry nothing under that name or any other, and offer no other
+  route until the owner has checked.
 - **A start from the phone over Remote Control:** Desktop's start tool refuses
   a start on a Remote Control turn, so the Desktop route waits until the owner
   is at the desk. Say so once. Propose no route around the owner's rules. The

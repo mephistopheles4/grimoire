@@ -2,6 +2,8 @@
 
 A draft.
 
+Note: [spec 0043](0043-brigade-claude-on-acp.md) replaces this spec. A Claude Code member now starts over ACP, and an ACP start knows whether it started, so the look for a session that may have started is gone. A start the Brigade service never answered still says it may have started, and the lead looks for its name in the service's `status`.
+
 ## S1. What went wrong
 
 On 2026-12-05 the lead's `start_background_session` for one member answered

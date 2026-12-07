@@ -1130,7 +1130,7 @@ test('0038 claim 2: a session matched to an ended member asks only for it, past 
   const lead = await asLead();
   await stopped(lead);
   await stopped(lead, 'other');
-  // A stand-in member that has ended is matched by its id; claude.test.mjs matches a Claude Code one by its folder.
+  // A stand-in member that has ended is matched by its id.
   const byId = () => connect(at, { folder: work, member: harness.members.get('worker').id });
   for (let i = 0; i < 3; i++) assert.ok(await asked(await asLead()));
   assert.match(await (await asLead()).call('rejoin', { member: 'worker' }), /^Refused: as many sessions ask to rejoin/);

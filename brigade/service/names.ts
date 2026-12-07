@@ -73,8 +73,6 @@ export type Settings = {
   maxLanguageServers: number
   /** How long a project's own TypeScript 7 lives with no call (docs/spec/0025-code-tools-in-every-chat.md, S5.5). The settings file does not change it. */
   nativeServerIdleMs: number
-  /** How long a start waits for a Claude Code member's first connection, which tells its copy's version. The settings file does not change it. */
-  helloMs: number
   /** How long one install of a language server may take. The settings file does not change it. */
   installMs: number
   /** How long a member's permission request waits for an answer before the service denies it (docs/spec/0033-brigade-permission-policy.md, S4.5). The settings file does not change it. */
@@ -85,15 +83,15 @@ export type Settings = {
   phonePort: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, maxWakesPerHour: 30, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000, phonePort: 47613 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, maxWakesPerHour: 30, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000, phonePort: 47613 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
 
 export const CLAUDE_CODE = 'claude-code'
 
-/** The harness names the service keeps for its own adapters. */
-const BUILT_IN = ['antigravity', CLAUDE_CODE]
+/** The harness names the service keeps for its own adapters. Claude Code's and Codex's are the owner's to name, as each runs an adapter the owner installs (docs/spec/0043-brigade-claude-on-acp.md, S3.2). */
+const BUILT_IN = ['antigravity']
 
 const isAgent = ([name, command]: [string, unknown]) =>
   /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')

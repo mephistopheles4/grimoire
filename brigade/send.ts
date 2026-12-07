@@ -1,7 +1,10 @@
 // A send to a name that lists twice (GRIM-41), as plain TypeScript with no
-// engine import, so tests/brigade-send.test.mjs runs it directly. A background
-// session with Remote Control is listed on this machine and as a Remote Control
-// row, under one name. This reads the message tool's own structured listing and
+// engine import, so tests/brigade-send.test.mjs runs it directly. A session with
+// Remote Control, a Claude Code member the Brigade service runs among them, is
+// listed on this machine and as a Remote Control row, under one name
+// (docs/spec/0043-brigade-claude-on-acp.md, M4, M6 and S7.5). A message to a
+// member through the service's own `send` is the service's to check, from the
+// member's dispatch record, whatever its harness. This reads the message tool's own structured listing and
 // readdresses a send to the one row on this machine; a shared shape it can see
 // that is not that twin is refused with fixed words. A plugin's listing may
 // hold no Remote Control row at all (the lead's own Remote Control off), so a

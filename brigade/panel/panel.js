@@ -637,9 +637,10 @@
     });
     const [no, noWord, noing] = isEntry ? ['leave', 'Leave', 'Leaving'] : ['deny', 'Deny', 'Denying'];
     const deny = () => button(doing === noing ? doing : noWord, answer(no, noing), { key: no, off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
-    const why = one.why === 'passed' ? 'The lead passed it to you; it was denied.' : 'Nobody answered it in time; it was denied.';
+    const elsewhere = one.why === 'answered elsewhere or cancelled';
+    const why = one.why === 'passed' ? 'The lead passed it to you; it was denied.' : elsewhere ? 'It was answered elsewhere, or its turn was cancelled.' : 'Nobody answered it in time; it was denied.';
     // An entry says first what became of it, so it never reads as a prompt still open.
-    const heading = !isEntry ? `${name} asks for permission` : `${one.why === 'passed' ? 'Passed to you' : 'Timed out'}: ${name} asked for permission`;
+    const heading = !isEntry ? `${name} asks for permission` : `${one.why === 'passed' ? 'Passed to you' : elsewhere ? 'Answered elsewhere or cancelled' : 'Timed out'}: ${name} asked for permission`;
     // The service keeps no title on disk, so an entry from before its restart has none.
     const isUntitled = isEntry && one.isKept === false;
 
