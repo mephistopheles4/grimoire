@@ -11,7 +11,8 @@
 .rest { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .rest > * { flex: none; }
 .rest > .lines { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
-.lines, .rest { scrollbar-width: thin; }
+/* Each scroller holds its own absolute children, such as .unseen labels: else they escape its clip and the document scrolls too (GRIM-253). */
+.lines, .rest { position: relative; scrollbar-width: thin; }
 .lines:focus-visible { outline-offset: -3px; }
 .loose > .rest { display: block; overflow-y: auto; border-top: 1px solid var(--line); }
 .loose .lines { overflow: visible; }
