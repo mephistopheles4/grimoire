@@ -2073,6 +2073,56 @@ test("0043 claim 15: the service's end stops an install under way, and leaves no
   assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
 });
 
+test("0039 S4 over ACP (0043 S5.5): under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
+  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
+  const asked = request => ({ call, options: OPTIONS, request });
+  const allowed = MEMBER_CODE_TOOLS.map(tool => asked(codeToolMeta(`mcp__brigade__${tool}`)));
+  const held = [
+    // Another server's tool of the same name, and the same name from a server a repository or the owner configured.
+    asked(codeToolMeta('mcp__other__code_rename', { name: 'other', source: 'dynamic' })),
+    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'brigade', source: 'project' })),
+    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'brigade', source: 'user' })),
+    // The name with no server named, and a server whose name is not the tool name's.
+    asked(codeToolMeta('mcp__brigade__code_rename', null)),
+    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'other', source: 'dynamic' })),
+    // A brigade tool that is not a code tool, and a longer name.
+    asked(codeToolMeta('mcp__brigade__start')),
+    asked(codeToolMeta('mcp__brigade__code_rename_extra')),
+    // The name only where the member's own text shapes it: the title, the input, or Antigravity's field.
+    { call: { ...call, title: 'mcp__brigade__code_rename' }, options: OPTIONS },
+    { call: { ...call, rawInput: { tool: 'mcp__brigade__code_rename' } }, options: OPTIONS },
+    asked({ name: 'mcp_brigade_code_rename' }),
+    // With no allow once to pick.
+    { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: codeToolMeta('mcp__brigade__code_rename') },
+  ];
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  const { lead } = await claudeReady(t, { asks: [...allowed, ...held] }, { adapters: npm.shipped, ci: npm.ci }, null);
+  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
+  const ask = async n => {
+    await becomes('idle');
+    await lead.call('send', { member: 'worker', message: `ask ${n}` });
+  };
+
+  assert.match(await runClaude(lead), /^Started worker/);
+  for (const n of allowed.keys()) {
+    await ask(n);
+    const sent = Date.now();
+    await until(`ask ${n} is answered`, () => answers().length === n + 1);
+    assert.ok(Date.now() - sent < 1000);
+    assert.equal(answers().at(-1), 'yes');
+    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
+  }
+  for (const n of held.keys()) {
+    const denied = prompts().filter(text => text.endsWith('Not now.')).length;
+    await ask(allowed.length + n);
+    await becomes('waiting');
+    assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
+    await until(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
+  }
+  assert.ok(!answers().slice(allowed.length).includes('yes'));
+});
+
 // The attacker is a later change to the lockfile, which crosses the install boundary of "Code that runs".
 test("0043 S3.2: the plugin's lockfile pins every package to the registry by its sha512, with no link, git or file source and no install script", () => {
   const shipped = join(import.meta.dirname, '..', 'adapters', 'claude-code');

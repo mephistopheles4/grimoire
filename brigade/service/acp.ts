@@ -221,6 +221,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     peerTurns: true,
     // No code tool is allowed under an adapter the owner names (docs/spec/0039-brigade-code-tools-allowed.md, S6): what
     // its requests carry is its own. Only the plugin's own install of the adapter gets 0039 S4's allow (0043, S5.5).
+    ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const }),
   })
 }
 
