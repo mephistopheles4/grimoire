@@ -1,5 +1,5 @@
 import {
-  AHEAD_MS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
+  AHEAD_MS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr, LinkParts, Move, SessionRow, StatAnswer } from './roster.ts'
@@ -965,6 +965,23 @@ export function visitLinear(todos: ReadonlyArray<{ id: string; link?: unknown }>
   const item = todos[place]
   if (item === undefined || slug(item.id) !== slugged) return undefined
   return linearPress(item.link, slugValue, word)
+}
+
+/** A plain link button's press (spec 0047, S4.3): the to-do's link parsed again
+ *  from the roster as it is now, and its checked address kept only if the
+ *  button's digest is the one of that address. A GitHub link, a tracker key, a
+ *  refused address and a link changed since the draw give undefined. */
+export function plainPress(link: unknown, word: unknown): string | undefined {
+  const address = parsePlainLink(link)?.url
+  return address !== undefined && word === linkDigest(address) ? address : undefined
+}
+
+/** A plain link button's whole press: the to-do at the pressed place, found only
+ *  if its id still folds to the slug the button was drawn with, then `plainPress`. */
+export function visitPlain(todos: ReadonlyArray<{ id: string; link?: unknown }>, place: number, slugged: string, word: unknown): string | undefined {
+  const item = todos[place]
+  if (item === undefined || slug(item.id) !== slugged) return undefined
+  return plainPress(item.link, word)
 }
 
 /** A pull request row: the card it comes from, its place in the roster, its

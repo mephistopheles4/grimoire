@@ -46,6 +46,7 @@ import {
   openerArgv,
   parseLinear,
   parseLink,
+  parsePlainLink,
   parsePrList,
   placeArchive,
   placeDecisions,
@@ -235,6 +236,7 @@ import {
   linkDigest,
   slug,
   visitLinear,
+  visitPlain,
   visitPress,
   prRepo,
   prUrl,
@@ -1906,7 +1908,8 @@ async function openTodoLink($: EngineInterface, id: string, parts: LinkParts) {
 // A to-do's Linear link press on Desktop (the-pact#580): the page address, built
 // by `visitLinear` from constants, the slug the environment holds now and the
 // parsed identifier, goes to the host opener the card's Open in app uses
-// (`hostOpen`), as one argument with no shell. One press per to-do at a time,
+// (`hostOpen`), as one argument with no shell. A plain link's checked address
+// (`visitPlain`, spec 0047) takes the same route. One press per to-do at a time,
 // and one per address. Any failure shows the one fixed toast; a finished run
 // shows nothing, as explorer.exe exits 1 even when it hands the page on.
 async function openLinearLink($: EngineInterface, id: string, address: string) {
@@ -4669,7 +4672,14 @@ export const register: Register = on => {
         // A Linear link (the-pact#580): visitLinear builds the address again from the
         // slug as it is now and the identifier as the roster holds it now.
         const address = visitLinear(current.todos, i, slugged, await linearSlugNow($), word)
-        if (address !== undefined) await openLinearLink($, item.id, address)
+        if (address !== undefined) {
+          await openLinearLink($, item.id, address)
+          return { element: e.element }
+        }
+        // A plain link (spec 0047, S4.3): visitPlain parses the link again and goes only
+        // for the checked address the button was drawn for.
+        const plain = visitPlain(current.todos, i, slugged, word)
+        if (plain !== undefined) await openLinearLink($, item.id, plain)
         return { element: e.element }
       }
       if (verb === 'todo') {
@@ -5700,10 +5710,15 @@ export const register: Register = on => {
       // issue). A Linear identifier (the-pact#580) draws its label alone with no workspace; with a
       // slug set it is the same button on Desktop and the engine's Link on the built address
       // elsewhere, and with none it is that label as plain text, with no press and no address.
+      // A plain link (spec 0047, S4.3) draws as a Linear link with a slug does: its label is its
+      // host in full, then the start of its path; its address is the checked one, a button on
+      // Desktop and the engine's Link elsewhere.
       const linkParts = parseLink(t.link)
       const linearParts = linkParts === undefined ? parseLinear(t.link) : undefined
-      const linkHref = linkParts !== undefined ? linkUrl(linkParts) : linearUrl(linearParts, linearSlugValue)
-      const linkText = linkParts !== undefined ? linkLabel(linkParts) : linearParts !== undefined ? linearLabel(linearParts) : undefined
+      const plainParts = linkParts === undefined && linearParts === undefined ? parsePlainLink(t.link) : undefined
+      const linkHref = linkParts !== undefined ? linkUrl(linkParts) : plainParts !== undefined ? plainParts.url : linearUrl(linearParts, linearSlugValue)
+      const linkText =
+        linkParts !== undefined ? linkLabel(linkParts) : linearParts !== undefined ? linearLabel(linearParts) : plainParts !== undefined ? plainParts.label : undefined
       const linkButton = pointer && (linkParts !== undefined ? linkParts.anchor === undefined && linkParts.kind === 'pr' : linkHref !== undefined)
       return (
         <Box flexDirection="row" alignItems="flex-start" columnGap={1} paddingX={terminal ? 0 : 'md'}>

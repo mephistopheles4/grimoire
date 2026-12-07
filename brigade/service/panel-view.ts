@@ -7,7 +7,7 @@ import { flaggedRows, historyRows, HISTORY_PAGE, LEVEL_NAMES, markAllSet, MAX_EN
 import type { Row } from '../decisions.ts'
 import { chatLink, harnessName, memberCards, memberOf, memberWord } from '../dispatch.ts'
 import { quickAction, quickDigest } from '../quick.ts'
-import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink } from '../roster.ts'
+import { linearLabel, linearSlug, linearUrl, linkLabel, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink } from '../roster.ts'
 import type { Card, Todo } from '../types'
 import { burnEnd, movedLook, prRows, shiftBurn, statusOf, waitingCount } from '../view.ts'
 import type { Moves, PrRow } from '../view.ts'
@@ -98,9 +98,10 @@ function shownMember(member: DispatchRecord, now: number, graph: Graph | undefin
 }
 
 function shownTodo({ id, text, session, link }: Todo, ticks?: { ticking: readonly { name: string; value: string }[]; done: readonly string[] }) {
-  const [onGithub, onLinear] = [parseLink(link), parseLinear(link)]
-  const url = onGithub ? linkUrl(onGithub) : linearUrl(onLinear, ownSlug())
-  const label = onGithub ? linkLabel(onGithub) : onLinear && linearLabel(onLinear)
+  // A plain link (spec 0047, S4.3) gives its checked address and its host-first label.
+  const [onGithub, onLinear, plain] = [parseLink(link), parseLinear(link), parsePlainLink(link)]
+  const url = onGithub ? linkUrl(onGithub) : plain ? plain.url : linearUrl(onLinear, ownSlug())
+  const label = onGithub ? linkLabel(onGithub) : plain ? plain.label : onLinear && linearLabel(onLinear)
   const tick = ticks?.ticking.find(pair => pair.name === id)
   return {
     id,

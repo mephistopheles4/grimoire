@@ -5224,3 +5224,32 @@ test('issue 598: a step with a well-formed model id writes it, and the reader gi
   assert.equal(view.compactSettings(view.settingsOrModel('', undefined)).text, '?');
   assert.deepEqual([...view.modelLines([{ name: 'a', value: 'opus' }, { name: 'b', value: 'free text' }])], [['a', 'opus']]);
 });
+
+// --- spec 0047, claim 6: a plain link's press opens only the checked address it was drawn for --
+
+const { plainPress, visitPlain } = view;
+const JIRA = 'https://example.atlassian.net/browse/ABC-12';
+
+test('spec 0047, claim 6: a plain press goes only for the address its link was drawn for, and only for a plain link', () => {
+  const drawn = linkDigest(JIRA);
+  assert.equal(plainPress(JIRA, drawn), JIRA);
+  // A bare host opens with the `/` URL adds, and the button is drawn for that address.
+  assert.equal(plainPress('https://jira.example', linkDigest('https://jira.example/')), 'https://jira.example/');
+  // A changed or removed link, or a digest of another address.
+  assert.equal(plainPress('https://example.atlassian.net/browse/ABC-13', drawn), undefined);
+  assert.equal(plainPress(undefined, drawn), undefined);
+  for (const word of [undefined, '', 'x', drawn.toUpperCase(), 7]) assert.equal(plainPress(JIRA, word), undefined, String(word));
+  // A GitHub link, a tracker key and a refused address are never a plain press, whatever digest they carry.
+  for (const link of ['https://github.com/o/r/pull/18', ISSUE_A, 'PACT-12', 'http://jira.example/x', 'https://u@jira.example/x', 'javascript:alert(1)']) {
+    assert.equal(plainPress(link, linkDigest(link)), undefined, link);
+  }
+});
+
+test('spec 0047, claim 6: a plain visit press finds its to-do by place and id slug, then by the digest', () => {
+  const word = linkDigest(JIRA);
+  const todos = [{ id: 'Read-ABC-12', link: JIRA }];
+  assert.equal(visitPlain(todos, 0, 'readabc12', word), JIRA);
+  assert.equal(visitPlain(todos, 1, 'readabc12', word), undefined);
+  assert.equal(visitPlain(todos, 0, 'other', word), undefined);
+  assert.equal(visitPlain([{ id: 'Read-ABC-12', link: 'https://example.atlassian.net/browse/ABC-13' }], 0, 'readabc12', word), undefined);
+});

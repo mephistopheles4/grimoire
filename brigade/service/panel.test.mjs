@@ -135,8 +135,9 @@ test('claim 2: the page is one document whose policy names its own script and st
   const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(page.text)[1];
   const hashOf = element => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)[1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; require-trusted-types-for 'script';`);
-  // The addresses that are there: what a link may start with, and the name of SVG's elements. Nothing is loaded from them.
-  assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https://github.com/', 'https://linear.app/']);
+  // The addresses that are there: what a link may start with (any https address since spec 0047), and the name of SVG's
+  // elements. Nothing is loaded from them, and no host is named.
+  assert.deepEqual([...new Set(page.text.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(page.text, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.ok(page.text.length < 120 * 1024);
   delete process.env.BRIGADE_PANEL_HTML;
@@ -465,6 +466,23 @@ test('claim 8: the history comes by pages of 50', async () => {
     const { history, hasMoreHistory } = (await lead.snapshot({ historyPages })).decisions;
     assert.deepEqual([history.length, hasMoreHistory, history[0].id], [rows, more, '120']);
   }
+});
+
+test('spec 0047, claims 4 and 6: a to-do with a Jira or a GitLab link reaches the panel with its checked address and a host-first label', async () => {
+  await serve();
+  const lead = await app();
+  const jira = 'https://example.atlassian.net/browse/ABC-12';
+  const gitlab = 'https://gitlab.com/group/sub/project/-/issues/4';
+  const set = await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'Read it', link: jira }, { id: 't2', text: 'And this', link: gitlab }] }, ofModel(A));
+  assert.notEqual(set.isError, true);
+  assert.deepEqual((await lead.snapshot()).todos, [
+    { id: 't1', text: 'Read it', link: jira, label: 'example.atlassian.net/browse/ABC-12', url: jira, isDone: false },
+    { id: 't2', text: 'And this', link: gitlab, label: 'gitlab.com/group/sub/project/-/issues/4', url: gitlab, isDone: false },
+  ]);
+  // A refused address still fails the whole call, in words that never echo it.
+  const refused = await lead.call('set_roster', { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://u@jira.example/x' }] }, ofModel(A));
+  assert.match(refusal(refused), /link is not an https address, a GitHub link or a tracker key/);
+  assert.doesNotMatch(JSON.stringify(refused), /u@jira/);
 });
 
 test('claim 8: the owner ticks a to-do and undoes it', async () => {
