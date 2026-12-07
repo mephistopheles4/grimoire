@@ -122,6 +122,15 @@ createInterface({ input: process.stdin }).on('line', line => {
       // Any other message, such as the service's own, is said back whole.
       return acts[act] ? acts[act](rest) : acts.say(`got ${last}`);
     }
+    if (plan.first) {
+      for (const part of plan.first) {
+        if (part === null) {
+          update({ sessionUpdate: 'tool_call', toolCallId: 'c0', status: 'pending', title: 'a title', rawInput: 'an input' });
+          update({ sessionUpdate: 'tool_call_update', toolCallId: 'c0', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'an output' } }] });
+        } else say(part);
+      }
+      return endTurn();
+    }
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } });
     say('Hel');
     say('lo.');
