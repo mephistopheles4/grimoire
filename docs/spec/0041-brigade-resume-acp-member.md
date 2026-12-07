@@ -1,8 +1,8 @@
 # 0041: The lead resumes a stopped ACP member
 
-A draft, revision 2, Standard tier, for GRIM-246. Revision 2 takes in the spec pair's findings: the build path of S5, the restart's write point and limits in S6, and two refusals. Its build waits until the
-rejoin pull request (GRIM-243, spec 0038) is on `main`, since both change the
-member lifecycle in `brigade/service/members.ts` and `tools.ts`.
+A draft, revision 3, Standard tier, for GRIM-246. Revision 3 matches the built words (S4.3, S4.4, S6.3) and drops `isChat` (S3.1). Revision 2 takes in the spec pair's findings: the build path of S5, the restart's write point and limits in S6, and two refusals. It is built on
+`main` after the rejoin pull request (GRIM-243, spec 0038), since both change
+the member lifecycle in `brigade/service/members.ts` and `tools.ts`.
 
 <!-- toc -->
 
@@ -61,8 +61,8 @@ The record already has `session` (files.ts), shape-checked by `isSession`
 Codex member, for **Open in Codex** (spec 0022, S3.10).
 
 1. **Every ACP member's record keeps it.** The adapter tells `events.session`
-   for every ACP harness, not only one whose `isChat` is set. `isChat` stays,
-   for what it means to the panel.
+   for every ACP harness. The adapter's `isChat` option, which gated it and
+   meant nothing else, goes.
 2. **No new key, no version bump, no side file for the id.** An older service
    that has spec 0022 already accepts `session` on any record and reads
    nothing else into it, so rollback reads every record this one leaves. This
@@ -93,25 +93,29 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
      `find()` keeps one live member per name;
    - has no open rejoin request and no tie (S7).
    `done` is refused: the member finished, and the lead starts a new one.
-3. **Answer** on success: `Resumed <name>. Send it a message to go on.` The
+3. **Answer** on success: `Resumed <name>: member <id>. It is idle: send it
+   a message to go on.` The
    record's state moves `starting` → `idle`, with `stateAt` and a new `child`.
 4. **Fixed refusals,** each with a `NEXT:` line (AGENTS.md, Refusals), added
    to `REFUSALS` in `words.ts`:
 
-   | Case | Refusal | NEXT |
+   | Case | Refusal (`REFUSALS` key) | NEXT |
    | --- | --- | --- |
-   | not ended | `<name> still runs.` | `Send it a message instead.` |
-   | `done` | `<name> finished its work.` | `Start a new member for more work.` |
-   | Claude Code member | `Only an Antigravity or Codex member can be resumed here.` | `Resume a Claude Code session in its own app.` |
-   | no session kept | `The service kept no session for <name>.` | `Start a new member and give it the work.` |
-   | worktree gone | `<name>'s worktree is gone.` | `Start a new member.` |
-   | over the limit | the existing live-member limit refusal | as it says |
-   | name taken | `A live member is named <name> now.` | `Stop that member first, or start a new one.` |
-   | lock failed | `<name>'s worktree could not be locked again.` | `Start a new member.` |
-   | timed out | `Its harness did not open that session in time.` | `Resume it again, or start a new member.` |
-   | rejoin open or tied | `A session asks to rejoin as <name>, or rejoined.` | `Answer or end that first: see status.` |
-   | harness refused (S5.4) | `Its harness would not open that session again.` | `If the owner has it open in its app, close it there and resume again; else start a new member.` |
-   | harness has no resume | `Its harness cannot open a session again.` | `Start a new member.` |
+   | live, or being started (`resumeLive`) | `member: that member is live, so there is nothing to resume` | `Send it a message instead.` |
+   | `done` (`resumeDone`) | `member: that member finished its work` | `Start a new member for more work.` |
+   | Claude Code member (`resumeHarness`) | `member: only a member on an ACP harness, such as Antigravity or Codex, can be resumed here` | `Resume a Claude Code session in its own app, or start a new member.` |
+   | no session kept (`resumeNoSession`) | `member: the service kept no session for that member` | `Start a new member and give it the work.` |
+   | worktree gone (`resumeWorktree`) | `member: that member's worktree is gone` | `Start a new member.` |
+   | rejoin open or tied (`resumeRejoin`) | `member: a session asks to rejoin as that member, or has rejoined as it` | `Answer that request with admit, or end the tie with stop, then resume it.` |
+   | over the limit (`full`) | the existing live-member limit refusal | as it says |
+   | name taken (`resumeName`) | `name: a live member has that member's name now` | `Stop the live member of that name first, or start a new member.` |
+   | harness has no resume (`resumeNone`) | `its harness cannot open a session again` | `Start a new member.` |
+   | harness refused (`resumeRefused`, S5.5) | `its harness would not open that session again` | `If the owner has that session open in its app, ask them to close it there and resume again; else start a new member.` |
+   | timed out (`resumeTimedOut`) | `its harness did not open that session in time` | `Resume it again, or start a new member.` |
+   | lock failed (`resumeLock`) | `that member's worktree could not be locked again` | the shared "ask again" step |
+
+   Refusals name no member, as every refusal's words are fixed (spec 0017,
+   S3.9); the caller named it.
 
    Who may call it is refused by the same words `stop` uses today.
 5. **`status`** shows, for an ended ACP member the caller steers with a
@@ -202,11 +206,11 @@ loses no ACP member. Whether this is what the owner wants is S13.1.
    `starting`, and otherwise goes first; the file's turn then finds it live
    and skips it.
 3. **Its lead is told,** beside its next answer to a steering tool, one fixed
-   line per member: `<name> was resumed after the restart. Send it a message
-   to go on.` or `<name> could not be resumed after the restart: <S4.4
-   refusal>.` The lead after a restart is found as today (spec 0017, S3.6): a
-   lead whose calls name a conversation is the same lead; a Claude Code lead
-   takes its members back with `take_over`, and is then told. Until it does,
+   line per member: `<name> was resumed after the restart and is idle. Send it
+   a message to go on.` or `<name> could not be resumed after the restart:
+   <S4.4 refusal>.` Every connection ends at a restart, so each lead takes its
+   members back with `take_over` (spec 0017, S3.6 and S3.7), and its answer
+   carries the line. Until it does,
    a resumed member's permission request has no lead to see it, and one left
    unanswered is denied after `answerMs`, as today for any member whose lead
    has gone. This is accepted: the member is idle until a lead sends it
@@ -334,8 +338,8 @@ is.
   before the stop.
 - **Rollback:** revert the pull request. Records keep their shape;
   `resume.json` is ignored by an older service.
-- **Hold:** the build starts once GRIM-243's pull request is on `main`, and
-  rebases onto its `members.ts`, `tools.ts` and `words.ts`.
+- **Order:** built after GRIM-243's pull request reached `main`, on its
+  `members.ts`, `tools.ts` and `words.ts`.
 
 ## S13. Open questions
 

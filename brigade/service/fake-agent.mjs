@@ -6,7 +6,9 @@
 // environment, as a harness starts a server the owner installed: each line of
 // <folder>/lines.jsonl goes to it, and what it answers goes to seen.jsonl. The
 // first turn says two paragraphs round a tool call. Later ones do what the
-// message's last line says.
+// message's last line says. `capabilities` is what `initialize` offers, for a resume
+// (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
+// permission request when `replayAsks`, before it answers; then every turn does what its message says.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -109,7 +111,16 @@ createInterface({ input: process.stdin }).on('line', line => {
   const { id, method, params } = message;
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
-  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
+  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {} } });
+  if (method === 'session/load' || method === 'session/resume') {
+    // The session goes on: no turn of this program is its first.
+    turn = null;
+    if (method === 'session/load') {
+      for (const text of plan.replay ?? []) say(text);
+      if (plan.replayAsks) write({ id: 'r1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', rawInput: 'replayed' }, options: [{ optionId: 'a', name: 'Allow', kind: 'allow_once' }] } });
+    }
+    return write({ id, result: { modes: plan.modes } });
+  }
   if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
   if (method === 'session/set_config_option') return setOption(id, params);
   if (method === 'session/set_mode') return write({ id, result: {} });
