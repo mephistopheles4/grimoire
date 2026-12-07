@@ -351,7 +351,9 @@ test('claim 35: a model or an effort that is not offered is refused with what is
   assert.equal(refused.b, `Refused: its harness does not offer that effort for that model. It offers: low, high, xhigh.`);
   assert.deepEqual(prompts(), []);
   const pids = seen().flatMap(({ pid }) => pid ?? []);
-  assert.deepEqual([pids.length, pids.some(isRunning)], [2, false]);
+  assert.equal(pids.length, 2);
+  // On Windows the agent under its wrapper can outlive the wrapper's exit for a moment.
+  await until('both agents have ended', () => !pids.some(isRunning));
   for (const [name, reason] of [['a', 'model'], ['b', 'effort']]) {
     const { state, reason: kept, worktree } = recordOf(name);
     assert.deepEqual([state, kept, isLocked(name), existsSync(worktree)], ['failed', reason, false, true]);
