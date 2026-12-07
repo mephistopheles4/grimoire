@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { tmpdir, userInfo } from 'node:os';
+import { userInfo } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULTS } from '../service/names.ts';
@@ -20,6 +20,7 @@ import { browser, connect, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
 import { PassThrough } from 'node:stream';
 import { addedTo } from './browser.ts';
+import { shortTmp, until as wait } from '../../tests/wait.mjs';
 import { openPageSound } from './page-sound.ts';
 import { browserAnswer } from '../start-run.ts';
 import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';
@@ -30,7 +31,8 @@ const DIGITS = '000012345678765432100000';
 const ON = { isOn: true };
 const OFF = { isOn: false };
 
-const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbv-')));
+// shortTmp: the phone socket a listener here binds sits some 50 bytes below a home in this folder, past macOS's 104-byte limit from its default temp folder.
+const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbv-')));
 const config = process.env.CLAUDE_CONFIG_DIR;
 process.env.CLAUDE_CONFIG_DIR = work;
 const open = [];
@@ -724,10 +726,7 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
 }
 
 const texts = frames => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
-async function until(check, what, ms = 2000) {
-  for (const end = performance.now() + ms; performance.now() < end; await sleep(20)) if (await check()) return;
-  assert.fail(`not in time: ${what}`);
-}
+const until = (check, what, ms = 2000) => wait(check, what, ms);
 
 /** A service with voice on in a Claude Code chat, its page signed in, `pageMic` set, and a listener that knows the page. */
 async function servePageMic() {
@@ -1043,14 +1042,11 @@ async function chromeWithMic(t) {
   const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   const gone = new Promise(done => child.once('exit', done));
   t.after(() => (child.kill(), gone));
-  let lines = [];
-  for (const end = Date.now() + 30000; !lines[1] && Date.now() < end; await sleep(100)) {
-    try {
-      lines = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
-    } catch {
-      // It is not there yet, or Chrome is still writing it.
-    }
-  }
+  // Chrome writes its port, then the path, a moment after it starts; a read that throws is a file not there yet or half-written.
+  const lines = await until(() => {
+    const read = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+    return read[1] && read;
+  }, 'Chrome has written its DevToolsActivePort', 30000);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
   let last = 0;
