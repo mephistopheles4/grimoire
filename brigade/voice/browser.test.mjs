@@ -965,6 +965,13 @@ async function chromeWithMic(t) {
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
   let last = 0;
+  // The page's console and its uncaught errors, for a failure's message.
+  const logs = [];
+  socket.addEventListener('message', ({ data }) => {
+    const { method, params } = JSON.parse(data);
+    if (method === 'Runtime.consoleAPICalled') logs.push(params.args.map(arg => arg.value ?? arg.description).join(' '));
+    if (method === 'Runtime.exceptionThrown') logs.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+  });
   const tell = (method, params = {}, sessionId) =>
     new Promise(done => {
       const id = ++last;
@@ -980,11 +987,12 @@ async function chromeWithMic(t) {
     const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
     await tell('Page.enable', {}, sessionId);
+    await tell('Runtime.enable', {}, sessionId);
     // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; window.contexts = []; const Made = window.AudioContext; window.AudioContext = class extends Made { constructor(...a) { super(...a); window.contexts.push(this); } }; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; };' }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
     const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
-    return { run, close: () => tell('Target.closeTarget', { targetId }) };
+    return { run, logs, close: () => tell('Target.closeTarget', { targetId }) };
   };
 }
 
@@ -1002,7 +1010,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await until(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic', 5_000).catch(async problem => {
     // What the page's audio was doing, for the run's log: its contexts' states, its tracks, and the page's own line.
     const state = await tab.run('JSON.stringify({ contexts: window.contexts.map(c => c.state), tracks: window.tracks.map(t => t.readyState), text: document.body.innerText.slice(0, 300) })');
-    throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}`);
+    throw new Error(`${problem.message}; ${state}; types ${pipe.heard.types.join('')}; console ${JSON.stringify(tab.logs.slice(-10))}`);
   });
   assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
   assert.deepEqual(await tracks(), ['live']);

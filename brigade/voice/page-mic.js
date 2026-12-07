@@ -130,7 +130,9 @@ function createPageMic(given) {
       socket.onclose = () => letGo();
       mic.port.onmessage = ({ data: frame }) => socket.readyState === WebSocket.OPEN && socket.send(frame);
       changed();
-    } catch {
+    } catch (problem) {
+      // Its kind and words alone, for the browser's console: never a frame, a ticket or a token.
+      console.warn('Incantation page mic:', problem?.name ?? 'Error', problem?.message ?? '');
       parts.close({ stream, socket, ctx });
       why = { text: SAYS.lost };
     } finally {
