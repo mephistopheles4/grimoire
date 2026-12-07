@@ -4,7 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BARS, EASE_STEPS, FRESH_MS, HUES, WORDS, bars, colorAt, commandFile, homeFrom, labelOf, levelsFile, mix, parseLevels, toggleFor } from '../brigade/mic-view.ts';
+import { BARS, EASE_STEPS, FRESH_MS, HUES, WORDS, bars, colorAt, commandFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor } from '../brigade/mic-view.ts';
+import { micPath } from '../skills/incantation/scripts/phone.mjs';
 
 const NOW = 1_700_000_000_000;
 const ROW = '000012345678765432100000';
@@ -66,6 +67,15 @@ test('the two files are in the listener\'s run folder under the person\'s home, 
   assert.equal(commandFile('C:\\Users\\someone\\'), 'C:\\Users\\someone\\.grimoire\\incantation\\run\\command');
   assert.equal(levelsFile('/home/someone'), '/home/someone/.grimoire/incantation/run/levels');
   assert.equal(commandFile('/home/someone/'), '/home/someone/.grimoire/incantation/run/command');
+});
+
+test('0034 S8.3, claim 7: once the phone left, the band says how to get the PC\'s mic back, from the file the listener writes', () => {
+  const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
+  assert.equal(micFile(home), micPath(home), 'the band reads the file the listener writes');
+  assert.equal(micNote('left\n'), "The phone left. Unmute here to use this PC's mic.");
+  assert.equal(micNote('phone'), null, 'a phone that holds the mic gets no line');
+  assert.equal(micNote(''), null);
+  assert.equal(micNote(undefined), null);
 });
 
 test('the home is an absolute path of sane length from the engine\'s environment, the profile first', () => {

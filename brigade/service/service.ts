@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { assembleBrowserPage } from '../panel/assemble.ts'
 import { openCode } from './code.ts'
+import { isNewer } from './copies.ts'
 import type { Code } from './code.ts'
 import { openEditsCheck } from './edits-check.ts'
 import type { EditsCheck } from './edits-check.ts'
@@ -102,6 +103,10 @@ const GOODBYE_MS = 1000
 export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home, phone: phoneOptions }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   let restartWanted = false
+  /** The version of the newest shim that asked for the restart, when it said one. */
+  let newer: string | undefined
+  /** A lead asked to restart now, on the owner's word, whatever the restart would end. */
+  let restartNow = false
   let ending = false
   let idle: NodeJS.Timeout | undefined
   /** Calls whose answer is not sent yet. A restart waits for them. */
@@ -156,6 +161,7 @@ export async function startService({ place, version, settings, harnesses = new M
         who.client = typeof message.name === 'string' ? message.name : undefined
       } else if (message?.brigade === 'restart') {
         restartWanted = true
+        if (typeof message.version === 'string' && (newer === undefined || isNewer(message.version, newer))) newer = message.version
         const isWaiting = isBusy()
         seats.letGo()
         if (isWaiting) send(socket, { brigade: 'waits' })
@@ -167,7 +173,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restartWaits: restartWanted, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls }, who, cancel.signal)
+          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, open: () => answering - 1 + web.answering() + voice.answering(), now: () => void (restartNow = true) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -185,7 +191,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // came or went, each member that did, each restart asked for and each call answered.
   function endOrWait(): void {
     if (ending) return
-    if (restartWanted && !isBusy()) return end('restart')
+    if (restartWanted && (restartNow || !isBusy())) return end('restart')
     if (connections.size > 0 || members.held() > 0) {
       clearTimeout(idle)
       idle = undefined
@@ -258,6 +264,8 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
     certificate: phoneOptions?.certificate ?? openPhoneCertificate(place.folder),
     page: phoneVoicePage(),
+    // The listener's run folder names its pipe there (S8.2).
+    home: home ?? homedir(),
     answerPage: body => voice.page(body),
     failed: openFiles(place.folder).error,
     // Every chat's band draws the switch from this file (S4.6).
