@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, micFile, micNote, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { Line, MicFrame, MicWord } from './mic-view.ts'
@@ -53,6 +53,8 @@ import {
 const frameAtom = atom({ plugin: 'grimoire', key: 'micFrame' } as const, null)
 const prevAtom = atom({ plugin: 'grimoire', key: 'micPrev' } as const, '')
 const voiceAtom = atom({ plugin: 'grimoire', key: 'micVoiceMuted' } as const, false)
+// The line for a phone that left the mic (0034 S8.3), or ''.
+const noteAtom = atom({ plugin: 'grimoire', key: 'micPhoneNote' } as const, '')
 // The lines themselves are in `said` below; state holds only a count that redraws the band, and the scroll.
 const spokenAtom = atom({ plugin: 'grimoire', key: 'micSpoken' } as const, 0)
 const upAtom = atom({ plugin: 'grimoire', key: 'micSpokenUp' } as const, 0)
@@ -145,6 +147,14 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     voiceMuted = false
   }
   if (voiceMuted !== Boolean(await read($, voiceAtom))) await update($, voiceAtom, () => voiceMuted)
+  // A phone that left the mic: the band says how to get the PC's mic back. No file, or one that will not read, is no line.
+  let note = ''
+  try {
+    note = micNote(String(await $.fs.read(micFile(dir)))) ?? ''
+  } catch {
+    note = ''
+  }
+  if (note !== String((await read($, noteAtom)) ?? '')) await update($, noteAtom, () => note)
   const was = (await read($, frameAtom)) as MicFrame | null
   if (next) seen = now
   if (next === undefined) next = was !== null && Math.abs(now - seen) <= 10_000 ? was : null
@@ -274,6 +284,7 @@ export function registerMic(on: On) {
       const color = colorAt(wordOf(ease.from), wordOf(ease.to), Math.min(EASE_STEPS, Math.max(0, Math.trunc(Number(ease.step)) || 0)))
       const toggle = toggleFor(word)
       const voiceToggle = voiceToggleFor(Boolean(await read($, voiceAtom)))
+      const note = String((await read($, noteAtom)) ?? '')
       const els = $.ui.resolve(e) as unknown as Record<string, (p: unknown) => unknown>
       // The picture is an Svg on every surface that has one (the desktop, the
       // editor, the mobile app); the terminal has none and draws two block rows.
@@ -351,6 +362,7 @@ export function registerMic(on: On) {
               )}
             </Box>
           </Box>
+          {note ? <Text key="mic-note">{note}</Text> : null}
           {beside ? null : spoken}
           {!picture ? (
             <Box key="mic-wave" flexDirection="column" overflow="hidden">

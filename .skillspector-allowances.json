@@ -200,6 +200,15 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/phone.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The listener's end of the phone pipe (spec 0034, S8.2): a local named pipe, or a socket file in the run folder off Windows, that the Brigade service joins with a token. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. The entry also accepts a marker-pass give-up inside that one check, which the scanner reports under this code. Read by hand on 2026-12-06 (GRIM-213 ticket 2): the file imports only node:crypto, node:fs's rmSync, node:net's createServer, node:path's join and the skill's own lib.mjs; it holds no eval, no Function constructor, no shell string and no child process, and reaches no network; its only removals are run/phone and, off Windows, its own socket file, both by paths it built itself from the run folder and a random name, when the listener ends. Re-read on 2026-12-06 after the first Test round: the change adds a timer that fails a line the phone never answers and a helper that reads a WAV header's byte rate, renames a flag and drops a removal of the socket path before listening; it adds no removal, no eval, no shell string and no child process."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/setup.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [
