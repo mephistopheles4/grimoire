@@ -1,0 +1,8 @@
+{
+  "name": "grimoire-claude-code-adapter",
+  "private": true,
+  "description": "The ACP adapter that the Brigade service installs for Claude Code members (docs/spec/0043-brigade-claude-on-acp.md, S3.2).",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.115.0"
+  }
+}

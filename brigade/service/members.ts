@@ -114,6 +114,10 @@ export type Adapter = {
   stopJob?(job: string): Promise<{ exitCode: number } | undefined>
   /** Why it would not start this one, in fixed words, before anything is made or kept: the folder's own check too. Without it the service checks the folder. */
   refusal?(input: Inputs, known: Known): Promise<string | undefined>
+  /** What a start does last, once its refusal and the service's own checks have passed, such as an install. It may refuse the start still, in fixed words. */
+  prepare?(input: Inputs): Promise<string | undefined>
+  /** The service is ending: anything of the harness's own under way stops. */
+  close?(): void
   /** Settles once the harness has taken the member. Throws when it did not, when the signal came, or a `StartFailed` that says why. */
   start(member: { id: string; input: Inputs; worktree: string; signal: AbortSignal; session?: string }, events: Events): Promise<Running>
   /**
@@ -715,6 +719,7 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
 
   async function close(): Promise<void> {
     isClosing = true
+    for (const adapter of new Set(harnesses.values())) adapter.close?.()
     clearInterval(beats)
     polls.forEach(clearInterval)
     const held = [...members.values()].filter(m => m.starting && isOurs(m) && (isLive(m.record) || m.running))
@@ -953,23 +958,35 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
     const input = checked.value
     const liveNames = () => [...members.values()].filter(m => isLive(m.record)).map(m => m.record.name)
     const known = facts ?? { titles: liveNames(), sessionNames: [input.lead], tried: [], isComplete: true }
+    const depth = (who.member?.record.depth ?? 0) + 1
+    // The limits, the name and the note, which the mod checks itself for a start of its own.
+    const placeRefusal = (): string | undefined => {
+      if (facts) return undefined
+      const names = liveNames()
+      if (depth > settings.maxDepth) return REFUSALS.depth
+      if (names.length >= settings.maxMembers) return REFUSALS.full
+      if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return REFUSALS.name
+      const named = noteNames(input.note ?? '', names, [input.name, input.lead])
+      return 'why' in named ? named.why : undefined
+    }
     const why = adapter.refusal ? await adapter.refusal(input, known) : await checkoutRefusal(input.folder, input.repository)
     if (why) return { refused: why }
-
     // The checks took a while.
-    if (isClosing) return { refused: REFUSALS.closing }
-    if (facts ? signal.aborted : hasEnded(who)) return { refused: facts ? FAILED.abandoned : REFUSALS.callerEnded }
+    const waited = (): string | undefined => {
+      if (isClosing) return REFUSALS.closing
+      if (facts ? signal.aborted : hasEnded(who)) return facts ? FAILED.abandoned : REFUSALS.callerEnded
+      return placeRefusal()
+    }
+    const before = waited()
+    if (before) return { refused: before }
+    // The harness's last step, such as an install (docs/spec/0043-brigade-claude-on-acp.md, S3.2), runs only for a start
+    // that every check has let through, so a start that is refused anyway fetches nothing.
+    if (adapter.prepare) {
+      const prepared = (await adapter.prepare(input)) ?? waited()
+      if (prepared) return { refused: prepared }
+    }
 
     // From here to the saved record nothing waits, so two starts cannot both take the last place or one name.
-    const depth = (who.member?.record.depth ?? 0) + 1
-    if (!facts) {
-      const names = liveNames()
-      if (depth > settings.maxDepth) return { refused: REFUSALS.depth }
-      if (names.length >= settings.maxMembers) return { refused: REFUSALS.full }
-      if (names.some(name => name.toLowerCase() === input.name.toLowerCase())) return { refused: REFUSALS.name }
-      const named = noteNames(input.note ?? '', names, [input.name, input.lead])
-      if ('why' in named) return { refused: named.why }
-    }
     const worktree = worktreeFolder(input.folder, input.name, PLATFORM)
     // The worktree was not there, so a member that outlived the service in it is gone.
     for (const old of members.values()) if (old.record.worktree === worktree && !isOurs(old)) gone(old)

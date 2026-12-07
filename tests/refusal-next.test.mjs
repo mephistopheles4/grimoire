@@ -28,7 +28,7 @@ test('each table of refusals gives every refusal in it a next step, and no other
 });
 
 test('0043 claim 1: each refusal of a Claude Code start over ACP has its own next step', () => {
-  const keys = ['claudeUnset', 'claudeShape', 'claudeAdapter', 'claudeProgram', 'claudeOld', 'claudeTrust'];
+  const keys = ['claudeInstall', 'claudeShape', 'claudeAdapter', 'claudeProgram', 'claudeOld', 'claudeTrust'];
   for (const key of keys) {
     assert.equal(typeof REFUSALS[key], 'string', key);
     assert.equal(nextOf(REFUSALS[key]), REFUSAL_NEXTS[key], key);
