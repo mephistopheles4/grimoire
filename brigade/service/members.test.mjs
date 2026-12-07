@@ -112,10 +112,10 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 20);
+  assert.equal((await lead.tools()).length, 21);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
-    assert.equal(tools.length, 16);
+    assert.equal(tools.length, 17);
     assert.ok(!tools.includes('answer') && !tools.includes('take_over'));
     assert.match(await member.call('answer', { request: 'x', decision: 'allow' }), /^Refused: only a lead may call this/);
     assert.match(await member.call('take_over', { member: 'worker' }), /^Refused: only a lead may call this/);
@@ -132,13 +132,13 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   // Ended, the member's open connections stay the member's: none turns into a lead.
   // A new one from its worktree is no live member's, and so a lead's.
   await lead.call('stop', { member: 'worker' });
-  assert.equal((await inside.tools()).length, 16);
+  assert.equal((await inside.tools()).length, 17);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 20);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 21);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
-  assert.equal((await stranger.tools()).length, 16);
+  assert.equal((await stranger.tools()).length, 17);
   for (const answer of [await run(stranger, 'other'), await stranger.call('take_over', { member: 'helper-a' }), await stranger.call('status')]) {
     assert.match(answer, /^Refused: this connection gave the id of a member the service does not know/);
   }
@@ -224,7 +224,7 @@ test('S3.6: a member that cannot be handed a message is ended, and a stop that f
     throw new Error('still there');
   };
   assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is failed/);
-  assert.equal((await (await connect(at, { folder: stuck.worktree })).tools()).length, 16, 'it may still run, so its worktree is no lead\'s');
+  assert.equal((await (await connect(at, { folder: stuck.worktree })).tools()).length, 17, 'it may still run, so its worktree is no lead\'s');
   stuck.onStop = () => {};
   assert.match(await lead.call('stop', { member: 'stuck' }), /stuck is stopped/);
   assert.deepEqual([stuck.stops, recordOf('stuck').state, recordOf('stuck').reason], [2, 'stopped', undefined]);

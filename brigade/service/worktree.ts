@@ -64,6 +64,16 @@ export async function unlockWorktree(folder: string, id: string): Promise<void> 
   }
 }
 
+/**
+ * Locks a member's worktree again under its id, for a resume (docs/spec/0041-brigade-resume-acp-member.md, S5.2).
+ * True when it is locked by that id afterwards: git refuses a worktree another lock holds.
+ */
+export async function lockWorktree(folder: string, worktree: string, id: string): Promise<boolean> {
+  const isDirectory = lstatSync(worktree, { throwIfNoEntry: false })?.isDirectory() === true
+  if (!isDirectory || !samePath(realpathSync.native(worktree), worktree, PLATFORM)) return false
+  return (await git(folder, ['worktree', 'lock', '--reason', lockReason(id), worktree])) !== undefined
+}
+
 /** Installs the worktree's packages by spec 0008. Answers what the start's answer says of the base and the install. */
 export async function install(input: Inputs, signal: AbortSignal): Promise<string> {
   const { base, sentence } = await installAfterStart(

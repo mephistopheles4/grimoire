@@ -92,6 +92,12 @@ const STEERING: Tool[] = [
     { request: "The request's id.", decision: 'allow or refuse.' },
   ),
   tool('report', "If you rejoined a brigade, sends your report to your lead and answers your lead's messages. Without text it only collects them.", {}, { text: 'Your report, at most 20,000 characters.' }),
+  // The lead resumes a stopped ACP member (docs/spec/0041-brigade-resume-acp-member.md, S4).
+  tool(
+    'resume',
+    'Starts a stopped Antigravity or Codex member you steer again from the session it was running, so its work goes on; status marks such a member resumable. It is idle after: send it a message to go on. Never resume a member the owner said to stop.',
+    MEMBER,
+  ),
 ]
 
 /** A lead's alone (spec 0017, S3.14). It has no Codex hint, so Codex asks the owner before each call too. */
@@ -221,6 +227,8 @@ export async function answer(
       // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (0038, S4.2).
       if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
         for (const text of service.members.rejoinNotes(who, from.lead)) given.content.push({ type: 'text', text })
+        // And of each member it steers that a confirmed restart resumed, or could not, once (0041, S6.3).
+        for (const text of service.members.resumeNotes(who, from.lead)) given.content.push({ type: 'text', text })
       }
       return result(given)
     }
@@ -235,6 +243,8 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, con
   const ending = members.holding()
   const ends = RESTART_SAYS.ends(ending, members.held() - ending.length, restart.open())
   if (confirm !== 'yes') return { text: RESTART_SAYS.ask(version, restart.newer, ends) }
+  // The next service resumes the members this one ends now (docs/spec/0041-brigade-resume-acp-member.md, S6.1).
+  members.forRestart()
   restart.now()
   return { text: RESTART_SAYS.now(restart.newer, ends) }
 }

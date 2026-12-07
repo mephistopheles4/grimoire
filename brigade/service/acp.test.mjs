@@ -11,10 +11,11 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { acpHarnesses, antigravity } from './acp.ts';
+import { acpAdapter, acpHarnesses, antigravity } from './acp.ts';
 import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
+import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
@@ -568,7 +569,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   };
   const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
   const tools = (await own('tools/list')).tools.map(tool => tool.name);
-  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [16, false, false]);
+  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [17, false, false]);
 
   const { id, request: held } = recordOf();
   assert.match(await call('answer', { request: held.id, decision: 'allow' }), /^Refused: only a lead may call this/);
@@ -885,7 +886,8 @@ test('claim 45: the same adapter under another name starts with no trust check a
   await becomes('idle');
   const [{ codex, variables }] = seen();
   assert.deepEqual([got('session/set_mode'), codex, variables.includes('OPENAI_API_KEY'), existsSync(join(at.folder, 'tmp'))], [[], SECRET, true, false]);
-  assert.equal(recordOf().session, undefined);
+  // Spec 0041, S3: every ACP member keeps its session, for a resume.
+  assert.equal(recordOf().session, 'session-1');
 });
 
 test('claim 29: a service that stops ends its ACP members, one that will not end by itself and one that is starting too', LIMIT, async () => {
@@ -985,4 +987,278 @@ test('GRIM-241: leading blank lines and blank chunks at a message start are drop
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   await until('all messages are kept', () => kept().length === 3);
   assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
+});
+
+// The claims of docs/spec/0041-brigade-resume-acp-member.md, S11: the lead resumes a stopped ACP member.
+const RESUMES = { loadSession: true, sessionCapabilities: { resume: {} } };
+const RESUMED = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\.$/;
+const resumeOf = (who, member = 'worker') => who.call('resume', { member });
+const refusedAs = why => `Refused: ${why}.`;
+const statusOf = async (who, name = 'worker') =>
+  (await who.call('status'))
+    .split('\n')
+    .slice(1)
+    .map(line => JSON.parse(line))
+    .find(view => view.name === name);
+/** Reads a member until its text holds `words`, and answers all it read. */
+async function readUntil(lead, words, name = 'worker') {
+  let text = '';
+  await until(`it wrote ${words}`, async () => (text += await lead.call('read', { member: name })).includes(words));
+  return text;
+}
+/** A lead with a member that started, said its first turn, was read, and was stopped. */
+async function stoppedWorker(planned = {}, harnesses) {
+  plan({ capabilities: RESUMES, ...planned });
+  const service = await serve(harnesses);
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead), /^Started worker/);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  return { service, lead };
+}
+
+test('0041 claims 1, 2, 7, 11 and 12: a stopped member is resumed from its session, idle, and goes on where it was', LIMIT, async () => {
+  const { lead } = await stoppedWorker();
+  const before = recordOf();
+  assert.equal(before.session, 'session-1', 'every ACP member keeps its session');
+  assert.equal((await statusOf(lead)).resumable, true);
+  assert.ok(!(await lead.call('status')).includes('session-1'), 'status never shows the session id');
+
+  assert.match(await resumeOf(lead), RESUMED);
+  const after = recordOf();
+  assert.deepEqual([after.state, after.session, isLocked(), after.child.pid !== before.child.pid], ['idle', 'session-1', true, true]);
+  const [opened] = got('session/resume');
+  assert.deepEqual([opened.params.sessionId, opened.params.cwd, opened.params.mcpServers[0].name], ['session-1', after.worktree, 'brigade']);
+  assert.deepEqual([got('session/new').length, got('session/load').length, prompts().length], [1, 0, 1], 'no new session, no load, no prompt');
+  assert.equal((await statusOf(lead)).resumable, undefined, 'a live member is not marked resumable');
+  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeLive));
+
+  assert.match(await lead.call('send', { member: 'worker', message: 'say on again' }), /^(held|delivered)$/);
+  await readUntil(lead, 'on again');
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.deepEqual([recordOf().state, isLocked()], ['stopped', false]);
+
+  const lines = readFileSync(join(at.folder, 'start.log'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map(line => JSON.parse(line))
+    .filter(line => line.act === 'resume');
+  assert.deepEqual(
+    lines.map(({ outcome, member }) => [outcome, member]),
+    [
+      ['resumed', after.id],
+      [REFUSALS_TEXT.resumeLive, after.id],
+    ],
+  );
+});
+
+test('0041 claim 3: an agent that only loads replays the session, and the replay reaches no read, no message file and no lead', LIMIT, async () => {
+  const { lead } = await stoppedWorker({ capabilities: { loadSession: true }, replay: ['an old line'], replayAsks: true });
+  assert.match(await resumeOf(lead), RESUMED);
+  assert.deepEqual([got('session/load').length, got('session/resume').length], [1, 0]);
+  assert.equal(await lead.call('read', { member: 'worker' }), 'worker has written nothing since the last read.');
+  const answered = seen().find(message => message.id === 'r1' && message.result);
+  assert.equal(answered.result.outcome.outcome, 'cancelled', 'a replayed request is cancelled, never shown');
+  assert.equal(recordOf().request, undefined);
+  await lead.call('send', { member: 'worker', message: 'say a new line' });
+  assert.ok(!(await readUntil(lead, 'a new line')).includes('an old line'));
+  await until('its messages are kept', () => existsSync(join(at.folder, 'messages', `${recordOf().id}.json`)) && readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('a new line'));
+  assert.ok(!readFileSync(join(at.folder, 'messages', `${recordOf().id}.json`), 'utf8').includes('an old line'), 'the message file keeps no replay');
+});
+
+test('0041 claims 5, 6 and 13: each refusal leaves the record, the lock and the processes as they were', LIMIT, async () => {
+  const unchanged = async (lead, why) => {
+    const before = recordOf();
+    assert.equal(await resumeOf(lead), refusedAs(why));
+    const after = recordOf();
+    assert.deepEqual([after.state, after.stateAt, after.reason, after.child, after.session, isLocked()], [before.state, before.stateAt, before.reason, before.child, before.session, false]);
+    for (const { pid } of seen().filter(line => line.pid)) await until(`${pid} has ended`, () => !isRunning(pid));
+  };
+  const { lead, service } = await stoppedWorker({ errors: { 'session/resume': { code: -32002, message: SECRET } } });
+  // A lead that does not steer it.
+  const other = await connect(at, { folder });
+  assert.equal(await resumeOf(other), refusedAs(REFUSALS_TEXT.notYours));
+  // The harness refuses the session: Antigravity's -32002, or Codex's writer lock.
+  await unchanged(lead, REFUSALS_TEXT.resumeRefused);
+  assert.ok(readFileSync(join(at.folder, 'service.log'), 'utf8').includes(SECRET), 'its text goes to the service log alone');
+  // An agent that offers neither way to open a session again.
+  plan({});
+  await unchanged(lead, REFUSALS_TEXT.resumeNone);
+  // One that never answers is given up at the time limit.
+  await service.close();
+  plan({ capabilities: RESUMES, hangs: 'session/resume' });
+  await serve(new Map([['fake', acpAdapter(command(), { openMs: 500 })]]));
+  const again = await connect(at, { folder });
+  assert.match(await again.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
+  await unchanged(again, REFUSALS_TEXT.resumeTimedOut);
+  // Its worktree is gone.
+  rmSync(recordOf().worktree, { recursive: true, force: true });
+  assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeWorktree));
+});
+
+test('0041 claim 5: a member with no session kept is not resumed, nor marked resumable', LIMIT, async () => {
+  const { service } = await stoppedWorker();
+  const { id } = recordOf();
+  const old = () => records().find(record => record.id === id);
+  await service.close();
+  const file = join(at.folder, 'records', `${id}.json`);
+  const { session, ...kept } = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(session, 'session-1');
+  writeFileSync(file, JSON.stringify(kept));
+  await serve();
+  const again = await connect(at, { folder });
+  assert.match(await again.call('take_over', { member: id }), /^You are now the lead of worker/);
+  assert.equal((await statusOf(again)).resumable, undefined, 'no session, so not marked resumable');
+  assert.equal(await resumeOf(again, id), refusedAs(REFUSALS_TEXT.resumeNoSession));
+  assert.equal(old().state, 'stopped');
+});
+
+test('0041 claims 5 and 10: a member that finished, and one a session asks to rejoin as, are not resumed', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'idleExit' });
+  await becomes('done');
+  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeDone));
+
+  await run(lead, { name: 'second' });
+  await becomes('idle', 'second');
+  await lead.call('stop', { member: 'second' });
+  const asker = await connect(at, { folder: work });
+  assert.match(await asker.call('rejoin', { member: 'second' }), /^Asked to rejoin as second/);
+  assert.equal(await resumeOf(lead, 'second'), refusedAs(REFUSALS_TEXT.resumeRejoin));
+  assert.equal(recordOf('second').state, 'stopped');
+});
+
+test('0041 claims 8 and 9: a confirmed restart resumes its ACP members in the next service, and tells their lead once', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  const resumes = /resumes these from their sessions[^:]*: worker\./;
+  await until('a restart waits', async () => resumes.test(await lead.call('restart')));
+  assert.match(await lead.call('restart', { confirm: 'yes' }), resumes);
+  assert.equal(await service.done, 'restart');
+  assert.equal(recordOf().state, 'stopped');
+  assert.ok(existsSync(join(at.folder, 'resume.json')));
+
+  await serve();
+  await until('it was resumed', () => got('session/resume').length === 1 && recordOf().state === 'idle');
+  assert.ok(!existsSync(join(at.folder, 'resume.json')), 'the next service deletes the file');
+  const back = await connect(at, { folder });
+  const all = async (name, args) => (await back.ask('tools/call', { name, arguments: args })).content.map(({ text }) => text);
+  const taken = await all('take_over', { member: 'worker' });
+  assert.ok(taken.includes('worker was resumed after the restart and is idle. Send it a message to go on.'), taken.join('\n'));
+  assert.ok(!(await all('status', {})).some(text => text.includes('was resumed')), 'told once');
+});
+
+test('0041 claim 8: a stale or malformed file resumes nothing, and a service that stops by itself writes none', LIMIT, async () => {
+  const { service } = await stoppedWorker();
+  await service.close();
+  assert.ok(!existsSync(join(at.folder, 'resume.json')));
+  const { id } = recordOf();
+  for (const body of [
+    JSON.stringify({ at: Date.now() - 11 * 60 * 1000, members: [{ id, session: 'session-1' }] }),
+    '{',
+    JSON.stringify({ at: Date.now(), members: [{ id, session: 'session-2' }] }),
+  ]) {
+    writeFileSync(join(at.folder, 'resume.json'), body);
+    const next = await serve();
+    await until('the file is gone', () => !existsSync(join(at.folder, 'resume.json')));
+    await new Promise(done => setTimeout(done, 300));
+    assert.deepEqual([recordOf().state, got('session/resume').length], ['stopped', 0]);
+    await next.close();
+  }
+});
+
+test('0041 claim 4: a Codex member is resumed in the mode it starts in, and one whose mode is refused is not', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES, capabilities: RESUMES });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const before = recordOf();
+
+  plan({ modes: CODEX_MODES, capabilities: RESUMES, errors: { 'session/set_mode': { code: -32603, message: 'no' } } });
+  assert.equal(await resumeOf(lead), refusedAs(FAILED_TEXT.mode));
+  assert.deepEqual([recordOf().state, recordOf().stateAt, isLocked()], ['stopped', before.stateAt, false]);
+
+  // codex-acp's answer may leave its modes out: the mode is asked for all the same.
+  plan({ modes: CODEX_MODES, capabilities: RESUMES, resumeModes: null });
+  assert.match(await resumeOf(lead), RESUMED);
+  const modes = got('session/set_mode');
+  assert.deepEqual([modes.length, modes.at(-1).params.modeId, modes.at(-1).params.sessionId], [3, 'agent', 'session-1']);
+});
+
+test('0041 claim 5: a member past the limit, on a harness that outlives the service, or whose worktree cannot be locked is not resumed', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const harnesses = harnessesOf({ fake: command() });
+  harnesses.set('outliving', { ...harnesses.get('fake'), outlives: true });
+  const service = await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  await lead.call('stop', { member: 'worker' });
+  const { worktree } = recordOf();
+
+  await run(lead, { name: 'second' });
+  await becomes('idle', 'second');
+  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.full));
+  await lead.call('stop', { member: 'second' });
+
+  git(folder, 'worktree', 'lock', worktree);
+  assert.equal(await resumeOf(lead), refusedAs(REFUSALS_TEXT.resumeLock));
+  assert.equal(recordOf().state, 'stopped');
+  git(folder, 'worktree', 'unlock', worktree);
+  assert.match(await resumeOf(lead), RESUMED);
+  await lead.call('stop', { member: 'worker' });
+
+  // A Claude Code member's harness outlives the service.
+  await service.close();
+  const file = join(at.folder, 'records', `${recordOf().id}.json`);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), harness: 'outliving' }));
+  await serve(harnesses, { ...DEFAULTS, maxMembers: 1 });
+  const again = await connect(at, { folder });
+  await again.call('take_over', { member: 'worker' });
+  assert.equal((await statusOf(again)).resumable, undefined);
+  assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
+});
+
+test('0041 claims 8 and 9: a confirmed restart resumes two ACP members, and names one it cannot resume as ending only', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const harnesses = () => {
+    const map = harnessesOf({ fake: command() });
+    const { resume, ...plain } = map.get('fake');
+    assert.equal(typeof resume, 'function');
+    map.set('plain', plain);
+    return map;
+  };
+  const service = await serve(harnesses());
+  const lead = await connect(at, { folder });
+  for (const [name, harness] of [['worker', 'fake'], ['second', 'fake'], ['third', 'plain']]) {
+    assert.match(await run(lead, { name, harness }), new RegExp(`^Started ${name}`));
+    await becomes('idle', name);
+  }
+  const newer = await connect(at, { folder, version: '9.9.9' });
+  newer.restart();
+  const says = /It ends these members, and each loses its lead: (?=[^.]*worker)(?=[^.]*second)(?=[^.]*third)[^.]*\. The new service resumes these from their sessions[^:]*: worker, second\./;
+  await until('a restart waits', async () => says.test(await lead.call('restart')));
+  assert.match(await lead.call('restart', { confirm: 'yes' }), says);
+  assert.equal(await service.done, 'restart');
+
+  await serve(harnesses());
+  await until('both were resumed', () => got('session/resume').length === 2 && recordOf('worker').state === 'idle' && recordOf('second').state === 'idle');
+  assert.equal(recordOf('third').state, 'stopped');
+  assert.deepEqual(got('session/resume').map(({ params }) => params.cwd).sort(), [recordOf('worker').worktree, recordOf('second').worktree].sort());
 });
