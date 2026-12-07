@@ -171,7 +171,7 @@ export const WEB_SAYS = {
 export const VOICE_PAGE_SAYS = {
   opened: 'Opened the Incantation page in your browser.',
   failed: 'The browser could not be opened on this machine.',
-  unsupported: 'The Incantation page works on Windows only for now. The mic band in the chat has the same switches.',
+  unsupported: 'The Incantation page cannot be opened on this system yet. The mic band in the chat has the same switches.',
   notSetUp: 'Incantation is not set up on this computer yet. Type /incantation install in the chat.',
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
@@ -624,6 +624,39 @@ export const DECISION_REFUSAL_NEXTS = {
   notLogged: 'Set it again, and tell the owner when it fails again.',
 } as const satisfies Nexts<typeof DECISION_REFUSALS>
 
+/** What the PC's Incantation page is told when it may not hold the mic, and what a refused `/sound` upgrade answers (docs/spec/0044-incantation-hears-through-the-page.md, S5.4, S6 and S8.4). */
+export const SOUND_REFUSALS = {
+  predates: "The voice running now predates the page's mic.",
+  off: "The page's mic is off on this computer.",
+  engine: "The page's mic is not on by default in this browser on this computer.",
+  pane: "The page's mic is not used in the Browser pane of Claude Desktop.",
+  voiceOff: 'Voice is off.',
+  app: 'Another app holds voice on this computer.',
+  notPc: "The PC's mic is not the one heard now.",
+  host: 'The sound socket was asked for under another address.',
+  origin: 'The sound socket was asked for from another page.',
+  path: 'This server has no such socket.',
+  upgrade: 'That was no WebSocket upgrade a browser sends.',
+  ticket: "The sound socket's ticket is missing, used, too old or of another page.",
+  busy: 'A sound socket is open already.',
+} as const
+
+export const SOUND_REFUSAL_NEXTS = {
+  predates: 'Stop voice and start it again.',
+  off: 'Type /incantation page-mic on in the chat, then start voice again.',
+  engine: 'Type /incantation page-mic on in the chat, then start voice again.',
+  pane: 'Leave the mic to the PC, or open the page in your default browser.',
+  voiceOff: 'Start voice in the chat first.',
+  app: 'Stop voice there, and start it from a Claude Code chat.',
+  notPc: "Unmute the PC's mic in the chat, and the page takes it from there.",
+  host: 'Open the page from its own link.',
+  origin: 'Open the page from its own link.',
+  path: 'Open the Incantation page from its own link.',
+  upgrade: 'Open the page in a browser.',
+  ticket: 'Ask for a new ticket with voice_sound, then open the socket at once.',
+  busy: 'Close the socket that is open, then open this one.',
+} as const satisfies Nexts<typeof SOUND_REFUSALS>
+
 /** Every table of refusals with its next steps, for refusalText and for the test that holds each to one. */
 export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string, string>>, Readonly<Record<string, string>>])[] = [
   ['REFUSALS', REFUSALS, REFUSAL_NEXTS],
@@ -636,6 +669,7 @@ export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string,
   ['FAILED', FAILED, FAILED_NEXTS],
   ['START_REFUSALS', START_REFUSALS, START_REFUSAL_NEXTS],
   ['DECISION_REFUSALS', DECISION_REFUSALS, DECISION_REFUSAL_NEXTS],
+  ['SOUND_REFUSALS', SOUND_REFUSALS, SOUND_REFUSAL_NEXTS],
 ]
 
 const NEXTS = new Map<string, string>()

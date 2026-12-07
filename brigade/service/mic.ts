@@ -9,7 +9,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { commandFile, levelsFile, parseLevels, parseSpoken, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import { commandFile, levelsFile, micFile, parseLevels, parseSpoken, spokenFile, startFile, voiceFile } from '../mic-view.ts'
 import type { MicFrame } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
@@ -19,6 +19,8 @@ const MAX_VOICE_BYTES = 16
 /** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
 const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
+/** Incantation's own cap on a file of its (skills/incantation/scripts/lib.mjs, MAX_FILE). */
+const MAX_SETTINGS_BYTES = 1_000_000
 const STOP_MS = 5000
 const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
 
@@ -38,6 +40,27 @@ export function readMic(home = homedir(), now = Date.now()): Mic | null {
     return frame && (voice === 'muted' || voice === 'on') ? { ...frame, voice } : null
   } catch {
     return null
+  }
+}
+
+/** Whose mic the listener hears, from the word it keeps in `run/mic` (docs/spec/0044-incantation-hears-through-the-page.md, S4.2; the pipe contract on GRIM-267): `pc` (ffmpeg, also after the page let go), `page`, `phone`, or `none` (a phone left, and the PC's mic stays closed). */
+export type MicFrom = 'pc' | 'page' | 'phone' | 'none'
+export function readMicFrom(home = homedir()): MicFrom {
+  try {
+    const word = readSmall(micFile(home), MAX_VOICE_BYTES)?.trim()
+    return word === 'page' ? 'page' : word === 'phone' ? 'phone' : word === 'left' ? 'none' : 'pc'
+  } catch {
+    return 'pc'
+  }
+}
+
+/** `pageMic` in Incantation's settings: true, false, or undefined when it is not there or not a boolean, for its default (0044, S8.4). */
+export function readPageMic(home = homedir()): boolean | undefined {
+  try {
+    const { pageMic } = JSON.parse(readSmall(join(home, '.grimoire', 'incantation', 'settings.json'), MAX_SETTINGS_BYTES) ?? '{}') as { pageMic?: unknown }
+    return typeof pageMic === 'boolean' ? pageMic : undefined
+  } catch {
+    return undefined
   }
 }
 
