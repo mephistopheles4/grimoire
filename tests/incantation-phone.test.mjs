@@ -135,8 +135,11 @@ test('claim 7, S7.6: a phone\'s words never mute or unmute this computer, and on
   assert.notEqual(await status(), 'muted\n');
   await ask(readChannel(r.home), 'mute', 1000); // the person mutes the PC
   r.phoneTurn(); // "Unmute."
-  await tick(300);
-  s.send('l'); // and gone at once, while its last words are still being heard
+  await tick(150);
+  const unmute = await wait(r.home);
+  assert.match(unmute, /^Heard: "Unmute\."$/m, 'a phone\'s "unmute" is its words too');
+  assert.doesNotMatch(unmute, /^mic-unmuted$/m, 'and unmutes nothing here');
+  s.send('l');
   await tick(300);
   assert.equal(await status(), 'muted\n', 'a phone\'s unmute is not taken');
   assert.equal(r.recorder.spawned.length, 1, 'the PC mic did not open');

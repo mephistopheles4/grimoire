@@ -1055,7 +1055,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
     fetch: async (path, { body }) => {
       const asked = JSON.parse(body);
       sent.push({ path, body: asked });
-      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
+      const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -1147,6 +1147,11 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(page.sockets[0].sent.at(-1), frame);
+  // A refused Join closes the sound it made, and opens no mic.
+  const refused = await openWithMic({ joined: false, answers: { join: { refused: 'That is not the code.' } } });
+  await refused.join();
+  assert.equal(refused.audio.closed, 1);
+  assert.equal(refused.mic.asked.length, 0);
 });
 
 test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends silence, and the computer is not asked', async () => {
@@ -1160,11 +1165,15 @@ test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends s
   assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [0, 0], 'the mute set before the take holds');
+  await page.click('Stop using this phone');
+  await page.click('Use this phone');
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(page.sockets[1].sent.at(-1))], [0, 0], 'and holds after letting go and taking the mic again');
   await page.press('Unmute the mic');
   await page.passed(3000);
   await page.press('Mute the mic');
   assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
-  const [socket] = page.sockets;
+  const socket = page.sockets.at(-1);
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [0, 0], 'silence goes up while muted');
   await page.passed(3000);
