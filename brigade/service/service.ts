@@ -36,6 +36,8 @@ import { openVoiceBrowser } from '../voice/browser.ts'
 import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
 import { openPhoneAccess } from './phone.ts'
+import { openSharedSound } from './phone-sound.ts'
+import type { SharedSound } from './phone-sound.ts'
 import type { PhoneAccess, PhoneOptions } from './phone.ts'
 import { openPhoneCalls, shownPhones, writePhoneBand } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
@@ -129,6 +131,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let voice: VoiceBrowser
   let phone: PhoneAccess
   let phoneCalls: PhoneCalls
+  let sound: SharedSound
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
 
@@ -214,6 +217,7 @@ export async function startService({ place, version, settings, harnesses = new M
     web.close()
     voice.close()
     phone.close()
+    sound.close()
     try {
       writePhoneBand(home ?? homedir(), undefined)
     } catch {
@@ -239,8 +243,12 @@ export async function startService({ place, version, settings, harnesses = new M
   web = openWeb({ opener, page: assembleBrowserPage(), answer: (body, page) => panel.callInBrowser(body, page), answered: endOrWait, ended: () => seats.over(), failed: openFiles(place.folder).error, ...webOptions })
   seats = openSeats({ folder: place.folder, leads, members, web })
   paneKeys = openPaneKeys({ folder: place.folder, members })
+  // The one pipe to the listener: a phone and the PC's page take the mic on it in turn (docs/spec/0044-incantation-hears-through-the-page.md, S3).
+  sound = openSharedSound({ home: home ?? homedir() })
   voice = openVoiceBrowser({
-    opener, home, answered: endOrWait, failed: openFiles(place.folder).error,
+    opener, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
+    // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (0044, S6.5).
+    counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
     // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page,
     // and the join code, which this page alone gets (S6.1).
     multiplayer: async ({ isOn, owner }) => {
@@ -271,6 +279,7 @@ export async function startService({ place, version, settings, harnesses = new M
     page: phoneVoicePage(),
     // The listener's run folder names its pipe there (S8.2).
     home: home ?? homedir(),
+    sound,
     answerPage: body => voice.page(body),
     failed: openFiles(place.folder).error,
     // Every chat's band draws the switch from this file (S4.6).

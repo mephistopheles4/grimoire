@@ -7,15 +7,26 @@ import { once } from 'node:events'
 import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
+import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import type { Opener } from './opener.ts'
+import { isUpgradeKey, refuseUpgrade } from './sound-socket.ts'
+import { SOUND_REFUSALS, refusalText } from './words.ts'
 
-/** Whether the browser was started. `unsupported` is every system but Windows: it has been built and tried on no other yet. */
+/** Whether the browser was started. `unsupported` is a system the server does not open a browser on (`platforms`), or with no opener. */
 export type Opened = 'opened' | 'failed' | 'unsupported'
 
 export type WebOptions = {
-  /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`. */
-  page: { html: string; policy: string }
+  /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js. */
+  page: { html: string; policy: string; worklet?: string }
+  /** The systems this server opens a browser on (docs/spec/0044-incantation-hears-through-the-page.md, S8.2). Windows alone when not given. */
+  platforms?: readonly string[]
+  /** The port kept for this page, so a browser's grant for its origin holds (0044, S7.2). With none, or `undefined`, any free one. */
+  keptPort?(): number | undefined
+  /** Takes a WebSocket at /sound of the page signed in now, once the server's own checks held (0044, S6.3). Answers whether it was taken; a refusal it writes itself. With none, no upgrade is taken. */
+  upgrade?(request: IncomingMessage, socket: Duplex, caller: object): boolean
+  /** Hears of one counted event: a refused upgrade, by its reason. Nothing else. */
+  counted?(what: string): void
   /** Answers one call of a page. `body` is what it sent, unchecked, and undefined when that was no JSON. `caller` is the same object for all calls of one page, and another for the next. */
   answer(body: unknown, caller: object): Promise<object>
   /** What opens the browser. */
@@ -35,6 +46,8 @@ export type Web = {
   open(lead: string): Promise<Opened>
   /** Whether a page is signed in or a link waits. */
   isOpen(): boolean
+  /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (0044, S7.2). */
+  isOffKeptPort(): boolean
   /** How many calls are not answered yet. */
   answering(): number
   /** Ends the page or the link for good. */
@@ -47,7 +60,9 @@ const ARRIVE_MS = 10 * 1000
 const MAX_CONNECTIONS = 32
 const MAX_BODY = 64 * 1024
 
-const METHODS = new Map([['/', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
+const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
+/** How long a new page waits for the old one's port to close before it binds the kept port (0044, S7.2). */
+const CLOSE_MS = 2 * 1000
 
 const HEADERS = {
   'Cache-Control': 'no-store',
@@ -88,12 +103,14 @@ function parsed(body: string): unknown {
   }
 }
 
-export function openWeb({ page, answer, opener, answered, ended, failed }: WebOptions): Web {
+export function openWeb({ page, answer, opener, answered, ended, failed, platforms = ['win32'], keptPort, upgrade, counted = () => {} }: WebOptions): Web {
   /** One link and the page it signs in, on a port of their own. */
-  type Door = { address: string; end(): void }
-  /** Ends the one there is. Its address is not kept, for the code is in it. */
+  type Door = { address: string; end(): void; closed: Promise<void> }
+  /** Ends the one there is, and settles when its port has closed. Its address is not kept, for the code is in it. */
   let endDoor: (() => void) | undefined
+  let doorClosed: Promise<void> = Promise.resolve()
   let isClosed = false
+  let isOffKept = false
   let answering = 0
 
   function openDoor(server: http.Server, lead: string): Door {
@@ -102,6 +119,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
     const code = newSecret()
     let token: string | undefined
     let isOver = false
+    /** The page's sound socket, which ends with it (0044, S6.3): http's own close does not reach an upgraded socket. */
+    const sockets = new Set<Duplex>()
+    const closed = new Promise<void>(done => server.once('close', () => done()))
     // A link that nobody used ends. A page lasts until it signs out, another takes its place or the service ends.
     const timer = setTimeout(end, LINK_MS)
 
@@ -111,6 +131,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       isOver = true
       clearTimeout(timer)
       server.close()
+      for (const socket of sockets) socket.destroy()
+      sockets.clear()
       if (last) void last.then(() => server.closeAllConnections())
       else server.closeAllConnections()
       if (endDoor !== end) return
@@ -125,7 +147,15 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       const method = METHODS.get(request.url ?? '')
       if (!method) return reply(response, 404)
       if (request.method !== method) return reply(response, 405, '', { Allow: method })
-      if (method === 'GET') return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.policy })
+      if (request.url === '/worklet.js') {
+        if (page.worklet === undefined) return reply(response, 404)
+        return reply(response, 200, page.worklet, { 'Content-Type': 'text/javascript; charset=utf-8' })
+      }
+      if (method === 'GET') {
+        // The one script by path is the mic's worklet, at this page's own address (0044, S6.6).
+        const policy = page.worklet === undefined ? page.policy : page.policy.replace('script-src ', `script-src http://${own}/worklet.js `)
+        return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy })
+      }
       if (origin !== `http://${own}` || site !== 'same-origin') return reply(response, 403)
       if (type !== 'application/json') return reply(response, 415)
       const body = await bodyOf(request)
@@ -144,6 +174,25 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       return answerCall(body, caller, response)
     }
 
+    /** The checks of the server's own on a socket (0044, S6.3): exact Host and Origin, the path, a page signed in now. The ticket is the caller's. */
+    function takeSocket(request: IncomingMessage, socket: Duplex): void {
+      const { host, origin, upgrade: asked, 'sec-websocket-key': key, 'sec-websocket-version': version } = request.headers
+      const no = (status: number, reason: keyof typeof SOUND_REFUSALS) => {
+        counted(`refused: ${reason}`)
+        return refuseUpgrade(socket, status, refusalText({ refused: SOUND_REFUSALS[reason] }))
+      }
+      // The Brigade panel's server answers no upgrade (0044, S6.1).
+      if (!upgrade) return void no(404, 'path')
+      if (host !== own) return void no(403, 'host')
+      if (request.url !== '/sound' || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return void no(404, 'path')
+      if (origin !== `http://${own}`) return void no(403, 'origin')
+      if (isOver || token === undefined) return void no(401, 'ticket')
+      if (!isUpgradeKey(key, version)) return void no(400, 'upgrade')
+      if (!upgrade(request, socket, caller)) return
+      sockets.add(socket)
+      socket.once('close', () => sockets.delete(socket))
+    }
+
     // Node would answer one with an unknown `Expect` by itself, so it would not count as a request.
     server.on('checkExpectation', request => request.socket.destroy())
     const asked = new WeakSet<Socket>()
@@ -153,7 +202,16 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       asked.add(request.socket)
       void receive(request, response).catch(() => response.destroy())
     })
-    return { address: `http://${own}/#${code}`, end }
+    server.on('upgrade', (request: IncomingMessage, socket: Duplex) => {
+      socket.on('error', () => {})
+      try {
+        takeSocket(request, socket)
+      } catch {
+        // No malformed request stops the service (0044, S6.5).
+        socket.destroy()
+      }
+    })
+    return { address: `http://${own}/#${code}`, end, closed }
   }
 
   async function answerCall(body: string, caller: object, response: ServerResponse): Promise<void> {
@@ -169,29 +227,63 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
     }
   }
 
-  async function listen(): Promise<http.Server> {
+  async function listen(port = 0): Promise<http.Server> {
     const server = http.createServer({ requireHostHeader: false, requestTimeout: ARRIVE_MS, headersTimeout: ARRIVE_MS, connectionsCheckingInterval: 500 })
     server.maxConnections = MAX_CONNECTIONS
     // What is no request, or came too slowly, gets no answer.
     server.on('clientError', (_problem, socket) => socket.destroy())
-    server.listen(0, HOST)
-    await once(server, 'listening')
+    server.listen(port, HOST)
+    await Promise.race([once(server, 'listening'), once(server, 'error').then(([problem]) => Promise.reject(problem))])
     server.on('error', () => {})
     return server
   }
 
-  const canOpen = () => opener.platform === 'win32'
+  const canOpen = () => platforms.includes(opener.platform) && opener.canOpen()
 
-  async function open(lead: string): Promise<Opened> {
+  /** Ends the page there was, so nobody hears of that end, as another takes its place. */
+  function endBefore(): Promise<void> {
+    const end = endDoor
+    endDoor = undefined
+    end?.()
+    return doorClosed
+  }
+
+  /** A server for the new page: on the kept port, once the old page's server has closed on it (0044, S7.2), or else on any free one, after which the old one ends. */
+  async function serverForNewPage(): Promise<http.Server> {
+    const kept = keptPort?.()
+    if (kept === undefined) {
+      // The old port is still taken here, so the new one is another.
+      const server = await listen()
+      await endBefore()
+      isOffKept = false
+      return server
+    }
+    await Promise.race([endBefore(), new Promise(done => setTimeout(done, CLOSE_MS).unref())])
+    try {
+      const server = await listen(kept)
+      isOffKept = false
+      return server
+    } catch (problem) {
+      if ((problem as { code?: string }).code !== 'EADDRINUSE' && (problem as { code?: string }).code !== 'EACCES') throw problem
+      // Another program holds it: a free one, and the browser may ask for the mic again.
+      isOffKept = true
+      return listen()
+    }
+  }
+
+  /** One open after another: the new page's server waits for the old one's to close, and two at once would each end none. */
+  let opening: Promise<unknown> = Promise.resolve()
+  function open(lead: string): Promise<Opened> {
+    const mine = opening.then(() => openNow(lead))
+    opening = mine.catch(() => {})
+    return mine
+  }
+
+  async function openNow(lead: string): Promise<Opened> {
     if (!canOpen()) return 'unsupported'
     let end = () => {}
     try {
-      // The old port is still taken here, so the new one is another.
-      const server = await listen()
-      // Another takes its place, so nobody hears of this end.
-      const endBefore = endDoor
-      endDoor = undefined
-      endBefore?.()
+      const server = await serverForNewPage()
       // It may have closed meanwhile.
       if (isClosed) {
         server.close()
@@ -199,6 +291,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
       }
       const door = openDoor(server, lead)
       end = endDoor = door.end
+      doorClosed = door.closed
       await opener.open(door.address)
       return 'opened'
     } catch (problem) {
@@ -212,6 +305,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed }: WebOp
     canOpen,
     open,
     isOpen: () => endDoor !== undefined,
+    isOffKeptPort: () => endDoor !== undefined && isOffKept,
     answering: () => answering,
     close() {
       isClosed = true
