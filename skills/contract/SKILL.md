@@ -334,7 +334,7 @@ claude plugin validate --strict '<path>'
 Refuse a path that holds a control character. Write a quote mark in it as
 your shell needs it inside the single quotes: in a POSIX shell, an ASCII
 `'` as `'\''`; in PowerShell, each of the five quote characters it honours
-twice, as `references/hiring.md` lists them. The validator names only the files
+twice, as `references/quoting.md` lists them. The validator names only the files
 it finds a problem in, so a clean pass names no file. Unless the output names
 the built file, say it passed and named no file.
 
@@ -413,6 +413,8 @@ only on the person's confirmation.
 - `references/hiring.md`: the hiring page: drafting, rendering, the page link,
   reading the answer block back, and a rewrite's files. Read before a hiring
   interview.
+- `references/quoting.md`: how to write a quote mark inside a path's single
+  quotes, per shell. Read before any command that holds a path.
 - `references/binding-claude.md`: building an agent or a CLAUDE.md for Claude
   Code. Read when `tools` names Claude Code.
 - `references/binding-codex.md`: building an agent for Codex. Read when

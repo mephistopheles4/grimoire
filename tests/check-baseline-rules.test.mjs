@@ -298,8 +298,8 @@ const SHIPPED = {
     ['EA2', 'README.md'],
     ['P2', 'SKILL.md'],
     ['RA2', 'references/binding-codex.md'],
-    // GRIM-285 F40: hiring.md's sentence on quoting a path through a home folder named O'Brien.
-    ['RA2', 'references/hiring.md'],
+    // GRIM-285 F40: quoting.md's sentence on quoting a path through a home folder named O'Brien.
+    ['RA2', 'references/quoting.md'],
     ['LP3', 'SKILL.md'],
     ['MP1', '*contract.changelog.md'],
     ['RA2', 'README.md'],

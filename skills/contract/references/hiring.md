@@ -29,14 +29,8 @@ at that path.
 
 Put every path in a command in single quotes. Before you compose any
 command, check each path, the skill base directory included. Refuse a path
-that holds a control character. Write a quote mark inside the quotes as
-your shell needs it, so a path through a home folder named O'Brien works:
-
-- in a POSIX shell, write the ASCII single quote, U+0027, as `'\''`; the
-  curly quotes need nothing;
-- in PowerShell, write each of the five quote characters it honours twice:
-  the ASCII single quote, U+0027, and the curly quotes U+2018, U+2019,
-  U+201A and U+201B.
+that holds a control character. For a quote mark inside the quotes,
+follow [`quoting.md`](quoting.md).
 
 The script refuses a path with a control character again. When the default
 scratch folder's path holds one, ask the person for a parent folder; when

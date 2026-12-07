@@ -690,10 +690,13 @@ test('hiring.md refuses a control-character path, and says how each shell takes 
   const md = readFileSync(join(root, 'skills', 'contract', 'references', 'hiring.md'), 'utf8');
   const refusal = md.indexOf('Before you compose any\ncommand, check each path, the skill base directory included. Refuse a path\nthat holds a control character.');
   assert.ok(refusal > 0, 'the refusal is stated');
-  // GRIM-285 F40: the quote marks are written for the shell, not refused.
-  assert.ok(md.includes("`'\\''`"), "POSIX writes the ASCII quote as '\\''");
-  assert.match(md, /in PowerShell, write each of the five quote characters it honours twice/);
-  for (const cp of ['U+0027', 'U+2018', 'U+2019', 'U+201A', 'U+201B']) assert.ok(md.includes(cp), cp);
+  // GRIM-285 F40: the quote marks are written for the shell, not refused, as quoting.md says.
+  assert.ok(md.includes('For a quote mark inside the quotes,\nfollow [`quoting.md`](quoting.md).'), 'hiring.md sends the agent to quoting.md');
+  const quoting = readFileSync(join(root, 'skills', 'contract', 'references', 'quoting.md'), 'utf8');
+  assert.ok(quoting.includes("`'\\''`; the\n  curly quotes need nothing"), "POSIX writes the ASCII quote as '\\'' and leaves the curly ones");
+  assert.match(quoting, /in PowerShell, write each of the five quote characters it honours twice/);
+  for (const cp of ['U+0027', 'U+2018', 'U+2019', 'U+201A', 'U+201B']) assert.ok(quoting.includes(cp), cp);
+  assert.match(quoting, /Refuse a path that holds a\ncontrol character/);
   // Each script is named by the skill's base directory, quoted, never by a path
   // relative to the working folder, which a stranger's repository can supply.
   const commands = [...md.matchAll(/```text\n(node [^\n]*)\n```/g)];
