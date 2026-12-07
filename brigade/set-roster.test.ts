@@ -10899,7 +10899,7 @@ async function stopWorld(on: On, $: any) {
   w.service = (_$: unknown, e: any) => (e.tool === 'stop' ? (asked.push([e.tool, e.args]), says(e.args)) : { deny: 'SECRET' })
   await start($)
   await brigade($)
-  expect((await call($, { cards: [card('gamma'), card('old', { bgId: 'ab12cd34' }), card('gone', { bgId: 'cd34ab12' }), card('no-member'), card('codex-1')], todos: [] })).ok).toBe(true)
+  expect((await call($, { cards: [card('gamma'), card('old', { bgId: 'ab12cd34' }), card('gone', { bgId: 'cd34ab12' }), card('no-member'), card('id-gone', { bgId: 'fe'.repeat(16) }), card('codex-1')], todos: [] })).ok).toBe(true)
   await w.clock.settle()
   return { w, stops, asked, answer: (next: typeof says) => (says = next) }
 }
@@ -10954,7 +10954,10 @@ test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop'
 test('0043 S7.2 and S8.1: a card with no member, or none at all, is refused, and one that names a background session by a job id alone runs nothing on it', async ($, on) => {
   const { stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: title: no roster card has this title. Nothing was stopped.')
-  expect((await stopTool($, { title: 'no-member' })).text).toBe('stop_background_session refused: member: no member of the Brigade service is on this card. Nothing was stopped.')
+  // GRIM-298: a card whose bgId is a member id with no record has no member; it is not a job id.
+  for (const title of ['no-member', 'id-gone']) {
+    expect((await stopTool($, { title })).text).toBe('stop_background_session refused: member: no member of the Brigade service is on this card. Nothing was stopped.')
+  }
   // The card's job id is the lead's own words: nothing is run or asked on it.
   expect((await stopTool($, { title: 'gone' })).text).toBe('stop_background_session refused: member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept. Nothing was stopped.')
   expect(lastNext).toBe('Ask the owner to stop it with claude stop.')
@@ -12846,7 +12849,7 @@ test("GRIM-76: the lead's message to that member ends its line; a subscription, 
 
 test("GRIM-298: a waiting member the service runs is named by its member id, and the service's send to that id ends its line", async ($, on) => {
   const w = sendingWorld(on)
-  const answers: unknown[] = [{ result: 'refused', isError: true }, { result: 'delivered' }]
+  const answers: unknown[] = [{ result: 'refused', isError: true }, { result: 'delivered' }, { result: 'delivered' }]
   on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => answers.shift() as any)
   const id = '0123456789abcdef'.repeat(2)
   await start($)
@@ -12855,6 +12858,7 @@ test("GRIM-298: a waiting member the service runs is named by its member id, and
   await turn($)
   expect(waitNotes(w)[0]).toMatch(new RegExp(`plan-a \\(member ${id}\\)$`))
   await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on', agentId: 'a1' })
   await turn($)
   expect(waitNotes(w).length).toBe(2)
   await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
