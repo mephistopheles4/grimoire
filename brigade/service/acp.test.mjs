@@ -1217,7 +1217,7 @@ test('0043 claim 4: a Bypass mode is named in the start answer, and a later chan
   await until('status names it no more', async () => (await viewOf('worker')).mode === undefined);
 });
 
-test('0043 claim 6: a send prompts an idle Claude Code member, and a turn it starts with no prompt open makes it working, then idle at its usage', LIMIT, async t => {
+test('0043 claim 6: a send prompts an idle Claude Code member, and a turn it starts with no prompt open makes it working, then idle at its last usage', LIMIT, async t => {
   const { lead } = await claudeReady(t);
   await runClaude(lead);
   await becomes('idle');
@@ -1225,6 +1225,11 @@ test('0043 claim 6: a send prompts an idle Claude Code member, and a turn it sta
   await until('the peer turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('A peer turn.'));
   assert.equal(recordOf().state, 'working');
   assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), 'held');
+  // A usage of the turn's middle carries no cost and ends nothing, so the message stays held.
+  writeFileSync(join(seat, 'peer-mid'), '');
+  await until('the turn has gone on past it', async () => (await lead.call('read', { member: 'worker' })).includes('Mid.'));
+  const view = JSON.parse((await lead.call('status')).split('\n')[1]);
+  assert.deepEqual([view.state, view.heldMessages], ['working', 1]);
   writeFileSync(join(seat, 'peer-end'), '');
   await until('the held message went out once it was idle', () => prompts().at(-1)?.endsWith('say After.'));
   await until('it answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('After.'));

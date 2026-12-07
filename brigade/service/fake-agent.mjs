@@ -128,13 +128,16 @@ const acts = {
     endTurn();
     setTimeout(acts.ask, 200);
   },
-  // A turn that the agent starts by itself, with no prompt open, as Claude Code does for a peer's message. It ends at its usage, once the test makes `peer-end`.
+  // A turn that the agent starts by itself, with no prompt open, as Claude Code does for a peer's message. Once the
+  // test makes `peer-mid`, a usage of the turn's middle comes, with no cost, then more text; its last usage, with the
+  // cost and its origin, once the test makes `peer-end`.
   peer() {
     endTurn();
     setTimeout(() => {
       say('A peer turn.');
       update({ sessionUpdate: 'tool_call', toolCallId: 'c9', status: 'completed', title: 'a peer tool', rawInput: 'x' });
-      whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100 }));
+      whenMade('peer-mid', () => (update({ sessionUpdate: 'usage_update', used: 15, size: 100 }), say('Mid.')));
+      whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } }));
     }, 100);
   },
   mode: id => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),

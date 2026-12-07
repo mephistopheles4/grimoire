@@ -380,8 +380,8 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       isOwnTurn = true
       isIdle = false
       events.state('working')
-    } else if (kind === 'usage_update' && isOwnTurn) {
-      // Claude Code ends such a turn at its result, which sends its usage (R2).
+    } else if (kind === 'usage_update' && isOwnTurn && typeof fields.cost === 'object' && fields.cost !== null) {
+      // Claude Code ends such a turn at its result, whose usage alone carries the cost (R2, P3): one of the turn's middle has none.
       isOwnTurn = false
       isIdle = true
       events.state('idle')
