@@ -34,7 +34,7 @@ export type Member = {
   /** Where a Claude Code member's transcript is: its session id and the folder it works in. For the transcript finder alone. */
   transcript?: { session: string; folder: string }
   /** Its lead's connection has ended: it was left behind (GRIM-292). */
-  leadGone?: true
+  leadGone?: boolean
 }
 
 type Status = 'working' | 'idle' | 'done' | 'stopped'
