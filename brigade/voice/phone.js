@@ -7,8 +7,8 @@
 //   voice_start                 is not sent: a phone cannot start voice (S7.6).
 //   opened                      waits until the person has joined.
 //   canShare                    is false: a phone's page has no QR button (S4.1).
-//   voice_mute mute and unmute  while this phone holds the mic, its own mute: it sends silence (S8.3).
-// It also brings the phone's mic and speaker (S8): **Use this phone** opens the mic, at that press only,
+//   voice_mute mute and unmute  this phone's own mute, never the computer's: it sends silence while it holds the mic (S8.3).
+// It also brings the phone's mic and speaker (S8): **Join**, and later **Use this phone**, opens the mic, at that press only,
 // sends 16 kHz samples from /worklet.js on one WebSocket, and plays the lines the computer sends back.
 function connectHost() {
   'use strict';
@@ -51,7 +51,7 @@ function connectHost() {
     return node;
   };
 
-  /** Draws Join over the page, and settles once the person has joined. */
+  /** Draws Join over the page, and settles once the person has joined, with the sound made in the press of Join. */
   function join() {
     return new Promise(done => {
       const person = el('input', { id: 'join-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'next' });
@@ -75,6 +75,8 @@ function connectHost() {
           return;
         }
         button.setAttribute('aria-disabled', 'true');
+        // Join also takes the mic (S8.1): the sound is made in this press, so the browser lets it play.
+        const ctx = new AudioContext();
         try {
           const answer = await post('/join', names, { signal: AbortSignal.timeout(PATIENCE) });
           const given = answer.ok ? await answer.json() : {};
@@ -84,7 +86,7 @@ function connectHost() {
             // A guest is asked who is speaking at Use this phone (S6.1).
             if (given.isGuest === true) localStorage.setItem('guest', 'yes');
             form.remove();
-            return done();
+            return done(ctx);
           }
           said.textContent = typeof given.refused === 'string' ? given.refused : 'The computer did not let this phone join. Try again.';
           // A code from an old QR code is typed instead.
@@ -92,6 +94,7 @@ function connectHost() {
         } catch {
           said.textContent = 'The computer did not answer. Try again.';
         }
+        ctx.close().catch(() => {});
         button.removeAttribute('aria-disabled');
       });
       document.getElementById('page').before(form);
@@ -135,7 +138,8 @@ function connectHost() {
   /** Lets go of the mic on this phone: the mic, the socket and what plays, and says why. */
   function release(why) {
     const { ctx, stream, socket } = sound;
-    Object.assign(sound, { isMine: false, isMuted: false, isMutedAtPc: false, ctx: undefined, stream: undefined, socket: undefined });
+    // The phone's own mute stays as the person set it, for its next take of the mic (S8.3).
+    Object.assign(sound, { isMine: false, isMutedAtPc: false, ctx: undefined, stream: undefined, socket: undefined });
     holds.textContent = '';
     sound.plays.clear();
     stream?.getTracks().forEach(track => track.stop());
@@ -193,14 +197,17 @@ function connectHost() {
   /** What this phone's own line says while it holds the mic. */
   const holdsLine = () => (sound.isMutedAtPc ? SAYS.mutedAtPc : 'This phone has the mic.');
 
-  /** **Use this phone** (S8.1): the mic opens here, at this press only, with the browser's echo canceller and noise suppression. */
-  async function use() {
-    if (sound.isBusy || sound.isMine) return;
+  /**
+   * **Use this phone**, or **Join** (S8.1): the mic opens here, at that press only, with the browser's echo canceller and
+   * noise suppression. `made` is the sound Join made in its own press.
+   */
+  async function use(made) {
+    if (sound.isBusy || sound.isMine) return void made?.close().catch(() => {});
     sound.isBusy = true;
     bad.textContent = '';
     drawBar();
     // Made in the press, so the browser lets it play.
-    const ctx = new AudioContext();
+    const ctx = made ?? new AudioContext();
     let stream;
     let socket;
     try {
@@ -251,19 +258,22 @@ function connectHost() {
   useButton.addEventListener('click', () => void use());
   leaveButton.addEventListener('click', () => void stopUsing());
 
-  /** A view of the page, as this phone has it: its own mute while it holds the mic, and who holds it (S6.7). */
+  /** A view of the page, as this phone has it: its own mute, never the computer's (S8.3), and who holds the mic (S6.7). */
   function seen(given) {
     const mic = given?.data?.phoneMic;
     if (mic && mic.isMine === false && sound.isMine && !sound.isBusy) release(SAYS.taken);
     if (mic?.isMine === true && sound.isMine) sound.isMutedAtPc = mic.isMutedAtPc === true;
     holds.textContent = mic && typeof mic.who === 'string' ? `${mic.who} has the mic.` : sound.isMine ? holdsLine() : '';
-    if (sound.isMine && sound.isMuted && given?.data?.mic) given.data.mic = { ...given.data.mic, word: 'muted' };
+    const word = given?.data?.mic?.word;
+    if (word !== undefined && (sound.isMuted || word === 'muted')) given.data.mic = { ...given.data.mic, word: sound.isMuted ? 'muted' : 'listening' };
     return given;
   }
 
-  opened.then(() => {
+  // A phone that has just joined takes the mic at once (S8.1); one that joined before presses Use this phone.
+  opened.then(made => {
     document.getElementById('page').before(bar);
     drawBar();
+    if (made) void use(made);
   });
 
   // --- whose session it is (S6.8.3) ---
@@ -283,8 +293,8 @@ function connectHost() {
     if (key === undefined) return { hasEnded: true };
     // A phone cannot start voice: say so here, as the listener refuses it.
     if (tool === 'voice_start') return { refused: SAYS.voiceOff };
-    // While this phone holds the mic, its mute is its own: it sends silence, and the computer's mic is not touched.
-    if (tool === 'voice_mute' && sound.isMine && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
+    // A phone's mute is its own: it sends silence while it holds the mic, and the computer's mic is not touched (S8.3).
+    if (tool === 'voice_mute' && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
       sound.isMuted = inputs.act === 'mute';
       return { data: {} };
     }
