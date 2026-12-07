@@ -769,7 +769,7 @@ test("0021 claim 13: an app's chat and a member get no seat, and a Claude Code s
 
 test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
-  const old = 'Brigade 0.0.0 is out of date: update the grimoire plugin, then restart Claude.';
+  const old = "This chat runs Brigade 0.0.0, older than the service's 0.0.1: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.";
   const copy = async who => JSON.parse(await who.call('status', { engine: { copy: true } }));
   // A shim from before the app's name was sent, after the service it first met was replaced.
   const nameless = await connect(at, { folder, version: '0.0.0' });

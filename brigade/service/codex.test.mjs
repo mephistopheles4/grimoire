@@ -126,7 +126,7 @@ test('claim 1: what Codex sends with a call means nothing on a connection of ano
   assert.match(recordOf('worker').lead, /^c-[0-9a-f]+$/);
 });
 
-test("S4.1 and claim 2: a Codex client that shows no page gets the sixteen tools and no panel, and stays Codex's", async () => {
+test("S4.1 and claim 2: a Codex client that shows no page gets the seventeen tools and no panel, and stays Codex's", async () => {
   await serve();
   let lead;
   for (const capabilities of [{}, ANTIGRAVITY, { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html'] } } }]) {

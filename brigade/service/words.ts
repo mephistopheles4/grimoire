@@ -230,7 +230,7 @@ export const leftToTakeBack = (names: readonly string[]): string =>
 export const RESTART_SAYS = {
   /** Beside `initialize` while a restart waits. */
   waits: (version: string, newer: string | undefined): string =>
-    `A newer version of the Brigade service${newer ? `, ${newer},` : ''} is installed, and this one, ${version}, goes on serving until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
+    `A newer version of the Brigade service${newer ? `, ${newer},` : ''} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
   none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
   ends: (ending: readonly { name: string; hasUnread: boolean }[], starts: number, open: number): string => {
     const unread = ending.filter(({ hasUnread }) => hasUnread).map(({ name }) => name)

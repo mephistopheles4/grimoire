@@ -115,7 +115,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists sixteen tools', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists seventeen tools', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);
