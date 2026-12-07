@@ -36,7 +36,7 @@ import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
 import { openPhoneAccess } from './phone.ts'
 import type { PhoneAccess, PhoneOptions } from './phone.ts'
-import { openPhoneCalls, writePhoneBand } from './phone-calls.ts'
+import { openPhoneCalls, shownPhones, writePhoneBand } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import { openPhoneCertificate } from './phone-certificate.ts'
 import { interfacesNow, readNetwork } from './phone-network.ts'
@@ -234,7 +234,10 @@ export async function startService({ place, version, settings, harnesses = new M
     opener, home, answered: endOrWait, failed: openFiles(place.folder).error,
     // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page,
     // and the join code, which this page alone gets (S6.1).
-    multiplayer: async isOn => {
+    multiplayer: async ({ isOn, owner }) => {
+      // The owner's display name, from this page alone (S6.8.1).
+      const refused = owner === undefined ? undefined : phone.setOwnerName(owner)
+      if (refused) return refused
       const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
       const code = phone.joinCode()
       return {
@@ -242,9 +245,11 @@ export async function startService({ place, version, settings, harnesses = new M
         ...(status.link ? { link: status.link } : {}),
         ...(status.link && code ? { code } : {}),
         ...(status.why ? { why: status.why } : {}),
-        joined: status.phones.map(({ person, phone: name }) => ({ person, phone: name })),
+        ...(phone.ownerName() ? { owner: phone.ownerName() } : {}),
+        joined: shownPhones(status, phone.ownerName()),
       }
     },
+    ownerName: () => phone.ownerName(),
   })
   // Phone access (docs/spec/0034-incantation-from-a-phone.md): off until the owner's switch is on, and then on one Private network only.
   phone = openPhoneAccess({
@@ -260,7 +265,7 @@ export async function startService({ place, version, settings, harnesses = new M
     // Every chat's band draws the switch from this file (S4.6).
     changed: () => {
       try {
-        writePhoneBand(home ?? homedir(), phone.status())
+        writePhoneBand(home ?? homedir(), phone.status(), phone.ownerName())
       } catch (problem) {
         openFiles(place.folder).error('phone band', problem)
       }
