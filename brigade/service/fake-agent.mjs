@@ -6,7 +6,9 @@
 // environment, as a harness starts a server the owner installed: each line of
 // <folder>/lines.jsonl goes to it, and what it answers goes to seen.jsonl. The
 // first turn says two paragraphs round a tool call. Later ones do what the
-// message's last line says.
+// message's last line says. A prompt `/remote-control <name>` gets what
+// `plan.remote` names, or by default the answer Claude Code's adapter gives, and
+// is no turn of the member's (docs/spec/0043-brigade-claude-on-acp.md, S4.3).
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -21,7 +23,7 @@ const sessionId = 'session-1';
 const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
 const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
-note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
+note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, claude: process.env.CLAUDE_CODE_EXECUTABLE, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
 if (plan.swaps) {
   writeFileSync(join(process.env.TEMP, 'loose'), '');
   mkdirSync(join(process.env.TEMP, 'inner'));
@@ -81,6 +83,21 @@ function setOption(id, { configId, value }) {
 let turn;
 let isAskingIdle = false;
 const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
+/** Calls `then` once a test has made `<folder>/<name>`. */
+const whenMade = (name, then) => {
+  const timer = setInterval(() => existsSync(join(folder, name)) && (clearInterval(timer), then()), 30);
+};
+
+/** The adapter's own answer to `/remote-control <name>`, or what `plan.remote` makes of it: a tool call or usage in its turn, other text, an error or no answer. */
+function remote(id, name) {
+  const { hangs, error, tool, usage, text } = plan.remote ?? {};
+  if (hangs) return;
+  if (error) return write({ id, error: { code: -32603, message: error } });
+  if (tool) update({ sessionUpdate: 'tool_call', toolCallId: 'r1', status: 'completed', title: 'a skill', rawInput: 'x' });
+  if (usage) update({ sessionUpdate: 'usage_update', used: 10, size: 100 });
+  say(text ?? `Remote Control is active. Continue this session from claude.ai/code or the Claude mobile app:\n\nhttps://claude.ai/code/session_${name}\n\nRun /remote-control off to disconnect.`);
+  write({ id, result: { stopReason: 'end_turn' } });
+}
 
 const acts = {
   say: text => (say(text), endTurn()),
@@ -94,6 +111,25 @@ const acts = {
     isAskingIdle = true;
     endTurn();
     setTimeout(acts.ask, 200);
+  },
+  // A turn that the agent starts by itself, with no prompt open, as Claude Code does for a peer's message. It ends at its usage, once the test makes `peer-end`.
+  peer() {
+    endTurn();
+    setTimeout(() => {
+      say('A peer turn.');
+      update({ sessionUpdate: 'tool_call', toolCallId: 'c9', status: 'completed', title: 'a peer tool', rawInput: 'x' });
+      whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100 }));
+    }, 100);
+  },
+  mode: id => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),
+  // A request that the agent itself cancels, once the test makes `cancel`, as a tool call cancelled elsewhere does.
+  cancelled() {
+    acts.ask();
+    whenMade('cancel', () => {
+      write({ method: '$/cancel_request', params: { requestId: 'p1' } });
+      say('Tool use aborted.');
+      endTurn();
+    });
   },
   ask() {
     const { call, options } = plan.ask;
@@ -109,11 +145,13 @@ createInterface({ input: process.stdin }).on('line', line => {
   const { id, method, params } = message;
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
-  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
+  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}) } });
   if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
   if (method === 'session/set_config_option') return setOption(id, params);
   if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
+    const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
+    if (named !== undefined) return remote(id, named);
     const isFirst = turn === undefined;
     turn = id;
     if (!isFirst) {

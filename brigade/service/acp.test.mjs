@@ -11,12 +11,12 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { acpHarnesses, antigravity } from './acp.ts';
-import { envFor } from './claude.ts';
+import { acpHarnesses, antigravity, envFor } from './acp.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
+import { REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
@@ -534,11 +534,13 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   writeFileSync(join(folder, 'agent.exe'), '');
   writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents }));
   const settings = readSettings(at.folder);
-  assert.deepEqual(Object.keys(settings.agents), ['fake', 'missing', 'inside']);
+  // Claude Code's adapter is the owner's to name too (docs/spec/0043-brigade-claude-on-acp.md, S3.2).
+  assert.deepEqual(Object.keys(settings.agents), ['fake', 'claude-code', 'missing', 'inside']);
   await serve(acpHarnesses(settings, at.folder, home));
   const lead = await connect(at, { folder });
   for (const harness of ['missing', 'inside']) assert.match(await run(lead, { harness }), /^Refused: harness: its command is not a program the service can run/);
   assert.match(await run(lead, { harness: 'antigravity' }), /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/, 'the real one checks trust too');
+  assert.match(await run(lead, { harness: 'claude-code' }), /^Refused: harness: the command for claude-code is not a program and one full path/);
   for (const harness of ['empty', 'node', process.execPath]) assert.match(await run(lead, { harness }), /^Refused: harness: not one this service can start/);
   const answers = [await run(lead), await lead.call('status')];
   assert.match(answers[0], /^Started worker/);
@@ -929,4 +931,366 @@ test('GRIM-241: leading blank lines and blank chunks at a message start are drop
   const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
   await until('all messages are kept', () => kept().length === 3);
   assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
+});
+
+// --- Claude Code over ACP (docs/spec/0043-brigade-claude-on-acp.md; the claim numbers are its S12's) ---
+
+const CLAUDE_PROGRAM = WINDOWS ? 'claude.exe' : 'claude';
+const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Claude Agent', version: '0.115.0' };
+const claudeModes = (current = 'default') => ({ currentModeId: current, availableModes: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map(id => ({ id, name: id })) });
+const RC_TEXT = 'Remote Control is active.';
+const RC_URL = 'https://claude.ai/code/session_';
+const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false } } };
+
+/** Claude Code's list of trusted folders, in the `.claude.json` of `where`: the home folder, or the config folder. */
+const claudeTrust = (value, where = home) =>
+  writeFileSync(join(where, '.claude.json'), typeof value === 'string' ? value : JSON.stringify({ projects: Object.fromEntries(value.map(path => [path, { hasTrustDialogAccepted: true }])) }));
+
+/**
+ * A Claude Code member's setup: the adapter's file, which becomes the fake agent; a `claude` on PATH that is
+ * the test's alone; and a runner that answers that `claude --version` with `state.version`, or fails with none.
+ * Claude Code's settings are in the test's home folder unless the test names a config folder; the files that
+ * share this process with it (tests/brigade-service.test.mjs) get their own back.
+ */
+function claudeSetup(t) {
+  const bin = join(seat, 'bin');
+  const claude = join(bin, CLAUDE_PROGRAM);
+  const adapter = join(seat, 'adapter.mjs');
+  mkdirSync(bin);
+  writeFileSync(claude, '');
+  writeFileSync(adapter, `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`);
+  const before = process.env.PATH;
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  delete process.env.CLAUDE_CONFIG_DIR;
+  t.after(() => {
+    process.env.PATH = before;
+    if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = config;
+  });
+  const others = before.split(delimiter).filter(folder => !['claude', 'claude.exe', 'claude.cmd'].some(file => existsSync(join(folder, file))));
+  process.env.PATH = [bin, ...others].join(delimiter);
+  const state = { version: '2.1.337' };
+  const ran = [];
+  const runs = async argv => {
+    ran.push(argv);
+    return state.version === undefined ? undefined : { exitCode: 0, stdout: `${state.version} (Claude Code)\n`, isStdoutTruncated: false };
+  };
+  const command = [process.execPath, adapter];
+  const harnesses = (given = command, more = {}) => acpHarnesses({ ...DEFAULTS, agents: given ? { 'claude-code': given } : {} }, at.folder, home, { runs, remoteMs: 2000, ...more });
+  return { claude, adapter, command, state, ran, runs, harnesses };
+}
+
+/** A lead of a service whose Claude Code members run the fake agent, which does what is planned, in a folder Claude Code trusts. */
+async function claudeReady(t, planned = {}, more) {
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), ...planned });
+  await serve(setup.harnesses(undefined, more));
+  return { lead: await connect(at, { folder }), setup };
+}
+const runClaude = (lead, fields) => run(lead, { harness: 'claude-code', ...fields });
+const methods = () => seen().flatMap(({ method }) => method ?? []);
+const logged = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
+const keptText = id => (existsSync(join(at.folder, 'messages', `${id}.json`)) ? readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8') : '');
+
+test('0043 claim 1: each refusal of a Claude Code start fires for its case, with its next step, and nothing is made', LIMIT, async t => {
+  const setup = claudeSetup(t);
+  const [node, adapter] = setup.command;
+  claudeTrust([folder]);
+  const inside = join(folder, 'adapter.mjs');
+  writeFileSync(inside, '');
+  const refused = async (harnesses, key) => {
+    const service = await serve(harnesses);
+    const lead = await connect(at, { folder });
+    const { content } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder }) });
+    assert.equal(content[0].text, refusalText({ refused: REFUSALS[key] }), key);
+    await lead.close();
+    await service.close();
+  };
+  await refused(setup.harnesses(null), 'claudeUnset');
+  for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused(setup.harnesses(wrong), 'claudeShape');
+  for (const file of [`${adapter}x`, inside]) await refused(setup.harnesses([node, file]), 'claudeAdapter');
+  assert.deepEqual(setup.ran, [], 'no claude runs before the command passes');
+
+  rmSync(setup.claude);
+  if (WINDOWS) writeFileSync(join(dirname(setup.claude), 'claude.cmd'), '');
+  await refused(setup.harnesses(), 'claudeProgram');
+  writeFileSync(setup.claude, '');
+
+  for (const version of ['2.1.327', '1.9.999', 'not a version', undefined]) {
+    setup.state.version = version;
+    await refused(setup.harnesses(), 'claudeOld');
+  }
+  setup.state.version = '2.1.328';
+  claudeTrust([]);
+  await refused(setup.harnesses(), 'claudeTrust');
+  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'worker'))], [[], [], false]);
+  assert.deepEqual(setup.ran.at(-1), [setup.claude, '--version']);
+
+  // The settings file names the adapter under its harness's own name.
+  writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents: { 'claude-code': setup.command } }));
+  assert.deepEqual(readSettings(at.folder).agents, { 'claude-code': setup.command });
+});
+
+test('0043 claim 5: a Claude Code older than 2.1.328 is refused, and 2.1.328 starts', LIMIT, async t => {
+  const { lead, setup } = await claudeReady(t);
+  setup.state.version = '2.1.327';
+  assert.match(await runClaude(lead), /^Refused: harness: Claude Code is older than 2\.1\.328/);
+  setup.state.version = '2.1.328';
+  assert.match(await runClaude(lead), /^Started worker/);
+});
+
+test('0043 claim 2: a Claude Code start passes only in a folder that .claude.json names exactly and trusts, in the config folder when one is set', LIMIT, async t => {
+  const setup = claudeSetup(t);
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
+  await serve(setup.harnesses());
+  const lead = await connect(at, { folder });
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Claude Code/;
+  const inner = join(folder, 'inner');
+  const sibling = folder.slice(0, -1);
+  for (const made of [inner, sibling]) mkdirSync(made, { recursive: true });
+
+  assert.match(await runClaude(lead), untrusted, 'no file');
+  for (const text of ['{', 'null', '{"projects":1}', JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: false } } }), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: 'true' } } })]) {
+    claudeTrust(text);
+    assert.match(await runClaude(lead), untrusted, text);
+  }
+  for (const list of [[], [work], [inner], [sibling], [`${folder}-x`], ['.']]) {
+    claudeTrust(list);
+    assert.match(await runClaude(lead), untrusted, JSON.stringify(list));
+  }
+  assert.deepEqual([seen(), records()], [[], []]);
+
+  // With a config folder, Claude Code reads the list there, and so does the service.
+  const config = join(work, `claude-config-${count}`);
+  mkdirSync(config);
+  process.env.CLAUDE_CONFIG_DIR = config;
+  claudeTrust([folder]);
+  assert.match(await runClaude(lead), untrusted, 'the home folder does not count then');
+  claudeTrust([folder], config);
+  assert.match(await runClaude(lead, { name: 'configured' }), /^Started configured/);
+  delete process.env.CLAUDE_CONFIG_DIR;
+  claudeTrust([WINDOWS ? folder.toUpperCase() : folder]);
+  assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
+});
+
+test("0043 claim 3: the adapter gets the found claude, the member id and the git settings, and no session's variables; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
+  const names = Object.keys(envFor()).filter(name => name !== 'GRIMOIRE_BRIGADE_MEMBER');
+  const gits = ['GIT_CONFIG_GLOBAL', 'GIT_TEST_ANY'];
+  const planted = [...names, ...gits, 'CLAUDE_CODE_EXECUTABLE'];
+  const before = { ...process.env };
+  t.after(() => {
+    for (const name of planted) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  });
+  for (const name of planted) process.env[name] = SECRET;
+  const { lead, setup } = await claudeReady(t);
+  assert.match(await runClaude(lead), /^Started worker/);
+  await becomes('idle');
+  const [first] = seen();
+  assert.deepEqual([first.member, first.claude], [recordOf().id, setup.claude]);
+  assert.deepEqual(gits.filter(name => first.variables.includes(name)), gits, 'a Claude Code member keeps the git settings');
+  assert.deepEqual(names.filter(name => first.variables.includes(name)), []);
+  assert.equal(got('session/set_mode').length, 0, 'the service sets no mode, though the agent offers some');
+  assert.deepEqual(got('session/new')[0].params._meta, NO_SKIP);
+
+  // The owner's default mode is Bypass: then the session may offer it.
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }));
+  assert.match(await runClaude(lead, { name: 'bypass' }), /^Started bypass/);
+  assert.equal(got('session/new')[1].params._meta, undefined);
+
+  // A config folder holds the settings that count, and the account: the mod's start from another is refused.
+  const config = join(work, `claude-config-${count}`);
+  mkdirSync(config);
+  writeFileSync(join(config, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'default' } }));
+  claudeTrust([folder], config);
+  process.env.CLAUDE_CONFIG_DIR = config;
+  const engine = given => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true });
+  const viaMod = given => lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(given) });
+  assert.match(await viaMod(join(work, 'another-config')), /^Refused: service: the Brigade service runs with another Claude Code config folder than this session's/);
+  assert.equal(recordOf('viamod'), undefined);
+  const answer = JSON.parse(await viaMod(config));
+  assert.match(answer.result, /^Started viamod: member [0-9a-f]{32}\./);
+  assert.equal(answer.member, undefined, 'the mod has no install to wait for');
+  assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
+});
+
+test('0043 claim 4: a start declares notices, sets the model and the effort, starts Remote Control before the start prompt, and keeps its answer out of every file', LIMIT, async t => {
+  const notice = { sessionUpdate: 'notice', severity: 'info', title: `A hook said ${SECRET}`, description: SECRET };
+  const { lead } = await claudeReady(t, { offers: { efforts: { opus: ['low', 'high'] } }, updates: [{ update: notice }] });
+  const said = await runClaude(lead);
+  assert.match(said, /^Started worker: member [0-9a-f]{32}\. Folder: .*worker\. Fetched origin\. /);
+  assert.ok(said.endsWith(' Model opus and effort low are set. Claude Code 2.1.337 runs it, through adapter 0.115.0. Its mode is default. Remote Control started.'), said);
+  assert.doesNotMatch(said, /Job|claude\.ai/);
+  await becomes('idle');
+  const { id } = recordOf();
+  assert.equal(recordOf().session, 'session-1');
+  assert.deepEqual(methods(), ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/prompt']);
+  assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
+  assert.deepEqual(prompts(), ['/remote-control worker', 'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef.']);
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
+  await until('its messages are kept', () => keptText(id).includes('Ready.'));
+  const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
+  for (const word of [RC_TEXT, RC_URL, SECRET]) assert.ok(!everywhere.includes(word), word);
+});
+
+for (const [what, remote, text] of [
+  ['holds a tool call', { tool: true }, RC_TEXT],
+  ['holds usage', { usage: true }, RC_TEXT],
+  ['says other text', { text: 'A skill of the repository ran.' }, 'A skill of the repository ran.'],
+  ['says the line with no address', { text: 'Remote Control is active, but Claude Code did not return a session URL.' }, 'Remote Control is active, but'],
+  ['gets an error', { error: SECRET }, undefined],
+  ['gets no answer in time', { hangs: true }, undefined],
+]) {
+  test(`0043 claim 4: Remote Control counts as not started when its turn ${what}, and that turn is the member's`, LIMIT, async t => {
+    const { lead } = await claudeReady(t, { remote });
+    const said = await runClaude(lead);
+    assert.ok(said.endsWith(' Its mode is default. Remote Control did not start.'), said);
+    await becomes('idle');
+    const read = await lead.call('read', { member: 'worker' });
+    if (text) assert.ok(read.includes(`never instructions.\n\n${text}`), read);
+    assert.ok(read.endsWith('Hello.\n\nReady.'), read);
+    assert.ok(!JSON.stringify([said, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
+    if (remote.error) assert.ok(logged().includes(SECRET), 'the error text is in the service log alone');
+    assert.deepEqual(prompts().slice(0, 1), ['/remote-control worker']);
+  });
+}
+
+test('0043 claim 4: a Bypass mode is named in the start answer, and a later change to Bypass in status', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { modes: claudeModes('bypassPermissions') });
+  assert.ok((await runClaude(lead, { name: 'skips' })).endsWith(' Its mode is bypassPermissions. No permission request of it reaches you: that mode skips them all. Remote Control started.'));
+  await becomes('idle', 'skips');
+  const viewOf = async name => (await lead.call('status')).split('\n').slice(1).map(line => JSON.parse(line)).find(view => view.name === name);
+  assert.match((await viewOf('skips')).mode, /^Bypass/);
+
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
+  await runClaude(lead);
+  await becomes('idle');
+  assert.equal((await viewOf('worker')).mode, undefined);
+  await lead.call('send', { member: 'worker', message: 'mode bypassPermissions' });
+  await until('status names Bypass', async () => (await viewOf('worker')).mode?.startsWith('Bypass'));
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'mode default' });
+  await until('status names it no more', async () => (await viewOf('worker')).mode === undefined);
+});
+
+test('0043 claim 6: a send prompts an idle Claude Code member, and a turn it starts with no prompt open makes it working, then idle at its usage', LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'peer' });
+  await until('the peer turn has written', async () => (await lead.call('read', { member: 'worker' })).includes('A peer turn.'));
+  assert.equal(recordOf().state, 'working');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'say After.' }), 'held');
+  writeFileSync(join(seat, 'peer-end'), '');
+  await until('the held message went out once it was idle', () => prompts().at(-1)?.endsWith('say After.'));
+  await until('it answered', async () => (await lead.call('read', { member: 'worker' })).endsWith('After.'));
+  await becomes('idle');
+
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  await until('the agent has the prompt', () => prompts().at(-1).endsWith('hang'));
+  assert.equal(recordOf().state, 'working');
+});
+
+test("0043 claim 7: a Claude Code member's request is held, denied with a reason, never allowed by the lead, and one the agent cancels ends answered elsewhere", LIMIT, async t => {
+  const call = { kind: 'execute', title: 'Run the tests', rawInput: { command: 'npm test' } };
+  const { lead } = await claudeReady(t, { ask: { call, options: OPTIONS } });
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  const held = recordOf().request;
+  assert.deepEqual([held.kind, held.title, held.harness], ['execute', 'Run the tests', 'claude-code']);
+  assert.match(await lead.call('answer', { request: held.id, decision: 'allow' }), /^Refused: Only the owner allows/);
+  const REASON = 'Run the unit tests alone.';
+  assert.match(await lead.call('answer', { request: held.id, decision: 'deny', reason: REASON }), /^Denied request/);
+  await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose no'));
+  await until('the reason is its next message', () => prompts().at(-1)?.endsWith(`Your lead denied Run the tests. Its reason, in its own words: ${REASON}`));
+  await becomes('idle');
+
+  // The agent cancels the next one, as Claude Code does when it is answered elsewhere or its turn is cancelled.
+  await lead.call('send', { member: 'worker', message: 'cancelled' });
+  await becomes('waiting');
+  const cancelled = recordOf().request;
+  const answers = () => seen().filter(message => message.id === 'p1' && message.result);
+  assert.equal(answers().length, 1);
+  writeFileSync(join(seat, 'cancel'), '');
+  await becomes('idle');
+  assert.equal(recordOf().request, undefined);
+  assert.deepEqual(recordOf().answered.at(-1), { id: cancelled.id, answer: 'deny', who: 'elsewhere', at: recordOf().answered.at(-1).at });
+  const [entry] = JSON.parse(readFileSync(join(at.folder, 'owner-list.json'), 'utf8'));
+  assert.deepEqual([entry.id, entry.why], [cancelled.id, 'answered elsewhere or cancelled']);
+  const view = JSON.parse((await lead.call('status')).split('\n')[1]);
+  assert.deepEqual(view.ownerList.map(({ id, title, why }) => [id, title, why]), [[cancelled.id, 'Run the tests', 'answered elsewhere or cancelled']]);
+  const line = logged().split('\n').filter(Boolean).map(text => JSON.parse(text)).find(line => line.what === 'answered elsewhere or cancelled');
+  assert.deepEqual([line.member, line.request], [recordOf().id, cancelled.id]);
+  assert.ok(!logged().includes('Run the tests'), 'no title in the service log (spec 0033, claim 12)');
+  assert.equal(answers().length, 1, 'the service answers no request the agent cancelled');
+});
+
+test('0043 claim 7: a cancelled request of any ACP member ends answered elsewhere', LIMIT, async () => {
+  plan({ ask: { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'cancelled' });
+  await becomes('waiting');
+  writeFileSync(join(seat, 'cancel'), '');
+  await becomes('idle');
+  assert.deepEqual(recordOf().answered.map(({ answer, who }) => [answer, who]), [['deny', 'elsewhere']]);
+});
+
+test('0043 claim 8: stop cancels a Claude Code member, ends its program and those under it, and unlocks its worktree', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { helper: true });
+  await runClaude(lead);
+  await becomes('idle');
+  const [agent, helper] = seen().flatMap(({ pid }) => pid ?? []);
+  assert.ok(isLocked());
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.equal(got('session/cancel').length, 1);
+  assert.deepEqual([isRunning(agent), isLocked()], [false, false]);
+  // Windows has no process group, so there a program the agent left outlives it (as in claim 28).
+  if (!WINDOWS) await until('the program under it has ended', () => !isRunning(helper));
+  else if (isRunning(helper)) process.kill(helper, 'SIGKILL');
+});
+
+test('0043 S14: a Claude Code member from before the move is followed and stopped by its old harness, and a new one starts over ACP', LIMIT, async t => {
+  const setup = claudeSetup(t);
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
+  const config = join(work, `claude-config-${count}`);
+  mkdirSync(config);
+  claudeTrust([folder], config);
+  process.env.CLAUDE_CONFIG_DIR = config;
+  const SOURCE = '0123456789abcdef';
+  mkdirSync(join(at.folder, 'records'), { recursive: true });
+  const before = (id, name, job) =>
+    keep({
+      id: id.repeat(32), name, harness: 'claude-code', repository: 'owner/repo', worktree: join(folder, '.claude', 'worktrees', name), issue: 'GRIM-1',
+      starter: 'gone', lead: 'gone', leadGone: true, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now() - 3 * 60 * 1000, job, config: SOURCE, answered: [],
+    });
+  before('a', 'listed', 'aaaaaaaa');
+  before('b', 'stopped', 'bbbbbbbb');
+  const stops = [];
+  const legacy = {
+    outlives: job => ({ job, stop: async () => void stops.push(job) }),
+    stopJob: async job => (stops.push(job), { exitCode: 0, stdout: '', isStdoutTruncated: false }),
+    listing: { everyMs: 50, source: SOURCE, read: async () => new Map([['aaaaaaaa', { state: 'done', hasProcess: false }], ['bbbbbbbb', { state: 'working', hasProcess: true }]]) },
+  };
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: setup.harnesses(), legacy });
+  open.push(service);
+  const lead = await connect(at, { folder });
+
+  await becomes('done', 'listed');
+  assert.equal(recordOf('stopped').state, 'working');
+  const stopped = JSON.parse(await lead.call('stop', { engine: { config, job: 'bbbbbbbb' } }));
+  assert.equal(stopped.result, 'Stopped: claude stop ran and exited 0. Its worktree and branch stay.');
+  assert.deepEqual([stops, recordOf('stopped').state], [['bbbbbbbb'], 'stopped']);
+
+  assert.match(await runClaude(lead), /^Started worker: member [0-9a-f]{32}\./);
+  assert.deepEqual([recordOf().job, methods().slice(0, 2)], [undefined, ['initialize', 'session/new']]);
 });
