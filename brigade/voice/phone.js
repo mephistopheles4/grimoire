@@ -253,6 +253,19 @@ function connectHost() {
     drawBar();
   });
 
+  // --- whose session it is (S6.8.3) ---
+
+  let hostLine;
+  /** Shows `Hosted by <name>` above the page, from a voice_view answer's host. */
+  function showHost(host) {
+    if (typeof host !== 'string' || !(host === 'the owner' || NAME.test(host))) return;
+    if (!hostLine) {
+      hostLine = el('p', { class: 'host small soft', translate: 'no' });
+      document.getElementById('page').before(hostLine);
+    }
+    hostLine.textContent = `Hosted by ${host}`;
+  }
+
   async function ask(tool, inputs) {
     if (key === undefined) return { hasEnded: true };
     // A phone cannot start voice: say so here, as the listener refuses it.
@@ -266,6 +279,7 @@ function connectHost() {
       const answer = await post('/call', { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });
       const given = answer.ok ? await answer.json() : {};
       misses = 0;
+      if (tool === 'voice_view') showHost(given?.data?.host);
       if (answer.status !== 401) return tool === 'voice_view' ? seen(given) : given;
       forget();
       release('');

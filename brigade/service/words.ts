@@ -124,6 +124,8 @@ export const VOICE_PAGE_SAYS = {
 /** What a phone is told (docs/spec/0034-incantation-from-a-phone.md, S7.8): fixed lines only. */
 export const PHONE_SAYS = {
   name: 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters, and may not be "owner", "the owner" or "you", nor look like them.',
+  /** A name that is the owner's display name (docs/spec/0034-incantation-from-a-phone.md, S6.8.4). */
+  ownerName: 'That is the name of the person at the computer. Pick another one. If this is your own phone, join with another name or none, and mark it as yours at the computer.',
   full: 'As many phones have joined as this computer takes. Ask the owner to disconnect one.',
   code: 'That is not the code. Scan the QR code on the computer again, or type the code it shows.',
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
@@ -132,6 +134,13 @@ export const PHONE_SAYS = {
   noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
   voiceOff: 'Voice is off. Start it in a chat at the computer.',
   failed: 'The computer did not answer. Try again.',
+} as const
+
+/** What the popup says of a display name it did not save (docs/spec/0034-incantation-from-a-phone.md, S6.8). */
+export const OWNER_NAME_SAYS = {
+  name: PHONE_SAYS.name,
+  guest: 'That is how guests with no name are shown. Pick another one.',
+  taken: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.',
 } as const
 
 /** Why the mod of a Claude Code lead, or a press for one, was refused (docs/spec/0021-brigade-panel-browser.md, S5). */

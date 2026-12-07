@@ -14,3 +14,4 @@
 .phone-mic .button { margin-top: 10px; min-height: 44px; }
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
+.host { max-width: 640px; margin: 0 auto 8px; }
