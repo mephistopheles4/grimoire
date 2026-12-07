@@ -37,8 +37,12 @@ const frame = amp => {
   return b;
 };
 
-// macOS's temp folder is long, and a unix socket path there is capped at 104 bytes; the phone pipe's socket sits in the home's run folder, so homes on darwin go under /tmp.
-export const shortTmp = () => (process.platform === 'darwin' ? '/tmp' : tmpdir());
+// macOS caps a unix socket path at 104 bytes, and the phone pipe's socket sits in the home's run folder, some 70 bytes below the temp folder.
+// So on darwin a temp folder over 32 bytes (the default one is longer) is swapped for /tmp; a short one, as a test sets in TMPDIR, is kept.
+export const shortTmp = () => {
+  const dir = tmpdir();
+  return process.platform === 'darwin' && dir.length > 32 ? '/tmp' : dir;
+};
 
 export function makeHome(overrides = {}) {
   const home = mkdtempSync(join(shortTmp(), 'incantation-home-'));
