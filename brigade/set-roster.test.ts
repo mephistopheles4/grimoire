@@ -10902,7 +10902,7 @@ async function stopWorld(on: On, $: any) {
   w.service = (_$: unknown, e: any) => (e.tool === 'stop' ? (asked.push([e.tool, e.args]), says(e.args)) : { deny: 'SECRET' })
   await start($)
   await brigade($)
-  expect((await call($, { cards: [card('gamma'), card('old', { bgId: 'ab12cd34' }), card('gone', { bgId: 'cd34ab12' }), card('no-member'), card('codex-1')], todos: [] })).ok).toBe(true)
+  expect((await call($, { cards: [card('gamma'), card('old', { bgId: 'ab12cd34' }), card('gone', { bgId: 'cd34ab12' }), card('no-member'), card('id-gone', { bgId: 'fe'.repeat(16) }), card('codex-1')], todos: [] })).ok).toBe(true)
   await w.clock.settle()
   return { w, stops, asked, answer: (next: typeof says) => (says = next) }
 }
@@ -10957,7 +10957,10 @@ test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop'
 test('0043 S7.2 and S8.1: a card with no member, or none at all, is refused, and one that names a background session by a job id alone runs nothing on it', async ($, on) => {
   const { stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: title: no roster card has this title. Nothing was stopped.')
-  expect((await stopTool($, { title: 'no-member' })).text).toBe('stop_background_session refused: member: no member of the Brigade service is on this card. Nothing was stopped.')
+  // GRIM-298: a card whose bgId is a member id with no record has no member; it is not a job id.
+  for (const title of ['no-member', 'id-gone']) {
+    expect((await stopTool($, { title })).text).toBe('stop_background_session refused: member: no member of the Brigade service is on this card. Nothing was stopped.')
+  }
   // The card's job id is the lead's own words: nothing is run or asked on it.
   expect((await stopTool($, { title: 'gone' })).text).toBe('stop_background_session refused: member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept. Nothing was stopped.')
   expect(lastNext).toBe('Ask the owner to stop it with claude stop.')
@@ -12179,18 +12182,30 @@ const twinWorld = (on: On, rows: { ref: string; type: string }[]) => {
 }
 const TWIN = [{ ref: 'rem222', type: 'remote_control' }, { ref: 'loc111', type: 'bg' }]
 
-test('GRIM-41: a message and an idle subscription to a twin name reach the local row', async ($, on) => {
-  const { sent } = twinWorld(on, TWIN)
+// GRIM-298: the hook never rewrites the send, so auto mode judges what the lead wrote.
+test('GRIM-298: a message and an idle subscription to a twin name are refused, naming the local row; the lead sends that row itself', async ($, on) => {
+  const { w, sent } = twinWorld(on, TWIN)
+  await start($)
+  await brigade($)
+  const r: any = await sendTo($, { message: 'go on' })
+  expect(String(r.deny)).toMatch(/nothing was sent.*lists twice.*\nNEXT: .*member id.*`send`.*"session-a \[loc111\]"/)
+  expect(String(((await sendTo($, { notify_when_idle: true })) as any).deny)).toMatch(/nothing subscribed/)
+  expect(sent).toEqual([])
+  await sendTo($, { message: 'go on', to: 'session-a [loc111]' })
+  expect(sent.map(e => e.to)).toEqual(['session-a [loc111]'])
+  await turnEnd($)
+  expect(reminders(w).length).toBe(1)
+})
+
+test('GRIM-298: a send to a name with one row goes on with its input unchanged', async ($, on) => {
+  const { sent } = twinWorld(on, [{ ref: 'loc111', type: 'bg' }])
   await start($)
   await brigade($)
   await sendTo($, { message: 'go on' })
-  await sendTo($, { notify_when_idle: true })
-  expect(sent.map(e => e.to)).toEqual(['session-a [loc111]', 'session-a [loc111]'])
-  expect(sent[0].message).toBe('go on')
-  expect(sent[1].notify_when_idle).toBe(true)
+  expect(sent.map(e => e.to)).toEqual(['session-a'])
 })
 
-test('GRIM-41: a twin split over two pages of the session list reaches the local row', async ($, on) => {
+test('GRIM-41: a twin split over two pages of the session list is refused, naming the local row', async ($, on) => {
   const w = world(on)
   w.verdict = { decision: 'allow' }
   const sent: any[] = []
@@ -12206,8 +12221,9 @@ test('GRIM-41: a twin split over two pages of the session list reaches the local
   })
   await start($)
   await brigade($)
-  await sendTo($, { message: 'go on' })
-  expect(sent.map(e => e.to)).toEqual(['session-a [loc111]'])
+  const r: any = await sendTo($, { message: 'go on' })
+  expect(String(r.deny)).toMatch(/"session-a \[loc111\]"/)
+  expect(sent).toEqual([])
 })
 
 test('GRIM-41: a session list that fails passes the send on as sent', async ($, on) => {
@@ -12834,6 +12850,25 @@ test("GRIM-76: the lead's message to that member ends its line; a subscription, 
   expect(waitNotes(w).length).toBe(1)
 })
 
+test("GRIM-298: a waiting member the service runs is named by its member id, and the service's send to that id ends its line", async ($, on) => {
+  const w = sendingWorld(on)
+  const answers: unknown[] = [{ result: 'refused', isError: true }, { result: 'delivered' }, { result: 'delivered' }]
+  on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => answers.shift() as any)
+  const id = '0123456789abcdef'.repeat(2)
+  await start($)
+  await brigade($)
+  await call($, roster(card('plan-a', { status: 'idle', waitsOnLead: true, bgId: id })))
+  await turn($)
+  expect(waitNotes(w)[0]).toMatch(new RegExp(`plan-a \\(member ${id}\\)$`))
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on', agentId: 'a1' })
+  await turn($)
+  expect(waitNotes(w).length).toBe(2)
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await turn($)
+  expect(waitNotes(w).length).toBe(2)
+})
+
 test('GRIM-76: a send that fails keeps the line', async ($, on) => {
   const answer: Record<string, unknown> = {}
   const w = sendingWorld(on, answer)
@@ -13437,7 +13472,7 @@ test("spec 0006 C15: the poll hands the check the service's records: a carded Co
   expect(quietNotes(seen)).toEqual([])
   await w.clock.advance(20000)
   expect(quietNotes(seen).map(e => e.text)).toEqual([
-    'Brigade (plugin note): cx-carded, cx-alone went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
+    'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
   ])
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)

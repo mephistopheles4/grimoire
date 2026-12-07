@@ -130,6 +130,17 @@ test('a roster card is matched to its member by its job, else by its title, a li
   assert.notEqual(match({}), ended.id);
 });
 
+test('GRIM-298: a card is matched to its member by the member id its bgId holds, whatever its title or age', async () => {
+  const ended = save({ name: 'gone', state: 'done', stateAt: NOW - 3 * DAY });
+  const live = save({ name: 'other' });
+  save();
+  const { members } = await load();
+  const match = card => memberOf({ title: 'worker', ...card }, members, NOW)?.id;
+  assert.equal(match({ bgId: live.id }), live.id);
+  assert.equal(match({ title: 'renamed', bgId: ended.id }), ended.id);
+  assert.equal(match({ bgId: live.id, desktopId: 'local_1' }), undefined);
+});
+
 test('claim 19: a member with no roster card has a card while it lives and for a day after it ended by itself', async () => {
   for (const [name, over] of Object.entries({
     starting: { state: 'starting' }, waiting: { state: 'waiting' }, done: { state: 'done' }, failed: { state: 'failed', reason: 'turn' },
