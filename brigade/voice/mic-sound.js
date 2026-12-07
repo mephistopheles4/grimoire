@@ -1,0 +1,59 @@
+// The mic and the speaker that a phone's page (phone.js, docs/spec/0034-incantation-from-a-phone.md, S8)
+// and the PC's Incantation page (page-mic.js, docs/spec/0044-incantation-hears-through-the-page.md, S5)
+// share: the mic with the browser's echo canceller, noise suppression and gain control, its 16 kHz
+// frames from /worklet.js, and each line played in the same AudioContext, so the canceller has what
+// the page plays as its reference.
+function micAndSpeaker() {
+  'use strict';
+
+  /** Asks the browser for the mic, one channel, with its canceller on. */
+  const askMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+
+  /** Runs the mic's stream through the worklet in `ctx`, unheard. Answers the worklet's node; its port posts frames of `samples` 16 kHz samples, 1600 when not given. */
+  async function hear(ctx, stream, samples) {
+    await ctx.audioWorklet.addModule('/worklet.js');
+    const mic = samples === undefined ? new AudioWorkletNode(ctx, 'grimoire-mic') : new AudioWorkletNode(ctx, 'grimoire-mic', { processorOptions: { samples } });
+    const unheard = ctx.createGain();
+    unheard.gain.value = 0;
+    ctx.createMediaStreamSource(stream).connect(mic).connect(unheard).connect(ctx.destination);
+    return mic;
+  }
+
+  /**
+   * One line from the computer, a 4-byte line number and then its WAV, played in `ctx`. `plays` holds the
+   * lines playing by number; `tell` reports `{ played }` or `{ failed }`; `isCurrent` says whether `ctx` is still the one in use.
+   */
+  function play(ctx, data, plays, tell, isCurrent) {
+    if (!ctx || data.byteLength < 5) return;
+    const line = new DataView(data).getUint32(0);
+    ctx.decodeAudioData(data.slice(4)).then(buffer => {
+      if (!isCurrent()) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      plays.set(line, source);
+      // A line stopped by the computer is not reported: the computer already counts it as cut.
+      source.onended = () => plays.delete(line) && tell({ played: line });
+      source.start();
+    }, () => tell({ failed: line }));
+  }
+
+  /** Stops one line the computer stopped. */
+  function stopLine(plays, line) {
+    const source = plays.get(line);
+    plays.delete(line);
+    source?.stop();
+  }
+
+  /** Lets go of all of it: every track of the stream, so the browser's sign that the mic is on goes off, the socket and the audio graph. */
+  function close({ stream, socket, ctx }) {
+    stream?.getTracks().forEach(track => track.stop());
+    if (socket) {
+      socket.onclose = null;
+      socket.close();
+    }
+    ctx?.close().catch(() => {});
+  }
+
+  return { askMic, hear, play, stopLine, close };
+}
