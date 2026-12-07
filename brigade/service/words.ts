@@ -55,6 +55,8 @@ export const REFUSALS = {
   closing: 'the service is ending',
   ended: 'that member has ended',
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
+  beforeAcpNoJob: 'that member was started before Claude Code members moved to ACP, and the service kept no job id to stop it by',
+  beforeAcpStop: 'the background session of that member from before the move to ACP was not ended: claude stop did not run, or did not exit 0',
   self: 'member: that is you',
   long: 'message: over 20,000 characters',
   held: 'as many messages are held for that member as the limit allows',
@@ -357,7 +359,7 @@ export const FAILED = {
   send: 'a message could not be handed to it',
   stop: 'it could not be stopped cleanly',
   ended: 'its program ended by itself',
-  beforeAcp: 'it was started before Claude Code members moved to ACP, so the service follows it no longer; it may still run as a background session outside the brigade',
+  beforeAcp: 'it was started before Claude Code members moved to ACP, so the service follows it no longer; it may still run as a background session outside the brigade until it is stopped',
 } as const
 
 export type FailedReason = keyof typeof FAILED
@@ -444,6 +446,8 @@ export const REFUSAL_NEXTS = {
   closing: 'Call again once the service has started again.',
   ended: 'Start a new member for the work, or leave it.',
   notHeld: 'Leave it, since this service cannot reach it, or ask the owner to stop it in the app it runs in.',
+  beforeAcpNoJob: 'Ask the owner to stop it with claude stop, or leave it.',
+  beforeAcpStop: 'Call stop again once, then ask the owner to stop it with claude stop.',
   self: 'Name another member: status names the live ones.',
   long: 'Send it in shorter parts.',
   held: 'Wait until it has read the messages it holds, then send again.',
