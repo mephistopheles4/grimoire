@@ -17,6 +17,7 @@ import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
 import { PAGE_HOLDER, messageOf, openSharedSound } from './phone-sound.ts';
+import { acceptOf } from './sound-socket.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
@@ -1681,4 +1682,8 @@ test('0044 contract amendment 2: a phone\'s t waits for the answer to the page\'
     pipe.close();
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('0044 S6.6, claim 12: the socket\'s accept is RFC 6455\'s, as a browser checks it (the RFC\'s own example)', () => {
+  assert.match(acceptOf('dGhlIHNhbXBsZSBub25jZQ==', 'chat'), /\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=\r\n/);
 });

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import type { Duplex } from 'node:stream'
 
 /** RFC 6455, 1.3: what the client's key is joined with for the accept. */
-const ACCEPT_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC11B85'
+const ACCEPT_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 export const MAX_FRAME = 64 * 1024
 /** RFC 6455, 5.5: a control frame carries at most 125 bytes. */
 export const MAX_CONTROL = 125
