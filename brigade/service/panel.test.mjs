@@ -18,7 +18,7 @@ import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { configDigest } from './ports.ts';
-import { openUsage } from './usage.ts';
+import { codexFigures, openUsage, readCodexUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -672,6 +672,92 @@ test('GRIM-240: Antigravity quota reads are shared and both groups have independ
   assert.equal(thirdParty.hours.percent, 0);
 });
 
+// --- Codex's plan, from its app server (GRIM-250) ---
+
+const SECOND = 1000;
+const FAKE_SERVER = join(import.meta.dirname, 'fake-app-server.mjs');
+/** Reads through the stand-in for `codex app-server`, in one of its modes. */
+async function readThroughFake(mode, resets, pidFile = '') {
+  const before = { FAKE_CODEX: process.env.FAKE_CODEX, FAKE_RESETS: process.env.FAKE_RESETS, FAKE_PID: process.env.FAKE_PID };
+  Object.assign(process.env, { FAKE_CODEX: mode, FAKE_RESETS: String(resets), FAKE_PID: pidFile });
+  try {
+    return await readCodexUsage(work, [process.execPath, FAKE_SERVER])();
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+test('GRIM-250: the app server is asked after the handshake, and only its figures are kept', async () => {
+  const resets = Math.floor(Date.now() / SECOND) + 3600;
+  const reading = await readThroughFake('ok', resets);
+  assert.ok(Math.abs(reading.readAt - Date.now()) < 10 * SECOND);
+  assert.deepEqual({ ...reading, readAt: 0 }, { readAt: 0, hours: { percent: 70, resetsAt: resets * SECOND }, week: { percent: 29, resetsAt: (resets + 6000) * SECOND } });
+  assert.deepEqual((await readThroughFake('empty', resets)).hours, { percent: 70, resetsAt: resets * SECOND }, 'an empty first read is asked again');
+  assert.equal(await readThroughFake('refuse', resets), undefined);
+  assert.equal(await readThroughFake('exit', resets), undefined);
+});
+
+test('GRIM-250: the app server is ended once it has answered, and a flood of output ends the read', async () => {
+  const resets = Math.floor(Date.now() / SECOND) + 3600;
+  const pidFile = join(work, 'fake-codex.pid');
+  assert.equal((await readThroughFake('hang', resets, pidFile)).hours.percent, 70);
+  const pid = Number(readFileSync(pidFile, 'utf8'));
+  const isRunning = () => { try { return process.kill(pid, 0); } catch { return false; } };
+  for (let wait = 0; isRunning() && wait < 50; wait++) await new Promise(done => setTimeout(done, 100));
+  assert.equal(isRunning(), false, 'no app server is left running');
+  const started = Date.now();
+  assert.equal(await readThroughFake('flood', resets), undefined);
+  assert.ok(Date.now() - started < 10 * SECOND, 'past 256 KiB the read ends, well before the 15 s limit');
+});
+
+test('GRIM-250: of an answer, the codex bucket counts, and a window it cannot place or trust is left out', () => {
+  const window = (usedPercent, windowDurationMins, resetsAt = 2000) => ({ usedPercent, windowDurationMins, resetsAt });
+  const codex = { limitId: 'codex', primary: window(10, 300), secondary: window(20, 10080) };
+  const other = { limitId: 'codex_other_model', primary: window(99, 300), secondary: window(99, 10080) };
+  assert.deepEqual(codexFigures({ rateLimits: other, rateLimitsByLimitId: { codex, other } }, 5), { readAt: 5, hours: { percent: 10, resetsAt: 2000 * SECOND }, week: { percent: 20, resetsAt: 2000 * SECOND } });
+  assert.equal(codexFigures({ rateLimits: other, rateLimitsByLimitId: null }, 5), undefined);
+  assert.deepEqual(codexFigures({ rateLimits: { primary: window(10, 300) } }, 5), { readAt: 5, hours: { percent: 10, resetsAt: 2000 * SECOND } });
+  for (const primary of [window(10, 60), window(101, 300), window(-1, 300), window(10, 300, null), window(10, 300, 0), window('10', 300), null])
+    assert.equal(codexFigures({ rateLimits: { limitId: 'codex', primary } }, 5), undefined);
+  for (const answer of [undefined, null, 'x', {}]) assert.equal(codexFigures(answer, 5), undefined);
+});
+
+test('GRIM-250: the Codex plan stands beside the others, is read once in five minutes, and keeps the last figures until they reset', async t => {
+  const now = Date.parse('2026-12-06T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const hours = { percent: 12.5, resetsAt: now + 100 * MINUTE };
+  const week = { percent: 40, resetsAt: now + 5000 * MINUTE };
+  let reading = { readAt: now, hours, week };
+  let reads = 0;
+  const { plans, turn } = openUsage({ folder: at.folder, readCodex: async () => { ++reads; if (reading === 'throws') throw new Error('no'); return reading; } });
+  const codex = () => plans().filter(plan => plan.harness === 'codex');
+  assert.deepEqual(codex(), []);
+  await new Promise(setImmediate);
+  assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: false, readAt: now, hours, week }]);
+  assert.equal(reads, 1, 'one read is shared');
+  assert.equal(turn('codex', true), true);
+  t.mock.timers.setTime(now + 5 * MINUTE - 1);
+  codex();
+  assert.equal(reads, 1, 'no second read inside five minutes');
+  reading = 'throws';
+  t.mock.timers.setTime(now + 5 * MINUTE);
+  codex();
+  await new Promise(setImmediate);
+  assert.equal(reads, 2);
+  assert.deepEqual(codex()[0].hours, hours, 'a read that throws keeps the last figures');
+  reading = undefined;
+  t.mock.timers.setTime(hours.resetsAt + 1);
+  codex();
+  await new Promise(setImmediate);
+  assert.equal(reads, 3);
+  assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: true, readAt: now, week }], 'a failed read keeps an unexpired limit');
+  t.mock.timers.setTime(week.resetsAt + 1);
+  assert.deepEqual(codex(), []);
+});
+
 test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, and the service remembers what is open', () => withConfig(async config => {
   const now = Date.now();
   ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now, seven_day: { percent: 32, resetsAt: now + 9000 * MINUTE } });
@@ -680,13 +766,15 @@ test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, a
   const start = harness.start.bind(harness);
   harness.start = async (...given) => ({ ...(await start(...given)), job: '0000000a' });
   harness.listing = { source: configDigest(), read: async () => undefined };
-  const service = await serve();
+  const service = await serve({ readCodex: async () => ({ readAt: now, week: { percent: 40, resetsAt: now + 9000 * MINUTE } }) });
   const lead = await app();
   await run(lead, 'worker');
+  await lead.snapshot(); // It starts the Codex read, which the next one has.
   const { cards, usage } = await lead.snapshot();
   assert.equal(cards[0].graph.used, 90000);
-  assert.deepEqual(usage.map(({ name, isOpen }) => [name, isOpen]), [['Claude', false]]);
-  isRefused(await lead.press('panel_open_plan', { harness: 'codex', isOpen: true }), PANEL_REFUSALS.input);
+  assert.deepEqual(usage.map(({ name, isOpen }) => [name, isOpen]), [['Claude', false], ['Codex', false]]);
+  isRefused(await lead.press('panel_open_plan', { harness: 'gemini', isOpen: true }), PANEL_REFUSALS.input);
+  assert.deepEqual((await lead.press('panel_open_plan', { harness: 'codex', isOpen: false })).structuredContent, { isOpen: false });
   isRefused(await lead.press('panel_open_plan', { harness: 'claude', isOpen: 1 }), PANEL_REFUSALS.input);
   assert.deepEqual((await lead.press('panel_open_plan', { harness: 'claude', isOpen: true })).structuredContent, { isOpen: true });
   await service.close();

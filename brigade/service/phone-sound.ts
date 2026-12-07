@@ -10,7 +10,7 @@ import { connect } from 'node:net'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
 
-/** What the listener sends down: a line to play, or one to stop. */
+/** What the listener sends down: a line to play, or one to stop. `m` (muted) and `d` (dropped) go to their own callbacks. */
 export type Down = { wav: Buffer; line: number } | { stop: number }
 
 export type PhoneSound = {
@@ -26,6 +26,8 @@ export type PhoneSound = {
   leave(id: string): void
   /** Which phone holds the mic, if one does. */
   holder(): string | undefined
+  /** Whether the person's mute at the PC holds over the phone that holds the mic, as the listener said (S8.3). */
+  isMutedAtPc(): boolean
   close(): void
 }
 
@@ -58,16 +60,23 @@ function pipeOf(home: string): { pipe: string; token: Buffer } | undefined {
   }
 }
 
-export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
+export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = () => {}, connectMs = 2000 }: {
   home: string
   /** Sends what the listener sent down to the phone `id`. */
   down(id: string, what: Down): void
   /** The listener's end closed while `id` held the mic: voice ended at the PC (S8.5). */
   ended(id: string): void
+  /** The person's mute at the PC holds over `id`, the phone that holds the mic, or no longer does (S8.3). */
+  muted?(id: string, isMuted: boolean): void
+  /** The listener let `id` go after the quiet time, and it holds the mic no more (S8.3). */
+  dropped?(id: string): void
   connectMs?: number
 }): PhoneSound {
   let pipe: Socket | undefined
   let holder: string | undefined
+  let isMuted = false
+  /** The takes sent on this pipe: the listener's `m` and `d` name the one they are about (S8.2). */
+  let takes = 0
   let isClosed = false
 
   /** One join at a time: two takes at once share it. */
@@ -98,6 +107,7 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
         clearTimeout(late)
         socket.write(messageOf('k', at.token))
         pipe = socket
+        takes = 0
         read(socket)
         resolve(socket)
       })
@@ -117,7 +127,20 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
         held = held.subarray(5 + length)
         if (body.length < 4) return void socket.destroy()
         const line = body.readUInt32BE(0)
-        if (type === 'w') {
+        if (type === 'm') {
+          if (body.length !== 5 || body[4]! > 1) return void socket.destroy()
+          // The first 4 bytes are the take it is about: one about an earlier take crossed a newer one on the pipe, and is ignored.
+          if (body.readUInt32BE(0) !== takes || holder === undefined) continue
+          isMuted = body[4] === 1
+          muted(holder, isMuted)
+        } else if (type === 'd') {
+          if (body.length !== 4) return void socket.destroy()
+          if (body.readUInt32BE(0) !== takes || holder === undefined) continue
+          const was = holder
+          holder = undefined
+          isMuted = false
+          dropped(was)
+        } else if (type === 'w') {
           // A line with no phone to play it fails at once, and the listener goes on.
           if (holder === undefined) socket.write(messageOf('f', lineOf(line)))
           else down(holder, { wav: Buffer.from(body.subarray(4)), line })
@@ -133,6 +156,8 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
       const socket = await joinPipe()
       if (!socket || isClosed) return false
       holder = id
+      isMuted = false
+      takes += 1
       socket.write(messageOf('t', Buffer.from(tag, 'utf8')))
       return true
     },
@@ -148,12 +173,15 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
     leave(id) {
       if (id !== holder) return
       holder = undefined
+      isMuted = false
       if (pipe && !pipe.destroyed) pipe.write(messageOf('l'))
     },
     holder: () => holder,
+    isMutedAtPc: () => holder !== undefined && isMuted,
     close() {
       isClosed = true
       holder = undefined
+      isMuted = false
       pipe?.destroy()
       pipe = undefined
     },

@@ -73,8 +73,10 @@ export type PhoneOptions = {
   lookMs?: number
   /** Makes the join code at each `on`. Here for the tests. */
   newCode?(): string
-  /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. */
-  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number }
+  /** Here for the tests: shorter waits, more connections from one address than a phone may hold, and fewer bytes a phone may leave unread. */
+  limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number; unread?: number }
+  /** Here for the tests: wraps the mic's pipe, so a test can hold a take while it joins. */
+  wrapSound?(sound: PhoneSound): PhoneSound
 }
 
 export type PhoneAccess = {
@@ -237,17 +239,18 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const sockets = new Map<string, Set<Duplex>>()
   const connections = new Set<Socket>()
 
-  /** Sends one frame to every open socket of that phone. A phone that leaves a whole line unread is cut off. */
+  const maxUnread = options.limits?.unread ?? MAX_UNREAD
+  /** Sends one frame to every open socket of that phone. A phone that leaves a whole line unread is cut off (S7.5). */
   const toPhone = (id: string, frame: Buffer) => {
     for (const socket of sockets.get(id) ?? []) {
       if (socket.destroyed) continue
-      if (socket.writableLength > MAX_UNREAD) socket.destroy()
+      if (socket.writableLength > maxUnread) socket.destroy()
       else socket.write(frame)
     }
   }
   const textTo = (id: string, value: object) => toPhone(id, frameOf(0x1, Buffer.from(JSON.stringify(value), 'utf8')))
   // The mic of one phone at a time (S6.7, S8): its samples go to the listener, and the listener's lines come back to it.
-  const sound: PhoneSound | undefined = options.home === undefined ? undefined : openPhoneSound({
+  const madeSound: PhoneSound | undefined = options.home === undefined ? undefined : openPhoneSound({
     home: options.home,
     down(id, what: Down) {
       if ('wav' in what) {
@@ -257,7 +260,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       } else textTo(id, { stop: what.stop })
     },
     ended: id => textTo(id, { ended: true }),
+    // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
+    muted: (id, isMuted) => textTo(id, { mutedAtPc: isMuted }),
+    dropped: id => textTo(id, { dropped: true }),
   })
+  const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const mine = turn.then(work)
@@ -528,13 +535,21 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     return { data: { person: named.person, isGuest: named.isGuest } }
   }
 
-  /** A phone's view of the page, with who holds the mic (S6.7): this phone, another by its names, or none. */
+  /**
+   * A phone's view of the page, with who holds the mic (S6.7): this phone (with `isMutedAtPc` while the person's
+   * mute at the PC holds over it, S8.3), another phone by its names, or none. A phone marked **This is me** goes by the owner's display name and `(host)`, when one is set, as in the band's and the
+   * popup's lists (`shownPhones`, S6.8.3).
+   */
   function withMic(answer: object, phone: Phone): object {
     const data = (answer as { data?: unknown }).data
     if (sound === undefined || typeof data !== 'object' || data === null) return answer
     const holder = sound?.holder()
     const held = holder === undefined ? undefined : store.list().find(p => p.id === holder)
-    return { ...answer, data: { ...data, phoneMic: { isMine: holder === phone.id, ...(held && holder !== phone.id ? { who: `${held.person} on "${held.phone}"` } : {}) } } }
+    const owner = store.owner()
+    const person = held?.mine && owner ? `${owner} (host)` : held?.person
+    const isMine = holder === phone.id
+    const mic = { isMine, ...(isMine && sound.isMutedAtPc() ? { isMutedAtPc: true } : {}), ...(held && !isMine ? { who: `${person} on "${held.phone}"` } : {}) }
+    return { ...answer, data: { ...data, phoneMic: mic } }
   }
 
   // --- the WebSocket (S6.3, S7.5) ---
