@@ -249,8 +249,8 @@ test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel 
   assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true });
   assert.equal(burn.length, 30);
   assert.equal(burn.reduce((sum, tokens) => sum + tokens, 0), 500);
-  // The figure as a value, never as a substring: the record holds millisecond times and pids that can contain it (GRIM-262).
-  const leaves = value => (value && typeof value === 'object' ? Object.values(value).flatMap(leaves) : [value]);
+  // The figure as a value, never as a substring: the record holds millisecond times and pids that can contain it (GRIM-262). A pid is left out: one can be 35000.
+  const leaves = value => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, field]) => (key === 'pid' ? [] : leaves(field))) : [value]);
   assert.ok(!leaves(recordOf()).some(value => String(value) === '35000'), 'usage stays in memory for the panel');
   assert.doesNotMatch(await lead.call('read', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } }), /\b35000\b|gpt-test/);
   const other = { ...meta, [conversation]: '0a1b2c3d-0000-4000-8000-00000000000b' };
