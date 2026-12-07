@@ -79,6 +79,11 @@ export const PR_STATES: readonly PrState[] = ['open', 'draft', 'merged', 'closed
 /** A PR number as text: 1 to 7 digits. The tool's schema and the view module take this one pattern. */
 export const PR_NUMBER = /^[0-9]{1,7}$/
 
+/** Whether a value is a member id as the Brigade service makes it, 32 lower-case
+ *  hex characters: what a background card's `bgId` holds since GRIM-298. An
+ *  older card's `bgId` is a job id of another shape. */
+export const isMemberId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)
+
 /** A card's repository, owner/name and nothing else (spec 402, S5.6): the owner
  *  1 to 39 letters, digits and hyphens, not starting with a hyphen; the name 1
  *  to 100 letters, digits, `.`, `_` and `-`, not starting with `.` or `-`, so
@@ -892,7 +897,8 @@ export function matchRows(cards: readonly Card[], rows: readonly SessionRow[], n
     let found: SessionRow[]
     if (c.desktopId !== undefined) {
       found = anyHost ? byId(rows.filter(r => r.hostId === c.desktopId)) : byTitle(c.title)
-    } else if (c.bgId !== undefined) {
+    } else if (c.bgId !== undefined && !isMemberId(c.bgId)) {
+      // An older card's job id. A member id names a dispatch record, which no session file carries.
       found = byId(rows.filter(r => r.jobId === c.bgId))
     } else {
       found = byTitle(c.title)

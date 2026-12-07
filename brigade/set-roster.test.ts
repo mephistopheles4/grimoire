@@ -12844,6 +12844,24 @@ test("GRIM-76: the lead's message to that member ends its line; a subscription, 
   expect(waitNotes(w).length).toBe(1)
 })
 
+test("GRIM-298: a waiting member the service runs is named by its member id, and the service's send to that id ends its line", async ($, on) => {
+  const w = sendingWorld(on)
+  const answers: unknown[] = [{ result: 'refused', isError: true }, { result: 'delivered' }]
+  on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, () => answers.shift() as any)
+  const id = '0123456789abcdef'.repeat(2)
+  await start($)
+  await brigade($)
+  await call($, roster(card('plan-a', { status: 'idle', waitsOnLead: true, bgId: id })))
+  await turn($)
+  expect(waitNotes(w)[0]).toMatch(new RegExp(`plan-a \\(member ${id}\\)$`))
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await turn($)
+  expect(waitNotes(w).length).toBe(2)
+  await $.tool.call({ tool: 'mcp__plugin_grimoire_brigade__send', member: id, message: 'go on' })
+  await turn($)
+  expect(waitNotes(w).length).toBe(2)
+})
+
 test('GRIM-76: a send that fails keeps the line', async ($, on) => {
   const answer: Record<string, unknown> = {}
   const w = sendingWorld(on, answer)
@@ -13447,7 +13465,7 @@ test("spec 0006 C15: the poll hands the check the service's records: a carded Co
   expect(quietNotes(seen)).toEqual([])
   await w.clock.advance(20000)
   expect(quietNotes(seen).map(e => e.text)).toEqual([
-    'Brigade (plugin note): cx-carded, cx-alone went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
+    'Brigade (plugin note): cx-carded (member 00000000000000000000000000000001), cx-alone (member 00000000000000000000000000000002) went idle or stopped with no report since your last message. Ask each once, as head-chef\'s "Sending and idle notices" says. Before you ask a member the Brigade service runs, read what it wrote with the service\'s `read`.',
   ])
   await w.clock.advance(300000)
   expect(quietNotes(seen).length).toBe(1)

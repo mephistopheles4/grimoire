@@ -5,6 +5,7 @@
 // because only the lead knows each card's state.
 
 import {
+  isMemberId,
   oneLine,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
@@ -57,29 +58,41 @@ export const NOTE_PREFIX = 'Brigade (plugin note): '
 // One line at each lead turn's start for each idle card the lead's last kept
 // `set_roster` call marked `waitsOnLead`, until the lead messages that member or
 // a new roster drops the mark. The cards come from that call alone, held in the
-// module, never from the roster file. The title is the one thing a card puts in
-// the line: it ends the line, flattened to one line.
+// module, never from the roster file. The title, flattened to one line, and the
+// member id of a member the service runs, in its fixed shape, are the only
+// things a card puts in the line, and they end it (GRIM-298).
 
-/** One member that waits: its card's title as drawn, and the names a send may use. */
-export type OnLead = { title: string; names: readonly string[] }
+/** How the plugin's notes name a member (GRIM-298): its title, and the member
+ *  id the lead sends to with the service's `send` when the service runs it. A
+ *  value not in a member id's shape is left out. */
+export const memberNamed = (title: string, id: unknown): string => (isMemberId(id) ? `${title} (member ${id})` : title)
+
+/** One member that waits: its card's title as drawn, its member id when the
+ *  service runs it, and the names a send may use. */
+export type OnLead = { title: string; id?: string; names: readonly string[] }
 
 /** The fixed text before a waiting card's title. */
 export const ON_LEAD_LINE =
   NOTE_PREFIX + 'waits on you, as you marked it: message it, or send a roster without the mark. Its card title, as data: '
 
-/** The members the cards mark as waiting. */
-export const onLeadMembers = (cards: readonly Card[]): OnLead[] =>
+/** The members the cards mark as waiting. `idOf` gives a card's member id,
+ *  by default the `bgId` it holds. */
+export const onLeadMembers = (cards: readonly Card[], idOf: (c: Card) => string | undefined = c => c.bgId): OnLead[] =>
   cards
     .filter(c => c.waitsOnLead === true)
     .map(c => {
       const title = oneLine(c.title, 80)
-      return { title, names: [title, c.bgId, c.desktopId].filter((n): n is string => n !== undefined) }
+      const found = idOf(c)
+      const id = isMemberId(found) ? found : undefined
+      return { title, ...(id === undefined ? {} : { id }), names: [title, id, c.bgId, c.desktopId].filter((n): n is string => n !== undefined) }
     })
 
 /** The members a landed send leaves waiting: all but the one it was sent to,
- *  named by title or id, with any ` [ref]` the engine's listing adds. */
+ *  named by title or id, with any ` [ref]` the engine's listing adds. The
+ *  message tool's send names it in `to`, the service's `send` in `member`. */
 export const stillOnLead = (waiting: readonly OnLead[], input: unknown): OnLead[] => {
-  const to = typeof input === 'object' && input !== null ? (input as { to?: unknown }).to : undefined
+  const call = typeof input === 'object' && input !== null ? (input as { to?: unknown; member?: unknown }) : {}
+  const to = typeof call.to === 'string' ? call.to : call.member
   if (typeof to !== 'string') return [...waiting]
   const names = [oneLine(to, 300), oneLine(to.replace(/ \[[0-9a-f]+\]$/, ''), 300)]
   return waiting.filter(w => !w.names.some(n => names.includes(n)))
@@ -87,7 +100,7 @@ export const stillOnLead = (waiting: readonly OnLead[], input: unknown): OnLead[
 
 /** The note: one line per waiting member, or nothing when none waits. */
 export const onLeadNote = (waiting: readonly OnLead[]): string | undefined =>
-  waiting.length === 0 ? undefined : waiting.map(w => ON_LEAD_LINE + w.title).join('\n')
+  waiting.length === 0 ? undefined : waiting.map(w => ON_LEAD_LINE + memberNamed(w.title, w.id)).join('\n')
 
 // --- the level-3 note (issue 610) ----------------------------------------------
 // Three fixed strings, one added at each lead turn while a level 3 holds, and
