@@ -1,9 +1,11 @@
 # 0043: Claude Code members run through ACP
 
-A draft, revision 2. Thorough tier. Revision 2 takes in the spec pair's first
-round (executability-lens and unstated-lens, on GRIM-254). The security pair
-reads this revision next (S9). The lead reads it, and its approval is the
-owner's.
+A draft, revision 3. Thorough tier. Revision 2 took in the spec pair's first
+round, and revision 3 the second and final round: the spec pair and the
+security pair, on GRIM-254. No lens has read revision 3's changes; the
+security pair reads ticket 1's diff. Data-lens's high finding, a new flow of a
+Claude Code member's text, waits on the owner (S16.5). The lead reads it, and
+its approval is the owner's.
 
 Request: GRIM-254. The owner, by voice in the lead's chat on 2026-12-07,
 after the live probe: "Well then I think we should completely move Claude to
@@ -137,9 +139,11 @@ hooks (P6), and anything on macOS or Linux.
    with `programPath` (`ports.ts`), the finder the mod's start uses today, so
    what it accepts does not change: on Windows a program found only as a
    `.cmd` launcher refuses, as it does now. Before it runs the adapter it runs
-   `claude --version` and refuses one older than 2.1.328 (R1). It gives the
-   full path to the adapter as `CLAUDE_CODE_EXECUTABLE`, so a member runs the
-   installed version, not the adapter's.
+   `claude --version` and refuses one older than 2.1.328 (R1). It sets
+   `CLAUDE_CODE_EXECUTABLE` in the adapter's environment to the found
+   `claude`'s full path, so a member runs the installed version, not the
+   adapter's. The start's answer names that version beside the adapter's, so
+   a gap between them shows.
 5. **The trust check.** Today `claude --bg` refuses a folder the owner has not
    trusted; over the SDK Claude Code asks nothing, so the service looks, as it
    does for Codex. It uses `trust.ts`'s `isTrusted(folder, 'claude-code', home)`:
@@ -148,16 +152,28 @@ hooks (P6), and anything on macOS or Linux.
    with `hasTrustDialogAccepted` `true`, by an exact match of resolved paths,
    case-folded on Windows. A file that can't be read names no folder, so it
    refuses as an untrusted one does; `claudeTrust`'s words name both causes.
-6. **The environment** is that of every ACP agent (spec 0017, S4.10): the
-   service's own, without `GIT_` variables and without what tells a program
+6. **The environment** is the service's own, without what tells a program
    which Claude Code session it belongs to (`envFor()`, which moves from
    `claude.ts` to `acp.ts`), plus the member id and `CLAUDE_CODE_EXECUTABLE`.
-7. **The mode.** The service sets no mode: a member starts in the owner's
+   Unlike other ACP agents, a Claude Code member keeps the `GIT_` variables,
+   as a `claude --bg` member has them today: an identity or account that the
+   owner gives through them keeps reaching its commits and pushes.
+7. **The account.** The mod's start still passes its Claude Code config
+   folder, and a start whose folder is not the service's is still refused with
+   `REFUSALS.config`, so a member never runs under another account than its
+   lead's.
+8. **The mode.** The service sets no mode: a member starts in the owner's
    default mode, as a `claude --bg` member does today (M3). It asks for no
    other mode. The start's answer names the mode the session reports as
    current; when that is Bypass, it adds that no permission request will
    reach the lead. It does not refuse: today's start does not either.
-8. **The model and the effort** are set as for every ACP agent
+   - **Bypass stays off the list,** as `claude --bg` keeps it today:
+     `session/new` passes
+     `_meta.claudeCode.options.allowDangerouslySkipPermissions: false`, unless
+     the owner's default mode is Bypass, so no device or client can switch a
+     member to it mid-session. A `current_mode_update` to Bypass is named to
+     the lead in `status`.
+9. **The model and the effort** are set as for every ACP agent
    (spec 0017, S4.8): `start`'s model must be one the adapter offers, by its
    own id (M2).
 
@@ -170,21 +186,34 @@ hooks (P6), and anything on macOS or Linux.
 2. **The session.** `session/new` in the worktree, with the Brigade MCP server
    as for every ACP agent. The record keeps the session id, as for a Codex
    chat (`isChat`), for the pane's link and for a resume (S5.8).
+   `initialize` declares the client capability `session.notices`, so the
+   adapter sends its own notices (hook feedback, a model fallback, a Remote
+   Control that starts by the owner's settings) as `notice` updates, which the
+   service keeps nowhere, and not as the member's text.
 3. **Remote Control.** After the model and the effort, and before the start
    prompt, the service sends the prompt `/remote-control <name>`, `<name>`
    being the member's name (M4).
-   - **Its answer is the adapter's,** not the member's: every update between
-     sending that prompt and its answer goes to no message file and no
-     `read`.
+   - **It is the adapter's answer** only when that prompt's turn holds no
+     `tool_call` and no `usage_update`, and its text begins with the adapter's
+     fixed line "Remote Control is active." and holds an `https://claude.ai/`
+     address. Then that text goes to no message file, no `read`, no record,
+     no start log and no answer.
+   - **Anything else** is not the adapter's: a repository's own
+     `remote-control` command or skill takes the prompt from the adapter, and
+     its turn is the member's. Every update of such a turn goes to the
+     member's messages as any turn's does, and Remote Control counts as not
+     started.
    - **It failed** when the prompt gets an error, gets no answer within 30
-     seconds, or its text holds no `https://claude.ai/` address. A failed one
-     does not stop the start: its answer says that Remote Control did not
-     start, and the member runs without it.
+     seconds, or is not the adapter's answer. A failed one does not stop the
+     start: its answer says only that Remote Control did not start, and the
+     member runs without it. The adapter's error text goes to the service log
+     alone. The 30 seconds are the most a start gains from this step.
 4. **The start prompt** is the mod's fixed one, as the first prompt that the
    member's model sees, over stdio.
 5. **The answer** is an ACP start's (spec 0017, S4): the fetch, the base, the
-   install, and what was set, plus the adapter's version (R6), the mode
-   (S3.7) and whether Remote Control started. It names no job id. Spec 0031's
+   install, and what was set, plus the adapter's and Claude Code's versions
+   (R6, S3.4), the mode
+   (S3.8) and whether Remote Control started. It names no job id. Spec 0031's
    look for a session that may have started is not needed: the start knows.
 
 ## S5. A running member
@@ -192,7 +221,10 @@ hooks (P6), and anything on macOS or Linux.
 1. **`send`** is a `session/prompt`, with spec 0017, S4.6's first line, and
    wakes an idle member. Once GRIM-105's inbox is on main, a Claude Code
    member takes it as any ACP member does.
-2. **`read`** gives the member's message text, as for any ACP member.
+2. **`read`** gives the member's message text, as for any ACP member. That
+   is new for a Claude Code member, whose text the lead could not read before:
+   it includes its replies to what the owner types on a Remote Control device
+   and to a peer's `SendMessage`. S9.5 names where it goes.
 3. **The state** comes from the protocol, not a poll: `working` while a prompt
    is open, `idle` when it is answered. A turn that Claude Code starts by
    itself (R2), for a peer's `SendMessage`, a task notification or a wakeup,
@@ -208,11 +240,18 @@ hooks (P6), and anything on macOS or Linux.
    reason follows as the member's next message (spec 0033, S4.3). Only the
    owner allows (spec 0033, S5).
    - **One answered elsewhere.** When the adapter sends `$/cancel_request`
-     for a held request (R5), because its turn was cancelled or, if P2 shows it, because a Remote
-     Control device answered it, the service drops it, takes it off the
-     owner's list, and `status` tells the lead it was cancelled. This holds
+     for a held request (R5), the service can't tell whether its turn was
+     cancelled or, if P2 shows it, a Remote Control device answered it. It
+     stops holding it, keeps the answer on the record as `cancelled` with
+     `who: 'elsewhere'`, marks its owner's-list entry "answered elsewhere or
+     cancelled" instead of dropping it, logs the request's id and title in
+     `service.log`, and `status` tells the lead the same words. This holds
      for every ACP member. An answer always names its own request's id, so a
      deny never lands on another prompt.
+   - **If P2 shows that a Remote Control device can allow** a held request,
+     ticket 1 stops and brings it to the owner (S16.6): it would be an allow
+     outside spec 0033, S5, through a control this move takes away
+     (`denyInsteadOfPrompting`).
 6. **The card's figures** are an ACP member's: context from `usage_update`
    (M7), tokens burned from a prompt's answer or, failing that,
    `usage_update` (P4), model and effort from `configOptions`.
@@ -276,15 +315,17 @@ hooks (P6), and anything on macOS or Linux.
    commit, loads a `claude-code` record with no job id through its own Claude
    Code adapter: having no job, the member is marked `failed` with `crash`
    (`members.ts`, the load loop). So it shows as ended, and nothing is run for
-   it.
+   it. The one new record value, `who: 'elsewhere'` (S5.5), is checked
+   against the base loader in ticket 1; if the base refuses it, the record
+   keeps `who: 'timeout'` and the service log alone says "elsewhere".
 
 ## S9. Security and data
 
 The change matches no label on the sensitive-work list read narrowly (auth,
 crypto, data migrations): it moves how a member is run, not who it acts as,
-and it rewrites no stored data. It does move two controls and add a program,
-so the security pair reads this revision, with the threat model, and ticket
-1's diff.
+and it rewrites no stored data. It does move controls, add a program and a data
+flow, so the security pair read revision 2 with the threat model, and reads
+ticket 1's diff.
 
 1. **The folder trust check** moves from Claude Code into the service (S3.5).
    It refuses at least what `claude --bg` refused: the same list, with an
@@ -292,34 +333,70 @@ so the security pair reads this revision, with the threat model, and ticket
 2. **The permission route** moves from a hook with a backstop to the ACP
    route. Today's backstop (`denyInsteadOfPrompting`) denies when the service
    is gone; under ACP the member ends with the service, so nothing waits on a
-   person either.
+   person either. What the backstop also did, keep a Remote Control device
+   from answering a prompt, may go with it: P2 measures it, and S5.5 stops
+   the build if it does.
 3. **A new program** runs with the owner's account: the adapter, an npm
    package of the `agentclientprotocol` organisation that the owner installs
    and pins, with its install scripts off. It sees every prompt, tool call and
-   answer, as Codex's adapter does. A threat-model row names it beside
-   Codex's.
-4. **Remote Control** stays on for every Claude Code member, as the class
-   "Every background member runs with Remote Control on" already accepts. Two
-   things are new: the service, not a command line, turns it on (S4.3); and a
-   Remote Control device that answers a prompt the service holds now cancels
-   the held one (S5.5, P2).
-5. **What leaves:** nothing new off the machine. The member's text now also
-   lands in `messages/<id>.json`, as a Codex member's does; the
-   `docs/security/brigade.md` row for that file names Claude Code members.
+   answer, as Codex's adapter does. Only the top package is pinned; its
+   dependencies resolve at install, as for Codex's. A threat-model row names
+   both, as an open issue for the owner at the merge, beside Codex's.
+4. **Remote Control** stays on for every Claude Code member. The class "Every
+   background member runs with Remote Control on" names background members,
+   and these are no longer background sessions; the service, not a command
+   line, turns it on (S4.3); and a device that answers a held prompt cancels
+   it (S5.5). Ticket 4 rewrites the class as "every Brigade Claude Code
+   member, started over ACP" and brings that wording to the owner (S16.7).
+5. **A new flow of a member's text** (S5.2). A Claude Code member's whole
+   text, its replies to a Remote Control device's or a peer's messages
+   included, now reaches:
+   - `messages/<id>.json` in the service's data folder, as a Codex member's
+     does, where a Codex member's sandbox can read it (an open issue at the
+     base);
+   - the lead's transcript through `read`, and from there the lead's model
+     provider (Anthropic, or OpenAI or Google for a Codex or Antigravity
+     lead), the lead's Remote Control devices and Desktop's store;
+   - the pane, wherever it is drawn, the phone included.
+
+   At the base the same flow is open, not accepted, for Codex and Antigravity
+   members, and the pane's messages row waits for the owner at the merge. For
+   Claude Code members it is new. Ticket 4 names it in the threat model and
+   `docs/security/brigade.md` as open until the owner answers S16.5.
+6. **The adapter's log.** The last 4,000 characters of the adapter's stderr go
+   to `service.log` on a failure, as for every ACP agent. Ticket 1 reads one
+   failed start's log line once and says in its record what it held; a
+   secret in it stops the ticket.
+7. **The threat model's lines on Claude Code members** change in ticket 4:
+   folder trust by Claude Code's own check, state from `claude agents
+   --json`, the fixed settings, hook and backstop, that a Claude Code
+   member's programs never carry the member id (they now do), and that a deny
+   reaches it as its call's result.
 
 ## S10. Probes
 
 P2 to P4 and P6 run in ticket 1, by the session that builds it, before their
-claims are written. P1, P2's phone part and P5 need the owner and run in the
+claims are written. P1, P2's owner half and P5 need the owner and run in the
 owner's slot (S16.4). A probe that fails comes back to the lead.
+
+**Where the overnight probes run.** Never on the owner's settings or install.
+The building session runs a test copy of the service, with its own data
+folder and its own `settings.json`, naming an adapter it installs with S3.2's
+line in a scratch folder outside every repository; or the GRIM-254 probe
+script (on the item), against that adapter. A mode a probe needs is set on
+that probe's session alone, with `session/set_mode`, never in a settings file
+of the owner's. If the session's own permission checks refuse to start the
+adapter, as one did for the first probe, it stops and asks the lead.
 
 - **P1, the phone.** A member started through the service shows in the claude.ai
   session list on the phone and opens there.
-- **P2, a request in Manual mode.** With the owner's default mode set to
-  Manual for the probe, a command that needs a person reaches the service as
-  `session/request_permission`, and the lead's deny lands. The owner's part:
-  whether the phone shows the same prompt, and that answering it there sends
-  `$/cancel_request` (R5).
+- **P2, a request in Manual mode.** The probe's session is set to Manual
+  with `session/set_mode`; a command that needs a person reaches the service
+  as `session/request_permission`, and the lead's deny lands. The owner's
+  half, on a member whose session the lead set to Manual the same way: the
+  lead passes a request to the owner, the owner allows it with the pane's
+  press, and the command runs; and whether the phone shows a prompt the
+  service holds, and what answering it there does (R5, S5.5).
 - **P3, a peer's turn.** A `SendMessage` from another session to an idle member
   makes it `working`, then `idle` at the turn's end, by S5.3's rule.
 - **P4, usage.** Whether a prompt's answer carries `usage`.
@@ -339,7 +416,9 @@ owner's slot (S16.4). A probe that fails comes back to the lead.
 | A deny's reason in the tool's result (today's hook) against one ACP route | One route: the reason comes as the next message (S5.5) | Spec 0033 already accepts this for Codex and Antigravity, and it is cheap to change later (S16.2) |
 | The adapter's own Claude Code against the owner's | The owner's, by `CLAUDE_CODE_EXECUTABLE` (S3.4) | The lag the owner accepted shrinks to the adapter's own code; the CLI is never behind |
 | An install the plugin brings against the owner's | The owner's (S3.2) | As for Codex: the owner pins it, and the plugin adds no npm dependency |
-| A refusal of a Bypass start against today's behaviour | Today's: named in the answer, not refused (S3.7) | A Bypass member skips the lead today too; a refusal would be a new guard with no attacker in the threat model |
+| A refusal of a Bypass start against today's behaviour | Today's: named in the answer, not refused (S3.8) | A Bypass member skips the lead today too; a refusal would be a new guard with no attacker in the threat model |
+| Bypass offered mid-session against today's harness | Today's: Bypass stays off the list unless it is the owner's default (S3.8) | `claude --bg` offers no Bypass; keeping it off keeps a control the move would otherwise drop |
+| Today's `GIT_` variables against the ACP rule that drops them | Today's, for Claude Code members (S3.6) | Dropping them could make members commit and push as the owner instead of an identity the owner set |
 
 ## S12. Claims
 
@@ -349,14 +428,19 @@ owner's slot (S16.4). A probe that fails comes back to the lead.
    path, is refused, in `CLAUDE_CONFIG_DIR` when it is set; an unreadable
    file refuses every folder; a trusted one passes.
 3. The adapter's child gets `CLAUDE_CODE_EXECUTABLE` set to the found `claude`,
-   the member id, and none of `envFor()`'s session variables or `GIT_`
-   variables; the service sends no `session/set_mode`.
-4. A start sets the model and the effort, sends `/remote-control <name>`
-   before the start prompt, keeps the session id on the record, and answers
-   with no job id, with the adapter's version and the mode; nothing of the
-   `/remote-control` turn reaches a message file; a Remote Control prompt
-   that errs, times out or names no claude.ai address still starts the member
-   and says so; a Bypass mode is named in the answer.
+   the member id and the service's `GIT_` variables, and none of `envFor()`'s
+   session variables; the service sends no `session/set_mode`; `session/new`
+   passes `allowDangerouslySkipPermissions: false` unless the owner's default
+   mode is Bypass; a start with another config folder is refused with
+   `REFUSALS.config`.
+4. A start declares `session.notices`, sets the model and the effort, sends
+   `/remote-control <name>` before the start prompt, keeps the session id on
+   the record, and answers with no job id, with both versions and the mode;
+   a `notice` update reaches no message file; the adapter's "Remote Control
+   is active." answer reaches no message file, record, log or answer; a turn
+   with a tool call or usage, an error, a timeout or another text counts as
+   not started and its updates go to the messages; a Bypass mode is named in
+   the answer, and a later `current_mode_update` to Bypass in `status`.
 5. A `claude --version` older than 2.1.328 refuses with `claudeOld`.
 6. `send` to an idle Claude Code member prompts it and it goes `working`; a
    turn the agent starts with no prompt open makes it `working`, then `idle`
@@ -364,7 +448,9 @@ owner's slot (S16.4). A probe that fails comes back to the lead.
 7. A permission request from a Claude Code member is held as an ACP member's
    is; the lead's deny picks a reject option and the reason follows as the
    next message; `allow` from a lead is refused; a `$/cancel_request` for a
-   held request drops it from the record and the owner's list.
+   held request ends the hold, keeps `cancelled` with `who: 'elsewhere'`,
+   marks the owner's-list entry "answered elsewhere or cancelled", and logs
+   the id and title.
 8. `stop` cancels, ends the child and its programs, and unlocks the worktree.
 9. An old record with a job id loads as ended with the fixed note, and no
    `claude` run is made for it.
@@ -376,9 +462,11 @@ owner's slot (S16.4). A probe that fails comes back to the lead.
 12. The head chef's skill and contract name no `claude --bg`, job id,
     `claude attach` or `claude agents` for a member; `athanor run scan` on
     `skills/head-chef` is clean.
-13. (Live, by the building session) P2's lead half, P3, P4 and P6 pass against
-    a real service and the real adapter.
-14. (Live, the owner's slot) P1, P2's phone half and P5 pass.
+13. (Live, by the building session) P2's lead half, P3, P4 and P6 pass
+    against a test copy of the service and an adapter of its own (S10), and
+    a failed start's log line holds no secret (S9.6).
+14. (Live, the owner's slot) P1, P2's owner half (the owner's allow lands, and
+    the phone) and P5 pass.
 
 ## S13. Readiness
 
@@ -388,9 +476,10 @@ owner's slot (S16.4). A probe that fails comes back to the lead.
   stack, and `athanor run scan` is clean for ticket 4. Tests use the fake agent
   (`fake-agent.mjs`) as Codex's do; claims 1 to 12 each have a test, claim 13
   is the building session's live run and claim 14 the owner's.
-- **Stop and ask the lead** if P2, P3 or P6 fails, if the adapter can't be
-  given the owner's `claude`, or if a Claude-only path turns out to be needed.
-  A failed P1 or P5 goes to the owner (S16.3).
+- **Stop and ask the lead** if P2, P3 or P6 fails, if P2 shows a Remote
+  Control device can allow (S5.5), if the adapter's log held a secret, if the
+  adapter can't be given the owner's `claude`, or if a Claude-only path turns
+  out to be needed. A failed P1 or P5 goes to the owner (S16.3).
 - **The stack stays draft** until claim 14 passes, as stacked pull requests
   do until all of them are through Test. Until then a revert is one stack.
 
@@ -407,12 +496,14 @@ Stacked pull requests, bottom first; each keeps `athanor run check` green.
    the hook route, `MEMBER_SETTINGS`, spec 0031's outcome code and the
    job-id stop; with GRIM-105 on main, the inbox's Claude hooks too.
 3. **The mod and the pane** (S7.1 to S7.3, S7.5). Claim 11.
-4. **The head chef and the docs** (S7.4, S9.3, S9.5): the skill, its contract,
-   `docs/security/`, and the notes in specs 0017, 0031 and 0033 that point
-   here. Claim 12.
+4. **The head chef and the docs** (S7.4, S9.3 to S9.5, S9.7): the skill, its
+   contract, `docs/security/`, and the notes in specs 0017, 0031 and 0033
+   that point here. Claim 12.
 
-Claim 14 runs on the whole stack in the owner's slot, before it is marked
-ready. Tickets 3 and 4 can start beside ticket 2, once ticket 1 is up.
+Each ticket's base is the branch of the one before: 2 on 1, 3 on 2, 4 on 3.
+Tickets 3 and 4 may be built while 2 is still open, on 1's branch, and are
+rebased in that order before the stack is marked ready. Claim 14 runs on the
+whole stack in the owner's slot, before it is marked ready.
 
 ## S15. Deferred
 
@@ -440,6 +531,17 @@ confirms or changes it at the slot of S16.4.
    does not open it on Desktop: the owner decides whether to move anyway. The
    stack is still draft then, so not moving is closing it.
 4. **The owner's slot,** in the owner's next morning, after the stack is up as
-   drafts: install the adapter (S3.2), run P1, P2's phone half and P5 with a
-   member the lead starts, and answer 1 to 3. The lead names the slot to the
-   owner.
+   drafts: install the adapter (S3.2), run P1, P2's owner half and P5 with a
+   member the lead starts, and answer 1 to 3 and 5 to 7. The lead names the
+   slot to the owner.
+5. **The new flow of a member's text** (S9.5). Pick: build it, as Codex and
+   Antigravity members already have it, and carry it as open in the threat
+   model until the owner accepts or narrows it. Narrowing it later (say, no
+   text from a Remote Control or peer turn in `read`) is a change in one
+   place.
+6. **A Remote Control device that can allow** (S5.5), only if P2 shows it.
+   No pick: the build stops there, and the owner either accepts it in words,
+   with a threat-model line, or the spec closes it.
+7. **The Remote Control class's new wording** (S9.4). Pick: "every Brigade
+   Claude Code member, started over ACP", in ticket 4, for the owner to
+   confirm.
