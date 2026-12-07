@@ -20,7 +20,7 @@ import { createInterface } from 'node:readline';
 import { recordsFolder } from '../dispatch.ts';
 import { NOT_MAIN } from '../start.ts';
 import { isNewer } from './copies.ts';
-import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
+import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { ownOptions } from './shim.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
@@ -221,6 +221,21 @@ test('S3.2: a test copy has one place by whichever link it is reached, and the p
   assert.notEqual(own.address, installed.address);
   const records = testRoot => recordsFolder(join(home, '.claude'), { profile: home, home }, testRoot);
   assert.deepEqual([records(root), records()], [join(own.folder, 'records'), join(installed.folder, 'records')]);
+});
+
+test('spec 0039 claim 10: a copy with a .git at its root, outside the folders where Antigravity and Codex install plugins, is a test copy', () => {
+  const at = (...path) => join(work, 'copies-0039', ...path);
+  const copies = {
+    // Claude Code's installed copy keeps no .git; Antigravity's and Codex's do.
+    cli: [at('home', '.claude', 'plugins', 'cache', 'm', 'grimoire', '1'), false, false],
+    antigravity: [at('home', '.gemini', 'config', 'plugins', 'grimoire'), true, false],
+    codex: [at('home', '.codex', 'plugins', 'cache', 'm', 'grimoire', '1'), true, false],
+    unpacked: [at('home', 'unpacked'), false, false],
+    checkout: [at('home', 'src', 'grimoire'), true, true],
+    worktree: [at('home', 'src', 'grimoire', '.claude', 'worktrees', 'w'), true, true],
+  };
+  for (const [root, git] of Object.values(copies)) mkdirSync(git ? join(root, '.git') : root, { recursive: true });
+  for (const [name, [root, , isTest]] of Object.entries(copies)) assert.equal(isTestCopy(root, at('home')), isTest, name);
 });
 
 test('S3.3 and S3.5: the entry file takes the member id from its flag, and with none from its environment', () => {
