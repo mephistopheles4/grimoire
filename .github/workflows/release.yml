@@ -4,8 +4,8 @@
 # Conventional Commit subjects since the last release (each one a squashed pull
 # request's title, which pr-title.yml holds) and keeps one release pull request
 # open that moves the version in the three plugin manifests and in
-# .release-please-manifest.json. Merging that pull request, through the queue
-# like any other, is the release: release-please then tags it and makes a
+# .release-please-manifest.json. Merging that pull request, like any other,
+# is the release: release-please then tags it and makes a
 # GitHub release. Its config is release-please-config.json.
 #
 # **The workflow's own token, nothing stored.** No app, no key, no secret, no
