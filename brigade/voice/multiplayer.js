@@ -1,6 +1,6 @@
 // Multiplayer voice on the PC's page (docs/spec/0034-incantation-from-a-phone.md, S4.1 and S4.6): the
 // QR button beside Stop voice, and its popup with the switch, the warning, the QR code of the join
-// address and who has joined. Only the page that a Claude Code chat opened on 127.0.0.1 has it: the
+// address and who has joined, each with Remove. Only the page that a Claude Code chat opened on 127.0.0.1 has it: the
 // app's page and a phone's page are assembled without this file, and the phone listener refuses
 // `voice_multiplayer`. The popup draws with the page's own `h` and `fill`, as text alone, and the QR
 // code is a path from qr.js. Names are what each person typed.
@@ -36,6 +36,7 @@ function createMultiplayer(given) {
   let nameSaid = ''; // why the last Save did not save
   let busy = false;
   let said = ''; // what went wrong with the last press
+  const removing = new Set(); // the handles of phones whose Remove has no answer yet (S4.6)
   let copied = false;
   let qrFor = '';
   let qr = { size: 0, path: '' };
@@ -53,7 +54,7 @@ function createMultiplayer(given) {
   /** Takes an answer of the service's, keeping only what the popup draws. */
   function take(data) {
     if (typeof data?.isOn !== 'boolean') return false;
-    const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string') : [];
+    const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
     state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined };
@@ -93,6 +94,18 @@ function createMultiplayer(given) {
     redraw();
   }
 
+  /** **Remove** (S4.6, revision 16): disconnects that phone, as `/incantation phone disconnect` does; its row says so until the answer comes. */
+  async function remove(ref) {
+    if (removing.has(ref)) return;
+    removing.add(ref);
+    said = '';
+    redraw();
+    const { data, refused } = await call('voice_multiplayer', { remove: ref });
+    removing.delete(ref);
+    if (!take(data)) said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
+    redraw();
+  }
+
   /** The address with the join code after '#', which the phone's page reads and no request carries. */
   const joinLink = () => (state.code ? `${state.link}#join=${state.code}` : state.link);
 
@@ -128,6 +141,32 @@ function createMultiplayer(given) {
       h('p', { class: 'small soft' }, "Scan it with the phone's camera: the code comes with it. Or open the address and type the code. The phone warns about the certificate about once a week: go past it to join."));
   }
 
+  // The phone of the Joined rows: the same drawn sign as a phone's line in What was said (I34).
+  const PHONE = 'M5.2 1.6h5.6a1 1 0 0 1 1 1v10.8a1 1 0 0 1-1 1H5.2a1 1 0 0 1-1-1V2.6a1 1 0 0 1 1-1M7 12.2h2';
+
+  /** Who has joined (S4.6): each phone on a row with its person, its own name and Remove; the owner's own marked `(host)`. */
+  function joinedList(joined) {
+    return h('section', { key: 'joined', class: 'joined', 'aria-labelledby': 'joined-title' },
+      h('h3', { id: 'joined-title' }, 'Joined', joined.length > 0 && h('span', { class: 'count' }, String(joined.length))),
+      joined.length === 0
+        ? h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet. Each person who joins shows here with their name.')
+        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, host, ref }) => {
+          // `(host)` holds brackets, which no name can: a look-alike name never reads as the owner (S6.8.3).
+          const who = `${person}${host === true ? ' (host)' : ''}`;
+          const isGoing = removing.has(ref);
+          return h('li', { key: ref, class: isGoing ? 'going' : '' },
+            h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: PHONE })),
+            h('div', { class: 'grow' },
+              h('p', { class: 'who' }, h('span', { dir: 'auto' }, person), host === true && h('span', { class: 'soft' }, ' (host)')),
+              h('p', { class: 'small soft device', dir: 'auto' }, phone)),
+            h('button', {
+              type: 'button', class: 'text-button remove', 'aria-label': `Remove ${who} on “${phone}”`,
+              'aria-disabled': isGoing || busy ? 'true' : undefined, onclick: () => remove(ref),
+            }, isGoing ? 'Removing' : 'Remove'));
+        })),
+      joined.length > 0 && h('p', { key: 'mine', class: 'small soft' }, 'To mark your own phone, type /incantation phones in the chat.'));
+  }
+
   function body() {
     const { isOn, link, why, joined } = state;
     return [
@@ -135,40 +174,31 @@ function createMultiplayer(given) {
         h('h2', { id: 'multiplayer-title' }, 'Multiplayer voice'),
         h('button', {
           key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
-          'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
+          'aria-describedby': 'multiplayer-caution', 'aria-disabled': busy || why === 'unsupported' ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
-        h('div', { key: 'caution', class: 'caution' },
-          h('p', { class: 'strong' }, 'Anyone on this Wi-Fi who has the code can join while it is on.'),
-          h('ul', {},
-            h('li', {}, 'They scan the QR code, or open the address and type the code, and talk to this session. Each time you turn it on, the code is new.'),
-            h('li', {}, 'Their words steer the chat, and the chat can run commands on this PC.'),
-            h('li', {}, 'Each line they say comes in with their name. Only a phone you mark as yours speaks as you.'))),
-        h('div', { key: 'owner', class: 'owner' },
-          h('label', { for: 'owner-name' }, 'Your name'),
-          h('div', { class: 'owner-row' },
-            h('input', {
-              id: 'owner-name', class: 'find', autocomplete: 'off', maxlength: '32', placeholder: 'the owner', value: typed,
-              oninput: event => {
-                typed = event.target.value;
-                isTyping = true;
-              },
-              onkeydown: event => event.key === 'Enter' && save(),
-            }),
-            h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
-          h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
-          nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
+        // The up-front notice, in one sentence by the owner's ask (S4.6, revision 16).
+        h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
+          'Anyone on this Wi-Fi with the code can join, and their words steer the chat, which can run commands on this PC.'),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
         isOn && !why && link && code(link),
-        isOn && !why && h('div', { key: 'joined', class: 'joined' },
-          h('h3', {}, 'Joined'),
-          h('ul', {}, joined.length === 0
-            ? h('li', { class: 'soft small' }, 'Nobody yet. Each person who joins shows here with their name.')
-            // `(host)` holds brackets, which no name can: a look-alike name never reads as the owner (S6.8.3).
-            : joined.map(({ person, phone, host }, i) => h('li', { key: `p${i}` }, h('span', { class: 'who', dir: 'auto' }, `${person}${host === true ? ' (host)' : ''} on “${phone}”`)))),
-          joined.length > 0 && h('p', { class: 'small soft' }, 'To disconnect one, or to mark your own phone, type /incantation phones in the chat.')),
+        isOn && !why && joinedList(joined),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
+      h('div', { key: 'owner', class: 'owner' },
+        h('label', { for: 'owner-name' }, 'Your name'),
+        h('div', { class: 'owner-row' },
+          h('input', {
+            id: 'owner-name', class: 'find', autocomplete: 'off', maxlength: '32', placeholder: 'the owner', value: typed,
+            oninput: event => {
+              typed = event.target.value;
+              isTyping = true;
+            },
+            onkeydown: event => event.key === 'Enter' && save(),
+          }),
+          h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
+        h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
+        nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
     ];
   }
@@ -213,13 +243,5 @@ function createMultiplayer(given) {
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Multiplayer voice')),
-    /** The page's own notice while it is on (S4.6), with the address, and a way to turn it off. */
-    notice: () =>
-      state.isOn && h('div', { key: 'multi-on', class: 'multi-on', role: 'status' },
-        h('span', { class: 'dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'grow' }, state.why
-          ? `Multiplayer is on, but ${WHY[state.why][0].toLowerCase()}${WHY[state.why].slice(1)}`
-          : ['Multiplayer is on. People on this Wi-Fi who have the code can join this session at ', h('span', { class: 'line' }, state.link ?? ''), ` and talk to it. ${state.joined.length === 0 ? 'Nobody has joined yet.' : `${state.joined.length} joined.`}`]),
-        h('button', { key: 'off', type: 'button', class: 'text-button', 'aria-disabled': busy ? 'true' : undefined, onclick: flip }, 'Turn off')),
   };
 }

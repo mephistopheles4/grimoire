@@ -130,8 +130,8 @@ const MAX_BODY = 64 * 1024
 const MAX_WRONG_CODES = 10
 const WRONG_CODES_MS = 60 * 1000
 
-/** What a phone may call (S7.6). `voice_start` is not here: a phone cannot start voice. */
-const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute', 'voice_stop'])
+/** What a phone may call (S7.6). `voice_start` and `voice_stop` are not here: a phone neither starts nor stops this computer's voice; its door leaves the room. */
+const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_mute'])
 /** The acts of `voice_mute` a phone may ask for. Each mute is one device's (S8.3): a phone mutes only itself, on its own page, so it neither mutes nor unmutes this computer's mic. */
 const PHONE_ACTS = new Set(['mute-voice', 'unmute-voice'])
 

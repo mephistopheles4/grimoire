@@ -46,9 +46,10 @@ export type VoiceBrowserOptions = {
   home?: string
   /**
    * Multiplayer voice for this computer's page (docs/spec/0034-incantation-from-a-phone.md, S4.1): what it is now, or it
-   * turned on or off, or the owner's display name saved (S6.8.1), as the page draws it; or why the name was not saved.
+   * turned on or off, or the owner's display name saved (S6.8.1), or a joined phone removed by its handle (S4.6), as the page
+   * draws it; or why the name was not saved.
    */
-  multiplayer?(change: { isOn?: boolean; owner?: string }): Promise<Multiplayer | { refused: string }>
+  multiplayer?(change: { isOn?: boolean; owner?: string; remove?: string }): Promise<Multiplayer | { refused: string }>
   /** The owner's display name, or undefined for none (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
   ownerName?(): string | undefined
   /** The service's state folder, where the page's port is kept (docs/spec/0044-incantation-hears-through-the-page.md, S7.2). With none, a new port at each link. */
@@ -70,13 +71,17 @@ export const PAGE_MIC_DEFAULTS: Readonly<Record<string, readonly string[]>> = { 
 /** What the page may name as its engine. */
 const ENGINE = /^[a-z]{1,16}$/
 
-/** What the popup draws of phone access: names alone, no address or key of a phone. */
+/** What the popup draws of phone access: names and a handle alone, no address, store id or key of a phone. */
 export type Multiplayer = {
   /** The join code, for this computer's page alone (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
   code?: string
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
-  isOn: boolean; link?: string; why?: string; joined: { person: string; phone: string; host?: true }[] }
+  isOn: boolean; link?: string; why?: string
+  /** Each joined phone, with the handle **Remove** sends back (S4.6). */
+  joined: { person: string; phone: string; host?: true; ref: string }[] }
+/** A handle of S4.6, as the service makes it. */
+const REF = /^[0-9a-f]{16}$/
 
 /** How long a page's call waits for voice to start or end, and how often it looks. */
 const NEXT_MS = 9 * 1000
@@ -285,11 +290,13 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
       case 'voice_multiplayer':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
       {
-        const { owner } = (inputs ?? {}) as Args
+        const { owner, remove } = (inputs ?? {}) as Args
         if (!multiplayer || (isOn !== undefined && typeof isOn !== 'boolean')) return { refused: VOICE_PAGE_SAYS.tool }
-        // The name alone, or the switch alone: one press changes one thing (S6.8.1).
-        if (owner !== undefined && (typeof owner !== 'string' || owner.length > MAX_OWNER || isOn !== undefined)) return { refused: VOICE_PAGE_SAYS.tool }
-        const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }) })
+        // The name alone, the switch alone or one Remove alone: one press changes one thing (S6.8.1, S4.6).
+        if ([isOn, owner, remove].filter(one => one !== undefined).length > 1) return { refused: VOICE_PAGE_SAYS.tool }
+        if (owner !== undefined && (typeof owner !== 'string' || owner.length > MAX_OWNER)) return { refused: VOICE_PAGE_SAYS.tool }
+        if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return { refused: VOICE_PAGE_SAYS.tool }
+        const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) })
         return 'refused' in answer ? answer : { data: answer }
       }
       default:
