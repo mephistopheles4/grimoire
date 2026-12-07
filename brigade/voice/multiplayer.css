@@ -37,3 +37,7 @@
 @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
+.owner label { display: block; font-weight: 600; margin-bottom: 4px; }
+.owner-row { display: flex; gap: 6px; }
+.owner-row .find { flex: 1; min-width: 0; }
+.owner .small { margin-top: 4px; }
