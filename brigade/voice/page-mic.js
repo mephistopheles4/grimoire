@@ -7,9 +7,10 @@
 // ending, a phone taking the mic, the listener's let-go or a closed socket, and sends nothing more.
 //
 // `call(tool, inputs, isPoll)` is the page's own call to its server; `changed()` draws the page again.
-function createPageMic({ call, changed }) {
+function createPageMic(given) {
   'use strict';
 
+  const { call, changed } = given;
   /** 20 ms of 16 kHz samples (S5.1). */
   const SAMPLES = 320;
   const SECOND = 1000;
