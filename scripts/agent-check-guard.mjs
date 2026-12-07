@@ -30,7 +30,9 @@ import { pathToFileURL } from 'node:url';
 
 // The refusal. Fixed text: nothing from the command is echoed into it, so a
 // token in the command cannot come back out through it.
+// What failed, then the step (AGENTS.md, "Refusals"): one text, as a deny reason is.
 export const REFUSAL = [
+  'Refused: the host check does not run while athanor works.',
   'Run the check with `athanor run check` first.',
   'Brigade\'s tests run with `athanor run brigade`, and one test file with `athanor run \'--\' node --test <file>` (the quotes keep PowerShell from dropping the `--`; Bash reads it the same).',
   'The host check, `node scripts/check.mjs`, is the fallback only when athanor is missing or its run produces no result (exit 124, 125 or 137).',

@@ -10,7 +10,7 @@ import { rmdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { EFFORTS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
+import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, resolveProgram, samePath, startPrompt } from '../start.ts'
 import type { Inputs } from '../start.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
 import { envFor } from './claude.ts'
@@ -45,8 +45,10 @@ const NOT_SIGNED_IN = -32000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
-const START_AGAIN = 'Its worktree and branch stay, so start it again under another name.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
+/** The name the service gives its own server in a member's session, which an agent puts before each of its tools' names. */
+const BRIGADE = 'brigade'
+
 const FROM_SERVICE = "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:"
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
@@ -60,7 +62,7 @@ export function acpHarnesses({ agents }: Settings, data: string, home = homedir(
 
 /** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
 export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
-  acpAdapter(command, { folderRefusal: folder => trustRefusal(folder, home), mode: 'auto', pauseMs })
+  acpAdapter(command, { folderRefusal: folder => trustRefusal(folder, home), mode: 'auto', pauseMs, allowsCodeTools: true })
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
@@ -156,6 +158,11 @@ type Own = {
   pauseMs?: number
   /** The owner can open its sessions as chats in an app, so the record keeps which one is the member's. */
   isChat?: boolean
+  /**
+   * The service allows a request for a member code tool itself, once (docs/spec/0039-brigade-code-tools-allowed.md, S5),
+   * by the tool's name in the request alone, as Antigravity joins it: `mcp_<server>_<tool>`.
+   */
+  allowsCodeTools?: boolean
 }
 
 export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
@@ -240,7 +247,8 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       resolve(new AgentEnded(code ?? by))
     })
   })
-  const agent = talk(child, ended, events)
+  const allowed = new Set(own.allowsCodeTools ? MEMBER_CODE_TOOLS.map(tool => `mcp_${BRIGADE}_${tool}`) : [])
+  const agent = talk(child, ended, events, allowed)
 
   /** Set once the service ends it, so that its end is no news. */
   let isStopped = false
@@ -276,7 +284,11 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     isIdle = false
     agent.newParagraph()
     agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
-      () => {
+      ({ usage }) => {
+        const { totalTokens, cachedReadTokens } = object(usage)
+        const total = tokenCount(totalTokens)
+        const cached = cachedReadTokens === undefined ? 0 : tokenCount(cachedReadTokens)
+        if (total !== undefined && cached !== undefined && cached <= total) events.burned(total - cached)
         isIdle = true
         events.state('idle')
       },
@@ -306,15 +318,15 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
         clientInfo: { name: SERVER_NAME, version: VERSION },
       })
       if (protocolVersion !== PROTOCOL) throw new AgentError('PROTOCOL')
-      const brigade = { name: 'brigade', command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
+      const brigade = { name: BRIGADE, command: process.execPath, args: [MAIN, `--member=${id}`], env: [] }
       const { sessionId, modes, configOptions } = await agent.ask('session/new', { cwd: worktree, mcpServers: [brigade] })
       if (typeof sessionId !== 'string') throw new AgentError('NO_SESSION')
       agent.session = sessionId
       if (own.isChat) events.session(sessionId)
-      said = await setChoices(agent, configOptions, input)
+      said = await setChoices(agent, configOptions, input, events)
       const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
-      if (own.needsMode && !isTaken) throw new StartFailed('mode', START_AGAIN)
+      if (own.needsMode && !isTaken) throw new StartFailed('mode')
     })
     if (own.pauseMs) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
@@ -352,6 +364,16 @@ async function within(ms: number, signal: AbortSignal, work: () => Promise<void>
 
 type Choice = { id: unknown; current: unknown; values: string[] }
 
+/** Report only selections that the adapter identifies as current. */
+function showChoices(options: unknown, events: Events): void {
+  const model = choiceIn(options, 'model')
+  const effort = choiceIn(options, 'thought_level')
+  const settings = [model, effort].flatMap(choice =>
+    typeof choice?.current === 'string' && choice.values.includes(choice.current) ? [choice.current] : [],
+  ).join(', ')
+  events.settings(settings)
+}
+
 /** What an agent lets its client choose, by its list of settings: only the values a start can ask for, and no choice where it has none of those. */
 function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): Choice | undefined {
   const option = list(configOptions).map(object).find(option => option.type === 'select' && (option.category ?? option.id) === category)
@@ -361,16 +383,16 @@ function choiceIn(configOptions: unknown, category: 'model' | 'thought_level'): 
 }
 
 /** Sets the model and then the effort, where the agent offers them, and answers what the start says of it. */
-async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs): Promise<string> {
+async function setChoices(agent: Agent, configOptions: unknown, { model, effort }: Inputs, events: Events): Promise<string> {
   let options = configOptions
   const set = async ({ id }: Choice, value: string) => {
     const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value }).catch(problem => {
-      throw problem instanceof AgentError ? new StartFailed('unset', START_AGAIN) : problem
+      throw problem instanceof AgentError ? new StartFailed('unset') : problem
     })
     options = (await Promise.race([answer, sleep(SET_MS, undefined, { ref: false })]))?.configOptions
   }
   const confirm = (category: 'model' | 'thought_level', value: string) => {
-    if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset', START_AGAIN)
+    if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset')
   }
 
   const models = choiceIn(options, 'model')
@@ -378,7 +400,7 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
     if (!models.values.includes(model)) {
       const shown = models.values.slice(0, SHOWN_MODELS).join(', ')
       const rest = models.values.length - SHOWN_MODELS
-      throw new StartFailed('model', `It offers: ${shown}${rest > 0 ? `, and ${rest} more` : ''}. ${START_AGAIN}`)
+      throw new StartFailed('model', `It offers: ${shown}${rest > 0 ? `, and ${rest} more` : ''}.`)
     }
     await set(models, model)
     confirm('model', model)
@@ -386,12 +408,13 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
   // The efforts are those of the model that was just set.
   const efforts = choiceIn(options, 'thought_level')
   if (efforts) {
-    if (!efforts.values.includes(effort)) throw new StartFailed('effort', `It offers: ${efforts.values.join(', ')}. ${START_AGAIN}`)
+    if (!efforts.values.includes(effort)) throw new StartFailed('effort', `It offers: ${efforts.values.join(', ')}.`)
     await set(efforts, effort)
     if (models) confirm('model', model)
     confirm('thought_level', effort)
   }
 
+  showChoices(options, events)
   if (models && efforts) return `Model ${model} and effort ${effort} are set.`
   if (models) return `Model ${model} is set. Effort was not passed: this harness offers none for it.`
   if (efforts) return `Effort ${effort} is set. Model was not passed: this harness takes its own.`
@@ -413,9 +436,10 @@ type Agent = {
 const object = (value: unknown): Message => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Message) : {})
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 const numberOf = (value: unknown): number | undefined => (Number.isInteger(value) ? (value as number) : undefined)
+const tokenCount = (value: unknown): number | undefined => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined)
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): Agent {
+function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, allowed: ReadonlySet<string> = new Set()): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: NodeJS.ReadableStream; stderr: NodeJS.ReadableStream }
   const open = new Map<unknown, { resolve(result: Message): void; reject(problem: Error): void }>()
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
@@ -481,10 +505,20 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
 
   function update({ sessionId, update: given }: Message): void {
     const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)
-    if (kind === 'agent_message_chunk' && sessionId === agent.session) {
+    const isOwn = typeof sessionId === 'string' && sessionId === agent.session
+    if (isOwn && kind === 'usage_update') {
+      const used = tokenCount(fields.used)
+      const full = tokenCount(fields.size)
+      if (used !== undefined && full !== undefined && full > 0) events.context(used, full)
+    } else if (isOwn && kind === 'config_option_update') {
+      if (Array.isArray(fields.configOptions)) showChoices(fields.configOptions, events)
+    } else if (isOwn && kind === 'agent_message_chunk') {
       const { type, text } = object(fields.content)
       if (type !== 'text' || typeof text !== 'string' || text === '') return
-      events.text(text, isGap)
+      const isStart = !hasSaid || isGap
+      const piece = isStart ? text.replace(/^(?:[ \t]*\r?\n)+/, '') : text
+      if (piece === '' || (isStart && piece.trim() === '')) return
+      events.text(piece, isGap)
       isGap = false
       hasSaid = true
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {
@@ -498,6 +532,12 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     const given = object(params.toolCall)
     const { kind, title, rawInput, locations, content } = { ...calls.get(given.toolCallId), ...given }
     const options = list(params.options).map(object)
+    // Spec 0039, S5: a member code tool, named in the request itself, never in a call told of before, is allowed once.
+    const once = options.find(option => option.kind === 'allow_once')
+    if (typeof given.name === 'string' && allowed.has(given.name) && once) {
+      write({ id, result: { outcome: { outcome: 'selected', optionId: once.optionId } } })
+      return
+    }
     events.asks({
       kind: words(kind) || 'other',
       title: words(title),

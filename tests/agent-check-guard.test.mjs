@@ -94,7 +94,8 @@ for (const tool of ['Bash', 'PowerShell']) {
     test(`${tool}: ${JSON.stringify(form)} is refused while athanor is present`, async () => {
       const out = await ask(form, { tool });
       assert.ok(out, 'expected a refusal');
-      assert.match(out.reason, /athanor run check/);
+      // What failed, then the step (AGENTS.md, "Refusals").
+      assert.match(out.reason, /^Refused: the host check does not run while athanor works\. Run the check with `athanor run check` first\./);
       for (const code of ['124', '125', '137']) assert.match(out.reason, new RegExp(code));
     });
   }

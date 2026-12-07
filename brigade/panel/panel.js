@@ -118,7 +118,7 @@
     if (of !== ui || hasEnded) return;
     if (isOver) return end();
     refusal = refused;
-    if (refused === LEAD_GONE && lead !== undefined) return change();
+    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) return change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
       return render();
@@ -729,7 +729,7 @@
     return h('dl', { key: 'figures', class: 'figures small' }, [
       ['context', 'Context', `${sizeOf(graph.used)} of ${sizeOf(graph.full)}`, `${percentOf(graph)}%`],
       graph.warmUntil !== undefined && ['cache', 'Cache', ...cache],
-      ['burn', 'Burn', 'a minute, over 30 minutes', rateOf(graph)],
+      graph.burn && ['burn', 'Burn', graph.burnByTurn ? 'a minute over 30 minutes, counted at turn end' : 'a minute, over 30 minutes', rateOf(graph)],
     ].filter(Boolean).map(([sign, name, says, figure]) => h('div', { class: 'figure' }, h('dt', {}, icon(sign, 'soft'), name), h('dd', { class: 'soft grow' }, says), h('dd', { class: 'strong' }, figure))));
   }
 
@@ -741,7 +741,7 @@
     return [
       percentOf(graph) >= NEARLY && h('span', { class: 'fact warn' }, icon('warning'), `${percentOf(graph)}% full`),
       look.word === 'idle' && graph.warmUntil !== undefined && h('span', { class: 'fact' }, icon('cache'), left > 0 ? `warm for ${left}m` : 'cold'),
-      member.isLive && rateOf(graph) !== '0' && h('span', { key: 'burning', class: `burning ${appOf(one)}` }, bars(graph, top), `${rateOf(graph)}/min`),
+      member.isLive && graph.burn && rateOf(graph) !== '0' && h('span', { key: 'burning', class: `burning ${appOf(one)}` }, bars(graph, top), `${rateOf(graph)}/min`),
     ];
   }
 
@@ -820,11 +820,28 @@
         isOpen && member?.hasMessages && written(member)));
   }
 
+  /** Strips leading and trailing blank lines without touching internal line breaks. */
+  function trimBlank(text) {
+    const start = text.replace(/^(?:[ \t]*\r?\n)+/, '');
+    let end = start.length;
+    while (end > 0) {
+      let i = end;
+      while (i > 0 && (start[i - 1] === ' ' || start[i - 1] === '\t')) i--;
+      if (i > 0 && start[i - 1] === '\n') end = i > 1 && start[i - 2] === '\r' ? i - 2 : i - 1;
+      else break;
+    }
+    return start.slice(0, end);
+  }
+
   /** What a member wrote, the newest first (C17). */
   function written(member) {
     reading.push(member);
     const { messages = [], shown, isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
-    const older = messages.length - shown;
+    const visible = messages.flatMap(entry => {
+      const text = trimBlank(entry.text);
+      return text.trim() === '' ? [] : [{ ...entry, text }];
+    });
+    const older = visible.length - shown;
     const more = () => {
       ui.written.get(member.id).shown += 10;
       render();
@@ -832,7 +849,7 @@
     const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
     return h('div', { key: 'written', class: 'messages' },
       h('h4', {}, 'Messages'),
-      messages.length === 0 ? none && small(none) : h('ul', {}, messages.slice(-shown).reverse().map(({ n, at, text }) =>
+      visible.length === 0 ? none && small(none) : h('ul', {}, visible.slice(-shown).reverse().map(({ n, at, text }) =>
         h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text)))),
       older > 0 && button(`Show ${Math.min(older, 10)} older`, more, { key: 'older', look: 'text-button' }),
       older <= 0 && isCut && small('Older text is no longer kept.'));
@@ -1106,33 +1123,33 @@
   const rings = (limits, isLarge) => h('svg', { class: isLarge ? 'rings large' : 'rings', viewBox: '0 0 36 36', 'aria-hidden': 'true' },
     LIMITS.map(({ r }) => h('path', { class: 'track', d: round(r) })),
     limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)),
-    isLarge && limits.map(paceMark));
+    isLarge && limits.filter(limit => limit.resetsAt !== undefined).map(paceMark));
 
   function planUsage() {
     const plans = snap.usage.map(plan => ({
       ...plan,
-      isOpen: plan.isOpen,
+      key: plan.key ?? plan.harness,
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
         const percent = Math.round(plan[limit.id].percent);
         return { ...limit, ...plan[limit.id], percent, isLow: percent >= NEARLY };
       }),
     }));
-    const turnOver = ({ harness, isOpen }) => () => {
-      press('usage', undefined, 'panel_open_plan', { harness, isOpen: !isOpen }, data => {
-        const plan = snap.usage.find(one => one.harness === harness);
+    const turnOver = ({ key, isOpen }) => () => {
+      press('usage', undefined, 'panel_open_plan', { harness: key, isOpen: !isOpen }, data => {
+        const plan = snap.usage.find(one => (one.key ?? one.harness) === key);
         if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
       });
     };
     const row = ({ id, name, percent, isLow, resetsAt }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
-      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsIn(resetsAt, now, { short: true })));
-    const opened = plan => h('div', { key: plan.harness, id: `plan-${plan.harness}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
+      icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'grow' }, name), h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now, { short: true })));
+    const opened = plan => h('div', { key: plan.key, id: `plan-${plan.key}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
         h('p', { class: 'plan-name' }, plan.name, now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
         plan.limits.map(row)));
     const closed = plan => {
       const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.harness, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.harness}`, 'aria-disabled': isWaiting('usage') ? 'true' : undefined, onclick: turnOver(plan) },
+      return h('button', { key: plan.key, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': String(plan.isOpen), 'aria-controls': `plan-${plan.key}`, 'aria-disabled': isWaiting('usage') ? 'true' : undefined, onclick: turnOver(plan) },
         rings(plan.limits),
         h('span', {},
           h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
@@ -1274,7 +1291,7 @@
     if (isDocked === false) return [inChat()];
     if (hasEnded) return whole(passage(host.words.end));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal ?? 'The Brigade service does not answer. The panel keeps trying.'));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(passage(host.words.none), signOut());

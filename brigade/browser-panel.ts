@@ -37,7 +37,7 @@ export const BROWSER_SAYS = {
   failed: '/brigade browser failed. Try again.',
 } as const
 
-export const NOT_CONNECTED = { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp' }
+export const NOT_CONNECTED = { refused: 'service: the brigade MCP server is not connected; the owner can look in /mcp', next: 'Ask the owner to connect the brigade server in /mcp, then call again.' }
 
 /**
  * One call for a page in a browser. Undefined when it failed on its way or in the service.

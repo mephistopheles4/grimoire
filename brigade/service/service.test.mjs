@@ -20,17 +20,17 @@ import { createInterface } from 'node:readline';
 import { recordsFolder } from '../dispatch.ts';
 import { NOT_MAIN } from '../start.ts';
 import { isNewer } from './copies.ts';
-import { DEFAULTS, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
+import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { startService } from './service.ts';
 import { ownOptions } from './shim.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
+import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { REFUSALS } from './words.ts';
 
 const HERE = import.meta.dirname;
 const SHIM = new URL('./shim.ts', import.meta.url).href;
 const WINDOWS = process.platform === 'win32';
 const TOOLS = [
-  'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over',
+  'start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report',
   'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart',
 ];
 
@@ -115,7 +115,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-test('claim 1: a shim with no service running starts one, and a lead lists seventeen tools', async () => {
+test('claim 1: a shim with no service running starts one, and a lead lists twenty tools', async () => {
   const at = place();
   assert.equal(await answers(at), false);
   const lead = shim(at);
@@ -130,7 +130,7 @@ test('claim 1: a shim with no service running starts one, and a lead lists seven
   assert.ok((await lead.ask('tools/call', { name: 'other', arguments: {} })).error);
   // The service as it ships starts Claude Code members: this start gets as far as its folder.
   const start = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work }) });
-  assert.equal(start.result.content[0].text, `Refused: ${NOT_MAIN}.`);
+  assert.equal(whyOf(start.result.content[0].text), `Refused: ${NOT_MAIN}.`);
   await lead.close();
 });
 
@@ -193,7 +193,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
     const { result } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work, lead: `from-${name}` }) });
-    assert.equal(result?.content[0].text, `Refused: ${NOT_MAIN}.`, name);
+    assert.equal(whyOf(result?.content[0].text), `Refused: ${NOT_MAIN}.`, name);
     await lead.close();
   }));
   const callers = ({ folder }) => [...readFileSync(join(folder, 'start.log'), 'utf8').matchAll(/from-(\w+)/g)].map(found => found[1]).sort();
@@ -207,7 +207,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   const chat = shimOf(args, short, join(copies.codex, cwd));
   assert.equal((await chat.open()).result?.serverInfo.version, VERSION);
   // A call with none of Codex's marks is refused, so the registration made it Codex's.
-  assert.equal((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text, `Refused: ${REFUSALS.codexForm}.`);
+  assert.equal(whyOf((await chat.ask('tools/call', { name: 'status', arguments: {} })).result.content[0].text), `Refused: ${REFUSALS.codexForm}.`);
   await chat.close();
 });
 
@@ -221,6 +221,21 @@ test('S3.2: a test copy has one place by whichever link it is reached, and the p
   assert.notEqual(own.address, installed.address);
   const records = testRoot => recordsFolder(join(home, '.claude'), { profile: home, home }, testRoot);
   assert.deepEqual([records(root), records()], [join(own.folder, 'records'), join(installed.folder, 'records')]);
+});
+
+test('spec 0039 claim 10: a copy with a .git at its root, outside the folders where Antigravity and Codex install plugins, is a test copy', () => {
+  const at = (...path) => join(work, 'copies-0039', ...path);
+  const copies = {
+    // Claude Code's installed copy keeps no .git; Antigravity's and Codex's do.
+    cli: [at('home', '.claude', 'plugins', 'cache', 'm', 'grimoire', '1'), false, false],
+    antigravity: [at('home', '.gemini', 'config', 'plugins', 'grimoire'), true, false],
+    codex: [at('home', '.codex', 'plugins', 'cache', 'm', 'grimoire', '1'), true, false],
+    unpacked: [at('home', 'unpacked'), false, false],
+    checkout: [at('home', 'src', 'grimoire'), true, true],
+    worktree: [at('home', 'src', 'grimoire', '.claude', 'worktrees', 'w'), true, true],
+  };
+  for (const [root, git] of Object.values(copies)) mkdirSync(git ? join(root, '.git') : root, { recursive: true });
+  for (const [name, [root, , isTest]] of Object.entries(copies)) assert.equal(isTestCopy(root, at('home')), isTest, name);
 });
 
 test('S3.3 and S3.5: the entry file takes the member id from its flag, and with none from its environment', () => {

@@ -28,14 +28,21 @@ export function pipeAddress(folder: string, account: string, platform: string): 
 }
 
 /**
+ * Whether this copy of the plugin is a test copy (S3.2): a checkout, with a `.git` at its root, outside the folders
+ * where Antigravity and Codex install plugins, which keep the `.git`. Its members get no allow (spec 0039, S4).
+ */
+export function isTestCopy(root = ROOT, home = homedir()): boolean {
+  const isInstalled = [['.gemini', 'config', 'plugins'], ['.codex', 'plugins', 'cache']].some(path => isInside(root, join(home, ...path)))
+  return hasGit(root) && !isInstalled
+}
+
+/**
  * The service this copy of the plugin uses (S3.2). Every installed copy shares one,
  * wherever its app keeps it. A test copy, which is a checkout, has its own. Antigravity and
  * Codex leave the `.git` in a plugin they install, so a copy in either one's folder is installed.
  */
 export function ownPlace(root = ROOT, home = homedir()): Place {
-  const isInstalled = [['.gemini', 'config', 'plugins'], ['.codex', 'plugins', 'cache']].some(path => isInside(root, join(home, ...path)))
-  const isTest = hasGit(root) && !isInstalled
-  const folder = serviceFolder(home, sep, isTest ? realpathSync.native(root) : undefined)
+  const folder = serviceFolder(home, sep, isTestCopy(root, home) ? realpathSync.native(root) : undefined)
   return { folder, address: pipeAddress(folder, userInfo().username, process.platform) }
 }
 

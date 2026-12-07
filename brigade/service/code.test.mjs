@@ -604,7 +604,7 @@ test('S3.9: an install that fails says so in fixed words, the service log has th
   await serve();
   write(repo, PY);
   const lead = await connect(at, { folder: repo });
-  assert.equal(await lead.call('install_language_server', { language: 'python' }), 'Refused: npm could not install it, and a language server that worked before still does: ask again later, and tell the owner when it fails again.');
+  assert.equal(await lead.call('install_language_server', { language: 'python' }), 'Refused: npm could not install it, and a language server that worked before still does.');
   const kept = readFileSync(join(at.folder, 'service.log'), 'utf8');
   assert.match(kept, /"what":"npm python","error":"Error","message":".*npm error code E404/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);

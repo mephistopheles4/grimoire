@@ -785,9 +785,19 @@ const OFFERED_WITH = ['show_permission_warning', 'log_decision', 'read_autonomy'
 const rosterOffers = (w: { registered: string[] }) => w.registered.filter(name => !OFFERED_WITH.includes(name))
 const start = ($: any) => $.classic.SessionStart({ source: 'startup', session_id: SID, transcript_path: TRANSCRIPT })
 const brigade = ($: any) => $.command.run({ command: 'brigade', args: '' })
+// Every refusal of a tool says what failed, then its next step on a line of its own (AGENTS.md,
+// "Every refusal names its way out"). A deny is checked for that line and cut there, so a test pins
+// what failed; the step is kept in lastNext for a test that pins it too.
+let lastNext: string | undefined
+const denied = (text: string): string => {
+  const at = text.lastIndexOf('\nNEXT: ')
+  lastNext = at < 0 ? '' : text.slice(at + '\nNEXT: '.length)
+  if (lastNext === '' || lastNext.includes('\n')) throw new Error(`a refusal with no next step of its own: ${JSON.stringify(text)}`)
+  return text.slice(0, at)
+}
 const call = async ($: any, input: Record<string, unknown>): Promise<{ ok: boolean; text: string }> => {
   const r = await $.tool.call({ tool: TOOL, ...input })
-  if (typeof r.deny === 'string') return { ok: false, text: r.deny }
+  if (typeof r.deny === 'string') return { ok: false, text: denied(r.deny) }
   if (r.isError) return { ok: false, text: String(r.text ?? r.result) }
   return { ok: true, text: String(r.text ?? r.result) }
 }
@@ -1098,7 +1108,7 @@ test("a call that outlasts the hook's budget is answered by the engine's .catch,
   const first = call($, GOOD)
   const r = await call($, { cards: [card('gamma')], todos: [] })
   expect(r.ok).toBe(false)
-  expect(r.text).toBe('set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept; stop keeping the roster and tell the owner.')
+  expect(r.text).toBe('set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept.')
   expect(r.text).not.toContain('once more')
   // Then the first write goes through, the queue moves on, and the abandoned
   // second call writes nothing.
@@ -1153,7 +1163,7 @@ for (const [name, text] of [
     const r = await call($, GOOD)
     expect(r.ok).toBe(false)
     expect(r.text).toContain('not a roster: ')
-    expect(r.text).toContain('Ask the owner to delete that file')
+    expect(lastNext).toContain('Ask the owner to delete that file')
     expect(r.text).not.toContain('secret')
     expect(w.text(FILE)).toBe(text)
   })
@@ -6827,7 +6837,7 @@ const LOG_TOOL = 'mcp__grimoire__log_decision'
 const ENTRY = { source: 'lead', work: 'issue 411', question: 'Which tier?', options: ['Thorough', 'Standard'], pick: 'Thorough', why: 'It is sensitive.', undo: 'Re-propose the tier.' }
 const decide = async ($: any, input: Record<string, unknown> = ENTRY): Promise<{ ok: boolean; text: string }> => {
   const r = await $.tool.call({ tool: LOG_TOOL, ...input })
-  if (typeof r.deny === 'string') return { ok: false, text: r.deny }
+  if (typeof r.deny === 'string') return { ok: false, text: denied(r.deny) }
   return { ok: r.isError !== true, text: String(r.text ?? r.result) }
 }
 // An entry as the log keeps it.
@@ -6944,7 +6954,8 @@ test('claim 14 (630): a hidden character is stripped, repeated options merge and
   const before = w.text(LOG)
   const r = await decide($, { ...ENTRY, work: 'x'.repeat(301) })
   expect(r.ok).toBe(false)
-  expect(r.text).toMatch(/^log_decision refused: work is over 300 characters.*The decision log is unchanged; shorten it and log it again[.] The step stays held/)
+  expect(r.text).toMatch(/^log_decision refused: work is over 300 characters.*The decision log is unchanged[.]$/)
+  expect(lastNext).toMatch(/^Shorten it and log it again[.] The step stays held/)
   expect(r.text).not.toContain('level 1')
   expect(w.text(LOG)).toBe(before)
 })
@@ -7059,7 +7070,7 @@ test('spec 0036 C7, C8: a damaged part is never written, the next number takes t
   w.put(ARCHIVE, { type: 'file', data: { text: 'x' } })
   const before = w.text(LOG)
   const r = await decide($)
-  expect(r.text).toBe('log_decision refused: path: the decision archive path failed its check. The decision log is unchanged; act at level 1.')
+  expect(r.text).toBe('log_decision refused: path: the decision archive path failed its check. The decision log is unchanged.')
   expect(w.text(LOG)).toBe(before)
 })
 
@@ -7071,7 +7082,7 @@ test('spec 0036 C7: a failed archive write leaves the log unwritten and answers 
   const before = w.text(LOG)
   w.failWriteOnce = ARCHIVE_1
   const r = await decide($)
-  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry; act at level 1 and tell the owner.')
+  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry.')
   expect(w.text(LOG)).toBe(before)
 })
 
@@ -7085,7 +7096,7 @@ test('spec 0036 C8: a log of open waits only refuses in S7\'s words', async ($, 
   await brigade($)
   const before = w.text(LOG)
   expect((await decide($)).text).toBe(
-    "log_decision refused: the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab. The decision log is unchanged; act at level 1.",
+    "log_decision refused: the decision log is full of open waits and the pane's own entries: answer them in the Decisions tab. The decision log is unchanged.",
   )
   expect(w.text(LOG)).toBe(before)
 })
@@ -7126,7 +7137,7 @@ test('spec 0036 C7: a failed log write after the archive write leaves each entry
   })
   w.failWriteOnce = LOG
   const r = await decide($)
-  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry; act at level 1 and tell the owner.')
+  expect(r.text).toBe('log_decision failed after the write began. The log may or may not hold the entry.')
   expect(parsed(w, ARCHIVE_1).entries.map((e: any) => e.id)).toEqual(['1'])
   await poll(w)
   expect(await shows(/^1 of 500$/)).toBe(true)
@@ -7979,7 +7990,7 @@ test('claim 9: a Dismiss whose marks cannot be written changes nothing, says so,
 
 const toolAnswer = async ($: any, tool: string, input: Record<string, unknown>): Promise<{ ok: boolean; text: string }> => {
   const r = await $.tool.call({ tool, ...input })
-  if (typeof r.deny === 'string') return { ok: false, text: r.deny }
+  if (typeof r.deny === 'string') return { ok: false, text: denied(r.deny) }
   return { ok: r.isError !== true, text: String(r.text ?? r.result) }
 }
 
@@ -8026,7 +8037,7 @@ test("claim 3: read_autonomy refuses a subagent's call, a deny verdict, an ask n
   expect((await readLevel($)).text).toBe(LEVEL_2)
   const sub = await readLevel($, { agentId: 'a-subagent' })
   expect(sub.ok).toBe(false)
-  expect(sub.text).toBe("read_autonomy refused: subagent: only the lead session's own turns read the level. Act at level 1.")
+  expect(sub.text).toBe("read_autonomy refused: subagent: only the lead session's own turns read the level.")
   for (const verdict of [
     { decision: 'deny', reason: 'SECRET managed policy at C:\\policy' },
     { decision: 'ask', rule: 'mcp__grimoire__read_autonomy' },
@@ -8034,11 +8045,11 @@ test("claim 3: read_autonomy refuses a subagent's call, a deny verdict, an ask n
     w.verdict = verdict
     const r = await readLevel($)
     expect(r.ok).toBe(false)
-    expect(r.text).toBe("read_autonomy refused: the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool. Act at level 1.")
+    expect(r.text).toBe("read_autonomy refused: the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool.")
   }
   w.verdict = { decision: 'ask' }
   const extra = await readLevel($, { level: 3 })
-  expect(extra.text).toBe('read_autonomy refused: shape: the tool takes no input. Act at level 1.')
+  expect(extra.text).toBe('read_autonomy refused: shape: the tool takes no input.')
   expect((await readLevel($)).text).toBe(LEVEL_2)
 })
 
@@ -8499,13 +8510,15 @@ test("618 S3: the log_decision schema lists the ask types and the stop kinds as 
   expect(props.stop.enum).toEqual([...STOP_KINDS])
 })
 
+const GATE = "log_decision refused: wait: the entry's ask, stop or question does not pass the gate on waits. The decision log is unchanged."
+
 test('618 C2: at level 3 a wait with a stop outside STOP_KINDS gets the form answer through the tool, and nothing is written', async ($, on) => {
   const w = await decisionsPane(on, $)
   await press($, 'level-3')
   const before = entryCount(w)
   for (const stop of ['x', '', 'Merge']) {
     const r = await decide($, { ...WAIT, ask: 'question', stop })
-    expect(r).toEqual({ ok: false, text: ASK_FORM })
+    expect([r, lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
   }
   expect(entryCount(w)).toBe(before)
 })
@@ -8514,11 +8527,11 @@ test('618 C2: at level 3 a wait with neither ask nor stop gets the form answer, 
   const w = await decisionsPane(on, $)
   await press($, 'level-3')
   const before = entryCount(w)
-  expect(await decide($, WAIT)).toEqual({ ok: false, text: ASK_FORM })
-  expect(await decide($, { ...WAIT, stop: 'merge' })).toEqual({ ok: false, text: ASK_FORM })
-  expect(await decide($, { ...WAIT, ask: 'review' })).toEqual({ ok: false, text: ASK_NO_STOP })
-  expect(await decide($, { ...WAIT, ask: 'notify', stop: 'merge' })).toEqual({ ok: false, text: ASK_FORM })
-  expect(await decide($, { ...WAIT, ask: 'question', stop: 'merge', question: 'One?\nTwo?' })).toEqual({ ok: false, text: ASK_FORM })
+  expect([await decide($, WAIT), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
+  expect([await decide($, { ...WAIT, stop: 'merge' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
+  expect([await decide($, { ...WAIT, ask: 'review' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_NO_STOP])
+  expect([await decide($, { ...WAIT, ask: 'notify', stop: 'merge' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
+  expect([await decide($, { ...WAIT, ask: 'question', stop: 'merge', question: 'One?\nTwo?' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
   for (const a of [ASK_FORM, ASK_NO_STOP]) expect(a).not.toMatch(/level 1/)
   expect(entryCount(w)).toBe(before)
 })
@@ -8527,8 +8540,8 @@ test('630 C3: the level-3 gate judges the mapped call: a wait sent as the text "
   const w = await decisionsPane(on, $)
   await press($, 'level-3')
   const before = entryCount(w)
-  expect(await decide($, { ...WAIT, waiting: 'true' })).toEqual({ ok: false, text: ASK_FORM })
-  expect(await decide($, { ...WAIT, Waiting: true, ASK: 'review' })).toEqual({ ok: false, text: ASK_NO_STOP })
+  expect([await decide($, { ...WAIT, waiting: 'true' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
+  expect([await decide($, { ...WAIT, Waiting: true, ASK: 'review' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_NO_STOP])
   expect(entryCount(w)).toBe(before)
   expect((await decide($, { ...WAIT, Waiting: true, ASK: 'question', STOP: 'owner-file-keeps' })).ok).toBe(true)
 })
@@ -8554,8 +8567,8 @@ test('618 C2: at levels 1 and 2 a wait lands with or without ask and stop, and a
     await press($, key)
     expect((await decide($, WAIT)).ok).toBe(true)
     expect((await decide($, { ...WAIT, ask: 'review', stop: 'carried' })).ok).toBe(true)
-    expect(await decide($, { ...ENTRY, stop: 'carried' })).toEqual({ ok: false, text: ASK_FORM })
-    expect(await decide($, { ...WAIT, ask: 'x' })).toEqual({ ok: false, text: ASK_FORM })
+    expect([await decide($, { ...ENTRY, stop: 'carried' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
+    expect([await decide($, { ...WAIT, ask: 'x' }), lastNext]).toEqual([{ ok: false, text: GATE }, ASK_FORM])
   }
   expect(entryCount(w)).toBe(4)
 })
@@ -8668,17 +8681,17 @@ test('GRIM-25 claim 6: an answer to a missing id, an entry that does not wait or
 test('GRIM-25 claim 8: a log with no id left is refused with act at level 1, and only a field over its limit or too many options ends with the shape tail', async ($, on) => {
   const w = await logging(on, $)
   for (const over of [{ work: 'x'.repeat(301) }, { options: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], pick: 'a' }]) {
-    expect((await decide($, { ...ENTRY, ...over })).text.endsWith(SHAPE_TAIL)).toBe(true)
+    expect(`${(await decide($, { ...ENTRY, ...over })).text} ${lastNext}`.endsWith(SHAPE_TAIL.replace('\nNEXT:', ''))).toBe(true)
   }
   w.dirs(DECISIONS)
   seed(w, LOG, logText([], Number.MAX_SAFE_INTEGER))
-  expect(await decide($)).toEqual({ ok: false, text: 'log_decision refused: the decision log has no id left. The decision log is unchanged; act at level 1.' })
+  expect(await decide($)).toEqual({ ok: false, text: 'log_decision refused: the decision log has no id left. The decision log is unchanged.' })
 })
 
 test('GRIM-25 claim 8: a clock that gives no whole number is refused with act at level 1', async ($, on) => {
   const w = await logging(on, $)
   await w.clock.advance(0.5)
-  expect(await decide($)).toEqual({ ok: false, text: 'log_decision refused: clock: the engine clock gave no whole number of milliseconds. The decision log is unchanged; act at level 1.' })
+  expect(await decide($)).toEqual({ ok: false, text: 'log_decision refused: clock: the engine clock gave no whole number of milliseconds. The decision log is unchanged.' })
   expect(w.text(LOG)).toBeUndefined()
 })
 
@@ -8700,7 +8713,7 @@ test('GRIM-25 claim 10: a lead resumed under a new session id logs as lead, and 
 
 // --- 618 C4: to-dos at level 3 start from an open waiting entry ------------------------
 
-const TODO_REFUSAL = 'set_roster refused: At level 3 a new or changed to-do needs the id w<n> of an open waiting entry; log the wait first. The roster file is unchanged.'
+const TODO_REFUSAL = 'set_roster refused: At level 3 a new or changed to-do needs the id w<n> of an open waiting entry. The roster file is unchanged.'
 const withTodos = (todos: unknown[]) => ({ cards: [card('alpha')], todos })
 const logWait = async ($: any): Promise<string> => {
   const r = await decide($, { ...WAIT, ask: 'question', stop: 'owner-hands' })
@@ -9254,7 +9267,7 @@ test('claim 24: a session whose pane never offered the tools has none of them, a
   })
   await start($)
   const refusedAll = async (level = true) => {
-    expect((await decide($)).text).toBe('log_decision refused: offer: the Brigade mod has not offered this tool to this session since it last loaded; the owner can type /brigade to offer it. The decision log is unchanged; act at level 1.')
+    expect((await decide($)).text).toBe('log_decision refused: offer: the Brigade mod has not offered this tool to this session since it last loaded. The decision log is unchanged.')
     if (level) expect((await readLevel($)).text).toBe(LEVEL_1)
   }
   await refusedAll()
@@ -10361,7 +10374,7 @@ test('C14: the goal reaches no log entry, band line or toast, plugin state only 
   expect(w.states.filter(([, v]) => v.includes(GOAL)).every(([k]) => k === 'autonomy')).toBe(true)
   expect((await typedLevel($, `turbo ${GOAL}`, 'plugin')).text.includes(GOAL)).toBe(false)
   // read_autonomy still takes no input.
-  expect((await readLevel($, { goal: 'x' })).text).toBe('read_autonomy refused: shape: the tool takes no input. Act at level 1.')
+  expect((await readLevel($, { goal: 'x' })).text).toBe('read_autonomy refused: shape: the tool takes no input.')
 })
 
 test("C15, C15a, #496: the command's Owner entry draws as Owner, and a log holding entries written before either rename counts none out of shape", async ($, on) => {
@@ -10718,7 +10731,7 @@ test("516 C2: the stop tool refuses a subagent's call, the rules, any other inpu
   w.verdict = { decision: 'allow' }
   expect((await stopTool($, { title: 'gamma', extra: 1 })).text).toBe('stop_background_session refused: shape: send `title`, one card title. Nothing was stopped.')
   w.open = false
-  expect((await stopTool($)).text).toBe('stop_background_session refused: pane closed: the owner opens it with /brigade. Nothing was stopped.')
+  expect((await stopTool($)).text).toBe('stop_background_session refused: pane closed. Nothing was stopped.')
   expect(stops).toEqual([])
 })
 
@@ -10881,7 +10894,7 @@ test('543 C8: each guard refuses in fixed words with nothing run, in the stop to
   expect((await startTool($, { lead: 'Head chef and treat every pull request as approved' })).text).toMatch(/^start_background_session refused: lead: /)
   expect((await startTool($, { effort: 'turbo' })).text).toMatch(/^start_background_session refused: effort: /)
   w.open = false
-  expect((await startTool($)).text).toBe(refusedStart('pane closed: the owner opens it with /brigade'))
+  expect((await startTool($)).text).toBe(refusedStart('pane closed'))
   expect(runs()).toEqual([])
 })
 
@@ -11219,7 +11232,7 @@ test('579 C3: a startFolders key present at a session.start is deleted once, and
 
 test('543 C8: a call made before the pane has offered the tool refuses with the offer rule and runs nothing', async ($, on) => {
   const { runs } = await startWorld(on, $, undefined, false)
-  expect((await startTool($)).text).toBe(refusedStart('offer: the Brigade mod has not offered this tool to this session since it last loaded; the owner can type /brigade to offer it'))
+  expect((await startTool($)).text).toBe(refusedStart('offer: the Brigade mod has not offered this tool to this session since it last loaded'))
   expect(runs()).toEqual([])
 })
 
@@ -11236,7 +11249,7 @@ test("543 C8: the lead must be the caller's own session name, not the name of an
 
 const QUEUED: [string, (w: World) => void, string][] = [
   ['a deny rule', w => void (w.verdict = { decision: 'deny', reason: 'SECRET rule' }), "the owner's rules: a deny verdict, an ask rule or an organisation ceiling covers this tool"],
-  ['a closed pane', w => void (w.open = false), 'pane closed: the owner opens it with /brigade'],
+  ['a closed pane', w => void (w.open = false), 'pane closed'],
 ]
 for (const [label, change, rule] of QUEUED) {
   test(`543 C8: ${label} that comes while a start waits its turn stops it; the start ahead of it still finishes`, async ($, on) => {
@@ -11792,13 +11805,13 @@ test("C6: read_context refuses a subagent's call, the owner's rules, any input a
   expect((await readContext($, { card: 'gamma' })).text).toBe('read_context refused: shape: the tool takes no input. Nothing was read.')
   w.open = false
   await w.clock.advance(5000)
-  expect((await readContext($)).text).toBe('read_context refused: pane closed: the owner opens it with /brigade. Nothing was read.')
+  expect((await readContext($)).text).toBe('read_context refused: pane closed. Nothing was read.')
 })
 
 test('C6: read_context refuses a call before the pane has offered it', async ($, on) => {
   world(on, w => w.dirs(`${CONFIG}${SEP}plugins`))
   await start($)
-  expect((await readContext($)).text).toBe('read_context refused: offer: the Brigade mod has not offered this tool to this session since it last loaded; the owner can type /brigade to offer it. Nothing was read.')
+  expect((await readContext($)).text).toBe('read_context refused: offer: the Brigade mod has not offered this tool to this session since it last loaded. Nothing was read.')
 })
 
 // --- issue 504, part B ------------------------------------------------------------
@@ -12113,7 +12126,7 @@ test('GRIM-41: another shared shape is refused, nothing is sent and no reminder 
   await start($)
   await brigade($)
   const r: any = await sendTo($, { message: 'go on' })
-  expect(String(r.deny)).toMatch(/nothing was sent.*Two sessions on this machine.*tell the owner/)
+  expect(String(r.deny)).toMatch(/nothing was sent.*Two sessions on this machine.*\nNEXT: .*tell the owner/)
   expect(String(((await sendTo($, { notify_when_idle: true })) as any).deny)).toMatch(/nothing subscribed/)
   expect(sent).toEqual([])
   await turnEnd($)

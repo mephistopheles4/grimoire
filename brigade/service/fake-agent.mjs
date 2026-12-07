@@ -80,7 +80,7 @@ function setOption(id, { configId, value }) {
 
 let turn;
 let isAskingIdle = false;
-const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn' } });
+const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
 
 const acts = {
   say: text => (say(text), endTurn()),
@@ -95,11 +95,12 @@ const acts = {
     endTurn();
     setTimeout(acts.ask, 200);
   },
-  ask() {
-    const { call, options } = plan.ask;
+  // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
+  ask(n) {
+    const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
     // The request's own fields are newer than the call's.
     update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
-    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput }, options } });
+    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput, ...request }, options } });
   },
 };
 
@@ -121,6 +122,16 @@ createInterface({ input: process.stdin }).on('line', line => {
       const [, act, rest] = /^(\w+) ?(.*)$/.exec(last);
       // Any other message, such as the service's own, is said back whole.
       return acts[act] ? acts[act](rest) : acts.say(`got ${last}`);
+    }
+    for (const params of plan.updates ?? []) write({ method: 'session/update', params: { sessionId, ...params } });
+    if (plan.first) {
+      for (const part of plan.first) {
+        if (part === null) {
+          update({ sessionUpdate: 'tool_call', toolCallId: 'c0', status: 'pending', title: 'a title', rawInput: 'an input' });
+          update({ sessionUpdate: 'tool_call_update', toolCallId: 'c0', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'an output' } }] });
+        } else say(part);
+      }
+      return endTurn();
     }
     update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } });
     say('Hel');

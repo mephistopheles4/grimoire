@@ -46,8 +46,8 @@ export function engineFacts(value: unknown): EngineFacts | undefined {
 
 /** What the service answers the mod's start, as JSON. */
 export type EngineAnswer =
-  /** The rule that refused it. Nothing ran. */
-  | { refused: string }
+  /** The rule that refused it, and what to do instead. Nothing ran. */
+  | { refused: string; next?: string }
   /** `claude` ran, or may have. With a member the install goes on, and a call with `finish` answers its end. */
   | { result: string; member?: string }
 
@@ -144,12 +144,15 @@ export function engineAnswer(answer: { isError?: boolean; content?: unknown }): 
   if (typeof text !== 'string') return undefined
   if (answer.isError) {
     // A refusal of the service's that is not this tool's own, such as an older service's. Its failure on a call is the one that may have run.
-    const refused = text === NO_SERVICE ? text : /^Refused: (.+)$/.exec(text)?.[1]
-    return refused === undefined || refused === `${MAY_HAVE_RUN}.` ? undefined : { refused: refused.replace(/\.$/, '') }
+    // A newer service gives its next step on a line of its own; an older one gives none.
+    const [, why, next] = /^Refused: (.+?)(?:\nNEXT: (.+))?$/.exec(text) ?? []
+    const refused = text === NO_SERVICE ? text : why
+    if (refused === undefined || refused === `${MAY_HAVE_RUN}.`) return undefined
+    return { refused: refused.replace(/\.$/, ''), ...(next === undefined ? {} : { next }) }
   }
   try {
-    const { refused, result, member } = JSON.parse(text)
-    if (typeof refused === 'string') return { refused }
+    const { refused, next, result, member } = JSON.parse(text)
+    if (typeof refused === 'string') return { refused, ...(typeof next === 'string' ? { next } : {}) }
     if (typeof result === 'string') return { result, ...(typeof member === 'string' ? { member } : {}) }
   } catch {
     // Not the service's answer.
@@ -260,9 +263,10 @@ export type Started =
 
 /**
  * The fetch of spec 0010, which never refuses and whose output nothing reads, then
- * the start itself: the fixed command, in the folder.
+ * the start itself: the fixed command, in the folder. Its settings allow the member code tools only when the caller
+ * says so (spec 0039, S4).
  */
-export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
+export async function startRun(ports: StartPorts, i: Inputs, allowsCodeTools = false): Promise<Started> {
   const git = await ports.program('git')
   if ('why' in git) return { refused: git.why }
   const claude = await ports.program('claude')
@@ -270,7 +274,7 @@ export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
   const fetch = (await ports.run(fetchArgv(git.value, i.folder), FETCH_INIT).catch(() => undefined)) as { exitCode?: unknown } | undefined
   if (ports.aborted()) return { refused: ABANDONED }
   const since = Date.now()
-  const ran = await ports.run(startArgv(i, claude.value), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
+  const ran = await ports.run(startArgv(i, claude.value, allowsCodeTools), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
   return { ran, fetched: fetch?.exitCode === 0, since }
 }
 

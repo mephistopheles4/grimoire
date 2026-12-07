@@ -34,7 +34,8 @@ const MAX_BODY = 1024 * 1024;
 const MAX_PRINTED = 8 * 1024;
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
-const ENDED = 'The link has ended. Run open to start it again.';
+const ENDED = 'The link has ended.';
+const ENDED_NEXT = 'Run open to start it again.';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const digestOf = text => createHash('sha256').update(text).digest();
@@ -257,16 +258,16 @@ function pageSide(show) {
   function act({ use, name, option, nth, text }) {
     const usable = shown().filter(item => item.el && (!USES[use] || USES[use].includes(item.kind)));
     const found = named(usable, name, item => item.name), asked = quote(tidy(name));
-    if (!found.length) return { problem: 'Nothing that ' + use + ' can take has the name ' + asked + '. Run read to see the names.' };
-    if (nth && !found[nth - 1]) return { problem: 'Only ' + found.length + ' match ' + asked + '.' };
-    if (!nth && found.length > 1) return { problem: found.length + ' controls match ' + asked + '. Nothing was done. Say which with --nth:', lines: numbered(found.map(item => item.start + item.value)) };
+    if (!found.length) return { problem: 'Nothing that ' + use + ' can take has the name ' + asked + '.', next: 'Run read to see the names.' };
+    if (nth && !found[nth - 1]) return { problem: 'Only ' + found.length + ' match ' + asked + '.', next: 'Give --nth a number from 1 to ' + found.length + '.' };
+    if (!nth && found.length > 1) return { problem: found.length + ' controls match ' + asked + '. Nothing was done. They are:', lines: numbered(found.map(item => item.start + item.value)), next: 'Say which with --nth and its number.' };
     const { el, kind, name: whole } = found[(nth || 1) - 1], it = quote(whole);
     if (use === 'scroll') { el.scrollIntoView({ block: 'center' }); return { did: 'scrolled to ' + it }; }
-    if (el.closest('[data-send]')) return { problem: it + ' is their own button. Only the person presses it.' };
-    if (isOff(el) || el.readOnly) return { problem: it + ' is ' + (el.readOnly ? 'read only' : 'disabled') + ' now.' };
+    if (el.closest('[data-send]')) return { problem: it + ' is their own button. Only the person presses it.', next: 'Ask the person to press it, then run wait.' };
+    if (isOff(el) || el.readOnly) return { problem: it + ' is ' + (el.readOnly ? 'read only' : 'disabled') + ' now.', next: 'Run read to see what the page asks first.' };
     if (use === 'press') { el.click(); return { did: 'pressed ' + it }; }
     if (use === 'fill') {
-      if (el.maxLength >= 0 && text.length > el.maxLength) return { problem: it + ' takes ' + el.maxLength + ' characters at most.' };
+      if (el.maxLength >= 0 && text.length > el.maxLength) return { problem: it + ' takes ' + el.maxLength + ' characters at most.', next: 'Fill it with a shorter text.' };
       // The setter of the element itself, so a page that watches the value sees it as typed.
       if (el.isContentEditable) el.textContent = text;
       else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, text);
@@ -274,20 +275,20 @@ function pageSide(show) {
       // take the text and empty the field itself.
       const dropped = text && el.value === '';
       tell(el, 'input', 'change');
-      if (dropped) { say('Your agent emptied ' + it + '.'); return { problem: it + ' did not take this text, and is empty now.' }; }
+      if (dropped) { say('Your agent emptied ' + it + '.'); return { problem: it + ' did not take this text, and is empty now.', next: 'Fill it with a text of the kind the field asks for.' }; }
       return { did: (text ? 'filled in ' : 'emptied ') + it };
     }
     if (kind !== 'list') {
-      if (option !== undefined) return { problem: it + ' is not a list, so it has no options.' };
-      if (kind === 'radio' && isTicked(el)) return { problem: it + ' is picked already.' };
+      if (option !== undefined) return { problem: it + ' is not a list, so it has no options.', next: 'Pick it with no option.' };
+      if (kind === 'radio' && isTicked(el)) return { problem: it + ' is picked already.', next: 'Nothing to do; pick another one to change it.' };
       el.click();
       return { did: (isTicked(el) ? 'ticked ' : 'unticked ') + it };
     }
     const options = [...el.options].filter(one => !one.disabled), label = one => tidy(one.label);
     const wanted = option === undefined ? options : named(options, option, label);
-    if (option === undefined) return { problem: it + ' is a list. Say which option:', lines: numbered(options.map(label)) };
-    if (!wanted.length) return { problem: 'No option of ' + it + ' has the name ' + quote(tidy(option)) + '.', lines: numbered(options.map(label)) };
-    if (wanted.length > 1) return { problem: wanted.length + ' options match ' + quote(tidy(option)) + '. Nothing was done. Say more of the name:', lines: numbered(wanted.map(label)) };
+    if (option === undefined) return { problem: it + ' is a list. Its options are:', lines: numbered(options.map(label)), next: 'Pick it again with one of these options.' };
+    if (!wanted.length) return { problem: 'No option of ' + it + ' has the name ' + quote(tidy(option)) + '. Its options are:', lines: numbered(options.map(label)), next: 'Pick it again with one of these options.' };
+    if (wanted.length > 1) return { problem: wanted.length + ' options match ' + quote(tidy(option)) + '. Nothing was done. They are:', lines: numbered(wanted.map(label)), next: 'Pick it again with more of the name.' };
     wanted[0].selected = true;
     tell(el, 'input', 'change');
     return { did: 'picked ' + quote(label(wanted[0])) + ' in ' + it };
@@ -304,12 +305,12 @@ function pageSide(show) {
         result.lines = shown().map(lineOf).filter(text => { const at = before.indexOf(text); if (at >= 0) before.splice(at, 1); return at < 0; });
       }
     } catch (error) {
-      result = { problem: 'The page could not do it: ' + error };
+      result = { problem: 'The page could not do it: ' + error, next: 'Run read to see the page as it is now, then try again.' };
     }
     // The link may have ended meanwhile.
     if (!on) return;
     const taken = await post('did', { id, ...result });
-    if (taken.status === 413) await post('did', { id, did: result.did, problem: 'The page shows more than 1 MiB, so it was not read.' });
+    if (taken.status === 413) await post('did', { id, did: result.did, problem: 'The page shows more than 1 MiB, so it was not read.', next: 'Ask the person to close the parts of the page they do not need, then run read.' });
   }
 
   // ---- the stream ----
@@ -406,10 +407,10 @@ export async function serve(name) {
     },
     act(res, { action }) {
       const tab = tabs.at(-1);
-      if (!tab) return json(res, { problem: 'The page is not open in a browser. Run open to open it again.' });
+      if (!tab) return json(res, { problem: 'The page is not open in a browser.', next: 'Run open to open it again.' });
       const id = ++lastAction;
       const finish = result => { clearTimeout(timer); actions.delete(id); json(res, result); };
-      const timer = setTimeout(finish, 10_000, { problem: 'The page did not answer. Its tab may be asleep, or a dialog is open in it. It may still have been done, so run read before you try again.' });
+      const timer = setTimeout(finish, 10_000, { problem: 'The page did not answer. Its tab may be asleep, or a dialog is open in it. It may still have been done.', next: 'Run read before you try again.' });
       actions.set(id, { tab, finish });
       tell(tab, { ...action, id });
     },
@@ -461,7 +462,7 @@ export async function serve(name) {
       res.on('close', () => {
         if (tabs.includes(res)) tabs.splice(tabs.indexOf(res), 1);
         attachedAt = Date.now();
-        for (const { tab, finish } of [...actions.values()]) if (tab === res) finish({ problem: 'The page was closed or loaded again before it answered.' });
+        for (const { tab, finish } of [...actions.values()]) if (tab === res) finish({ problem: 'The page was closed or loaded again before it answered.', next: 'Run read to see whether it was done.' });
       });
       for (const check of [...arrivals]) check();
       return;
@@ -471,7 +472,7 @@ export async function serve(name) {
     const body = await bodyOf(req);
     if (!body) return reply(res, 413);
     if (what === 'did') {
-      actions.get(body.id)?.finish({ did: body.did, problem: body.problem, lines: body.lines });
+      actions.get(body.id)?.finish({ did: body.did, problem: body.problem, lines: body.lines, next: body.next });
       return json(res, {});
     }
     if (typeof body.text !== 'string') return reply(res, 400);
@@ -525,7 +526,7 @@ function call(folder, body, ms) {
       try {
         let text = '';
         for await (const part of res.setEncoding('utf8')) text += part;
-        finish(res.statusCode === 200 ? parse(text) : res.statusCode === 413 ? { problem: 'That is more than 1 MiB.' } : null);
+        finish(res.statusCode === 200 ? parse(text) : res.statusCode === 413 ? { problem: 'That is more than 1 MiB.', next: 'Send a shorter text.' } : null);
       } catch {
         finish(null);
       }
@@ -556,7 +557,8 @@ async function readInput() {
 /** Waits until the text has left this process, so a wait notes a send only after it printed it. */
 const printOut = text => new Promise((done, failed) => process.stdout.write(text, error => (error ? failed(error) : done())));
 
-const USAGE = 'usage: node page-link.mjs open|wait|read|press|pick|fill|scroll|close <page.html> [name] [option or -] [--for seconds] [--nth number] [--drop]\n';
+const USAGE = 'usage: node page-link.mjs open|wait|read|press|pick|fill|scroll|close <page.html> [name] [option or -] [--for seconds] [--nth number] [--drop]\n'
+  + 'NEXT: Run it again with a command and the arguments it takes, in that order.\n';
 
 /** Runs one command and answers its exit code. A test brings its own output, input and start of the browser. */
 export async function run(args, { out = printOut, start = startBrowser, input = readInput } = {}) {
@@ -568,14 +570,15 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
   }
   const [command, file, name, option] = plain;
   const say = text => out(show(text) + '\n');
-  const fails = async text => { await say(text); return 1; };
+  // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
+  const fails = async (text, next) => { await say(text); await say('NEXT: ' + next); return 1; };
   const counts = { open: 2, wait: 2, read: 2, close: 2, press: 3, scroll: 3, fill: 4, pick: option === undefined ? 3 : 4 };
   const badFlag = (flags.for !== undefined && !(flags.for >= 0)) || (flags.nth !== undefined && !(Number.isInteger(flags.nth) && flags.nth > 0));
   if (!Object.hasOwn(counts, command ?? '') || plain.length !== counts[command] || badFlag || (command === 'fill' && option !== '-')) { await out(USAGE); return 2; }
   const { page, folder } = placeOf(file);
 
   if (command === 'open') {
-    if (!existsSync(page)) return fails('not opened: there is no file ' + page);
+    if (!existsSync(page)) return fails('not opened: there is no file ' + page, 'Name the page file that render.mjs wrote.');
     try {
       for (const old of readdirSync(base())) {
         const path = join(base(), old);
@@ -590,13 +593,13 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
       server.unref();
       for (const until = Date.now() + 10_000; (!link || link.late) && Date.now() < until; await sleep(50)) link = await call(folder, { do: 'reload' }, 5000);
     }
-    if (!link || link.late) return fails('not opened: the server did not start');
+    if (!link || link.late) return fails('not opened: the server did not start', 'Run open again; if it fails the same way, tell the person the link cannot start here.');
     // From the link's own file: what answers on the port does not choose what is opened.
     const { port, secret } = linkOf(folder) ?? {};
     const problem = link.tab ? undefined : await start('http://' + HOST + ':' + port + '/' + secret + '/');
-    if (problem) return fails('not opened: ' + problem);
+    if (problem) return fails('not opened: ' + problem, 'Give the person the page file to open in their browser, then run wait.');
     const arrived = await call(folder, { do: 'arrived', after: link.connected }, 20_000);
-    if (!arrived || arrived.late) return fails('not opened: no tab connected in 20 seconds');
+    if (!arrived || arrived.late) return fails('not opened: no tab connected in 20 seconds', 'Run open again; if no tab connects, give the person the page file to open.');
     await say(link.tab ? 'The page was loaded again in its tab.' : 'The page is open in the browser.');
     if (!link.usual) await say('Another program has the port that this page had before, so what the page kept in the browser is not there this time.');
     return 0;
@@ -615,7 +618,7 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
         put(folder, 'handed', String(number));
         return 0;
       }
-      if (ended) return fails(ENDED);
+      if (ended) return fails(ENDED, ENDED_NEXT);
       if (Date.now() >= until) { await say('nothing yet'); return 0; }
       const answer = await call(folder, { do: 'wait' }, until === Infinity ? undefined : until - Date.now());
       if (answer?.replaced) { await say('Another wait for this page took over.'); return 0; }
@@ -631,7 +634,7 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
       answer = length && !flags.drop ? { unread: length } : {};
       if (!answer.unread) rmSync(folder, { recursive: true, force: true });
     }
-    if (answer.unread) return fails('Not closed: ' + answer.unread + (answer.unread === 1 ? ' send was' : ' sends were') + ' not handed over. Run wait to get it, or close with --drop to lose it.');
+    if (answer.unread) return fails('Not closed: ' + answer.unread + (answer.unread === 1 ? ' send was' : ' sends were') + ' not handed over.', 'Run wait to get it, or close with --drop to lose it.');
     await say('The link is closed.');
     return 0;
   }
@@ -640,12 +643,14 @@ export async function run(args, { out = printOut, start = startBrowser, input = 
   // One line end at the end is the shell's, and not a part of the text.
   if (command === 'fill') action.text = (await input()).replace(/^\ufeff/, '').replace(/\r\n/g, '\n').replace(/\n$/, '');
   const result = await call(folder, { do: 'act', action });
-  if (!result) return fails(ENDED);
-  const { did, problem, lines = [] } = result;
+  if (!result) return fails(ENDED, ENDED_NEXT);
+  const { did, problem, lines = [], next } = result;
   if (did) await say(did[0].toUpperCase() + did.slice(1) + '.');
   if (problem) await say(problem);
   if (lines.length) await out(lines.map(text => show(text) + '\n').join(''));
-  return problem ? 1 : 0;
+  if (!problem) return 0;
+  await say('NEXT: ' + (typeof next === 'string' && next ? next : 'Run read to see the page as it is now.'));
+  return 1;
 }
 
 /** True when this file was started, and not read by another one. */

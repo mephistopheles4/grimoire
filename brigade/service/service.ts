@@ -29,6 +29,7 @@ import type { PaneKeys } from './pane-keys.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
 import { openUsage } from './usage.ts'
+import type { ReadAgyUsage } from './usage.ts'
 import { openWeb } from './web.ts'
 import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser } from '../voice/browser.ts'
@@ -66,12 +67,15 @@ export type ServiceOptions = {
   settings: Settings
   /** The harnesses a member can start on, by name. */
   harnesses?: ReadonlyMap<string, Adapter>
+  readAgy?: ReadAgyUsage
   /** Here for the tests. */
   web?: Partial<WebOptions & OpenerOptions>
   /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
   home?: string
   /** Here for the tests: the network and the certificate of phone access. */
   phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode'>>
+  /** Here for the tests: the switch of docs/spec/0038-brigade-rejoin.md, S6.4, which ships off. */
+  rejoinSends?: boolean
 }
 
 /**
@@ -100,7 +104,7 @@ export function logEnds(proc: Pick<NodeJS.Process, 'on' | 'exit'>, failed: (what
 const GOODBYE_MS = 1000
 
 /** Starts the service, or answers null when another one holds the pipe. */
-export async function startService({ place, version, settings, harnesses = new Map(), web: { platform, start, ...webOptions } = {}, home, phone: phoneOptions }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, web: { platform, start, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   let restartWanted = false
   /** The version of the newest shim that asked for the restart, when it said one. */
@@ -227,7 +231,7 @@ export async function startService({ place, version, settings, harnesses = new M
 
   mkdirSync(place.folder, { recursive: true })
   if (!(await takePipe(server, place))) return null
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   pullRequests = openPullRequests({ folder: place.folder, leads, members })
   const opener = makeOpener({ folder: place.folder, platform, start })
@@ -278,7 +282,7 @@ export async function startService({ place, version, settings, harnesses = new M
     },
   })
   phoneCalls = openPhoneCalls(phone, openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder }), web, opener, seats })
+  panel = openPanel({ folder: place.folder, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy }), web, opener, seats })
   code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, home })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})

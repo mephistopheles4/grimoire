@@ -8,15 +8,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, sep } from 'node:path';
-import { fetchSentence, mayHaveStarted, MEMBER_SETTINGS, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
+import { fetchSentence, mayHaveStarted, MEMBER_SETTINGS, MEMBER_SETTINGS_ALLOWING, NAME_REASONS, NONE_STARTED, NOT_MAIN } from '../start.ts';
 import { stopAnswer } from '../stop.ts';
 import { claudeAdapter } from './claude.ts';
 import { DEFAULTS } from './names.ts';
 import { nodePorts } from './ports.ts';
 import { run } from './processes.ts';
 import { logEnds, startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { REFUSALS } from './words.ts';
+import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
+import { nextOf, REFUSALS } from './words.ts';
 
 const LIMIT = { timeout: 60000 };
 const SECRET = 'PLANTED_SECRET_0123456789';
@@ -75,8 +75,9 @@ const runnerOf = own => async (argv, init) => {
   return answers[isClaude(argv) ? argv[1] : argv[3]](argv);
 };
 /** With `everyMs` the service follows its members' states. */
-async function serve(settings = {}, more = [], everyMs = 2 ** 30) {
-  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs)], ...more]);
+/** `root` is the copy of the plugin the service runs from: by default the test's own checkout, a test copy. */
+async function serve(settings = {}, more = [], everyMs = 2 ** 30, root = folder) {
+  const harnesses = new Map([['claude-code', claudeAdapter(runnerOf(count), everyMs, root)], ...more]);
   const service = await startService({ place: at, version: '0.10.0', settings: { ...DEFAULTS, helloMs: 0, ...settings }, harnesses });
   open.push(service);
   return service;
@@ -142,6 +143,21 @@ test('claim 17: the mod\'s start runs the fixed programs in order, for the sessi
   assert.deepEqual(ran.map(({ argv, init }) => [...argv.slice(1), init.timeoutMs]), [['stop', 'ab12cd34', 15000], ['stop', 'ab12cd34', 15000], ['stop', '99999999', 15000]]);
 });
 
+test('spec 0039 claim 10: the adapter of an installed copy starts a member with the code tools allowed, and a test copy\'s with spec 0033\'s settings alone', LIMIT, async () => {
+  const settingsOf = () => ran.find(({ argv }) => argv[1] === '--bg').argv.find((_, n, argv) => argv[n - 1] === '--settings');
+  // A copy with no .git, as Claude Code installs one, and the test's checkout, a test copy.
+  const installed = join(work, `installed-${count}`);
+  mkdirSync(installed, { recursive: true });
+  for (const [root, settings] of [[installed, MEMBER_SETTINGS_ALLOWING], [folder, MEMBER_SETTINGS]]) {
+    ran = [];
+    await serve({}, [], 2 ** 30, root);
+    const lead = await asLead();
+    await modStart(lead, { name: root === installed ? 'allowed' : 'asked' });
+    assert.equal(settingsOf(), settings, root);
+    await Promise.all(open.splice(0).map(service => service.close()));
+  }
+});
+
 test('GRIM-123: a lead that starts a member on an older copy is told in the start\'s answer, which waits for the member to connect, and in its status', LIMIT, async () => {
   await serve({ helloMs: 30000 });
   const lead = await asLead();
@@ -182,7 +198,8 @@ test('GRIM-123: a start whose member never connects answers once the wait is ove
 test('claim 17: each check of the mod\'s start refuses by its own rule before claude runs, and keeps nothing', LIMIT, async () => {
   await serve();
   const lead = await asLead();
-  const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule });
+  // The mod is given the refusal's next step with it.
+  const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule, next: nextOf(rule) });
   await refuses(NOT_MAIN, { folder: work });
   // A session under another config folder, so perhaps another account.
   // The second is the right folder, but a path with another spelling than the start's folder may have is not opened.
@@ -214,7 +231,7 @@ test('claim 18, 0031 C1: a start in a folder Claude Code does not trust, which l
   await serve();
   const lead = await asLead();
   answers['--bg'] = () => printed(`Workspace not trusted. Run claude in ${SECRET}`, 1);
-  assert.deepEqual(await modStart(lead), { refused: NONE_STARTED });
+  assert.deepEqual(await modStart(lead), { refused: NONE_STARTED, next: nextOf(NONE_STARTED) });
   assert.equal(await lead.call('start', fields({ name: 'second' })), `Refused: ${NONE_STARTED}.`);
   assert.deepEqual(records().map(record => [record.state, record.reason]), [['failed', 'none'], ['failed', 'none']]);
   assert.deepEqual(programs().filter(p => p.startsWith('claude')), ['claude --bg', 'claude agents', 'claude agents', 'claude --bg', 'claude agents', 'claude agents']);
@@ -470,6 +487,25 @@ test('S5.4: a finished member without a process is asked about again once it con
   assert.match(await resumed.call('start', fields({ name: 'helper' })), /^Refused: you are a member that has ended/);
 });
 
+test('0038, the Claude Code case: a stopped session the owner opened again asks from its worktree, reports once admitted, and the lead\'s stop ends the tie alone', LIMIT, async () => {
+  await serve({}, [], 5);
+  const lead = await asLead();
+  sessions = [row('ab12cd34', 'working', alive)];
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const resumed = await connect(at, { folder: worktree('worker') });
+  assert.match(await resumed.call('rejoin', { member: 'other' }), /^Refused: /);
+  const id = /request ([0-9a-f]{32})/.exec(await resumed.call('rejoin', { member: 'worker' }))?.[1];
+  assert.match(await lead.call('admit', { request: id, decision: 'allow' }), /^Admitted/);
+  assert.match(await resumed.call('report', { text: 'Done: the tests pass.' }), /^Sent to your lead\./);
+  assert.match(await lead.call('read', { member: 'worker' }), /^From the session admitted at \S+ by lead\.[^\n]*\n\nDone: the tests pass\.$/);
+  const before = programs().length;
+  assert.match(await lead.call('stop', { member: 'worker' }), /^Ended the tie of worker\. The session goes on outside the brigade\./);
+  assert.equal(programs().length, before, 'that stop ran nothing');
+  assert.match(await resumed.call('report', {}), /^Refused: Your tie to worker ended/);
+  assert.match(await resumed.call('start', fields({ name: 'helper' })), /^Refused: you are a member that has ended/);
+});
+
 test('S5.4: a service under another config folder, whose listing has none of this one\'s sessions, leaves its members as they were, and the next one under this folder follows them', LIMIT, async t => {
   const service = await serve({}, [], 5);
   sessions = [row('ab12cd34', 'working', alive)];
@@ -511,7 +547,7 @@ async function appLead() {
   const tool = (name, args, meta) => client.ask('tools/call', { _meta: meta, name, arguments: args });
   return {
     ...client,
-    call: async (name, args) => (await tool(name, args, { [CONVERSATION]: CHAT, [ROOT]: CHAT })).content[0].text,
+    call: async (name, args) => whyOf((await tool(name, args, { [CONVERSATION]: CHAT, [ROOT]: CHAT })).content[0].text),
     press: (name, args) => tool(name, args, { [CONVERSATION]: CHAT }),
   };
 }

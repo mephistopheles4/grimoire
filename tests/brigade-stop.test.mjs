@@ -116,8 +116,8 @@ test('C2: the stop tool refuses a subagent, reads the files live, has the servic
     'return answer',
     '}',
   ]);
-  // Each refusal's rule is a fixed string, or stopTarget's fixed reason: no typed value reaches it.
-  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|target\.why|answer\.refused)\)$/, l);
+  // Each refusal's rule is a fixed string, or stopTarget's fixed reason, and so is its next step: no typed value reaches either.
+  for (const l of live(stop)) if (l.includes('refuseStop(')) assert.match(l, /return refuseStop\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|target\.why|answer\.refused), (?:[A-Z_]+|'[^'$]*'|answer\.next \?\? [A-Z_]+)\)$/, l);
   assert.ok(!/["'`]rm["'`]/.test(stop), 'no claude rm');
   const handler = between("on('tool.call', { tool: STOP_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /return await stopBackground\(\$, e as unknown as Record<string, unknown>\)/);
@@ -149,7 +149,7 @@ test('543 C8: the start tool refuses a subagent before anything, runs every othe
     "return { result: end !== undefined && 'result' in end ? end.result : done.result }",
     '}',
   ]);
-  for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|RULES_RULE|OFFER_RULE|checked\.why)\)$/, l);
+  for (const l of live(start.slice(0, start.indexOf('async function startRun')))) if (l.includes('refuseStart(')) assert.match(l, /return refuseStart\((?:'[^'$]*'|"[^"$]*"|PANE_CLOSED|RULES_RULE|OFFER_RULE|checked\.why), (?:[A-Z_]+|'[^'$]*'|answer\.next \?\? [A-Z_]+)\)$/, l);
   const handler = between("on('tool.call', { tool: START_NAME }", "on('tool.call', { tool: CONTEXT_NAME }");
   assert.match(handler, /startBackground\(\$, e as unknown as Record<string, unknown>, next\.signal, progress\)/, "the handler passes the call's own signal");
   // The service checks and runs (brigade/start-run.ts); its order is tested beside it, in claude.test.mjs.
