@@ -16,7 +16,7 @@ import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
 import { burnEnd, shiftBurn } from '../view.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
-import { memberCopyIsOld, olderCopy } from './copies.ts'
+import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
 import { isLive, isSession, MAX_INPUT, openFiles } from './files.ts'
 import type { Answered, DispatchRecord, Request, State } from './files.ts'
@@ -120,6 +120,8 @@ export type Caller = {
   hasPage?: boolean
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy
+  /** The print of its copy, as its shim says, when that copy is of the service's own version (GRIM-300). */
+  build?: string
   /** Its shim said it is a first connection, from a copy whose mod asks for the pane's key as it
    *  loads (spec 0033, S5.2). Only such a connection may get a key: on a reconnect, or from an older
    *  copy, the mod asks for none, so a key asked there is not the mod's. */
@@ -244,7 +246,7 @@ export type Answer = { text: string } | { refused: string; more?: string }
 export type Args = { [key: string]: unknown }
 
 export type Members = {
-  caller(hello: { version?: unknown; folder?: unknown; member?: unknown }): Caller
+  caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown }): Caller
   /** Which lead makes a call, by its request's `_meta`. With none the connection itself is the lead. */
   leadOf(caller: Caller, meta: unknown, tool?: string): { lead?: string } | { refused: string }
   /** The connection ended. */
@@ -410,7 +412,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
   // again, though that member has ended: a stopped Claude Code session can be resumed.
   const mayRun = ({ record, running }: Member) => isLive(record) || running !== undefined || record.reason === 'stop'
 
-  function caller(hello: { version?: unknown; folder?: unknown; member?: unknown }): Caller {
+  function caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown }): Caller {
     const older = olderCopy(hello.version, version)
     const connection = `c-${randomBytes(8).toString('hex')}`
     const byId = typeof hello.member === 'string' ? members.get(hello.member) : undefined
@@ -433,6 +435,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       isOpen: true,
       ...(hello.member !== undefined ? { isNamed: true } : {}),
       ...(typeof launch === 'string' ? { folder: launch } : {}),
+      ...(hello.version === version && isPrint(hello.build) ? { build: hello.build } : {}),
     }
   }
 

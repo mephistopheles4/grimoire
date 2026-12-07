@@ -109,6 +109,8 @@ export async function connect({ address }, hello) {
   const socket = net.connect(address);
   const waiting = new Map();
   const told = [];
+  /** The same, whole, as the service sent each. */
+  const controls = [];
   const notified = [];
   let id = 0;
   const welcomed = new Promise((done, failed) => {
@@ -117,6 +119,7 @@ export async function connect({ address }, hello) {
       const message = JSON.parse(line);
       if (message.brigade) {
         told.push(message.brigade);
+        controls.push(message);
         return done();
       }
       if (message.id === undefined && message.method) return void notified.push(message.method);
@@ -133,6 +136,7 @@ export async function connect({ address }, hello) {
   return {
     /** What the service said of itself: `welcome`, `waits` or `bye`. */
     told,
+    controls,
     /** The notifications the service sent, by method. */
     notified,
     tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),

@@ -9,7 +9,7 @@ import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_SERVICE } from '../start-run.ts'
-import { isNewer } from './copies.ts'
+import { copyPrint, isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
 import type { Place } from './names.ts'
 import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
@@ -22,6 +22,8 @@ export type ShimOptions = {
   host?: Host
   place?: Place
   version?: string
+  /** The print of this copy. Here for the tests: the shim's own `brigade` folder when not given. */
+  build?: string
 }
 
 /**
@@ -39,6 +41,15 @@ export function ownOptions(args: string[], env: NodeJS.ProcessEnv): ShimOptions 
 }
 
 const MAIN = join(import.meta.dirname, 'main.ts')
+
+/** The print of this copy, so that a service of the same version can tell another build (GRIM-300). None when it can't be read. */
+function ownBuild(): string | undefined {
+  try {
+    return copyPrint(join(import.meta.dirname, '..'))
+  } catch {
+    return undefined
+  }
+}
 
 /** How long the shim tries to reach a service before it answers with an error. */
 const PATIENCE_MS = 20000
@@ -63,7 +74,7 @@ function launch(place: Place): void {
 }
 
 /** Serves one harness session. Settles when the harness closes standard input. */
-export function runShim({ member, host, place = ownPlace(), version = VERSION }: ShimOptions): Promise<void> {
+export function runShim({ member, host, place = ownPlace(), version = VERSION, build }: ShimOptions): Promise<void> {
   /** What the harness sent and no service has been given yet. */
   let queue: string[] = []
   /** The ids of the requests with no answer yet. */
@@ -146,7 +157,10 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       const timer = setTimeout(() => settle(false), GREETING_MS)
       // `paneKey`: this copy's mod asks for the pane's key as it loads; `again`: a service served this
       // session before, so the mod asked it already and will not again (spec 0033, S5.2).
-      socket.on('connect', () => send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, ...(hadService ? { again: true } : {}), ...(member ? { member } : {}) }))
+      socket.on('connect', () => {
+        build ??= ownBuild() ?? ''
+        send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, ...(hadService ? { again: true } : {}), ...(member ? { member } : {}), ...(build ? { build } : {}) })
+      })
       socket.on('error', () => {})
       socket.on('close', () => {
         if (settled && service === socket) lost(ended)
@@ -165,6 +179,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
           settle(true)
         } else if (message?.brigade === 'bye') {
           ended = true
+          // This lead confirmed a restart from its own copy, another build of the same version: it starts the next service (GRIM-300).
+          if (message.start === true) restartAsked = true
           if (!settled) settle(false)
         } else {
           if (message && message.method === undefined) open.delete(message.id)
