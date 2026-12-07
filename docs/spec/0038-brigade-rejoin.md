@@ -1,7 +1,7 @@
 # 0038: A session that left a brigade can ask to rejoin
 
-A draft, revision 4, on the sensitive route. The lead's picks (decisions 623
-and 633) stand until the owner settles them when the spec is approved.
+A draft, revision 5, on the sensitive route. The owner has answered its
+three open questions (S17); its approval is still the owner's.
 
 <!-- toc -->
 
@@ -54,10 +54,10 @@ that names the same member, so the request is shown as unverified.
 
 What admission gives is a two-way line and nothing more: **the session's
 reports reach its lead, and the lead's messages reach the session** (the
-second only once the owner says yes, S17.3). It gives no steering through the
-service, no start, no reach and no permission. The lead's messages are still
-text into that session, which runs in the mode it was opened in, outside the
-service's permission routing (S10).
+second only once the owner turns its switch on, S6.4). It gives no steering
+through the service, no start, no reach and no permission. The lead's messages
+are still text into that session, which runs in the mode it was opened in,
+outside the service's permission routing (S10).
 
 ## S3. Asking: `rejoin`
 
@@ -184,12 +184,13 @@ service's permission routing (S10).
    any line of report text (split at every kind of line break) that, trimmed
    and in any case, starts with the heading's fixed words is prefixed with
    `(quoted) `.
-4. **The lead's `send`** to a tied member, once the owner has said yes to
-   S17.3, holds the message for the next `report`, at most 20, and answers
-   `held`. The cold-wake rule doesn't apply, since the member's state is ended.
-   Held messages are emptied when the tie ends. Until the owner says yes,
+4. **The lead's `send`** to a tied member sits behind a switch in code that
+   ships off. The owner said yes to S17.3 on that term: it stays off until the
+   owner turns it on, in a later change the owner approves. While it is off,
    `send` to a tied member is refused in fixed words and `report` answers with
-   no messages.
+   no messages. Once it is on, `send` holds the message for the next `report`,
+   at most 20, and answers `held`. The cold-wake rule doesn't apply, since the
+   member's state is ended. Held messages are emptied when the tie ends.
 5. **`status`.** The lead sees the tie in the member's line as `rejoined`, with
    its time and `lead` or `owner`. The tied caller gets, for its member, a line
    of four fields alone: its name, its state, the tie's time, and the number of
@@ -262,22 +263,23 @@ The contract and `SKILL.md` gain these rules in ticket 1, in the same change
 - **Text into a session (B1):** three new routes. Before admission, a client
   name of at most 40 characters reaches a lead. After it, a tied session's
   reports reach its lead under the service's heading, as data (S17.2). And,
-  once the owner says yes, the lead's messages reach the tied session as its
-  lead's text; that session runs in the mode it was opened in, outside the
-  service's permission routing (S17.3).
+  once the owner turns S6.4's switch on, the lead's messages reach the tied
+  session as its lead's text; that session runs in the mode it was opened in,
+  outside the service's permission routing (S17.3).
 - **Data off the machine (B4):** two flows, both for the owner (S17.2, S17.3):
   - a tied session's reports, from a session whose provider and account may
     differ from the lead's, to the lead's model provider and, for a Claude Code
     lead, its Remote Control devices;
   - the lead's messages to a tied session, to that session's own model provider
     and account (decision 633, the lead's pick), built off until the owner
-    says yes.
+    turns S6.4's switch on.
 - **What a forged asker gets if admitted:** its text reaches the lead as a
-  rejoined member's, the lead's messages to that member reach it (once S17.3
-  is yes), and its own status line of four fields (S6.5). No steering through
-  the service, no start, no process, no reach, no permission. The lead, or a
-  take-over, ends it at once (S7). A tied member takes no new request, so a
-  tie can't be moved to another asker while it lasts (S3.3).
+  rejoined member's, the lead's messages to that member reach it (once
+  S6.4's switch is on), and its own status line of four fields (S6.5). No
+  steering through the service, no start, no process, no reach, no
+  permission. The lead, or a take-over, ends it at once (S7). A tied member
+  takes no new request, so a tie can't be moved to another asker while it
+  lasts (S3.3).
 - **Self-admission** is refused: no caller decides its own request (S5.4), no
   lead that took the member over after it ended may allow (S5.3), and a
   take-over ends any tie (S7.4).
@@ -315,8 +317,8 @@ waits for a member with an open request.
   session (S6.4). The lead's pick is function, by decision 633, on the owner's
   words it relayed, "If I asked them to report to you with that work." Those
   words speak of reports reaching the lead, and a sent message can't be called
-  back. So the driver is the owner's answer to S17.3, and until it comes the
-  side taken is the one cheaper to reverse: `send` to a tied member is refused.
+  back. So the driver is the owner's answer to S17.3: yes, with the switch off
+  until the owner turns it on. Side taken: function, built and shipped off.
 - **Security against Functional suitability.** `admit` is refused on the
   connection that asked (S5.4). Every conversation of one Antigravity app shares
   one connection, so when the lead and the reopened member are conversations of
@@ -357,9 +359,9 @@ waits for a member with an open request.
    a `\r` or another line break, and when a cut starts the kept text at it;
    `report` under another key, another conversation of the same connection
    included, is refused; the record on disk is unchanged.
-7. Until the owner's yes to S17.3, the lead's `send` to a tied member is
-   refused and `report` answers no messages; with it, `send` answers `held` and
-   reaches the next `report`, marked as the lead's text. The tied caller's
+7. With S6.4's switch off, as it ships, the lead's `send` to a tied member is
+   refused and `report` answers no messages; with it on, `send` answers `held`
+   and reaches the next `report`, marked as the lead's text. The tied caller's
    `status` line of its member has its name, state, tie time and held count
    and nothing else; the tied caller steers no member through the tie, and a
    helper of the member stays the lead's to steer.
@@ -393,9 +395,8 @@ waits for a member with an open request.
 ## S15. Tickets
 
 1. **Service, tools, head chef and the security row** (S3 to S7, S9, S10).
-   Claims 1 to 9. S6.4's delivery is built behind a switch in code that stays
-   off unless the owner's own words say yes to S17.3 by the time the ticket is
-   built; with no yes, it ships refusing.
+   Claims 1 to 9. S6.4's delivery is built behind a switch in code, and ships
+   off; its tests run with the switch on and off.
 2. **The owner's press** (S8), after ticket 1. Claim 10.
 
 ## S16. Deferred
@@ -407,12 +408,19 @@ waits for a member with an open request.
 
 ## S17. Open questions
 
-1. **The owner:** may the lead allow, within S5.3 to S5.5, or only the owner
-   (decision 623, a, is the lead's pick: both)?
-2. **The owner:** accept the new routes of another session's text into a lead
+The owner answered all three by voice, as the lead relayed them; the spec's
+approval itself is still the owner's.
+
+1. **Answered yes:** the lead may allow, within S5.3 to S5.5, and the owner's
+   press may too. The owner: "Yeah, I agree. It should be" (cut off; read as
+   yes by the lead).
+2. **Answered yes:** the new routes of another session's text into a lead
    (S10, B1), the client name and a tied session's reports, and the reports'
-   flow on to the lead's provider and Remote Control devices (B4)?
-3. **The owner:** accept the lead's messages going to an admitted session, as
-   its lead's text acted on in the mode that session was opened in (B1), and on
-   to its own provider and account (B4)? Decision 633 is the lead's yes; until
-   yours, `send` to a tied member is refused (S6.4, S12).
+   flow on to the lead's provider and Remote Control devices (B4). The owner:
+   "I agree, sounds good."
+3. **Answered yes, switched off:** the lead's messages going to an admitted
+   session, as its lead's text acted on in the mode that session was opened in
+   (B1), and on to its own provider and account (B4), built behind a switch
+   that stays off until the owner turns it on (S6.4). The owner, to the lead's
+   say-back "yes, but switched off until you turn it on": "And yeah, okay for
+   that one."
