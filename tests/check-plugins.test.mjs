@@ -239,47 +239,36 @@ test('a dependency import in a plugin script fails', () => {
   assertFails(dir, /plugins\/fixture-plugin\/skills\/fixture-plugin\/scripts\/a\.mjs:1 imports "left-pad"/);
 });
 
-// Rule 5, the version bump in the plugin's own manifest.
+// Rule 5, a branch leaves the plugin's own version alone (spec 0040, S2).
 
-test('a change to a plugin with no bump of its own manifest fails', () => {
+test('a change to a plugin that leaves its version alone passes', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   const git = repo(dir);
-  appendFileSync(skillFile(base), '\nOne more sentence, shipped to nobody.\n');
+  appendFileSync(skillFile(base), '\nOne more sentence, released after the merge.\n');
   git('commit', '-aqm', 'change the plugin');
-  const r = assertFails(dir, /1 file\(s\) in plugins\/fixture-plugin\/ changed since origin\/main, but its version is still 0\.1\.0/);
-  assert.match(r.stderr, /plugin users receive no update/);
-});
-
-test('the same plugin change passes once its own version moves, and moves no other', () => {
-  const dir = tree();
-  const base = fixturePlugin(dir);
-  const git = repo(dir);
-  appendFileSync(skillFile(base), '\nOne more sentence, and a release to carry it.\n');
-  writeJson(pluginManifest(base), { ...readJson(pluginManifest(base)), version: '0.2.0' });
-  git('commit', '-aqm', 'change the plugin and bump it');
   assertPasses(dir);
 });
 
-test('a change to the root plugin is not met by bumping another plugin', () => {
+test('moving a plugin version in a branch fails and names its manifest', () => {
   const dir = tree();
   const base = fixturePlugin(dir);
   const git = repo(dir);
-  appendFileSync(join(dir, 'skills', 'unsealed-fixture', 'SKILL.md'), '\nOne more sentence.\n');
+  appendFileSync(skillFile(base), '\nOne more sentence, and a bump the old rule asked for.\n');
   writeJson(pluginManifest(base), { ...readJson(pluginManifest(base)), version: '0.2.0' });
-  git('commit', '-aqm', 'change a root skill and bump the other plugin');
-  assertFails(dir, /skill or mod file\(s\) changed since origin\/main, but version is still/);
+  git('commit', '-aqm', 'change the plugin and bump it');
+  const r = assertFails(dir, /plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json: version moved from 0\.1\.0 to 0\.2\.0 since origin\/main/);
+  assert.doesNotMatch(r.stderr, /^\.claude-plugin\/plugin\.json: version moved/m);
 });
 
-test('a plugin added in this branch needs no bump and the check says it skipped', () => {
+test('a plugin added in this branch has no version to compare and the check says it skipped', () => {
   const dir = tree();
   const git = repo(dir);
-  const base = fixturePlugin(dir);
+  fixturePlugin(dir);
   git('add', '-A');
   git('commit', '-qm', 'add the plugin');
   const r = assertPasses(dir);
-  assert.match(r.stdout, /note: no plugin\.json at the base commit for plugins\/fixture-plugin — version bump check skipped/);
-  assert.ok(base);
+  assert.match(r.stdout, /note: no plugins\/fixture-plugin\/\.claude-plugin\/plugin\.json at the base commit — version check skipped for it/);
 });
 
 // Rules 7 and 7a, the SkillSpector baselines under a plugin's skills.

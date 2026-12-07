@@ -15,7 +15,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mjs';
-import { allowancesName, tree, setVersion, assertPasses, assertFails, checkIn, repo } from './check-fixture.mjs';
+import { allowancesName, tree, assertPasses, assertFails, checkIn, repo } from './check-fixture.mjs';
 
 const allowancesIn = dir => join(dir, allowancesName);
 const readAllowance = dir => JSON.parse(readFileSync(allowancesIn(dir), 'utf8'));
@@ -188,8 +188,6 @@ test('an allowed file edited passes with its entry untouched, and no allowance c
   assert.ok(readAllowance(dir).exceptions.some(e => e.skill === 'groundtrack' && e.path === 'scripts/render.mjs'));
   const git = repo(dir);
   appendFileSync(join(dir, 'skills', 'groundtrack', 'scripts', 'render.mjs'), '\n// one more line\n');
-  // A skill file changed, so the version gate wants the version to move too.
-  setVersion(dir, '99.0.0');
   git('commit', '-aqm', 'edit the accepted file');
   const r = assertPasses(dir);
   assert.doesNotMatch(r.stdout, /changed against/);

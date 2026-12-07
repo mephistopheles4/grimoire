@@ -250,10 +250,30 @@ export const MEMBER_SETTINGS = JSON.stringify({
   },
 })
 
-/** The start's argv: the fixed flags and the member's fixed settings, no permission mode, no other flag. */
-export function startArgv(input: Inputs, claude: string): string[] {
+/**
+ * The service's code tools a member calls with no permission request (spec 0039, S3.1). A test holds this list equal
+ * to the service's code tools, so one added later is not allowed until this list takes it.
+ */
+export const MEMBER_CODE_TOOLS: readonly string[] = ['code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server']
+
+/**
+ * The same settings with an allow rule for each member code tool (spec 0039, S4), which Claude Code adds to the
+ * owner's and the repository's rules and applies before the hook. Only an installed copy's service gives them.
+ */
+export const MEMBER_SETTINGS_ALLOWING = JSON.stringify({
+  ...JSON.parse(MEMBER_SETTINGS),
+  permissions: { denyInsteadOfPrompting: true, allow: MEMBER_CODE_TOOLS.map(tool => `mcp__plugin_grimoire_brigade__${tool}`) },
+})
+
+/**
+ * The start's argv: the fixed flags and the member's fixed settings, no permission mode, no other flag. The settings
+ * allow the member code tools only when the caller says so (spec 0039, S4): a test copy's service, or a caller that
+ * says nothing, gives none.
+ */
+export function startArgv(input: Inputs, claude: string, allowsCodeTools = false): string[] {
   const i = passed(input)
-  return [claude, '--bg', '--remote-control', i.name, '-n', i.name, '-w', i.name, '--model', i.model, '--effort', i.effort, '--settings', MEMBER_SETTINGS, startPrompt(i)]
+  const settings = allowsCodeTools === true ? MEMBER_SETTINGS_ALLOWING : MEMBER_SETTINGS
+  return [claude, '--bg', '--remote-control', i.name, '-n', i.name, '-w', i.name, '--model', i.model, '--effort', i.effort, '--settings', settings, startPrompt(i)]
 }
 
 /** The origin read: git keeps -C, reads every value, and takes nothing else. */

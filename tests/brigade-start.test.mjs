@@ -130,6 +130,22 @@ test('spec 0033 S3.1: the member settings are the fixed hook and backstop, one a
   assert.equal(other[other.indexOf('--settings') + 1], S.MEMBER_SETTINGS);
 });
 
+test('spec 0039 claims 1 and 10: an installed copy\'s start adds an allow for each member code tool beside spec 0033\'s settings, and a start told nothing adds none', () => {
+  const settings = argv => JSON.parse(argv[argv.indexOf('--settings') + 1]);
+  const allowed = settings(S.startArgv(GOOD, 'claude', true));
+  const { allow, ...rest } = allowed.permissions;
+  assert.deepEqual(allow, ['code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server'].map(tool => `mcp__plugin_grimoire_brigade__${tool}`));
+  assert.deepEqual({ ...allowed, permissions: rest }, JSON.parse(S.MEMBER_SETTINGS));
+  assert.deepEqual(settings(S.startArgv(GOOD, 'claude', false)), JSON.parse(S.MEMBER_SETTINGS));
+  assert.deepEqual(settings(S.startArgv(GOOD, 'claude')), JSON.parse(S.MEMBER_SETTINGS));
+});
+
+test('spec 0039 claim 2: the member code tools are the service\'s code tools, and no steering tool', async () => {
+  const { CODE_TOOLS } = await import('../brigade/service/code.ts');
+  assert.deepEqual(S.MEMBER_CODE_TOOLS, CODE_TOOLS.map(({ name }) => name));
+  for (const steering of ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over']) assert.ok(!S.MEMBER_CODE_TOOLS.includes(steering));
+});
+
 test('C1: the origin argv keeps -C, reads all values, and adds nothing', () => {
   assert.deepEqual(S.originArgv('/usr/bin/git', '/home/o/r'), ['/usr/bin/git', '-C', '/home/o/r', 'config', '--local', '--get-all', 'remote.origin.url']);
   assert.equal(S.ORIGIN_TIMEOUT_MS, 15000);

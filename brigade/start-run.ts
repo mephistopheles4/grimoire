@@ -263,9 +263,10 @@ export type Started =
 
 /**
  * The fetch of spec 0010, which never refuses and whose output nothing reads, then
- * the start itself: the fixed command, in the folder.
+ * the start itself: the fixed command, in the folder. Its settings allow the member code tools only when the caller
+ * says so (spec 0039, S4).
  */
-export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
+export async function startRun(ports: StartPorts, i: Inputs, allowsCodeTools = false): Promise<Started> {
   const git = await ports.program('git')
   if ('why' in git) return { refused: git.why }
   const claude = await ports.program('claude')
@@ -273,7 +274,7 @@ export async function startRun(ports: StartPorts, i: Inputs): Promise<Started> {
   const fetch = (await ports.run(fetchArgv(git.value, i.folder), FETCH_INIT).catch(() => undefined)) as { exitCode?: unknown } | undefined
   if (ports.aborted()) return { refused: ABANDONED }
   const since = Date.now()
-  const ran = await ports.run(startArgv(i, claude.value), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
+  const ran = await ports.run(startArgv(i, claude.value, allowsCodeTools), { cwd: i.folder, timeoutMs: START_TIMEOUT_MS }).catch(() => undefined)
   return { ran, fetched: fetch?.exitCode === 0, since }
 }
 
