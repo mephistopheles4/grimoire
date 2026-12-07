@@ -287,7 +287,7 @@ malformed one to a temporary directory at run time. `tests/render.test.mjs` and
 
 **Wait for the event, not for a time.** A test that sleeps a fixed time and
 then checks passes or fails on how busy the runner is. Wait for what you check
-with `until` from `tests/wait.mjs`, which polls up to a deadline; check that a
+with `until` from `brigade/service/wait.mjs`, which polls up to a deadline; check that a
 process has ended with `untilEnded`, never once right after the act, since
 Windows reports a child's exit late; and put a socket under `shortTmp()`, since
 macOS caps a socket path at 104 bytes. Import them rather than copy them. A

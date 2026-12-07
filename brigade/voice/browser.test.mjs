@@ -20,7 +20,7 @@ import { browser, connect, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
 import { PassThrough } from 'node:stream';
 import { addedTo } from './browser.ts';
-import { shortTmp, until as wait } from '../../tests/wait.mjs';
+import { shortTmp, until as wait } from '../service/wait.mjs';
 import { openPageSound } from './page-sound.ts';
 import { browserAnswer } from '../start-run.ts';
 import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';

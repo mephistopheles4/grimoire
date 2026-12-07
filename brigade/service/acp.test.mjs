@@ -20,7 +20,7 @@ import { FAILED as FAILED_TEXT, FAILED_NEXTS, REFUSALS as REFUSALS_TEXT } from '
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
-import { isRunning, untilEnded, until as wait } from '../../tests/wait.mjs';
+import { isRunning, untilEnded, until as wait } from './wait.mjs';
 import { REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';

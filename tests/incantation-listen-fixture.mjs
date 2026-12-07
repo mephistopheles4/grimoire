@@ -37,8 +37,8 @@ const frame = amp => {
 };
 
 // The phone pipe's socket sits in the home's run folder, some 70 bytes below the temp folder: `shortTmp` keeps it under macOS's limit.
-import { shortTmp } from './wait.mjs';
-export { shortTmp, until } from './wait.mjs';
+import { shortTmp } from '../brigade/service/wait.mjs';
+export { shortTmp, until } from '../brigade/service/wait.mjs';
 
 export function makeHome(overrides = {}) {
   const home = mkdtempSync(join(shortTmp(), 'incantation-home-'));
