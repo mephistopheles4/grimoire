@@ -1,6 +1,6 @@
 # Spec: a member runs Brigade's code tools without a prompt
 
-Status: Draft, revision 2: revision 1 with Design round 1 of the spec pair and the security pair taken in (GRIM-244). In force when the owner merges it.
+Status: Draft, revision 3: revision 2 with Design round 2 (final) of the spec pair and the security pair taken in, as the session's picks for the owner to rule on (GRIM-244). In force when the owner merges it.
 
 Request: GRIM-244. The owner's ask, as the item a session wrote for them gives it: allow Brigade's coding tools permanently on every harness (Claude Code, Antigravity, Codex), `install_language_server` included. The lead added: "The owner wants members on every harness able to use these tools without a prompt each time." The owner, relayed by the lead: "I think what we want is extra allows." None of these is the owner's own text, so S9 asks the owner each ruling this spec needs.
 
@@ -38,6 +38,7 @@ Route: the sensitive route the session picked (authorization: which tool calls r
 | Each harness's own allow list against the service's own rule | Each harness's own list where it works (Claude Code), the service's rule where it does not (Antigravity) | Antigravity's list does not reach these calls over ACP (M3) |
 | Extra allows against a list of the service's own | Extra allows | The owner's words. No owner's or repository's list is written or replaced |
 | A member's answers from the project's own TypeScript against no program of the member's running unasked | No program of the member's running unasked: a member's call is answered by the service's TypeScript (S3.3) | Unasked, the project's own TypeScript would run what the member wrote (S7.1). It costs a member a project's TypeScript plugins, such as Vue's, and a version other than the service's |
+| Members of a test copy of the plugin using the tools unasked against no member taken for a lead | No allow for a test copy's members (S4) | A Claude Code member that a test copy starts reaches the installed service as a lead (S7.1), where S3.2 and S3.3 would not hold. It costs testing this change from a checkout: claim 9 runs on the installed plugin |
 
 **Done when** a Claude Code member and an Antigravity member each call `code_diagnostics` and `code_rename` and both run with no request, while a steering tool and any other call ask as today (claim 9).
 
@@ -60,12 +61,14 @@ Not measured: a Claude Code allow next to the owner's user or project settings f
 ## S3. The tools
 
 1. **The list.** The member's code tools are the eight of spec 0025: `code_diagnostics`, `code_references`, `code_symbol`, `code_find`, `code_rename`, `code_fix`, `code_move` and `install_language_server`. One list in the code names them, and a test holds it equal to the names of the service's code tools, so a code tool added later is not allowed until this list takes it. No steering tool (`start`, `send`, `read`, `wait`, `status`, `stop`, `answer`, `take_over`), panel tool or hidden tool is on it.
-2. **Where a member writes.** Unchanged: a member reads any checkout and writes its own worktree alone (spec 0025, S3.5, its claims 7 and 8). A Claude Code member is the caller whose launch folder lies in its worktree, and an ACP member the one whose shim carries its id, so neither is taken for a lead that may write elsewhere.
-3. **Which TypeScript answers a member.** Always the service's own copy, never the project's. This changes spec 0025, S5.2, where a Claude Code member in a checkout Claude Code trusts ran the project's own TypeScript. A Claude Code lead keeps that rule. The answer says which TypeScript answered, as today.
+2. **Where a member writes.** Unchanged: a member reads any checkout and writes its own worktree alone (spec 0025, S3.5, its claims 7 and 8). A Claude Code member is the caller whose launch folder lies in a worktree of the service's own records, and an ACP member the one whose shim carries its id, so neither is taken for a lead that may write elsewhere. A Claude Code member of a test copy's service is not in the installed service's records, so S4 gives it no allow.
+3. **Which TypeScript answers a member.** Always the service's own copy, never the project's. This changes spec 0025, S5.2, where a Claude Code member in a checkout Claude Code trusts ran the project's own TypeScript. A Claude Code lead keeps that rule. In the code, the call's caller is a Claude Code caller only when it has no member record (`code.ts`, where it sets `isClaudeCode`), so `mayRun` never sees a member. The answer says which TypeScript answered, as today.
 
 ## S4. Claude Code members
 
 The start's fixed settings (spec 0033, S3.1) gain `permissions.allow`, one rule a tool, `mcp__plugin_grimoire_brigade__<tool>` (M7). They stay given as one argument, held by no file. Claude Code adds them to the rules of the owner's and the repository's settings (M2), and its allow rules decide before the permission hook (spec 0033, M5), so these calls never reach the hook. Every other call goes on to the hook as today.
+
+A test copy's service gives no `permissions.allow`: its members' starts keep spec 0033's settings as they are. A test copy is the copy that `ownPlace` in `names.ts` already tells apart (a `.git` at the plugin's root, outside the folders where Antigravity and Codex install plugins), and one function there answers both. Such a member loads the installed plugin, so its calls reach the installed service, which has no record of it and takes it for a lead (the threat model's open issue). With no allow, its calls ask as today.
 
 ## S5. Antigravity members
 
@@ -83,11 +86,12 @@ Unchanged. Codex runs the tools under its own auto-review (M6), and its four too
 
 1. **The attacker** is the threat model's "Text into a session": a member turned by text it read. Before this change a Claude Code member's call of S3 went to the permission hook, and so to the lead and the owner, unless the owner's own settings allowed it; an Antigravity member's went to the lead and the owner each time; a Codex member's passed Codex's auto-review. Now Claude Code and Antigravity members have them unasked:
    - **Reads:** names, lines, types and documentation from any checkout on the machine, through the four tools that read, as spec 0025 lets a member, with the answers going to the member's provider (spec 0025's data legs), and through a project's settings that its own worktree holds, pieces of the files they name. A member's own read of a file outside its worktree still asks. S9.1.
-   - **Writes:** its own worktree alone (S3.2), as its own edits already may. The check of a write's folders can race a folder swapped during it (the threat model's open issue); a member can now retry that with nobody asked. Its own shell would gain it as much, so no guard is added.
+   - **Writes:** its own worktree alone (S3.2), as its own edits already may. The check of a write's folders can race a folder swapped during it (the threat model's open issue); an Antigravity member can now retry that with nobody asked. Its own shell, which Antigravity's auto mode runs unasked, would gain it as much, so no guard is added. A Claude Code member needs its shell for the swap, which still asks.
    - **A program of the member's own.** Without S3.3, a Claude Code member could write a TypeScript into its worktree's `node_modules`, or a plugin a `tsconfig.json` names, and have the service run it, outside the member's harness and any sandbox, with the service's environment and its secrets, by one unasked `code_diagnostics`. S3.3 closes that: a member's call runs no program of the project's. S9.2.
-   - **`install_language_server`:** the latest TypeScript or Python language server from npm, into the service's own folder, which every later code call then runs, with no version pinned (spec 0025, S5.10). The member picks when. The install sends what npm sends: package names, the machine's address, npm's, Node's and the system's versions, and the registry's login when one is set, which can reach a proxy in clear (the threat model's open issue). S9.3.
+   - **A member taken for a lead.** A Claude Code member of a test copy's service is a lead in the installed service, so S3.2 and S3.3 would not hold for it: it could write any checkout Claude Code trusts and run the project's TypeScript. S4 gives such a member no allow, so its calls ask as today (claim 10).
+   - **`install_language_server`:** the latest TypeScript or Python language server from npm, into the service's own folder, which every later code call then runs, with the service's environment and its secrets, with no version pinned (spec 0025, S5.10). The registry, the proxy and the certificate checks are those of the environment of whichever session started the service, one on someone else's branch included. The member picks when. The install sends what npm sends: package names, the machine's address, npm's, Node's and the system's versions, a random id for the run, and the registry's login when one is set, which can reach a proxy in clear (the threat model's open issue). S9.3.
 2. **The rule is fixed.** It is in the service's code and the start's fixed settings. No tool, file or message changes it, so no lead, member or process can widen it. Every steering tool a member may call (spec 0017, S3.7) still asks as today.
-3. **The control it narrows.** The threat model's line "no tool call allows a member's permission request, only the owner's press" (spec 0033, S4.1) gains "and the fixed allow of spec 0039 for the eight code tools". This change edits that line and the `docs/security/brigade.md` rows on a member's permission requests and on Claude Code's permission rules. S9.4.
+3. **The control it narrows.** The owner's press is no longer the only allow (spec 0033, S4.1): these eight tools have a fixed one. This change edits each place the threat model says otherwise (claim 8), and the `docs/security/brigade.md` rows on a member's permission requests and on Claude Code's permission rules. S9.4.
 4. **The name match.** Antigravity joins a server's name and a tool's with `_`, so another MCP server named `brigade`, or `brigade_code` with a tool `rename`, reads as one of S3. In Claude Code, a project's server whose name comes out as `plugin_grimoire_brigade` would match S4's rules. Such a server comes only from the owner's settings or plugins, or from a repository the owner trusts, whose servers already run their own programs in the member (`docs/security/brigade.md`, "A repository's own hooks and servers"). No guard is added.
 5. **Data.** Nothing new is kept. The allowed calls leave no record of the service's, as an allow rule leaves none in Claude Code; the harness's own transcript holds each call. Their inputs no longer reach the lead's transcript or the owner's list, as a request's did.
 
@@ -100,29 +104,32 @@ Unchanged. Codex runs the tools under its own auto-review (M6), and its four too
 5. A Codex member's and a named agent's request named `mcp_brigade_code_rename` is held for the lead as today.
 6. A Claude Code member's `code_diagnostics` on a file of its worktree, in a checkout Claude Code trusts, whose project holds its own TypeScript, is answered by the service's TypeScript, and the project's is not run; a Claude Code lead's same call still runs the project's.
 7. Spec 0025's claims 7 and 8 still hold: a member's `code_rename`, `code_fix` and `code_move` on a file of another checkout are refused.
-8. The threat model's line of S7.3 and the `brigade.md` rows name this allow.
-9. Live, on GRIM-244: a Claude Code member and an Antigravity member started by the service each call `code_diagnostics` and `code_rename` in their worktrees with no request to the lead, and each one's `start` call to the service still asks.
+8. Each place of the threat model that S7.3 narrows names this allow: R5's "only the owner's press in an in-app panel allows"; the "Code that runs" control on a project's own TypeScript, which runs for a Claude Code lead alone; and, in the open issues on the Brigade service, "no tool call allows a member's permission request", the line on a project's own TypeScript "where the owner allowed the tool for good", and "can ask for an install, and the service asks nobody". The `brigade.md` rows of S7.3 name it too.
+9. Live, on GRIM-244, on the installed plugin: a Claude Code member and an Antigravity member started by the service each call `code_diagnostics` and `code_rename` in their worktrees with no request to the lead; each one's `start` call to the service still asks, and so does one call outside S3 (a read of a file outside its worktree, by the harness's own read tool).
+10. A Claude Code member's start from a test copy's service gives `--settings` with no `permissions.allow`, as spec 0033 has it; from an installed copy's, with claim 1's.
 
 ## S9. For the owner
 
-Each item has a proposed option, which the build takes unless the owner rules otherwise before the merge.
+Each item has a proposed option, which the build takes. Items 3 and 4 need the owner's own words before the merge, and silence is no yes: without item 3's, `install_language_server` leaves the list of S3 and a member's install asks as today; without item 4's, the change does not merge. The others take their proposed option unless the owner rules otherwise before the merge.
 
-1. **Reads of any checkout, unasked** (S7.1): accept (proposed), or allow the four tools that read only for a file of the member's own worktree.
-2. **A member's call runs no project's TypeScript** (S3.3, S7.1): take it (proposed), or keep spec 0025's rule for Claude Code members and accept that one unasked call can run a program the member wrote, with the service's secrets.
-3. **`install_language_server`, unasked** (S7.1): confirm it as yours, with its sends to npm and its login that can reach a proxy in clear (proposed), or leave it off the list so a member's install asks as today.
+1. **Reads of any checkout, unasked** (S7.1): accept (proposed), or allow the four tools that read only for a file of the member's own worktree. That alternative still lets a project's settings in the member's worktree lead the language server to files elsewhere, and pieces of them reach an answer; only the first option is offered for that route.
+2. **A member's call runs no project's TypeScript** (S3.3, S7.1): take it (proposed), so members in a project that uses TypeScript plugins, such as Vue, get the service's plain TypeScript answers, which can be weaker or wrong there; or keep spec 0025's rule for Claude Code members and accept that one unasked call can run a program the member wrote, with the service's secrets.
+3. **`install_language_server`, unasked** (S7.1): confirm it as yours, with its sends to npm, its login that can reach a proxy in clear, and the installed server running with the service's secrets from the registry the starting session's environment names (proposed); or leave it off the list so a member's install asks as today.
 4. **The owner's press is no longer the only allow** (S7.3), for these eight tools: accept (proposed).
 5. **Codex** (S6): accept that a Codex member may still be asked, if Codex's auto-review sends a request, until P1 is done (proposed).
 6. **The name match** (S7.4): accept with no guard (proposed), or have the service refuse a start whose worktree's `.agents` config names a server that is or starts with `brigade`.
+7. **No allow for a test copy's members** (S4, S7.1): take it (proposed), or give them the allow and accept that such a member, a lead in the installed service, can write any checkout Claude Code trusts and run the project's TypeScript, unasked.
+8. **No record of the allowed calls** (S7.5): accept (proposed), or have the service keep a count per member, with no content.
 
 ## S10. Rollout and rollback
 
 - **Rollout.** Claude Code members started after the service runs this version get the allow; one already running keeps its start's settings until it is started again. Antigravity members get it at the service's restart, which ends them (spec 0017, S3.12).
 - **Stop** the rollout, and roll back, if any call outside S3 runs unasked on a member, or a member's code-tool call runs a project's TypeScript.
-- **Rollback:** revert the change's commit. Members started after the service restarts ask again, as spec 0033 says, and the threat model's line goes back with it.
+- **Rollback:** first stop every Claude Code member started under this version, since each keeps the allow while the reverted service would run the project's TypeScript for it again. Then revert the change's commit. Members started after the service restarts ask again, as spec 0033 says, and the threat model's lines go back with it.
 
 ## S11. Out of scope
 
 - The owner's own sessions, and leads: their harness's own rules decide, as today.
 - Antigravity's own allow rules over ACP (M3): Antigravity's to fix.
 - Codex's request shape (P1).
-- A record of the allowed calls: accepted as an allow rule's, with none (S7.5).
+- A record of the allowed calls: none, as an allow rule keeps none (S7.5, S9.8).
