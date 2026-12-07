@@ -470,6 +470,25 @@ test('S5.4: a finished member without a process is asked about again once it con
   assert.match(await resumed.call('start', fields({ name: 'helper' })), /^Refused: you are a member that has ended/);
 });
 
+test('0038, the Claude Code case: a stopped session the owner opened again asks from its worktree, reports once admitted, and the lead\'s stop ends the tie alone', LIMIT, async () => {
+  await serve({}, [], 5);
+  const lead = await asLead();
+  sessions = [row('ab12cd34', 'working', alive)];
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const resumed = await connect(at, { folder: worktree('worker') });
+  assert.match(await resumed.call('rejoin', { member: 'other' }), /^Refused: /);
+  const id = /request ([0-9a-f]{32})/.exec(await resumed.call('rejoin', { member: 'worker' }))?.[1];
+  assert.match(await lead.call('admit', { request: id, decision: 'allow' }), /^Admitted/);
+  assert.match(await resumed.call('report', { text: 'Done: the tests pass.' }), /^Sent to your lead\./);
+  assert.match(await lead.call('read', { member: 'worker' }), /^From the session admitted at \S+ by lead\.[^\n]*\n\nDone: the tests pass\.$/);
+  const before = programs().length;
+  assert.match(await lead.call('stop', { member: 'worker' }), /^Ended the tie of worker\. The session goes on outside the brigade\./);
+  assert.equal(programs().length, before, 'that stop ran nothing');
+  assert.match(await resumed.call('report', {}), /^Refused: Your tie to worker ended/);
+  assert.match(await resumed.call('start', fields({ name: 'helper' })), /^Refused: you are a member that has ended/);
+});
+
 test('S5.4: a service under another config folder, whose listing has none of this one\'s sessions, leaves its members as they were, and the next one under this folder follows them', LIMIT, async t => {
   const service = await serve({}, [], 5);
   sessions = [row('ab12cd34', 'working', alive)];

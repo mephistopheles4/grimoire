@@ -52,6 +52,22 @@ export const REFUSALS = {
   cut: 'the end of its input was not kept, so nobody can read all of it: it can only be denied',
   noOption: 'the request offers no option that gives this answer once, so it still waits',
   leadConnected: "that member's lead is still connected",
+  // A session that left asks to rejoin (docs/spec/0038-brigade-rejoin.md).
+  rejoinInput: 'member: the id or the name of a member, at most 80 characters',
+  rejoinLive: 'member: that member is live, so it has not left the brigade',
+  rejoinHelper: 'member: a helper, started by another member, cannot rejoin',
+  rejoinTied: 'member: a session has rejoined as that member: ask again once its tie ends',
+  rejoinLiveCaller: 'you are a live member, so you have not left the brigade',
+  rejoinOwn:'you may ask to rejoin only as the member whose worktree or id you connected with',
+  rejoinOpen: 'you already have a request open: call rejoin for that member to learn its answer',
+  rejoinFull: 'as many sessions ask to rejoin as the limit allows',
+  admitDecision: 'decision: allow or refuse',
+  admitRequest: 'request: no open request to rejoin has this id',
+  admitAsker: 'the connection that asked to rejoin cannot decide it',
+  admitAllow: 'only the lead that steered that member when it ended may allow, and only while one request is open: refuse it, or leave it to the owner',
+  notRejoined: 'You are not a rejoined member. Call rejoin first',
+  reportText: 'text: at most 20,000 characters',
+  rejoinSends: 'messages to a rejoined member are switched off until the owner turns them on',
   service: MAY_HAVE_RUN,
 } as const
 

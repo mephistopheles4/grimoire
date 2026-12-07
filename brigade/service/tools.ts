@@ -82,6 +82,18 @@ const STEERING: Tool[] = [
     },
   ),
   tool('take_over', 'Makes you the lead of a member whose lead has gone, which status marks with leadGone.', MEMBER),
+  // A session that left asks to rejoin, and the lead decides (docs/spec/0038-brigade-rejoin.md, S3, S5 and S6).
+  tool(
+    'rejoin',
+    'Asks to rejoin the brigade you were a member of, when you were stopped or opened again outside it and your work goes on. The lead or the owner decides. Call it again to learn the answer.',
+    { member: 'The id or the name of the member you were, at most 80 characters.' },
+  ),
+  tool(
+    'admit',
+    "Allows or refuses a session's request to rejoin as a member you steer, which status shows under rejoin. The request is unverified: its facts are the asker's own word. You may allow only a member you steered when it ended, while one request is open; otherwise refuse, or leave it to the owner. Refusing the request of a rejoined member ends its tie.",
+    { request: "The request's id.", decision: 'allow or refuse.' },
+  ),
+  tool('report', "If you rejoined a brigade, sends your report to your lead and answers your lead's messages. Without text it only collects them.", {}, { text: 'Your report, at most 20,000 characters.' }),
 ]
 
 // Codex asks the owner before a call of a tool that says nothing of itself. These change nothing, or what is the lead's alone.
@@ -109,6 +121,8 @@ export async function answer(
       // A client that starts over has let go of its conversations.
       service.leads.release(who)
       service.seats.release(who)
+      // And of its ties and requests to rejoin (docs/spec/0038-brigade-rejoin.md, S7.1).
+      service.members.reset(who)
       who.host = hostOf(params, who.host)
       who.hasPage = showsPages(params)
       who.client = clientName(params)
@@ -180,6 +194,10 @@ export async function answer(
       if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from) && from.lead === undefined) {
         const left = service.members.untold(who)
         if (left.length > 0) given.content.push({ type: 'text', text: leftToTakeBack(left.map(({ name }) => name)) })
+      }
+      // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (0038, S4.2).
+      if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
+        for (const text of service.members.rejoinNotes(who, from.lead)) given.content.push({ type: 'text', text })
       }
       return result(given)
     }

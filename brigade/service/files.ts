@@ -129,9 +129,15 @@ const isRecord = shape({
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),
 })
 
-/** One line of the start log: a start or a takeover, refused or not. */
+/** One line of the start log: a start or a takeover, refused or not, or a step of a request to rejoin (docs/spec/0038-brigade-rejoin.md, S5.6). */
 export type StartLine = {
-  act: 'start' | 'take_over'
+  act: 'start' | 'take_over' | 'rejoin'
+  /** A request to rejoin, by its id. */
+  request?: string
+  /** Who decided a request to rejoin. */
+  by?: 'lead' | 'owner'
+  /** The connection that decided it. */
+  decider?: string
   harness?: string
   repository?: string
   /** The folder's own name, with no path. */
