@@ -111,9 +111,11 @@ function connectHost() {
     voiceOff: 'Voice is off. Start it in a chat at the computer.',
     taken: 'Another phone has the mic now. Press Use this phone to take it back.',
     ended: 'Voice ended at the PC.',
+    mutedAtPc: 'The computer is muted, so nobody hears this phone. Unmute at the computer to be heard.',
+    dropped: 'The computer stopped hearing this phone for 5 seconds and took back the mic. Press Use this phone again.',
   };
   /** The mic while this phone holds it: the audio graph, the socket, its own mute and the lines playing. */
-  const sound = { isMine: false, isMuted: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };
+  const sound = { isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
   const asked = el('div', {}, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint' }, 'Leave it empty to stay a guest.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
@@ -133,7 +135,8 @@ function connectHost() {
   /** Lets go of the mic on this phone: the mic, the socket and what plays, and says why. */
   function release(why) {
     const { ctx, stream, socket } = sound;
-    Object.assign(sound, { isMine: false, isMuted: false, ctx: undefined, stream: undefined, socket: undefined });
+    Object.assign(sound, { isMine: false, isMuted: false, isMutedAtPc: false, ctx: undefined, stream: undefined, socket: undefined });
+    holds.textContent = '';
     sound.plays.clear();
     stream?.getTracks().forEach(track => track.stop());
     if (socket) {
@@ -179,7 +182,16 @@ function connectHost() {
     }
     if (said?.taken === true) release(SAYS.taken);
     if (said?.ended === true) release(SAYS.ended);
+    if (said?.dropped === true) release(SAYS.dropped);
+    // The person's mute at the PC holds over this phone, or no longer does (S8.3).
+    if (typeof said?.mutedAtPc === 'boolean' && sound.isMine) {
+      sound.isMutedAtPc = said.mutedAtPc;
+      holds.textContent = holdsLine();
+    }
   }
+
+  /** What this phone's own line says while it holds the mic. */
+  const holdsLine = () => (sound.isMutedAtPc ? SAYS.mutedAtPc : 'This phone has the mic.');
 
   /** **Use this phone** (S8.1): the mic opens here, at this press only, with the browser's echo canceller and noise suppression. */
   async function use() {
@@ -243,7 +255,8 @@ function connectHost() {
   function seen(given) {
     const mic = given?.data?.phoneMic;
     if (mic && mic.isMine === false && sound.isMine && !sound.isBusy) release(SAYS.taken);
-    holds.textContent = mic && typeof mic.who === 'string' ? `${mic.who} has the mic.` : sound.isMine ? 'This phone has the mic.' : '';
+    if (mic?.isMine === true && sound.isMine) sound.isMutedAtPc = mic.isMutedAtPc === true;
+    holds.textContent = mic && typeof mic.who === 'string' ? `${mic.who} has the mic.` : sound.isMine ? holdsLine() : '';
     if (sound.isMine && sound.isMuted && given?.data?.mic) given.data.mic = { ...given.data.mic, word: 'muted' };
     return given;
   }
