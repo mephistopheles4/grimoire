@@ -210,7 +210,7 @@ export function startVoice({ chat, key, label, listener, readMic }: { chat: stri
     const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), isLost: false, isTold: false }
     lines.push(line)
     const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
-    const body = [...(texts.length > 0 ? [joinPending(texts).slice(LABEL.length + 1)] : []), ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
+    const body = [...(texts.length > 0 ? [joinPending(texts).replace(/^\[voice\] /, '')] : []), ...(isLast && end ? [`voice ended: ${end.why}`] : []), `line ${line.id}`]
     const made = { line, text: `${label} ${body.join(' · ')}`, heard: batch.flatMap(one => one.heard), dropped, asked: before, isGiven: false, tries: 0 }
     dropped = 0
     if (isLast) last = 'made'

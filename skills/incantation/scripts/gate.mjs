@@ -52,6 +52,7 @@ export const KNOBS = {
   parentPollMs: 500,
   preRollFrames: 20, // about 0.6 s kept from before a voice is confirmed, so a first word is not lost (was 3)
   silentStartMs: 3000, // all-zero frames this long at start: the OS mic permission is off
+  phoneQuietMs: 5000, // no frame from the phone that holds the mic this long: it is lost, and the listener mutes (docs/spec/0034, S8.3)
   warmMs: 60_000,
   handshakeMs: 2000,
   dipDb: 6, // other sound goes this much lower while a line plays (docs/spec/0018)
@@ -319,6 +320,8 @@ export class Joiner {
 
   // Items to queue now, in order.
   offer(item, now) {
+    // Words of two speakers are never one turn: a held turn from another mic goes on alone first (docs/spec/0034, S9.1).
+    if (this.hold && (this.hold.tag ?? null) !== (item.tag ?? null)) return [this.take(), ...this.offer(item, now)];
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
     const merged = this.hold ? { ...this.hold, text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, cut: !!item.cut, chain: item.chain ?? this.hold.chain } : { ...item, joins: 0, cut: !!item.cut };

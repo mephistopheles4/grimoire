@@ -131,7 +131,8 @@ export const PHONE_SAYS = {
   tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
   call: 'The Incantation page has no such call on a phone.',
   unmute: 'Unmute the mic at the computer.',
-  noSound: 'Talking from a phone comes in a later version.',
+  noSocket: 'This phone lost its line to the computer. Press Use this phone again.',
+  voiceOff: 'Voice is off. Start it in a chat at the computer.',
   failed: 'The computer did not answer. Try again.',
 } as const
 
