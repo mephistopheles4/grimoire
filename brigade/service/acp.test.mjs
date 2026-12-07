@@ -210,7 +210,7 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.equal(session.params.cwd, worktree);
   assert.deepEqual(server, { name: 'brigade', command: process.execPath, args: [join(import.meta.dirname, 'main.ts'), `--member=${id}`], env: [] });
   assert.deepEqual(prompts(), [
-    'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef. Head Chef, not the owner, adds: Read the file first.',
+    "Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is the session that started you, which reads what you write here. Your lead, not the owner, adds: Read the file first.",
   ]);
   assert.ok(!JSON.stringify(seen().slice(1)).includes('opus'), 'no model is passed');
 
@@ -774,9 +774,32 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
   for (const wrong of [[node], [node, 'adapter.mjs'], [node, adapter, 'more']]) await refused({ codex: wrong }, /^Refused: harness: the command for codex is not a program and one full path/);
   for (const file of [`${adapter}x`, inside]) await refused({ codex: [node, file] }, /^Refused: harness: the adapter's file in the command for codex is not there, or is inside the folder/);
   rmSync(codex);
-  if (WINDOWS) writeFileSync(join(dirname(codex), 'codex.cmd'), '');
   await refused({ codex: [node, adapter] }, /^Refused: harness: Codex itself was not found/);
+  // GRIM-285 F6: npm's .cmd launcher alone gets its own refusal, whose next step names an install with codex.exe.
+  if (WINDOWS) {
+    writeFileSync(join(dirname(codex), 'codex.cmd'), '');
+    await refused({ codex: [node, adapter] }, /^Refused: harness: on Windows Codex was found only as npm's \.cmd launcher, and its package holds no codex\.exe for this processor beside it\.$/);
+  }
   assert.deepEqual([seen(), records()], [[], []]);
+});
+
+test('GRIM-285 F6: on Windows a Codex installed with npm, found as codex.cmd, runs the codex.exe of its package for this processor', { ...LIMIT, skip: !WINDOWS && 'Windows only' }, async t => {
+  const { command, codex } = codexSetup(t);
+  const bin = dirname(codex);
+  rmSync(codex);
+  writeFileSync(join(bin, 'codex.cmd'), '');
+  const [pkg, triple] = process.arch === 'arm64' ? ['codex-win32-arm64', 'aarch64-pc-windows-msvc'] : ['codex-win32-x64', 'x86_64-pc-windows-msvc'];
+  const native = join(bin, 'node_modules', '@openai', 'codex', 'node_modules', '@openai', pkg, 'vendor', triple, 'bin', 'codex.exe');
+  mkdirSync(dirname(native), { recursive: true });
+  writeFileSync(native, '');
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead, { harness: 'codex' }), /^Started worker/);
+  await becomes('idle');
+  assert.equal(seen()[0].codex, native, 'CODEX_PATH names the native program, not the launcher');
+  await lead.call('stop', { member: 'worker' });
 });
 
 test('claim 42: a Codex member gets agent mode, the installed Codex, no variable of another chat, and a temp folder that goes when it ends with nothing in it', LIMIT, async t => {
@@ -1350,8 +1373,23 @@ test('0043 claim 1: each refusal of a Claude Code start fires for its case, with
   assert.deepEqual(setup.ran, [], 'no claude runs before the command passes');
 
   rmSync(setup.claude);
-  if (WINDOWS) writeFileSync(join(dirname(setup.claude), 'claude.cmd'), '');
   await refused(setup.harnesses(), 'claudeProgram');
+  // GRIM-285 F6: npm's .cmd launcher with no claude.exe in its package gets its own refusal; with one, that claude.exe is the
+  // Claude Code the service runs, so its version is the next check, and one that gives none is npm's placeholder.
+  if (WINDOWS) {
+    const bin = dirname(setup.claude);
+    writeFileSync(join(bin, 'claude.cmd'), '');
+    await refused(setup.harnesses(), 'claudeShim');
+    const native = join(bin, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+    mkdirSync(dirname(native), { recursive: true });
+    writeFileSync(native, '');
+    setup.state.version = undefined;
+    await refused(setup.harnesses(), 'claudeShim');
+    assert.equal(setup.ran.at(-1)[0], native, "the version is asked of npm's claude.exe, and the placeholder one that does not answer is told to reinstall");
+    setup.state.version = '2.1.337';
+    rmSync(join(bin, 'node_modules'), { recursive: true });
+    rmSync(join(bin, 'claude.cmd'));
+  }
   writeFileSync(setup.claude, '');
 
   for (const version of ['2.1.327', '1.9.999', 'not a version', undefined]) {
@@ -1450,13 +1488,16 @@ test("0043 claim 3: the adapter gets the found claude, the member id and the git
   writeFileSync(join(config, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'default' } }));
   claudeTrust([folder], config);
   process.env.CLAUDE_CONFIG_DIR = config;
-  const engine = given => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true });
+  const engine = given => ({ config: given, session: '0a1b2c3d-0000-4000-8000-00000000000c', titles: [], sessionNames: [], tried: [], isComplete: true, leadName: 'Head chef \u2014 SK-355' });
   const viaMod = given => lead.call('start', { ...request({ harness: 'claude-code', name: 'viamod', folder }), engine: engine(given) });
   assert.match(await viaMod(join(work, 'another-config')), /^Refused: service: the Brigade service runs with another Claude Code config folder than this session's/);
   assert.equal(recordOf('viamod'), undefined);
   const answer = JSON.parse(await viaMod(config));
   assert.match(answer.result, /^Started viamod: member [0-9a-f]{32}\./);
   assert.equal(answer.member, undefined, 'the mod has no install to wait for');
+  // 0046 C1: the mod's start names its caller's session as the lead, title and all, quoted.
+  await until('the start prompt is sent', async () => prompts().some(p => p.includes('"Head chef — SK-355"')));
+  assert.ok(prompts().some(p => p.endsWith('Your lead is the session named "Head chef — SK-355": send your questions and reports there.')), JSON.stringify(prompts()));
   assert.deepEqual(got('session/new')[2].params._meta, NO_SKIP);
 });
 
@@ -1472,7 +1513,7 @@ test('0043 claim 4: a start declares notices, sets the model and the effort, sta
   assert.equal(recordOf().session, 'session-1');
   assert.deepEqual(methods(), ['initialize', 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt', 'session/prompt']);
   assert.deepEqual(got('initialize')[0].params.clientCapabilities.session, { notices: {} });
-  assert.deepEqual(prompts(), ['/remote-control worker', 'Your work is Linear item GRIM-92 for owner/repo. Send your questions and reports to Head Chef.']);
+  assert.deepEqual(prompts(), ['/remote-control worker', "Your work is GRIM-92 in owner/repo; find its record as that repository's own instructions say. Your lead is the session that started you, which reads what you write here."]);
   assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nReady\.$/);
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);

@@ -25,6 +25,7 @@ if (major < 24) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const view = await import('../brigade/view.ts');
 const roster = await import('../brigade/roster.ts');
+const viewModel = await import('../brigade/view-model.mjs');
 const { EMPTY_USAGE, LEGEND_MAX, SVG_MAX, limitName, num, resetsFromIso, snapshotFrom, svgText, tokens, usageView } = view;
 
 const NOW = Date.UTC(2026, 9, 6, 12, 0, 0);
@@ -2553,11 +2554,13 @@ test('a roster whose titles and to-do texts hold hostile text draws, and none of
   assert.equal(bar.svg.alt, 'To-dos 1 of 2 done');
 });
 
-test('liveFrom keeps a stored move only when it is waiting or idle', () => {
+test('liveFrom keeps a stored move only when it is waiting, idle, done or stopped', () => {
   const { liveFrom } = view;
   const mv = move => liveFrom([{ name: 'a', value: 'v', move }])[0]?.move;
   assert.equal(mv('waiting'), 'waiting');
   assert.equal(mv('idle'), 'idle');
+  assert.equal(mv('done'), 'done');
+  assert.equal(mv('stopped'), 'stopped');
   for (const bad of ['finished', 'busy', 'Idle', '', 5, null, {}]) assert.equal(mv(bad), undefined, String(bad));
 });
 
@@ -2571,6 +2574,19 @@ test('an idle move counts as idle between working and done, in the Working group
   assert.equal(v.svg.alt, 'Status: 1 working, 2 idle, 1 done, 1 stopped');
   assert.match(v.svg.source, /class="idle"/);
   assertAllowlisted(v.svg.source);
+});
+
+test('GRIM-292: a working or idle card whose member ended counts under Done and stopped, as the panel counts it', () => {
+  const cards = [cardOf('a', 'working'), cardOf('b', 'idle'), cardOf('c', 'working'), cardOf('d', 'done'), cardOf('e', 'idle')];
+  const moves = new Map([['a', 'done'], ['b', 'done'], ['c', 'stopped'], ['d', 'stopped']]);
+  assert.deepEqual(statusCounts(cards, new Set(), moves).map(e => [e.look.word, e.count]), [['idle', 1], ['done', 3], ['stopped', 1]]);
+  const g = groupCards(cards, new Set(), moves);
+  assert.deepEqual(g.working.map(p => p.c.title), ['e']);
+  assert.deepEqual(g.finished.map(p => p.c.title), ['a', 'b', 'c', 'd']);
+  assert.equal(view.isIdle(cardOf('b', 'idle'), moves), false);
+  // The same cards through the panel's own rule give the same groups.
+  const panel = cards.map(c => viewModel.lookOf({ word: c.status, group: viewModel.statusOf(c.status).group, member: { state: moves.get(c.title) } }).group);
+  assert.deepEqual(panel, ['finished', 'finished', 'finished', 'finished', 'working']);
 });
 
 test('the idle fill differs from the warn fill in light and in dark', () => {

@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { systemFolder } from './opener.ts';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
 
 /** What a refusal says failed. Every refusal says what failed, then its next step on a line of its own
@@ -50,12 +51,14 @@ export function standIn() {
   };
 }
 
+/** Windows' own folder for a service under test: the system's on Windows, and a stand-in elsewhere, where none can be read. */
+export const WINDOWS_FOLDER = process.platform === 'win32' ? systemFolder() : 'C:\\Windows';
+
 /**
  * What `startService` takes as its `web` to open links in no browser. `signIn` signs in with the
  * last link, as the page does, and answers what that page can do.
  */
 export function browser(platform = 'win32') {
-  process.env.SystemRoot ??= 'C:\\Windows';
   const links = [];
   const start = (_program, [address]) => {
     links.push(new URL(address));
@@ -78,7 +81,7 @@ export function browser(platform = 'win32') {
     };
     return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
   };
-  return { links, signIn, web: { platform, start } };
+  return { links, signIn, web: { platform, start, windowsFolder: WINDOWS_FOLDER } };
 }
 
 /** A main checkout of `owner/repo`, with no commit in it. */
@@ -91,7 +94,7 @@ export function checkout(folder, origin = 'https://github.com/owner/repo.git') {
 
 /** The fields of a start that passes, with some of them changed. */
 export const request = fields => ({
-  harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', lead: 'Head Chef', ...fields,
+  harness: 'stand-in', name: 'worker', repository: 'owner/repo', issue: 'GRIM-92', model: 'opus', effort: 'low', ...fields,
 });
 
 /** What Codex sends with a call of the model in a chat. `turn` and `beside` change it: a key set to undefined is not sent. */

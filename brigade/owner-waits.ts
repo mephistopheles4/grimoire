@@ -49,9 +49,9 @@ const text = (v: unknown, max = 100000) => typeof v === 'string' && v.length <= 
 const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** The list from the service's answer, or undefined for one of no known shape. */
-export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[] } | undefined {
+export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[]; own?: string[] } | undefined {
   try {
-    const { hasKey, items } = JSON.parse(answer)
+    const { hasKey, items, own } = JSON.parse(answer)
     if (typeof hasKey !== 'boolean' || !Array.isArray(items)) return undefined
     const kept = items.filter(
       (one: Waiting) =>
@@ -60,7 +60,9 @@ export function waitsOf(answer: string): { hasKey: boolean; items: Waiting[] } |
         typeof one.isCut === 'boolean' && typeof one.isKept === 'boolean' && (one.note === undefined || text(one.note, 1000)) &&
         (one.why === undefined || one.why === 'passed' || one.why === 'timed out' || one.why === ELSEWHERE) && (one.view === undefined || (text(one.view, 64) && ID.test(one.view))),
     )
-    return { hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
+    // The ids of the connection's own members (GRIM-292); an older service sends none.
+    const ids = Array.isArray(own) ? { own: own.filter((id: unknown) => text(id, 64) && ID.test(id as string)) as string[] } : {}
+    return { ...ids, hasKey, items: kept.map(({ id, is, member, name, kind, title, lines, length, isCut, isKept, note, why, view }: Waiting) => ({ id, is, member, name, kind, title, lines, length, isCut, isKept, ...(note === undefined ? {} : { note }), ...(why === undefined ? {} : { why }), ...(view === undefined ? {} : { view }) })) }
   } catch {
     return undefined
   }

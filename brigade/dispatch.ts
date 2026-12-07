@@ -2,6 +2,7 @@ import {
   foldsCase, oneLine, pathKey, SESSION_ID, sepOf,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
+import type { Move } from './roster.ts'
 
 // The members the Brigade service started, as the pane draws them: one for each
 // dispatch record in the service's data folder (docs/spec/0017-brigade-service.md,
@@ -21,7 +22,8 @@ export type Member = {
   name: string
   harness: string
   repository: string
-  issue: string
+  /** None for a member started with no issue (spec 0046, S2.6). */
+  issue?: string
   state: string
   stateAt: number
   heartbeat: number
@@ -31,6 +33,8 @@ export type Member = {
   chat?: string
   /** Where a Claude Code member's transcript is: its session id and the folder it works in. For the transcript finder alone. */
   transcript?: { session: string; folder: string }
+  /** Its lead's connection has ended: it was left behind (GRIM-292). */
+  leadGone?: boolean
 }
 
 type Status = 'working' | 'idle' | 'done' | 'stopped'
@@ -103,7 +107,7 @@ function memberIn(text: string, id: string): Member | undefined {
   const r = JSON.parse(text)
   const isText = (v: unknown) => typeof v === 'string' && v !== ''
   const isTime = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
-  if (r?.id !== id || ![r.name, r.harness, r.repository, r.issue].every(isText) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
+  if (r?.id !== id || ![r.name, r.harness, r.repository].every(isText) || (r.issue !== undefined && !isText(r.issue)) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
   const chat = chatLink(r)
   const transcript = transcriptOf(r)
   return {
@@ -111,13 +115,14 @@ function memberIn(text: string, id: string): Member | undefined {
     name: oneLine(r.name, 80),
     harness: oneLine(r.harness, 80),
     repository: oneLine(r.repository, 140),
-    issue: oneLine(r.issue, 40),
+    ...(r.issue === undefined ? {} : { issue: oneLine(r.issue, 40) }),
     state: r.state,
     stateAt: r.stateAt,
     heartbeat: r.heartbeat,
     ...(isText(r.job) ? { job: r.job } : {}),
     ...(chat === undefined ? {} : { chat }),
     ...(transcript === undefined ? {} : { transcript }),
+    ...(r.leadGone === true ? { leadGone: true as const } : {}),
   }
 }
 
@@ -203,13 +208,34 @@ export function memberOf(card: { title: string; bgId?: string; desktopId?: strin
 
 /**
  * What a poll says of a roster card that no session file is about: its member's state,
- * and where that moves a card the head chef marked working, whatever its harness.
+ * and where that moves a card the head chef marked working, whatever its harness. A
+ * working or idle card whose member is done or stopped moves there, as the panel
+ * groups it (GRIM-292).
  */
-export function liveOf(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): { value: string; move?: 'waiting' | 'idle' } | undefined {
+export function liveOf(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): { value: string; move?: Move } | undefined {
   const member = memberOf(card, members, now)
   if (member === undefined) return undefined
-  const move = card.status === 'working' && (member.state === 'waiting' || member.state === 'idle') ? { move: member.state } as const : {}
+  const { state } = member
+  const isOpen = card.status === 'working' || card.status === 'idle'
+  const move =
+    card.status === 'working' && (state === 'waiting' || state === 'idle') ? { move: state } as const
+    : isOpen && (state === 'done' || state === 'stopped') ? { move: state } as const
+    : {}
   return { value: memberWord(member, now), ...move }
+}
+
+/**
+ * The members this lead's pane draws, by the rule the panel draws its own by (`membersOf` in
+ * service/seats.ts; GRIM-292): those the service lists as this connection's own, and one left
+ * behind that a roster card is about. With no list from the service yet, or from an older one,
+ * every member, as before.
+ */
+export function scopedMembers(cards: readonly { title: string; bgId?: string; desktopId?: string }[], members: readonly Member[], own: ReadonlySet<string> | undefined, now: number): readonly Member[] {
+  if (own === undefined) return members
+  const mine = members.filter(m => own.has(m.id))
+  const left = members.filter(m => m.leadGone === true && !own.has(m.id))
+  const about = new Set(cards.map(card => memberOf(card, [...mine, ...left], now)?.id))
+  return [...mine, ...left.filter(m => about.has(m.id))]
 }
 
 /** A card of the pane's own for a member with no roster card. Its title is the record's id, which no roster card has. */

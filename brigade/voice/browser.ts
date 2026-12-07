@@ -159,8 +159,9 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
     answered,
     ended: () => [...waiting].forEach(end => end()),
     failed,
-    // Windows alone until ticket 3 of 0044 gives each opener its fixed environment (S8.2): no opener gets the service's own.
-    platforms: ['win32'],
+    // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (0044, S8.2).
+    // The Brigade panel's server stays on Windows alone.
+    platforms: ['win32', 'darwin', 'linux'],
     ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
     upgrade: (request, socket, caller) => pageSound.upgrade(request, socket, caller),
     ...(counted ? { counted } : {}),

@@ -70,7 +70,7 @@ The owner's words on the item: "Claude would be able to use it too, right? I mea
 | K3 | The browser sets the autonomy level and its goal, as the panel in the Antigravity app does | Owner's decision, 2026-12-04 (GRIM-164, row 4). The first draft only lowered it | Settled |
 | K4 | The panel copies a line for the lead's chat and never sends one, and has no microphone buttons | This spec's | S4.5 says what changes |
 | K5 | The mod stays the only writer of a Claude Code lead's files, and the pane must be open | This spec's | S5.5 says what the other ways cost |
-| K6 | Version 1 opens a browser on Windows only | This spec's | S3.5 says what macOS and Linux need |
+| K6 | Version 1 opened a browser on Windows only; since GRIM-269 it opens on Windows, macOS and Linux | The owner's ask, "Can we unblock this from Mac, please?", and the head-chef lead's pick for the owner at level 3, for the owner's review (decision 756) | S3.5 says how |
 | K7 | One page is signed in at a time | This spec's | Several pages would need a list of them, with a way to end each |
 
 **Trade-off points.**
@@ -162,9 +162,9 @@ Checks 1 to 3 hold browsers. A program can send any header it likes, so against 
 
 ### S3.5 macOS and Linux
 
-There `/brigade browser` answers `The browser panel works on Windows only for now.`, and the panel in the Antigravity app has no **Open in browser**. The service refuses to make a link, whoever asks.
+Since GRIM-269 the panel opens there too (the head-chef lead's pick for the owner at level 3, for the owner's review, decision 756, on the owner's ask "Can we unblock this from Mac, please?"). The service starts `/usr/bin/open` on macOS and `/usr/bin/xdg-open` on Linux, by full path with the link as the one argument, and each opener, `explorer.exe` included, gets a fixed environment and never the service's ([spec 0044](0044-incantation-hears-through-the-page.md), S8.2). On a system with neither, `/brigade browser` answers `The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.`, the panel in the Antigravity app has no **Open in browser**, and the service makes no link.
 
-**Why.** It has not been built and tried there yet. It is an item of its own.
+**What it costs.** The one-time link is the opener's argument, so on Linux another account of a shared computer can read it from the command line, and a managed host's endpoint telemetry can carry it. That was why version 1 kept to Windows; it is the residual accepted for the Incantation page (decision 748), and it now covers this page too.
 
 ## S4. `web-panel`
 
@@ -248,7 +248,7 @@ Both are `status` with `engine: { config, browser: { seat, … } }`, and they pa
 
 The roster, the log and the marks have the check that their file has in the mod (`checkRoster`, `checkLog`, `checkMarks`), and one that fails is an error in its view, as a damaged file is. Of the rest the service takes the fields it knows in the form it can draw and leaves what it does not know, because the mod can be of another version. The whole is at most 1 MiB, and a state with no level is refused. The service keeps the newest state of each seat in memory and writes it nowhere. `panel-view.ts` draws it by the same rules as an Antigravity lead's.
 
-The members in the panel are the seat's own (S4.3, point 2), and one that was left behind when a roster card is about it by the rule of `memberOf`, whatever its harness. The pane also shows members of other leads, which the panel never does. A Claude Code member's own permission prompt is not there, because the service never sees it: it shows in that session, as today.
+The members in the panel are the seat's own (S4.3, point 2), and one that was left behind when a roster card is about it by the rule of `memberOf`, whatever its harness. Since GRIM-292 the pane draws the same members, by the ids that the service's list of what waits on the owner names as its connection's own (spec 0006, "Steered"); before that list first answers, or with an older service, it draws every lead's. A Claude Code member's own permission prompt is not there, because the service never sees it: it shows in that session, as today.
 
 **`listen`** fetches presses. The service holds it for up to 10 seconds and answers at once when there is one, or when a restart is asked for. The mod calls it again after each answer, at least a second after the call before. It carries the results of the presses the mod applied.
 

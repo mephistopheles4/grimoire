@@ -1,5 +1,5 @@
 import {
-  foldsCase, LINEAR_ID, oneLine, pathKey, REPO,
+  foldsCase, oneLine, pathKey, REPO,
   type StatAnswer,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
@@ -32,9 +32,9 @@ export const FETCH_TIMEOUT_MS = 30000
  *  needs one fails. They are not trust checks (spec 0010 S2). */
 export const FETCH_INIT = { env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeoutMs: FETCH_TIMEOUT_MS }
 
-/** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4). */
+/** What the lead still reads after a compaction (issue 543 S2.0, amended by issue 578 S3.4 and spec 0046 S2.7). */
 export const DESCRIPTION =
-  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository, issue (a GitHub issue number or a Linear identifier such as PACT-12), model, effort, lead (your own name) and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
+  'The only way to start a Claude Code member: the Brigade service starts it. Needs name, repository (owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host), model, effort and folder (a main checkout of the repository; the service checks the folder, and refuses one the owner has not trusted). Give issue when the work has one: a tracker key such as PROJ-123, a number such as 543 or #543, or a link; leave it out when there is none. There is no lead input: the member\'s lead is this session, by its own name. It starts one session on Remote Control with a fixed one-line prompt, with an optional note, takes no permission mode, and prints nothing from the run. After a start, a repository with one lockfile gets its packages installed in locked mode. Before the start it fetches origin in the folder, and its answer says whether it fetched and names the commit the member starts from. It writes no card: call set_roster after it. It works only while the Brigade pane is open. A refusal names the rule that failed. A note is one sentence of at most 200 characters, ending in a full stop, with no colon and no path, address, id (one commit aside) or session name; the member reads it as your words, not the owner\'s.'
 
 export const NAME_REASONS = {
   card: 'name: a roster card already has this name',
@@ -45,21 +45,23 @@ export const NAME_REASONS = {
   incomplete: 'name: the session files could not be read whole',
 }
 
-// --- the seven inputs (S2.1) and the note (issue 578) ----------------------------------
+// --- the inputs (S2.1), the note (issue 578), the issue and the lead (spec 0046) ----------------
 
-export type Inputs = { name: string; repository: string; issue: string; model: string; effort: string; lead: string; folder: string; note?: string }
-const KEYS = ['name', 'repository', 'issue', 'model', 'effort', 'lead', 'folder']
+/** The checked inputs. `lead` is no input: it is the caller's own session name, which only the mod can read (spec 0046, S2.1). */
+export type Inputs = { name: string; repository: string; issue?: string; model: string; effort: string; folder: string; note?: string; lead?: string }
+const KEYS = ['name', 'repository', 'model', 'effort', 'folder']
+const OPTIONAL = ['issue', 'note']
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const MAX_FOLDER = 1000
 const MAX_NOTE = 200
-/** The member's first prompt is one line of at most this many characters. */
-const MAX_PROMPT = 640
+/** The member's first prompt is one line of at most this many characters (spec 0046, S2.4). */
+const MAX_PROMPT = 1400
 
 /** The note's refusals, in fixed words that never quote it (issue 578, S3.1 and S3.2). */
 export const NOTE_REASONS = {
   type: 'note: not text',
   empty: 'note: empty; leave it out',
-  keys: 'input: exactly name, repository, issue, model, effort, lead and folder, and optionally note',
+  keys: 'input: exactly name, repository, model, effort and folder, and optionally issue and note',
   length: 'note: at most 200 characters',
   ascii: 'note: one line of plain ASCII, so no line break, tab, accent, long dash or curly quote',
   end: 'note: has to end in a full stop',
@@ -144,12 +146,53 @@ export function nameKnown(name: string, known: Known): Checked<true> {
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MODEL = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/
-// A GitHub issue number, whole and nothing else; a Linear identifier is checked by LINEAR_ID (the-pact#580).
-const ISSUE = /^[1-9][0-9]{0,6}$/
-/** The issue input's refusal, in fixed words that never quote it. */
-export const ISSUE_REASON = 'issue: a GitHub issue number or a Linear identifier such as PACT-12'
-// No full stop: the lead's name sits in the member's first sentence, and a full stop would let a second one in.
-export const LEAD = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$/
+
+/** A tracker's key, such as PROJ-123 (Jira, Linear, YouTrack and the like), or an issue number with or without `#`
+ *  (GitHub, GitLab, Gitea and the like), whole (spec 0046, S2.3). */
+const ISSUE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,19}-[1-9][0-9]{0,8}$/
+const ISSUE_NUMBER = /^#?[1-9][0-9]{0,8}$/
+/** A link: http or https, a host of labels, an optional port, then only the characters an address holds unescaped,
+ *  less quotes, parentheses and angle brackets, so the link cannot close a quote or a bracket around it. */
+const ISSUE_LINK = /^https?:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#][A-Za-z0-9\-._~:/?#[\]@!$&*+,;=%]*)?$/
+const MAX_LINK = 300
+/** The issue input's refusals, in fixed words that never quote it. */
+export const ISSUE_REASONS = {
+  empty: 'issue: empty; leave it out',
+  shape: 'issue: a tracker key such as PROJ-123, a number such as 543 or #543, or an http or https link of at most 300 characters with no space or quote; leave it out for work with no issue',
+}
+export const isIssue = (v: string): boolean => ISSUE_KEY.test(v) || ISSUE_NUMBER.test(v) || (v.length <= MAX_LINK && ISSUE_LINK.test(v))
+
+/** The lead's name, as the caller's session file holds it (spec 0046, S2.1): any characters but these, up to 200. A lone
+ *  surrogate is refused too: JSON writes it as six characters, and no person could type it back. */
+const MAX_LEAD = 200
+const UNSEEN = /[\p{Cc}\p{Cs}\p{Default_Ignorable_Code_Point}\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{2028}\u{2029}]/u
+export const LEAD_REASONS = {
+  none: 'lead: your session has no name',
+  length: 'lead: your session name is over 200 characters',
+  chars: 'lead: your session name holds a control, hidden or line-break character',
+}
+function leadRule(name: unknown): string | undefined {
+  if (typeof name !== 'string' || name.trim() === '') return LEAD_REASONS.none
+  if ([...name].length > MAX_LEAD) return LEAD_REASONS.length
+  if (UNSEEN.test(name)) return LEAD_REASONS.chars
+  return undefined
+}
+
+/** A host name of labels with an optional port, as `host/path` names it. */
+const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::[1-9][0-9]{0,4})?$/
+/** One segment of a repository's path: `REPO`'s name set, so never `.` or `..`. */
+const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
+const MAX_REPOSITORY = 200
+
+/** Where a repository lives (spec 0046, S2.5): `owner/name` is github.com's, as it always was; `host/path` is that host's,
+ *  with two to ten path segments. Undefined for anything else. */
+export function repositoryPlace(repository: string): { host: string; path: string } | undefined {
+  if (REPO.test(repository)) return { host: 'github.com', path: repository }
+  if (repository.length > MAX_REPOSITORY) return undefined
+  const [host = '', ...path] = repository.split('/')
+  if (!HOST.test(host) || path.length < 2 || path.length > 10 || !path.every(s => SEGMENT.test(s))) return undefined
+  return { host, path: path.join('/') }
+}
 
 const goodName = (v: string): boolean => NAME.test(v) && !v.includes('..') && !v.endsWith('.') && !v.endsWith('.lock')
 
@@ -157,20 +200,21 @@ function shape(raw: unknown): Checked<Inputs> {
   if (!isRecord(raw)) return { why: 'input: not an object' }
   const keys = Object.keys(raw)
   const hasNote = keys.includes('note')
+  const hasIssue = keys.includes('issue')
   // Issue 578 S3.1: the note's own two checks come first, then the key set.
   if (hasNote && typeof raw.note !== 'string') return { why: NOTE_REASONS.type }
   if (hasNote && raw.note === '') return { why: NOTE_REASONS.empty }
-  if (keys.length !== KEYS.length + (hasNote ? 1 : 0) || !KEYS.every(k => keys.includes(k))) return { why: NOTE_REASONS.keys }
-  for (const k of KEYS) if (typeof raw[k] !== 'string') return { why: `${k}: not text` }
+  if (!KEYS.every(k => keys.includes(k)) || !keys.every(k => KEYS.includes(k) || OPTIONAL.includes(k))) return { why: NOTE_REASONS.keys }
+  for (const k of [...KEYS, ...(hasIssue ? ['issue'] : [])]) if (typeof raw[k] !== 'string') return { why: `${k}: not text` }
   const i = raw as Inputs
   if (!goodName(i.name)) return { why: 'name: 1 to 64 letters, digits, . _ -, starting with a letter or digit, no .., not ending in . or .lock' }
-  if (!REPO.test(i.repository)) return { why: 'repository: not a plain owner/name' }
-  if (!ISSUE.test(i.issue) && !LINEAR_ID.test(i.issue)) return { why: ISSUE_REASON }
+  if (repositoryPlace(i.repository) === undefined) return { why: 'repository: owner/name on GitHub, or host/path such as gitlab.com/group/name' }
+  if (hasIssue && i.issue === '') return { why: ISSUE_REASONS.empty }
+  if (hasIssue && !isIssue(i.issue as string)) return { why: ISSUE_REASONS.shape }
   if (!MODEL.test(i.model)) return { why: 'model: starts with a letter; 1 to 64 letters, digits, . _ -' }
   if (!EFFORTS.includes(i.effort)) return { why: `effort: one of ${EFFORTS.join(', ')}` }
-  if (!LEAD.test(i.lead) || i.lead.endsWith(' ') || i.lead.includes('  ')) return { why: 'lead: 1 to 80 letters, digits, single spaces, _ -, no full stop' }
   if (i.folder.length < 1 || i.folder.length > MAX_FOLDER) return { why: 'folder: 1 to 1000 characters' }
-  const value: Inputs = { name: i.name, repository: i.repository, issue: i.issue, model: i.model, effort: i.effort, lead: i.lead, folder: i.folder }
+  const value: Inputs = { name: i.name, repository: i.repository, ...(hasIssue ? { issue: i.issue } : {}), model: i.model, effort: i.effort, folder: i.folder }
   if (hasNote) {
     const why = noteRules(i.note as string)
     if (why !== undefined) return { why }
@@ -179,36 +223,40 @@ function shape(raw: unknown): Checked<Inputs> {
   return { value }
 }
 
-/** The tool's seven fields and its optional note: exactly those keys, every one a string, each by its
- *  own rule (the note by rules 1 to 4 of issue 578), and `lead` equal to the caller's own session name, exactly. None is
- *  rewritten; the first that fails refuses the call. The folder is only
- *  length-checked here; S4 owns its spelling. The equality is what keeps a lead's
- *  own clause out of the member's first prompt: the caller's name comes from the
- *  engine, never from the model. */
-export function checkInputs(raw: unknown, callerName: unknown): Checked<Inputs> {
+/** The tool's five fields, its optional issue and note: exactly those keys, every one a string, each by its own rule
+ *  (the note by rules 1 to 3 of issue 578). None is rewritten; the first that fails refuses the call. The folder is
+ *  only length-checked here; S4 owns its spelling. `leadName` is the caller's own session name, which the mod reads
+ *  from the engine and never takes from the model, or undefined where the caller's name cannot be known: the value
+ *  then holds no lead (spec 0046, S2.1). */
+export function checkInputs(raw: unknown, leadName: unknown): Checked<Inputs> {
   const r = shape(raw)
-  if ('why' in r) return r
-  if (r.value.lead !== callerName) return { why: 'lead: must be your own session name, exactly' }
-  return r
+  if ('why' in r || leadName === undefined) return r
+  const why = leadRule(leadName)
+  return why === undefined ? { value: { ...r.value, lead: leadName as string } } : { why }
 }
 
 function passed(i: unknown): Inputs {
-  const r = shape(i)
+  if (!isRecord(i)) throw new Error('start: an input did not pass the check')
+  const { lead, ...rest } = i
+  const r = checkInputs(rest, lead)
   if ('why' in r) throw new Error('start: an input did not pass the check')
   return r.value
 }
 
-// --- the prompt (S2.3) --------------------------------------------------------------
+// --- the prompt (S2.3; spec 0046, S2.4) ----------------------------------------------------
 
-/** The prompt's text for inputs that passed their own rules: the fixed first sentence (a Linear
- *  identifier names the Linear item, the-pact#580; a GitHub number names the issue as before), the fixed question line, and with a note the tool's
- *  label then the note, so the member can tell the lead's words from the owner's (issue 578). */
+/** The prompt's text for inputs that passed their own rules. It names no tracker: the member finds the issue's record
+ *  as its repository's own instructions say. The lead's name is a JSON string, so nothing in it can end the quote, and
+ *  a note follows under the tool's own label, so the member can tell the lead's words from the owner's (issue 578). */
 function promptOf(i: Inputs): string {
-  const first = LINEAR_ID.test(i.issue)
-    ? `Your work is Linear item ${i.issue} for ${i.repository}.`
-    : `Your work is issue ${i.issue} on ${i.repository}, in the project's tracker.`
-  let prompt = `${first} Send your questions and reports to ${i.lead}.`
-  if (i.note !== undefined) prompt += ` ${i.lead}, not the owner, adds: ${i.note}`
+  const first = i.issue === undefined
+    ? `Your work is in ${i.repository}, and your lead's first message says what it is.`
+    : `Your work is ${i.issue} in ${i.repository}; find its record as that repository's own instructions say.`
+  const second = i.lead === undefined
+    ? 'Your lead is the session that started you, which reads what you write here.'
+    : `Your lead is the session named ${JSON.stringify(i.lead)}: send your questions and reports there.`
+  let prompt = `${first} ${second}`
+  if (i.note !== undefined) prompt += ` Your lead, not the owner, adds: ${i.note}`
   return prompt
 }
 
@@ -280,7 +328,16 @@ export function mainCheckout(folder: string, facts: { gitKind: 'dir' | 'file' | 
   return { value: true }
 }
 
-/** Steps 4 and 5: the origin read, then its match with the repository. Git was
+/** An origin's host and path, from its https, ssh or scp-like form (spec 0046, S2.5): https takes any userinfo, a token
+ *  included, which is dropped before the compare and never echoed; ssh and scp-like take an optional user; and a final
+ *  `.git` and `/` are dropped. */
+const ORIGIN_FORMS = [
+  /^https:\/\/(?:[^/@\s]*@)?([^/@\s]+)\/(.+)$/i,
+  /^ssh:\/\/(?:[A-Za-z0-9._-]+@)?([^/@\s]+)\/(.+)$/i,
+  /^(?:[A-Za-z0-9._-]+@)?([^/@:\s]+):(?!\/)(.+)$/,
+]
+
+/** Steps 4 and 5: the origin read, then its match with the repository's host and path, case ignored. Git was
  *  asked for every value, so more than one line refuses whichever comes first. */
 export function originMatch(ran: unknown, repository: string): Checked<true> {
   const unreadable = { why: NOT_READ }
@@ -290,9 +347,12 @@ export function originMatch(ran: unknown, repository: string): Checked<true> {
   if (lines.length !== 1) return unreadable
   const line = lines[0]!
   if (line === '' || [...line].length > 300 || CONTROL.test(line)) return unreadable
-  const m = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(line)
-  if (m === null || `${m[1]}/${m[2]}`.toLowerCase() !== repository.toLowerCase()) return { why: NOT_MAIN }
-  return { value: true }
+  const place = repositoryPlace(repository)
+  const m = ORIGIN_FORMS.map(form => form.exec(line)).find(found => found !== null)
+  if (place === undefined || m == null) return { why: NOT_MAIN }
+  const path = m[2]!.replace(/\/$/, '').replace(/\.git$/i, '')
+  const same = m[1]!.toLowerCase() === place.host.toLowerCase() && path.toLowerCase() === place.path.toLowerCase()
+  return same ? { value: true } : { why: NOT_MAIN }
 }
 
 // --- names (S2.1, S2.5) -----------------------------------------------------------------
@@ -324,7 +384,48 @@ export function resolveProgram(name: string, pathValue: unknown, platform: Platf
     }
     if (win && exists(`${entry}\\${name}.cmd`)) shim = true
   }
-  return { why: shim ? 'program: only a .cmd shim was found' : 'program: not found on PATH' }
+  return { why: shim ? SHIM_ONLY : 'program: not found on PATH' }
+}
+
+/** resolveProgram's answer when Windows has the program only as an npm `.cmd` shim. */
+export const SHIM_ONLY = 'program: only a .cmd shim was found'
+
+/** Codex's native program, inside the package npm installs for the processor: nested under `@openai\codex`, or hoisted beside it. */
+const codexNative = (arch: string): string[] => {
+  const [pkg, triple] = arch === 'arm64' ? ['codex-win32-arm64', 'aarch64-pc-windows-msvc'] : ['codex-win32-x64', 'x86_64-pc-windows-msvc']
+  const inside = `@openai\\${pkg}\\vendor\\${triple}\\bin\\codex.exe`
+  return [`@openai\\codex\\node_modules\\${inside}`, inside]
+}
+
+/** What each `.cmd` shim npm writes runs, below the `node_modules` beside it. A package manager's JavaScript entry: its own package
+ *  first, then corepack's. Claude Code's and Codex's native program, which their adapters run as one program. */
+const shimEntries = (name: string, arch: string): string[] | undefined => {
+  const all: Record<string, string[]> = {
+    npm: ['npm\\bin\\npm-cli.js'],
+    pnpm: ['pnpm\\bin\\pnpm.cjs', 'corepack\\dist\\pnpm.js'],
+    yarn: ['yarn\\bin\\yarn.js', 'corepack\\dist\\yarn.js'],
+    claude: ['@anthropic-ai\\claude-code\\bin\\claude.exe'],
+    codex: codexNative(arch),
+  }
+  return Object.hasOwn(all, name) ? all[name] : undefined
+}
+
+/** On Windows, the file an npm `.cmd` shim for a package manager, Claude Code or Codex runs: found below the first PATH entry that
+ *  holds the shim, never read out of the shim, and refused inside the folder, as resolveProgram is. `arch` is the processor's, as Node names it. */
+export function shimEntry(name: string, pathValue: unknown, platform: Platform, folder: string, exists: (path: string) => boolean, arch = 'x64'): Checked<string> {
+  const entries = shimEntries(name, arch)
+  if (platform !== 'win32' || entries === undefined || typeof pathValue !== 'string') return { why: 'program: not found on PATH' }
+  const root = pathKey(folder, true)
+  for (const raw of pathValue.split(';')) {
+    const entry = raw.replace(/[\\/]+$/, '')
+    if ('why' in folderSpelling(entry, platform)) continue
+    if (!exists(`${entry}\\${name}.cmd`)) continue
+    const file = entries.map(at => `${entry}\\node_modules\\${at}`).find(exists)
+    if (file === undefined) return { why: 'program: the .cmd shim has nothing it runs beside it' }
+    if (pathKey(file, true).startsWith(`${root}/`)) return { why: 'program: found inside the folder' }
+    return { value: file }
+  }
+  return { why: 'program: not found on PATH' }
 }
 
 // --- a start that may have run (spec 0031) ------------------------------------------------
@@ -404,7 +505,8 @@ const WRAPPER_FIXED = {
   npm_config_fund: 'false',
 }
 
-/** Spec 0008 S3.6: run by `node -e`, given the worktree, the manager's path, then its words as arguments. It hands the manager only the
+/** Spec 0008 S3.6: run by `node -e`, given the worktree, the manager's path, then its words as arguments. A manager that is a `.js` or
+ *  `.cjs` script, the one behind a Windows shim, runs on the wrapper's own node, never a shim's. It hands the manager only the
  *  named variables (compared without case) and six fixed words, runs it in the worktree with no shell and no streams, and exits with its
  *  status, or 124 when it was killed at 240 s or could not start. A fixed constant: nothing typed reaches it. */
 export const INSTALL_WRAPPER = `
@@ -412,7 +514,8 @@ const keep = new Set(${JSON.stringify(WRAPPER_KEEP)});
 const env = {};
 for (const [k, v] of Object.entries(process.env)) if (keep.has(k.toUpperCase())) env[k] = v;
 Object.assign(env, ${JSON.stringify(WRAPPER_FIXED)});
-const r = require('node:child_process').spawnSync(process.argv[2], process.argv.slice(3), { cwd: process.argv[1], env, stdio: 'ignore', windowsHide: true, timeout: 240000 });
+const [file, ...args] = /\\.c?js$/i.test(process.argv[2]) ? [process.execPath, ...process.argv.slice(2)] : process.argv.slice(2);
+const r = require('node:child_process').spawnSync(file, args, { cwd: process.argv[1], env, stdio: 'ignore', windowsHide: true, timeout: 240000 });
 process.exit(typeof r.status === 'number' ? r.status : 124);
 `
 
@@ -434,6 +537,8 @@ export type InstallPorts = {
   /** The file's text (spec 0008 S3.5a). */
   read: (path: string) => Promise<string>
   program: (name: string) => Promise<{ value: string } | { why: string }>
+  /** A package manager's script behind its Windows `.cmd` shim, run through node when it has no program of its own (shimEntry). */
+  entry: (name: string) => Promise<{ value: string } | { why: string }>
 }
 
 const LOCK_NAMES = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', '.yarnrc.yml'] as const
@@ -517,10 +622,13 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
       if (text.length > HTTP_READ_MAX || /http:\/\//i.test(text)) return answer(notInstalled('http'))
     }
     // S3.5: the programs, by absolute path; the manager is named before node.
-    const managerPath = await ports.program(manager)
-    if ('why' in managerPath) return answer(notInstalled({ program: manager }))
+    // On Windows npm, and often pnpm and yarn, are only .cmd shims: then node runs the script the shim would run.
+    const program = await ports.program(manager)
+    const found = 'why' in program ? await ports.entry(manager) : program
+    if ('why' in found) return answer(notInstalled({ program: manager }))
     const node = await ports.program('node')
     if ('why' in node) return answer(notInstalled({ program: 'node' }))
+    const managerFile = found.value
     // S3.2 again, then S3.6: the install, through the wrapper.
     if (ports.aborted()) return answer(notInstalled('abandoned'))
     // The wrapper starts in the node program's own folder, outside the repository (resolveProgram's rule), so a
@@ -528,7 +636,7 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     const cut = Math.max(node.value.lastIndexOf('\\'),node.value.lastIndexOf('/'))
     let start = node.value.slice(0, cut)
     if (start === '' || /^[A-Za-z]:$/.test(start)) start = node.value.slice(0, cut + 1)
-    const code = await ports.spawn([node.value, '-e', INSTALL_WRAPPER, worktree, managerPath.value, ...rest], { cwd: start }, INSTALL_CAP_MS)
+    const code = await ports.spawn([node.value, '-e', INSTALL_WRAPPER, worktree, managerFile, ...rest], { cwd: start }, INSTALL_CAP_MS)
     return answer(code === 0 ? installed(command) : notInstalled({ install: command }))
   } catch {
     // S3.7: a throw is reason install, and nothing else.

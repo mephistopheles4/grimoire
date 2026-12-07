@@ -13,7 +13,7 @@ import { checkPlan, INSTALL_NAME, isoTime, MAX_PLAN_BYTES } from '../view.ts'
 import type { PlanLimit } from '../view.ts'
 import { openFiles } from './files.ts'
 import { VERSION } from './names.ts'
-import { ownConfig, PLATFORM, programPath } from './ports.ts'
+import { agentPath, ownConfig, PLATFORM, programPath } from './ports.ts'
 import { killTree, run } from './processes.ts'
 import { onLines, parse } from './wire.ts'
 
@@ -127,7 +127,7 @@ export function codexFigures(result: unknown, readAt: number): CodexReading | un
  */
 export function readCodexUsage(folder: string, command?: readonly string[]): ReadCodexUsage {
   return () => {
-    const found = programPath('codex', folder)
+    const found = agentPath('codex', folder)
     const program = command ?? ('why' in found ? undefined : [found.value])
     if (!program) return Promise.resolve(undefined)
     return new Promise(resolve => {
