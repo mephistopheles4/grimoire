@@ -433,13 +433,15 @@ async function browser(t) {
   t.after(() => (child.kill(), gone));
   const portFile = join(profile, 'DevToolsActivePort');
   let lines = [];
-  for (const end = Date.now() + 30000; !lines[1] && Date.now() < end; await sleep(100)) {
+  // A cold Chrome on a Windows runner has taken more than 30 s to write it.
+  for (const end = Date.now() + 90000; !lines[1] && Date.now() < end; await sleep(100)) {
     try {
       lines = readFileSync(portFile, 'utf8').split('\n');
     } catch {
       // It is not there yet, or Chrome is still writing it.
     }
   }
+  assert.ok(lines[1], 'Chrome wrote its debugging port within 90 s');
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
   let last = 0;
@@ -474,7 +476,8 @@ async function browser(t) {
   };
 }
 
-const IN_CHROME = { ...LIMIT, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+// Room for Chrome's start, above LIMIT's.
+const IN_CHROME = { timeout: 150000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 /** What the panel shows when the lead that asked has no open connection. */
 const SIGNED_IN = 'No lead is open';
 const ENDED = 'This page has ended. To go on, open the panel again from your lead.';

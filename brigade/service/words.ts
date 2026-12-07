@@ -3,10 +3,10 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { NAME_REASONS, NONE_STARTED, NOT_MAIN, NOT_READ, NOT_SPELLED, NOT_STARTED } from '../start.ts'
-import { ABANDONED, MAY_HAVE_RUN } from '../start-run.ts'
+import { NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
+import { MAY_HAVE_RUN } from '../start-run.ts'
+import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
-import { stopAnswer } from '../stop.ts'
 
 export const REFUSALS = {
   stranger: 'this connection gave the id of a member the service does not know',
@@ -43,12 +43,17 @@ export const REFUSALS = {
   codexAdapter: "harness: the adapter's file in the command for codex is not there, or is inside the folder",
   codexProgram: 'harness: Codex itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
   program: "harness: its command is not a program the service can run, or is one inside the folder",
+  // A Claude Code member over ACP (docs/spec/0043-brigade-claude-on-acp.md, S3.3).
+  claudeInstall: "harness: the plugin's install of the adapter for claude-code failed or ran past five minutes",
+  claudeShape: "harness: the command for claude-code is not a program and one full path, that of the adapter's dist/index.js",
+  claudeAdapter: "harness: the adapter's file in the command for claude-code is not there, or is inside the folder",
+  claudeProgram: 'harness: Claude Code itself was not found as a program on the PATH of the service, outside the folder. On Windows a .cmd launcher does not count',
+  claudeOld: 'harness: Claude Code is older than 2.1.328, or its version could not be read',
+  claudeTrust: "folder: the owner has not trusted this exact folder in Claude Code, or Claude Code's .claude.json could not be read",
   closing: 'the service is ending',
   ended: 'that member has ended',
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
-  byHarness: 'a Claude Code member gives no text through this service',
   self: 'member: that is you',
-  noInbox: 'that Claude Code member started before members had an inbox, so nothing would hand it a message',
   long: 'message: over 20,000 characters',
   held: 'as many messages are held for that member as the limit allows',
   cold: 'that member has been idle for over an hour, so a message makes it read its whole context again',
@@ -96,11 +101,8 @@ export const FIRST_LINES = {
   otherLead: 'A message from a lead session that does not lead you, not from the owner:',
 } as const
 
-/** What a sender is told of a message that waits (spec 0042, S6). An Antigravity, Codex or named-agent member's is `held`, `delivered` or `cappedHeld`; a Claude Code member's is one of the other three. */
+/** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (spec 0042, S6). */
 export const INBOX_SAYS = {
-  working: (name: string) => `held: ${name} gets it beside its next tool call, or before it stops.`,
-  idle: (name: string) => `held: ${name} is idle, and the Brigade service cannot wake a Claude Code member. It gets the message when it next works.`,
-  capped: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message when the hour allows, or beside its next tool call.`,
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
 } as const
 
@@ -337,8 +339,9 @@ export const RESTART_SAYS = {
 export const FAILED = {
   start: 'the harness did not start it',
   abandoned: 'the call was interrupted before the harness started it',
-  claude: NOT_STARTED,
-  none: NONE_STARTED,
+  // These two are of records from before the move to ACP (docs/spec/0043-brigade-claude-on-acp.md, S8), which a start no longer writes.
+  claude: 'Not started: a start from before Claude Code members moved to ACP did not say it started. It may have started as a background session outside the brigade: tell the owner, and retry nothing.',
+  none: 'claude did not start it: no session, worktree or branch with its name exists',
   signIn: 'the harness did not start it: the owner may have to sign in to it',
   model: 'its harness does not offer that model',
   effort: 'its harness does not offer that effort for that model',
@@ -351,6 +354,7 @@ export const FAILED = {
   send: 'a message could not be handed to it',
   stop: 'it could not be stopped cleanly',
   ended: 'its program ended by itself',
+  beforeAcp: 'it was started before Claude Code members moved to ACP, so the service follows it no longer; it may still run as a background session outside the brigade',
 } as const
 
 export type FailedReason = keyof typeof FAILED
@@ -425,12 +429,17 @@ export const REFUSAL_NEXTS = {
   codexAdapter: "Ask the owner to put the adapter outside the folder and name its file there, as grimoire's README says.",
   codexProgram: 'Ask the owner to install Codex where the service finds it on its PATH, outside the folder, then start it again.',
   program: "Ask the owner to name a program outside the folder for it in the service's settings file.",
+  claudeInstall:
+    'Start it again to retry, or wait until the running Claude Code members end and start it again: on Windows they hold the old copy in place. If it fails again, ask the owner to check that npm reaches its registry, or to name an adapter of their own under agents["claude-code"] in the service\'s settings file.',
+  claudeShape: 'Ask the owner to write it in the service\'s settings file as ["node", "<full path to dist/index.js>"].',
+  claudeAdapter: "Ask the owner to install the adapter outside every repository and name that file in the service's settings file.",
+  claudeProgram: "Ask the owner to install Claude Code, or put it on the service's PATH, as an .exe on Windows, then start it again.",
+  claudeOld: 'Ask the owner to update Claude Code to 2.1.328 or newer, then start it again.',
+  claudeTrust: 'Ask the owner to open Claude Code once in that folder and answer yes to its trust box, then start it again.',
   closing: 'Call again once the service has started again.',
   ended: 'Start a new member for the work, or leave it.',
   notHeld: 'Leave it, since this service cannot reach it, or ask the owner to stop it in the app it runs in.',
-  byHarness: "Ask it with send, or see what it wrote in its Claude Code session.",
   self: 'Name another member: status names the live ones.',
-  noInbox: "Send it with your own app's message tool.",
   long: 'Send it in shorter parts.',
   held: 'Wait until it has read the messages it holds, then send again.',
   cold: 'Stop it and start a new one, or make the first line COLD WAKE: <reason>.',
@@ -573,7 +582,7 @@ const AGAIN_ELSEWHERE = 'Its worktree and branch stay, so start it again under a
 export const FAILED_NEXTS = {
   start: 'Start it again, and tell the owner when it fails again.',
   abandoned: 'Start it again.',
-  claude: 'Tell the owner, who can check `claude agents`, and retry nothing.',
+  claude: 'Tell the owner, who can look for it among their Claude Code sessions, and retry nothing.',
   none: 'Start it again.',
   signIn: 'Ask the owner to sign in to the harness, then start it again.',
   model: AGAIN_ELSEWHERE,
@@ -587,10 +596,11 @@ export const FAILED_NEXTS = {
   send: 'Send it again, or stop it.',
   stop: 'Ask the owner to end it in the app it runs in.',
   ended: 'Start a new member when the work is not done.',
+  beforeAcp: BEFORE_ACP_NEXT,
 } as const satisfies Nexts<typeof FAILED>
 
 /** The start's own refusals that reach the service (../start.ts and ../start-run.ts). */
-export const START_REFUSALS = { ...NAME_REASONS, spelled: NOT_SPELLED, main: NOT_MAIN, read: NOT_READ, abandoned: ABANDONED } as const
+export const START_REFUSALS = { ...NAME_REASONS, spelled: NOT_SPELLED, main: NOT_MAIN, read: NOT_READ } as const
 
 const ANOTHER_NAME = 'Start it under another name.'
 
@@ -604,13 +614,7 @@ export const START_REFUSAL_NEXTS = {
   spelled: 'Give the folder as a plain absolute local path.',
   main: 'Give the main checkout of the repository as the folder.',
   read: 'Check that the folder is there and can be read, then start it again.',
-  abandoned: 'Start it again.',
 } as const satisfies Nexts<typeof START_REFUSALS>
-
-/** The stop's refusal of a member that another run of the service started (../stop.ts). */
-export const STOP_REFUSALS = { notStopped: stopAnswer(undefined) } as const
-
-export const STOP_REFUSAL_NEXTS = { notStopped: 'Leave it to the owner, who can stop it by hand.' } as const satisfies Nexts<typeof STOP_REFUSALS>
 
 /** The decision log's own refusals that reach the service (../decisions.ts). */
 export const DECISION_REFUSALS = { todoWait: TODO_WAIT_RULE, goalLong: LEVEL_REPLIES.goalLong, notLogged: LEVEL_REPLIES.notLogged } as const
@@ -665,7 +669,6 @@ export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string,
   ['CODE_REFUSALS', CODE_REFUSALS, CODE_REFUSAL_NEXTS],
   ['FAILED', FAILED, FAILED_NEXTS],
   ['START_REFUSALS', START_REFUSALS, START_REFUSAL_NEXTS],
-  ['STOP_REFUSALS', STOP_REFUSALS, STOP_REFUSAL_NEXTS],
   ['DECISION_REFUSALS', DECISION_REFUSALS, DECISION_REFUSAL_NEXTS],
   ['SOUND_REFUSALS', SOUND_REFUSALS, SOUND_REFUSAL_NEXTS],
 ]

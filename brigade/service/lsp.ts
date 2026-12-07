@@ -4,7 +4,7 @@
 
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { envFor } from './claude.ts'
+import { envFor } from './acp.ts'
 import { isLocal, onLocalFiles } from './local-files.ts'
 import { endGroup, errorsOf } from './processes.ts'
 

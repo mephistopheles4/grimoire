@@ -5,12 +5,15 @@ import {
 
 // The members the Brigade service started, as the pane draws them: one for each
 // dispatch record in the service's data folder (docs/spec/0017-brigade-service.md,
-// S5.7; brigade/service/files.ts writes them). A member of another harness has no
-// session file, so its record is all the pane has of it. No engine or Node import.
+// S5.7; brigade/service/files.ts writes them). The pane draws every member from its
+// record, a Claude Code one included (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+// No engine or Node import.
 //
 // A record also holds a member's permission request, which is the member's own
-// text. None of that is kept here, nor a path, a connection or a process id. Of its
-// agent's own session only the link to a Codex chat is kept, for Open.
+// text. None of that is kept here, nor a connection or a process id. Of its agent's
+// own session only the link to a Codex chat is kept, for Open, and for a Claude Code
+// member the session id and the worktree that find its transcript, for its figures
+// and its Remote Control link; neither goes into any state, tool answer or text.
 
 /** What the pane keeps of one dispatch record. Times are in milliseconds. */
 export type Member = {
@@ -22,10 +25,12 @@ export type Member = {
   state: string
   stateAt: number
   heartbeat: number
-  /** A Claude Code member's job id, which a roster card may hold as `bgId`. */
+  /** The job id of a Claude Code member started before the move to ACP, which a roster card may hold as `bgId`. It is read, never written. */
   job?: string
   /** The link to a Codex member's chat (`chatLink`). It is for the host's opener alone, so it goes into no state, tool answer or text. */
   chat?: string
+  /** Where a Claude Code member's transcript is: its session id and the folder it works in. For the transcript finder alone. */
+  transcript?: { session: string; folder: string }
 }
 
 type Status = 'working' | 'idle' | 'done' | 'stopped'
@@ -100,6 +105,7 @@ function memberIn(text: string, id: string): Member | undefined {
   const isTime = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
   if (r?.id !== id || ![r.name, r.harness, r.repository, r.issue].every(isText) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
   const chat = chatLink(r)
+  const transcript = transcriptOf(r)
   return {
     id,
     name: oneLine(r.name, 80),
@@ -111,7 +117,14 @@ function memberIn(text: string, id: string): Member | undefined {
     heartbeat: r.heartbeat,
     ...(isText(r.job) ? { job: r.job } : {}),
     ...(chat === undefined ? {} : { chat }),
+    ...(transcript === undefined ? {} : { transcript }),
   }
+}
+
+/** A Claude Code member's session id and worktree, each in its shape, or undefined. */
+function transcriptOf({ harness, session, worktree }: { harness?: unknown; session?: unknown; worktree?: unknown }): Member['transcript'] {
+  const isFolder = typeof worktree === 'string' && worktree !== '' && worktree.length <= 1000 && !/[\0\r\n]/.test(worktree)
+  return harness === CLAUDE_CODE && typeof session === 'string' && SESSION_ID.test(session) && isFolder ? { session, folder: worktree } : undefined
 }
 
 type Entry = { name: string; kind: string; isLink?: boolean; size: number; mtimeMs: number }
@@ -173,14 +186,10 @@ export async function readMembers(folder: string, io: Io, memory: RecordMemory):
   return { members, complete }
 }
 
-/** Whether the service has what it wrote: it runs each member's program but a Claude Code one's (docs/spec/0026-brigade-member-messages.md). */
-export const hasMessages = (m: { harness: string }): boolean => m.harness !== CLAUDE_CODE
-
 export const isLive = (m: Member) => DRAWN_AS.get(m.state) === 'working' || DRAWN_AS.get(m.state) === 'idle'
 
-/** A member's state as its card says it. The service follows a Claude Code member without running it, so only another one's silence says the service has gone. */
-export const memberWord = (m: Member, now: number): string =>
-  m.harness !== CLAUDE_CODE && isLive(m) && now - m.heartbeat > SILENT_MS ? 'not answering' : m.state
+/** A member's state as its card says it. The service runs every member, so a live one's silence says the service has gone. */
+export const memberWord = (m: Member, now: number): string => (isLive(m) && now - m.heartbeat > SILENT_MS ? 'not answering' : m.state)
 
 /** Whether a member lives, or ended under a day ago. */
 const isRecent = (m: Member, now: number) => isLive(m) || now - m.stateAt < ENDED_SHOWN_MS
@@ -194,12 +203,11 @@ export function memberOf(card: { title: string; bgId?: string; desktopId?: strin
 
 /**
  * What a poll says of a roster card that no session file is about: its member's state,
- * and where that moves a card the head chef marked working. A Claude Code member has a
- * session file while it runs, so its record says nothing there.
+ * and where that moves a card the head chef marked working, whatever its harness.
  */
 export function liveOf(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): { value: string; move?: 'waiting' | 'idle' } | undefined {
   const member = memberOf(card, members, now)
-  if (member === undefined || member.harness === CLAUDE_CODE) return undefined
+  if (member === undefined) return undefined
   const move = card.status === 'working' && (member.state === 'waiting' || member.state === 'idle') ? { move: member.state } as const : {}
   return { value: memberWord(member, now), ...move }
 }
