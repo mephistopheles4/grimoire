@@ -35,8 +35,9 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The merge queue (spec 0040, S3): the ruleset requires this workflow's job,
-  # so it runs for each merge group too.
+  # A merge queue (spec 0040, S3): unused until the repository is on an
+  # account that offers one; then the ruleset's required job runs for each
+  # merge group too.
   merge_group:
   # By hand, for the Incantation runtime steps on a branch that does not
   # change the paths below.
