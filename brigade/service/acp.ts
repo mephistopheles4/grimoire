@@ -485,7 +485,8 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
   const agent = talk(child, ended, events, (kind, fields) => {
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
     if (!own.peerTurns || !isOpen || isStopped || isPrompted) return
-    if (kind === 'agent_message_chunk' || kind === 'tool_call' || kind === 'tool_call_update') {
+    // Its first update that is not a setting or usage starts the turn, a thought or a plan included (0043, S5.3).
+    if (!SETTING.has(kind) && !QUIET.has(kind)) {
       if (isOwnTurn) return
       isOwnTurn = true
       isIdle = false
@@ -818,6 +819,8 @@ type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () 
 
 /** The updates that change the session's mode or settings, which a capture does not hold. */
 const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update'])
+/** The other updates that say nothing of a turn: its usage, and what the session offers or is called. */
+const QUIET = new Set<unknown>(['usage_update', 'available_commands_update', 'session_info_update'])
 
 /** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
 type Heard = (kind: unknown, fields: Message) => void
