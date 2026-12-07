@@ -154,6 +154,28 @@ const acts = {
       whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } }));
     }, 100);
   },
+  // A prompted turn whose usage carries a cost before its answer, which comes once the test makes `costed-end`.
+  costed() {
+    say('Costed.');
+    update({ sessionUpdate: 'usage_update', used: 12, size: 100, cost: { amount: 0.01, currency: 'USD' } });
+    whenMade('costed-end', () => (say('Answered.'), endTurn()));
+  },
+  // A turn the agent starts by itself whose first update is a thought, once the test makes `thought`; its last usage
+  // once the test makes `thought-end`.
+  thinker() {
+    endTurn();
+    whenMade('thought', () => update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } }));
+    whenMade('thought-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' } }));
+  },
+  // Two requests open at once, `p1` on call `c1` and `p2` on call `c2`; the agent cancels `p1` once the test makes `cancel-first`.
+  askTwo() {
+    const { call, options } = plan.ask;
+    for (const n of [1, 2]) {
+      update({ sessionUpdate: 'tool_call', toolCallId: `c${n}`, status: 'pending', ...call });
+      write({ id: `p${n}`, method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: `c${n}`, rawInput: call.rawInput }, options } });
+    }
+    whenMade('cancel-first', () => write({ method: '$/cancel_request', params: { requestId: 'p1' } }));
+  },
   mode: id => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),
   // A request that the agent itself cancels, once the test makes `cancel`, as a tool call cancelled elsewhere does.
   cancelled() {
