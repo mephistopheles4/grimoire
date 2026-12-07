@@ -48,8 +48,9 @@ const BY_ID = "For a member the Brigade service runs, send by its member id with
 const refusal = (why: string) =>
   `Brigade: nothing was sent and nothing subscribed. ${why}\nNEXT: ${BY_ID}. For any other session, send nothing to that name by a ref; tell the owner which name it is, so they can stop or rename the extra session, then send again.`
 
-/** A name the twin refusal may quote: one line, no quote mark, not too long. */
-const QUOTABLE = /^[^\n\r"\u0000-\u001f\u007f]{1,300}$/
+/** A name the twin refusal may quote: one line, with no control character,
+ *  line or paragraph separator or quote mark, and not too long. */
+const QUOTABLE = /^[^"\u0000-\u001f\u007f\u2028\u2029]{1,300}$/
 
 /** A session on this machine listed twice, as itself and as its Remote Control
  *  row. The lead sends to its row on this machine itself, so the tool's input

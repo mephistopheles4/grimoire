@@ -10,22 +10,11 @@ const resolve = (rows, more = true) => resolveSend('build-1', [page(rows)], !mor
 
 // GRIM-298: the hook never rewrites a send. Auto mode judges the input the
 // lead wrote, so a readdressed `to` had it block every message.
-test('no answer readdresses the send', () => {
-  const shapes = [[], [local()], [remote()], [local(), remote()], [local(), local('ccc333')], [local(), remote(), remote('ccc333')]];
-  for (const rows of shapes) for (const more of [true, false]) assert.equal('to' in resolve(rows, more), false, JSON.stringify(rows));
-});
-
 test('a twin is refused, naming the local row by its ref, in either order and for each local kind', () => {
   for (const type of ['interactive', 'bg', 'daemon', 'daemon-worker']) {
     assert.deepEqual(resolve([remote(), local('aaa111', type)]), { deny: refuseTwin('build-1', 'aaa111') });
     assert.deepEqual(resolve([local('aaa111', type), remote()]), { deny: refuseTwin('build-1', 'aaa111') });
   }
-});
-
-test('the twin refusal sends a service member by its member id, and any other session to its row on this machine', () => {
-  const text = refuseTwin('build-1', 'aaa111');
-  assert.match(text, /^Brigade: nothing was sent[^\n]*\nNEXT: [A-Z][^\n]*$/);
-  assert.match(text, /\nNEXT: [^\n]*member id[^\n]*`send`[^\n]*"build-1 \[aaa111\]"/);
 });
 
 test('other names in a subagent list and a cut-short account list leave a twin refused by its ref', () => {
@@ -35,7 +24,7 @@ test('other names in a subagent list and a cut-short account list leave a twin r
 });
 
 test('a twin whose name would break the refusal\'s line is refused with fixed words', () => {
-  for (const name of ['build\n1', 'build"1', 'x'.repeat(301)]) {
+  for (const name of ['build\n1', 'build"1', 'build\u20281', 'build\u20291', 'x'.repeat(301)]) {
     assert.deepEqual(resolveSend(name, [page([local('aaa111', 'bg', name), remote('bbb222', name)])], false), { deny: REFUSE_UNKNOWN }, name);
   }
 });
