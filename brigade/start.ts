@@ -564,11 +564,11 @@ export async function installAfterStart(ports: InstallPorts, input: Inputs, plat
     // S3.5: the programs, by absolute path; the manager is named before node.
     // On Windows npm, and often pnpm and yarn, are only .cmd shims: then node runs the script the shim would run.
     const program = await ports.program(manager)
-    const script = 'why' in program ? await ports.entry(manager) : undefined
-    if ('why' in program && (script === undefined || 'why' in script)) return answer(notInstalled({ program: manager }))
+    const found = 'why' in program ? await ports.entry(manager) : program
+    if ('why' in found) return answer(notInstalled({ program: manager }))
     const node = await ports.program('node')
     if ('why' in node) return answer(notInstalled({ program: 'node' }))
-    const managerFile = 'value' in program ? program.value : script!.value
+    const managerFile = found.value
     // S3.2 again, then S3.6: the install, through the wrapper.
     if (ports.aborted()) return answer(notInstalled('abandoned'))
     // The wrapper starts in the node program's own folder, outside the repository (resolveProgram's rule), so a

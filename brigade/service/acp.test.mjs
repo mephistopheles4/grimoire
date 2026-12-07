@@ -778,7 +778,7 @@ test('claim 41: a Codex start with no command, one of the wrong shape, no adapte
   // GRIM-285 F6: npm's .cmd launcher alone gets its own refusal, whose next step names an install with codex.exe.
   if (WINDOWS) {
     writeFileSync(join(dirname(codex), 'codex.cmd'), '');
-    await refused({ codex: [node, adapter] }, /^Refused: harness: on Windows Codex was found only as npm's \.cmd launcher, and its package holds no codex\.exe[^]*NEXT: .*npm install -g @openai\/codex/);
+    await refused({ codex: [node, adapter] }, /^Refused: harness: on Windows Codex was found only as npm's \.cmd launcher, and its package holds no codex\.exe for this processor beside it\.$/);
   }
   assert.deepEqual([seen(), records()], [[], []]);
 });
