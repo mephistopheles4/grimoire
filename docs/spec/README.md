@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0047-any-host-and-any-link](0047-any-host-and-any-link.md) — a draft, revision 1: repository names on any host, plain https to-do links the panel opens on a press, pull request state through `gh` on any host it is signed in to, a tracker link template, and (held) the start taking any host's origin
 - [0044-incantation-hears-through-the-page](0044-incantation-hears-through-the-page.md) — a draft on the sensitive route, revision 3: while voice is on in a Claude Code chat, its Incantation page holds the PC's mic with the browser's echo canceller, sends 16 kHz frames to the listener over a ticketed socket on `127.0.0.1` and plays the voice, on Windows, macOS and Linux; ffmpeg and the echo stack stay as the fallback
 - [0043-brigade-claude-on-acp](0043-brigade-claude-on-acp.md) — a draft: a Claude Code member runs as an ACP child of the Brigade service through the Claude ACP adapter, which the plugin installs pinned by its lockfile unless the owner names one, on the owner's own Claude Code, and every Claude-only path (`claude --bg`, job ids, the `claude agents` poll, the permission hook) goes
 - [0042-brigade-inbox-for-every-member](0042-brigade-inbox-for-every-member.md) — a draft: every Brigade member has one inbox, Claude Code's included, and any session sends to any live member; a Claude Code member gets its messages beside its next tool call or before it stops
