@@ -57,6 +57,20 @@ test('an empty rules block fails, because a baseline that suppresses nothing is 
 // eagle-eye's AR2 entry as shipped: a file and an exact message, because a skill
 // entry may narrow a rule-wide root entry. The root's AR2 names neither.
 const SKILL_AR2 = '  - rule_id: "AR2"\n    file: "SKILL.md"\n    message: "do not judge"\n';
+
+// head-chef ships two AR2 entries of its own, on other files and another
+// message. A case that narrows the root's AR2 to eagle-eye's file or message
+// would see them as broader, so it takes them out of its copy first: those
+// cases are about eagle-eye's entry.
+function dropHeadChefAr2(dir) {
+  const path = join(dir, 'skills', 'head-chef', '.skillspector-baseline.yaml');
+  const text = lf(path);
+  const at = text.indexOf('  - rule_id: "AR2"\n');
+  assert.ok(at > 0, `${path} holds no AR2 entry`);
+  // The AR2 entries are the file's last: an entry after them would drop out of these cases unseen.
+  assert.deepEqual([...text.slice(at).matchAll(/rule_id: "(\w+)"/g)].map(m => m[1]), ['AR2', 'AR2'], `${path}: its AR2 entries are not the last two`);
+  writeFileSync(path, text.slice(0, at));
+}
 const ROOT_AR2 = '  - rule_id: "AR2"\n';
 
 // A checkout with autocrlf holds CRLF, which the reader strips and these
@@ -84,6 +98,7 @@ test('a skill entry that names a file where the root names none passes', () => {
 
 test('a rule narrowed to the same file in both baselines passes', () => {
   const dir = tree();
+  dropHeadChefAr2(dir);
   edit(rootBaselineIn(dir), ROOT_AR2, `${ROOT_AR2}    file: "*SKILL.md"\n`);
   for (const p of skillSides(dir)) edit(p, '    file: "SKILL.md"\n    message: "do not judge"\n', '    file: "*SKILL.md"\n    message: "do not judge"\n');
   assertPasses(dir);
@@ -101,6 +116,7 @@ test('a rule narrowed to a message in the skill and not the root fails when the 
 
 test('a rule narrowed to the same message in both baselines passes', () => {
   const dir = tree();
+  dropHeadChefAr2(dir);
   edit(rootBaselineIn(dir), ROOT_AR2, `${ROOT_AR2}    file: "*SKILL.md"\n    message: "*preview pane*"\n`);
   for (const p of skillSides(dir)) edit(p, SKILL_AR2, '  - rule_id: "AR2"\n    file: "*SKILL.md"\n    message: "*preview pane*"\n');
   assertPasses(dir);
@@ -270,6 +286,8 @@ const SHIPPED = {
     ['EA2', 'references/CONTRACT.md'],
     ['EA2', 'README.md'],
     ['EA2', 'references/contract.changelog.md'],
+    ['AR2', 'README.md', 'no warning'],
+    ['AR2', 'references/CONTRACT.md', 'no warning'],
   ],
   contract: [
     ['EA2', 'references/binding-antigravity.md'],

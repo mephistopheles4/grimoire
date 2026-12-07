@@ -22,7 +22,7 @@
 
 A **skill** is a folder of instructions your coding agent reads when the moment
 calls for it — a reference book it knows when to open. Grimoire holds five.
-incantation lets you talk with your session by voice. head-chef lets one Claude Desktop session start and lead others, and
+incantation lets you talk with your session by voice. head-chef lets one chat in Claude Desktop, Codex or Antigravity start and lead others, and
 comes with a pane that shows them. contract helps you build a skill, an agent
 or a CLAUDE.md of your own. eagle-eye and groundtrack do the same kind of work:
 they take something you can only hold in your head and put it on a page you can
@@ -69,7 +69,7 @@ voice is on, a line that says so: open it from the side pane's + menu, under Plu
 ([more](docs/brigade-pane.md#in-the-antigravity-app)). On Windows it also opens
 [in your browser](docs/brigade-pane.md#in-a-browser), where a Claude Code lead joins with `/brigade browser`. To talk with a chat there by
 voice, type `/incantation` in it
-([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead. It needs `node` 24 on your PATH.
+([more](skills/incantation/README.md#in-the-antigravity-app)). Most of head-chef's text describes a Claude Desktop lead; its section on these apps says what differs, starting and stopping members included. It needs `node` 24 on your PATH.
 
 **To use grimoire in Codex,** install it as a plugin there, then restart the Codex
 app:
@@ -90,7 +90,7 @@ Merge and Clean up give you a line to paste ([more](docs/brigade-pane.md#in-the-
 To talk with a chat there by voice, type `$incantation` in it and send the one sentence
 that its page shows ([more](skills/incantation/README.md#in-the-codex-app)). The command line has no panel and
 no voice.
-Most of head-chef's text describes a Claude Desktop lead.
+Most of head-chef's text describes a Claude Desktop lead; its section on these apps says what differs, starting and stopping members included.
 
 - **What it needs.** `node` 24 or later on the Codex app's `PATH`. It was built for
   the Codex desktop app 26.1123 on Windows, with Codex 0.173. The app on macOS is
@@ -433,10 +433,12 @@ the evidence it works is a repository that does it, plus
 
 ## Where it works, and what it runs
 
-On claude.ai chat and in Cowork, only the five skills load. Brigade is a mod,
-so it runs only in Claude Code: the terminal, the Desktop app's Code tab and
-the VS Code extension. head-chef needs Claude Code in the Desktop app, git and
-a signed-in `gh`.
+On claude.ai chat and in Cowork, only the five skills load. The Brigade pane is
+a mod, so it runs only in Claude Code: the terminal, the Desktop app's Code tab
+and the VS Code extension. The Brigade service and its panel also run in the
+Antigravity and the Codex app, where a lead starts and stops members with the
+service's own tools. head-chef needs git, a signed-in `gh`, and a lead in
+Claude Code in the Desktop app, the Codex app or Antigravity.
 
 Everything the plugin runs, sends or writes beyond reading and writing the
 files you ask for:
