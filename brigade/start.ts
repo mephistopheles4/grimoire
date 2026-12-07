@@ -225,10 +225,19 @@ export function startPrompt(input: Inputs): string {
 /** The hidden tool of the Brigade service that a member's permission hook calls (docs/spec/0033-brigade-permission-policy.md, S3.1). */
 export const PERMISSION_REQUEST = 'permission_request'
 
+/** The hidden tool of the Brigade service that hands a Claude Code member its inbox (docs/spec/0042-brigade-inbox-for-every-member.md, S5). */
+export const INBOX_HAND_OFF = 'inbox_hand_off'
+
+/** One hook that asks the service for the member's inbox. A service that is not there, or answers nothing, changes nothing. */
+const inboxHook = (event: 'tool' | 'stop') => ({
+  hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: INBOX_HAND_OFF, timeout: 3, input: { event, session: '${session_id}', agent: '${agent_id}' } }],
+})
+
 /**
  * A member's own settings (spec 0033, S3.1), given as one argument and so held by no file. Fixed, with nothing of a
  * member's in it: its permission prompts go to the Brigade service, and when the service is not there or does not
- * answer within the hook's 420 seconds, Claude Code denies the call, so nothing waits on a person.
+ * answer within the hook's 420 seconds, Claude Code denies the call, so nothing waits on a person. Its inbox comes
+ * beside each tool's result and in place of a stop (spec 0042, S5).
  */
 export const MEMBER_SETTINGS = JSON.stringify({
   permissions: { denyInsteadOfPrompting: true },
@@ -247,6 +256,8 @@ export const MEMBER_SETTINGS = JSON.stringify({
         ],
       },
     ],
+    PostToolUse: [{ matcher: '*', ...inboxHook('tool') }],
+    Stop: [inboxHook('stop')],
   },
 })
 

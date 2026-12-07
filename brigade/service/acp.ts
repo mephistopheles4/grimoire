@@ -28,7 +28,7 @@ import type { RunOptions } from './processes.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { onLines, parse } from './wire.ts'
 import type { Message } from './wire.ts'
-import { REFUSALS, ResumeFailed, StartFailed } from './words.ts'
+import { FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
 import { install, lockWorktree, makeWorktree, nameRefusal, unlockWorktree } from './worktree.ts'
 
 const PROTOCOL = 1
@@ -55,11 +55,8 @@ const VERSION_MS = 15000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
-const FROM_SESSION = "A message from the session that leads you, not from the owner:"
 /** The name the service gives its own server in a member's session, which an agent puts before each of its tools' names. */
 const BRIGADE = 'brigade'
-
-const FROM_SERVICE = "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:"
 
 /**
  * What tells a program which Claude Code session or which member it belongs to, and the
@@ -561,7 +558,7 @@ async function openAgent([program, ...args]: string[], { id, input, resume, fold
     await release()
   }
   const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
-  const send = async (message: string, isService = false) => prompt(`${isService ? FROM_SERVICE : FROM_SESSION}\n\n${message}`)
+  const send = async (message: string, firstLine: string = FIRST_LINES.lead) => prompt(`${firstLine}\n\n${message}`)
 
   // Told before the agent has opened, so that a service that crashes meanwhile
   // leaves a record of what it ran.
