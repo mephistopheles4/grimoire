@@ -38,7 +38,7 @@ GRIM-245 found that `agy acp` and `codex-acp` support ACP's `session/load`
 and `session/resume`. `session/load` (capability `loadSession`) is in ACP's
 stable schema; `session/resume` may still sit under unstable capabilities, so
 this spec builds on `session/load` and takes `session/resume` only where the
-agent offers it (S5.2, S13.2). The service started the process itself,
+agent offers it (S5.3, S13.2). The service started the process itself,
 so it knows which session is the member's: no request and no admission are
 needed, unlike rejoin.
 
@@ -78,8 +78,10 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
 
 1. **A new steering tool, `resume`,** offered to leads and members alike, as
    `stop` is. Input: `member`, an id or name. Description: `Starts a stopped
-   Antigravity or Codex member again from the session it was running, so its
-   work goes on. Send it a message after; nothing is said to it on resume.`
+   Antigravity or Codex member you steer again from the session it was
+   running, so its work goes on; status marks such a member resumable. It is
+   idle after: send it a message to go on. Never resume a member the owner
+   said to stop.`
 2. **It resumes only a member** that:
    - the caller steers (S2);
    - has ended, in state `stopped` or `failed`, with no program the service
@@ -108,11 +110,11 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
    | worktree gone (`resumeWorktree`) | `member: that member's worktree is gone` | `Start a new member.` |
    | rejoin open or tied (`resumeRejoin`) | `member: a session asks to rejoin as that member, or has rejoined as it` | `Answer that request with admit, or end the tie with stop, then resume it.` |
    | over the limit (`full`) | the existing live-member limit refusal | as it says |
-   | name taken (`resumeName`) | `name: a live member has that member's name now` | `Stop the live member of that name first, or start a new member.` |
+   | name taken (`resumeName`, a guard only: a start refuses a name whose worktree is still there, so it is not reached today) | `name: a live member has that member's name now` | `Stop the live member of that name first, or start a new member.` |
    | harness has no resume (`resumeNone`) | `its harness cannot open a session again` | `Start a new member.` |
    | harness refused (`resumeRefused`, S5.5) | `its harness would not open that session again` | `If the owner has that session open in its app, ask them to close it there and resume again; else start a new member.` |
    | timed out (`resumeTimedOut`) | `its harness did not open that session in time` | `Resume it again, or start a new member.` |
-   | lock failed (`resumeLock`) | `that member's worktree could not be locked again` | the shared "ask again" step |
+   | lock failed (`resumeLock`) | `that member's worktree could not be locked again` | `AGAIN_LATER`, the shared "ask again" step |
 
    Refusals name no member, as every refusal's words are fixed (spec 0017,
    S3.9); the caller named it.
@@ -126,17 +128,17 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
 ## S5. What a resume does
 
 1. **The adapter gains `resume`.** `Adapter` (members.ts) gets an optional
-   `resume(member: { id; record: DispatchRecord; folder: string; worktree:
-   string; signal: AbortSignal }, events: Events): Promise<Running>`. Only
-   `acpAdapter` has it; a harness without it is refused with `harness has no
-   resume`. It needs no start `Inputs`: the program comes from
+   `resume(member: { id; folder: string; worktree: string; session: string;
+   signal: AbortSignal }, events: Events): Promise<Running>`. Only
+   `acpAdapter` has it; a harness without it is refused with
+   `resumeHarness`. It needs no start `Inputs`: the program comes from
    `programOf(command, folder)`, the environment from the same
    `environment(folder, temp)` a start uses (spec 0017, S4.10: same withheld
    variables, same temp folder rule), and the Brigade MCP server entry is the
    same. It skips `makeWorktree` and `install`.
-2. **Lock again.** `worktree.ts` gains `lockWorktree(folder, id)`, running
-   `git worktree lock --reason <lockReason(id)> <worktree>`. A failure answers
-   `lock failed`. `release` unlocks as at a start.
+2. **Lock again.** `worktree.ts` gains `lockWorktree(folder, worktree, id)`,
+   running `git worktree lock --reason <lockReason(id)> <worktree>`. A failure
+   answers `resumeLock`. `release` unlocks as at a start.
 3. **`openAgent` gains a resume path.** Given the recorded session id, after
    `initialize` it:
    - sets `agent.session` to that id **before** it asks, and sets a `loading`
@@ -145,8 +147,7 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
      pane, or `read`; a `session/request_permission` while loading is
      answered `cancelled`;
    - asks `session/resume` when `initialize` offered it, else
-     `session/load` when it offered `loadSession`, else ends with `harness has
-     no resume`; both carry `{ sessionId, cwd: worktree, mcpServers: [brigade]
+     `session/load` when it offered `loadSession`, else ends with `resumeNone`; both carry `{ sessionId, cwd: worktree, mcpServers: [brigade]
      }`;
    - clears `loading` when the answer comes;
    - does not call `session/new`, `setChoices`, or `startPrompt`. Model and
@@ -155,7 +156,7 @@ cannot be resumed; `resume` refuses it in fixed words (S4.4).
      start; a refusal fails the resume with reason `mode`.
    - Sets state `idle`, not `working`, and sends no prompt.
    The whole open, `initialize` to the mode, runs within the existing
-   `OPEN_MS` (60 s); past it the child is ended and the lead gets `timed out`.
+   `OPEN_MS` (60 s); past it the child is ended and the lead gets `resumeTimedOut`.
 4. **The member is made new.** A resume goes through a `revive(member)` in
    members.ts that clears `stopping`, `running` and `reason`, gives a fresh
    `givenUp` controller, and moves the record to `starting` directly, past
@@ -202,7 +203,7 @@ loses no ACP member. Whether this is what the owner wants is S13.1.
    agent delays the rest by at most 60 s. A member it can't resume stays
    `stopped` and is noted to its lead as below. A malformed or older file is
    deleted and does nothing. While this runs, a lead's `resume` of a member
-   still in the file is refused as `not ended` once that member is
+   still in the file is refused as `resumeLive` once that member is
    `starting`, and otherwise goes first; the file's turn then finds it live
    and skips it.
 3. **Its lead is told,** beside its next answer to a steering tool, one fixed
@@ -242,7 +243,7 @@ member:
   resumed member takes no request.
 - When the owner reopened the conversation in its app, that app may hold the
   session: Codex refuses a second writer, and Antigravity's `-32002` may
-  refuse it. Both reach S5.4's refusal, whose NEXT line names both ways out.
+  refuse it. Both reach S5.5's refusal, `resumeRefused`, whose NEXT line names both ways out.
 
 ## S8. The head chef and the security row
 
@@ -321,7 +322,7 @@ is.
     `stop` moves it to `stopped` and unlocks its worktree; a resume while a
     live member has its name is refused.
 13. An agent that never answers the load is ended after `OPEN_MS`, the lead
-    gets `timed out`, the worktree is unlocked, and the record is as before.
+    gets `resumeTimedOut`, the worktree is unlocked, and the record is as before.
 
 ## S12. Readiness
 
@@ -347,10 +348,9 @@ is.
    resumes its ACP members by itself (S6). It is the lead's pick, on the
    owner's ask that a restart lose no member; the owner may still reverse it
    at the merge, and S10 names the fallback.
-2. **For the build, checked first:** which of `session/resume` and
-   `session/load` the installed `agy` and `codex-acp` offer in `initialize`,
-   so the claims are tested against what they send. **Stop and go back to the
-   lead** if neither offers either: the feature would then be refusals only.
+2. **Answered at the build:** the installed `agy` 1.5.25 and `codex-acp`
+   2.13.0 both offer `loadSession` and `sessionCapabilities.resume` in
+   `initialize`, so both take `session/resume`.
 3. **For the owner, at the merge:** `resume.json` is a new file the service
    acts on at start. A program on the machine that writes it is out of the
    threat model's scope ("the machine"), and the service resumes only a

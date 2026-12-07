@@ -73,7 +73,7 @@ export type DispatchRecord = {
   job?: string
   /** Which Claude Code config folder the job is in, as a digest of its path: each has sessions of its own. */
   config?: string
-  /** The id an ACP member's agent gave its session, which a resume opens again (docs/spec/0041-brigade-resume-acp-member.md, S3). For Codex it is also the chat the owner can open, which is the member's own and no lead. */
+  /** The id an ACP member's agent gave its session, which a resume opens again (docs/spec/0041-brigade-resume-acp-member.md, S3). For Codex it is also the chat the owner can open, which belongs to the member, not to a lead. */
   session?: string
   request?: Request
   answered: Answered[]

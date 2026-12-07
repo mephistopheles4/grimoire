@@ -1072,7 +1072,7 @@ test('0041 claims 5, 6 and 13: each refusal leaves the record, the lock and the 
     const before = recordOf();
     assert.equal(await resumeOf(lead), refusedAs(why));
     const after = recordOf();
-    assert.deepEqual([after.state, after.stateAt, after.reason, isLocked()], [before.state, before.stateAt, before.reason, false]);
+    assert.deepEqual([after.state, after.stateAt, after.reason, after.child, after.session, isLocked()], [before.state, before.stateAt, before.reason, before.child, before.session, false]);
     for (const { pid } of seen().filter(line => line.pid)) await until(`${pid} has ended`, () => !isRunning(pid));
   };
   const { lead, service } = await stoppedWorker({ errors: { 'session/resume': { code: -32002, message: SECRET } } });
@@ -1095,6 +1095,23 @@ test('0041 claims 5, 6 and 13: each refusal leaves the record, the lock and the 
   // Its worktree is gone.
   rmSync(recordOf().worktree, { recursive: true, force: true });
   assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeWorktree));
+});
+
+test('0041 claim 5: a member with no session kept is not resumed, nor marked resumable', LIMIT, async () => {
+  const { service } = await stoppedWorker();
+  const { id } = recordOf();
+  const old = () => records().find(record => record.id === id);
+  await service.close();
+  const file = join(at.folder, 'records', `${id}.json`);
+  const { session, ...kept } = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(session, 'session-1');
+  writeFileSync(file, JSON.stringify(kept));
+  await serve();
+  const again = await connect(at, { folder });
+  assert.match(await again.call('take_over', { member: id }), /^You are now the lead of worker/);
+  assert.equal((await statusOf(again)).resumable, undefined, 'no session, so not marked resumable');
+  assert.equal(await resumeOf(again, id), refusedAs(REFUSALS_TEXT.resumeNoSession));
+  assert.equal(old().state, 'stopped');
 });
 
 test('0041 claims 5 and 10: a member that finished, and one a session asks to rejoin as, are not resumed', LIMIT, async () => {

@@ -314,8 +314,8 @@ and from a fresh read, so a minute or more after your turn.
   its work should go on, call `resume`, then `send` it what to do: it comes
   back idle and says nothing until then. Never resume a member the owner said
   to stop. A `restart` the owner confirmed resumes the ACP members it ends:
-  your next Brigade answer names each one, or why it could not be resumed;
-  take each back with `take_over`, then send it a message.
+  take each back with `take_over`, whose answer says it was resumed or why it
+  could not be, then send it a message.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.
