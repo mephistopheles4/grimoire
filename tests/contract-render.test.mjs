@@ -265,12 +265,15 @@ test('--check refuses a draft past each limit, naming the limit, and passes one 
   assert.equal(run(contractRender, [derive(d => (duties(d), d.parts.roles.pop())), '--check']).code, 0);
 });
 test('the script refuses a path holding a control character, on every command', () => {
-  const p = join(work, 'it\u{0007}s.interview.json');
-  for (const args of [[p, '--check'], [p, '--answers', measurementDraft], [measurementDraft, '--answers', p], ['--clean', join(work, 'contract-interview-\u{0007}')], ['--new-folder', join(work, 'x\u{0007}')]]) {
-    const r = run(contractRender, args);
-    assert.equal(r.code, 2, `${JSON.stringify(args)}: ${r.stderr}`);
-    assert.match(r.stderr, /path .*control character/, JSON.stringify(args));
-    assert.match(r.stderr, /NEXT: .*no control character/, JSON.stringify(args));
+  for (const c of ['\u{0007}', '\n', '\u{001B}']) {
+    const p = join(work, `it${c}s.interview.json`);
+    for (const args of [[p, '--check'], [p, '--answers', measurementDraft], [measurementDraft, '--answers', p], ['--clean', join(work, `contract-interview-${c}`)], ['--new-folder', join(work, `x${c}`)]]) {
+      const r = run(contractRender, args);
+      assert.equal(r.code, 2, `${JSON.stringify(args)}: ${r.stderr}`);
+      assert.match(r.stderr, /path .*control character/, JSON.stringify(args));
+      assert.match(r.stderr, /NEXT: .*no control character/, JSON.stringify(args));
+      assert.doesNotMatch(r.stderr, /quote/, `${JSON.stringify(args)}: the refusal no longer speaks of quote marks`);
+    }
   }
 });
 
@@ -282,11 +285,17 @@ test('GRIM-285 F40: a path holding any of the five single-quote characters works
     writeFileSync(p, readFileSync(measurementDraft));
     const checked = run(contractRender, [p, '--check']);
     assert.equal(checked.code, 0, `--check ${JSON.stringify(q)}: ${checked.stderr}`);
+    for (const args of [[p, '--answers', join(home, 'answers.txt')], [measurementDraft, '--answers', join(home, 'answers.txt')]]) {
+      assert.doesNotMatch(run(contractRender, args).stderr, /path given holds/, `--answers ${JSON.stringify(q)}`);
+    }
     const made = run(contractRender, ['--new-folder', home]);
     assert.equal(made.code, 0, `--new-folder ${JSON.stringify(q)}: ${made.stderr}`);
     const folder = made.stdout.trim();
     assert.ok(folder.startsWith(home) && /^contract-interview-[0-9a-f]{16}$/.test(basename(folder)), folder);
-    assert.equal(run(contractRender, ['--clean', folder]).code, 0, `--clean ${JSON.stringify(q)}`);
+    writeFileSync(join(folder, 'interview.html'), '');
+    const cleaned = run(contractRender, ['--clean', folder]);
+    assert.equal(cleaned.code, 0, `--clean ${JSON.stringify(q)}: ${cleaned.stderr}`);
+    assert.ok(!existsSync(join(folder, 'interview.html')), `--clean ${JSON.stringify(q)} deleted the page`);
   }
 });
 
