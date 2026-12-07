@@ -46,7 +46,10 @@ export const REFUSALS = {
   closing: 'the service is ending',
   ended: 'that member has ended',
   notHeld: 'an earlier run of the service started that member, and this one cannot reach it',
-  byHarness: 'a Claude Code member takes no message and gives no text through this service',
+  byHarness: 'a Claude Code member gives no text through this service',
+  self: 'member: that is you',
+  noInbox: 'that Claude Code member started before members had an inbox, so nothing would hand it a message',
+  long: 'message: over 20,000 characters',
   held: 'as many messages are held for that member as the limit allows',
   cold: 'that member has been idle for over an hour, so a message makes it read its whole context again',
   request: 'request: no waiting request has this id',
@@ -83,6 +86,22 @@ export const REFUSALS = {
   resumeTimedOut: 'its harness did not open that session in time',
   resumeLock: "that member's worktree could not be locked again",
   service: MAY_HAVE_RUN,
+} as const
+
+/** A message's first line, which names who sent it (docs/spec/0042-brigade-inbox-for-every-member.md, S3.4). A member's name passed the start's rule, so it holds no line break. */
+export const FIRST_LINES = {
+  lead: 'A message from the session that leads you, not from the owner:',
+  service: "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:",
+  member: (name: string, harness: string) => `A message from ${name}, a member on ${harness}, not from the owner:`,
+  otherLead: 'A message from a lead session that does not lead you, not from the owner:',
+} as const
+
+/** What a sender is told of a message that waits (spec 0042, S6). An Antigravity, Codex or named-agent member's is `held`, `delivered` or `cappedHeld`; a Claude Code member's is one of the other three. */
+export const INBOX_SAYS = {
+  working: (name: string) => `held: ${name} gets it beside its next tool call, or before it stops.`,
+  idle: (name: string) => `held: ${name} is idle, and the Brigade service cannot wake a Claude Code member. It gets the message when it next works.`,
+  capped: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message when the hour allows, or beside its next tool call.`,
+  cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
 } as const
 
 const damaged = (file: string) => `the ${file} on disk failed its check, so it was neither used nor changed`
@@ -409,7 +428,10 @@ export const REFUSAL_NEXTS = {
   closing: 'Call again once the service has started again.',
   ended: 'Start a new member for the work, or leave it.',
   notHeld: 'Leave it, since this service cannot reach it, or ask the owner to stop it in the app it runs in.',
-  byHarness: "Reach it with Claude Code's own message tool.",
+  byHarness: "Ask it with send, or see what it wrote in its Claude Code session.",
+  self: 'Name another member: status names the live ones.',
+  noInbox: "Send it with your own app's message tool.",
+  long: 'Send it in shorter parts.',
   held: 'Wait until it has read the messages it holds, then send again.',
   cold: 'Stop it and start a new one, or make the first line COLD WAKE: <reason>.',
   request: 'Use the id of a request that still waits.',

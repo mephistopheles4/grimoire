@@ -16,7 +16,7 @@ import { nodePorts } from './ports.ts';
 import { run } from './processes.ts';
 import { logEnds, startService } from './service.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
-import { nextOf, REFUSALS } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, nextOf, REFUSALS } from './words.ts';
 
 const LIMIT = { timeout: 60000 };
 const SECRET = 'PLANTED_SECRET_0123456789';
@@ -324,7 +324,7 @@ test('claim 17: a program runs in its folder, and the install\'s own gives its e
   assert.ok(!existsSync(file));
 });
 
-test('S5.2 and claim 20: a lead on another harness starts by the records, under the limits, and can stop the member but not write to it', LIMIT, async () => {
+test('S5.2 and claim 20: a lead on another harness starts by the records, under the limits, can stop the member and send to its inbox, but not read it', LIMIT, async () => {
   await serve({ maxMembers: 1 });
   const lead = await asLead();
   const told = await lead.call('start', fields());
@@ -336,9 +336,9 @@ test('S5.2 and claim 20: a lead on another harness starts by the records, under 
   answers.fetch = () => printed('', 128);
   assert.ok((await modStart(lead, { name: 'more' })).result.includes(` ${fetchSentence(false)} `));
 
-  for (const call of [['send', { message: 'Go on.' }], ['read', {}]]) {
-    assert.equal(await lead.call(call[0], { member: 'worker', ...call[1] }), 'Refused: a Claude Code member takes no message and gives no text through this service.', call[0]);
-  }
+  assert.equal(await lead.call('read', { member: 'worker' }), `Refused: ${REFUSALS.byHarness}.`);
+  // Spec 0042: it takes messages through its inbox.
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Go on.' }), INBOX_SAYS.working('worker'));
   const other = await asLead();
   assert.match(await other.call('stop', { member: 'worker' }), /^Refused: you did not start that member/);
   answers.stop = () => printed('', 1);
@@ -655,4 +655,73 @@ test('spec 0033 S3.4: while its hook\'s call is open the member waits on it, wha
   await lead.call('answer', { request: records()[0].request.id, decision: 'deny', reason: REASON });
   assert.equal((await decided).decision.behavior, 'deny');
   await until(() => records()[0].state === 'working');
+});
+
+// --- a Claude Code member's inbox (docs/spec/0042-brigade-inbox-for-every-member.md) ---
+
+const handOff = async (who, event, agent = '') => {
+  const { content } = await who.ask('tools/call', { name: 'inbox_hand_off', arguments: { event, session: SESSION, agent } });
+  return content.length === 0 ? undefined : JSON.parse(content[0].text);
+};
+
+test('spec 0042 claims 6 to 9 and 11: a Claude Code member\'s inbox goes beside its next tool call or in place of its stop, to it alone, and its hook\'s second call gets it again', LIMIT, async () => {
+  const other = standIn();
+  await serve({ maxWakesPerHour: 1 }, [['stand-in', other]], 5);
+  const lead = await asLead();
+  sessions = [row('ab12cd34', 'working', alive)];
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  await lead.call('start', request({ harness: 'stand-in', folder, name: 'acp' }));
+  const member = await connect(at, { folder: worktree('worker') });
+  const acp = await connect(at, { member: other.members.get('acp').id });
+  for (const who of [member, lead, acp]) assert.ok(!(await who.tools()).includes('inbox_hand_off'));
+  const worker = () => records().find(r => r.name === 'worker');
+  assert.equal(worker().inbox, true);
+  await until(() => worker().state === 'working');
+
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Rebase first.' }), INBOX_SAYS.working('worker'));
+  assert.equal(await acp.call('send', { member: 'worker', message: 'My branch is pushed.' }), INBOX_SAYS.working('worker'));
+  for (const who of [lead, acp]) assert.equal(await handOff(who, 'tool'), undefined, 'only the member takes its inbox');
+  assert.equal(await handOff(member, 'tool', 'a1b2c3'), undefined, 'a subagent takes nothing');
+  assert.equal(await handOff(member, 'other'), undefined);
+
+  const both = `${FIRST_LINES.lead}\n\nRebase first.\n\n${FIRST_LINES.member('acp', 'stand-in')}\n\nMy branch is pushed.`;
+  const beside = { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: both } };
+  assert.deepEqual(await handOff(member, 'tool'), beside);
+  assert.deepEqual(await handOff(member, 'tool'), beside, "the hook's second call");
+  assert.equal(await handOff(member, 'stop'), undefined, "a stop is not handed the tool call's answer");
+  await new Promise(done => setTimeout(done, 2100));
+  assert.equal(await handOff(member, 'tool'), undefined, 'handed once');
+  assert.equal(await handOff(member, 'stop'), undefined, 'an empty inbox lets it stop');
+
+  await acp.call('send', { member: 'worker', message: 'Review mine.' });
+  assert.deepEqual(await handOff(member, 'stop'), { decision: 'block', reason: `${FIRST_LINES.member('acp', 'stand-in')}\n\nReview mine.` });
+  assert.match(await lead.call('status'), /"name":"worker".*"heldMessages":0/);
+  await new Promise(done => setTimeout(done, 2100));
+  assert.equal(await acp.call('send', { member: 'worker', message: 'One more.' }), INBOX_SAYS.working('worker'));
+  assert.equal(await handOff(member, 'stop'), undefined, 'past the cap, a peer does not wake it');
+  assert.deepEqual(await handOff(member, 'tool'), { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: `${FIRST_LINES.member('acp', 'stand-in')}
+
+One more.` } }, 'beside a tool call it goes all the same');
+
+  sessions = [row('ab12cd34', 'blocked', alive)];
+  await until(() => worker().state === 'idle');
+  assert.equal(await acp.call('send', { member: 'worker', message: 'Still there?' }), INBOX_SAYS.capped('worker'), 'idle, and past the cap');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Wake when you can.' }), INBOX_SAYS.idle('worker'), "a lead's message is not capped");
+  assert.match(await lead.call('status'), /"name":"worker".*"heldMessages":2/);
+});
+
+test('spec 0042 S5.5: a Claude Code member started before members had an inbox is refused a message, which nothing would hand it', LIMIT, async () => {
+  const service = await serve();
+  const lead = await asLead();
+  assert.match(await lead.call('start', fields()), /^Started worker/);
+  const newer = await connect(at, { folder });
+  newer.restart();
+  assert.equal(await service.done, 'restart');
+  const [record] = records();
+  delete record.inbox;
+  writeFileSync(join(at.folder, 'records', `${record.id}.json`), JSON.stringify(record));
+
+  await serve();
+  const next = await asLead();
+  assert.equal(await next.call('send', { member: 'worker', message: 'Go on.' }), `Refused: ${REFUSALS.noInbox}.`);
 });

@@ -56,6 +56,8 @@ export type Settings = {
   maxMembers: number
   /** How many messages may be held for one member. */
   maxHeld: number
+  /** How many times an hour other members' messages may wake one member (docs/spec/0042-brigade-inbox-for-every-member.md, S7). */
+  maxWakesPerHour: number
   /** Further ACP agents a member can start on (S4.2): each a name and its command, a program and its arguments. */
   agents: { readonly [name: string]: readonly string[] }
   /** Whether the code tools are on (S6.1). */
@@ -83,7 +85,7 @@ export type Settings = {
   phonePort: number
 }
 
-export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000, phonePort: 47613 }
+export const DEFAULTS: Settings = { idleExitMs: 10 * 60000, maxDepth: 2, maxMembers: 8, maxHeld: 20, maxWakesPerHour: 30, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 15 * 60000, maxLanguageServers: 6, nativeServerIdleMs: 2 * 60000, helloMs: 10000, installMs: 5 * 60000, answerMs: 5 * 60000, passMs: 24 * 60 * 60000, phonePort: 47613 }
 
 /** A day. A longer idle limit would be no limit, and a timer cannot hold one past 24 days. */
 const MAX_IDLE_EXIT_MINUTES = 1440
@@ -105,7 +107,7 @@ export function readSettings(folder: string): Settings {
     // No file, or one that is not JSON: the defaults hold.
   }
   const minutes = given.idleExitMinutes
-  const limit = (key: 'maxDepth' | 'maxMembers' | 'maxHeld') => (Number.isSafeInteger(given[key]) && (given[key] as number) > 0 ? (given[key] as number) : DEFAULTS[key])
+  const limit = (key: 'maxDepth' | 'maxMembers' | 'maxHeld' | 'maxWakesPerHour') => (Number.isSafeInteger(given[key]) && (given[key] as number) > 0 ? (given[key] as number) : DEFAULTS[key])
   const python = given.pythonInterpreter
   return {
     ...DEFAULTS,
@@ -116,6 +118,7 @@ export function readSettings(folder: string): Settings {
     maxDepth: limit('maxDepth'),
     maxMembers: limit('maxMembers'),
     maxHeld: limit('maxHeld'),
+    maxWakesPerHour: limit('maxWakesPerHour'),
     agents: Object.fromEntries(Object.entries(given.agents ?? {}).filter(isAgent)),
     phonePort: Number.isSafeInteger(given.phonePort) && (given.phonePort as number) >= 1024 && (given.phonePort as number) <= 65535 ? (given.phonePort as number) : DEFAULTS.phonePort,
   }
