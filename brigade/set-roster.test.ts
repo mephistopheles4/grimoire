@@ -5043,7 +5043,7 @@ test('#567 C2: the registered set_roster schema takes the anchored shapes by the
     const re = new RegExp(link.pattern, flags)
     for (const ok of [COMMENT_LINK, PR_COMMENT_LINK, REVIEW_LINK, REVIEW_COMMENT_LINK, ISSUE_LINK, PR_LINK]) expect(re.test(ok), `${flags} ${ok}`).toBe(true)
     // Spec 0047: each of these is no GitHub link, but a whole https address, so the schema takes it as a plain link.
-    for (const plain of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x']) expect(re.test(plain), `${flags} ${plain}`).toBe(true)
+    for (const plain of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x', 'https://github.com/o/r/pull/1#issuecomment-5#issuecomment-6']) expect(re.test(plain), `${flags} ${plain}`).toBe(true)
     for (const bad of ['https://github.com/o/r/pull/1#issuecomment-5 ', 'http://github.com/o/r/pull/1', 'https://user@github.com/o/r/pull/1']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
   }
   const r = await call($, { cards: [], todos: ANCHORED.todos })
@@ -5200,6 +5200,16 @@ test('spec 0047, claim 6 desktop: a plain link draws a press button keyed by pla
   const text = await textOf(m)
   expect(text).toContain('example.atlassian.net/browse/ABC-12')
   expect(text).toContain('gitlab.com/group/sub/project/-/issues/4')
+})
+
+test('spec 0047, claim 4 desktop: a look-alike of github.com draws as a plain link with its whole host first, and no pill', async ($, on) => {
+  const lookAlike = 'https://github.com.evil.example/o/r/pull/18'
+  await grouped(on, $, { cards: [], todos: [{ id: 't1', text: 'Look', link: lookAlike }] })
+  const m = await mountOn($, 'desktop')
+  const all = await nodes(m)
+  // A pull request pill would key its press by the rebuilt github.com address; this one keys the look-alike's own.
+  expect(visitKeys(all)).toEqual([visitKey(0, 't1', lookAlike)])
+  expect(await textOf(m)).toContain('github.com.evil.example/o/r/pull/18')
 })
 
 for (const surface of ['terminal', 'vscode', 'mobile'] as const) {

@@ -108,7 +108,8 @@ link or a tracker key".
 S4.2. **A plain link** (`parsePlainLink`) is at most `MAX_LINK`, now 400
 characters; starts with `https://`; parses with WHATWG `URL`; has a host
 under S3.2's rule, so no userinfo, no port and no IP literal; and its
-`URL.href` equals the given string, so the address opened is the one checked.
+`URL.href` equals the given string, or the given string with the one `/`
+`URL` adds after a bare host, so the address opened is the one checked.
 Its characters are printable ASCII with no space, `"`, `<`, `>`, `\`, `` ` ``,
 `{`, `}` or `|`. The tool schemas take the union of the three patterns.
 
