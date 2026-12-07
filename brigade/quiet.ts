@@ -148,8 +148,9 @@ const looseCard = (title: string): Card => ({ title, work: '', settings: '', sta
 
 /**
  * The cards and rows the check reads, from the roster's cards, the poll's rows
- * and the service's records (spec 0006, S13). A member that runs on another
- * harness than Claude Code has no session file, so its record stands in:
+ * and the service's records (spec 0006, S13). A member the service runs, a Claude
+ * Code one included (docs/spec/0043-brigade-claude-on-acp.md, S7.5), may have no
+ * session file, so its record stands in:
  *
  * - A roster card with no session row whose member is such a one gets a row
  *   from its record: status `idle` while the record says `idle`, `done` or
@@ -169,15 +170,14 @@ const looseCard = (title: string): Card => ({ title, work: '', settings: '', sta
 export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMap<string, readonly SessionRow[]>, members: readonly Member[], complete: boolean, now: number): { cards: Card[]; rows: Map<string, readonly SessionRow[]> } {
   const rows = new Map(matched)
   const titles = new Set(cards.map(c => c.title))
-  const isService = (m: Member) => m.harness !== 'claude-code'
   let loose: Card[]
   if (complete) {
     const taken = new Set(cards.map(c => memberOf(c, members, now)?.id))
     const free = new Map<string, Member>()
     for (const m of members) {
-      if (taken.has(m.id) || !isService(m) || titles.has(m.name) || free.has(m.name)) continue
+      if (taken.has(m.id) || titles.has(m.name) || free.has(m.name)) continue
       const same = memberOf({ title: m.name }, members, now)
-      if (same !== undefined && isService(same)) free.set(m.name, same)
+      if (same !== undefined) free.set(m.name, same)
     }
     for (const [name, m] of free) if (!ENDED.has(m.state) && m.state !== 'stopped') w.armed.add(name)
     for (const name of [...w.armed]) if (!free.has(name)) w.armed.delete(name)
@@ -194,7 +194,7 @@ export function recordRows(w: Watch, cards: readonly Card[], matched: ReadonlyMa
       continue
     }
     const m = memberOf(c, members, now)
-    if (m === undefined || !isService(m)) continue
+    if (m === undefined) continue
     fromRecord.add(c.title)
     const idle = ENDED.has(m.state)
     rows.set(c.title, [{ name: m.name, status: idle ? 'idle' : m.state, updatedAt: m.stateAt }])

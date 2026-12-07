@@ -274,8 +274,8 @@ const pollRecords = (w, cards, members, now, complete = true, matched = new Map(
 };
 const READ = /Before you ask a member the Brigade service runs, read what it wrote with the service's `read`\.$/;
 
-test('C12: a working card whose Codex or Antigravity member went idle, done or failed is noted once after the grace, with the read sentence', () => {
-  for (const [state, harness] of [['idle', 'codex'], ['done', 'antigravity'], ['failed', 'codex']]) {
+test('C12, 0043 S7.5: a working card whose Codex, Antigravity or Claude Code member went idle, done or failed is noted once after the grace, with the read sentence', () => {
+  for (const [state, harness] of [['idle', 'codex'], ['done', 'antigravity'], ['failed', 'codex'], ['idle', 'claude-code']]) {
     const w = newWatch();
     const cards = [card('build-1', { since: 0 })];
     const members = [member('build-1', state, 1000, harness)];
@@ -287,13 +287,13 @@ test('C12: a working card whose Codex or Antigravity member went idle, done or f
   }
 });
 
-test('C12: no note while starting, working, waiting or stopped, and a Claude Code record adds no row', () => {
+test('C12, 0043 S7.5: no note while starting, working, waiting or stopped, and a Claude Code record adds a row as any other does', () => {
   for (const state of ['starting', 'working', 'waiting', 'stopped']) {
     const cards = [card('build-1', { since: 0 })];
     assert.equal(pollRecords(newWatch(), cards, [member('build-1', state, 0)], 10 * GRACE_MS), undefined, state);
   }
   const cards = [card('build-1', { since: 0 })];
-  assert.equal(recordRows(newWatch(), cards, new Map(), [member('build-1', 'idle', 0, 'claude-code')], true, 10 * GRACE_MS).rows.size, 0);
+  assert.deepEqual(recordRows(newWatch(), cards, new Map(), [member('build-1', 'working', 0, 'claude-code')], true, 10 * GRACE_MS).rows.get('build-1'), [{ name: 'build-1', status: 'working', updatedAt: 0 }]);
   // A card with a session row keeps it, whatever the record says.
   const own = one([['build-1', row('build-1', 'busy')]]);
   assert.equal(recordRows(newWatch(), cards, own, [member('build-1', 'idle', 0)], true, 10 * GRACE_MS).rows.get('build-1')[0].status, 'busy');
@@ -319,11 +319,11 @@ test('C17: a Codex member with no roster card is noted by its name once a read s
   assert.ok(pollRecords(w, [], [member('cx-1', 'done', 20 * GRACE_MS)], 21 * GRACE_MS), 'its next turn');
   // A reload: the member had ended before the first read.
   assert.equal(pollRecords(newWatch(), [], [member('cx-1', 'idle', 0)], 10 * GRACE_MS), undefined, 'not seen live');
-  // A Claude Code member, a stopped one, and one a roster card holds get no card of the watch's own.
+  // A stopped member and one a roster card holds get no card of the watch's own; a Claude Code member gets one as a Codex one does (0043, S7.5).
   const w2 = newWatch();
   const cards = [card('carded', { since: 0, status: 'idle' })];
   const members = [member('cc', 'working', 0, 'claude-code'), member('st', 'stopped', 0), member('carded', 'working', 0)];
-  assert.deepEqual(recordRows(w2, cards, new Map(), members, true, 0).cards.map(c => c.title), ['carded']);
+  assert.deepEqual(recordRows(w2, cards, new Map(), members, true, 0).cards.map(c => c.title), ['carded', 'cc']);
 });
 
 test('C13: each later idle of the member is noted once more; the same idle is not noted twice', () => {

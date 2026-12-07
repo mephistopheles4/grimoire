@@ -387,17 +387,28 @@ test('claim 5: a body that is not JSON, not sent as JSON, or over 64 KiB is refu
   assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', pad: 'x'.repeat(64 * 1024) }) })).status, 413);
 });
 
-test('claim 5: a call that S7.6 does not list is refused, voice_start among them, and so is an unmute of the PC\'s mic', async () => {
+test('claim 5: a call that S7.6 does not list is refused, voice_start among them, and so is a mute or an unmute of the PC\'s mic', async () => {
   const { port, held } = await serve();
   const phone = await joined(port);
   const call = body => ask(port, '/call', { ...phone, body: JSON.stringify(body) }).then(answer => answer.json);
   for (const tool of ['voice_start', 'voice_sent', 'phone_on', 'status', undefined, 7]) assert.deepEqual(await call({ tool }), { refused: PHONE_SAYS.call }, String(tool));
-  assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act: 'unmute' } }), { refused: PHONE_SAYS.unmute });
-  assert.deepEqual(await call({ tool: 'voice_mute', inputs: {} }), { refused: PHONE_SAYS.unmute });
-  for (const act of ['mute', 'mute-voice', 'unmute-voice']) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { data: { tool: 'voice_mute' } });
+  for (const act of ['unmute', 'mute', undefined]) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { refused: PHONE_SAYS.unmute }, String(act));
+  for (const act of ['mute-voice', 'unmute-voice']) assert.deepEqual(await call({ tool: 'voice_mute', inputs: { act } }), { data: { tool: 'voice_mute' } });
   for (const tool of ['voice_view', 'voice_next', 'voice_stop']) assert.deepEqual(await call({ tool }), { data: { tool } });
   assert.deepEqual(await call({ tool: 'phone_take' }), { refused: PHONE_SAYS.noSocket });
   assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start'));
+});
+
+test('GRIM-276, S6.1: a joined phone, a guest\'s too, gets this on\'s join code to share the room; without its key it does not', async () => {
+  const { port, held } = await serve();
+  const guest = await joined(port, '', 'Pixel');
+  const share = phone => ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'phone_share' }) });
+  assert.deepEqual((await share(guest)).json, { data: { code: CODE } });
+  assert.deepEqual((await share(await joined(port, 'Omar', 'Galaxy'))).json, { data: { code: CODE } }, 'and a named person, not only a guest');
+  assert.equal((await share({})).status, 401, 'no key');
+  assert.equal((await share({ key: guest.key })).status, 401, 'the header half alone');
+  assert.equal((await share({ cookie: guest.cookie })).status, 401, 'the cookie half alone');
+  assert.ok(held.calls.every(({ tool }) => tool !== 'phone_share'), 'the code never goes to the page answerer');
 });
 
 test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused', async () => {

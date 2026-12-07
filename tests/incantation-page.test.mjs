@@ -854,20 +854,24 @@ test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voic
   const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage().html);
   const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
   // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
-  const html = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
+  // GRIM-276: with the QR code open the bar is taller, and on a short phone the page still has one scroll.
+  const sharing = '<button class="button">Share this room</button><div class="phone-share"><svg viewBox="0 0 37 37"><path d="M0 0h1v1H0z"/></svg><p class="join-code">Code <span class="line">ABCD-EFGH</span></p><p class="small soft">Scan it with another phone.</p></div>';
+  const page = share => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
     + '<canvas id="creature"></canvas><p class="host small soft">Hosted by Ali</p>'
-    + '<section class="phone-mic"><p class="hint">Where your words go.</p><button class="button main">Stop using this phone</button><p class="soft">This phone has the mic.</p></section>'
+    + `<section class="phone-mic"><p class="hint">Where your words go.</p><button class="button main">Stop using this phone</button><p class="soft">This phone has the mic.</p>${share}</section>`
     + `<main id="page" class="on"><div class="band"><span class="state">Listening</span></div><div class="rest"><div class="home"></div><ol class="lines">${lines}</ol></div></main>`
     + '<script>const d = document.scrollingElement, l = document.querySelector(".lines");'
     + 'document.body.dataset.seen = JSON.stringify({ page: d.scrollHeight > d.clientHeight, lines: l.scrollHeight > l.clientHeight });</script>';
   const folder = mkdtempSync(join(tmpdir(), 'incantation-phone-scroll-'));
   try {
-    const file = join(folder, 'phone.html');
-    writeFileSync(file, html);
-    const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--window-size=390,844', '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
-    const dumped = Buffer.concat(await browser.stdout.toArray()).toString();
-    const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
-    assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, 'the lines scroll, and the page does not');
+    for (const [share, size] of [['', '390,844'], [sharing, '390,844'], [sharing, '375,667']]) {
+      const file = join(folder, 'phone.html');
+      writeFileSync(file, page(share));
+      const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, `--window-size=${size}`, '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const dumped = Buffer.concat(await browser.stdout.toArray()).toString();
+      const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
+      assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, `the lines scroll, and the page does not: ${size}${share ? ', sharing' : ''}`);
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -960,18 +964,20 @@ test('S4.1: the app\'s page and a phone\'s page have no QR button and no multipl
 // --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
 
 /** The phone's page, not joined: `hash` is what its address holds after '#'. */
-async function openOnPhone(hash, view = { state: 'ready' }) {
+async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
   const sent = [];
   const kept = new Map();
-  const address = { hash, pathname: '/', search: '' };
+  const address = { hash, pathname: '/', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
   const around = window => Object.assign(window, {
     localStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: name => kept.delete(name) },
     location: address,
     history: { replaceState: (_, __, path) => { address.hash = ''; sent.push({ replaced: path }); } },
     AbortSignal: { timeout: () => undefined },
+    // Join takes the mic at once (S8.1); these tests have no mic, so that stops at the mic.
+    AudioContext: class { async close() {} },
     fetch: async (path, { body }) => {
       sent.push({ path, body: JSON.parse(body) });
-      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: view };
+      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : answers[JSON.parse(body).tool] ?? { data: view };
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -1005,6 +1011,49 @@ test('0034 claim 14: a joined phone shows who hosts the session, from its view',
   assert.match(page.body.textContent, /Hosted by Ali/);
 });
 
+test('GRIM-276, S6.1: a joined phone shares the room: Share this room shows the QR code of its address with this on\'s code, and the code', async () => {
+  const { page, sent, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, { phone_share: { data: { code: 'WXYZ-2345' } } });
+  field('join-person').value = 'Maya';
+  await submit();
+  const press = async words => {
+    const button = page.body.all().find(node => node.tag === 'button' && node.textContent === words);
+    for (const act of button.listeners.get('click')) await act({});
+    await settle();
+    return button;
+  };
+  const panel = page.getElementById('phone-share');
+  assert.notEqual(panel.getAttribute('hidden'), null, 'nothing shown before the press');
+  const button = await press('Share this room');
+  assert.deepEqual(sent.filter(one => one.body?.tool === 'phone_share').map(one => one.path), ['/call']);
+  assert.equal(panel.getAttribute('hidden'), null);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  const qr = new Function(`${readFileSync(new URL('../brigade/voice/qr.js', import.meta.url), 'utf8')}; return { qrModules, qrPath };`)();
+  const picture = panel.all().find(node => node.tag === 'svg');
+  assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')), 'the QR code carries this address and the code after #');
+  assert.match(panel.textContent, /Code WXYZ-2345/);
+  await press('Share this room');
+  assert.notEqual(panel.getAttribute('hidden'), null, 'a second press hides it');
+  assert.ok(!panel.all().some(node => node.tag === 'svg'), 'and takes the QR code off the page');
+  assert.ok(!page.body.textContent.includes('WXYZ-2345'), 'and the code as text');
+});
+
+test('GRIM-276: when the computer gives no code, the phone shows nothing to scan and says why, until a press that gets one', async () => {
+  const answers = { phone_share: { refused: 'Multiplayer is off at the computer.' } };
+  const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, answers);
+  field('join-person').value = 'Maya';
+  await submit();
+  const button = page.body.all().find(node => node.tag === 'button' && node.textContent === 'Share this room');
+  for (const act of button.listeners.get('click')) await act({});
+  await settle();
+  assert.notEqual(page.getElementById('phone-share').getAttribute('hidden'), null);
+  assert.match(page.body.textContent, /Multiplayer is off at the computer\./, 'the reason the computer gave');
+  answers.phone_share = { data: { code: 'WXYZ-2345' } };
+  for (const act of button.listeners.get('click')) await act({});
+  await settle();
+  assert.equal(page.getElementById('phone-share').getAttribute('hidden'), null, 'a later press that gets a code shows it');
+  assert.doesNotMatch(page.body.textContent, /Multiplayer is off/, 'and clears the reason');
+});
+
 test('S6.1: with no code in the address the phone asks for it, and sends what was typed', async () => {
   const { sent, field, submit, form } = await openOnPhone('');
   assert.equal(field('join-code').parent.getAttribute('hidden'), null);
@@ -1018,11 +1067,11 @@ test('S6.1: with no code in the address the phone asks for it, and sends what wa
 
 /**
  * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
- * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool.
+ * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool; `joined: false` opens it at Join.
  */
-async function openWithMic({ guest = false, answers = {} } = {}) {
+async function openWithMic({ guest = false, answers = {}, joined = true } = {}) {
   const sent = [];
-  const kept = new Map([['key', 'k'.repeat(22)], ...(guest ? [['guest', 'yes']] : [])]);
+  const kept = new Map([...(joined ? [['key', 'k'.repeat(22)]] : []), ...(guest ? [['guest', 'yes']] : [])]);
   const mic = { asked: [], stopped: 0 };
   const audio = { contexts: [], modules: [], sources: [], closed: 0 };
   const sockets = [];
@@ -1078,7 +1127,7 @@ async function openWithMic({ guest = false, answers = {} } = {}) {
     fetch: async (path, { body }) => {
       const asked = JSON.parse(body);
       sent.push({ path, body: asked });
-      const given = path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
+      const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43) } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -1093,7 +1142,13 @@ async function openWithMic({ guest = false, answers = {} } = {}) {
   };
   const bar = () => opened.page.body.all().find(node => node.tag === 'section');
   const calls = tool => sent.filter(one => one.path === '/call' && one.body.tool === tool);
-  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls };
+  const join = async () => {
+    const form = opened.page.body.all().find(node => node.tag === 'form');
+    opened.page.getElementById('join-code').value = 'ABCD-EFGH';
+    for (const act of form.listeners.get('submit')) await act({ preventDefault() {} });
+    for (let i = 0; i < 6; i++) await settle();
+  };
+  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls, join };
 }
 
 /** The worklet of /worklet.js, run at `rate` with the frames it posts kept. */
@@ -1152,14 +1207,45 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.equal(socket.sent.at(-1), frame);
 });
 
-test('S8.3: while it holds the mic, the phone\'s mute is its own: it sends silence, and the computer is not asked', async () => {
-  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made', async () => {
+  const page = await openWithMic({ joined: false });
+  assert.equal(page.mic.asked.length, 0, 'no mic before Join');
+  await page.join();
+  assert.equal(page.sent.find(one => one.path === '/join').body.code, 'ABCD-EFGH');
+  assert.equal(page.mic.asked.length, 1, 'the mic opened with no press of Use this phone');
+  assert.equal(page.audio.contexts.length, 1, 'the sound made in the press of Join is the one used');
+  assert.equal(page.calls('phone_take').length, 1);
+  assert.ok(page.button('Stop using this phone'), 'the phone holds the mic');
+  const frame = new Int16Array([1200, -1200]).buffer;
+  page.audio.worklet.port.onmessage({ data: frame });
+  assert.equal(page.sockets[0].sent.at(-1), frame);
+  // A refused Join closes the sound it made, and opens no mic.
+  const refused = await openWithMic({ joined: false, answers: { join: { refused: 'That is not the code.' } } });
+  await refused.join();
+  assert.equal(refused.audio.closed, 1);
+  assert.equal(refused.mic.asked.length, 0);
+});
+
+test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends silence, and the computer is not asked', async () => {
+  // The computer's own mute is the computer's: the phone shows its own.
+  const on = { data: { state: 'on', mic: { word: 'muted', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  assert.ok(page.find('Mute the mic'), 'the computer\'s mute is not shown as this phone\'s');
+  await page.press('Mute the mic'); // before it holds the mic
   await page.click('Use this phone');
+  assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [0, 0], 'the mute set before the take holds');
+  await page.click('Stop using this phone');
+  await page.click('Use this phone');
+  page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
+  assert.deepEqual([...new Int16Array(page.sockets[1].sent.at(-1))], [0, 0], 'and holds after letting go and taking the mic again');
+  await page.press('Unmute the mic');
   await page.passed(3000);
   await page.press('Mute the mic');
   assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
-  const [socket] = page.sockets;
+  const socket = page.sockets.at(-1);
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [0, 0], 'silence goes up while muted');
   await page.passed(3000);

@@ -6,7 +6,11 @@
 // environment, as a harness starts a server the owner installed: each line of
 // <folder>/lines.jsonl goes to it, and what it answers goes to seen.jsonl. The
 // first turn says two paragraphs round a tool call. Later ones do what the
-// message's last line says. `capabilities` is what `initialize` offers, for a resume
+// message's last line says. A prompt `/remote-control <name>` gets what
+// `plan.remote` names, or by default the answer Claude Code's adapter gives, and
+// is no turn of the member's (docs/spec/0043-brigade-claude-on-acp.md, S4.3). One
+// answered `late` holds back every message after it until it is answered, as the
+// adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
 // (docs/spec/0041-brigade-resume-acp-member.md): `session/load` replays `replay` as text, and a
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
 
@@ -18,12 +22,18 @@ import { createInterface } from 'node:readline';
 const folder = process.argv[2];
 const plan = existsSync(join(folder, 'plan.json')) ? JSON.parse(readFileSync(join(folder, 'plan.json'), 'utf8')) : {};
 const note = value => appendFileSync(join(folder, 'seen.jsonl'), `${JSON.stringify({ ...value, at: Date.now() })}\n`);
-const write = message => writeSync(1, `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+/** While set, what this program writes is kept here, to go out in one write. */
+let batch;
+const write = message => {
+  const line = `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`;
+  if (batch) batch.push(line);
+  else writeSync(1, line);
+};
 const sessionId = 'session-1';
 const update = fields => write({ method: 'session/update', params: { sessionId, update: fields } });
 const say = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
-note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
+note({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(3), member: process.env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(process.env), codex: process.env.CODEX_PATH, claude: process.env.CLAUDE_CODE_EXECUTABLE, temps: [process.env.TEMP, process.env.TMP, process.env.TMPDIR], installed: existsSync('installed.txt') });
 if (plan.swaps) {
   writeFileSync(join(process.env.TEMP, 'loose'), '');
   mkdirSync(join(process.env.TEMP, 'inner'));
@@ -83,6 +93,41 @@ function setOption(id, { configId, value }) {
 let turn;
 let isAskingIdle = false;
 const endTurn = () => write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
+/** Calls `then` once a test has made `<folder>/<name>`. */
+const whenMade = (name, then) => {
+  const timer = setInterval(() => existsSync(join(folder, name)) && (clearInterval(timer), then()), 30);
+};
+
+/** The messages that came while a late answer was due, handled once it is given. */
+let queued;
+
+/** The adapter's own answer to `/remote-control <name>`, or what `plan.remote` makes of it: a tool call, usage or a change of mode in its turn, other text, an error, a late answer or no answer. */
+function remote(id, name) {
+  const { hangs, error, tool, usage, mode, text, late } = plan.remote ?? {};
+  if (hangs) return;
+  if (late && queued === undefined) {
+    queued = [];
+    // The late answer and what the messages held behind it bring go out in one write, as a slow reader takes them:
+    // the service reads all of it before any of its promises settle.
+    return void setTimeout(() => {
+      const lines = queued;
+      queued = null;
+      batch = [];
+      remote(id, name);
+      queued = undefined;
+      for (const line of lines) onLine(line);
+      const written = batch.join('');
+      batch = undefined;
+      writeSync(1, written);
+    }, late);
+  }
+  if (error) return write({ id, error: { code: -32603, message: error } });
+  if (tool) update({ sessionUpdate: 'tool_call', toolCallId: 'r1', status: 'completed', title: 'a skill', rawInput: 'x' });
+  if (usage) update({ sessionUpdate: 'usage_update', used: 10, size: 100 });
+  if (mode) update({ sessionUpdate: 'current_mode_update', currentModeId: mode });
+  say(text ?? `Remote Control is active. Continue this session from claude.ai/code or the Claude mobile app:\n\nhttps://claude.ai/code/session_${name}\n\nRun /remote-control off to disconnect.`);
+  write({ id, result: { stopReason: 'end_turn' } });
+}
 
 const acts = {
   say: text => (say(text), endTurn()),
@@ -97,6 +142,50 @@ const acts = {
     endTurn();
     setTimeout(acts.ask, 200);
   },
+  // A turn that the agent starts by itself, with no prompt open, as Claude Code does for a peer's message. Once the
+  // test makes `peer-mid`, a usage of the turn's middle comes, with no cost, then more text; its last usage, with the
+  // cost and its origin, once the test makes `peer-end`.
+  peer() {
+    endTurn();
+    setTimeout(() => {
+      say('A peer turn.');
+      update({ sessionUpdate: 'tool_call', toolCallId: 'c9', status: 'completed', title: 'a peer tool', rawInput: 'x' });
+      whenMade('peer-mid', () => (update({ sessionUpdate: 'usage_update', used: 15, size: 100 }), say('Mid.')));
+      whenMade('peer-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: 'peer' } } }));
+    }, 100);
+  },
+  // A prompted turn whose usage carries a cost before its answer, which comes once the test makes `costed-end`.
+  costed() {
+    say('Costed.');
+    update({ sessionUpdate: 'usage_update', used: 12, size: 100, cost: { amount: 0.01, currency: 'USD' } });
+    whenMade('costed-end', () => (say('Answered.'), endTurn()));
+  },
+  // A turn the agent starts by itself whose first update is a thought, once the test makes `thought`; its last usage
+  // once the test makes `thought-end`.
+  thinker() {
+    endTurn();
+    whenMade('thought', () => update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } }));
+    whenMade('thought-end', () => update({ sessionUpdate: 'usage_update', used: 20, size: 100, cost: { amount: 0.01, currency: 'USD' } }));
+  },
+  // Two requests open at once, `p1` on call `c1` and `p2` on call `c2`; the agent cancels `p1` once the test makes `cancel-first`.
+  askTwo() {
+    const { call, options } = plan.ask;
+    for (const n of [1, 2]) {
+      update({ sessionUpdate: 'tool_call', toolCallId: `c${n}`, status: 'pending', ...call });
+      write({ id: `p${n}`, method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: `c${n}`, rawInput: call.rawInput }, options } });
+    }
+    whenMade('cancel-first', () => write({ method: '$/cancel_request', params: { requestId: 'p1' } }));
+  },
+  mode: id => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),
+  // A request that the agent itself cancels, once the test makes `cancel`, as a tool call cancelled elsewhere does.
+  cancelled() {
+    acts.ask();
+    whenMade('cancel', () => {
+      write({ method: '$/cancel_request', params: { requestId: 'p1' } });
+      say('Tool use aborted.');
+      endTurn();
+    });
+  },
   // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
   ask(n) {
     const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
@@ -106,13 +195,15 @@ const acts = {
   },
 };
 
-createInterface({ input: process.stdin }).on('line', line => {
+createInterface({ input: process.stdin }).on('line', line => (queued ? queued.push(line) : onLine(line)));
+
+function onLine(line) {
   const message = JSON.parse(line);
   note(message);
   const { id, method, params } = message;
   if (method && plan.hangs === method) return;
   if (plan.errors?.[method]) return write({ id, error: plan.errors[method] });
-  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {} } });
+  if (method === 'initialize') return write({ id, result: { protocolVersion: 1, agentCapabilities: plan.capabilities ?? {}, ...(plan.agentInfo ? { agentInfo: plan.agentInfo } : {}) } });
   if (method === 'session/load' || method === 'session/resume') {
     // The session goes on: no turn of this program is its first.
     turn = null;
@@ -126,6 +217,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (method === 'session/set_config_option') return setOption(id, params);
   if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
+    const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
+    if (named !== undefined) return remote(id, named);
     const isFirst = turn === undefined;
     turn = id;
     if (!isFirst) {
@@ -154,4 +247,4 @@ createInterface({ input: process.stdin }).on('line', line => {
   }
   // The answer to the permission request.
   if (method === undefined && id === 'p1' && !isAskingIdle) acts.say(`chose ${message.result.outcome.optionId}`);
-});
+}

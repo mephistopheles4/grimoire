@@ -61,12 +61,11 @@ the file itself.
   the id a Desktop session's card carries: the pane finds the session by it,
   and its Open in app needs it. A value read back from the pane is never a
   source for it.
-- `bgId` is a background session's job id: the id you kept from the
-  start tool's answer. Write it only on the card of a session you started
-  in the background, and give that card no
-  `desktopId` and no `url`: the pane finds the session by its job id and
-  reads its Remote Control link itself. A value read back from the pane is
-  never a source for it.
+- `bgId` is never written. A background session's card carries no
+  `bgId`, `desktopId` or `url`: the pane finds its member by the card's title
+  in the Brigade service's records, and reads its Remote Control link itself.
+  The pane still reads a `bgId` on a card from before Claude Code members
+  moved to ACP.
 - `pr` and `prState` are the session's pull request, once it has one: its
   number, and `open`, `draft`, `merged` or `closed`. The pane shows them as a pill;
   a draft pull request has its own grey pill and group.
@@ -80,7 +79,7 @@ the file itself.
 - `url` is a Remote Control session's claude.ai link, and nothing else:
   never an issue's or a pull request's address, which takes Open in app away.
   A Desktop session's card carries `desktopId`, and a background session's
-  card `bgId`, so leave `url` out.
+  card none of the three, so leave `url` out.
 - `work` names the repository and the issue number or Linear identifier only, as in the example.
 - A to-do is one line the owner takes in at a glance: at most 50 characters
   one ask or one owner step. It

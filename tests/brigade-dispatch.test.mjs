@@ -128,7 +128,7 @@ test('claim 19: a member with no roster card has a card while it lives and for a
   assert.deepEqual(drawn, [['starting', 'working'], ['waiting', 'idle'], ['long', 'working'], ['done', 'done'], ['failed', 'stopped']]);
 });
 
-test("a roster card takes its member's state when no session file can give one, and a member whose service went silent says so", async () => {
+test("a roster card takes its member's state when no session file can give one, a Claude Code member's too, and a member whose service went silent says so", async () => {
   save({ state: 'waiting' });
   save({ name: 'silent', heartbeat: NOW - 3 * MINUTE });
   save({ name: 'claude', harness: 'claude-code', heartbeat: NOW - 3 * MINUTE });
@@ -137,6 +137,7 @@ test("a roster card takes its member's state when no session file can give one, 
   assert.deepEqual(said('worker'), { value: 'waiting', move: 'waiting' });
   assert.deepEqual(said('worker', 'done'), { value: 'waiting' });
   assert.deepEqual(said('silent'), { value: 'not answering' });
-  assert.equal(said('claude'), undefined);
-  assert.equal(memberWord(members.find(m => m.name === 'claude'), NOW), 'working');
+  // The service runs a Claude Code member as any other (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
+  assert.deepEqual(said('claude'), { value: 'not answering' });
+  assert.equal(memberWord(members.find(m => m.name === 'claude'), NOW), 'not answering');
 });
