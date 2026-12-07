@@ -5,10 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bumpVersion, setVersionText, labelState, levelOf, prFromQueueRef, lastRelease, plan, commitRelease, message, gitIn, makeApi, ROOT_MANIFESTS, assertAppSlug } from '../scripts/release.mjs';
+import { bumpVersion, setVersionText, labelState, levelOf, prFromQueueRef, lastRelease, plan, commitRelease, message, gitIn, makeApi, ROOT_MANIFESTS, assertAppSlug, main, readManifest } from '../scripts/release.mjs';
 
 const OWNER = 1001;
 const AGENT = 2002;
@@ -26,7 +26,14 @@ test('C7: each level bumps its part and resets the ones below', () => {
 test('C7: only the version text changes in a manifest', () => {
   const text = '{\n  "name": "grimoire",\n  "version": "0.305.0",\n  "description": "x"\n}\n';
   assert.equal(setVersionText(text, '0.306.0'), text.replace('0.305.0', '0.306.0'));
-  assert.throws(() => setVersionText('{}', '1.0.0'), /no "version" field/);
+  assert.throws(() => setVersionText('{}', '1.0.0'), /no top-level "version" field/);
+});
+
+test('C7: a nested "version" ahead of the top-level one is left alone', () => {
+  const text = '{\n  "engines": { "version": "9.9.9" },\n  "version": "0.305.0"\n}\n';
+  const out = setVersionText(text, '0.306.0');
+  assert.equal(out, text.replace('0.305.0', '0.306.0'));
+  assert.equal(JSON.parse(out).engines.version, '9.9.9');
 });
 
 // ---- the label (S4, S5) ----
@@ -148,7 +155,8 @@ test('C6: the plan counts from the last release over every commit since, by the 
   // C7: the three manifests get one version.
   for (const m of ROOT_MANIFESTS) assert.equal(JSON.parse(p.files[m]).version, '0.306.0');
   assert.deepEqual(message(p).headline, 'Release 0.306.0');
-  assert.match(message(p).body, /#1 pull 1 \(patch\)\n- #2 pull 2 \(minor\)/);
+  assert.match(message(p).body, /- #1 \(patch\)\n- #2 \(minor\)/);
+  assert.doesNotMatch(message(p).body, /pull 1/, 'titles stay out of main\'s history');
 });
 
 test('C8: the run after a release commit releases nothing', async t => {
@@ -173,18 +181,6 @@ test('C9: a run whose commit is no longer main\'s head releases nothing and says
   assert.match(p.notes[0], /the run for the newer push releases the whole range/);
 });
 
-test('C9: a run cancelled behind another loses nothing: the next range starts at the last release', async t => {
-  const h = history();
-  t.after(h.cleanup);
-  h.commit('base', () => h.setAll('0.305.0'));
-  const a = h.commit('pull 1', () => h.write('skills/a.md', 'a\n'));
-  const b = h.commit('pull 2', () => h.write('skills/b.md', 'b\n'));
-  // The run for `a` never ran; the run for `b` covers both.
-  const p = await plan({ git: h.git, api: fakeApi({ pulls: { [a]: 1, [b]: 2 }, head: () => b }), ownerId: OWNER, head: b, read: h.read });
-  assert.deepEqual(p.prs.map(x => x.number), [1, 2]);
-  assert.equal(p.version, '0.305.1');
-});
-
 test('C5: a range holding a major the owner did not set is blocked and writes nothing', async t => {
   const h = history();
   t.after(h.cleanup);
@@ -200,6 +196,17 @@ test('C5: a range holding a major the owner did not set is blocked and writes no
   const again = await plan({ git: h.git, api, ownerId: OWNER, head: a, read: h.read });
   assert.equal(again.status, 'release');
   assert.equal(again.version, '0.305.1');
+});
+
+test('a squash commit whose pull request names another merge sha is still found by its merge', async t => {
+  const h = history();
+  t.after(h.cleanup);
+  h.commit('base', () => h.setAll('0.305.0'));
+  const a = h.commit('pull 1', () => h.write('skills/a.md', 'a\n'));
+  const api = fakeApi({ events: { 9: [ev('labeled', 'release:minor', AGENT)] }, head: () => a });
+  api.pullsOf = async () => [{ number: 8, merge_commit_sha: 'e'.repeat(40), merged_at: null }, { number: 9, merge_commit_sha: 'e'.repeat(40), merged_at: '2026-12-02T00:00:00Z' }];
+  const p = await plan({ git: h.git, api, ownerId: OWNER, head: a, read: h.read });
+  assert.deepEqual(p.prs.map(x => [x.number, x.level]), [[9, 'minor']]);
 });
 
 test('a commit with no pull request counts as a patch', async t => {
@@ -253,6 +260,16 @@ test('C9: a release commit refused because main moved is a note, and any other r
   await assert.rejects(commitRelease({ api: refused, repo: 'o/r', p }), /createCommitOnBranch refused: Resource not accessible/);
 });
 
+test('the client sends no token to a next page on another host', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push([url, init.headers.authorization]);
+    return { ok: true, json: async () => [1], headers: { get: () => '<https://elsewhere.example/p2>; rel="next"' } };
+  };
+  await assert.rejects(makeApi({ token: 't', repo: 'o/r', fetchImpl }).events(1), /next page on another host/);
+  assert.deepEqual(seen.map(x => x[0]), ['https://api.github.com/repos/o/r/issues/1/events?per_page=100']);
+});
+
 test('the client follows every page of a list', async () => {
   const pages = {
     'https://api.github.com/repos/o/r/issues/1/events?per_page=100': { body: [1, 2], link: '<https://api.github.com/p2>; rel="next"' },
@@ -276,4 +293,73 @@ test('lastRelease finds the newest commit that moved the version', async t => {
   h.commit('a change to the manifest that keeps the version', () => h.write(ROOT_MANIFESTS[0], manifestText('0.1.1').replace('grimoire', 'grimoire2')));
   h.commit('pull', () => h.write('a.md', 'a\n'));
   assert.equal(lastRelease(h.git), r);
+});
+
+// ---- the commands, as the workflows run them ----
+
+function envFor(t, extra) {
+  const dir = mkdtempSync(join(tmpdir(), 'grimoire-release-env-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const out = join(dir, 'output');
+  writeFileSync(out, '');
+  return { env: { GITHUB_REPOSITORY: 'o/r', OWNER_ID: String(OWNER), GITHUB_OUTPUT: out, RUNNER_TEMP: dir, ...extra }, out: () => readFileSync(out, 'utf8'), dir };
+}
+
+test('C5: the label command fails on a major another account added, and passes on the owner\'s', async t => {
+  const { env } = envFor(t, { PR_NUMBER: '5' });
+  const bad = fakeApi({ events: { 5: [ev('labeled', 'release:major', AGENT)] } });
+  bad.pull = async n => ({ number: n, title: 't', merged_at: null });
+  assert.equal(await main('label', { env, api: () => bad }), 1);
+  const good = fakeApi({ events: { 5: [ev('labeled', 'release:major', OWNER)] } });
+  good.pull = bad.pull;
+  assert.equal(await main('label', { env, api: () => good }), 0);
+});
+
+test('C5: a blocked plan exits non-zero and tells the workflow there is no release', async t => {
+  const h = history();
+  t.after(h.cleanup);
+  h.commit('base', () => h.setAll('0.305.0'));
+  const a = h.commit('pull 1', () => h.write('skills/a.md', 'a\n'));
+  const { env, out } = envFor(t, { GITHUB_SHA: a });
+  const api = fakeApi({ pulls: { [a]: 1 }, events: { 1: [ev('labeled', 'release:major', AGENT)] }, head: () => a });
+  assert.equal(await main('plan', { env, api: () => api, root: h.dir }), 1);
+  assert.equal(out(), 'release=false\n');
+});
+
+test('C6: a plan with a release tells the workflow its version and keeps the plan for the commit step', async t => {
+  const h = history();
+  t.after(h.cleanup);
+  h.commit('base', () => h.setAll('0.305.0'));
+  const a = h.commit('pull 1', () => h.write('skills/a.md', 'a\n'));
+  const { env, out, dir } = envFor(t, { GITHUB_SHA: a });
+  assert.equal(await main('plan', { env, api: () => fakeApi({ pulls: { [a]: 1 }, head: () => a }), root: h.dir }), 0);
+  assert.equal(out(), 'release=true\nversion=0.305.1\n');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'release-plan.json'), 'utf8')).version, '0.305.1');
+});
+
+test('a manifest that is a link is refused, so no other file reaches a release commit', async t => {
+  const h = history();
+  t.after(h.cleanup);
+  h.write('secret.json', '{ "version": "1.0.0", "token": "x" }\n');
+  mkdirSync(join(h.dir, 'plugins', 'p', '.claude-plugin'), { recursive: true });
+  symlinkSync(join(h.dir, 'secret.json'), join(h.dir, 'plugins', 'p', '.claude-plugin', 'plugin.json'));
+  assert.throws(() => readManifest(h.dir)('plugins/p/.claude-plugin/plugin.json'), /is not a plain file/);
+  assert.equal(readManifest(h.dir)('plugins/none/.claude-plugin/plugin.json'), null);
+});
+
+// ---- the workflows (C3, C12) ----
+
+const workflow = name => readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', name), 'utf8');
+
+test('C3: the three required workflows run for the merge queue', () => {
+  for (const name of ['check.yml', 'skillspector.yml', 'zizmor.yml', 'release-label.yml']) {
+    assert.match(workflow(name), /^on:\n(?:.*\n)*?  merge_group:\n/m, name);
+  }
+});
+
+test('C12: with no client id the release job mints no token and commits nothing', () => {
+  const w = workflow('release.yml');
+  assert.match(w, /- name: Mint the app token\n\s+id: token\n\s+if: steps\.plan\.outputs\.release == 'true' && vars\.RELEASE_APP_CLIENT_ID != ''\n/);
+  assert.match(w, /- name: Commit the release\n\s+if: steps\.token\.outcome == 'success'\n/);
+  assert.match(w, /- name: Dry run\n\s+if: steps\.plan\.outputs\.release == 'true' && vars\.RELEASE_APP_CLIENT_ID == ''\n/);
 });

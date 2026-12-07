@@ -60,14 +60,16 @@ A pull request carries at most one of `release:patch`, `release:minor` and
 highest counts, and the check says so.
 
 A new workflow, `release-label.yml`, runs `node scripts/release.mjs label` on a
-pull request (opened, edited, synchronized, reopened, labeled, unlabeled) and in
+pull request (opened, synchronized, reopened, labeled, unlabeled) and in
 a merge group. Its job, `release-label`, prints the bump the pull request will
 get and writes it to the run's summary. In a merge group it reads the pull
 request number from the group's head ref, `gh-readonly-queue/main/pr-<n>-<sha>`,
 a GitHub format this spec relies on; a head ref of any other shape fails the
-check. It checks out the base commit, not the pull request's, so a pull request
-that edits `scripts/release.mjs` cannot change the rule that judges its own
-label. This change's own `release-label` run therefore fails: its base has no
+check. It checks out the base commit, not the pull request's, so an edit to
+`scripts/release.mjs` alone does not change the rule that judges its own label.
+That is not a control: GitHub runs the workflow file as the pull request has
+it, and a pull request that edits it, `scripts/check.mjs` or a manifest gets
+past every check here. Review is the guard for those. This change's own `release-label` run therefore fails: its base has no
 script yet. Every value from the event reaches the script through `env:`, never
 through `${{ }}` inside `run:`.
 
@@ -124,20 +126,27 @@ in progress). The checkout has `persist-credentials: false` and
    variable unset the run ends after the plan, as a dry run that says so. The
    token cannot write workflow files: it has no `workflows` permission.
    The app is the pact's pinned Claude Code app, `mephistos-homunculus`; the
-   commit step fails unless the token's `app-slug` output is that slug.
+   commit step fails unless the token's `app-slug` output is that slug. That
+   guards against a wrong setting, not an attacker. The job runs in the
+   environment `release`, which holds the key and the client id and only
+   `main` may deploy to, so no workflow on another branch reads them.
 3. **Commit**: `node scripts/release.mjs commit` sends the changed manifests in
    one GraphQL `createCommitOnBranch` call, with `expectedHeadOid` set to the
    run's commit. GitHub signs that commit and names the app as its author. Its
    headline is `Release <version>`, and its body lists the pull requests it
-   releases. When `main` moved in between, the call is refused; the run ends
+   releases by number and bump, not by title, so no title is copied into
+   `main`'s history. A manifest that is not a plain file, such as a link, is
+   refused, and the new text must parse to the old manifest with only its
+   top-level `version` changed. When `main` moved in between, the call is refused; the run ends
    with a note, as in step 1.
 
 The job's own token has `contents: read`, `pull-requests: read` and
 `issues: read`. The app token lives in the commit step's environment only.
 
 The script's GitHub calls go through one small client that the tests replace,
-and its git reads run in a folder the tests build, so every claim below has a
-test in `tests/release.test.mjs` with no network.
+and its git reads run in a folder the tests build, so its claims are tested in
+`tests/release.test.mjs` with no network. C1 and C2 are tested in
+`tests/check-version.test.mjs`; C10 and C13 are the owner's and review's.
 
 A `plugins/<name>/` folder deleted in the range has no manifest to bump, and is
 skipped with a note.
@@ -162,10 +171,12 @@ release needs the app before the queue makes merges frequent:
 
 1. Give the app that signs releases `Contents: write`, if it lacks it, and
    install it on this repository.
-2. Set the repository variable `RELEASE_APP_CLIENT_ID` and the secret
+2. Create the environment `release`, with `main` as its only deployment
+   branch, and set in it the variable `RELEASE_APP_CLIENT_ID` and the secret
    `RELEASE_APP_PRIVATE_KEY` for that app.
 3. In the `main` ruleset, add that app as a bypass actor, so its release commit
-   can land without a pull request.
+   can land without a pull request. **Read S9 first:** a bypass reaches every
+   token of that app, not only the release job's.
 4. In the same ruleset, turn on "Require merge queue", squash.
 5. Add `release-label` to the required checks, so a pull request with a major
    the owner did not set cannot merge and block later releases (S5).
@@ -183,6 +194,16 @@ release commit lands.
   checks run again. The owner asked for a release on every merge (driver:
   "releasing updates constantly"), so the churn is accepted. A combined release
   (S7) keeps the version moving when merges come faster than the job.
+- **The pinned app as the bypass actor, against a release-only app.** GRIM-248
+  asks for the bump "signed by the pinned app". Agents already push branches
+  and post as that app, so once it bypasses the `main` ruleset, any of its
+  installation tokens with contents write can push to `main` past the pull
+  request, the checks and review, and an agent steered by text can do it. A
+  second app, installed with `Contents: write` alone and used only by
+  `release.yml`, closes that; it costs the owner one app to create and one
+  constant, `RELEASE_APP_SLUG` in `scripts/release.mjs`, to change. This
+  change builds the pinned app, as asked, and leaves the pick to the owner
+  before S8 step 3.
 - **One identity at the boundary.** The release commit is the only write the
   repository's CI makes to `main`, under the pinned app, with a token scoped to
   contents and a bypass of the `main` ruleset. This change adds it to the
@@ -202,4 +223,7 @@ release commit lands.
 - **C11.** Labels changed on a merged pull request after its merge count only when the owner's account changed them.
 - **C12.** With `RELEASE_APP_CLIENT_ID` unset the run plans, prints the version and pull requests, and writes nothing.
 - **C13.** CONTRIBUTING.md and the threat model describe the new rule and the release job, not the bump.
+- **C14.** A merge group's head ref of any shape but `gh-readonly-queue/<base>/pr-<n>-<sha>` fails the check.
+- **C15.** The commit step refuses a token from any app but `RELEASE_APP_SLUG`, and a manifest that is a link.
+- **C16.** A plugin under `plugins/` that changed gets its own bump; one deleted is skipped with a note; a commit with no pull request is a patch.
 - **C10.** Done, by the owner, after S8: two approved pull requests that each change code merge through the queue with no hand updates, and `main` gets one release commit per run.

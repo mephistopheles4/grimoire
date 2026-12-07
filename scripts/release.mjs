@@ -11,7 +11,7 @@
 // replaces both and needs no network.
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -42,10 +42,20 @@ export function bumpVersion(version, level) {
 
 // Only the version value's text changes, so a manifest keeps its layout and
 // the diff of a release is one line a file.
-const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/;
+// The top-level key is the one changed, whatever nests a `version` above it, and
+// the result must parse to the old manifest with that one value changed.
+const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/g;
 export function setVersionText(text, version) {
-  if (!VERSION_FIELD.test(text)) throw new Error('no "version" field');
-  return text.replace(VERSION_FIELD, `$1${version}$3`);
+  const want = JSON.stringify({ ...JSON.parse(text), version });
+  for (const m of text.matchAll(VERSION_FIELD)) {
+    const candidate = text.slice(0, m.index) + m[1] + version + m[3] + text.slice(m.index + m[0].length);
+    try {
+      if (JSON.stringify(JSON.parse(candidate)) === want) return candidate;
+    } catch {
+      // not this match
+    }
+  }
+  throw new Error('no top-level "version" field to change');
 }
 export const versionOf = text => JSON.parse(text).version;
 
@@ -111,6 +121,9 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
       if (!Array.isArray(body)) return body;
       out = (out ?? []).concat(body);
       const next = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get('link') ?? '');
+      // The token goes only to the API's own host: a next page anywhere else ends
+      // the list with an error.
+      if (next && !next[1].startsWith(`${base}/`)) throw new Error('GitHub gave a next page on another host');
       url = next ? next[1] : null;
     }
     return out;
@@ -205,7 +218,9 @@ export async function plan({ git, api, ownerId, head, branch = 'main', read }) {
 }
 
 export function message(p) {
-  const lines = p.prs.map(x => (x.number ? `- #${x.number} ${x.title} (${x.level})` : `- ${x.sha.slice(0, 12)}, no pull request (patch)`));
+  // Numbers, not titles: GitHub links each number to its pull request, and a
+  // title copied into main's history outlives the author's edits to it.
+  const lines = p.prs.map(x => (x.number ? `- #${x.number} (${x.level})` : `- ${x.sha.slice(0, 12)}, no pull request (patch)`));
   return { headline: `Release ${p.version}`, body: `A ${p.level} release.\n\n${lines.join('\n')}` };
 }
 
@@ -232,31 +247,45 @@ export async function commitRelease({ api, repo, branch = 'main', p }) {
 
 // ---- the command line ----
 
-const say = text => {
-  console.log(text);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
-};
-const output = (k, v) => {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
-};
-const need = k => {
-  const v = process.env[k];
-  if (!v) throw new Error(`${k} is not set`);
-  return v;
-};
-const ownerIdFromEnv = () => {
-  const n = Number(need('OWNER_ID'));
-  if (!Number.isSafeInteger(n)) throw new Error('OWNER_ID is not a number');
-  return n;
+// A manifest the release reads is a plain file in the checkout. A link could
+// put another file's text into a public commit on main.
+export const readManifest = root => rel => {
+  const path = join(root, ...rel.split('/'));
+  let st;
+  try {
+    st = lstatSync(path);
+  } catch {
+    return null;
+  }
+  if (!st.isFile()) throw new Error(`${rel} is not a plain file; a release reads only plain manifests`);
+  return readFileSync(path, 'utf8');
 };
 
-async function main(cmd) {
+// The command line. `env`, the client and the folder come in as arguments, so
+// the tests run each command as the workflow does, with a fake GitHub.
+export async function main(cmd, { env = process.env, api: apiFor = makeApi, root = process.cwd() } = {}) {
+  const say = text => {
+    console.log(text);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  };
+  const output = (k, v) => {
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`);
+  };
+  const need = k => {
+    const v = env[k];
+    if (!v) throw new Error(`${k} is not set`);
+    return v;
+  };
+  const ownerIdFromEnv = () => {
+    const n = Number(need('OWNER_ID'));
+    if (!Number.isSafeInteger(n)) throw new Error('OWNER_ID is not a number');
+    return n;
+  };
   const repo = need('GITHUB_REPOSITORY');
-  const root = process.cwd();
-  const planFile = join(process.env.RUNNER_TEMP ?? root, 'release-plan.json');
+  const planFile = join(env.RUNNER_TEMP ?? root, 'release-plan.json');
   if (cmd === 'label') {
-    const api = makeApi({ token: process.env.GITHUB_TOKEN, repo });
-    const number = process.env.PR_NUMBER ? Number(process.env.PR_NUMBER) : prFromQueueRef(process.env.QUEUE_REF);
+    const api = apiFor({ token: env.GITHUB_TOKEN, repo });
+    const number = env.PR_NUMBER ? Number(env.PR_NUMBER) : prFromQueueRef(env.QUEUE_REF);
     const one = await labelFor(api, number, ownerIdFromEnv());
     say(`#${number} releases as a ${one.level}${one.note ? ` (${one.note})` : ''}.`);
     if (one.problem) {
@@ -266,9 +295,8 @@ async function main(cmd) {
     return 0;
   }
   if (cmd === 'plan') {
-    const api = makeApi({ token: process.env.GITHUB_TOKEN, repo });
-    const read = rel => (existsSync(join(root, ...rel.split('/'))) ? readFileSync(join(root, ...rel.split('/')), 'utf8') : null);
-    const p = await plan({ git: gitIn(root), api, ownerId: ownerIdFromEnv(), head: need('GITHUB_SHA'), read });
+    const api = apiFor({ token: env.GITHUB_TOKEN, repo });
+    const p = await plan({ git: gitIn(root), api, ownerId: ownerIdFromEnv(), head: need('GITHUB_SHA'), read: readManifest(root) });
     for (const n of p.notes ?? []) say(`note: ${n}`);
     if (p.status === 'blocked') {
       say('No release: fix the labels above, then run release.yml by hand.');
@@ -287,8 +315,8 @@ async function main(cmd) {
     return 0;
   }
   if (cmd === 'commit') {
-    assertAppSlug(process.env.APP_SLUG);
-    const api = makeApi({ token: need('GH_TOKEN'), repo });
+    assertAppSlug(env.APP_SLUG);
+    const api = apiFor({ token: need('GH_TOKEN'), repo });
     const p = JSON.parse(readFileSync(planFile, 'utf8'));
     const r = await commitRelease({ api, repo, p });
     for (const n of r.notes ?? []) say(`note: ${n}`);

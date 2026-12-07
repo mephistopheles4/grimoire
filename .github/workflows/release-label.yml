@@ -7,10 +7,11 @@
 # request waits there is read again before the merge.
 #
 # **The base's script, not the pull request's.** The checkout is the commit the
-# pull request merges into, so a pull request that edits scripts/release.mjs
-# cannot change the rule that judges its own label. The attacker is a pull
-# request's author (the threat model's "Merges and acts"); the release job on
-# main runs the merged script, and review is the guard there.
+# pull request merges into, so an edit to scripts/release.mjs alone does not
+# change the rule that judges its own label. It is not a control: GitHub runs
+# this file as the pull request has it, so a pull request that also edits this
+# file, scripts/check.mjs or the manifests gets past it. Review is the guard for
+# those (the threat model's "Merges and acts").
 #
 # **Read-only.** `contents`, `pull-requests` and `issues` read, no secret, and
 # the checkout keeps no credential. A fork's pull request gets the same.

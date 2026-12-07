@@ -22,9 +22,12 @@
 # **On the publishing path.** This is the one workflow that writes to main. The
 # job's own token is read-only; the app token is minted only for the commit
 # step, with `contents: write` and nothing else, so it cannot touch a workflow
-# file, and the commit step refuses a token from any app but the pinned one.
-# The main ruleset lets that app past its pull request rule (the owner's
-# setting). docs/security/threat-model.md records the crossing.
+# file; the commit step also refuses a token from any app but the pinned one,
+# which guards against a wrong setting, not an attacker. The app's key and
+# client id live in the environment `release`, which only main may deploy to,
+# so a workflow on another branch cannot read them. The main ruleset lets that
+# app past its pull request rule (the owner's setting).
+# docs/security/threat-model.md records the crossing.
 #
 # **By hand**, on main only, to release after the owner fixes a label that
 # blocked a range (spec 0038, S5).
@@ -46,6 +49,7 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: read
       pull-requests: read

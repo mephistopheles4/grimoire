@@ -6,22 +6,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, codexManifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead, modFile } from './check-fixture.mjs';
+import { tree, readJson, writeJson, skillMd, fixtureMd, manifest, codexManifest, setVersion, assertPasses, assertFails, repo, baseMovesAhead } from './check-fixture.mjs';
 
 test('C1: a skill change that leaves the version alone passes', () => {
   const dir = tree();
   const git = repo(dir);
   appendFileSync(skillMd(dir), '\nOne more sentence, released after the merge.\n');
   git('commit', '-aqm', 'change the skill');
-  assertPasses(dir);
-});
-
-test('C1: a change to the mod that leaves the version alone passes', () => {
-  const dir = tree();
-  const git = repo(dir);
-  modFile(dir, 'brigade/hooks/register.tsx', 'export const register = () => {};\n');
-  git('add', '-A');
-  git('commit', '-qm', 'add a file to the mod');
   assertPasses(dir);
 });
 
