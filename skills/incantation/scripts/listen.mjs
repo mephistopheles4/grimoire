@@ -41,7 +41,7 @@ import { METER, Meter, levelsLine } from './meter.mjs';
 import { findPlayer, makePlayer } from './player.mjs';
 import { RefFeed, isEcho, makeAec, wavTo16k } from './echo.mjs';
 import { makeOutput, makeSpeech, wavSamples } from './stream.mjs';
-import { TAG, micPath, openPhonePipe, phonePath } from './phone.mjs';
+import { TAG, micPath, openPhonePipe, phonePath, voicesPath } from './phone.mjs';
 import { TurnHold, makeTurnJudge } from './turn.mjs';
 
 class Stop extends Error {
@@ -286,7 +286,15 @@ export async function startListener(options = {}) {
     const tailMs = Math.min(Math.max(engine.tailMs ?? knobs.tailMs, 0), 1500);
     const gateKnobs = { ...knobs, tailMs };
 
+    // The PC's own mic's gate. Each phone that opens its mic gets its own beside it (docs/spec/0034, S8.3).
     const gate = new Gate({ silenceMs: settings.endOfSpeechMs, knobs: gateKnobs, t: clock() });
+    const gates = () => [gate, ...[...phones.values()].map(phone => phone.gate)];
+    // A line playing, a sound of ours and a delivery are every gate's to know: voice on any device cuts a line (S8.3).
+    const allGates = {
+      playback: (count, t) => gates().forEach(g => g.playback(count, t)),
+      sound: (on, t) => gates().forEach(g => g.sound(on, t)),
+      delivered: t => gates().forEach(g => g.delivered(t)),
+    };
     const queue = new HeardQueue(gateKnobs);
     const joiner = new Joiner(gateKnobs);
     const notices = new Map();
@@ -336,10 +344,7 @@ export async function startListener(options = {}) {
     let joinTimer = null;
     let heartbeat = null;
     let commandTimer = null;
-    let phoneQuiet = null; // a phone that holds the mic and sends nothing this long is lost
-    let noMicTimer = null; // a timer that pumps the player while no mic is open (beatWithoutMic)
-    let phoneGone = () => {};
-    let useThisMic = () => {};
+    let phoneQuiet = null; // the PC's page as its mic that sends nothing this long is let go
     let lastState = '';
     // The replies this listener plays itself (T18): the one playing, the says
     // accepted and not yet finished, and a count that a barge-in or a stop moves on,
@@ -371,33 +376,54 @@ export async function startListener(options = {}) {
       while (spoken.length > 3) spoken.shift();
     };
     const recentSpoken = () => spoken.filter(s => Date.now() - s.at < 30_000).map(s => s.text);
-    // Whose mic is heard (docs/spec/0034, S8.3): `pc`, the recorder; `phone`, the phone that holds the mic,
-    // through the pipe, and its lines play there; `none`, the phone left and the PC's mic stays closed
-    // until the person unmutes it here. `phoneTag` names that phone's speaker (S9.1). `page`, the PC's own
-    // Incantation page (docs/spec/0044, S4): the owner's words with no tag, and its lines play there.
+    // The PC's own mic (docs/spec/0034, S8.3): `pc`, the recorder, or `page`, the PC's own Incantation page
+    // (docs/spec/0044, S4), whose lines play there. Both are the owner's words, with no tag. Every phone's mic
+    // is heard beside it, each under its own tag, in `phones` by its number on the pipe (S8.2).
     let micFrom = 'pc';
-    let phoneTag = null;
     let phonePipe = null;
+    const phones = new Map(); // n -> { n, tag, gate, speech, carry, quiet }
+    const phonesHearing = () => [...phones.values()].some(phone => phone.gate.hearing);
+    const anyHearing = () => gate.hearing || phonesHearing();
+    let phoneUnheard = 0; // phone turns whose text is not settled yet
+    const voiceWords = new Set(); // what run/voices says (S8.7.2)
     // Each mute is one device's (docs/spec/0034, S8.3): `userMuted` is this computer's, its mic or its page's,
-    // and a phone's mute is that phone's own, which sends silence. While a phone holds the mic it is heard
-    // whatever this computer's mute says, and its words are delivered.
-    const silenced = () => userMuted && micFrom !== 'phone';
+    // and a phone's mute is that phone's own, which sends silence. A phone is heard whatever this computer's mute says.
+    const silenced = () => userMuted;
+    // The PC's own player, or its steady output.
+    const playHere = (wav, heard) => {
+      if (stream) return stream.play(wav, heard);
+      const handle = rawPlayer.play(heard);
+      if (!handle) return handle;
+      if (!loopback.active) refFeed.add(wavTo16k(wav));
+      return {
+        done: handle.done,
+        stop() {
+          if (!loopback.active) refFeed.clear();
+          handle.stop();
+        },
+      };
+    };
     const player = {
       available: rawPlayer.available,
       name: rawPlayer.name,
       // `heard` is what sounds; `wav`, the line without its lift, is the canceller's reference.
+      // Every line plays on the PC's output and goes down to the phones as it starts (S8.7.1); its handle ends on the PC.
       play(wav, heard = wav) {
-        // While a phone or the PC's page holds the mic its lines play there; that browser takes them out of what it hears (S8.4; 0044, S5.2).
-        if ((micFrom === 'phone' || micFrom === 'page') && phonePipe?.isJoined()) return phonePipe.play(heard);
-        if (stream) return stream.play(wav, heard);
-        const handle = rawPlayer.play(heard);
-        if (!handle) return handle;
-        if (!loopback.active) refFeed.add(wavTo16k(wav));
+        // The PC's page, while it is the PC's mic, is the PC's output too: its played or failed ends the line, and that
+        // browser takes it out of what it hears (0044, S5.2). The service passes the same `w` on to the phones.
+        if (micFrom === 'page' && phonePipe?.isJoined()) return phonePipe.play(heard);
+        const down = phonePipe?.send(heard) ?? null;
+        const here = playHere(wav, heard);
+        if (!here) {
+          down?.stop();
+          return here;
+        }
+        if (!down) return here;
         return {
-          done: handle.done,
+          done: here.done,
           stop() {
-            if (!loopback.active) refFeed.clear();
-            handle.stop();
+            down.stop();
+            here.stop();
           },
         };
       },
@@ -425,7 +451,7 @@ export async function startListener(options = {}) {
     // Is the session acting now (`working`), and has the status word not lapsed?
     const isWorking = () => workingUntil !== null && clock() < workingUntil;
     // The one word on screen (T9): muted, hearing, speaking, working, thinking or listening.
-    const stateWord = () => (silenced() ? 'muted' : gate.hearing ? 'hearing' : playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < thinkingUntil ? 'thinking' : 'listening');
+    const stateWord = () => (silenced() ? 'muted' : anyHearing() ? 'hearing' : playing > 0 ? 'speaking' : isWorking() ? 'working' : Date.now() < thinkingUntil ? 'thinking' : 'listening');
     const writeStatus = (force = false) => {
       const word = stateWord();
       writeLevels(force);
@@ -539,8 +565,10 @@ export async function startListener(options = {}) {
       idlers.clear();
       clearInterval(commandTimer);
       clearTimeout(phoneQuiet);
-      clearInterval(noMicTimer);
+      for (const phone of phones.values()) clearTimeout(phone.quiet);
+      phones.clear();
       phonePipe?.close();
+      if (voiceWords.size) rmSync(voicesPath(home), { force: true });
       rmSync(micPath(home), { force: true });
       if (lastState) rmSync(statusPath(home), { force: true });
       if (lastState) rmSync(voicePath(home), { force: true });
@@ -580,6 +608,13 @@ export async function startListener(options = {}) {
     const serve = () => {
       if (!waiter || finished) return;
       const now = Date.now();
+      // A PC turn a phone may have heard too waits, and the turns after it with it, so their order holds (S8.3).
+      const twiceUntil = Math.max(0, ...queue.items.map(item => item.holdUntil ?? 0));
+      if (twiceUntil > now) {
+        clearTimeout(rateTimer);
+        rateTimer = setTimeout(serve, twiceUntil - now + 5);
+        return;
+      }
       // A wait ends only on a real heard turn, the first ready line, a stop or an
       // error (T14), and on two notices the session must act on: a progress line
       // that is due, and a turn lost out of a cut one (nothing the person said
@@ -609,7 +644,7 @@ export async function startListener(options = {}) {
         lines.push(`plays ${Math.min(plays, 9999)}`);
         plays = 0;
         dropped = taken.dropped;
-        gate.delivered(clock());
+        allGates.delivered(clock());
         const quiet = Math.floor((now - lastDeliveryAt) / knobs.quietMs);
         if (quiet > 0) lines.push(`quiet ${Math.min(quiet, 9999)}`);
         lastDeliveryAt = now;
@@ -636,8 +671,7 @@ export async function startListener(options = {}) {
     // The person's mute, and nobody else's (T11). The mic stays open either way:
     // while muted a turn is still transcribed here, on this machine, only to
     // catch "unmute", and nothing else reaches the session.
-    // A phone that was lost mutes this computer too (docs/spec/0034, S8.3), with `by` 'phone', so its mic stays closed.
-    // Unmuted here after that, the PC's mic opens again; nothing a phone sends opens it.
+    // No phone mutes or unmutes it (docs/spec/0034, S8.3 and claim 7).
     const setMuted = (muted, by = 'person') => {
       if (muted === userMuted) return;
       userMuted = muted;
@@ -648,7 +682,6 @@ export async function startListener(options = {}) {
         queue.items = queue.items.filter(item => item.tag);
         if (!joiner.hold?.tag) joiner.take();
       }
-      if (!muted && micFrom === 'none') useThisMic();
       // The PC's page that holds the mic is told whether anyone hears it (docs/spec/0044); a phone is heard either way.
       if (micFrom === 'page') phonePipe?.muted(muted);
       armIdle();
@@ -709,7 +742,8 @@ export async function startListener(options = {}) {
     // Is a turn being heard now: one open in the gate, one waiting for its text, or a held part waiting for its rest?
     // Never with the mic muted: nothing said then reaches the session, so it holds no line,
     // no idle wait and no progress beat. The mic mute is not the voice mute (S5.1).
-    const hearingTurn = () => !silenced() && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding);
+    // A phone's turn is heard through this computer's mute (docs/spec/0034, S8.3).
+    const hearingTurn = () => phonesHearing() || phoneUnheard > 0 || !!joiner.hold?.tag || (!silenced() && (gate.hearing || unheard > 0 || !!joiner.hold || turnHold.holding));
 
     // Does the listener have words that it has not delivered, in any stage from the mic to the queue?
     const hasWords = () => {
@@ -750,11 +784,11 @@ export async function startListener(options = {}) {
       }
       if (!handle) return;
       spinner = handle;
-      gate.sound(true, clock());
+      allGates.sound(true, clock());
       handle.done.then(() => {
         if (spinner !== handle) return;
         spinner = null;
-        gate.sound(false, clock());
+        allGates.sound(false, clock());
       });
     };
 
@@ -779,23 +813,65 @@ export async function startListener(options = {}) {
       playSpinner(true);
     };
 
+    // The recognizer starts on a turn at once, on the first free worker (docs/spec/0034, S8.3); the texts
+    // settle in the order the turns' ends were found, so each device's turn reaches the chat in that order.
     const heard = turn => {
       unheard++;
+      if (turn.tag) phoneUnheard++;
+      const began = clock();
+      const text = Promise.resolve()
+        .then(() => engine.transcribe(turn.pcm))
+        .finally(() => (turn.sttMs = clock() - began));
+      text.catch(() => {}); // settled in its turn, below
       transcribing = transcribing
-        .then(() => settle(turn))
+        .then(() => settle(turn, text))
         .catch(() => {})
-        .finally(() => unheard--);
+        .finally(() => {
+          unheard--;
+          if (turn.tag) phoneUnheard--;
+          liftTwice();
+        });
+    };
+
+    // A turn heard twice (docs/spec/0034, S8.3): a person in the PC's room who talks into their phone is heard by
+    // both mics. When two devices' turns overlap in time by more than half of the shorter and their words match by
+    // `isEcho`'s share, one is delivered: the phone's over the PC's, and between two phones the one settled first,
+    // whose end was found first. The turns kept lately, with their clock times; text in memory only.
+    const kept = [];
+    let keptCount = 0;
+    const overlaps = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from) > Math.min(a.to - a.from, b.to - b.from) / 2;
+    const sameWords = (a, b) => isEcho(a, [b]) || isEcho(b, [a]);
+    const isHeardTwice = (turn, text) => {
+      if (turn.from === undefined) return false;
+      const other = kept.find(o => o.tag !== (turn.tag ?? null) && overlaps(o, turn) && sameWords(o.text, text));
+      if (!other) return false;
+      if (!turn.tag || other.tag) return true;
+      // The PC's turn not yet delivered gives way to the phone's.
+      queue.items = queue.items.filter(item => item.src !== other.src);
+      if (joiner.hold?.src === other.src) joiner.take();
+      return false;
+    };
+    const keep = (turn, text, src) => {
+      if (turn.from === undefined) return;
+      kept.push({ tag: turn.tag ?? null, from: turn.from, to: turn.to, text, src });
+      while (kept.length > 8 || (kept.length && clock() - kept[0].to > 30_000)) kept.shift();
+    };
+    // While a phone may still be hearing the same words, a PC turn waits up to twiceMs before it is delivered.
+    const isPhoneBusy = () => phonesHearing() || phoneUnheard > 0 || turnHold.holding;
+    const liftTwice = () => {
+      if (isPhoneBusy() || !queue.items.some(item => item.holdUntil)) return;
+      for (const item of queue.items) item.holdUntil = 0;
+      serve();
     };
 
     // One turn's text, and what it does (the body of `heard`, after the turns before it).
-    const settle = async turn => {
+    const settle = async (turn, said) => {
       if (finished) return;
       // A turn the gate cut for length, or the rest of one: the two are joined, and
       // if either is lost the session is told at once, not left to wonder (S5.7, bug fix).
       const chained = !!turn.cut || !!turn.continued;
-      const began = clock();
-      const text = await engine.transcribe(turn.pcm);
-      sttMs = clock() - began;
+      const text = await said;
+      sttMs = turn.sttMs ?? 0;
       if (finished) return;
       if (text === null) {
         spinner?.stop(); // nothing was understood: no cue for it
@@ -831,6 +907,11 @@ export async function startListener(options = {}) {
         if (turn.continued) releaseHeld(turn.chain);
         return serve();
       }
+      if (isHeardTwice(turn, text)) {
+        spinner?.stop();
+        if (turn.continued) releaseHeld(turn.chain);
+        return serve();
+      }
       if (turn.cut) lostChains.delete(turn.chain);
       if (passes) spinner?.stop();
       shownGroup++;
@@ -841,7 +922,7 @@ export async function startListener(options = {}) {
         const cut = current;
         current = null;
         playing = 0;
-        gate.playback(0, clock());
+        allGates.playback(0, clock());
         notices.set('interrupted', true);
         cut.stop();
       }
@@ -850,7 +931,12 @@ export async function startListener(options = {}) {
       armIdle();
       thinkingUntil = Date.now() + knobs.thinkingMs;
       workingUntil = null;
+      const src = ++keptCount;
+      keep(turn, text, src);
       const item = {
+        src,
+        // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs.
+        holdUntil: !turn.tag && isPhoneBusy() ? Date.now() + knobs.twiceMs : 0,
         text,
         tag: turn.tag ?? null,
         afterReply: turn.afterReply,
@@ -869,13 +955,14 @@ export async function startListener(options = {}) {
     // A person who talks over a reply cuts it off (T8). The mic was never shut,
     // so the turn goes on as any other; the session is told its reply was cut.
     // The player is killed, and a reply that was waiting behind it never plays (T18).
-    const bargeIn = () => {
-      if (silenced()) return;
+    // Voice on any device cuts the line on every device (docs/spec/0034, S8.3); this computer's mute holds over its own mic alone.
+    const bargeIn = (isPhone = false) => {
+      if (!isPhone && silenced()) return;
       const cut = current;
       current = null;
       speechEpoch++;
       playing = 0;
-      gate.playback(0, clock());
+      allGates.playback(0, clock());
       notices.set('interrupted', true);
       cut?.stop();
       writeStatus();
@@ -949,7 +1036,7 @@ export async function startListener(options = {}) {
       thinkingUntil = 0;
       workingUntil = null;
       lastPlayEvent = Date.now();
-      gate.playback(1, clock());
+      allGates.playback(1, clock());
       writeStatus();
       const over = started();
       const outcome = await handle.done;
@@ -961,7 +1048,7 @@ export async function startListener(options = {}) {
       current = null;
       playing = 0;
       lastPlayEvent = Date.now();
-      gate.playback(0, clock());
+      allGates.playback(0, clock());
       if (outcome === 'failed') notices.set('say-failed', true);
       writeStatus();
       over(outcome === 'ended' ? 'played' : outcome === 'failed' ? 'say-failed' : 'cut');
@@ -985,8 +1072,8 @@ export async function startListener(options = {}) {
         plays++;
         thinkingUntil = 0;
         workingUntil = null;
-        gate.playback(1, clock());
-        gate.playback(0, clock());
+        allGates.playback(1, clock());
+        allGates.playback(0, clock());
         showLine(text);
         writeStatus();
         return answer(untilOver ? 'muted' : 'speaking');
@@ -1191,7 +1278,7 @@ export async function startListener(options = {}) {
     // level it keeps is not dragged down to nothing.
     const quietFrame = () => {
       if (finished) return;
-      turnHold.tick(clock(), gate.hearing);
+      turnHold.tick(clock(), anyHearing());
       checkProgress();
       const lineLevel = lineLevels.shift() ?? -Infinity;
       meter.add(playing ? lineLevel : -100, clock(), silenced());
@@ -1203,6 +1290,8 @@ export async function startListener(options = {}) {
         if (e.type === 'turn') {
           if (!e.cut) earlyCue();
           e.tag = tag;
+          e.to = clock();
+          e.from = e.to - e.pcm.length / 32;
           turnHold.offer(e, clock());
         }
         else if (e.type === 'barge') bargeIn();
@@ -1211,7 +1300,7 @@ export async function startListener(options = {}) {
           endChain(e.chain);
         }
       }
-      turnHold.tick(clock(), gate.hearing);
+      turnHold.tick(clock(), anyHearing());
       checkProgress();
       // While a line plays the digits are the line's own loudness (docs/spec/0029, S3). The mic's
       // frames count it off. The digits run a little ahead of the speaker, and readers see the file
@@ -1274,18 +1363,6 @@ export async function startListener(options = {}) {
       if (was) void stopRecorder(was, exited, { platform });
     };
 
-    // While no mic is heard, a beat stands in for the mic's clock, so a line still plays to its end.
-    const QUIET_BEAT = 3;
-    const beatWithoutMic = () => {
-      clearInterval(noMicTimer);
-      noMicTimer = setInterval(() => {
-        for (let i = 0; i < QUIET_BEAT; i++) {
-          stream?.pump(knobs.frameMs);
-          refFeed.take(size / 2);
-          quietFrame();
-        }
-      }, knobs.frameMs * QUIET_BEAT);
-    };
     const writeMic = word => {
       try {
         if (word) writeWhole(micPath(home), `${word}\n`);
@@ -1294,67 +1371,123 @@ export async function startListener(options = {}) {
         // A convenience for the band, like the status word.
       }
     };
-    // A turn open when the mic changes hands ends with the mic it began on, so no words go under another name.
+    // The band's words about the voices (docs/spec/0034, S8.7.2), one a line: ticket A writes `mismatch`.
+    const sayVoices = word => {
+      voiceWords.add(word);
+      try {
+        writeWhole(voicesPath(home), `${[...voiceWords].join('\n')}\n`);
+      } catch {
+        // A convenience for the band, like the status word.
+      }
+    };
+    // A turn open when the PC's mic changes from the recorder to the page, or back, ends with the mic it began on.
     // With `keepFloor`, the room's level the gate keeps is put back once the silence has ended the turn: else the
     // next mic's ordinary room sound reads as speech that never ends (docs/spec/0044, S4.3 and S4.5).
-    const endTurn = (tag, { keepFloor = false } = {}) => {
+    const endTurn = ({ keepFloor = false } = {}) => {
       const floor = gate.floor;
-      for (let i = 0; gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) takeFrame(zero, tag);
+      for (let i = 0; gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) takeFrame(zero, null);
       if (keepFloor && floor !== null) aecChain = aecChain.then(() => void (gate.floor = floor));
     };
     let pageGone = () => {};
-    // A phone or page that holds the mic and sends no frame this long is let go.
-    const armPhoneQuiet = () => {
+    // The page as the PC's mic that sends no frame this long is let go.
+    const armPageQuiet = () => {
       clearTimeout(phoneQuiet);
-      phoneQuiet = setTimeout(() => (micFrom === 'page' ? pageGone('quiet') : phoneGone('quiet')), knobs.phoneQuietMs);
+      phoneQuiet = setTimeout(() => pageGone('quiet'), knobs.phoneQuietMs);
     };
-    // **Use this phone** (S8.3): the recorder stops, and the phone's frames are heard under its tag.
-    const phoneTakes = tag => {
-      if (finished || !TAG.test(tag)) return;
-      if (micFrom === 'pc') {
-        endTurn(null);
-        closeRecorder();
-      } else if (micFrom === 'phone' && tag !== phoneTag) endTurn(phoneTag);
-      else if (micFrom === 'page') endTurn(null, { keepFloor: true }); // a phone takes the mic from the page (docs/spec/0044, S4.4)
-      clearInterval(noMicTimer);
-      micFrom = 'phone';
-      phoneTag = tag;
-      carry = Buffer.alloc(0);
-      writeMic('phone');
-      armPhoneQuiet();
-      // This computer's mute is left as it is: the phone is heard through it, and it holds again when the phone leaves.
+
+    // --- every phone's mic, beside the PC's (docs/spec/0034, S8.3) ---
+    // Each phone's speech detector is its own, as its gate is: a detector keeps state from frame to frame.
+    const phoneSpeech = options.phoneSpeech ?? (() => (options.speech !== undefined ? options.speech : own ? null : makeSpeech({ home })));
+    // One frame of a phone's: its own gate, no canceller (its browser has its own, S8.4), and it paces nothing.
+    const onPhoneFrame = (phone, frame) => {
+      if (finished) return;
+      // The phone's own mute sends silence: the gate is not fed it, so the room's level it keeps is not dragged down.
+      if (!phone.gate.hearing && frame.every(b => b === 0)) return void liftTwice();
+      for (const e of phone.gate.frame(frame, clock(), null, phone.speech ? phone.speech(frame) : true)) {
+        // Each gate counts its own chains: a phone's are kept apart from the PC's and from each other's.
+        if (e.chain !== undefined) e.chain = `${phone.n}.${e.chain}`;
+        if (e.type === 'turn') {
+          if (!e.cut) playSpinner(true);
+          e.tag = phone.tag;
+          e.to = clock();
+          e.from = e.to - e.pcm.length / 32;
+          turnHold.offer(e, clock());
+        } else if (e.type === 'barge') bargeIn(true);
+        else if (e.type === 'cut-over') {
+          if (!lostChains.delete(e.chain)) playSpinner(true);
+          endChain(e.chain);
+        }
+      }
+      turnHold.tick(clock(), anyHearing());
+      checkProgress();
+      liftTwice();
+    };
+    const armPhoneQuiet = phone => {
+      clearTimeout(phone.quiet);
+      phone.quiet = setTimeout(() => phoneCloses(phone.n, 'quiet'), knobs.phoneQuietMs);
+    };
+    // A phone opened its mic (S8.2's `o`): its own gate and speech detector, beside the PC's mic and every other phone's.
+    const phoneOpens = (n, tag) => {
+      if (finished || !TAG.test(tag) || phones.has(n) || phones.size >= knobs.maxPhoneMics) return;
+      const phone = { n, tag, gate: new Gate({ silenceMs: settings.endOfSpeechMs, knobs: gateKnobs, playing, t: clock() }), speech: phoneSpeech(), carry: Buffer.alloc(0), quiet: null };
+      phones.set(n, phone);
+      armPhoneQuiet(phone);
       armIdle();
       writeStatus(true);
     };
-    // The holder's mark changed (S9.1): its next words go under the new tag. Never a take: a phone
-    // the listener has let go stays let go, and no mute is lifted.
-    const phoneRetags = tag => {
-      if (finished || micFrom !== 'phone' || !TAG.test(tag) || tag === phoneTag) return;
-      endTurn(phoneTag);
-      phoneTag = tag;
+    // A phone's mark changed (S9.1): a turn open now ends under the old tag, and its next words go under the new one.
+    const phoneRetags = (n, tag) => {
+      const phone = phones.get(n);
+      if (finished || !phone || !TAG.test(tag) || tag === phone.tag) return;
+      // The silence that ends the turn is not the room: the gate keeps the level it had.
+      const floor = phone.gate.floor;
+      for (let i = 0; phone.gate.hearing && i < Math.ceil(settings.endOfSpeechMs / knobs.frameMs) + 2; i++) onPhoneFrame(phone, zero);
+      if (floor !== null) phone.gate.floor = floor;
+      phone.tag = tag;
     };
-    const phoneSamples = body => {
-      if (finished || (micFrom !== 'phone' && micFrom !== 'page')) return;
-      armPhoneQuiet();
-      feed(body, micFrom === 'page' ? null : phoneTag);
+    const phoneSamples = (n, body) => {
+      if (finished) return;
+      if (n === 0) {
+        if (micFrom !== 'page') return;
+        armPageQuiet();
+        return void feed(body, null);
+      }
+      const phone = phones.get(n);
+      if (!phone) return;
+      armPhoneQuiet(phone);
+      phone.carry = phone.carry.length ? Buffer.concat([phone.carry, body]) : body;
+      while (phone.carry.length >= size && !finished && phones.get(n) === phone) {
+        const frame = Buffer.from(phone.carry.subarray(0, size));
+        phone.carry = phone.carry.subarray(size);
+        onPhoneFrame(phone, frame);
+      }
     };
-    // The PC's page takes the mic (docs/spec/0044, S4.2 and S4.3), only from the recorder, and only while
-    // the person allows it: never from a phone, nor while a phone's leaving keeps the PC's mic closed.
+    // A phone closed its mic, its socket closed, it sent nothing for phoneQuietMs, or the service went (S8.3, claim 7):
+    // its gate goes, with a turn it had not ended. Nothing changes at the PC. On `quiet` alone, the service is told with `d`.
+    const phoneCloses = (n, why) => {
+      const phone = phones.get(n);
+      if (!phone) return;
+      clearTimeout(phone.quiet);
+      phones.delete(n);
+      if (why === 'quiet') phonePipe?.dropped(n);
+      liftTwice();
+      armIdle();
+      writeStatus(true);
+    };
+    // The PC's page takes the PC's mic (docs/spec/0044, S4.2 and S4.3), only from the recorder, and only while
+    // the person allows it. A phone's open mic never stops it (docs/spec/0034, S8.3).
     // Its frames are the owner's own words, as the recorder's are; a mute the person set holds.
     const pageTakes = () => {
-      if (finished || settings.pageMic === false) return false;
-      if (micFrom === 'phone' || micFrom === 'none') return false;
+      if (finished || settings.pageMic === false || micFrom !== 'pc') return false;
       // Until a recorder has once given sound it may be no mic at all (a remote host): the listener
       // ends there, as before, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
-      if (micFrom === 'pc' && !micProved) return false;
-      if (micFrom === 'pc') {
-        endTurn(null, { keepFloor: true });
-        closeRecorder();
-      }
+      if (!micProved) return false;
+      endTurn({ keepFloor: true });
+      closeRecorder();
       micFrom = 'page';
       carry = Buffer.alloc(0);
       writeMic('page');
-      armPhoneQuiet();
+      armPageQuiet();
       phonePipe?.muted(userMuted);
       writeStatus(true);
       return true;
@@ -1364,9 +1497,9 @@ export async function startListener(options = {}) {
     // No mute: the page and the recorder are the same computer's mic. On `quiet` alone, tell the service with `d`.
     pageGone = why => {
       if (finished || micFrom !== 'page') return;
-      if (why === 'quiet') phonePipe?.dropped();
+      if (why === 'quiet') phonePipe?.dropped(0);
       clearTimeout(phoneQuiet);
-      endTurn(null, { keepFloor: true });
+      endTurn({ keepFloor: true });
       phonePipe?.failAll();
       micFrom = 'pc';
       carry = Buffer.alloc(0);
@@ -1374,36 +1507,21 @@ export async function startListener(options = {}) {
       openRecorder();
       writeStatus(true);
     };
-    // The phone left, closed, went still for phoneQuietMs, or the service went: the listener mutes,
-    // and the PC's mic stays closed until the person unmutes it here (S8.3, claim 7). On `quiet` alone, tell
-    // the service with `d`: it still names the phone as holder. On a leave, a close or a lost service it knows.
-    phoneGone = why => {
-      if (finished || micFrom !== 'phone') return;
-      if (why === 'quiet') phonePipe?.dropped();
-      clearTimeout(phoneQuiet);
-      endTurn(phoneTag);
-      micFrom = 'none';
-      phoneTag = null;
-      carry = Buffer.alloc(0);
-      writeMic('left');
-      beatWithoutMic();
-      setMuted(true, 'phone');
-      armIdle();
-      writeStatus(true);
-    };
-    useThisMic = () => {
-      clearInterval(noMicTimer);
-      micFrom = 'pc';
-      writeMic(null);
-      openRecorder();
-    };
 
     openRecorder();
     const openSource = pickSource({ holder, given: options.source });
     if (openSource) {
       try {
-        const gone = () => (micFrom === 'page' ? pageGone() : phoneGone());
-        phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, pageTake: pageTakes, retag: phoneRetags, samples: phoneSamples, leave: gone, lost: gone } });
+        const lost = () => {
+          for (const n of [...phones.keys()]) phoneCloses(n);
+          pageGone();
+        };
+        phonePipe = await openSource({
+          home,
+          platform,
+          handshakeMs: knobs.handshakeMs,
+          on: { open: phoneOpens, retag: phoneRetags, samples: phoneSamples, close: n => phoneCloses(n), pageTake: pageTakes, pageLeave: () => pageGone(), lost, mismatch: () => sayVoices('mismatch') },
+        });
       } catch {
         phonePipe = null; // no phone this time; the PC's mic works as before
       }

@@ -52,7 +52,9 @@ export const KNOBS = {
   parentPollMs: 500,
   preRollFrames: 20, // about 0.6 s kept from before a voice is confirmed, so a first word is not lost (was 3)
   silentStartMs: 3000, // all-zero frames this long at start: the OS mic permission is off
-  phoneQuietMs: 5000, // no frame from the phone that holds the mic this long: it is lost, and the listener mutes (docs/spec/0034, S8.3)
+  phoneQuietMs: 5000, // no frame from a phone, or from the PC's page as its mic, this long: the listener stops hearing it (docs/spec/0034, S8.3)
+  maxPhoneMics: 6, // phone mics heard at once (docs/spec/0034, S8.3; P8)
+  twiceMs: 1500, // the longest a PC turn waits for a phone that may have heard the same words (docs/spec/0034, S8.3)
   warmMs: 60_000,
   handshakeMs: 2000,
   dipDb: 6, // other sound goes this much lower while a line plays (docs/spec/0018)

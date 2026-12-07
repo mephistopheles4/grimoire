@@ -577,8 +577,9 @@ test('0035 S3.5: the service\'s copy of addedTo counts as the page does', () => 
 // --- the page as a holder of the mic (docs/spec/0044-incantation-hears-through-the-page.md); the claim numbers are its S12 ---
 
 /**
- * A listener's end of the pipe as the contract on GRIM-267 has it: `run/phone` with `"page": 1` (unless `page` is false),
- * the token first, then `g` (the page's take), `s`, `l`, `p` and `f` up; `w`, `r` and `d` down. What it heard is kept.
+ * A listener's end of the pipe, version 2 (docs/spec/0034, S8.2): `run/phone` with `"page": 1` (unless `page` is false)
+ * and `"pipe_version": 2`, the token first and `v` 2 second, then `g` (the page's take), `s` (with the page's number, 0),
+ * `l`, `p` and `f` up; `w`, `a`, `r` and `d` down. What it heard is kept.
  */
 async function pageListener(home, { page = true } = {}) {
   const run = join(home, '.grimoire', 'incantation', 'run');
@@ -586,12 +587,10 @@ async function pageListener(home, { page = true } = {}) {
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
   const heard = { types: [], samples: [], played: [], auto: true };
-  // The takes the listener counted: a `t` each, and a `g` it answered `a` (contract amendment 2).
-  let counted = 0;
   let client;
   const server = net.createServer(socket => {
     let held = Buffer.alloc(0);
-    let isIn = false;
+    let step = 0;
     socket.on('error', () => {});
     socket.on('data', chunk => {
       held = Buffer.concat([held, chunk]);
@@ -600,21 +599,26 @@ async function pageListener(home, { page = true } = {}) {
         if (held.length < 5 + length) return;
         const [type, body] = [String.fromCharCode(held[0]), Buffer.from(held.subarray(5, 5 + length))];
         held = held.subarray(5 + length);
-        if (!isIn) {
+        if (step === 0) {
           if (type !== 'k' || !body.equals(token)) return void socket.destroy();
-          [isIn, client] = [true, socket];
+          step = 1;
+          continue;
+        }
+        if (step === 1) {
+          if (type !== 'v' || body.length !== 1 || body[0] !== 2) return void socket.destroy();
+          [step, client] = [2, socket];
           continue;
         }
         heard.types.push(type);
-        if (type === 'g' && heard.auto) client.write(message('a', id(++counted)));
-        if (type === 's') heard.samples.push(body);
+        if (type === 'g' && heard.auto) client.write(message('a'));
+        if (type === 's' && body.readUInt32BE(0) === 0) heard.samples.push(body.subarray(4));
         if (type === 'p' || type === 'f') heard.played.push([type, body.readUInt32BE(0)]);
       }
     });
   });
   server.listen(path);
   await once(server, 'listening');
-  writeFileSync(join(run, 'phone'), JSON.stringify({ pipe: path, token: token.toString('hex'), ...(page && { page: 1 }) }));
+  writeFileSync(join(run, 'phone'), JSON.stringify({ pipe: path, token: token.toString('hex'), ...(page && { page: 1 }), pipe_version: 2 }));
   const id = n => {
     const b = Buffer.alloc(4);
     b.writeUInt32BE(n);
@@ -631,9 +635,9 @@ async function pageListener(home, { page = true } = {}) {
     heard,
     takes: () => heard.types.filter(type => type === 'g').length,
     line: (n, wav) => client.write(message('w', Buffer.concat([id(n), wav]))),
-    refuse: take => client.write(message('r', id(take))),
-    accept: take => ((counted = take), client.write(message('a', id(take)))),
-    drop: take => client.write(message('d', id(take))),
+    refuse: () => client.write(message('r')),
+    accept: () => client.write(message('a')),
+    drop: (n = 0) => client.write(message('d', id(n))),
     close,
   };
 }
@@ -819,22 +823,20 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
     return socket;
   };
   const leaves = () => pipe.heard.types.filter(type => type === 'l').length;
-  // The listener's r answers the page's g by its take's number: the page lets go, and its frames before the answer never reach the pipe (amendment 2).
+  // The listener's r answers the page's g: the page lets go, and its frames before the answer never reach the pipe (amendment 2).
   pipe.heard.auto = false;
   let socket = await takeIt();
   socket.socket.write(clientFrame(0x2, Buffer.alloc(640, 5)));
-  await sleep(50);
-  pipe.refuse(2);
   await sleep(100);
-  assert.equal(socket.socket.destroyed, false, 'an r about another take');
-  pipe.refuse(1);
+  assert.equal(socket.socket.destroyed, false, 'nothing before the answer');
+  pipe.refuse();
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ letGo: true, refused: true }]);
   assert.deepEqual(pipe.heard.samples, [], 'no frame of a refused take');
   pipe.heard.auto = true;
-  // F1: a frame from a socket that was let go goes nowhere, even once a newer socket holds the mic. The refused g gave its number back: this is take 1.
+  // F1: a frame from a socket that was let go goes nowhere, even once a newer socket holds the mic.
   const old = await takeIt({ halfOpen: true });
-  pipe.drop(1);
+  pipe.drop(0);
   await until(() => texts(old.frames).length === 1, 'the let-go after the quiet time');
   assert.deepEqual(texts(old.frames), [{ letGo: true }]);
   socket = await takeIt();
@@ -843,7 +845,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   await sleep(150);
   assert.deepEqual(pipe.heard.samples, [], 'no frame from the socket let go');
   old.socket.destroy();
-  pipe.drop(2);
+  pipe.drop(0);
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   // A closed socket: the listener hears the page leave.
@@ -1113,7 +1115,6 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
 
   // A phone takes the mic: the listener writes `phone`, and the page is told to let go.
   writeFileSync(join(run, 'mic'), 'phone\n');
-  pipe.refuse(1);
   await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take', 2_000);
   const sent = pipe.heard.samples.length;
   await sleep(500);

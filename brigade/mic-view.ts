@@ -106,6 +106,16 @@ export const micNote = (text: unknown): string | null => {
   return word === 'left' ? PHONE_LEFT : word === 'page-left' ? PAGE_LEFT : null
 }
 
+/** One word a line, written by the listener while it runs (docs/spec/0034-incantation-from-a-phone.md, S8.7.2): what the band says about the voices. */
+export const voicesFile = (home: string): string => runFile(home, 'voices')
+/** S8.2's line: the listener and the Brigade service speak different pipe versions. */
+export const VERSIONS_LINE = 'Voice and the Brigade service are from different versions. Stop voice and start it again.'
+/** The band's line for what run/voices holds; ticket B adds `heard`, `no-echo` and `unmixed`. */
+export const voicesNote = (text: unknown): string | null => {
+  const words = typeof text === 'string' && text.length <= 200 ? text.split('\n').map(w => w.trim()) : []
+  return words.includes('mismatch') ? VERSIONS_LINE : null
+}
+
 /** The newest lines said, written by the listener; no file is no lines. */
 export const spokenFile = (home: string): string => runFile(home, 'spoken')
 

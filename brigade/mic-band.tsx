@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, micFile, micNote, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, colorAt, commandFile, fullWidth, homeFrom, isTyped, labelOf, levelsFile, micFile, micNote, parseLevels, parseSpoken, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { Line, MicFrame, MicWord } from './mic-view.ts'
@@ -147,12 +147,19 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     voiceMuted = false
   }
   if (voiceMuted !== Boolean(await read($, voiceAtom))) await update($, voiceAtom, () => voiceMuted)
-  // A phone that left the mic: the band says how to get the PC's mic back. No file, or one that will not read, is no line.
+  // A page that let go of the mic, or the voices' word (S8.7.2): the band says so. No file, or one that will not read, is no line.
   let note = ''
   try {
     note = micNote(String(await $.fs.read(micFile(dir)))) ?? ''
   } catch {
     note = ''
+  }
+  if (!note) {
+    try {
+      note = voicesNote(String(await $.fs.read(voicesFile(dir)))) ?? ''
+    } catch {
+      note = ''
+    }
   }
   if (note !== String((await read($, noteAtom)) ?? '')) await update($, noteAtom, () => note)
   const was = (await read($, frameAtom)) as MicFrame | null
