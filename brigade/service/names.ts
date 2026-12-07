@@ -56,7 +56,7 @@ export type Settings = {
   maxMembers: number
   /** How many messages may be held for one member. */
   maxHeld: number
-  /** How many times an hour other members' messages may wake one member (docs/spec/0038-brigade-inbox-for-every-member.md, S7). */
+  /** How many times an hour other members' messages may wake one member (docs/spec/0042-brigade-inbox-for-every-member.md, S7). */
   maxWakesPerHour: number
   /** Further ACP agents a member can start on (S4.2): each a name and its command, a program and its arguments. */
   agents: { readonly [name: string]: readonly string[] }

@@ -59,7 +59,7 @@ Not measured: a background session (`claude --bg`), a subagent's tool call, a me
 ## S3. Who may send to whom
 
 1. **`send` takes any live member,** by id or name, from any session that reaches the service: a lead, a member, a helper. The sender needs neither to have started the member nor to lead it. A member's connection may send too, and to itself it is refused. A session reaches the service only through the plugin's shim on this computer, so a cloud session, which runs elsewhere, neither sends nor receives (S10).
-2. **`read`, `wait`, `stop`, `answer` and `take_over` keep their rules** (spec 0017, S3.7). Reading what a member wrote stays its lead's.
+2. **`read`, `wait`, `stop`, `answer` and `take_over` keep their rules** (spec 0017, S3.7). A member that has ended but has a tie to a rejoined session ([spec 0038](0038-brigade-rejoin.md), S6) keeps that spec's route: its steering lead's `send` goes to the tie, and anyone else's is refused, since the member has ended. Reading what a member wrote stays its lead's.
 3. **A member finds the others with `status`.** To a member, `status` adds every other live member as a lead sees one it does not lead: name, harness, repository, state and whether its lead has gone. It still shows itself and its helpers in full, and never another's request.
 4. **A message is signed.** Its first line names the sender, in fixed words, and nothing else is added. The service cannot prove who calls (spec 0017, S1), so the name is the one the caller's connection maps to:
 

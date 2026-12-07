@@ -75,7 +75,7 @@ export type DispatchRecord = {
   config?: string
   /** The id a Codex member's agent gave its session. A chat with that id is the member's own, and no lead. */
   session?: string
-  /** A Claude Code member started with the hooks that hand it its inbox (docs/spec/0038-brigade-inbox-for-every-member.md, S5). One started before has none. */
+  /** A Claude Code member started with the hooks that hand it its inbox (docs/spec/0042-brigade-inbox-for-every-member.md, S5). One started before has none. */
   inbox?: true
   request?: Request
   answered: Answered[]

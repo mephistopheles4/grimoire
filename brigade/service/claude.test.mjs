@@ -337,7 +337,7 @@ test('S5.2 and claim 20: a lead on another harness starts by the records, under 
   assert.ok((await modStart(lead, { name: 'more' })).result.includes(` ${fetchSentence(false)} `));
 
   assert.equal(await lead.call('read', { member: 'worker' }), `Refused: ${REFUSALS.byHarness}.`);
-  // Spec 0038: it takes messages through its inbox.
+  // Spec 0042: it takes messages through its inbox.
   assert.equal(await lead.call('send', { member: 'worker', message: 'Go on.' }), INBOX_SAYS.working('worker'));
   const other = await asLead();
   assert.match(await other.call('stop', { member: 'worker' }), /^Refused: you did not start that member/);
@@ -657,14 +657,14 @@ test('spec 0033 S3.4: while its hook\'s call is open the member waits on it, wha
   await until(() => records()[0].state === 'working');
 });
 
-// --- a Claude Code member's inbox (docs/spec/0038-brigade-inbox-for-every-member.md) ---
+// --- a Claude Code member's inbox (docs/spec/0042-brigade-inbox-for-every-member.md) ---
 
 const handOff = async (who, event, agent = '') => {
   const { content } = await who.ask('tools/call', { name: 'inbox_hand_off', arguments: { event, session: SESSION, agent } });
   return content.length === 0 ? undefined : JSON.parse(content[0].text);
 };
 
-test('spec 0038 claims 6 to 9 and 11: a Claude Code member\'s inbox goes beside its next tool call or in place of its stop, to it alone, and its hook\'s second call gets it again', LIMIT, async () => {
+test('spec 0042 claims 6 to 9 and 11: a Claude Code member\'s inbox goes beside its next tool call or in place of its stop, to it alone, and its hook\'s second call gets it again', LIMIT, async () => {
   const other = standIn();
   await serve({ maxWakesPerHour: 1 }, [['stand-in', other]], 5);
   const lead = await asLead();
@@ -710,7 +710,7 @@ One more.` } }, 'beside a tool call it goes all the same');
   assert.match(await lead.call('status'), /"name":"worker".*"heldMessages":2/);
 });
 
-test('spec 0038 S5.5: a Claude Code member started before members had an inbox is refused a message, which nothing would hand it', LIMIT, async () => {
+test('spec 0042 S5.5: a Claude Code member started before members had an inbox is refused a message, which nothing would hand it', LIMIT, async () => {
   const service = await serve();
   const lead = await asLead();
   assert.match(await lead.call('start', fields()), /^Started worker/);

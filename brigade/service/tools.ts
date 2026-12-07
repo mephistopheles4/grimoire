@@ -172,7 +172,7 @@ export async function answer(
     case 'tools/call': {
       // Ahead of all that sorts a call by whose it is: it acts for no lead.
       if (params.name === ERRORS_SINCE_EDIT) return result({ content: (await service.edits.call(who, params.arguments, params._meta)).map(text => ({ type: 'text', text })) })
-      // So is a Claude Code member's inbox hook (docs/spec/0038-brigade-inbox-for-every-member.md, S5). No content changes nothing.
+      // So is a Claude Code member's inbox hook (docs/spec/0042-brigade-inbox-for-every-member.md, S5). No content changes nothing.
       if (params.name === INBOX_HAND_OFF) {
         const text = service.members.handOff(who, params.arguments)
         return result({ content: text === undefined ? [] : [{ type: 'text', text }] })

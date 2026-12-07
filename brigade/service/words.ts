@@ -76,7 +76,7 @@ export const REFUSALS = {
   service: MAY_HAVE_RUN,
 } as const
 
-/** A message's first line, which names who sent it (docs/spec/0038-brigade-inbox-for-every-member.md, S3.4). A member's name passed the start's rule, so it holds no line break. */
+/** A message's first line, which names who sent it (docs/spec/0042-brigade-inbox-for-every-member.md, S3.4). A member's name passed the start's rule, so it holds no line break. */
 export const FIRST_LINES = {
   lead: 'A message from the session that leads you, not from the owner:',
   service: "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:",
@@ -84,7 +84,7 @@ export const FIRST_LINES = {
   otherLead: 'A message from a lead session that does not lead you, not from the owner:',
 } as const
 
-/** What a sender is told of a message that waits (spec 0038, S6). An Antigravity, Codex or named-agent member's is `held`, `delivered` or `cappedHeld`; a Claude Code member's is one of the other three. */
+/** What a sender is told of a message that waits (spec 0042, S6). An Antigravity, Codex or named-agent member's is `held`, `delivered` or `cappedHeld`; a Claude Code member's is one of the other three. */
 export const INBOX_SAYS = {
   working: (name: string) => `held: ${name} gets it beside its next tool call, or before it stops.`,
   idle: (name: string) => `held: ${name} is idle, and the Brigade service cannot wake a Claude Code member. It gets the message when it next works.`,

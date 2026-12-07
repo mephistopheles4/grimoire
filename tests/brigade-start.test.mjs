@@ -124,7 +124,7 @@ test('spec 0033 S3.1: the member settings are the fixed hook and backstop, one a
     permissions: { denyInsteadOfPrompting: true },
     hooks: {
       PermissionRequest: [{ matcher: '*', hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'permission_request', timeout: 420, input: { session: '${session_id}', agent: '${agent_id}', tool: '${tool_name}', input: '${tool_input}' } }] }],
-      // Spec 0038 claim 11: its inbox, beside each tool's result and in place of a stop.
+      // Spec 0042 claim 11: its inbox, beside each tool's result and in place of a stop.
       PostToolUse: [{ matcher: '*', hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'inbox_hand_off', timeout: 3, input: { event: 'tool', session: '${session_id}', agent: '${agent_id}' } }] }],
       Stop: [{ hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'inbox_hand_off', timeout: 3, input: { event: 'stop', session: '${session_id}', agent: '${agent_id}' } }] }],
     },

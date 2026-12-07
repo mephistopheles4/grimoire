@@ -164,7 +164,7 @@ test('claim 9: only the starter sends, reads and stops, and only the lead of its
   const given = ask('helper');
   const { id } = recordOf('helper').request;
 
-  // Spec 0038: send is any session's, so it is left out here.
+  // Spec 0042: send is any session's, so it is left out here.
   for (const [who, name] of [[other, 'worker'], [other, 'helper'], [member, 'worker'], [lead, 'helper']]) {
     for (const tool of ['read', 'stop']) assert.match(await who.call(tool, { member: name }), NOT_YOURS, `${tool} ${name}`);
   }
@@ -443,7 +443,7 @@ test('claim 11: status shows a lead its own members in full, others barely, and 
   assert.equal(mine.worker.worktree, harness.members.get('worker').worktree);
   assert.deepEqual(mine.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
 
-  // Spec 0038 claim 5: a member sees every other live member too, as a lead sees one it does not lead.
+  // Spec 0042 claim 5: a member sees every other live member too, as a lead sees one it does not lead.
   const theirs = await seen(member);
   assert.deepEqual(Object.keys(theirs), ['worker', 'stranger', 'helper']);
   assert.deepEqual(theirs.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
@@ -477,9 +477,9 @@ test('claim 12: messages to a working member are held in order, the 21st is refu
   assert.equal(await send('COLD WAKE: only it holds the fix\nhello'), 'delivered');
 });
 
-// --- one inbox for every member (docs/spec/0038-brigade-inbox-for-every-member.md) ---
+// --- one inbox for every member (docs/spec/0042-brigade-inbox-for-every-member.md) ---
 
-test('spec 0038 claims 1, 2 and 4: any session sends to any live member, whose first line names the sender; oneself, an empty, a long and an ended member are refused', async () => {
+test('spec 0042 claims 1, 2 and 4: any session sends to any live member, whose first line names the sender; oneself, an empty, a long and an ended member are refused', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
   await run(lead, 'worker');
@@ -504,7 +504,7 @@ test('spec 0038 claims 1, 2 and 4: any session sends to any live member, whose f
   assert.equal(await peer.call('send', { member: 'worker', message: 'Late.' }), `Refused: ${REFUSALS.ended}.`);
 });
 
-test('spec 0038 claim 10: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
+test('spec 0042 claim 10: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
   await serve({ maxWakesPerHour: 2 });
   const lead = await asLead();
   await run(lead, 'worker');
@@ -1326,7 +1326,9 @@ test("0038 claim 7: with the switch on, the lead's send is held for the next rep
   const answer = await asker.call('report', { text: 'on it' });
   assert.ok(answer.indexOf('first') < answer.indexOf('second') && answer.includes("your lead's text"));
   assert.equal(await asker.call('report', {}), 'Nothing from your lead.');
-  for (const tool of ['send', 'read', 'stop']) assert.match(await asker.call(tool, { member: 'worker', message: 'x' }), NOT_YOURS);
+  for (const tool of ['read', 'stop']) assert.match(await asker.call(tool, { member: 'worker', message: 'x' }), NOT_YOURS);
+  // send is any session's (0042, S3.1), and the member it names has ended.
+  assert.equal(await asker.call('send', { member: 'worker', message: 'x' }), `Refused: ${REFUSALS.ended}.`);
 });
 
 test("0038 claim 8: a tie ends with its connection, the lead's stop or refuse, a take_over and a restart, and the asker hears ended", async () => {
