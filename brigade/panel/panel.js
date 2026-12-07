@@ -820,11 +820,28 @@
         isOpen && member?.hasMessages && written(member)));
   }
 
+  /** Strips leading and trailing blank lines without touching internal line breaks. */
+  function trimBlank(text) {
+    const start = text.replace(/^(?:[ \t]*\r?\n)+/, '');
+    let end = start.length;
+    while (end > 0) {
+      let i = end;
+      while (i > 0 && (start[i - 1] === ' ' || start[i - 1] === '\t')) i--;
+      if (i > 0 && start[i - 1] === '\n') end = i > 1 && start[i - 2] === '\r' ? i - 2 : i - 1;
+      else break;
+    }
+    return start.slice(0, end);
+  }
+
   /** What a member wrote, the newest first (C17). */
   function written(member) {
     reading.push(member);
     const { messages = [], shown, isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
-    const older = messages.length - shown;
+    const visible = messages.flatMap(entry => {
+      const text = trimBlank(entry.text);
+      return text.trim() === '' ? [] : [{ ...entry, text }];
+    });
+    const older = visible.length - shown;
     const more = () => {
       ui.written.get(member.id).shown += 10;
       render();
@@ -832,7 +849,7 @@
     const none = isLost ? "The messages can't be read now. The panel keeps trying." : isRead && (member.isLive ? 'It has written nothing yet.' : 'No messages are kept of it.');
     return h('div', { key: 'written', class: 'messages' },
       h('h4', {}, 'Messages'),
-      messages.length === 0 ? none && small(none) : h('ul', {}, messages.slice(-shown).reverse().map(({ n, at, text }) =>
+      visible.length === 0 ? none && small(none) : h('ul', {}, visible.slice(-shown).reverse().map(({ n, at, text }) =>
         h('li', { key: n }, h('p', { class: 'small soft' }, when(at)), h('p', { class: 'written any' }, text)))),
       older > 0 && button(`Show ${Math.min(older, 10)} older`, more, { key: 'older', look: 'text-button' }),
       older <= 0 && isCut && small('Older text is no longer kept.'));

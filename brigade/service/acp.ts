@@ -506,7 +506,10 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events): 
     } else if (isOwn && kind === 'agent_message_chunk') {
       const { type, text } = object(fields.content)
       if (type !== 'text' || typeof text !== 'string' || text === '') return
-      events.text(text, isGap)
+      const isStart = !hasSaid || isGap
+      const piece = isStart ? text.replace(/^(?:[ \t]*\r?\n)+/, '') : text
+      if (piece === '' || (isStart && piece.trim() === '')) return
+      events.text(piece, isGap)
       isGap = false
       hasSaid = true
     } else if (kind === 'tool_call' || kind === 'tool_call_update') {

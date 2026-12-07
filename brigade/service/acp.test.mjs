@@ -917,3 +917,16 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
 });
+
+test('GRIM-241: leading blank lines and blank chunks at a message start are dropped, while line breaks inside a message stay', LIMIT, async () => {
+  plan({ first: ['\n\n', ' \t\r\nHello.', null, '\n\n', 'After ', '\n\n', 'gap.', null, '\n\n', '   ', null, '   ', '\r\nNext.'] });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  const { id } = recordOf();
+  await becomes('idle');
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nAfter \n\ngap\.\n\nNext\.$/);
+  const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }) => text);
+  await until('all messages are kept', () => kept().length === 3);
+  assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
+});

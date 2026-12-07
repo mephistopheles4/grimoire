@@ -765,6 +765,25 @@ test('0026 claim 7: markup, Markdown and an address in a message are drawn as le
   assert.deepEqual([root.querySelectorAll('img, script').length, root.querySelectorAll('a').length], [0, links]);
 });
 
+test('GRIM-241: leading and trailing blank lines are trimmed and blank entries are hidden without losing poll progress', async () => {
+  const { kept, asked, tools } = writer(wrote('\n\n', '  \t '));
+  const { root, find, press, passed, seen } = await openPage({ cards: [writes('tide-tables')] }, { tools });
+  const shown = () => root.querySelectorAll('.written').map(node => node.textContent);
+  await press('tide-tables');
+  assert.deepEqual([shown(), root.querySelector('.messages').querySelectorAll('li').length], [[], 0]);
+  assert.match(seen(), /MessagesIt has written nothing yet\./);
+
+  kept.messages = [
+    kept.messages[0],
+    { n: 2, at: AT, text: ' \t\r\n  First.\r\n \t\r\n' },
+    { n: 3, at: AT, text: '\n\nSecond\n\nline.\n\n' },
+    { n: 4, at: AT, text: '\n\nThird.' },
+  ];
+  await passed(2500);
+  assert.deepEqual([asked.at(-1), shown()], [{ member: member('tide-tables').id, from: 2 }, ['Third.', 'Second\n\nline.', '  First.']]);
+  assert.deepEqual([root.querySelector('.messages').querySelectorAll('li').length, find('Show 1 older')], [3, undefined]);
+});
+
 test('C7 and G2: a pull request says its state in its icon and in its name', async () => {
   const row = (number, state) => ({ number, state, title: `Pull ${number}`, cardTitle: `s${number}`, repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const states = ['open', 'draft', 'merged', 'closed'];
