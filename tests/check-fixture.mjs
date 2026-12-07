@@ -138,16 +138,18 @@ export function modFile(dir, rel, text) {
 // would fail its own check.
 export const importLine = (names, spec) => `import ${names} from ${"'"}${spec}${"'"};\n`;
 
-export function assertPasses(dir) {
-  const r = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null } });
+// The CI event the check reads is cleared, so a run in CI tests what a local
+// run does; a case that needs one passes it in `env`.
+export function assertPasses(dir, env = {}) {
+  const r = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null, GITHUB_EVENT_NAME: null, ...env } });
   assert.equal(r.code, 0, `expected a pass, got:\n${r.stdout}${r.stderr}`);
   return r;
 }
 
 // Fails with this message, rather than merely fails. A check that goes red for
 // the wrong reason is a check nobody can act on.
-export function assertFails(dir, pattern) {
-  const r = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null } });
+export function assertFails(dir, pattern, env = {}) {
+  const r = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null, GITHUB_EVENT_NAME: null, ...env } });
   assert.equal(r.code, 1, `expected a failure, got:\n${r.stdout}${r.stderr}`);
   assert.match(r.stderr, pattern);
   return r;

@@ -126,6 +126,10 @@ export async function startService({ place, version, settings, harnesses = new M
   let restartNow = false
   /** The service's own copy changed on disk since it started (GRIM-273). */
   let isCopyChanged = false
+  /** The print of the copy this service started from, when it could be read: the build it runs (GRIM-300). */
+  let ownBuild: string | undefined
+  /** The lead whose own copy, another build of this version, starts the next service, once it confirmed a restart (GRIM-300). */
+  let starter: net.Socket | undefined
   let copyLooks: NodeJS.Timeout | undefined
   let ending = false
   let idle: NodeJS.Timeout | undefined
@@ -200,7 +204,7 @@ export async function startService({ place, version, settings, harnesses = new M
         calls.set(message?.id, cancel)
         answering++
         try {
-          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, open: () => answering - 1 + web.answering() + voice.answering(), now: () => void (restartNow = true) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls }, who, cancel.signal)
+          const reply = await answer(message, { version, restart: { waits: restartWanted, newer, otherBuild: !!who.build && !!ownBuild && who.build !== ownBuild, open: () => answering - 1 + web.answering() + voice.answering(), now: () => restartFrom(socket) }, members, code, edits, leads, panel, seats, paneKeys, voice, phone: phoneCalls }, who, cancel.signal)
           if (reply) send(socket, reply)
         } finally {
           answering--
@@ -210,6 +214,13 @@ export async function startService({ place, version, settings, harnesses = new M
       }
     })
   })
+
+  /** A lead confirmed a restart. With none asked for, its build is the other one, so its shim starts the next service (GRIM-300). */
+  function restartFrom(socket: net.Socket): void {
+    if (!restartWanted) starter = socket
+    restartWanted = true
+    restartNow = true
+  }
 
   /** What a restart waits for. A call that waits for a press in the browser is not answered yet either, and holds up nothing. */
   const isBusy = () => answering > seats.held() || web.answering() > 0 || voice.answering() > 0 || members.held() > 0
@@ -247,7 +258,7 @@ export async function startService({ place, version, settings, harnesses = new M
     void members.close().finally(() => {
       server.close(() => finish(why))
       for (const socket of connections) {
-        if (why === 'restart' || why === 'copy') send(socket, { brigade: 'bye' })
+        if (why === 'restart' || why === 'copy') send(socket, { brigade: 'bye', ...(socket === starter ? { start: true } : {}) })
         socket.end()
       }
       setTimeout(() => connections.forEach(socket => socket.destroy()), GOODBYE_MS).unref()
@@ -337,6 +348,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   const started = printOf()
+  ownBuild = started
   let lastPrint = started
   copyLooks = setInterval(() => {
     const print = printOf()

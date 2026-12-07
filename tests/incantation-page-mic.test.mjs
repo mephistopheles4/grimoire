@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { ask, main, pickSource, readChannel, say } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
-import { messageOf, micPath, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
+import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { levelsPath, readSettings } from '../skills/incantation/scripts/lib.mjs';
 import { rig, texts, wait, tick, until } from './incantation-listen-fixture.mjs';
 
@@ -43,7 +43,7 @@ const WAV = (() => {
   return b;
 })();
 
-/** The test as the service, joined with run/phone's token. */
+/** The test as the service, joined with run/phone's token and pipe version 2 (docs/spec/0034, S8.2). */
 async function service(home) {
   const given = JSON.parse(readFileSync(phonePath(home), 'utf8'));
   const socket = connect(given.pipe);
@@ -59,14 +59,16 @@ async function service(home) {
         if (s.answer) socket.write(messageOf(s.answer, body.subarray(0, 4)));
       }
       if (type === 'x') s.stops.push(body.readUInt32BE(0));
-      if (type === 'm') s.mutes.push({ take: body.readUInt32BE(0), isMuted: body[4] === 1 });
+      // Version 2: `m` is about the page alone, `d` names its source (0, the page), and `a`/`r` carry no number.
+      if (type === 'm') s.mutes.push({ isMuted: body[0] === 1 });
       if (type === 'd') s.drops.push(body.readUInt32BE(0));
-      if (type === 'r') s.refusals.push(body.readUInt32BE(0));
-      if (type === 'a') s.accepts.push(body.readUInt32BE(0));
+      if (type === 'r') s.refusals.push(body.length);
+      if (type === 'a') s.accepts.push(body.length);
     },
     { max: 1 << 24 },
   );
   socket.write(messageOf('k', Buffer.from(given.token, 'hex')));
+  socket.write(messageOf('v', Buffer.from([2])));
   s.send = (type, body) => socket.write(messageOf(type, body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8')));
   return s;
 }
@@ -84,7 +86,7 @@ async function pageRig(t, options = {}) {
   // Each 20 ms frame moves the test's clock 20 ms.
   r.page = (amp, n = 1) => {
     for (let i = 0; i < n; i++) {
-      s.send('s', frame(amp));
+      s.send('s', Buffer.concat([numberOf(0), frame(amp)]));
       r.t += 20;
     }
   };
@@ -230,13 +232,13 @@ test('claim 3: a page that sends nothing for the quiet time is let go with d, an
   const { r, s } = await pageRig(t, { knobs: { phoneQuietMs: 300 } });
   await takes(r, s);
   for (let i = 0; i < 6; i++) {
-    s.send('s', Buffer.alloc(640)); // the page's own mute sends silence
+    s.send('s', Buffer.concat([numberOf(0), Buffer.alloc(640)])); // the page's own mute sends silence
     await tick(100);
   }
   assert.equal(r.recorder.spawned.length, 1, 'silence keeps the page held');
   await until(() => r.recorder.spawned.length === 2, 'no frame for the quiet time hands the mic back to ffmpeg', 3000);
   await until(() => s.drops.length === 1, 'the service is told', 2000);
-  assert.deepEqual(s.drops, [1], 'with the take\'s number');
+  assert.deepEqual(s.drops, [0], 'with the page\'s number, 0');
   assert.equal(await r.status(), 'listening\n');
 });
 
@@ -255,7 +257,7 @@ test('claims 3 and 5: a mute the person set holds through the take and the hand-
   await takes(r, s);
   assert.equal(await r.status(), 'muted\n', 'the take keeps the mute');
   await until(() => s.mutes.length === 1, 'the service is told the mute holds', 2000);
-  assert.deepEqual(s.mutes, [{ take: 1, isMuted: true }]);
+  assert.deepEqual(s.mutes, [{ isMuted: true }]);
   s.send('l');
   await until(() => r.recorder.spawned.length === 2, 'ffmpeg opens again', 2000);
   assert.equal(await r.status(), 'muted\n', 'the hand-back keeps the mute');
@@ -270,39 +272,51 @@ test('claim 5: mute and unmute words from the page do what they do from ffmpeg',
   await until(async () => (await r.status()) === 'listening\n', 'the page\'s unmute word unmutes: they are the owner\'s words', 2000);
 });
 
-test('claim 4: a phone takes the mic from the page; when it leaves the listener mutes; unmute opens ffmpeg, and the page takes it again', async t => {
-  const { r, s } = await pageRig(t);
+test('0034 revision 15, claim 4: a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and the phone leaving mutes nothing', async t => {
+  const { r, s } = await pageRig(t, { engineOptions: { text: texts('From the page.', 'From Ana.') } });
   await takes(r, s);
-  s.send('t', TAG);
-  await until(() => r.mic() === 'phone\n', 'the phone holds the mic', 2000);
+  s.send('o', Buffer.concat([numberOf(1), Buffer.from(TAG)]));
+  await tick(100);
+  assert.equal(r.mic(), 'page\n', 'the page is still the PC\'s mic');
   assert.equal(r.recorder.spawned.length, 1, 'ffmpeg stays closed');
-  s.send('g'); // the page may not take it from a phone
-  await until(() => s.refusals.length === 1, 'the page\'s take is refused', 2000);
-  assert.deepEqual(s.refusals, [3], 'with the number of its take');
-  assert.equal(r.mic(), 'phone\n');
-  s.send('l');
-  await until(async () => (await r.status()) === 'muted\n', 'the phone leaving mutes', 2000);
-  assert.equal(r.mic(), 'left\n');
-  s.send('g'); // nor while the phone's mute holds and ffmpeg is closed
-  await until(() => s.refusals.length === 2, 'refused again', 2000);
-  assert.equal(await ask(readChannel(r.home), 'unmute', 1000), 'mic-unmuted\n');
-  await until(() => r.recorder.spawned.length === 2, 'unmute opens ffmpeg', 2000);
-  assert.equal(r.mic(), null, 'micFrom reads pc');
-  // no sound pushed: the reopened ffmpeg need not prove itself again (S4.1 is checked once)
-  const kills = r.recorder.signals.length;
-  s.send('g');
-  await until(() => r.mic() === 'page\n', 'run/mic names the page', 2000);
-  await until(() => r.recorder.signals.length === kills + 1, 'the page takes the mic from the reopened ffmpeg, which closes', 2000);
-  // The accept comes down the pipe after run/mic is written, so it is waited for, not read at once (GRIM-296).
-  await until(() => s.accepts.length === 2, 'the service is told the take is taken', 2000);
-  assert.deepEqual(s.accepts, [1, 3], 'each take is answered with its number; the refused ones used none');
+  r.pageTurn();
+  await tick(150);
+  const first = await wait(r.home);
+  assert.match(first, /^Heard: "From the page\."$/m);
+  assert.doesNotMatch(first, /^from /m, 'the page\'s words are the owner\'s own');
+  const tone = amp => {
+    const b = Buffer.alloc(960);
+    for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+    return b;
+  };
+  const fromPhone = (amp, n) => {
+    for (let i = 0; i < n; i++) {
+      s.send('s', Buffer.concat([numberOf(1), tone(amp)]));
+      r.t += 30;
+    }
+  };
+  fromPhone(1000, 34);
+  fromPhone(3163, 15);
+  fromPhone(1000, 15);
+  await tick(150);
+  const second = await wait(r.home);
+  assert.match(second, /^from \[voice from Ana on "Kitchen"\]$/m);
+  assert.match(second, /^Heard: "From Ana\."$/m);
+  s.send('c', numberOf(1));
+  await tick(100);
+  assert.doesNotMatch(await r.status(), /muted/, 'a phone closing mutes nothing');
+  assert.equal(r.mic(), 'page\n');
+  s.send('g'); // a g again while the page holds is refused, and the page holds on
+  await until(() => s.refusals.length === 1, 'answered', 2000);
+  assert.deepEqual([s.accepts, s.refusals], [[0], [0]], 'each answer with no body');
+  assert.equal(r.mic(), 'page\n');
 });
 
 test('claim 13: with pageMic off the listener refuses g, and ffmpeg keeps the mic', async t => {
   const { r, s } = await pageRig(t, { settings: { pageMic: false } });
   s.send('g');
   await until(() => s.refusals.length === 1, 'the take is refused', 2000);
-  assert.deepEqual(s.refusals, [1]);
+  assert.deepEqual(s.refusals, [0], 'an r with no body');
   await tick(100);
   assert.equal(r.recorder.killed, false, 'ffmpeg still holds the mic');
   assert.equal(r.mic(), null);
@@ -328,17 +342,15 @@ test('S4.1: a g before ffmpeg has given any sound is refused, so a listener with
   assert.equal(await l.done, 'mic');
 });
 
-test('S5.3: a refused g is no take: the phone that holds the mic keeps its take number', async t => {
-  const { r, s } = await pageRig(t, { knobs: { phoneQuietMs: 300 } });
-  s.send('t', TAG);
-  await until(() => r.mic() === 'phone\n', 'the phone holds the mic', 2000);
-  // No `m` here: the person's mute at the PC never holds over a phone (docs/spec/0034, S8.3, revision 13).
+test('S5.3: a refused g changes nothing for an open phone mic, and d names each source by its number', async t => {
+  const { r, s } = await pageRig(t, { settings: { pageMic: false }, knobs: { phoneQuietMs: 300 } });
+  s.send('o', Buffer.concat([numberOf(4), Buffer.from(TAG)]));
   s.send('g');
   await until(() => s.refusals.length === 1, 'refused', 2000);
-  assert.deepEqual(s.refusals, [2], 'r names the number the take would have had');
   assert.deepEqual(s.accepts, [], 'a refused take is answered only with r');
   await until(() => s.drops.length === 1, 'the phone goes quiet and is dropped', 3000);
-  assert.deepEqual(s.drops, [1], 'd still names the phone\'s own take');
+  assert.deepEqual(s.drops, [4], 'd names the phone by its own number');
+  assert.equal(r.recorder.killed, false, 'ffmpeg keeps the PC\'s mic throughout');
 });
 
 test('S5.3: a g with a body closes the pipe, and takes nothing', async t => {

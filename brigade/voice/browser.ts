@@ -14,7 +14,7 @@ import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
 import { askStart, readMic, readMicFrom, readPageMic, readSpoken, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
-import { knowsPage } from '../service/phone-sound.ts'
+import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
 import { refusalOf } from '../service/seats.ts'
 import { openWeb } from '../service/web.ts'
@@ -236,7 +236,9 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
     if (isHolders) add()
     // Whose mic is heard, for the page's take (0044, S4.2), and whether its port is not the kept one (S7.2). Neither goes to a phone.
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own } }
+    // The listener's pipe version is not this service's (docs/spec/0034-incantation-from-a-phone.md, S8.2, claim 19): every page says so.
+    const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions } }
   }
 
   /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */

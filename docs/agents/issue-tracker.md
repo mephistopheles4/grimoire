@@ -60,7 +60,9 @@ boundaries first.
 - **Workflow states:** move states autonomously with `save_issue` as under
   [Workflow states](#workflow-states) (and add a comment when setting `Done` or
   `Canceled`).
-- **Names:** an item is `GRIM-<n>`. Its PR is titled `GRIM-<n>: ...`. Public
+- **Names:** an item is `GRIM-<n>`. Its PR is titled as a Conventional Commit with the id as its scope, such as
+  `fix(GRIM-<n>): ...` or `feat(GRIM-<n>): ...`; `pr-title` fails any other
+  title, and only the owner adds `!` (spec 0040). Public
   text cites the id with no link.
 - **Sign what you post** with your session's short label, such as `build-12`,
   never a path, a session id or a link.

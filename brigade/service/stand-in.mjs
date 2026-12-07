@@ -109,6 +109,8 @@ export async function connect({ address }, hello, { check } = {}) {
   const socket = net.connect(address);
   const waiting = new Map();
   const told = [];
+  /** The same, whole, as the service sent each. */
+  const controls = [];
   const notified = [];
   /** Every line the service sent, control lines and answers, in order. */
   const lines = [];
@@ -120,6 +122,7 @@ export async function connect({ address }, hello, { check } = {}) {
       lines.push(message);
       if (message.brigade) {
         told.push(message.brigade);
+        controls.push(message);
         // A shim's part in a renewal (spec 0048, S5.3), when the test gives one; with none, no answer.
         if (message.brigade === 'check' && check) void Promise.resolve(check(message)).then(ok => ok !== undefined && socket.write(`${JSON.stringify({ brigade: 'checked', ok })}\n`));
         return done();
@@ -139,6 +142,7 @@ export async function connect({ address }, hello, { check } = {}) {
     /** What the service said of itself: `welcome`, `waits` or `bye`, and the renewal's `renew` and `check`. */
     told,
     lines,
+    controls,
     /** The notifications the service sent, by method. */
     notified,
     tools: async () => (await ask('tools/list')).tools.map(tool => tool.name),

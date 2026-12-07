@@ -1,36 +1,30 @@
-# The release after the merge (spec 0040, S6 and S7).
+# The release pull request, by release-please (spec 0040, S6 and S7).
 #
-# Pull requests never move the version (rule 5 of scripts/check.mjs). After
-# each push to main this job counts every first-parent commit since the last
-# release, takes the highest `release:` label among their pull requests, and
-# commits the next version into the three plugin manifests, and into each
-# changed plugin under plugins/, as one commit that GitHub signs as the app.
+# After each push to main, googleapis/release-please-action reads the
+# Conventional Commit subjects since the last release (each one a squashed pull
+# request's title, which pr-title.yml holds) and keeps one release pull request
+# open that moves the version in the three plugin manifests and in
+# .release-please-manifest.json. Merging that pull request, through the queue
+# like any other, is the release: release-please then tags it and makes a
+# GitHub release. Its config is release-please-config.json.
 #
-# **No loop.** The release commit's own push starts this job again, and that
-# run finds an empty range and releases nothing. No `if:` on the actor: an app
-# that merges pull requests would skip a real release.
+# **The workflow's own token, nothing stored.** No app, no key, no secret, no
+# environment, and no bypass of the main ruleset: the token cannot push to
+# main, so a release reaches main only as a pull request someone merges.
 #
-# **Nothing lost.** One run at a time, and a run in progress is never
-# cancelled. GitHub cancels a run waiting behind another when a newer one
-# arrives; the newer run's range starts at the last release, so it covers the
-# cancelled one. A run whose commit is no longer main's head stops with a note.
+# **The required checks, by hand.** A pull request the workflow's own token
+# opens or updates starts no workflow, so the `checks` job starts check, scan,
+# audit and pr-title on release-please's branch itself (workflow_dispatch,
+# which this token may start).
 #
-# **A dry run until the owner signs off.** With the variable
-# RELEASE_APP_CLIENT_ID unset the job plans, prints the version and the pull
-# requests, and writes nothing (spec 0040, S8).
+# **Two jobs.** `release` holds contents, pull-requests and issues write, for
+# release-please's branch, pull request, labels, tag and release; `checks`
+# holds only actions write and pull-requests read. Neither runs a setup
+# action, and only `checks` checks out code.
 #
-# **On the publishing path.** This is the one workflow that writes to main. The
-# job's own token is read-only; the app token is minted only for the commit
-# step, with `contents: write` and nothing else, so it cannot touch a workflow
-# file; the commit step also refuses a token from any app but the pinned one,
-# which guards against a wrong setting, not an attacker. The app's key and
-# client id live in the environment `release`, which only main may deploy to,
-# so a workflow on another branch cannot read them. The main ruleset lets that
-# app past its pull request rule (the owner's setting).
+# **The owner's setting.** Opening the pull request needs "Allow GitHub Actions
+# to create and approve pull requests" in the repository's Actions settings.
 # docs/security/threat-model.md records the crossing.
-#
-# **By hand**, on main only, to release after the owner fixes a label that
-# blocked a range (spec 0040, S5).
 
 name: release
 
@@ -49,43 +43,28 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    environment: release
     permissions:
-      contents: read
-      pull-requests: read
-      issues: read
+      contents: write
+      pull-requests: write
+      issues: write
     steps:
-      # fetch-depth: 0, because the plan walks main's history back to the last
-      # release. persist-credentials: false: git only reads here, and the
-      # commit goes through the API.
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  checks:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          check-latest: true
-      - name: Plan the release
-        id: plan
+      - name: Start the required checks on the release pull request
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          OWNER_ID: ${{ github.repository_owner_id }}
-        run: node scripts/release.mjs plan
-      - name: Dry run
-        if: steps.plan.outputs.release == 'true' && vars.RELEASE_APP_CLIENT_ID == ''
-        run: echo "dry run — RELEASE_APP_CLIENT_ID is not set, so nothing was written (spec 0040, S8)"
-      - name: Mint the app token
-        id: token
-        if: steps.plan.outputs.release == 'true' && vars.RELEASE_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Commit the release
-        if: steps.token.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          APP_SLUG: ${{ steps.token.outputs.app-slug }}
-        run: node scripts/release.mjs commit
+        run: node scripts/release.mjs dispatch

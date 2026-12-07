@@ -339,6 +339,10 @@ export const RESTART_SAYS = {
     `The Brigade service is version ${version}, and ${newer ? `version ${newer}` : 'a newer copy'} is installed. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
   now: (newer: string | undefined, ends: string): string =>
     `The Brigade service restarts now${newer ? ` as version ${newer}` : ''}. ${ends} Your next call reaches the new service.`,
+  /** The caller's copy is another build of the running version: nothing says which is newer, so it restarts only on confirm (GRIM-300). */
+  askBuild: (version: string, ends: string): string =>
+    `The Brigade service is version ${version}, and this chat's copy of the plugin is another build of that version. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
+  nowBuild: (ends: string): string => `The Brigade service restarts now from this chat's copy. ${ends} Your next call reaches the new service.`,
 } as const
 
 /** Why a member failed. */

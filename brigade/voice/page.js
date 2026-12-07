@@ -416,8 +416,16 @@
         multi?.button(),
         signButton('stop', 'Stop voice', stop, {})),
       multi?.notice(),
+      versionsLine(),
       pageMicLine(),
       noteAt('mutes'), noteAt('stop'));
+  }
+
+  // A copy of VERSIONS_LINE in brigade/mic-view.ts: keep them the same.
+  const VERSIONS = 'Voice and the Brigade service are from different versions. Stop voice and start it again.';
+  /** The listener and the service speak different pipe versions (docs/spec/0034, S8.2, claim 19): on the PC's page and every phone's. */
+  function versionsLine() {
+    return view.versions === true && h('p', { key: 'versions', class: 'small bad', role: 'status' }, VERSIONS);
   }
 
   /** Whether this page holds the mic, or why not, and what to do (0044, S4.2 and S7.2). */

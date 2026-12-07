@@ -88,8 +88,9 @@ test('claim 16: warm loads Parakeet and the Phonon worker once; transcribe and s
     const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn(calls) });
     const ms = await engine.warm();
     assert.ok(Number.isInteger(ms));
-    assert.equal(log.filter(l => l[0] === 'asr').length, 1);
-    assert.equal(log.filter(l => l[0] === 'decode').length, 1);
+    // One recognizer in each of the two workers, each warmed once (docs/spec/0034, S8.3).
+    assert.equal(log.filter(l => l[0] === 'asr').length, 2);
+    assert.equal(log.filter(l => l[0] === 'decode').length, 2);
     assert.equal(calls.length, 1);
     assert.equal(await engine.transcribe(Buffer.alloc(3200)), 'hello there');
     const wav = await engine.synthesize('Okay.');
@@ -110,7 +111,7 @@ test('claim 16: no provider but cpu is ever passed, and no PATH is changed', asy
     const engine = makeEngine({ profile: 'everly', home: f.home, load: () => fakeAddon(log), spawn: fakeSpawn() });
     await engine.warm();
     const providers = JSON.stringify(log.filter(l => l[0] === 'asr'), (k, v) => v);
-    assert.deepEqual([...providers.matchAll(/"provider":"([a-z]+)"/g)].map(m => m[1]), ['cpu']);
+    assert.deepEqual([...providers.matchAll(/"provider":"([a-z]+)"/g)].map(m => m[1]), ['cpu', 'cpu'], 'one recognizer in each worker');
     assert.equal(process.env.PATH, before);
     for (const name of ['cuda', 'CUDA', 'Ollama']) assert.ok(!providers.includes(name));
   } finally {

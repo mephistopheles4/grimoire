@@ -218,15 +218,6 @@
     },
     {
       "skill": "incantation",
-      "path": "scripts/engines/sherpa.mjs",
-      "reason_code": "static_parse_limit",
-      "analyzers": [
-        "static_patterns_tool_misuse"
-      ],
-      "reason": "The local speech engine: it loads the sherpa-onnx addon from the runtime folder and runs Parakeet to hear and Phonon to speak. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. Read by hand on 2026-11-22 (GRIM-36): the file holds no rm, del or erase in any spelling, no eval, no Function constructor and no shell string; it starts one program, the runtime's own Python for the Phonon worker, with an argument list, shell false, the state folder as its working folder and a named environment, and it deletes no file and opens no network connection. Re-read on 2026-11-23 (issue 674): the health check asks the runtime check for installed parts and the worker starts cleanly; adds no removal, no program start, no eval, no shell string and no network connection. Re-read on 2026-11-27 (GRIM-78): retires OfflineTts/Kokoro, requires all six unified runtime parts plus the platform Python executable in health() and profiles(), and serves Phonon voices from VOICES; still starts only the Phonon Python worker with no shell and named environment, and deletes no file."
-    },
-    {
-      "skill": "incantation",
       "path": "scripts/runtime/install.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [

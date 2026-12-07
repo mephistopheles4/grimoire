@@ -26,6 +26,9 @@ export function copyPrint(folder: string): string {
   return hash.digest('hex')
 }
 
+/** Whether a shim's hello gives a print as `copyPrint` makes one. Any other text is dropped. */
+export const isPrint = (print: unknown): print is string => typeof print === 'string' && /^[0-9a-f]{64}$/.test(print)
+
 /** The longest text that is read as a version. */
 const MAX_VERSION = 20
 

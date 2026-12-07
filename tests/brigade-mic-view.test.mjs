@@ -4,8 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BARS, EASE_STEPS, FRESH_MS, HUES, WORDS, bars, colorAt, commandFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor } from '../brigade/mic-view.ts';
-import { micPath } from '../skills/incantation/scripts/phone.mjs';
+import { BARS, EASE_STEPS, FRESH_MS, HUES, WORDS, bars, colorAt, commandFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
+import { micPath, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 
 const NOW = 1_700_000_000_000;
 const ROW = '000012345678765432100000';
@@ -79,6 +79,17 @@ test('0034 S8.3, claim 7: once the phone left, the band says how to get the PC\'
   assert.equal(micNote('page'), null, 'the page that holds the mic gets no line');
   assert.equal(micNote(''), null);
   assert.equal(micNote(undefined), null);
+});
+
+test('0034 S8.2, claim 19: the band says the versions differ from the word the listener writes in run/voices, and nothing for any other', () => {
+  const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
+  assert.equal(voicesFile(home), voicesPath(home), 'the band reads the file the listener writes');
+  const line = 'Voice and the Brigade service are from different versions. Stop voice and start it again.';
+  assert.equal(voicesNote('mismatch\n'), line);
+  assert.equal(voicesNote('heard\nmismatch\n'), line, 'among the other words');
+  assert.equal(voicesNote('heard\n'), null);
+  assert.equal(voicesNote('mismatched\n'), null);
+  assert.equal(voicesNote(undefined), null);
 });
 
 test('the home is an absolute path of sane length from the engine\'s environment, the profile first', () => {
