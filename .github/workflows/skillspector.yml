@@ -44,9 +44,7 @@ on:
   # account that offers one; then the ruleset's required job runs for each
   # merge group too.
   merge_group:
-  # The release job starts it by hand on release-please's branch, whose push
-  # and pull request, made with the workflow's own token, start no workflow (spec 0040,
-  # S6).
+  # By hand, on any branch.
   workflow_dispatch:
 
 permissions:

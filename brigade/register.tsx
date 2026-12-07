@@ -66,6 +66,7 @@ import {
   probeHost,
   windowsEnv,
   rowMove,
+  isMemberId,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
@@ -2390,7 +2391,9 @@ async function setRoster($: EngineInterface, e: Record<string, unknown>, signal:
     await $.fs.write(placed.file, text.value)
     // Only now does the pane change: it redraws at once, and the 5 s poll
     // stays the reader for changes made elsewhere.
-    onLead = { sid: at.id, members: onLeadMembers(value.cards) }
+    // Each waiting card's member id, from the records the pane's last poll read, else the one its bgId holds (GRIM-298).
+    const writtenAt = await $.clock.now()
+    onLead = { sid: at.id, members: onLeadMembers(value.cards, c => memberOf(c, members, writtenAt)?.id ?? c.bgId) }
     await update($, roster, () => value)
     await update($, rosterError, () => '')
     pruneWaitDismissed(value.cards, await movesOf($))
@@ -3762,10 +3765,11 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (card === undefined) return refuseStop('title: no roster card has this title', 'Call again with the title of a card as the roster shows it.')
   // A poll that could not read every record may have missed this card's member.
   if (membersUnread) return refuseStop("records: the Brigade service's records were not read yet", 'Call again in a moment.')
-  // The member as the pane's last poll read its record: by the card's bgId, which is read and never written, else by its title.
+  // The member as the pane's last poll read its record: by the member id or older job id the card's bgId holds, else by its title.
   const member = memberOf(card, members, await $.clock.now())
   // A card that names a background session by a job id alone has no member the service knows: the service stops only by a job id it kept.
-  if (member === undefined && card.bgId !== undefined) return refuseStop(BG_ONLY, BG_ONLY_NEXT)
+  // A member id in bgId (GRIM-298) is not a job id: with no record it has no member, as below.
+  if (member === undefined && card.bgId !== undefined && !isMemberId(card.bgId)) return refuseStop(BG_ONLY, BG_ONLY_NEXT)
   if (member === undefined) return refuseStop('member: no member of the Brigade service is on this card', "Call again with the title of a member's card, or tell the owner.")
   // The pane's host rule, as for the start.
   if (!(await hostTold($))) return refuseStop('host: the host could not be told, so nothing is stopped', AGAIN_NEXT)
@@ -4129,6 +4133,9 @@ const LOG_CAUGHT = {
 const owedRoster = { owed: false }
 const landed = (r: unknown) => !(typeof r === 'object' && r !== null && 'deny' in r)
 // A send that reached its member: not refused, no error and no `success: false`.
+/** The Brigade service's `send`, as this plugin's MCP server names it to the lead. */
+const SERVICE_SEND = 'mcp__plugin_grimoire_brigade__send'
+
 const delivered = (r: unknown) => {
   const a = r as { isError?: unknown; result?: { success?: unknown } } | undefined
   return landed(r) && a?.isError !== true && a?.result?.success !== false
@@ -4479,8 +4486,9 @@ export const register: Register = on => {
   // the turn's end (the writer's turn.complete hook, above) adds one fixed
   // note if the last send or decision came after the last set_roster. It
   // reminds only, never writes the roster. First, a lead's send to a name that
-  // lists twice is readdressed to its row on this machine, or refused
-  // (send.ts, GRIM-41); a listing that fails passes the send on as sent, and
+  // lists twice is refused (send.ts, GRIM-41); the hook never rewrites the
+  // send's input, which auto mode judges (GRIM-298). A listing that fails
+  // passes the send on as sent, and
   // the engine judges the name. After that, a lead's message to a member idle
   // for over an hour is refused (send.ts, GRIM-86) unless it opens with the wake
   // line (GRIM-87); no usable time passes it
@@ -4488,13 +4496,11 @@ export const register: Register = on => {
   // `.catch` on this hook: a retry of a failed send would send the message
   // twice.
   on('tool.call', { tool: SEND_TOOL }, async ($, e, next) => {
-    let call = e
     try {
       const to = (e as { to?: unknown }).to
       if (e.agentId === undefined && timers.length > 0 && needsListing(to)) {
         const found = await resolveListed(to, async cursor => (await $.tool.call({ tool: 'ListAgents', ...(cursor === undefined ? {} : { cursor }) })).result)
         if (found.deny !== undefined) return { deny: found.deny }
-        if (found.to !== undefined) call = { ...e, to: found.to }
       }
     } catch {
       // The send goes on as sent.
@@ -4510,13 +4516,26 @@ export const register: Register = on => {
     } catch {
       // The send goes on as sent.
     }
-    const r = await next(call)
+    const r = await next(e)
     try {
       if (e.agentId === undefined && sendsMessage(e)) {
         if (timers.length > 0) tally(owedRoster, 'send')
         if (delivered(r)) onLead = { ...onLead, members: stillOnLead(onLead.members, e) }
         if (timers.length > 0 && delivered(r)) sentTo(watch, loadedCards, quietRows, (e as { to?: unknown }).to, await $.clock.now())
       }
+    } catch {
+      // The send goes on unchanged.
+    }
+    return r
+  })
+
+  // The lead's message to a member the service runs, by the service's own
+  // `send` (GRIM-298): a delivered one ends that member's waiting line, as a
+  // message tool send does. The call goes on unchanged.
+  on('tool.call', { tool: SERVICE_SEND }, async ($, e, next) => {
+    const r = await next(e)
+    try {
+      if (e.agentId === undefined && delivered(r)) onLead = { ...onLead, members: stillOnLead(onLead.members, e) }
     } catch {
       // The send goes on unchanged.
     }

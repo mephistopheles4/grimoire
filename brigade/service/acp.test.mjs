@@ -20,6 +20,7 @@ import { FAILED as FAILED_TEXT, FAILED_NEXTS, REFUSALS as REFUSALS_TEXT } from '
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { connect, request, whyOf } from './stand-in.mjs';
+import { isRunning, untilEnded, until as wait } from './wait.mjs';
 import { REFUSALS, refusalText } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -116,17 +117,7 @@ const records = () =>
   });
 const recordOf = (name = 'worker') => records().find(record => record.name === name);
 const isLocked = (name = 'worker') => new RegExp(`/${name}\\n(?:(?!\\n\\n)[^])*\\nlocked`).test(`${git(folder, 'worktree', 'list', '--porcelain')}`);
-const isRunning = pid => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
-async function until(what, holds) {
-  for (const end = Date.now() + 20000; Date.now() < end; await new Promise(done => setTimeout(done, 30))) if (await holds()) return;
-  assert.fail(`timed out waiting until ${what}`);
-}
+const until = (what, holds) => wait(holds, what, 20000);
 const becomes = (state, name) => until(`it is ${state}`, () => recordOf(name)?.state === state);
 
 test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
@@ -224,7 +215,8 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.deepEqual(kept(), ['Hello.', 'Ready.', 'Bye.']);
 
   assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
-  assert.deepEqual([isRunning(first.pid), isLocked(), existsSync(worktree)], [false, false, true]);
+  assert.deepEqual([isLocked(), existsSync(worktree)], [false, true]);
+  await untilEnded(first.pid, 'the stopped agent has ended');
   assert.match(await run(lead), /^Refused: name: a worktree folder with this name exists/);
   git(folder, 'worktree', 'remove', '--force', worktree);
   assert.match(await run(lead), /^Refused: name: a branch with this name exists/);
@@ -257,8 +249,10 @@ test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel 
   assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true });
   assert.equal(burn.length, 30);
   assert.equal(burn.reduce((sum, tokens) => sum + tokens, 0), 500);
-  assert.ok(!JSON.stringify(recordOf()).includes('35000'), 'usage stays in memory for the panel');
-  assert.doesNotMatch(await lead.call('read', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } }), /35000|gpt-test/);
+  // The figure as a value, never as a substring: the record holds millisecond times and pids that can contain it (GRIM-262). A pid is left out: one can be 35000.
+  const leaves = value => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, field]) => (key === 'pid' ? [] : leaves(field))) : [value]);
+  assert.ok(!leaves(recordOf()).some(value => String(value) === '35000'), 'usage stays in memory for the panel');
+  assert.doesNotMatch(await lead.call('read', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } }), /\b35000\b|gpt-test/);
   const other = { ...meta, [conversation]: '0a1b2c3d-0000-4000-8000-00000000000b' };
   const otherView = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: other });
   assert.deepEqual(otherView.structuredContent.cards, []);
@@ -269,7 +263,8 @@ test('S4.3: a start that cannot make its worktree, or whose agent does not open,
   const lead = await connect(at, { folder });
   plan({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
   assert.match(await run(lead, { name: 'a' }), /^Refused: the harness did not start it: the owner may have to sign in/);
-  assert.deepEqual([recordOf('a').state, recordOf('a').reason, isLocked('a'), isRunning(seen()[0].pid)], ['failed', 'signIn', false, false]);
+  assert.deepEqual([recordOf('a').state, recordOf('a').reason, isLocked('a')], ['failed', 'signIn', false]);
+  await untilEnded(seen()[0].pid, 'the agent that was not signed in has ended');
 
   git(folder, 'remote', 'set-head', 'origin', '--delete');
   git(folder, 'config', 'remote.origin.followRemoteHEAD', 'never');
@@ -420,7 +415,8 @@ test('claim 38: a stop during the pause ends it at once, and no prompt goes out'
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.match(await starting, /^Refused: /);
   assert.ok(Date.now() - before < 45000);
-  assert.deepEqual([prompts(), isRunning(seen()[0].pid), isLocked()], [[], false, false]);
+  assert.deepEqual([prompts(), isLocked()], [[], false]);
+  await untilEnded(seen()[0].pid, 'the stopped agent has ended');
 });
 
 const OPTIONS = [
@@ -862,7 +858,8 @@ test('claim 42: what a Codex member left in its temp folder stays, and a link sw
   await lead.call('stop', { member: 'worker' });
   assert.equal(readdirSync(outside).length, names.length, 'nothing outside is gone');
   await until('the program that outlived it has swapped again', isLink);
-  assert.deepEqual([isRunning(agent), isRunning(survivor)], [false, true]);
+  await untilEnded(agent, 'the agent has ended');
+  assert.ok(isRunning(survivor), 'the program that outlived it is still there');
   process.kill(survivor, 'SIGKILL');
   await until('it has ended', () => !isRunning(survivor));
   // On Windows a killed program can still finish its last rename or unlink after it reads as
@@ -897,7 +894,8 @@ for (const [what, planned] of [
     await serve(harnessesOf({ codex: command }));
     const lead = await connect(at, { folder });
     assert.equal(await run(lead, { harness: 'codex' }), 'Refused: its harness did not take the mode its members start in.');
-    assert.deepEqual([recordOf().state, recordOf().reason, prompts(), isRunning(seen()[0].pid), isLocked(), existsSync(tempOf('worker'))], ['failed', 'mode', [], false, false, false]);
+    assert.deepEqual([recordOf().state, recordOf().reason, prompts(), isLocked(), existsSync(tempOf('worker'))], ['failed', 'mode', [], false, false]);
+    await untilEnded(seen()[0].pid, 'the refused agent has ended');
     // Spec 0022, claim 9: its chat is known as a member's before anything was said in it.
     assert.equal(recordOf().session, 'session-1');
   });
@@ -931,7 +929,7 @@ test('claim 29: a service that stops ends its ACP members, one that will not end
   await until('the other is starting', () => recordOf('late'));
   await service.close();
   assert.deepEqual([recordOf().state, recordOf('late').state], ['stopped', 'stopped']);
-  for (const { pid } of seen().filter(line => line.pid)) assert.equal(isRunning(pid), false);
+  await untilEnded(seen().flatMap(({ pid }) => pid ?? []), 'every agent has ended');
   assert.deepEqual([isLocked(), isLocked('late')], [false, false]);
   assert.equal(got('session/cancel').length >= 1, true);
 });
@@ -952,7 +950,8 @@ test('claim 29: a service told to end by a signal ends its members first', { ...
   const { lead, end } = await serveApart();
   await run(lead);
   await end('SIGTERM');
-  assert.deepEqual([recordOf().state, isRunning(seen()[0].pid)], ['stopped', false]);
+  assert.equal(recordOf().state, 'stopped');
+  await untilEnded(seen()[0].pid, 'the agent has ended with the service');
   // Spec 0031 C6: the service's entry point wrote why it ended.
   const ends = readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(line => line.what === 'signal');
   assert.deepEqual(ends.map(line => line.message), ['SIGTERM']);
@@ -1001,7 +1000,8 @@ test('claim 31: after a crash a stale member is failed and unlocked, and only th
   for (const name of ['worker', 'opening', 'a', 'b']) await becomes('failed', name);
   await becomes('stopped', 'd');
   assert.deepEqual(['worker', 'a', 'b', 'd'].map(name => recordOf(name).reason), ['crash', 'crash', 'crash', undefined]);
-  assert.deepEqual([pid, opening.child.pid, unstopped.pid, bystander.pid].map(isRunning), [false, false, false, true]);
+  await untilEnded([pid, opening.child.pid, unstopped.pid], 'what the crashed service left has ended');
+  assert.ok(isRunning(bystander.pid), 'the bystander is left alone');
   assert.deepEqual([isLocked(), recordOf().request], [false, undefined]);
   assert.equal(recordOf('c').state, 'idle', 'a service may still hold one whose heartbeat is fresh');
 });
@@ -1763,7 +1763,8 @@ test('0043 claim 8: stop cancels a Claude Code member, ends its program and thos
   assert.ok(isLocked());
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.equal(got('session/cancel').length, 1);
-  assert.deepEqual([isRunning(agent), isLocked()], [false, false]);
+  assert.equal(isLocked(), false);
+  await untilEnded(agent, 'the stopped agent has ended');
   // Windows has no process group, so there a program the agent left outlives it (as in claim 28).
   if (!WINDOWS) await until('the program under it has ended', () => !isRunning(helper));
   else if (isRunning(helper)) process.kill(helper, 'SIGKILL');

@@ -4,7 +4,6 @@
 
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
@@ -37,12 +36,9 @@ const frame = amp => {
   return b;
 };
 
-// macOS caps a unix socket path at 104 bytes, and the phone pipe's socket sits in the home's run folder, some 70 bytes below the temp folder.
-// So on darwin a temp folder over 32 bytes (the default one is longer) is swapped for /tmp; a short one, as a test sets in TMPDIR, is kept.
-export const shortTmp = () => {
-  const dir = tmpdir();
-  return process.platform === 'darwin' && dir.length > 32 ? '/tmp' : dir;
-};
+// The phone pipe's socket sits in the home's run folder, some 70 bytes below the temp folder: `shortTmp` keeps it under macOS's limit.
+import { shortTmp } from '../brigade/service/wait.mjs';
+export { shortTmp, until } from '../brigade/service/wait.mjs';
 
 export function makeHome(overrides = {}) {
   const home = mkdtempSync(join(shortTmp(), 'incantation-home-'));
@@ -195,27 +191,6 @@ export function heldRig(options = {}) {
 
 export const wait = home => ask(readChannel(home), 'wait', 5000);
 export const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
-
-// Polls `check` every 10 ms until it returns a truthy value, and returns it.
-// `check` may be async; `until` awaits it. A throw counts as not yet. On
-// reaching `ms` milliseconds it calls `check` once more, and only if that is
-// falsy too does it fail with `what` and the last error, if there was one.
-// `ms` has no default.
-export async function until(check, what, ms) {
-  const end = performance.now() + ms;
-  let failed;
-  for (;;) {
-    const last = performance.now() >= end;
-    try {
-      const value = await check();
-      if (value) return value;
-    } catch (e) {
-      failed = e;
-    }
-    if (last) throw new Error(`not within ${ms} ms: ${what}${failed ? ` (last error: ${failed.message})` : ''}`, { cause: failed });
-    await tick(Math.max(Math.min(end - performance.now(), 10), 0));
-  }
-}
 
 // The promise's value, or `late` once `ms` has passed. The limit's timer is
 // cleared when the race settles, so it keeps no test file alive.

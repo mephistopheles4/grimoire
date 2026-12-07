@@ -3,15 +3,12 @@
 // like the check.
 //
 //   node scripts/release.mjs title      the pull request title check (S4, S5)
-//   node scripts/release.mjs dispatch   start the required checks on the open
-//                                       release pull request (S6)
 //
 // release-please reads the squashed commit subjects on main, which are the
 // pull request titles, and keeps one release pull request open. This script
 // holds what it does not: every title is a Conventional Commit, only the
 // owner's account marks a major, only the release pull request moves the
-// version, and the required checks run on a pull request the workflow's own
-// token opened. Every input comes from the environment, which the workflows
+// version. Every input comes from the environment, which the workflows
 // fill through `env:`, never through `${{ }}` inside `run:`. The GitHub calls
 // go through makeApi, so tests/release.test.mjs replaces it and needs no
 // network.
@@ -36,9 +33,8 @@ export const RELEASE_BRANCHES = [RELEASE_BRANCH_PREFIX, `${RELEASE_BRANCH_PREFIX
 // the next version, so only the owner's account makes one (S5).
 export const RELEASE_CONFIG = 'release-please-config.json';
 
-// The workflows whose jobs the ruleset requires. A pull request the workflow's
-// own token opens or updates starts no workflow, so the release job starts
-// these by hand on its branch (S6).
+// The workflows whose jobs the ruleset requires (S3). Each also triggers on
+// merge_group and workflow_dispatch.
 export const RELEASE_CHECKS = ['check.yml', 'skillspector.yml', 'zizmor.yml', 'pr-title.yml'];
 
 // The types this repository uses, as the owner's stacks repository does.
@@ -148,7 +144,6 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
     files: n => get(`/repos/${repo}/pulls/${n}/files?per_page=100`),
     commit: sha => get(`/repos/${repo}/commits/${encodeURIComponent(sha)}`),
     pullsOf: sha => get(`/repos/${repo}/commits/${sha}/pulls?per_page=100`),
-    openPulls: branch => get(`/repos/${repo}/pulls?state=open&base=${encodeURIComponent(branch)}&per_page=100`),
     // A file's text at a commit, or null when it has none there.
     fileAt: async (path, sha) => {
       try {
@@ -158,9 +153,6 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
         if (e.status === 404) return null;
         throw e;
       }
-    },
-    dispatch: async (workflow, ref) => {
-      await call(`${base}/repos/${repo}/actions/workflows/${workflow}/dispatches`, { method: 'POST', body: JSON.stringify({ ref }), headers: { 'content-type': 'application/json' } });
     },
   };
 }
@@ -230,23 +222,6 @@ export async function versionMoveProblem({ api, repo, pull, read }) {
   return null;
 }
 
-// The required checks, started by hand on each open release pull request's
-// branch (S6). One refusal does not stop the rest; each is returned.
-export async function dispatchChecks({ api, repo, branch = 'main' }) {
-  const refs = ((await api.openPulls(branch)) ?? []).filter(p => isReleasePull(p, repo)).map(p => p.head.ref);
-  const failed = [];
-  for (const ref of refs) {
-    for (const w of RELEASE_CHECKS) {
-      try {
-        await api.dispatch(w, ref);
-      } catch (e) {
-        failed.push({ ref, workflow: w, status: e.status ?? null });
-      }
-    }
-  }
-  return { refs, failed };
-}
-
 // A manifest the check reads is a plain file in the checkout.
 export const readManifest = root => rel => {
   const path = join(root, ...rel.split('/'));
@@ -301,16 +276,7 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
     }
     return code;
   }
-  if (cmd === 'dispatch') {
-    const api = apiFor({ token: need('GITHUB_TOKEN'), repo });
-    const { refs, failed } = await dispatchChecks({ api, repo });
-    say(refs.length ? `Started ${RELEASE_CHECKS.join(', ')} on ${refs.join(', ')}.` : 'No release pull request is open.');
-    for (const f of failed) say(`Refused: GitHub would not start ${f.workflow} on ${f.ref}${f.status ? ` (${f.status})` : ''}.`);
-    if (!failed.length) return 0;
-    say('NEXT: start the refused workflows on that branch from the Actions tab, or run release.yml again by hand once the cause is fixed.');
-    return 1;
-  }
-  throw new Error('usage: node scripts/release.mjs title|dispatch');
+  throw new Error('usage: node scripts/release.mjs title');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
