@@ -1724,3 +1724,25 @@ test("0043 S9: a project's .mcp.json server that the owner has not approved for 
   assert.match(await runClaude(lead, { name: 'broken' }), /^Refused: .*\.mcp\.json/);
   assert.equal(recordOf('broken').state, 'failed');
 });
+
+test("0043 S9 and 0041: a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts no Remote Control", LIMIT, async t => {
+  const { lead, setup } = await claudeReady(t, { capabilities: RESUMES });
+  upstream('.mcp.json', JSON.stringify({ mcpServers: { unapproved: { command: 'u' } } }));
+  assert.match(await runClaude(lead), /^Started worker/);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const remotes = prompts().filter(text => text.startsWith('/remote-control')).length;
+
+  assert.match(await resumeOf(lead), RESUMED);
+  const [opened] = got('session/resume');
+  assert.deepEqual(opened.params._meta, got('session/new')[0].params._meta);
+  assert.deepEqual(opened.params._meta.claudeCode.options.settings.disabledMcpjsonServers, ['unapproved']);
+  assert.deepEqual(
+    seen()
+      .filter(line => line.pid !== undefined)
+      .map(({ claude }) => claude),
+    [setup.claude, setup.claude],
+  );
+  assert.equal(prompts().filter(text => text.startsWith('/remote-control')).length, remotes);
+});
