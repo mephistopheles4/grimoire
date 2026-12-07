@@ -112,7 +112,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 16);
+  assert.equal((await lead.tools()).length, 17);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
     assert.equal(tools.length, 14);
@@ -135,7 +135,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   assert.equal((await inside.tools()).length, 14);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 16);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 17);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 14);
@@ -769,7 +769,7 @@ test("0021 claim 13: an app's chat and a member get no seat, and a Claude Code s
 
 test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
-  const old = 'Brigade 0.0.0 is out of date: update the grimoire plugin, then restart Claude.';
+  const old = "This chat runs Brigade 0.0.0, older than the service's 0.0.1: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.";
   const copy = async who => JSON.parse(await who.call('status', { engine: { copy: true } }));
   // A shim from before the app's name was sent, after the service it first met was replaced.
   const nameless = await connect(at, { folder, version: '0.0.0' });
@@ -802,6 +802,9 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   const second = await seated(web, TWO, { name: '' });
   await run(first.lead, 'of-one');
   await run(second.lead, 'of-two');
+  harness.members.get('of-one').events.settings('gpt-test, medium');
+  harness.members.get('of-one').events.context(35432, 100000);
+  harness.members.get('of-two').events.context(99000, 100000);
   assert.equal(page.lead, ONE);
   // The second lead's link ended the first page.
   const now = await web.signIn();
@@ -813,6 +816,8 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   assert.deepEqual(drawn.cards.map(({ title, word, member }) => [title, word, member?.name]), [
     ['build-1', 'idle', undefined], ['left', 'working', 'left'], ['other', 'working', undefined], ['of-one', 'working', 'of-one'],
   ]);
+  assert.deepEqual(drawn.cards.map(({ settings, graph }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: 35432, full: 100000 }]);
+  assert.doesNotMatch(JSON.stringify(drawn.cards), /99000/);
   assert.deepEqual(drawn.todos.map(({ text, isDone, tickedAt }) => [text, isDone, tickedAt]), [[SECRET, false, 4000], ['Two', true, undefined]]);
   assert.deepEqual(drawn.autonomy, { level: 3, setAt: 3000, goal: 'GRIM-1' });
   assert.deepEqual([drawn.decisions.toReview.entry.id, drawn.decisions.flagged.map(({ id }) => id), drawn.decisions.counts.history], ['1', ['2'], 2]);
@@ -837,7 +842,7 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
 
   assert.equal(look.mock.callCount(), 0);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
-  assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat));
+  assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat) && !onDisk.includes('35432'));
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 

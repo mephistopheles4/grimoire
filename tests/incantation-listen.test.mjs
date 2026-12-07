@@ -13,7 +13,7 @@ import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
-import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, fakeEngine, fakePlayer, fakeRecorder, heldRig, rig, wait, tick, until, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
+import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, rig, wait, tick, until, within, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mjs';
 
 test('a turn goes through the engine and a waiter is told what was heard, with the timing and the ready line', async t => {
   const r = rig();
@@ -373,7 +373,7 @@ test('no file under the fixture home or the temp folder holds audio or heard tex
   const marker = `zq${Date.now()}heardmarker`;
   // The temp folder is this test's own for its length: other test files write to the shared one while it runs.
   // os.tmpdir() reads these on every call, so the rig, the listener and its child processes all use it.
-  const own = mkdtempSync(join(tmpdir(), 'incantation-own-tmp-'));
+  const own = mkdtempSync(join(shortTmp(), 'incantation-own-tmp-'));
   const saved = ['TMPDIR', 'TEMP', 'TMP'].map(name => [name, process.env[name]]);
   for (const [name] of saved) process.env[name] = own;
   t.after(() => {

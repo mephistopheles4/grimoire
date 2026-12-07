@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   callWords,
+  heardOf,
   homeOf,
   joinPending,
   listenScript,
@@ -59,6 +60,22 @@ test('turns that pile up go as one message, in order, joined by | then:', () => 
   assert.equal(joinPending(['[voice] Heard: "a" · plays 0']), '[voice] Heard: "a" · plays 0');
   assert.equal(joinPending(['[voice] Heard: "a" · plays 0', '[voice] Heard: "b" · plays 0']), '[voice] Heard: "a" · plays 0 | then: Heard: "b" · plays 0');
   assert.equal(joinPending(['[voice] a', '[voice] b', '[voice] c']), '[voice] a | then: b | then: c');
+});
+
+test('0034 S9.1, claim 13: a phone\'s words come under its tag, never under [voice] alone, joined or not', () => {
+  const out = 'from [voice from Ana on "Kitchen"]\nHeard: "check the \\"build\\""\ntiming: wait 1500 stt 200\nplays 0\n';
+  assert.equal(worthATurn(out), true);
+  assert.equal(relayText(out), '[voice from Ana on "Kitchen"] Heard: "check the \\"build\\"" · plays 0');
+  assert.deepEqual(heardOf(out), ['[voice from Ana on "Kitchen"] check the "build"']);
+  assert.equal(relayText('from [voice from the owner on "Pixel"]\nHeard: "yes"\n'), '[voice from the owner on "Pixel"] Heard: "yes"');
+  // A from line in any other shape is no speaker: the line is dropped from neither, and names no one.
+  assert.equal(relayText('from [voice] x\nHeard: "a"\n'), '[voice] from [voice] x · Heard: "a"');
+  // The PC's words after a phone's keep [voice], so they do not read as the phone's speaker's.
+  assert.equal(joinPending(['[voice from Ana on "Kitchen"] Heard: "a"', '[voice] Heard: "b"']), '[voice from Ana on "Kitchen"] Heard: "a" | then: [voice] Heard: "b"');
+  assert.equal(joinPending(['[voice] Heard: "a"', '[voice] Heard: "b"']), '[voice] Heard: "a" | then: Heard: "b"');
+  assert.equal(joinPending(['[voice] Heard: "a"', '[voice from Ana on "Kitchen"] Heard: "b"']), '[voice] Heard: "a" | then: [voice from Ana on "Kitchen"] Heard: "b"');
+  assert.equal(joinPending(['[voice] a', '[voice from Ana on "Kitchen"] b', '[voice] c', '[voice] d']), '[voice] a | then: [voice from Ana on "Kitchen"] b | then: [voice] c | then: d');
+  assert.deepEqual(heardOf('Heard: "a"\n'), ['[voice] a'], 'the PC\'s words keep [voice]');
 });
 
 test('only a delivery that is nothing but progress-due is the mod\'s to speak for', () => {

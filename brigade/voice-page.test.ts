@@ -3,6 +3,7 @@ import type { On } from 'claude-code'
 
 import { levelsFile, startFile } from './mic-view.ts'
 import { PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
+import { NO_HOLDER } from './voice-relay.ts'
 
 // The Incantation page in a browser, as the owner meets it in a chat
 // (docs/spec/0028-voice-page-in-a-browser.md): voice starts, the band is drawn, its button is
@@ -51,6 +52,10 @@ function world(on: On, { hasPane = false } = {}) {
     heard: [] as Record<string, unknown>[], // the heard calls the service got, without the config folder
     service: 'answers' as 'answers' | 'errs' | 'throws' | 'gone', // how the service takes a heard call
     refuse: 0, // the engine refuses this many submits
+    holds: 'this chat' as 'this chat' | 'nobody' | 'another chat', // who holds voice in the service (0035, S3.9)
+    taking: true, // a `started` makes this chat the holder
+    startRefused: false, // the service refuses a `started`
+    order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
   }
   w.clock = mock.clock(on)
@@ -99,10 +104,20 @@ function world(on: On, { hasPane = false } = {}) {
     expect([e.server, e.tool, config]).toEqual([SERVER, 'status', CONFIG])
     if (voice.heard) {
       w.heard.push(voice.heard)
+      w.order.push(voice.heard.ended ? 'ended' : `heard ${voice.heard.text}`)
       if (w.service === 'throws') throw new Error('the service fell over')
+      if (w.holds !== 'this chat') {
+        const refused = w.holds === 'nobody' ? NO_HOLDER : 'heard: this connection and chat do not hold voice'
+        return { value: { content: [{ type: 'text', text: JSON.stringify({ refused }) }], isError: false } } as any
+      }
       return { value: { content: [{ type: 'text', text: w.service === 'errs' ? 'boom' : '{}' }], isError: w.service === 'errs' } } as any
     }
     w.asked.push(voice)
+    if (voice.started) {
+      w.order.push('started')
+      if (w.startRefused) return { value: { content: [{ type: 'text', text: JSON.stringify({ refused: 'session: not an id' }) }], isError: false } } as any
+      if (w.taking) w.holds = 'this chat'
+    }
     const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.open.isInPane ? { link: LINK } : { said: w.said }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
@@ -144,6 +159,16 @@ async function startVoice($: any, w: World) {
 async function hear(w: World, out: string) {
   w.outs.push(out)
   w.wake?.()
+  await settle()
+}
+/** The listener goes on for `ms`, its levels line kept fresh a second at a time. One settle at the end
+ *  is enough, as the band's reads and asks all run on the clock; one each second spent a real second
+ *  of a test's 5 s (GRIM-237). */
+async function goOn(w: World, ms: number) {
+  for (let i = 0; i < ms; i += 1000) {
+    w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
+    await w.clock.advance(1000)
+  }
   await settle()
 }
 async function stopVoice(w: World) {
@@ -257,40 +282,45 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload, and it is back once the page has gone and when voice starts', async ($, on) => {
+  // Claim 10 is two tests (GRIM-237): each simulated second costs real time, as the band reads four
+  // times a second, and as one test the claim took nearly all of the 5 s a test has on Windows CI.
+  test('0029 claim 10: Hide takes the band away while a page is open, also through a reload', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
-    // A second at a time keeps the levels line fresh; one settle at the end is enough, as the band's
-    // reads and asks all run on the clock. A settle each second spent a real second of the 5 s budget (GRIM-237).
-    const goOn = async (ms: number) => {
-      for (let i = 0; i < ms; i += 1000) {
-        w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
-        await w.clock.advance(1000)
-      }
-      await settle()
-    }
     await startVoice($, w)
     await band.press({ key: 'hide-band' })
     expect([await isDrawn(), w.toasts]).toEqual([true, [VOICE_SAYS.notHidden]])
     w.isThere = true
     await band.press({ key: 'hide-band' })
     expect([await isDrawn(), Object.keys(w.asked.at(-1)!)]).toEqual([false, ['isThere']])
-    await goOn(12_000)
+    await goOn(w, 12_000)
     expect(await isDrawn()).toBe(false)
     // A reload: voice goes on and has not started. The module is bare for a while, as in GRIM-181's test.
     const { end, sid } = w
     w.sid = '0b8f2c1e-0000-4000-8000-777777777777'
     await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
-    await goOn(2000)
+    await goOn(w, 2000)
     w.sid = sid
     await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
     w.asked.length = 0
-    await goOn(6000)
+    await goOn(w, 6000)
     end?.()
     expect([await isDrawn(), w.asked.some(one => 'started' in one), w.asked.some(one => 'isThere' in one), w.asked.some(one => 'open' in one)]).toEqual([false, true, true, false])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('0029 claim 10: a hidden band is back once the page has gone, and when voice starts', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
+    await startVoice($, w)
+    w.isThere = true
+    await band.press({ key: 'hide-band' })
+    expect(await isDrawn()).toBe(false)
     w.isThere = false
-    await goOn(6000)
+    await goOn(w, 6000)
     expect(await isDrawn()).toBe(true)
     w.isThere = true
     await band.press({ key: 'hide-band' })
@@ -357,6 +387,53 @@ describe('the Incantation page', () => {
     expect(w.heard.length).toBe(2)
     await stopVoice(w)
     expect(w.heard.slice(2)).toEqual([{ session: w.sid, ended: true }])
+    await finish($, w, band)
+  })
+
+  test('0035 S3.9, claim 11: after a service restart the holding chat sends started once and the same line again, and the line after it goes once', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.holds = 'nobody' // the service has started again
+    w.order.length = 0
+    await hear(w, 'Heard: "first after"\n')
+    await hear(w, 'Heard: "second"\n')
+    expect(w.order).toEqual(['heard [voice] first after', 'started', 'heard [voice] first after', 'heard [voice] second'])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  test('0035 S3.9: a started that does not take drops the line, the next line tries once more, and an ended with no holder sends no started', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.holds = 'nobody'
+    w.taking = false
+    w.order.length = 0
+    await hear(w, 'Heard: "lost"\n')
+    await hear(w, 'Heard: "also lost"\n')
+    expect(w.order).toEqual(['heard [voice] lost', 'started', 'heard [voice] lost', 'heard [voice] also lost', 'started', 'heard [voice] also lost'])
+    w.startRefused = true
+    w.order.length = 0
+    await hear(w, 'Heard: "start refused"\n')
+    expect(w.order).toEqual(['heard [voice] start refused', 'started'])
+    w.order.length = 0
+    await stopVoice(w)
+    expect(w.order).toEqual(['ended'])
+    await finish($, w, band)
+  })
+
+  test('0035 S3.9: with another chat holding voice, the relay sends nothing more and never takes it back', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await startVoice($, w)
+    w.holds = 'another chat'
+    w.order.length = 0
+    await hear(w, 'Heard: "not mine to show"\n')
+    await hear(w, 'Heard: "nor this"\n')
+    expect(w.order).toEqual(['heard [voice] not mine to show', 'heard [voice] nor this'])
+    expect(w.submits.length).toBe(2) // the chat still gets every turn
+    await stopVoice(w)
     await finish($, w, band)
   })
 

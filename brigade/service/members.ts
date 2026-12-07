@@ -15,6 +15,7 @@ import type { Inputs } from '../start.ts'
 import { engineFacts } from '../start-run.ts'
 import type { EngineAnswer, Known } from '../start-run.ts'
 import { stopAnswer } from '../stop.ts'
+import { burnEnd, shiftBurn } from '../view.ts'
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
@@ -54,6 +55,9 @@ export type Events = {
   runs(running: Running): void
   /** The id of its session, for a harness whose sessions the owner can open as chats. Told before the first prompt. */
   session(id: string): void
+  settings(value: string): void
+  context(used: number, full: number): void
+  burned(tokens: number): void
   state(state: 'working' | 'idle' | 'done'): void
   /** A piece of the member's message to its lead, and whether a new message begins with it. Never a thought, tool-call content or terminal output. */
   text(piece: string, isNew?: boolean): void
@@ -141,8 +145,16 @@ export type Caller = {
  */
 type Acting = Caller & { leadKey: string }
 
+type CardFigures = {
+  settings?: string
+  context?: { used: number; full: number }
+  burn?: { at: number; columns: number[] }
+}
+
 type Member = {
   record: DispatchRecord
+  /** Figures from this program, for the owner's panel alone. The record keeps none. */
+  figures?: CardFigures
   /** Missing again once its program is known to have ended. */
   running?: Running
   /** Settles when its adapter's `start` has. Missing for a member an earlier run of the service started. */
@@ -209,6 +221,8 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
+  /** The members `held` counts that have a name yet, and whether each wrote what its lead has not read. */
+  holding(): { name: string; hasUnread: boolean }[]
   /**
    * The signal ends a start or an install of the mod's own start tool, and nothing else.
    * `meta` is the request's `_meta`. `whoOverride` is for a press in the Brigade panel: the record names the owner for an answer, and a stop reaches every member under the lead. No caller sends it.
@@ -222,6 +236,7 @@ export type Members = {
   leftBy(lead: string): DispatchRecord[]
   /** The members this conversation leads on this connection, and those it left behind. */
   of(connection: string, lead: string): DispatchRecord[]
+  figures(id: string): Readonly<CardFigures> | undefined
   /** The members that this connection leads by itself, with no conversation, and those that any lead left behind. */
   ofConnection(connection: string): { own: DispatchRecord[]; left: DispatchRecord[] }
   /**
@@ -616,6 +631,23 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
       if (!isSession(id)) return
       member.record.session = id
       save(member)
+    },
+    settings: settings => {
+      member.figures ??= {}
+      member.figures.settings = settings
+    },
+    context: (used, full) => {
+      member.figures ??= {}
+      member.figures.context = { used, full }
+    },
+    burned: tokens => {
+      member.figures ??= {}
+      const at = burnEnd(Date.now())
+      const previous = member.figures.burn
+      const columns = shiftBurn(previous?.columns ?? [], previous?.at ?? at, at)
+      const last = columns.length - 1
+      columns[last] = Math.min(Number.MAX_SAFE_INTEGER, columns[last] + tokens)
+      member.figures.burn = { at, columns }
     },
     // A member that waits on an answer goes on by that answer, and not before.
     state: state => {
@@ -1183,6 +1215,8 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     return [poll]
   })
 
+  const holds = () => [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m)))
+
   return {
     caller,
     async permission(who, args, signal) {
@@ -1197,11 +1231,13 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
     leadOf,
     left,
     reachOf,
-    held: () => begun + [...members.values()].filter(m => m.isStarting || (isLive(m.record) && isOurs(m))).length,
+    held: () => begun + holds().length,
+    holding: () => holds().map(({ record, unread }) => ({ name: record.name, hasUnread: unread !== '' })),
     messages: id => members.get(id)?.kept ?? files.messages(id),
     ownerEntries: () => ownerList.entries(),
     leftBy,
     of,
+    figures: id => members.get(id)?.figures,
     ofConnection,
     untold,
     prune,

@@ -225,6 +225,40 @@ test('claims 5 and 13: a start goes from the fetched commit to a locked worktree
   assert.match(await run(lead), /^Refused: name: a branch with this name exists/);
 });
 
+test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel card', LIMIT, async () => {
+  const leadId = '0a1b2c3d-0000-4000-8000-00000000000a';
+  const conversation = 'antigravity.google/conversation_id';
+  const root = 'antigravity.google/root_conversation_id';
+  plan({
+    offers: { efforts: { 'gpt-test': ['medium'] } },
+    updates: [
+      { update: { sessionUpdate: 'usage_update', used: 35000, size: 100000 } },
+      { sessionId: 'some-other-session', update: { sessionUpdate: 'usage_update', used: 90000, size: 100000 } },
+      { update: { sessionUpdate: 'usage_update', used: -1, size: 0 } },
+    ],
+    usage: { totalTokens: 900, cachedReadTokens: 400 },
+  });
+  await serve();
+  const lead = await connect(at, { folder });
+  await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  const meta = { [conversation]: leadId };
+  await lead.call('start', request({ harness: 'fake', name: 'worker', folder, model: 'gpt-test', effort: 'medium' }), { _meta: { ...meta, [root]: leadId } });
+  await becomes('idle');
+  const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
+  const { member, settings, graph } = structuredContent.cards.find(({ title }) => title === 'worker');
+  assert.equal(member.state, 'idle');
+  assert.equal(settings, 'gpt-test, medium');
+  const { burn, ...context } = graph;
+  assert.deepEqual(context, { used: 35000, full: 100000, burnByTurn: true });
+  assert.equal(burn.length, 30);
+  assert.equal(burn.reduce((sum, tokens) => sum + tokens, 0), 500);
+  assert.ok(!JSON.stringify(recordOf()).includes('35000'), 'usage stays in memory for the panel');
+  assert.doesNotMatch(await lead.call('read', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } }), /35000|gpt-test/);
+  const other = { ...meta, [conversation]: '0a1b2c3d-0000-4000-8000-00000000000b' };
+  const otherView = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: other });
+  assert.deepEqual(otherView.structuredContent.cards, []);
+});
+
 test('S4.3: a start that cannot make its worktree, or whose agent does not open, fails in fixed words and leaves no lock', LIMIT, async () => {
   await serve();
   const lead = await connect(at, { folder });
