@@ -16,7 +16,7 @@ import { envFor } from './claude.ts';
 import { DEFAULTS, readSettings } from './names.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
-import { connect, request } from './stand-in.mjs';
+import { connect, request, whyOf } from './stand-in.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const LIMIT = { timeout: 120000 };
@@ -133,7 +133,7 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
   mkdirSync(inner);
   mkdirSync(sibling, { recursive: true });
 
-  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Antigravity\. They must open it in Antigravity's terminal and trust it, or add it as a project in the Antigravity app/;
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Antigravity\.$/;
   const unread = /^Refused: folder: neither Antigravity's list of trusted folders nor its projects could be read/;
   assert.match(await start(), unread, 'no file');
   for (const text of ['{', '{}', '{"trustedWorkspaces":"all"}', '{"trustedWorkspaces":[1]}', 'null']) {
@@ -294,7 +294,6 @@ test('S4.4: an agent the owner named keeps its own mode, one that offers auto to
 // --- S4.8: the model and the effort ---
 
 const settings = () => got('session/set_config_option').map(({ params }) => params);
-const AGAIN = 'Its worktree and branch stay, so start it again under another name.';
 
 test('claim 34: the model is set, then an effort of that model, then the mode, before the first prompt', LIMIT, async () => {
   const offers = { efforts: { first: ['low', 'high'], second: ['high', 'max'] } };
@@ -309,8 +308,8 @@ test('claim 35: a model or an effort that is not offered is refused with what is
   const efforts = { first: ['low', 'max'], [`an ${SECRET}`]: ['low'], 'claude-opus-5-5': ['high', 'low', 'xhigh', SECRET], ...Object.fromEntries(many.map(id => [id, []])) };
   const lead = await ready({ offers: { efforts } });
   const refused = { a: await run(lead, { name: 'a', model: 'opus' }), b: await run(lead, { name: 'b', model: 'claude-opus-5-5', effort: 'max' }) };
-  assert.equal(refused.a, `Refused: its harness does not offer that model. It offers: first, claude-opus-5-5, ${many.slice(0, 18).join(', ')}, and 5 more. ${AGAIN}`);
-  assert.equal(refused.b, `Refused: its harness does not offer that effort for that model. It offers: low, high, xhigh. ${AGAIN}`);
+  assert.equal(refused.a, `Refused: its harness does not offer that model. It offers: first, claude-opus-5-5, ${many.slice(0, 18).join(', ')}, and 5 more.`);
+  assert.equal(refused.b, `Refused: its harness does not offer that effort for that model. It offers: low, high, xhigh.`);
   assert.deepEqual(prompts(), []);
   const pids = seen().flatMap(({ pid }) => pid ?? []);
   assert.deepEqual([pids.length, pids.some(isRunning)], [2, false]);
@@ -334,7 +333,7 @@ for (const [what, fails, sent] of [
 ]) {
   test(`claim 36: a start fails when ${what}`, LIMIT, async () => {
     const lead = await ready({ offers: { efforts: { first: ['low'], second: ['high', 'max'] }, fails } });
-    assert.equal(await run(lead, { model: 'second', effort: 'max' }), `Refused: its harness did not take the model or the effort. ${AGAIN}`);
+    assert.equal(await run(lead, { model: 'second', effort: 'max' }), 'Refused: its harness did not take the model or the effort.');
     assert.deepEqual([recordOf().reason, settings().length, prompts()], ['unset', sent, []]);
   });
 }
@@ -477,7 +476,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
     await until(`the agent's own shim answers ${method}`, answer);
     return answer();
   };
-  const call = async (name, args) => (await own('tools/call', { name, arguments: args })).content[0].text;
+  const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
   const tools = (await own('tools/list')).tools.map(tool => tool.name);
   assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [14, false, false]);
 
@@ -776,7 +775,7 @@ for (const [what, planned] of [
     plan(planned);
     await serve(harnessesOf({ codex: command }));
     const lead = await connect(at, { folder });
-    assert.equal(await run(lead, { harness: 'codex' }), `Refused: its harness did not take the mode its members start in. ${AGAIN}`);
+    assert.equal(await run(lead, { harness: 'codex' }), 'Refused: its harness did not take the mode its members start in.');
     assert.deepEqual([recordOf().state, recordOf().reason, prompts(), isRunning(seen()[0].pid), isLocked(), existsSync(tempOf('worker'))], ['failed', 'mode', [], false, false, false]);
     // Spec 0022, claim 9: its chat is known as a member's before anything was said in it.
     assert.equal(recordOf().session, 'session-1');

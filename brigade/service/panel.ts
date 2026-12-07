@@ -28,7 +28,7 @@ import { PLAN_HARNESSES } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 
 /** `data` is for the panel's page, beside the text for the model. */
 export type PanelAnswer = Answer & { data?: object }
@@ -434,7 +434,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       const args = (inputs ?? {}) as Args
       const given = BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
-      return { refused: given.refused === SEAT_REFUSALS.unheard ? given.refused : refusalText(given) }
+      return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
     },
   }
 }

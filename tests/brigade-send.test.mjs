@@ -24,7 +24,7 @@ test('other names in a subagent list and a cut-short account list leave a twin r
 test('every refusal is its own text and says what to do', () => {
   const all = [REFUSE_MANY, REFUSE_NO_LOCAL, REFUSE_PARTIAL, REFUSE_TWO_LOCAL, REFUSE_UNKNOWN];
   assert.equal(new Set(all).size, all.length);
-  for (const text of all) assert.match(text, /nothing was sent.*tell the owner/);
+  for (const text of all) assert.match(text, /^Brigade: nothing was sent[^\n]*\nNEXT: [^\n]*tell the owner[^\n]*$/);
 });
 
 test('the only row on this machine is sent by its ref, with its Remote Control row unseen', () => {
@@ -139,7 +139,7 @@ const say = { to: 'build-1', message: 'go on' };
 test('C1: a message to an idle member whose last turn ended 61 minutes ago is refused with the fixed words', () => {
   assert.equal(COLD_MS, 60 * MIN);
   assert.equal(coldRefusal(say, [row('idle', 61)], NOW), REFUSE_COLD);
-    assert.equal(REFUSE_COLD, "Brigade: nothing was sent. That session has been idle for over an hour, so a message would make it re-read its whole context at full price. For new work on its issue, start a fresh session from the record on the issue, as \"When the model changes or the member is cold\" in head-chef's starting.md says, and ask the owner to stop the old one. To wake it on purpose, on your own judgment at level 3 and only on the owner's words at levels 1 and 2: log it with log_decision (source lead, with a flag giving the reason), then make the message's first line \"COLD WAKE: <your reason>\".");
+    assert.equal(REFUSE_COLD, "Brigade: nothing was sent. That session has been idle for over an hour, so a message would make it re-read its whole context at full price.\nNEXT: For new work on its issue, start a fresh session from the record on the issue, as \"When the model changes or the member is cold\" in head-chef's starting.md says, and ask the owner to stop the old one. To wake it on purpose, on your own judgment at level 3 and only on the owner's words at levels 1 and 2: log it with log_decision (source lead, with a flag giving the reason), then make the message's first line \"COLD WAKE: <your reason>\".");
 });
 
 // The wake line (GRIM-87).

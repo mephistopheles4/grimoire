@@ -14,7 +14,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
-import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -936,7 +936,7 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   t.mock.timers.tick(4999);
   await mod.lead.ask({ seat: mod.seat, state: shown({ level: { level: 3, setAt: 3000 } }) });
   t.mock.timers.tick(1);
-  assert.deepEqual(await unheard, { refused: "The lead's session did not answer, so nothing changed." });
+  assert.deepEqual(await unheard, { refused: `${SEAT_REFUSALS.unheard}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` });
   const later = mod.listen();
   await mod.lead.call('status');
   t.mock.timers.tick(10000);

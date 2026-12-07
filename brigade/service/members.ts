@@ -29,7 +29,7 @@ import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded } from './processes.ts'
 import type { App } from './trust.ts'
 import type { Host } from './wire.ts'
-import { FAILED, POLICY_SAYS, REFUSALS, StartFailed } from './words.ts'
+import { FAILED, nextOf, POLICY_SAYS, REFUSALS, StartFailed } from './words.ts'
 import type { FailedReason } from './words.ts'
 import { unlockWorktree } from './worktree.ts'
 
@@ -1113,7 +1113,7 @@ export function openMembers({ folder, version, settings, harnesses, changed }: M
       if (tool === 'stop') return stopJob(engine.job)
       if (tool === 'start') {
         const given = engine.finish === undefined ? await start(who, args, signal) : await finish(who, engine.finish, signal)
-        return 'refused' in given ? toMod(given) : given
+        return 'refused' in given ? toMod({ refused: given.refused, next: nextOf(given.refused) }) : given
       }
     }
     if (who.member && LEAD_ONLY.has(tool)) return { refused: REFUSALS.leadOnly }

@@ -118,7 +118,7 @@
     if (of !== ui || hasEnded) return;
     if (isOver) return end();
     refusal = refused;
-    if (refused === LEAD_GONE && lead !== undefined) return change();
+    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) return change();
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
       return render();

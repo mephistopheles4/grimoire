@@ -45,7 +45,6 @@ const NOT_SIGNED_IN = -32000
 
 const MAIN = join(import.meta.dirname, 'main.ts')
 const NOT_PASSED = 'Model and effort were not passed: this harness takes its own.'
-const START_AGAIN = 'Its worktree and branch stay, so start it again under another name.'
 const FROM_SESSION = "A message from the session that leads you, not from the owner:"
 const FROM_SERVICE = "A message from the Brigade service. Words it quotes from your lead are the lead's, not the owner's:"
 
@@ -314,7 +313,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
       said = await setChoices(agent, configOptions, input)
       const isTaken = own.mode !== undefined && list(object(modes).availableModes).some(offered => object(offered).id === own.mode) && (await takesMode(agent, own.mode))
       // Any other one that does not take its mode works on in the mode it has.
-      if (own.needsMode && !isTaken) throw new StartFailed('mode', START_AGAIN)
+      if (own.needsMode && !isTaken) throw new StartFailed('mode')
     })
     if (own.pauseMs) await Promise.race([sleep(own.pauseMs, undefined, { signal, ref: false }), ended])
     await told
@@ -365,12 +364,12 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
   let options = configOptions
   const set = async ({ id }: Choice, value: string) => {
     const answer = agent.ask('session/set_config_option', { sessionId: agent.session, configId: id, value }).catch(problem => {
-      throw problem instanceof AgentError ? new StartFailed('unset', START_AGAIN) : problem
+      throw problem instanceof AgentError ? new StartFailed('unset') : problem
     })
     options = (await Promise.race([answer, sleep(SET_MS, undefined, { ref: false })]))?.configOptions
   }
   const confirm = (category: 'model' | 'thought_level', value: string) => {
-    if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset', START_AGAIN)
+    if (choiceIn(options, category)?.current !== value) throw new StartFailed('unset')
   }
 
   const models = choiceIn(options, 'model')
@@ -378,7 +377,7 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
     if (!models.values.includes(model)) {
       const shown = models.values.slice(0, SHOWN_MODELS).join(', ')
       const rest = models.values.length - SHOWN_MODELS
-      throw new StartFailed('model', `It offers: ${shown}${rest > 0 ? `, and ${rest} more` : ''}. ${START_AGAIN}`)
+      throw new StartFailed('model', `It offers: ${shown}${rest > 0 ? `, and ${rest} more` : ''}.`)
     }
     await set(models, model)
     confirm('model', model)
@@ -386,7 +385,7 @@ async function setChoices(agent: Agent, configOptions: unknown, { model, effort 
   // The efforts are those of the model that was just set.
   const efforts = choiceIn(options, 'thought_level')
   if (efforts) {
-    if (!efforts.values.includes(effort)) throw new StartFailed('effort', `It offers: ${efforts.values.join(', ')}. ${START_AGAIN}`)
+    if (!efforts.values.includes(effort)) throw new StartFailed('effort', `It offers: ${efforts.values.join(', ')}.`)
     await set(efforts, effort)
     if (models) confirm('model', model)
     confirm('thought_level', effort)
