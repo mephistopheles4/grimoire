@@ -18,7 +18,7 @@ The head-chef skill, the tool descriptions and the docs say the same. The skill 
 
 - **The mod's start** (a Claude Code lead with the Brigade pane open) reads the caller's name from the engine's session file for its session id, as it does today, and sends it to the service in its `engine` facts as `leadName`. The name is the session file's text whole: no `oneLine` cut, so the member can find the lead by the exact name.
 - **The service's own start** (a lead in Antigravity, Codex or any other app) cannot learn a caller's session name. The prompt names no lead there, and says the member's lead is the session that started it (S2.4). That session reads and steers the member through the service, as it does today.
-- **A name the mod cannot use** is refused, before anything starts, with a `NEXT:` that says to rename the session: a session with no name in its file, a name of more than 200 characters, or a name that holds a control character, a hidden character (`HIDDEN` in `brigade/roster.ts`) or a line break. Every other character passes: an em dash, `+`, `.`, `"`, `:`, quotes and letters outside ASCII included.
+- **A name the mod cannot use** is refused, before anything starts, with a `NEXT:` that says to rename the session: a session with no name in its file, a name of more than 200 characters, or a name that holds a control character, a hidden character (`HIDDEN` in `brigade/roster.ts`), a line break or a lone surrogate, which JSON would write as six characters. Every other character passes: an em dash, `+`, `.`, `"`, `:`, quotes and letters outside ASCII included.
 
 **S2.2 The name is quoted in the prompt.** The prompt writes the lead's name as a JSON string (`JSON.stringify`): in double quotes, with every `"` and `\` in it escaped. Nothing in the name can end the quote, so the name stays one value however it is spelled, and the member reads it back exactly.
 
@@ -40,14 +40,14 @@ Your work is <issue> in <repository>; find its record as that repository's own i
 - From the service's own start (no lead name), the second sentence is `Your lead is the session that started you, which reads what you write here.`
 - A note follows as today, under a label the tool writes: `Your lead, not the owner, adds: <note>`. The label no longer repeats the name, so the name appears once.
 
-The prompt's cap rises from 640 to 1,200 characters, to hold a 300-character link, a 200-character name with escapes, a repository and a 200-character note. A prompt past the cap or holding a line break still throws, as today.
+The prompt's cap rises from 640 to 1,400 characters, to hold a 300-character link, a 200-character name of quotes, each escaped to two characters, a repository and a 200-character note. A prompt past the cap or holding a line break still throws, as today.
 
 **S2.5 Any git host.** `repository` takes either of two spellings:
 
 - `owner/name`, as today, which means the repository at `github.com`, so every lead's calls today mean what they did;
 - `host/path`, such as `gitlab.com/group/sub/name` or `git.example.org/team/name`: a host name of letters, digits, `-` and `.`, with an optional `:port`, then two to ten path segments, each one passing `REPO`'s name rule, at most 200 characters in all, with no `.` or `..` segment.
 
-The folder's origin matches when its host and path, read from `https://`, `ssh://` or `user@host:path` form, equal the repository's, case ignored, with a final `.git` or `/` dropped. The rest of the origin check stays as it is: one origin line, no control character, at most 300 characters, and a mismatch refused as "not a main checkout of this repository".
+The folder's origin matches when its host and path, read from `https://` (with no user), `ssh://` or `host:path` form, the last two with any user or none, equal the repository's, case ignored, with a final `.git` or `/` dropped. The rest of the origin check stays as it is: one origin line, no control character, at most 300 characters, and a mismatch refused as "not a main checkout of this repository".
 
 GitHub's own features (the `gh` pull-request lookups, the cards' Merge, a lead's `pinnedRepo`) keep `REPO` and take only an `owner/name`. A member on another host simply has none of them; this spec adds none.
 
