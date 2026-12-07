@@ -1,0 +1,87 @@
+# The release after the merge (spec 0038, S6 and S7).
+#
+# Pull requests never move the version (rule 5 of scripts/check.mjs). After
+# each push to main this job counts every first-parent commit since the last
+# release, takes the highest `release:` label among their pull requests, and
+# commits the next version into the three plugin manifests, and into each
+# changed plugin under plugins/, as one commit that GitHub signs as the app.
+#
+# **No loop.** The release commit's own push starts this job again, and that
+# run finds an empty range and releases nothing. No `if:` on the actor: an app
+# that merges pull requests would skip a real release.
+#
+# **Nothing lost.** One run at a time, and a run in progress is never
+# cancelled. GitHub cancels a run waiting behind another when a newer one
+# arrives; the newer run's range starts at the last release, so it covers the
+# cancelled one. A run whose commit is no longer main's head stops with a note.
+#
+# **A dry run until the owner signs off.** With the variable
+# RELEASE_APP_CLIENT_ID unset the job plans, prints the version and the pull
+# requests, and writes nothing (spec 0038, S8).
+#
+# **On the publishing path.** This is the one workflow that writes to main. The
+# job's own token is read-only; the app token is minted only for the commit
+# step, with `contents: write` and nothing else, so it cannot touch a workflow
+# file, and the commit step refuses a token from any app but the pinned one.
+# The main ruleset lets that app past its pull request rule (the owner's
+# setting). docs/security/threat-model.md records the crossing.
+#
+# **By hand**, on main only, to release after the owner fixes a label that
+# blocked a range (spec 0038, S5).
+
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      # fetch-depth: 0, because the plan walks main's history back to the last
+      # release. persist-credentials: false: git only reads here, and the
+      # commit goes through the API.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          check-latest: true
+      - name: Plan the release
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: node scripts/release.mjs plan
+      - name: Dry run
+        if: steps.plan.outputs.release == 'true' && vars.RELEASE_APP_CLIENT_ID == ''
+        run: echo "dry run — RELEASE_APP_CLIENT_ID is not set, so nothing was written (spec 0038, S8)"
+      - name: Mint the app token
+        id: token
+        if: steps.plan.outputs.release == 'true' && vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Commit the release
+        if: steps.token.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: node scripts/release.mjs commit

@@ -38,6 +38,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue (spec 0038, S3): the ruleset requires this workflow's job,
+  # so it runs for each merge group too.
+  merge_group:
 
 permissions:
   contents: read

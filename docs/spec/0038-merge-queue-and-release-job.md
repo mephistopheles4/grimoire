@@ -65,7 +65,10 @@ a merge group. Its job, `release-label`, prints the bump the pull request will
 get and writes it to the run's summary. In a merge group it reads the pull
 request number from the group's head ref, `gh-readonly-queue/main/pr-<n>-<sha>`,
 a GitHub format this spec relies on; a head ref of any other shape fails the
-check. Every value from the event reaches the script through `env:`, never
+check. It checks out the base commit, not the pull request's, so a pull request
+that edits `scripts/release.mjs` cannot change the rule that judges its own
+label. This change's own `release-label` run therefore fails: its base has no
+script yet. Every value from the event reaches the script through `env:`, never
 through `${{ }}` inside `run:`.
 
 ## S5. Only the owner sets a major

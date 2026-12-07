@@ -40,6 +40,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue (spec 0038, S3): the ruleset requires this workflow's job,
+  # so it runs for each merge group too.
+  merge_group:
 
 permissions:
   contents: read
@@ -78,7 +81,8 @@ jobs:
       # folder it changed; none when it changed no skill. Every skill when it
       # changes the scanner's pin (tests/container/skillspector.pin) or the gate
       # (this file, scripts/skillspector-*), the allowances or the root baseline, when its diff cannot be read, or
-      # when a changed path is one git quotes. A push to main scans every skill.
+      # when a changed path is one git quotes. A push to main and a merge group
+      # (spec 0038) scan every skill.
       - name: List the skills to scan
         id: list
         env:
