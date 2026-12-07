@@ -24,8 +24,9 @@
 # been installed beside, which is what CONTRIBUTING.md promises of it. Claude
 # Code and the speech runtime are fetched after, outside the checkout.
 #
-# **Not on the publishing path.** `contents: read` and no secret. Nothing on
-# main publishes: the help site deploys from the site branch.
+# **Not on the publishing path.** `contents: read` and no secret. The one
+# workflow that writes to main is release.yml (spec 0040); the help site deploys
+# from the site branch.
 
 name: check
 
@@ -33,6 +34,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue (spec 0040, S3): the ruleset requires this workflow's job,
+  # so it runs for each merge group too.
+  merge_group:
   # By hand, for the Incantation runtime steps on a branch that does not
   # change the paths below.
   workflow_dispatch:
@@ -56,8 +60,9 @@ jobs:
       DISABLE_AUTOUPDATER: '1'
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
     steps:
-      # fetch-depth: 0 because the version-bump check compares this branch
-      # against its merge base. A shallow clone has no merge base to find.
+      # fetch-depth: 0 because the version check (rule 5) compares this branch
+      # against its merge base, on a pull request, in a merge group and on main.
+      # A shallow clone has no merge base to find.
       #
       # persist-credentials: false because every git command this job runs is a
       # local read of a history the checkout already fetched. `merge-base`,
@@ -179,7 +184,7 @@ jobs:
           run=false
           if [ "$EVENT" = workflow_dispatch ]; then
             run=true
-          elif [ "$EVENT" = pull_request ]; then
+          elif [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
             elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then
@@ -277,7 +282,7 @@ jobs:
           run=false
           if [ "$EVENT" = workflow_dispatch ]; then
             run=true
-          elif [ "$EVENT" = pull_request ]; then
+          elif [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
             elif grep -qE '^(skills/incantation/scripts/(runtime/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs)|\.github/workflows/check\.yml)$' <<< "$names"; then

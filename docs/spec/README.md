@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0040-merge-queue-and-release-job](0040-merge-queue-and-release-job.md) — a draft: pull requests leave the version alone and merge through a merge queue; a job on main releases after each merge by the pull request's `release:` label, and only the owner's account sets a major
 - [0039-brigade-code-tools-allowed](0039-brigade-code-tools-allowed.md) — a draft: a member runs the service's eight code tools with no permission request, by an allow rule in a Claude Code member's start settings and by the service's own allow of an Antigravity member's request
 - [0038-brigade-rejoin](0038-brigade-rejoin.md) — a draft on the sensitive route: a session that left a brigade, stopped there or opened again by hand, asks to rejoin with `rejoin`; the lead that steers its member, or the owner, admits or refuses it, and nothing admits it on its own say
 - [0037-incantation-introduces-itself](0037-incantation-introduces-itself.md) — a draft: the voice gives its name, Wisp, in one short clause of the greeting, and the person can rename it by voice after a say-back; the name is kept in incantation's settings
