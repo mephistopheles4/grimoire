@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import { openPhoneSound } from './phone-sound.ts'
+import { acceptOf, frameOf, isUpgradeKey, readFrames } from './sound-socket.ts'
 import type { Down, PhoneSound } from './phone-sound.ts'
 import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
@@ -123,10 +124,6 @@ const MAX_SOCKETS_PER_ADDRESS = 2
 /** Bytes a phone may leave unread before the next frame cuts it off: one line of the longest (32 MiB). */
 const MAX_UNREAD = 32 * 1024 * 1024
 const MAX_BODY = 64 * 1024
-const MAX_FRAME = 64 * 1024
-/** RFC 6455, 5.5: a control frame carries at most 125 bytes. */
-const MAX_CONTROL = 125
-const MAX_PER_SECOND = 64 * 1024
 /** Wrong join codes one address may send in a minute; past it, its joins are refused before the code is checked (S6.1). */
 const MAX_WRONG_CODES = 10
 const WRONG_CODES_MS = 60 * 1000
@@ -198,22 +195,6 @@ export function codeOf(typed: unknown): string | undefined {
   return /^[A-Z0-9]{8}$/.test(letters) ? `${letters.slice(0, 4)}-${letters.slice(4)}` : undefined
 }
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
-
-/** One frame from the server: never masked, never fragmented. */
-export function frameOf(opcode: number, payload: Buffer): Buffer {
-  const length = payload.length
-  const head = length < 126 ? Buffer.from([0x80 | opcode, length]) : length < 65536 ? Buffer.alloc(4) : Buffer.alloc(10)
-  if (length >= 126 && length < 65536) {
-    head[0] = 0x80 | opcode
-    head[1] = 126
-    head.writeUInt16BE(length, 2)
-  } else if (length >= 65536) {
-    head[0] = 0x80 | opcode
-    head[1] = 127
-    head.writeBigUInt64BE(BigInt(length), 2)
-  }
-  return Buffer.concat([head, payload])
-}
 
 export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   const { folder, port, readNetwork, interfaces, certificate, page, answerPage, changed = () => {}, counted = () => {}, failed = () => {} } = options
@@ -566,15 +547,14 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     if (request.url !== '/socket' || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return no(404, 'path')
     // Android Chrome sends no Sec-Fetch-Site on an upgrade (P1), so the exact Origin, the cookie and the ticket hold it.
     if (origin !== `https://${host}`) return no(403, 'origin')
-    if (version !== '13' || typeof key !== 'string' || Buffer.from(key, 'base64').length !== 16) return no(400, 'upgrade')
+    if (!isUpgradeKey(key, version)) return no(400, 'upgrade')
     const ticket = typeof protocol === 'string' && !protocol.includes(',') ? protocol.trim() : ''
     const held = tickets.get(ticket)
     tickets.delete(ticket)
     const cookie = cookieOf(request, COOKIE)
     if (!held || held.until < now() || cookie === undefined || !same(held.cookie, sha(cookie))) return no(401, 'ticket')
     if (!store.list().some(phone => phone.id === held.id)) return no(401, 'key')
-    const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC11B85`).digest('base64')
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: ${ticket}\r\n\r\n`)
+    socket.write(acceptOf(key, ticket))
     // One socket a phone: a new one, as after a page reload, takes the place of the one before.
     const own = sockets.get(held.id) ?? new Set()
     for (const old of own) old.destroy()
@@ -586,80 +566,23 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       // A phone whose last socket closed lets go of the mic, and the listener mutes (S8.3).
       if (own.size === 0) sound?.leave(held.id)
     })
-    readFrames(socket, held.id)
+    readPhoneFrames(socket, held.id)
     return true
   }
 
-  /** Masked, unfragmented frames of at most 64 KiB, control frames of at most 125 bytes, at most 64 KiB a
-   *  second of any kind, and no more unsent answers than one frame. Anything else closes the socket. */
-  function readFrames(socket: Duplex, id: string): void {
-    let held = Buffer.alloc(0)
-    let second = 0
-    let sent = 0
-    const cut = (code: number, reason: string) => {
-      counted(`refused: ${reason}`)
-      const why = Buffer.alloc(2)
-      why.writeUInt16BE(code)
-      socket.end(frameOf(0x8, why))
-      socket.destroy()
-    }
-    socket.on('data', (chunk: Buffer) => {
-      held = Buffer.concat([held, chunk])
-      while (held.length >= 2) {
-        const fin = (held[0] & 0x80) !== 0
-        const opcode = held[0] & 0x0f
-        if ((held[0] & 0x70) !== 0) return cut(1002, 'frame')
-        if ((held[1] & 0x80) === 0) return cut(1002, 'unmasked')
-        if (!fin || opcode === 0) return cut(1002, 'fragment')
-        let length = held[1] & 0x7f
-        let at = 2
-        if (length === 126) {
-          if (held.length < 4) return
-          length = held.readUInt16BE(2)
-          at = 4
-        } else if (length === 127) {
-          if (held.length < 10) return
-          const long = held.readBigUInt64BE(2)
-          length = long > BigInt(MAX_FRAME) ? MAX_FRAME + 1 : Number(long)
-          at = 10
-        }
-        // Read from its header, and refused before it is read.
-        if (length > MAX_FRAME) return cut(1009, 'frame size')
-        if (opcode >= 0x8 && length > MAX_CONTROL) return cut(1002, 'control size')
-        if (held.length < at + 4 + length) return
-        const mask = held.subarray(at, at + 4)
-        const payload = Buffer.from(held.subarray(at + 4, at + 4 + length))
-        for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4]
-        held = held.subarray(at + 4 + length)
-        const second_ = Math.floor(now() / 1000)
-        if (second_ !== second) {
-          second = second_
-          sent = 0
-        }
-        sent += Math.max(payload.length, 1)
-        if (sent > MAX_PER_SECOND) return cut(1008, 'rate')
-        if (opcode === 0x8) {
-          socket.end(frameOf(0x8, Buffer.alloc(0)))
-          return
-        }
-        if (opcode === 0x9) {
-          // A phone that sends pings and reads no pongs is cut before its answers pile up.
-          if (socket.writableLength > MAX_FRAME) return cut(1008, 'unread')
-          socket.write(frameOf(0xa, payload))
-          continue
-        }
-        if (opcode === 0xa) continue
-        if (opcode !== 0x1 && opcode !== 0x2) return cut(1003, 'frame')
-        // Binary: the phone's samples, which go on only from the phone that holds the mic (S8.1).
-        if (opcode === 0x2) {
-          sound?.samples(id, payload)
-          continue
-        }
-        // Text: how a line ended on the phone, `{"played": <line>}` or `{"failed": <line>}`. Anything else is dropped.
+  /** The phone's frames, read as ./sound-socket.ts reads them: samples from the phone that holds the mic, and how its lines ended. */
+  function readPhoneFrames(socket: Duplex, id: string): void {
+    readFrames(socket, {
+      counted,
+      now,
+      // Binary: the phone's samples, which go on only from the phone that holds the mic (S8.1).
+      binary: payload => sound?.samples(id, payload),
+      // Text: how a line ended on the phone, `{"played": <line>}` or `{"failed": <line>}`. Anything else is dropped.
+      text(payload) {
         const said = parsed(payload.toString('utf8')) as { played?: unknown; failed?: unknown } | undefined
         const line = said?.played ?? said?.failed
         if (Number.isInteger(line) && (line as number) >= 0 && (line as number) <= 0xffffffff) sound?.played(id, line as number, said?.played !== undefined)
-      }
+      },
     })
   }
 
