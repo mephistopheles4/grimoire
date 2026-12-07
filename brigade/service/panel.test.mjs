@@ -699,22 +699,25 @@ test('GRIM-250: Codex figures are the newest token_count with rate limits, in th
   rollout(home, '2026-12-05', 'older', [tokenCount(at, { limit_id: 'codex', primary: codexLimit(90, 300, { resets_at: hoursAt }) })], now - 60 * MINUTE);
   rollout(home, '2026-12-06', 'newest', [
     tokenCount(new Date(now - 9 * MINUTE).toISOString(), { primary: codexLimit(80, 300, { resets_at: hoursAt }) }),
-    tokenCount(at, { limit_id: 'codex', primary: codexLimit(12.5, 300, { resets_at: hoursAt }), secondary: codexLimit(40, 10080, { resets_in_seconds: 5000 * 60 }), credits: { balance: '0' } }),
+    tokenCount(at, { limit_id: 'codex', primary: codexLimit(12.5, 300, { resets_at: hoursAt, resets_in_seconds: 1 }), secondary: codexLimit(40, 10080, { resets_in_seconds: 5000 * 60 }), credits: { balance: '0' } }),
     tokenCount(new Date(now - 4 * MINUTE).toISOString(), { limit_id: 'codex_other_model', primary: codexLimit(99, 300, { resets_at: hoursAt }) }),
     tokenCount(new Date(now - 3 * MINUTE).toISOString(), { primary: codexLimit(99, 60, { resets_at: hoursAt }) }),
     tokenCount(new Date(now - 2 * MINUTE).toISOString(), null),
-    '{"broken',
+    '{"type":"token_count","broken',
     JSON.stringify({ timestamp: at, type: 'event_msg', payload: { type: 'agent_message', message: 'words the service never keeps' } }),
   ], now - MINUTE);
   const reading = read();
   assert.deepEqual(reading, { readAt: Date.parse(at), hours: { percent: 12.5, resetsAt: hoursAt * SECOND }, week: { percent: 40, resetsAt: Date.parse(at) + 5000 * MINUTE } });
   assert.doesNotMatch(JSON.stringify(reading), /words|credits|balance/);
-  // Out of range: a share over 100, no reset. An older line is not taken in its place, being of the same file.
+  // Out of range: a share over 100, and a limit with no reset. With no other line in this file, the next newest transcript is read.
   rollout(home, '2026-12-06', 'odd', [tokenCount(at, { primary: codexLimit(101, 300, { resets_at: hoursAt }), secondary: codexLimit(5, 10080, {}) })], now);
   assert.deepEqual(read(), reading, 'a transcript with no usable figures gives way to the next newest');
   // Only the last 256 KB of a transcript is read.
   rollout(home, '2026-12-06', 'long', [tokenCount(at, { primary: codexLimit(70, 300, { resets_at: hoursAt }) }), 'x'.repeat(300 * 1024)], now + SECOND);
   assert.deepEqual(read(), reading);
+  // Three transcripts with no figures stand in front of it, and only three are tried.
+  rollout(home, '2026-12-06', 'empty', [tokenCount(at, null)], now + 2 * SECOND);
+  assert.equal(read(), undefined);
   rmSync(join(home, 'sessions'), { recursive: true });
   assert.equal(read(), undefined);
 });
@@ -751,13 +754,14 @@ test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, a
   const start = harness.start.bind(harness);
   harness.start = async (...given) => ({ ...(await start(...given)), job: '0000000a' });
   harness.listing = { source: configDigest(), read: async () => undefined };
-  const service = await serve();
+  const service = await serve({ readCodex: () => ({ readAt: now, week: { percent: 40, resetsAt: now + 9000 * MINUTE } }) });
   const lead = await app();
   await run(lead, 'worker');
   const { cards, usage } = await lead.snapshot();
   assert.equal(cards[0].graph.used, 90000);
-  assert.deepEqual(usage.map(({ name, isOpen }) => [name, isOpen]), [['Claude', false]]);
+  assert.deepEqual(usage.map(({ name, isOpen }) => [name, isOpen]), [['Claude', false], ['Codex', false]]);
   isRefused(await lead.press('panel_open_plan', { harness: 'gemini', isOpen: true }), PANEL_REFUSALS.input);
+  assert.deepEqual((await lead.press('panel_open_plan', { harness: 'codex', isOpen: false })).structuredContent, { isOpen: false });
   isRefused(await lead.press('panel_open_plan', { harness: 'claude', isOpen: 1 }), PANEL_REFUSALS.input);
   assert.deepEqual((await lead.press('panel_open_plan', { harness: 'claude', isOpen: true })).structuredContent, { isOpen: true });
   await service.close();
