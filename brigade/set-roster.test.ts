@@ -270,6 +270,8 @@ type World = ReturnType<typeof makeFs> & {
   holdStart?: Promise<void>
   /** While set, the engine's answer for the OS variable, which the host rule asks inside a start's queue turn, waits on it. */
   holdHost?: Promise<void>
+  /** How many times the engine was asked for the OS variable. */
+  osAsked: number
   /** What the service says of this chat's copy, for the pane. */
   copy: Record<string, unknown>
   /** The service's answer to a call for Waiting on you by the pane's key: an object said as JSON, a string refused. With none, every such call is refused. */
@@ -418,6 +420,7 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     // APPDATA (a made-up path) names the owner's own gh folder for the pane's gh runs (GRIM-204).
     env: { ...WINDOWS, APPDATA: FAKE_APPDATA, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
     failEnv: false,
+    osAsked: 0,
     probes: {} as Record<string, Probe>,
     probed: [] as string[],
     inits: [] as unknown[],
@@ -669,7 +672,10 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
     return w.failList ? { deny: 'forced list failure' } : { value: w.tools as ToolInfo[] }
   })
   on('env.get', async ($, e: any) => {
-    if (e.name === 'OS') await w.holdHost
+    if (e.name === 'OS') {
+      w.osAsked += 1
+      await w.holdHost
+    }
     if (w.failEnv) return { deny: 'forced env failure' }
     return { value: Object.hasOwn(w.env, e.name) ? w.env[e.name] : undefined }
   })
@@ -5985,8 +5991,9 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     // Its state is the record's, and moves the card the lead marked working.
     expect(lastLive(w)).toEqual([{ name: 'cc-member', value: 'idle', move: 'idle' }])
-    // Its context and burn, from the transcript its record's session id names. Its model and effort are the
-    // card's settings here, and the browser panel's from the program's configOptions (S5.6).
+    // Its context and burn, from the transcript its record's session id names. The terminal and desktop pane draw a
+    // Claude Code card's model and effort from the card's settings, as for a Codex card; the browser panel takes them
+    // from the program's configOptions (S5.6 and S7.3).
     const last = (key: string) => JSON.parse(w.states.filter(([k]) => k === key).at(-1)?.[1] ?? '[]')
     expect(last('meters').map((x: any) => x.name)).toEqual(['cc-member'])
     expect(last('meters')[0].burn.reduce((sum: number, tokens: number) => sum + tokens, 0)).toBeGreaterThan(0)
@@ -6002,6 +6009,30 @@ for (const surface of SURFACES) {
     expect(JSON.stringify(w.roster).includes('bgId')).toBe(false)
   })
 }
+
+test("0043 claim 11: a Claude Code card that a session file names takes that row's transcript for its meters, not the one its record names", async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('cc-member', { settings: '' })], todos: [] }) } })
+  })
+  w.dirs(LAUNCH)
+  const now = w.clock.now()
+  // The row's transcript has two calls in the last half hour, the record's one.
+  w.put(`${LAUNCH}${SEP}${MID}.jsonl`, { type: 'file', data: { text: `${callAt(now - 2 * MINUTE)}\n${callAt(now - MINUTE)}\n`, mtimeMs: now } })
+  w.put(`${LAUNCH}${SEP}${CC_SESSION}.jsonl`, { type: 'file', data: { text: `${callAt(now - MINUTE)}\n`, mtimeMs: now } })
+  liveRows(w, [{ name: 'cc-member', status: 'idle', sessionId: MID, cwd: 'C:\\work' }])
+  putRecord(w, 1, { name: 'cc-member', harness: 'claude-code', state: 'idle', session: CC_SESSION, worktree: 'C:\\work' })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  const meters = JSON.parse(w.states.filter(([k]) => k === 'meters').at(-1)?.[1] ?? '[]')
+  expect(meters.map((x: any) => x.name)).toEqual(['cc-member'])
+  // Each call is 1,306 new tokens: two of them are the row's.
+  expect(meters[0].burn.reduce((sum: number, tokens: number) => sum + tokens, 0)).toBe(2 * 1306)
+})
 
 // GRIM-170: a finished row is dismissed from the pane, whether or not the lead has a card for it.
 const AWAY_ID = (n: number) => String(n).padStart(32, '0')
@@ -10774,6 +10805,34 @@ test("0043 S7.2: the stop asks the Brigade service to stop the card's member, by
   expect(stops).toEqual([])
 })
 
+test('0043 S7.2: a host the pane cannot tell, or records it has not read, stop nothing and ask the service nothing', async ($, on) => {
+  const { w, asked } = await stopWorld(on, $)
+  // A record that can't be read leaves the records incomplete at the next poll.
+  w.put(`${SERVICE_RECORDS}${SEP}${'9'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  expect((await stopTool($)).text).toBe("stop_background_session refused: records: the Brigade service's records were not read yet. Nothing was stopped.")
+  expect(lastNext).toBe('Call again in a moment.')
+  w.drop(`${SERVICE_RECORDS}${SEP}${'9'.padStart(32, '0')}.json`)
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  if (!ON_WINDOWS) {
+    // No Windows variable and no probe file: the host cannot be told.
+    w.env = { PATH: BIN }
+    w.probes = {}
+    expect((await stopTool($)).text).toBe('stop_background_session refused: host: the host could not be told, so nothing is stopped. Nothing was stopped.')
+  }
+  expect(asked).toEqual([])
+})
+
+test("0043 S7.2: a service refusal with no NEXT line is passed on with the stop's own next step", async ($, on) => {
+  const { asked, answer } = await stopWorld(on, $)
+  answer(() => ({ value: { content: [{ type: 'text', text: 'Refused: not yours: another lead steers this member.' }], isError: true } }))
+  expect((await stopTool($)).text).toBe('stop_background_session refused: not yours: another lead steers this member. Nothing was stopped.')
+  expect(lastNext).toBe('Tell the owner what was refused.')
+  expect(asked.length).toBe(1)
+})
+
 test('0043 S7.2: a card with no member, or none at all, is refused, and a background session from before the move is the owner\'s to stop with claude stop', async ($, on) => {
   const { stops, asked } = await stopWorld(on, $)
   expect((await stopTool($, { title: 'nobody' })).text).toBe('stop_background_session refused: title: no roster card has this title. Nothing was stopped.')
@@ -11087,6 +11146,7 @@ test('578 C7, 0017 S5.2: a note naming a live session or a card title is refused
   expect(starts()).toBe(1)
 })
 
+// docs/spec/0043-brigade-claude-on-acp.md, S7.1's queue rule: a start leaves the mod's queue once its call is sent.
 test("0043 S7.1: a second start is not held while the first one's service call runs, its install included", async ($, on) => {
   const { w, starts } = await startWorld(on, $)
   let release = () => {}
@@ -11200,8 +11260,9 @@ for (const [label, change, rule] of QUEUED) {
     let release = () => {}
     // The first start holds its queue turn at the host rule, past its own guards.
     w.holdHost = new Promise<void>(res => (release = res))
+    const asked = w.osAsked
     const first = startTool($, { name: 'one' })
-    await new Promise<void>(res => setTimeout(res, 20))
+    await settleUntil(() => w.osAsked > asked)
     const second = startTool($, { name: 'two' })
     // Long enough for a call that checks before it queues to have checked.
     await new Promise<void>(res => setTimeout(res, 20))

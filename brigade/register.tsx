@@ -3681,6 +3681,8 @@ async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
   if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop('shape: send `title`, one card title', 'Call again with `title` alone.')
   const card = (await read($, roster)).cards.find(c => c.title === oneLine(title, 80))
   if (card === undefined) return refuseStop('title: no roster card has this title', 'Call again with the title of a card as the roster shows it.')
+  // A poll that could not read every record may have missed this card's member.
+  if (membersUnread) return refuseStop("records: the Brigade service's records were not read yet", 'Call again in a moment.')
   // The member as the pane's last poll read its record: by the card's bgId, which is read and never written, else by its title.
   const member = memberOf(card, members, await $.clock.now())
   if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(BEFORE_ACP, BEFORE_ACP_NEXT)

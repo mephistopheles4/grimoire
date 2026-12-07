@@ -343,14 +343,21 @@ hooks (P6), and anything on macOS or Linux.
 1. **`start_background_session`** keeps its name and inputs and starts a
    member through the service with harness `claude-code`. Its words lose
    `claude --bg`, the job id and the folder trust that the harness checked,
-   and say the service checks the folder.
+   and say the service checks the folder. A start leaves the mod's queue once
+   its call is sent, and its answer, the install included, is awaited outside
+   it. This departs from spec 0008, S2, where a start left the queue only once
+   its answer began `Started`: the install now runs inside the service's start,
+   so holding the queue for the answer would hold a second start for the whole
+   install, which spec 0008 set out to avoid.
 2. **`stop_background_session`** keeps its name and stops a Claude Code
    member through the service's `stop`, by the member and not a job id.
 3. **The pane** draws a Claude Code member's card from its dispatch record,
    as it does a Codex member's, with the state, figures and messages of S5.
    Its link opens the member's Remote Control session, found as today from
    the member's transcript, by the session id the record keeps (P5). The
-   card's `bgId` field is read and never written.
+   card's `bgId` field is read and never written. Its model and effort come
+   from `configOptions` in the browser panel (S5.6), and from the card's
+   settings in the terminal and desktop pane, as a Codex card's do.
 4. **The head chef.** `SKILL.md`, its references and its contract describe one
    start for every harness: no `claude --bg`, no job id, no `claude attach`, no
    `claude agents`, and `send` reaches a Claude Code member. The contract's

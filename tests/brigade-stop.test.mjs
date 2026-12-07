@@ -40,6 +40,7 @@ test("C2, 0043 S7.2: the stop tool refuses a subagent, keeps its guards, and pas
     "if (Object.keys(input).some(k => k !== 'title') || typeof title !== 'string') return refuseStop(…)",
     'const card = (await read($, roster)).cards.find(c => c.title === oneLine(title, 80))',
     'if (card === undefined) return refuseStop(…)',
+    'if (membersUnread) return refuseStop(…)',
     'const member = memberOf(card, members, await $.clock.now())',
     'if (member?.job !== undefined || (member === undefined && card.bgId !== undefined)) return refuseStop(…)',
     'if (member === undefined) return refuseStop(…)',
