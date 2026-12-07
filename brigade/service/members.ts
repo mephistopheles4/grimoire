@@ -1039,7 +1039,8 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       files.error('stop', problem, record.id)
       return false
     })
-    if (!isStopped) return { refused: REFUSALS.beforeAcpStop }
+    // A stop at the same time may have ended it meanwhile.
+    if (!isStopped && record.state !== 'stopped') return { refused: REFUSALS.beforeAcpStop }
     move(member, 'stopped')
     return { text: `${record.name} is stopped: its background session from before the move to ACP was ended with claude stop.` }
   }

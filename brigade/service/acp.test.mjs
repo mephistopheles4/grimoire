@@ -1332,6 +1332,11 @@ function claudeSetup(t) {
   const ran = [];
   const runs = async argv => {
     ran.push(argv);
+    // A test of S8.1's stop sets how `claude stop` ends: an exit code, or 'throws'.
+    if (argv[1] === 'stop' && state.stop !== undefined) {
+      if (state.stop === 'throws') throw new Error('spawn failed');
+      return { exitCode: state.stop, stdout: '', isStdoutTruncated: false };
+    }
     return state.version === undefined ? undefined : { exitCode: 0, stdout: `${state.version} (Claude Code)\n`, isStdoutTruncated: false };
   };
   const command = [process.execPath, adapter];
@@ -1808,16 +1813,19 @@ test('0043 S8.1: the lead stops a member from before the move as claude stop doe
   for (const name of ['worker', 'unnamed']) await becomes('failed', name);
   for (const name of ['worker', 'unnamed', 'finished']) await again.call('take_over', { member: name });
 
-  // claude stop fails: the record stays as it was, and the refusal says so.
-  setup.ran.length = 0;
-  setup.state.version = undefined;
-  assert.equal(await again.call('stop', { member: 'worker' }), refusedAs(REFUSALS_TEXT.beforeAcpStop));
-  assert.deepEqual(setup.ran.map(argv => argv.slice(1)), [['stop', 'ab12cd34']]);
-  assert.deepEqual([recordOf().state, recordOf().reason], ['failed', 'beforeAcp']);
+  // claude stop does not run, exits 1, or its run throws: each time the record stays as it was, and the refusal says so.
+  for (const [version, stop] of [[undefined, undefined], ['2.1.337', 1], ['2.1.337', 'throws']]) {
+    setup.ran.length = 0;
+    setup.state.version = version;
+    setup.state.stop = stop;
+    assert.equal(await again.call('stop', { member: 'worker' }), refusedAs(REFUSALS_TEXT.beforeAcpStop), String(stop));
+    assert.deepEqual(setup.ran.map(argv => argv.slice(1)), [['stop', 'ab12cd34']]);
+    assert.deepEqual([recordOf().state, recordOf().reason], ['failed', 'beforeAcp']);
+  }
 
   // It exits 0: the member is stopped, and a second stop finds it ended and runs nothing.
   setup.ran.length = 0;
-  setup.state.version = '2.1.337';
+  setup.state.stop = 0;
   assert.equal(await again.call('stop', { member: 'worker' }), 'worker is stopped: its background session from before the move to ACP was ended with claude stop.');
   assert.deepEqual(setup.ran.map(argv => argv.slice(1)), [['stop', 'ab12cd34']]);
   assert.equal(setup.ran[0][0], setup.claude, "the owner's own claude runs it");
