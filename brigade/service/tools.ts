@@ -56,7 +56,7 @@ const STEERING: Tool[] = [
       lead: 'Your own session name, where the member sends its questions and reports.',
       folder: 'The absolute path of a main checkout of the repository.',
     },
-    { note: 'One sentence of at most 200 characters, ending in a full stop, with no path, address, id, session name or word about reporting, posting or risk.' },
+    { note: 'One sentence of at most 200 characters, ending in a full stop, with no path, address, id or session name.' },
   ),
   tool('send', "Sends a message to any live member, on any harness, from a lead or a member: its first line names you as its sender. It answers delivered when the member was idle, or held: a held message goes out, in order, when it is idle next, and one idle for over an hour is refused unless the first line is COLD WAKE: <reason>. Other members' messages wake one member at most 30 times an hour by default; past that they wait. status names the live members.", {
     ...MEMBER,
