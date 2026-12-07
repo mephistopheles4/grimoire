@@ -734,23 +734,26 @@ function isRemoteAddress(text: string): boolean {
 async function remoteControl(agent: Agent, name: string, ms: number, signal: AbortSignal, events: Events): Promise<boolean> {
   const capture: Capture = { text: '', isOther: false, held: [] }
   agent.capture = capture
-  const answered = agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text: `/remote-control ${name}` }] }).then(
+  const prompt = { sessionId: agent.session, prompt: [{ type: 'text', text: `/remote-control ${name}` }] }
+  const answered = agent.ask('session/prompt', prompt, id => (capture.request = id)).then(
     () => true,
     problem => {
       if (problem instanceof AgentError) events.logged('remote control', problem)
       return false
     },
   )
-  let isDone = false
+  /** Whether the adapter started it, once that is known: the first call decides, and a later one answers the same. */
+  let isOn: boolean | undefined
   const finish = (isAnswered: boolean) => {
-    if (isDone) return false
-    isDone = true
+    if (isOn !== undefined) return isOn
     if (agent.capture === capture) agent.capture = undefined
-    const isAdapters = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && isRemoteAddress(capture.text)
-    if (!isAdapters) for (const apply of capture.held) apply()
-    events.remote(isAdapters)
-    return isAdapters
+    isOn = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && isRemoteAddress(capture.text)
+    if (!isOn) for (const apply of capture.held) apply()
+    events.remote(isOn)
+    return isOn
   }
+  // Its turn ends at its own answer, whatever is read in the same chunk after it.
+  capture.answered = isAnswer => void finish(isAnswer)
   // An agent that answers a later prompt first runs its turns side by side, so what was held may be that prompt's.
   capture.end = () => void finish(false)
   const settled = answered.then(finish)
@@ -832,7 +835,8 @@ type Agent = {
   session?: string
   /** Set while a session is being opened again: what the agent replays of it is not news (0041, S5.3). */
   isLoading?: boolean
-  ask(method: string, params: object): Promise<Message>
+  /** Sends a request. `sent` is told its id. */
+  ask(method: string, params: object, sent?: (id: number) => void): Promise<Message>
   notify(method: string, params: object): void
   /** What the agent writes next is a message of its own. */
   newParagraph(): void
@@ -842,8 +846,12 @@ type Agent = {
   capture?: Capture
 }
 
-/** A turn's updates, held until it is known whose turn it was: its text, whether it had a tool call or usage, and each update's effect. */
-type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () => void }
+/**
+ * A turn's updates, held until it is known whose turn it was: its text, whether it had a tool call or usage, and each
+ * update's effect. `request` is the id of the prompt whose turn it is, and `answered` is told, as its answer is read,
+ * whether it was one: the lines after it are another turn's.
+ */
+type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () => void; request?: number; answered?: (isAnswer: boolean) => void }
 
 /** The updates that change the session's mode or settings, which a capture does not hold. */
 const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update'])
@@ -872,9 +880,10 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
   stdin.on('error', () => {})
 
   const agent: Agent = {
-    ask: (method, params) =>
+    ask: (method, params, sent) =>
       new Promise((resolve, reject) => {
         open.set(++asked, { resolve, reject })
+        sent?.(asked)
         write({ id: asked, method, params })
       }),
     notify: (method, params) => write({ method, params }),
@@ -912,6 +921,9 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
     if (typeof method !== 'string') {
       const answered = open.get(id)
       open.delete(id)
+      // Before the next line is read, which may already be a later prompt's turn: its promise settles only after.
+      const { capture } = agent
+      if (capture && capture.request === id) capture.answered?.(error === undefined)
       if (error !== undefined) answered?.reject(new AgentError(numberOf(object(error).code), words(object(error).message)))
       else answered?.resolve(object(result))
     } else if (method === 'session/update') {
