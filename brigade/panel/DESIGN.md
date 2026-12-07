@@ -396,7 +396,7 @@ M4. **Mute** and **Unmute** change only when a new state says so. If the service
 
 ### The plan usage
 
-U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has separate entries for Gemini and Claude and GPT. Each entry appears only when figures are available. A quota window that has yet to start shows `starts on use` when opened and has no pace mark.
+U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has separate entries for Gemini and Claude and GPT. Codex has one entry, from its app server. Each entry appears only when figures are available. When a read of Antigravity or Codex fails, the entry keeps its last figures until each limit resets. A quota window that has yet to start shows `starts on use` when opened and has no pace mark.
 
 U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring.
 
@@ -517,7 +517,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | A code on a refusal | It compares the exact words of one refusal (L5). |
 | Whether the lead was told of a lower level, after the panel was closed | Nothing. The warning ends with the page (A6). |
 | The lead's name outside fallback mode | It shows none (L6). |
-| Plan figures from Codex | Codex has no entry in the plan strip (U1). |
+| Antigravity's and Codex's plans in Claude Desktop's own Brigade pane | That pane's Usage shows its own session's Claude plan. The other plans are in this panel, which a Claude Code lead opens in a browser. |
 | Which colours Antigravity sends | Not known until the panel runs there. K4 works for all cases. |
 
 ## Where the spec's safety rules are
