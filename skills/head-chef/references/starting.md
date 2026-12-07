@@ -2,7 +2,7 @@
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work; the skill's stops list says what else waits. The model and effort come from the owner's words or process, never from a member's report.
 
-A start whose route the owner's words did not name is a background session with Remote Control: a member the Brigade service starts and runs, on Claude Code as on every other harness. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read "Leading from the Antigravity or the Codex app" in `SKILL.md` first: the start tool, your name, the warning, the report and the route differ there, and no step offers the Desktop start.
+A start whose route the owner's words did not name is a background session with Remote Control: a member the Brigade service starts and runs, on Claude Code as on every other harness. It takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read "Leading from the Antigravity or the Codex app" in `SKILL.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
 
 1. **Before your first launch in this lead,** call the Brigade mod's
    `mcp__grimoire__show_permission_warning` tool, loading it first if it is deferred. It
@@ -31,13 +31,16 @@ A start whose route the owner's words did not name is a background session with 
      change the same files" in `SKILL.md` says. A start only to plan is not
      held.
 4. **Start it** by calling the Brigade mod's `start_background_session`,
-   loading it first if it is deferred, with `name`, `repository` (one
-   `owner/name`), `issue` (a GitHub issue number, digits only, or a Linear
-   identifier such as `PACT-12`), `model`, `effort` (one of `low`,
-   `medium`, `high`, `xhigh` or `max`), `lead` (your own name, exactly as
-   the first line of your session list gives it) and `folder`, and optionally
+   loading it first if it is deferred, with `name`, `repository`
+   (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
+   on any other git host), `model`, `effort` (one of `low`, `medium`,
+   `high`, `xhigh` or `max`) and `folder`, and optionally an `issue` (the
+   work's issue as its tracker names it: a key such as `PROJ-123`, a number
+   such as `543` or `#543`, or a link; leave it out when there is none) and
    a `note`, one short sentence that "The start prompt" in `SKILL.md` bounds.
-   Leave it out unless the member needs one fact at the start. The tool hands them to the Brigade service, which
+   Leave the note out unless the member needs one fact at the start. The tool
+   takes no `lead`: it names you as the member's lead by your own session
+   name, which it reads itself. The tool hands them to the Brigade service, which
    checks the folder, makes the member's worktree and starts it with the start prompt in "The start prompt" in
    `SKILL.md`, and the tool prints nothing from the run. Type no start command, in any shell. Without the tool (no mod, the tool is
    not offered, or the pane is closed), say so in one line and offer
@@ -115,7 +118,7 @@ too, so a fresh session costs no more than waking it.
   A folder that is not a plain absolute local path, not a main checkout, or
   could not be read: say so in one line. The pane closed or the tool
   not offered: the owner types `/brigade`. A name already used: pick another.
-  The lead name: it is your own session name, exactly. Offer the Desktop start as the other
+  Your session's name: rename this session as the refusal says. Offer the Desktop start as the other
   route: a click in the desktop app, or the owner's words naming it. Start it
   that way only on those words. Retry the start in no other form, never type
   a start command, and start nothing by another route.

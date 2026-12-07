@@ -250,7 +250,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
   async function openChat(member: DispatchRecord | undefined): Promise<PanelAnswer> {
     if (!member) return { refused: REFUSALS.member }
     const link = chatLink(member)
-    if (link === undefined || !opener.canOpen()) return { refused: PANEL_REFUSALS.noChat }
+    if (link === undefined || !opener.canOpenApp()) return { refused: PANEL_REFUSALS.noChat }
     try {
       await opener.open(link)
       return done({})
@@ -271,7 +271,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     const linearSlug = ownSlug() ?? null
     if (!asker) return { activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
     const { lead, who, sources } = asker
-    return { activeLead: lead, linearSlug, ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpen()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
+    return { activeLead: lead, linearSlug, ...viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp()), requests: shownRequests(asker), ownerList: shownEntries(asker) }
   }
 
   /** The entries on the owner's list of these members (spec 0033, S5.1). */

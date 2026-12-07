@@ -3,7 +3,7 @@
 // from the mod's own lists in ../start.ts and ../send.ts. Nothing here quotes an
 // input, a path or an error.
 
-import { NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
+import { ISSUE_REASONS, LEAD_REASONS, NAME_REASONS, NOT_MAIN, NOT_READ, NOT_SPELLED } from '../start.ts'
 import { MAY_HAVE_RUN } from '../start-run.ts'
 import { BEFORE_ACP_NEXT } from '../stop.ts'
 import { LEVEL_REPLIES, TODO_WAIT_NEXT, TODO_WAIT_RULE } from '../decisions.ts'
@@ -28,7 +28,7 @@ export const REFUSALS = {
   entry: "entry: not on the owner's list of a member this lead leads",
   noPass: 'its input was cut when held, or names no raw input, so no pass can cover it',
   harness: 'harness: not one this service can start',
-  input: 'input: exactly harness, name, repository, issue, model, effort, lead and folder, and optionally note',
+  input: 'input: exactly harness, name, repository, model, effort and folder, and optionally issue and note',
   config: "service: the Brigade service runs with another Claude Code config folder than this session's",
   depth: 'members are nested as deep as the limit allows',
   full: 'as many members are live as the limit allows',
@@ -165,7 +165,7 @@ export const APP_WORDS = {
 export const WEB_SAYS = {
   opened: 'Opened the Brigade panel in your browser.',
   failed: 'The browser could not be opened on this machine.',
-  unsupported: 'The browser panel works on Windows only for now.',
+  unsupported: 'The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.',
 } as const
 
 /** What the owner is told of the Incantation page in a browser, and on it (docs/spec/0028-voice-page-in-a-browser.md). */
@@ -601,7 +601,19 @@ export const FAILED_NEXTS = {
 } as const satisfies Nexts<typeof FAILED>
 
 /** The start's own refusals that reach the service (../start.ts and ../start-run.ts). */
-export const START_REFUSALS = { ...NAME_REASONS, spelled: NOT_SPELLED, main: NOT_MAIN, read: NOT_READ } as const
+export const START_REFUSALS = {
+  ...NAME_REASONS,
+  spelled: NOT_SPELLED,
+  main: NOT_MAIN,
+  read: NOT_READ,
+  issueEmpty: ISSUE_REASONS.empty,
+  issueShape: ISSUE_REASONS.shape,
+  leadNone: LEAD_REASONS.none,
+  leadLength: LEAD_REASONS.length,
+  leadChars: LEAD_REASONS.chars,
+} as const
+
+const RENAME = 'Rename this session so its name keeps the rule, then start it again.'
 
 const ANOTHER_NAME = 'Start it under another name.'
 
@@ -615,6 +627,11 @@ export const START_REFUSAL_NEXTS = {
   spelled: 'Give the folder as a plain absolute local path.',
   main: 'Give the main checkout of the repository as the folder.',
   read: 'Check that the folder is there and can be read, then start it again.',
+  issueEmpty: 'Start it again with issue left out.',
+  issueShape: 'Start it again with issue as a key, a number or a link, or left out.',
+  leadNone: 'Name this session, then start it again.',
+  leadLength: RENAME,
+  leadChars: RENAME,
 } as const satisfies Nexts<typeof START_REFUSALS>
 
 /** The decision log's own refusals that reach the service (../decisions.ts). */
