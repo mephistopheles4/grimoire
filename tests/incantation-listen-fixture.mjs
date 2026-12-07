@@ -138,6 +138,7 @@ export function rig(options = {}) {
       player,
       dip: options.dip,
       aec: options.aec,
+      output: options.output,
       pipe: options.pipe,
       // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike;
       // `defaultSource` leaves the listener its own choice (docs/spec/0044, S8.1).
