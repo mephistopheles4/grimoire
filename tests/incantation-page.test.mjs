@@ -854,20 +854,24 @@ test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voic
   const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage().html);
   const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
   // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
-  const html = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
+  // GRIM-276: with the QR code open the bar is taller, and on a short phone the page still has one scroll.
+  const sharing = '<button class="button">Share this room</button><div class="phone-share"><svg viewBox="0 0 37 37"><path d="M0 0h1v1H0z"/></svg><p class="join-code">Code <span class="line">ABCD-EFGH</span></p><p class="small soft">Scan it with another phone.</p></div>';
+  const page = share => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
     + '<canvas id="creature"></canvas><p class="host small soft">Hosted by Ali</p>'
-    + '<section class="phone-mic"><p class="hint">Where your words go.</p><button class="button main">Stop using this phone</button><p class="soft">This phone has the mic.</p></section>'
+    + `<section class="phone-mic"><p class="hint">Where your words go.</p><button class="button main">Stop using this phone</button><p class="soft">This phone has the mic.</p>${share}</section>`
     + `<main id="page" class="on"><div class="band"><span class="state">Listening</span></div><div class="rest"><div class="home"></div><ol class="lines">${lines}</ol></div></main>`
     + '<script>const d = document.scrollingElement, l = document.querySelector(".lines");'
     + 'document.body.dataset.seen = JSON.stringify({ page: d.scrollHeight > d.clientHeight, lines: l.scrollHeight > l.clientHeight });</script>';
   const folder = mkdtempSync(join(tmpdir(), 'incantation-phone-scroll-'));
   try {
-    const file = join(folder, 'phone.html');
-    writeFileSync(file, html);
-    const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, '--window-size=390,844', '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
-    const dumped = Buffer.concat(await browser.stdout.toArray()).toString();
-    const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
-    assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, 'the lines scroll, and the page does not');
+    for (const [share, size] of [['', '390,844'], [sharing, '390,844'], [sharing, '375,667']]) {
+      const file = join(folder, 'phone.html');
+      writeFileSync(file, page(share));
+      const browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, `--window-size=${size}`, '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const dumped = Buffer.concat(await browser.stdout.toArray()).toString();
+      const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
+      assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, `the lines scroll, and the page does not: ${size}${share ? ', sharing' : ''}`);
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -960,10 +964,10 @@ test('S4.1: the app\'s page and a phone\'s page have no QR button and no multipl
 // --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
 
 /** The phone's page, not joined: `hash` is what its address holds after '#'. */
-async function openOnPhone(hash, view = { state: 'ready' }) {
+async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
   const sent = [];
   const kept = new Map();
-  const address = { hash, pathname: '/', search: '' };
+  const address = { hash, pathname: '/', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
   const around = window => Object.assign(window, {
     localStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: name => kept.delete(name) },
     location: address,
@@ -973,7 +977,7 @@ async function openOnPhone(hash, view = { state: 'ready' }) {
     AudioContext: class { async close() {} },
     fetch: async (path, { body }) => {
       sent.push({ path, body: JSON.parse(body) });
-      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: view };
+      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : answers[JSON.parse(body).tool] ?? { data: view };
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -1005,6 +1009,49 @@ test('0034 claim 14: a joined phone shows who hosts the session, from its view',
   await submit();
   await settle();
   assert.match(page.body.textContent, /Hosted by Ali/);
+});
+
+test('GRIM-276, S6.1: a joined phone shares the room: Share this room shows the QR code of its address with this on\'s code, and the code', async () => {
+  const { page, sent, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, { phone_share: { data: { code: 'WXYZ-2345' } } });
+  field('join-person').value = 'Maya';
+  await submit();
+  const press = async words => {
+    const button = page.body.all().find(node => node.tag === 'button' && node.textContent === words);
+    for (const act of button.listeners.get('click')) await act({});
+    await settle();
+    return button;
+  };
+  const panel = page.getElementById('phone-share');
+  assert.notEqual(panel.getAttribute('hidden'), null, 'nothing shown before the press');
+  const button = await press('Share this room');
+  assert.deepEqual(sent.filter(one => one.body?.tool === 'phone_share').map(one => one.path), ['/call']);
+  assert.equal(panel.getAttribute('hidden'), null);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  const qr = new Function(`${readFileSync(new URL('../brigade/voice/qr.js', import.meta.url), 'utf8')}; return { qrModules, qrPath };`)();
+  const picture = panel.all().find(node => node.tag === 'svg');
+  assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')), 'the QR code carries this address and the code after #');
+  assert.match(panel.textContent, /Code WXYZ-2345/);
+  await press('Share this room');
+  assert.notEqual(panel.getAttribute('hidden'), null, 'a second press hides it');
+  assert.ok(!panel.all().some(node => node.tag === 'svg'), 'and takes the QR code off the page');
+  assert.ok(!page.body.textContent.includes('WXYZ-2345'), 'and the code as text');
+});
+
+test('GRIM-276: when the computer gives no code, the phone shows nothing to scan and says why, until a press that gets one', async () => {
+  const answers = { phone_share: { refused: 'Multiplayer is off at the computer.' } };
+  const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, answers);
+  field('join-person').value = 'Maya';
+  await submit();
+  const button = page.body.all().find(node => node.tag === 'button' && node.textContent === 'Share this room');
+  for (const act of button.listeners.get('click')) await act({});
+  await settle();
+  assert.notEqual(page.getElementById('phone-share').getAttribute('hidden'), null);
+  assert.match(page.body.textContent, /Multiplayer is off at the computer\./, 'the reason the computer gave');
+  answers.phone_share = { data: { code: 'WXYZ-2345' } };
+  for (const act of button.listeners.get('click')) await act({});
+  await settle();
+  assert.equal(page.getElementById('phone-share').getAttribute('hidden'), null, 'a later press that gets a code shows it');
+  assert.doesNotMatch(page.body.textContent, /Multiplayer is off/, 'and clears the reason');
 });
 
 test('S6.1: with no code in the address the phone asks for it, and sends what was typed', async () => {

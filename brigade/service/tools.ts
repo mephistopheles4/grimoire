@@ -49,14 +49,15 @@ const STEERING: Tool[] = [
     {
       harness: "claude-code, antigravity, codex, or the name of an agent in the service's settings file. An agent that offers no choice of model or effort takes its own, and the answer says so. In a Claude Code session whose Brigade pane is open, start a claude-code member with start_background_session instead.",
       name: 'Its name: no live member has it.',
-      repository: 'owner/name.',
-      issue: 'A GitHub issue number or a Linear identifier such as PACT-12.',
+      repository: 'owner/name on GitHub, or host/path such as gitlab.com/group/name on any other git host.',
       model: "The model, by the harness's own id, such as claude-opus-5-5 for Antigravity. Where the harness offers models, one it does not offer is refused, and the answer names those it does.",
       effort: 'low, medium, high, xhigh or max. Where the model offers efforts, one it does not offer is refused, never swapped.',
-      lead: 'Your own session name, where the member sends its questions and reports.',
       folder: 'The absolute path of a main checkout of the repository.',
     },
-    { note: 'One sentence of at most 200 characters, ending in a full stop, with no path, address, id or session name.' },
+    {
+      issue: "The work's issue in any tracker: a key such as PROJ-123, a number such as 543 or #543, or a link. Leave it out when there is none.",
+      note: 'One sentence of at most 200 characters, ending in a full stop, with no path, address, id or session name.',
+    },
   ),
   tool('send', "Sends a message to any live member, on any harness, from a lead or a member: its first line names you as its sender. It answers delivered when the member was idle, or held: a held message goes out, in order, when it is idle next, and one idle for over an hour is refused unless the first line is COLD WAKE: <reason>. Other members' messages wake one member at most 30 times an hour by default; past that they wait. status names the live members.", {
     ...MEMBER,

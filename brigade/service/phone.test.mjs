@@ -399,6 +399,18 @@ test('claim 5: a call that S7.6 does not list is refused, voice_start among them
   assert.ok(held.calls.every(({ tool }) => tool !== 'voice_start'));
 });
 
+test('GRIM-276, S6.1: a joined phone, a guest\'s too, gets this on\'s join code to share the room; without its key it does not', async () => {
+  const { port, held } = await serve();
+  const guest = await joined(port, '', 'Pixel');
+  const share = phone => ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'phone_share' }) });
+  assert.deepEqual((await share(guest)).json, { data: { code: CODE } });
+  assert.deepEqual((await share(await joined(port, 'Omar', 'Galaxy'))).json, { data: { code: CODE } }, 'and a named person, not only a guest');
+  assert.equal((await share({})).status, 401, 'no key');
+  assert.equal((await share({ key: guest.key })).status, 401, 'the header half alone');
+  assert.equal((await share({ cookie: guest.cookie })).status, 401, 'the cookie half alone');
+  assert.ok(held.calls.every(({ tool }) => tool !== 'phone_share'), 'the code never goes to the page answerer');
+});
+
 test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused', async () => {
   const { port } = await serve();
   const phone = await joined(port);

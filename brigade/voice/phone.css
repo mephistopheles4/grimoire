@@ -19,4 +19,11 @@
    the column, the visible height (dvh, not a phone's taller vh) is its size, and only the lines scroll (GRIM-275). */
 body:has(> #page.on) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 body:has(> #page.on) > * { flex: none; }
-body:has(> #page.on) > #page.on { flex: 1; min-height: 0; height: auto; width: 100%; }
+body:has(> #page.on) > #page.on { flex: 1; min-height: 0; height: auto; width: 100%; overflow: hidden; }
+/* When the bar grows, as with the QR code open, the creature's place gives way before the lines do. */
+body:has(> #page.on) .home { flex: 0 1 auto; min-height: 0; }
+/* Sharing the room from a joined phone: the QR code and the code, as the PC's popup draws them (S6.1). */
+.phone-share { margin-top: 10px; }
+.phone-share svg { display: block; width: min(184px, 30vh); height: min(184px, 30vh); border-radius: 4px; background: #fff; }
+.phone-share .join-code { margin: 8px 0 0; }
+.phone-share .join-code .line { font-weight: 600; letter-spacing: 0.08em; }

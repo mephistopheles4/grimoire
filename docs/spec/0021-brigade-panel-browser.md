@@ -70,7 +70,7 @@ The owner's words on the item: "Claude would be able to use it too, right? I mea
 | K3 | The browser sets the autonomy level and its goal, as the panel in the Antigravity app does | Owner's decision, 2026-12-04 (GRIM-164, row 4). The first draft only lowered it | Settled |
 | K4 | The panel copies a line for the lead's chat and never sends one, and has no microphone buttons | This spec's | S4.5 says what changes |
 | K5 | The mod stays the only writer of a Claude Code lead's files, and the pane must be open | This spec's | S5.5 says what the other ways cost |
-| K6 | Version 1 opens a browser on Windows only | This spec's | S3.5 says what macOS and Linux need |
+| K6 | Version 1 opened a browser on Windows only; since GRIM-269 it opens on Windows, macOS and Linux | The owner's ask, "Can we unblock this from Mac, please?", and the head-chef lead's pick for the owner at level 3, for the owner's review (decision 756) | S3.5 says how |
 | K7 | One page is signed in at a time | This spec's | Several pages would need a list of them, with a way to end each |
 
 **Trade-off points.**
@@ -162,9 +162,9 @@ Checks 1 to 3 hold browsers. A program can send any header it likes, so against 
 
 ### S3.5 macOS and Linux
 
-There `/brigade browser` answers `The browser panel works on Windows only for now.`, and the panel in the Antigravity app has no **Open in browser**. The service refuses to make a link, whoever asks.
+Since GRIM-269 the panel opens there too (the head-chef lead's pick for the owner at level 3, for the owner's review, decision 756, on the owner's ask "Can we unblock this from Mac, please?"). The service starts `/usr/bin/open` on macOS and `/usr/bin/xdg-open` on Linux, by full path with the link as the one argument, and each opener, `explorer.exe` included, gets a fixed environment and never the service's ([spec 0044](0044-incantation-hears-through-the-page.md), S8.2). On a system with neither, `/brigade browser` answers `The browser panel cannot be opened on this system: it opens on Windows, macOS and Linux.`, the panel in the Antigravity app has no **Open in browser**, and the service makes no link.
 
-**Why.** It has not been built and tried there yet. It is an item of its own.
+**What it costs.** The one-time link is the opener's argument, so on Linux another account of a shared computer can read it from the command line, and a managed host's endpoint telemetry can carry it. That was why version 1 kept to Windows; it is the residual accepted for the Incantation page (decision 748), and it now covers this page too.
 
 ## S4. `web-panel`
 

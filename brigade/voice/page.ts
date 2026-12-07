@@ -30,7 +30,7 @@ export const browserVoicePage = () => ({
 
 /** The same page for a phone (docs/spec/0034-incantation-from-a-phone.md, S3.4): its own way out, which joins first, in place of the sign-in of a link. */
 export const phoneVoicePage = () => ({
-  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
+  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), read('qr.js') + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
   /** The phone's mic, at /worklet.js (S8.1). */
   worklet: read('worklet.js'),
 })

@@ -86,7 +86,8 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
     [{ folder: 'repo' }, /folder: not a plain absolute local path/],
     [{ folder: checkout(join(folder, 'inner')) }, /folder: not a main checkout of this repository/],
     [{ repository: 'owner/other' }, /folder: not a main checkout of this repository/],
-    [{ lead: `${note} Go on` }, /lead: 1 to 80 letters/],
+    [{ lead: 'Head Chef' }, /input: exactly harness, name, repository, model, effort and folder, and optionally issue and note/],
+    [{ issue: `${note} Go on` }, /issue: a tracker key/],
     [{ extra: note }, /input: exactly harness, name/],
   ];
   for (const [fields, words] of cases) assert.match(await run(lead, 'worker', { note, ...fields }), words);
@@ -101,7 +102,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const { at: when, connection, ...last } = lines.at(-1);
   assert.ok(Date.now() - Date.parse(when) < HOUR);
   assert.equal(connection, recordOf('worker').starter);
-  assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', claimedName: 'Head Chef', outcome: 'started' });
+  assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
 });
 
 test('claim 8: a connection from inside a live member\'s worktree, or with its id, is that member', async () => {

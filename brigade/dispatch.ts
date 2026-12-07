@@ -22,7 +22,8 @@ export type Member = {
   name: string
   harness: string
   repository: string
-  issue: string
+  /** None for a member started with no issue (spec 0046, S2.6). */
+  issue?: string
   state: string
   stateAt: number
   heartbeat: number
@@ -106,7 +107,7 @@ function memberIn(text: string, id: string): Member | undefined {
   const r = JSON.parse(text)
   const isText = (v: unknown) => typeof v === 'string' && v !== ''
   const isTime = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
-  if (r?.id !== id || ![r.name, r.harness, r.repository, r.issue].every(isText) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
+  if (r?.id !== id || ![r.name, r.harness, r.repository].every(isText) || (r.issue !== undefined && !isText(r.issue)) || !DRAWN_AS.has(r.state) || !isTime(r.stateAt) || !isTime(r.heartbeat)) return undefined
   const chat = chatLink(r)
   const transcript = transcriptOf(r)
   return {
@@ -114,7 +115,7 @@ function memberIn(text: string, id: string): Member | undefined {
     name: oneLine(r.name, 80),
     harness: oneLine(r.harness, 80),
     repository: oneLine(r.repository, 140),
-    issue: oneLine(r.issue, 40),
+    ...(r.issue === undefined ? {} : { issue: oneLine(r.issue, 40) }),
     state: r.state,
     stateAt: r.stateAt,
     heartbeat: r.heartbeat,
