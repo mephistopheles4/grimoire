@@ -5816,7 +5816,9 @@ const lastLive = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'live')
 const lastLiveError = (w: World) => JSON.parse(w.states.filter(([k]) => k === 'liveError').at(-1)?.[1] ?? '""')
 const UNREAD = 'Cannot read the session files.'
 
-test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', async ($, on) => {
+// A Windows tail: median 2.67 s, slowest pass 4.52 s on Windows CI against the engine's 5 s default (PACT-228, the 30 days to
+// 2026-12-07). 45 s keeps about 10x that, so this bounds a hang and not the test's speed (GRIM-301).
+test('the live state follows the session files at every poll, and the pane never runs claude agents, shown or not', { timeoutMs: 45_000 }, async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
   expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
   liveRows(w, [{ name: 'alpha', status: 'idle', sessionId: S1, cwd: 'C:\\work' }])
