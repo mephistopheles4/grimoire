@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "grimoire",
   "displayName": "Grimoire",
-  "version": "0.305.0",
+  "version": "0.306.0",
   "description": "A spellbook of agent skills for AI. Cast wisely. incantation lets you talk with your session by voice, head-chef leads a brigade of sessions from one Claude Desktop chat, contract turns agreed terms into a skill or agent, eagle-eye lays out coupled decisions, and groundtrack draws a plan as a call graph.",
   "logo": "docs/brand/grimoire/grimoire-mark.svg",
   "author": {
