@@ -97,11 +97,12 @@ const acts = {
     endTurn();
     setTimeout(acts.ask, 200);
   },
-  ask() {
-    const { call, options } = plan.ask;
+  // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
+  ask(n) {
+    const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
     // The request's own fields are newer than the call's.
     update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
-    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput }, options } });
+    write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput, ...request }, options } });
   },
 };
 
