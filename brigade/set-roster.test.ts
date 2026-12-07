@@ -3145,7 +3145,7 @@ test("desktop: the PR pill sits in the view buttons' row when the card has them,
   await m.press({ key: 'grp-finished' })
   const all = await nodes(m)
   // A PR number as a whole number, never inside a longer one such as a width or a time (the shape of GRIM-262).
-  const holds = (b: any, name: string): boolean => new RegExp(`(?<!\d)${name}(?!\d)`).test(JSON.stringify(b))
+  const holds = (b: any, name: string): boolean => new RegExp(String.raw`(?<!\d)${name}(?!\d)`).test(JSON.stringify(b))
   const tabsRow = all.find(b => b.type === 'Box' && b.props.flexDirection === 'row' && holds(b, 'tab-0-needtabs-cache'))
   expect(tabsRow).toBeDefined()
   expect(holds(tabsRow, '341')).toBe(true)
