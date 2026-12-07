@@ -180,11 +180,13 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
 
   /**
    * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (0034,
-   * S6.8.3). No other name can be `You`: S6.1 refuses it.
+   * S6.8.3). No other name can be `You`: S6.1 refuses it. A phone's tag that does not parse, as with a name that starts
+   * with a hyphen, falls back to a mic line with its whole text: that is no line of the owner's, so it keeps `You`.
    */
   function named(kept: Line[]): Line[] {
     const name = ownerName()
-    return name ? kept.map(line => (line.who === 'You' && line.from !== 'chat' ? { ...line, who: `${name} (host)` } : line)) : kept
+    const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
+    return name ? kept.map(line => (isOwners(line) ? { ...line, who: `${name} (host)` } : line)) : kept
   }
 
   function view(isPhone: boolean): PageAnswer {

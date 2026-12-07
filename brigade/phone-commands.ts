@@ -68,7 +68,7 @@ export const PHONE_COMMAND_SAYS = {
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
   number: 'No phone has that number. Type /incantation phones to see the list.',
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
-  erased: "Multiplayer is erased: the joined phones, the certificate and the switch are gone from this computer. Clear this site's data in each phone's browser.",
+  erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Clear this site's data in each phone's browser.",
   none: 'No phone has joined.',
 } as const
 

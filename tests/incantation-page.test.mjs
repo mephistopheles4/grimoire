@@ -899,7 +899,7 @@ test("0034 claim 14: the popup's Your name opens with the saved name, saves the 
   const field = page.getElementById('owner-name');
   assert.equal(field.value, 'Ali', 'the field opens with the saved name');
   assert.equal(field.getAttribute('placeholder'), 'the owner');
-  assert.match(pop.textContent, /Your nameSavePeople in the session see this name\. Your lines count as yours whatever it is\./);
+  assert.match(pop.textContent, /Your nameSavePeople who join see this name until you clear it\. Your lines count as yours whatever it is\./);
   assert.match(pop.textContent, /JoinedAli \(host\) on “Pixel 8”AIi on “Tab”/, "S6.8.3: (host) marks the owner's phone, and no look-alike");
   field.value = 'Maya';
   field.oninput({ target: field });

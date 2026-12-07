@@ -147,7 +147,7 @@ export function openPhoneStore(folder: string): PhoneStore {
     }
   }
 
-  const isOwners = (person: string) => owner !== undefined && foldName(person) === foldName(owner)
+  const isOwners = (person: string) => owner !== undefined && foldName(owner) !== '' && foldName(person) === foldName(owner)
 
   function write(): void {
     mkdirSync(folder, { recursive: true })
@@ -226,9 +226,10 @@ export function openPhoneStore(folder: string): PhoneStore {
     erase() {
       phones = []
       owner = undefined
+      // The owner's name first, so a phones file another program holds open does not keep it.
+      rmSync(ownerFile, { force: true })
       rmSync(file, { force: true })
       rmSync(join(folder, BAD_FILE), { force: true })
-      rmSync(ownerFile, { force: true })
     },
   }
 }

@@ -12,7 +12,7 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
-import { nameOf, openPhoneStore, tagOf } from './phone-store.ts'
+import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { OWNER_NAME_SAYS, PHONE_SAYS } from './words.ts'
 
@@ -608,9 +608,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     status,
     ownerName: () => store.owner(),
     setOwnerName(typed) {
-      // An empty name clears it.
+      // An empty name clears it; one with no letter or digit, such as `---`, is no name people can read.
       const name = nameOf(typed)
-      if (name === null) return { refused: OWNER_NAME_SAYS.name }
+      if (name === null || (name !== '' && foldName(name) === '')) return { refused: OWNER_NAME_SAYS.name }
       const set = store.setOwner(name)
       if (set !== 'set') return { refused: OWNER_NAME_SAYS[set] }
       changed()

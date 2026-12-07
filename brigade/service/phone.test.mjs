@@ -6,7 +6,7 @@ import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -949,10 +949,11 @@ test('S4.1: the voice browser hands the phone listener a page answer that refuse
 test('claim 14: the owner\'s display name keeps S6.1\'s rules, is no guest\'s label or joined name, lasts through off and a restart, and goes with an empty name or erase', async () => {
   const { access, port, folder } = await serve();
   assert.equal(access.ownerName(), undefined);
-  for (const bad of ['the owner', 'Ali]', 'a'.repeat(33), 'Аli', 7]) assert.deepEqual(access.setOwnerName(bad), { refused: OWNER_NAME_SAYS.name }, String(bad));
+  for (const bad of ['the owner', 'Ali]', 'a'.repeat(33), 'Аli', '---', 7]) assert.deepEqual(access.setOwnerName(bad), { refused: OWNER_NAME_SAYS.name }, String(bad));
   for (const guest of ['Guest', 'guest 3', 'GUEST-12']) assert.deepEqual(access.setOwnerName(guest), { refused: OWNER_NAME_SAYS.guest }, guest);
   await joined(port, 'Maya', 'Pixel');
   for (const taken of ['Maya', 'MAYA', 'ma-ya', 'Ｍａｙａ']) assert.deepEqual(access.setOwnerName(taken), { refused: OWNER_NAME_SAYS.taken }, taken);
+  assert.equal(access.setOwnerName('Maya2'), undefined, 'S6.8.4: the fold keeps digits, so Maya2 is not Maya');
   assert.equal(access.setOwnerName('  Ali  '), undefined);
   assert.equal(access.ownerName(), 'Ali');
   assert.equal(readFileSync(join(folder, 'phone-owner.json'), 'utf8'), '{"name":"Ali"}', 'S6.8.2: the name alone');
@@ -1042,6 +1043,15 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     const view = await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) });
     assert.equal(view.json.data.host, 'Ali');
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: { owner: 'Sam' } }) })).json, { refused: PHONE_SAYS.call });
+    await call('voice_multiplayer', { owner: 'Noor' });
+    assert.equal(band().owner, 'Noor', 'a Save while on rewrites the band at once');
+    assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view', inputs: {} }) })).json.data.host, 'Noor', 'and a phone reads it at its next view');
+    // No log or record in the state folder holds the name: only its own file and the band do.
+    const holding = readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile() && readFileSync(join(entry.parentPath, entry.name), 'utf8').includes('Noor'))
+      .map(entry => entry.name)
+      .sort();
+    assert.deepEqual(holding, ['network', 'phone-owner.json']);
     await call('voice_multiplayer', { owner: '' });
     assert.equal(band().owner, undefined, 'a Save while on rewrites the band at once');
     assert.deepEqual(band().joined, [{ person: 'Sam', phone: 'Pixel' }]);
