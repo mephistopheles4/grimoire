@@ -138,8 +138,12 @@ hooks (P6), and anything on macOS or Linux.
      Members started earlier keep running the copy they loaded. When Windows
      refuses the move, because a program holds a file of the old folder open,
      the old folder stays in place, the new one is removed and the start is
-     refused with `claudeInstall`. A `.new` or `.old` folder left by a service
-     that stopped mid-way is removed before the next install.
+     refused with `claudeInstall`. If the rename that puts the old folder back
+     fails too, the copy is left at `claude-code.old` with none in its place,
+     and the next start installs again. That rollback path has no test: no
+     test can make the second rename fail where the first one did not. A
+     `.new` or `.old` folder left by a service that stopped mid-way is removed
+     before the next install.
    - **When.** At a Claude Code start whose `installed-lock.json` is missing
      or differs from the plugin's lockfile: the first start, and the first
      after a plugin update changes the lockfile. The install is the start's
@@ -175,7 +179,7 @@ hooks (P6), and anything on macOS or Linux.
    | Key | Fails when | `NEXT:` says |
    | -- | -- | -- |
    | `claudeUnset` | ticket 1 alone: no `agents["claude-code"]`; ticket 1b replaces it with the plugin's install | name an adapter install under `agents["claude-code"]` in the service's settings |
-   | `claudeInstall` | the plugin's install of S3.2 failed or timed out | start again to retry; if it fails again, check that npm can reach the registry, or name an adapter of your own under `agents["claude-code"]` in the service's settings |
+   | `claudeInstall` | the plugin's install of S3.2 failed or timed out | start again to retry, or wait until the running Claude Code members end, which on Windows hold the old copy in place; if it fails again, check that npm can reach the registry, or name an adapter of your own under `agents["claude-code"]` in the service's settings |
    | `claudeShape` | not two entries, or the second not a full path | write it as `["node", "<full path to dist/index.js>"]` |
    | `claudeAdapter` | the file is missing or inside the folder | install the adapter outside every repository and name that file |
    | `claudeProgram` | no `claude` found | install Claude Code, or put it on `PATH` as an `.exe` on Windows |
@@ -219,7 +223,10 @@ hooks (P6), and anything on macOS or Linux.
      `_meta.claudeCode.options.allowDangerouslySkipPermissions: false`, unless
      the owner's default mode is Bypass, so no device or client can switch a
      member to it mid-session. A `current_mode_update` to Bypass is named to
-     the lead in `status`.
+     the lead in `status`. The owner's default mode is read from the user
+     `settings.json` alone (in `CLAUDE_CONFIG_DIR` when it is set), and this
+     fails safe: a default set anywhere else, or a file that can't be read,
+     keeps Bypass off the list.
 9. **The model and the effort** are set as for every ACP agent
    (spec 0017, S4.8): `start`'s model must be one the adapter offers, by its
    own id (M2).
