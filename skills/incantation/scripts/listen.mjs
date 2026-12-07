@@ -359,7 +359,8 @@ export async function startListener(options = {}) {
     // really plays, notification sounds included, is the better reference; while it
     // runs, the player's own samples are not added again.
     const ffplay = own ? null : findPlayer({ platform, recorder: settings.recorder });
-    const output = own ? { stream: null, loopback: options.loopback ?? off, close() {} } : makeOutput({ home, platform, cwd: run, refFeed, ffplay: ffplay && /ffplay(\.exe)?$/i.test(ffplay.file) ? ffplay.file : null });
+    // `options.output` is for the tests: a steady player on a made-up ffplay.
+    const output = options.output ?? (own ? { stream: null, loopback: options.loopback ?? off, close() {} } : makeOutput({ home, platform, cwd: run, refFeed, ffplay: ffplay && /ffplay(\.exe)?$/i.test(ffplay.file) ? ffplay.file : null }));
     const { stream, loopback } = output;
     const speech = options.speech === undefined ? (own ? null : makeSpeech({ home })) : options.speech;
     const turnJudge = options.turnJudge ?? (own ? { ...off, done: () => Promise.resolve(null) } : makeTurnJudge({ home, platform }));

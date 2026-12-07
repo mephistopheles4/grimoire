@@ -1,0 +1,109 @@
+// GRIM-294: the voice heard from the PC's speaker stays in step with the levels a band and the
+// page draw, both counted off by mic frames, after the mic stalls and catches up in a burst.
+// The listener runs with the steady player (stream.mjs) on a made-up ffplay whose output plays
+// at the rate of the test's clock from its first sample, and plays silence when it has none.
+// Tones and silence only.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { OUT_RATE, makeStreamPlayer } from '../skills/incantation/scripts/stream.mjs';
+import { runDir } from '../skills/incantation/scripts/lib.mjs';
+import { rig, spoken, tick } from './incantation-listen-fixture.mjs';
+
+const FRAME_MS = 30;
+const LEAD_MS = 300; // as makeOutput sets it
+
+// A 16-bit mono WAV of `parts`: how loud, and for how many seconds.
+function wavOf(...parts) {
+  const samples = parts.flatMap(([amp, seconds]) => Array.from({ length: OUT_RATE * seconds }, (_, i) => (i % 2 ? amp : -amp)));
+  const b = Buffer.alloc(44 + samples.length * 2);
+  b.write('RIFF', 0, 'latin1');
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(OUT_RATE, 24);
+  b.writeUInt16LE(16, 34);
+  samples.forEach((s, i) => b.writeInt16LE(s, 44 + i * 2));
+  return b;
+}
+
+const frame = amp => {
+  const b = Buffer.alloc(960);
+  for (let i = 0; i < 480; i++) b.writeInt16LE(i % 2 ? amp : -amp, i * 2);
+  return b;
+};
+
+/** A made-up ffplay: its output takes the samples written, in order, at OUT_RATE of `now()`. */
+function speaker(now) {
+  const out = { queue: [], from: 0, playedAt: null, heard: null, played: 0 };
+  // Plays what is due by now: a sample is heard at `playedAt`, and an empty queue lets time pass in silence.
+  out.drain = () => {
+    if (out.playedAt === null) return;
+    let due = Math.floor(((now() - out.playedAt) * OUT_RATE) / 1000);
+    out.playedAt += (due * 1000) / OUT_RATE;
+    for (; due > 0 && out.from < out.queue.length; due--) {
+      const s = out.queue[out.from++];
+      if (s !== 0 && out.heard === null) out.heard = now();
+    }
+  };
+  out.spawn = () => {
+    const kid = new EventEmitter();
+    kid.stderr = new EventEmitter();
+    kid.stdin = new EventEmitter();
+    kid.stdin.write = buf => {
+      out.drain();
+      out.playedAt ??= now();
+      for (let i = 0; i < buf.length; i += 2) out.queue.push(buf.readInt16LE(i));
+      // As ffplay -stats prints: its output has taken audio, and a little waits.
+      kid.stderr.emit('data', Buffer.from('   1.00 M-A:  0.000 fd=   0 aq=   10KB vq=    0KB sq=    0B \r', 'latin1'));
+      return true;
+    };
+    kid.stdin.end = () => {};
+    kid.kill = () => {};
+    return kid;
+  };
+  return out;
+}
+
+// The line is 8 at its loud part; the room in these frames is 5.
+const loudNow = home => /8$/.test(readFileSync(join(runDir(home), 'levels'), 'utf8').trim());
+
+test('GRIM-294: after the mic stalls and catches up in a burst, the voice from the PC is heard when the levels show it, not seconds later', async t => {
+  let r;
+  const now = () => r?.t ?? 0; // the rig's clock, which starts at 0
+  const out = speaker(now);
+  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn: out.spawn, now, timers: false, leadMs: LEAD_MS });
+  r = rig({ engineOptions: { synth: () => wavOf([0, 1], [8000, 2]) }, output: { stream, loopback: { active: false, close() {} }, close() {} } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  const frames = async (n, { burst = false } = {}) => {
+    for (let i = 0; i < n; i++) {
+      r.recorder.child.stdout.write(frame(1000));
+      if (!burst) r.t += FRAME_MS;
+      await tick(0);
+      out.drain();
+    }
+  };
+  await frames(40); // the room, steady
+  // The mic goes still for two seconds, as a phone's on a busy network does or a busy listener's,
+  // then hands over everything it held at once.
+  r.t += 2000;
+  out.drain();
+  await frames(Math.round(2000 / FRAME_MS), { burst: true });
+  await frames(40);
+
+  out.heard = null;
+  assert.equal(await spoken(r, 'All green.'), 'speaking\n');
+  let shown = null;
+  for (let i = 0; i < 200 && (shown === null || out.heard === null); i++) {
+    await frames(1);
+    if (shown === null && loudNow(r.home)) shown = r.t;
+  }
+  assert.ok(shown !== null && out.heard !== null, 'the loud part is both drawn and heard');
+  const lateMs = out.heard - shown;
+  // The digits run up to the lead ahead of the speaker, and a bucket is 250 ms.
+  assert.ok(lateMs < LEAD_MS + 250 + 2 * FRAME_MS, `the voice came ${lateMs} ms after the levels showed it`);
+});
