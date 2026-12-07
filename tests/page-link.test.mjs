@@ -494,7 +494,7 @@ test('claim 4, on a page with every kind of control: an unclear name changes not
   assert.deepEqual([tagged.code, tagged.text], [0, 'Filled in “Add a tag”.\nTags: milk\n']);
   // A field that drops the text is one, and the person is told that it is empty now.
   const dropped = await command(['fill', page, 'Count', '-'], { input: async () => 'old' });
-  assert.deepEqual([dropped.code, dropped.text], [1, '“Count” did not take this text, and is empty now.\n']);
+  assert.deepEqual([dropped.code, dropped.text], [1, '“Count” did not take this text, and is empty now.\nNEXT: Fill it with a text of the kind the field asks for.\n']);
   assert.equal(await tab.js(CORNER), 'Your agent emptied “Count”.');
   assert.equal((await command(['fill', page, 'Notes', '-'], { input: async () => '' })).code, 0);
   assert.equal(await tab.js(CORNER), 'Your agent emptied “Notes”.');
