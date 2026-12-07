@@ -16,6 +16,8 @@ export type Down = { wav: Buffer; line: number } | { stop: number }
 export type PhoneSound = {
   /** The phone `id` holds the mic now, its lines named by `tag`. False when voice is off at the PC. */
   take(id: string, tag: string): Promise<boolean>
+  /** The PC's Incantation page holds the mic now, under no tag (docs/spec/0044-incantation-hears-through-the-page.md, S5.3): `g`. False when voice is off at the PC. The listener may still answer `r`. */
+  takePage(id: string): Promise<boolean>
   /** The phone that holds the mic has a new tag, after its mark changed. Never a take. */
   retag(id: string, tag: string): void
   /** One frame of 16 kHz mono 16-bit samples, from the phone that holds the mic; from any other, nothing. */
@@ -48,28 +50,39 @@ const lineOf = (line: number) => {
   return b
 }
 
-/** The listener's pipe and token, from the run folder, or undefined while no listener runs. */
-function pipeOf(home: string): { pipe: string; token: Buffer } | undefined {
+/** The listener's pipe and token, from the run folder, or undefined while no listener runs. `page` is whether it knows `g` (0044, S5.4). */
+function pipeOf(home: string): { pipe: string; token: Buffer; page: boolean } | undefined {
   try {
-    const given = JSON.parse(readFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), 'utf8')) as { pipe?: unknown; token?: unknown }
+    const given = JSON.parse(readFileSync(join(home, '.grimoire', 'incantation', 'run', 'phone'), 'utf8')) as { pipe?: unknown; token?: unknown; page?: unknown }
     if (typeof given.pipe !== 'string' || typeof given.token !== 'string' || !/^[0-9a-f]{64}$/.test(given.token)) return undefined
     if (!PIPE.test(given.pipe) && !(SOCKET.test(given.pipe) && given.pipe.startsWith(join(home, '.grimoire', 'incantation', 'run')))) return undefined
-    return { pipe: given.pipe, token: Buffer.from(given.token, 'hex') }
+    return { pipe: given.pipe, token: Buffer.from(given.token, 'hex'), page: given.page === 1 }
   } catch {
     return undefined
   }
 }
 
-export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = () => {}, connectMs = 2000 }: {
-  home: string
-  /** Sends what the listener sent down to the phone `id`. */
+/** Whether the listener running now takes the page as a holder of the mic: its `run/phone` has `"page": 1` (0044, S5.4). */
+export const knowsPage = (home: string): boolean => pipeOf(home)?.page === true
+
+/** Where what the listener sends goes, for the holder it is about. */
+export type SoundRoute = {
+  /** Sends what the listener sent down to the holder `id`. */
   down(id: string, what: Down): void
   /** The listener's end closed while `id` held the mic: voice ended at the PC (S8.5). */
   ended(id: string): void
-  /** The person's mute at the PC holds over `id`, the phone that holds the mic, or no longer does (S8.3). */
+  /** The person's mute at the PC holds over `id`, the holder, or no longer does (S8.3). */
   muted?(id: string, isMuted: boolean): void
-  /** The listener let `id` go after the quiet time, and it holds the mic no more (S8.3). */
+  /** The listener let `id` go after the quiet time, and it holds the mic no more (S8.3; 0044, S4.5). */
   dropped?(id: string): void
+  /** The listener refused the page's take `g` (`r`, 0044 S5.3): ffmpeg keeps the mic. */
+  refused?(id: string): void
+  /** Another holder took the mic from `id`. */
+  taken?(id: string, by: string): void
+}
+
+export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = () => {}, refused = () => {}, taken = () => {}, connectMs = 2000 }: SoundRoute & {
+  home: string
   connectMs?: number
 }): PhoneSound {
   let pipe: Socket | undefined
@@ -133,13 +146,15 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
           if (body.readUInt32BE(0) !== takes || holder === undefined) continue
           isMuted = body[4] === 1
           muted(holder, isMuted)
-        } else if (type === 'd') {
+        } else if (type === 'd' || type === 'r') {
+          // `r` is the listener's no to the page's take `g` (0044, S5.3); `d` a holder let go after the quiet time. Each names its take.
           if (body.length !== 4) return void socket.destroy()
           if (body.readUInt32BE(0) !== takes || holder === undefined) continue
           const was = holder
           holder = undefined
           isMuted = false
-          dropped(was)
+          if (type === 'd') dropped(was)
+          else refused(was)
         } else if (type === 'w') {
           // A line with no phone to play it fails at once, and the listener goes on.
           if (holder === undefined) socket.write(messageOf('f', lineOf(line)))
@@ -151,16 +166,22 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
     })
   }
 
+  /** One take on the pipe, `t` with a tag or the page's `g`. A holder it replaces hears that it was taken. */
+  async function takeAs(id: string, message: Buffer): Promise<boolean> {
+    const socket = await joinPipe()
+    if (!socket || isClosed) return false
+    const before = holder
+    holder = id
+    isMuted = false
+    takes += 1
+    socket.write(message)
+    if (before !== undefined && before !== id) taken(before, id)
+    return true
+  }
+
   return {
-    async take(id, tag) {
-      const socket = await joinPipe()
-      if (!socket || isClosed) return false
-      holder = id
-      isMuted = false
-      takes += 1
-      socket.write(messageOf('t', Buffer.from(tag, 'utf8')))
-      return true
-    },
+    take: (id, tag) => takeAs(id, messageOf('t', Buffer.from(tag, 'utf8'))),
+    takePage: id => takeAs(id, messageOf('g')),
     retag(id, tag) {
       if (id === holder && pipe && !pipe.destroyed) pipe.write(messageOf('n', Buffer.from(tag, 'utf8')))
     },
@@ -185,5 +206,53 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
       pipe?.destroy()
       pipe = undefined
     },
+  }
+}
+
+/** The id the PC's Incantation page holds the mic under. A phone's id is a UUID, so none is this. */
+export const PAGE_HOLDER = 'page'
+
+/** One pipe, shared by the phone listener and the PC's page: the listener hears only its newest client (S8.2), so a second join would drop the first. */
+export type SharedSound = {
+  /** A view of the pipe for those holders `isMine` names: what it sends about others is dropped, and it sees only its own holder. */
+  join(route: SoundRoute, isMine: (id: string) => boolean): PhoneSound
+  close(): void
+}
+
+export function openSharedSound({ home, connectMs }: { home: string; connectMs?: number }): SharedSound {
+  const routes: { route: SoundRoute; isMine(id: string): boolean }[] = []
+  const routeOf = (id: string) => routes.find(r => r.isMine(id))?.route
+  const sound = openPhoneSound({
+    home,
+    ...(connectMs === undefined ? {} : { connectMs }),
+    down: (id, what) => routeOf(id)?.down(id, what),
+    ended: id => routeOf(id)?.ended(id),
+    muted: (id, isMuted) => routeOf(id)?.muted?.(id, isMuted),
+    dropped: id => routeOf(id)?.dropped?.(id),
+    refused: id => routeOf(id)?.refused?.(id),
+    // A holder of the same kind is told by its own side, as a phone is when another phone takes the mic (S6.7).
+    taken: (id, by) => {
+      const route = routeOf(id)
+      if (route !== routeOf(by)) route?.taken?.(id, by)
+    },
+  })
+  return {
+    join(route, isMine) {
+      routes.push({ route, isMine })
+      const mine = (id: string | undefined) => id !== undefined && isMine(id)
+      return {
+        take: (id, tag) => (isMine(id) ? sound.take(id, tag) : Promise.resolve(false)),
+        takePage: id => (isMine(id) ? sound.takePage(id) : Promise.resolve(false)),
+        retag: (id, tag) => void (isMine(id) && sound.retag(id, tag)),
+        samples: (id, frame) => void (isMine(id) && sound.samples(id, frame)),
+        played: (id, line, isPlayed) => void (isMine(id) && sound.played(id, line, isPlayed)),
+        leave: id => void (isMine(id) && sound.leave(id)),
+        holder: () => (mine(sound.holder()) ? sound.holder() : undefined),
+        isMutedAtPc: () => mine(sound.holder()) && sound.isMutedAtPc(),
+        // The pipe is the service's: it closes with `close` below.
+        close: () => {},
+      }
+    },
+    close: () => sound.close(),
   }
 }

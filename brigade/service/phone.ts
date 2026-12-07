@@ -12,9 +12,9 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
-import { openPhoneSound } from './phone-sound.ts'
+import { PAGE_HOLDER, openPhoneSound } from './phone-sound.ts'
 import { acceptOf, frameOf, isUpgradeKey, readFrames } from './sound-socket.ts'
-import type { Down, PhoneSound } from './phone-sound.ts'
+import type { Down, PhoneSound, SharedSound, SoundRoute } from './phone-sound.ts'
 import { foldName, nameOf, openPhoneStore, tagOf } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { OWNER_NAME_SAYS, PHONE_SAYS } from './words.ts'
@@ -61,6 +61,8 @@ export type PhoneOptions = {
   page: { html: string; policy: string; worklet?: string }
   /** The person's home folder, where the listener's run folder names its pipe (S8.2). With none, a phone cannot take the mic. */
   home?: string
+  /** The service's one pipe to the listener, which the PC's page shares (docs/spec/0044-incantation-hears-through-the-page.md, S3). With it, `home` names no pipe of its own. */
+  sound?: SharedSound
   /** Answers one call of the voice page, as for the page on this computer. */
   answerPage(body: unknown): Promise<object>
   /** Hears that what the band shows has changed. */
@@ -231,8 +233,7 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
   }
   const textTo = (id: string, value: object) => toPhone(id, frameOf(0x1, Buffer.from(JSON.stringify(value), 'utf8')))
   // The mic of one phone at a time (S6.7, S8): its samples go to the listener, and the listener's lines come back to it.
-  const madeSound: PhoneSound | undefined = options.home === undefined ? undefined : openPhoneSound({
-    home: options.home,
+  const route: SoundRoute = {
     down(id, what: Down) {
       if ('wav' in what) {
         const line = Buffer.alloc(4)
@@ -244,7 +245,13 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
     muted: (id, isMuted) => textTo(id, { mutedAtPc: isMuted }),
     dropped: id => textTo(id, { dropped: true }),
-  })
+    // The PC's page took the mic from this phone (docs/spec/0044-incantation-hears-through-the-page.md, S4.4). Another phone's take is told in `take` below.
+    taken: id => textTo(id, { taken: true }),
+  }
+  // The service's one pipe to the listener, shared with the PC's page, or one of its own (the tests).
+  const madeSound: PhoneSound | undefined = options.sound
+    ? options.sound.join(route, id => id !== PAGE_HOLDER)
+    : options.home === undefined ? undefined : openPhoneSound({ home: options.home, ...route, taken: undefined })
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {

@@ -15,13 +15,22 @@ const script = () => read('creature.js') + read('page.js')
 /** The whole page, with `KEY_MARK` and `HOST_MARK` in place of that id and the app's name. */
 export const voicePage = () => assemblePage(sharedStyle() + read('page.css'), sharedScript() + script(), read('page.html'))
 
-/** The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it. */
-export const browserVoicePage = () =>
-  assembleBrowserPage(sharedStyle() + read('page.css') + read('multiplayer.css'), browserScript() + read('qr.js') + read('multiplayer.js') + script(), read('browser.html'))
+/**
+ * The same page for a browser, for a Claude Code chat (docs/spec/0028-voice-page-in-a-browser.md, S3), and the policy that goes with it.
+ * It holds the mic itself while voice is on (docs/spec/0044-incantation-hears-through-the-page.md, S4), with the phone's mic and speaker and its worklet at /worklet.js.
+ */
+export const browserVoicePage = () => ({
+  ...assembleBrowserPage(
+    sharedStyle() + read('page.css') + read('multiplayer.css'),
+    browserScript() + read('qr.js') + read('multiplayer.js') + read('mic-sound.js') + read('page-mic.js') + script(),
+    read('browser.html'),
+  ),
+  worklet: read('worklet.js'),
+})
 
 /** The same page for a phone (docs/spec/0034-incantation-from-a-phone.md, S3.4): its own way out, which joins first, in place of the sign-in of a link. */
 export const phoneVoicePage = () => ({
-  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
+  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('phone.css'), read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
   /** The phone's mic, at /worklet.js (S8.1). */
   worklet: read('worklet.js'),
 })

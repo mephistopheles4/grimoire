@@ -132,18 +132,16 @@ function connectHost() {
     useButton.setAttribute('aria-disabled', String(sound.isBusy));
   }
 
+  /** The mic and the speaker, as the PC's page has them too (mic-sound.js). */
+  const parts = micAndSpeaker();
+
   /** Lets go of the mic on this phone: the mic, the socket and what plays, and says why. */
   function release(why) {
     const { ctx, stream, socket } = sound;
     Object.assign(sound, { isMine: false, isMuted: false, isMutedAtPc: false, ctx: undefined, stream: undefined, socket: undefined });
     holds.textContent = '';
     sound.plays.clear();
-    stream?.getTracks().forEach(track => track.stop());
-    if (socket) {
-      socket.onclose = null;
-      socket.close();
-    }
-    ctx?.close().catch(() => {});
+    parts.close({ stream, socket, ctx });
     if (why !== undefined) bad.textContent = why;
     drawBar();
   }
@@ -153,18 +151,7 @@ function connectHost() {
   /** One line from the computer: a 4-byte line number, then its WAV. */
   function play(data) {
     const ctx = sound.ctx;
-    if (!ctx || data.byteLength < 5) return;
-    const line = new DataView(data).getUint32(0);
-    ctx.decodeAudioData(data.slice(4)).then(buffer => {
-      if (sound.ctx !== ctx) return;
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(ctx.destination);
-      sound.plays.set(line, source);
-      // A line stopped by the computer is not reported: the computer already counts it as cut.
-      source.onended = () => sound.plays.delete(line) && tell({ played: line });
-      source.start();
-    }, () => tell({ failed: line }));
+    parts.play(ctx, data, sound.plays, tell, () => sound.ctx === ctx);
   }
 
   function heard({ data }) {
@@ -175,11 +162,7 @@ function connectHost() {
     } catch {
       return;
     }
-    if (Number.isInteger(said?.stop)) {
-      const source = sound.plays.get(said.stop);
-      sound.plays.delete(said.stop);
-      source?.stop();
-    }
+    if (Number.isInteger(said?.stop)) parts.stopLine(sound.plays, said.stop);
     if (said?.taken === true) release(SAYS.taken);
     if (said?.ended === true) release(SAYS.ended);
     if (said?.dropped === true) release(SAYS.dropped);
@@ -204,12 +187,8 @@ function connectHost() {
     let stream;
     let socket;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-      await ctx.audioWorklet.addModule('/worklet.js');
-      const mic = new AudioWorkletNode(ctx, 'grimoire-mic');
-      const unheard = ctx.createGain();
-      unheard.gain.value = 0;
-      ctx.createMediaStreamSource(stream).connect(mic).connect(unheard).connect(ctx.destination);
+      stream = await parts.askMic();
+      const mic = await parts.hear(ctx, stream);
       const answer = await post('/ticket', {}, { signal: AbortSignal.timeout(PATIENCE) });
       const { ticket } = answer.ok ? await answer.json() : {};
       if (typeof ticket !== 'string') throw new Error('ticket');
@@ -228,9 +207,7 @@ function connectHost() {
       // While muted here the phone sends silence, so the computer knows it is still there (S8.3).
       mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(sound.isMuted ? new ArrayBuffer(data.byteLength) : data);
     } catch {
-      stream?.getTracks().forEach(track => track.stop());
-      socket?.close();
-      ctx.close().catch(() => {});
+      parts.close({ stream, socket, ctx });
       sound.isBusy = false;
       return release(stream ? SAYS.lost : SAYS.mic);
     }

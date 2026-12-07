@@ -1,21 +1,27 @@
 // The Incantation page of a Claude Code chat, in a browser on this computer
 // (docs/spec/0028-voice-page-in-a-browser.md). The Brigade service answers it, on a web server and
 // a sign-in of its own. It shows and switches the listener that a chat started, as the mod's band
-// does and by the same files. It starts no listener and opens no mic.
+// does and by the same files. It starts no listener. While voice is on, the page may hold the mic
+// itself and play the chat's lines, through a socket of its own (docs/spec/0044-incantation-hears-through-the-page.md).
 //
 // The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
 // only, for that chat's own page (docs/spec/0035-voice-page-shows-who-said-what.md, S3). No heard word
 // goes to a file, a log, an error or any answer but that page's `voice_view`: never to a phone's.
 
+import { homedir } from 'node:os'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
-import { askStart, readMic, readSpoken, stopMic, writeMicCommand } from '../service/mic.ts'
+import { askStart, readMic, readMicFrom, readPageMic, readSpoken, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
+import { knowsPage } from '../service/phone-sound.ts'
+import type { SharedSound } from '../service/phone-sound.ts'
 import { refusalOf } from '../service/seats.ts'
 import { openWeb } from '../service/web.ts'
-import { REFUSALS, SEAT_REFUSALS, VOICE_PAGE_SAYS } from '../service/words.ts'
+import { REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts'
 import { browserVoicePage } from './page.ts'
+import { keptPagePort } from './page-port.ts'
+import { openPageSound } from './page-sound.ts'
 
 export type VoiceBrowser = {
   /** Answers one call of a mod, with what its `engine` input holds. */
@@ -45,7 +51,24 @@ export type VoiceBrowserOptions = {
   multiplayer?(change: { isOn?: boolean; owner?: string }): Promise<Multiplayer | { refused: string }>
   /** The owner's display name, or undefined for none (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
   ownerName?(): string | undefined
+  /** The service's state folder, where the page's port is kept (docs/spec/0044-incantation-hears-through-the-page.md, S7.2). With none, a new port at each link. */
+  folder?: string
+  /** The service's one pipe to the listener, which the phone listener shares (0044, S3). With none, the page holds no mic. */
+  sound?: SharedSound
+  /** Here for the tests: the system, and the browser engines on which the page's mic is on with no `pageMic` set (0044, S8.4). */
+  platform?: string
+  pageMicDefaults?: Readonly<Record<string, readonly string[]>>
+  /** Hears of one counted event: a refused socket, by its reason. Nothing else. */
+  counted?(what: string): void
 }
+
+/**
+ * The browser engines on which the page's mic is on with no `pageMic` set, by system (0044, S8.4): those P3 passed there.
+ * P3 has run nowhere yet (GRIM-266), so it is on nowhere by default; `/incantation page-mic on` turns it on. A follow-up adds each that passes.
+ */
+export const PAGE_MIC_DEFAULTS: Readonly<Record<string, readonly string[]>> = { win32: [], darwin: [], linux: [] }
+/** What the page may name as its engine. */
+const ENGINE = /^[a-z]{1,16}$/
 
 /** What the popup draws of phone access: names alone, no address or key of a phone. */
 export type Multiplayer = {
@@ -106,7 +129,7 @@ export function heardLine(text: string): Line {
   return { from: 'mic', who: 'You', text }
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, ownerName = () => undefined }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, ownerName = () => undefined, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -125,13 +148,22 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false
 
+  /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (0044, S7.1). */
+  let isInPaneNow = false
+
+  const pageSound = openPageSound({ ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
   const web = openWeb({
     page: browserVoicePage(),
-    answer: body => answerPage(body, false),
+    answer: (body, caller) => answerPage(body, false, caller),
     opener: { ...opener, open: async link => (takeLink ? takeLink(link) : opener.open(link)) },
     answered,
     ended: () => [...waiting].forEach(end => end()),
     failed,
+    // The Incantation page opens on every system an opener has (0044, S8.2); the Brigade panel's stays on Windows.
+    platforms: ['win32', 'darwin', 'linux'],
+    ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
+    upgrade: (request, socket, caller) => pageSound.upgrade(request, socket, caller),
+    ...(counted ? { counted } : {}),
   })
 
   // --- the page's calls (S3) ---
@@ -201,11 +233,35 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
     // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
     const isHolders = !isPhone && isSame(pageOpener, holder)
     if (isHolders) add()
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host } }
+    // Whose mic is heard, for the page's take (0044, S4.2), and whether its port is not the kept one (S7.2). Neither goes to a phone.
+    const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own } }
+  }
+
+  /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
+  const noSound = (why: keyof typeof SOUND_REFUSALS): PageAnswer & { next: string } => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] })
+
+  /**
+   * A ticket for the page's socket, when the page may hold the mic now (0044, S4.2 and S6.2): voice is on in a Claude Code chat,
+   * the listener knows the page, `pageMic` is on or its default for this system and engine is, the page is not in the pane the
+   * chat's model can script, and ffmpeg holds the mic. The ticket is in this answer alone.
+   */
+  function soundTicket(caller: object, engine: unknown): PageAnswer {
+    // P1 has not run (GRIM-266): no tool list of the pane is recorded, so a page in it never holds the mic (S7.1).
+    if (isInPaneNow) return noSound('pane')
+    if (!isOnNow()) return noSound('voiceOff')
+    // A listener that Codex or Antigravity holds has no chat's `started` here, and opens no pipe.
+    if (holder === undefined || isOver) return noSound('app')
+    if (!sound || !knowsPage(home ?? homedir())) return noSound('predates')
+    const pageMic = readPageMic(home)
+    if (pageMic === false) return noSound('off')
+    if (pageMic === undefined && !(typeof engine === 'string' && ENGINE.test(engine) && (pageMicDefaults[platform] ?? []).includes(engine))) return noSound('engine')
+    if (readMicFrom(home) !== 'pc') return noSound('notPc')
+    return { data: { ticket: pageSound.ticket(caller) } }
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
-  async function answerPage(body: unknown, isPhone = false): Promise<PageAnswer> {
+  async function answerPage(body: unknown, isPhone = false, caller?: object): Promise<PageAnswer> {
     const { tool, inputs } = (body ?? {}) as Args
     const { act, isOn } = (inputs ?? {}) as Args
     switch (tool) {
@@ -220,6 +276,9 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
         return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
       case 'voice_start':
         return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
+      case 'voice_sound':
+        // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
+        return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller, ((inputs ?? {}) as Args).engine)
       case 'voice_multiplayer':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
       {
@@ -240,6 +299,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
   async function open(isInPane: boolean, asker: Chat): Promise<BrowserAnswer> {
     let link: string | undefined
     takeLink = isInPane ? given => void (link = given) : undefined
+    isInPaneNow = isInPane
     const opened = await web.open('')
     // Each open ends the page before, so the new one is the asker's.
     pageOpener = asker
@@ -311,9 +371,10 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: body => ((body as Args | null)?.tool === 'voice_multiplayer' ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true)),
+    page: body => (['voice_multiplayer', 'voice_sound'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true)),
     close: () => {
       lines = []
+      pageSound.close()
       web.close()
     },
     heardCount: () => lines.length,

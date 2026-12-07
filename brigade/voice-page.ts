@@ -14,6 +14,10 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { VoiceInput } from './start-run.ts'
+import {
+  listenScript,
+// @ts-ignore TS5097: Node needs the extension.
+} from './voice-relay.ts'
 
 // The Incantation page in a browser, as the mod opens it and answers it
 // (docs/spec/0028-voice-page-in-a-browser.md, S4 and S5). The Brigade service answers the page. It
@@ -42,6 +46,31 @@ export const SHOW_TOOL = 'mcp__ccd_view__show_pane'
 const PAGE_OFF = 'voicePageOff'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
+
+/** What the mod answers `/incantation page-mic on` and `off` (docs/spec/0044-incantation-hears-through-the-page.md, S11, Rollback). */
+export const PAGE_MIC_SAYS = {
+  on: "The page's mic is on. From the next voice start, the Incantation page in a browser hears you while it is open.",
+  off: "The page's mic is off. From the next voice start, the PC's mic alone hears you. To forget it, remove this site's mic permission in the browser.",
+  elsewhere: "Type it at the computer: it changes how this computer's mic is opened.",
+  failed: 'That could not be kept, so it is as it was. Try again.',
+} as const
+
+/** `/incantation page-mic on` or `off`: whether the page may hold the mic (0044, S11). Any other text is not this. */
+export function pageMicCommand(args: unknown): 'on' | 'off' | undefined {
+  const asked = typeof args === 'string' ? /^\s*page-mic\s+(on|off)\s*$/i.exec(args) : null
+  return asked ? (asked[1]!.toLowerCase() as 'on' | 'off') : undefined
+}
+
+/** Writes `pageMic` through the listener's own command, which needs no listener running; no file is written from here (the contract on GRIM-267). Counts only typed at this computer. */
+async function setPageMic($: EngineInterface, asked: 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
+  if (origin?.kind !== 'composer') return PAGE_MIC_SAYS.elsewhere
+  try {
+    const ran = await $.process.run(['node', listenScript($.plugin.root), `page-mic-${asked}`], { timeoutMs: 15_000 })
+    return ran.exitCode === 0 ? PAGE_MIC_SAYS[asked] : PAGE_MIC_SAYS.failed
+  } catch {
+    return PAGE_MIC_SAYS.failed
+  }
+}
 
 /** What `/incantation`'s args ask of the mod: the page, or whether it opens by itself. Any other text is the skill's. */
 export function voicePageCommand(args: unknown): 'open' | 'on' | 'off' | undefined {
@@ -141,7 +170,9 @@ async function reply($: EngineInterface, asked: 'open' | 'on' | 'off', origin: {
 export function registerVoicePage(on: On): void {
   // `browser`, with `on` and `off`, is the mod's. All else goes on to the skill.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
+    const mic = pageMicCommand(e.args)
+    if (mic !== undefined) return { text: await setPageMic($, mic, e.origin) }
     const asked = voicePageCommand(e.args)
     return asked === undefined ? next(e) : { text: await reply($, asked, e.origin) }
-  }).catch(($, e, next) => (voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
+  }).catch(($, e, next) => (pageMicCommand(e.args) !== undefined ? { text: PAGE_MIC_SAYS.failed } : voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
 }

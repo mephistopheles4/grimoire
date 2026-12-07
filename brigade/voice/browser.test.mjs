@@ -77,7 +77,7 @@ test('claim 1: the page gets what the listener\'s files say, and nothing with no
   writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Two tests failed.'] }));
   const { data } = await call('voice_view');
   assert.ok(Math.abs(data.mic.stamp - Date.now()) < 5000);
-  assert.deepEqual({ ...data, mic: { ...data.mic, stamp: 0 } }, { state: 'on', mic: { stamp: 0, word: 'hearing', digits: DIGITS, voice: 'muted' }, heard: '', said: ['Two tests failed.'], missed: [], notices: [] });
+  assert.deepEqual({ ...data, mic: { ...data.mic, stamp: 0 } }, { state: 'on', mic: { stamp: 0, word: 'hearing', digits: DIGITS, voice: 'muted' }, heard: '', said: ['Two tests failed.'], missed: [], notices: [], micFrom: 'pc' });
   off();
   assert.deepEqual(await call('voice_view'), { data: { state: 'ready' } });
 });
@@ -156,8 +156,11 @@ test('claim 5: for the Browser pane the mod gets the link and no browser opens, 
   assert.notEqual(first.link, links[0].href);
 });
 
-test('S5: off Windows nothing opens, and the answer says so', async () => {
-  const { mod, links } = await serve({ platform: 'darwin' });
+test('0044 S8.2: the page opens on macOS as on Windows, and where no opener is yet (Linux, until ticket 3) nothing opens and the answer says so', async () => {
+  const mac = await serve({ platform: 'darwin' });
+  assert.deepEqual(await mac.mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened });
+  assert.equal(mac.links.length, 1);
+  const { mod, links } = await serve({ platform: 'linux' });
   for (const isInPane of [true, false]) assert.deepEqual(await mod({ open: { session: CHAT, isInPane } }), { said: VOICE_PAGE_SAYS.unsupported });
   assert.deepEqual(links, []);
 });

@@ -114,3 +114,9 @@ export function readFrames(socket: Duplex, { binary, text, counted, now, limits 
     }
   })
 }
+
+/** Refuses an upgrade with a fixed line and its next step (AGENTS.md, Refusals), and closes the socket. Answers false. */
+export function refuseUpgrade(socket: Duplex, status: number, text: string): false {
+  socket.end(`HTTP/1.1 ${status} No\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`)
+  return false
+}
