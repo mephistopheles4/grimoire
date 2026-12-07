@@ -14,7 +14,8 @@ import { startService } from '../service/service.ts';
 import { browser, connect } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, VOICE_PAGE_SAYS } from '../service/words.ts';
 import { addedTo } from './browser.ts';
-import { NO_HOLDER } from '../voice-relay.ts';
+import { browserAnswer } from '../start-run.ts';
+import { NO_HOLDER, sendHeard, toldOf } from '../voice-relay.ts';
 
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 const OTHER = '0b8f2c1e-0000-4000-8000-000000000002';
@@ -327,6 +328,49 @@ test('0035 S3.9, claim 11: with no holder a heard line gets no holder, the holde
   const log = readFileSync(join(place.folder, 'service.log'), 'utf8');
   assert.equal(log.match(/voice heard/g)?.length, 2, 'one line for each refusal');
   for (const kept of ['SAID-', CHAT, OTHER]) assert.ok(!log.includes(kept), kept);
+});
+
+test('0035 S6, the restart check: a real service restarts on its address, the relay takes voice back, and a page opened again shows the next line', async () => {
+  const served = await serve();
+  const { place, signIn, on, web } = served;
+  on();
+  /** The relay's own decision (sendHeard) over a real connection, each answer read as the mod reads it (browserAnswer). */
+  let who = served.who;
+  const order = [];
+  const ask = async voice => {
+    order.push(voice === 'started' ? 'started' : `heard ${voice.text}`);
+    const engine = { config: work, voice: voice === 'started' ? { started: { session: CHAT } } : { heard: { session: CHAT, ...voice } } };
+    return toldOf(browserAnswer({ content: [{ type: 'text', text: await who.call('status', { engine }) }] }));
+  };
+  const relay = text => sendHeard(ask, text, () => true);
+  assert.equal(await ask('started'), true);
+  assert.deepEqual(await served.mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened });
+  const before = await signIn();
+  await relay('[voice] before the restart');
+  assert.deepEqual((await before.call('voice_view')).data.lines, [micLine('before the restart')]);
+
+  // The restart: the service ends, and a new one takes the same address. The mod connects again.
+  who.close?.();
+  await served.service.close();
+  const service = await startService({ place, version: '0.0.2', settings: DEFAULTS, web, home: place.folder });
+  who = await connect(place, { folder: work });
+  open.push(() => (who.close?.(), service.close()));
+  await assert.rejects(before.call('voice_view'), 'the page that was open has ended with the service');
+
+  order.length = 0;
+  await relay('[voice] after the restart');
+  assert.deepEqual(order, ['heard [voice] after the restart', 'started', 'heard [voice] after the restart']);
+  // The owner opens the page again from the chat.
+  assert.deepEqual(JSON.parse(await who.call('status', { engine: { config: work, voice: { open: { session: CHAT } } } })), { said: VOICE_PAGE_SAYS.opened });
+  const again = await signIn();
+  assert.deepEqual((await again.call('voice_view')).data.lines, [micLine('after the restart')], 'lines from before the restart are gone with its memory');
+  order.length = 0;
+  await relay('[voice] and the next');
+  assert.deepEqual(order, ['heard [voice] and the next'], 'once voice is held, a line goes once');
+  assert.deepEqual((await again.call('voice_view')).data.lines, [micLine('after the restart'), micLine('and the next')]);
+  const log = readFileSync(join(place.folder, 'service.log'), 'utf8');
+  assert.equal(log.match(/voice heard/g)?.length, 1, 'the one refused line');
+  for (const kept of ['before the restart', 'after the restart', 'and the next', CHAT]) assert.ok(!log.includes(kept), kept);
 });
 
 test('0035 claim 5: a page opened by the holder gets no lines once another chat has started voice', async () => {

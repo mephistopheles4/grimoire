@@ -234,24 +234,34 @@ const startKey = { plugin: 'grimoire', key: 'start' } as const
  */
 export const NO_HOLDER = 'heard: no chat holds voice'
 
+/** What one call to the service came to: taken, the service's refusal, or undefined for no answer. */
+export type Told = string | true | undefined
+/** A call's answer as `browserAnswer` reads it, as `Told`. */
+export const toldOf = (answer: { refused: string } | object | undefined): Told =>
+  answer === undefined ? undefined : 'refused' in answer ? (answer as { refused: string }).refused : true
+
 // One call for this chat. Answers whether it was taken, or the service's refusal; an error is dropped unread.
-async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<string | true | undefined> {
+async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<Told> {
   const session = await $.session.id()
   const { value } = await $.state.get(startKey)
   const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
   const { config } = dataPlace($.plugin.root, $.plugin.name, start)
   if (config === undefined || !SESSION_ID.test(session)) return undefined
   const voice: VoiceInput = ask === 'started' ? { started: { session } } : { heard: { session, ...ask } }
-  const answer = await askPage($, { config, voice })
-  return answer === undefined ? undefined : 'refused' in answer ? answer.refused : true
+  return toldOf(await askPage($, { config, voice }))
 }
 
-// One heard line. A service with no holder is told that this chat holds voice, once, and gets the line once
-// more; any other refusal ends it there, so the relay never takes voice back from another chat (S3.9).
-async function tellLine($: EngineInterface, text: string): Promise<void> {
-  if ((await tellService($, { text })) !== NO_HOLDER || !bound) return
-  if ((await tellService($, 'started')) === true) await tellService($, { text })
+/**
+ * One heard line, given how to ask the service. A service with no holder is told that this chat holds voice,
+ * once, and gets the line once more; any other refusal ends it there, so the relay never takes voice back
+ * from another chat (S3.9). Exported for the restart check, which runs it against a real service.
+ */
+export async function sendHeard(ask: (voice: { text: string } | 'started') => Promise<Told>, text: string, isBound: () => boolean): Promise<void> {
+  if ((await ask({ text })) !== NO_HOLDER || !isBound()) return
+  if ((await ask('started')) === true) await ask({ text })
 }
+
+const tellLine = ($: EngineInterface, text: string): Promise<void> => sendHeard(voice => tellService($, voice), text, () => bound)
 
 // Hands the heard lines of deliveries the engine took to the voice page. A failure there is not the relay's.
 function tell($: EngineInterface, taken: readonly Held[]): void {
