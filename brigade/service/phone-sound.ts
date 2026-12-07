@@ -90,6 +90,8 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
   let isMuted = false
   /** The takes sent on this pipe: the listener's `m` and `d` name the one they are about (S8.2). */
   let takes = 0
+  /** The page's `g` still open to the listener's `r`, and what held the mic before it: a refused `g` is no take (contract amendment 1). */
+  let asked: { take: number; holder: string | undefined; isMuted: boolean } | undefined
   let isClosed = false
 
   /** One join at a time: two takes at once share it. */
@@ -121,6 +123,7 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
         socket.write(messageOf('k', at.token))
         pipe = socket
         takes = 0
+        asked = undefined
         read(socket)
         resolve(socket)
       })
@@ -151,10 +154,19 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
           if (body.length !== 4) return void socket.destroy()
           if (body.readUInt32BE(0) !== takes || holder === undefined) continue
           const was = holder
+          if (type === 'r') {
+            // Only a `g` is refused. Its number goes back, for the next take to reuse, and the holder before it holds on under its own.
+            if (asked?.take !== takes) continue
+            ;({ holder, isMuted } = asked)
+            takes -= 1
+            asked = undefined
+            refused(was)
+            continue
+          }
           holder = undefined
           isMuted = false
-          if (type === 'd') dropped(was)
-          else refused(was)
+          asked = undefined
+          dropped(was)
         } else if (type === 'w') {
           // A line with no phone to play it fails at once, and the listener goes on.
           if (holder === undefined) socket.write(messageOf('f', lineOf(line)))
@@ -171,6 +183,10 @@ export function openPhoneSound({ home, down, ended, muted = () => {}, dropped = 
     const socket = await joinPipe()
     if (!socket || isClosed) return false
     const before = holder
+    const isPage = message[0] === 0x67
+    // The listener refuses the page's `g` while a phone holds the mic (S4.4): it is not sent, and the phone is not told it was taken.
+    if (isPage && before !== undefined && before !== id) return false
+    asked = isPage ? { take: takes + 1, holder: before, isMuted } : undefined
     holder = id
     isMuted = false
     takes += 1

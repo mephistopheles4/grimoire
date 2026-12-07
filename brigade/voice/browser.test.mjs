@@ -585,10 +585,10 @@ function clientFrame(opcode, payload, { fin = true, unmasked = false, length } =
  * Asks for the socket at `path` on the page's server at `origin`, as a browser would, with what a test changes.
  * Answers the status, a refusal's text, the socket, the frames that come down ({ opcode, payload }) and when it closed.
  */
-function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = randomBytes(16).toString('base64') } = {}) {
+function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = randomBytes(16).toString('base64'), halfOpen = false } = {}) {
   const { hostname, port } = new URL(origin);
   return new Promise(done => {
-    const socket = net.connect(Number(port), hostname);
+    const socket = net.connect({ port: Number(port), host: hostname, allowHalfOpen: halfOpen });
     const closed = new Promise(end => socket.once('close', end));
     let text = '';
     let held = Buffer.alloc(0);
@@ -705,7 +705,12 @@ test('claim 2: a page opened in the Browser pane is refused voice_sound, as P1 h
 
 test('claim 1, the page\'s half: the socket takes the mic with g, its samples go up the pipe, the chat\'s lines come down to it, and how each ended goes back', async () => {
   const { page, pipe, ticket, links } = await servePageMic();
-  const socket = await upgrade(links.at(-1).origin, { ticket: await ticket() });
+  const given = await ticket();
+  // F1: a ticket, or a refused socket, sends no g; only the open socket does.
+  await upgrade(links.at(-1).origin, { ticket: 'x'.repeat(43) });
+  await sleep(100);
+  assert.equal(pipe.takes(), 0);
+  const socket = await upgrade(links.at(-1).origin, { ticket: given });
   assert.equal(socket.status, 101);
   await until(() => pipe.takes() === 1, 'the take');
   const samples = Buffer.alloc(640, 7);
@@ -731,36 +736,50 @@ test('claim 1, the page\'s half: the socket takes the mic with g, its samples go
 test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed socket each let go of the page; the listener ending tells it voice ended', async () => {
   const { pipe, ticket, links } = await servePageMic();
   const { origin } = links.at(-1);
-  let takes = 0;
-  const take = async () => {
-    const socket = await upgrade(origin, { ticket: await ticket() });
+  // `gs` counts the g messages; `take` is the number of the take on the pipe, which a refused g gives back (contract amendment 1).
+  let [gs, take] = [0, 0];
+  const takeIt = async (options = {}) => {
+    const socket = await upgrade(origin, { ticket: await ticket(), ...options });
     assert.equal(socket.status, 101);
-    await until(() => pipe.takes() === takes + 1, 'a take');
-    takes++;
+    await until(() => pipe.takes() === gs + 1, 'a take');
+    gs++;
+    take++;
     return socket;
   };
   // An `r` about an older take crossed a newer one, and is ignored.
-  (await take()).socket.destroy();
+  (await takeIt()).socket.destroy();
   await sleep(50);
   const leaves = () => pipe.heard.types.filter(type => type === 'l').length;
-  let socket = await take();
-  pipe.refuse(takes - 1);
+  let socket = await takeIt();
+  pipe.refuse(take - 1);
   await sleep(150);
   assert.equal(socket.socket.destroyed, false, 'an older take\'s r');
-  pipe.refuse(takes);
+  pipe.refuse(take);
+  take--;
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
-  socket = await take();
-  pipe.drop(takes);
+  // F1: a frame from a socket that was let go goes nowhere, even once a newer socket holds the mic.
+  const sent = pipe.heard.samples.length;
+  const old = await takeIt({ halfOpen: true });
+  pipe.refuse(take);
+  take--;
+  await until(() => texts(old.frames).length === 1, 'the let-go');
+  // A `d` names the take it is about: here the one the refused g gave back.
+  socket = await takeIt();
+  old.socket.write(clientFrame(0x2, Buffer.alloc(640, 3)));
+  await sleep(150);
+  assert.equal(pipe.heard.samples.length, sent, 'no frame from the socket let go');
+  old.socket.destroy();
+  pipe.drop(take);
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ letGo: true }]);
   // A closed socket: the listener hears the page leave.
-  socket = await take();
+  socket = await takeIt();
   const before = leaves();
   socket.socket.destroy();
   await until(() => leaves() === before + 1, 'the leave of a closed socket');
   // The listener goes: voice ended.
-  socket = await take();
+  socket = await takeIt();
   pipe.close();
   await socket.closed;
   assert.deepEqual(texts(socket.frames), [{ ended: true }]);

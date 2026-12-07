@@ -963,7 +963,7 @@ async function fakeListener(home) {
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard = { takes: [], retags: [], samples: [], leaves: 0, at: [] };
+  const heard = { takes: [], retags: [], samples: [], leaves: 0, at: [], pages: 0 };
   const lines = new Map();
   let client;
   let next = 0;
@@ -994,6 +994,7 @@ async function fakeListener(home) {
           client = socket;
         } else if (type === 't') heard.takes.push(body.toString('utf8'));
         else if (type === 'n') heard.retags.push(body.toString('utf8'));
+        else if (type === 'g') heard.pages++;
         else if (type === 's') (heard.samples.push(Buffer.from(body)), heard.at.push(performance.now()));
         else if (type === 'l') heard.leaves++;
         else if (type === 'p' || type === 'f') settle(body.readUInt32BE(0), type === 'p' ? 'ended' : 'failed');
@@ -1017,6 +1018,9 @@ async function fakeListener(home) {
     },
     muted(take, isMuted) {
       client.write(messageOf('m', Buffer.concat([id(take), Buffer.from([isMuted ? 1 : 0])])));
+    },
+    refused(take) {
+      client.write(messageOf('r', id(take)));
     },
     dropped(take) {
       client.write(messageOf('d', id(take)));
@@ -1540,8 +1544,7 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     else process.env.CLAUDE_CONFIG_DIR = config;
   }
 });
-
-test('0044 S4.4, claim 2: on the one shared pipe the PC\'s page and a phone take the mic from each other, each is told, and neither sees or lets go of the other\'s hold', async () => {
+test('0044 S4.4, claim 2: on the one shared pipe a phone takes the mic from the PC\'s page and the page is told; the page never takes it from a phone; neither sees, feeds or lets go of the other\'s hold', async () => {
   const home = mkdtempSync(join(tmpdir(), 'gps-'));
   const { pipe, heard } = await fakeListener(home);
   const told = [];
@@ -1549,25 +1552,78 @@ test('0044 S4.4, claim 2: on the one shared pipe the PC\'s page and a phone take
   const shared = openSharedSound({ home });
   const phone = shared.join(route('phone'), id => id !== PAGE_HOLDER);
   const page = shared.join(route('page'), id => id === PAGE_HOLDER);
+  const frame = Buffer.alloc(640, 1);
   try {
     assert.equal(await page.take('a-phone', '[voice from Sam on "Pixel"]'), false, 'the page\'s view takes no phone');
     assert.equal(await phone.takePage(PAGE_HOLDER), false, 'the phone\'s view takes no page');
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
+    // Amendment 1, F1: a phone's take is never a `g`, and the page's `g` is not even sent while a phone holds the mic.
+    assert.equal(await page.takePage(PAGE_HOLDER), false);
+    assert.deepEqual(told, [], 'the phone is not told it was taken');
+    assert.equal(phone.holder(), 'a-phone');
     assert.equal(page.holder(), undefined);
+    page.samples(PAGE_HOLDER, frame);
     page.leave('a-phone');
     assert.equal(phone.holder(), 'a-phone', 'the page lets go of no phone');
+    phone.leave('a-phone');
     assert.equal(await page.takePage(PAGE_HOLDER), true);
-    assert.deepEqual(told, [['phone', 'taken', 'a-phone', PAGE_HOLDER]]);
-    assert.equal(phone.holder(), undefined);
     assert.equal(page.holder(), PAGE_HOLDER);
+    // A phone's frames while the page holds the mic go nowhere: after `g`, every `s` is heard as the owner's own voice.
+    phone.samples('a-phone', frame);
     assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
-    assert.deepEqual(told.at(-1), ['page', 'taken', PAGE_HOLDER, 'a-phone']);
+    assert.deepEqual(told, [['page', 'taken', PAGE_HOLDER, 'a-phone']]);
+    assert.equal(page.holder(), undefined);
     // Another phone's take is told by the phone listener itself, as before: not twice.
-    const count = told.length;
     assert.equal(await phone.take('b-phone', '[voice from Ann on "Moto"]'), true);
-    assert.equal(told.length, count);
-    await until(() => heard.takes.length === 3, 'the three takes');
+    assert.equal(told.length, 1);
+    await until(() => heard.takes.length === 3 && heard.leaves === 1, 'the three takes and the leave');
     assert.deepEqual(heard.takes, ['[voice from Sam on "Pixel"]', '[voice from Sam on "Pixel"]', '[voice from Ann on "Moto"]']);
+    assert.equal(heard.pages, 1, 'one g, the page\'s own');
+    assert.deepEqual(heard.samples, [], 'no frame from a holder that did not hold the mic');
+  } finally {
+    shared.close();
+    pipe.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('0044 contract amendment 1: a refused g is no take; its number goes to the next take, and a page that held the mic before it keeps it under its own', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'gps-'));
+  const { pipe, heard } = await fakeListener(home);
+  const told = [];
+  const route = who => ({ down: () => {}, ended: () => {}, refused: id => told.push([who, 'refused', id]), muted: (id, isMuted) => told.push([who, 'muted', id, isMuted]) });
+  const shared = openSharedSound({ home });
+  const phone = shared.join(route('phone'), id => id !== PAGE_HOLDER);
+  const page = shared.join(route('page'), id => id === PAGE_HOLDER);
+  try {
+    // Take 1 is refused: the next take, a phone's, is take 1 again, and an `m` about it reaches the phone.
+    assert.equal(await page.takePage(PAGE_HOLDER), true);
+    await until(() => heard.pages === 1, 'the g');
+    pipe.refused(1);
+    await until(() => told.length === 1, 'the refusal');
+    assert.deepEqual(told, [['page', 'refused', PAGE_HOLDER]]);
+    assert.equal(page.holder(), undefined);
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
+    await until(() => heard.takes.length === 1, 'the phone take');
+    pipe.muted(1, true);
+    await until(() => told.length === 2, 'the mute');
+    assert.deepEqual(told[1], ['phone', 'muted', 'a-phone', true]);
+    // Only a g is refused: an `r` about the phone's take changes nothing.
+    pipe.refused(1);
+    await sleep(50);
+    assert.equal(phone.holder(), 'a-phone');
+    phone.leave('a-phone');
+    // The page holds take 2; its `g` again, take 3, is refused, and it holds on under take 2.
+    assert.equal(await page.takePage(PAGE_HOLDER), true);
+    assert.equal(await page.takePage(PAGE_HOLDER), true);
+    await until(() => heard.pages === 3, 'the third g');
+    pipe.refused(3);
+    await until(() => told.length === 3, 'the second refusal');
+    assert.equal(page.holder(), PAGE_HOLDER);
+    pipe.muted(2, false);
+    await until(() => told.length === 4, 'the mute about take 2');
+    assert.deepEqual(told[3], ['page', 'muted', PAGE_HOLDER, false]);
+    assert.equal(heard.pages, 3);
   } finally {
     shared.close();
     pipe.close();
