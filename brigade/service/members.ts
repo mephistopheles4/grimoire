@@ -130,6 +130,10 @@ export type Caller = {
    *  loads (spec 0033, S5.2). Only such a connection may get a key: on a reconnect, or from an older
    *  copy, the mod asks for none, so a key asked there is not the mod's. */
   mayKeyPane?: boolean
+  /** Its shim takes the renewal's control lines, `renew` and `check` (docs/spec/0048-pane-key-survives-a-service-restart.md, S5.1). */
+  takesRenew?: boolean
+  /** Its shim reconnected holding a renewal secret, so the mod may renew its key here by the shim's check (spec 0048, S3.3). */
+  mayRenew?: boolean
   /** It initialized on this connection, or was told of its older copy in an answer. */
   isGreeted?: boolean
   /** The members whose lead has gone that it was told it can take back, by id. */

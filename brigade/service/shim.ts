@@ -4,10 +4,12 @@
 // when none answers.
 
 import { spawn } from 'node:child_process'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { renewMessage } from '../pane-key.ts'
 import { NO_SERVICE } from '../start-run.ts'
 import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
@@ -50,6 +52,16 @@ const RETRY_MS = 50
 
 const CUT_OFF = 'The Brigade service ended before it answered. The call may or may not have run.'
 
+/** A pane key's renewal secret, and a proof's HMAC: 32 bytes as lower-case hex. */
+const HEX_64 = /^[0-9a-f]{64}$/
+
+/** Whether `mac` is the HMAC under the secret of the renewal message of `nonce` (docs/spec/0048-pane-key-survives-a-service-restart.md, S5.3). */
+function proofHolds(secret: string, nonce: unknown, mac: unknown): boolean {
+  if (typeof nonce !== 'string' || typeof mac !== 'string' || !HEX_64.test(mac)) return false
+  const expected = createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest()
+  return timingSafeEqual(Buffer.from(mac, 'hex'), expected)
+}
+
 // A launcher starts the service and exits at once, so the service is nobody's
 // child: a harness that ends a session by killing its process tree does not
 // reach it. `detached` alone does not give that on Windows. The service's working
@@ -76,6 +88,8 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
   /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
   let name: string | undefined
+  /** The pane key's renewal secret, in this process's memory only, never written anywhere (spec 0048, S5). */
+  let secret: string | undefined
 
   const say = (line: string) => process.stdout.write(`${line}\n`)
   const failAll = (text: string) => {
@@ -135,6 +149,10 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       const socket = net.connect(place.address)
       let settled = false
       let ended = false
+      // Spec 0048, S5.2 and S5.3: a reconnect takes a new secret only right after a check it answered yes, and answers one check.
+      const isFirst = !hadService
+      let isProven = false
+      let isCheckAnswered = false
       const settle = (reached: boolean) => {
         if (settled) return
         settled = true
@@ -145,8 +163,11 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       }
       const timer = setTimeout(() => settle(false), GREETING_MS)
       // `paneKey`: this copy's mod asks for the pane's key as it loads; `again`: a service served this
-      // session before, so the mod asked it already and will not again (spec 0033, S5.2).
-      socket.on('connect', () => send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, ...(hadService ? { again: true } : {}), ...(member ? { member } : {}) }))
+      // session before, so the mod asked it already and will not again (spec 0033, S5.2). `renews`: this
+      // shim takes the renewal's lines; `canRenew`: it holds a secret, which the hello never carries (spec 0048, S3.3).
+      socket.on('connect', () =>
+        send(socket, { brigade: 'hello', version, folder: process.cwd(), paneKey: 1, renews: 1, ...(hadService ? { again: true, ...(secret ? { canRenew: true } : {}) } : {}), ...(member ? { member } : {}) }),
+      )
       socket.on('error', () => {})
       socket.on('close', () => {
         if (settled && service === socket) lost(ended)
@@ -163,6 +184,18 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
           else settle(true)
         } else if (message?.brigade === 'waits') {
           settle(true)
+        } else if (message?.brigade === 'renew') {
+          // Never passed on. `null` forgets the secret at any time; a new one is taken only where S5.2 says.
+          if (message.secret === null) secret = undefined
+          else if (typeof message.secret === 'string' && HEX_64.test(message.secret) && (isFirst || isProven)) {
+            secret = message.secret
+            isProven = false
+          }
+        } else if (message?.brigade === 'check') {
+          const ok = !isCheckAnswered && secret !== undefined && proofHolds(secret, message.nonce, message.mac)
+          isCheckAnswered = true
+          if (ok) isProven = true
+          send(socket, { brigade: 'checked', ok })
         } else if (message?.brigade === 'bye') {
           ended = true
           if (!settled) settle(false)

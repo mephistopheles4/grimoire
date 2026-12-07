@@ -9,7 +9,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hmacSha256Hex, keyOf, pressMessage, viewMessage } from '../pane-key.ts';
+import { hmacSha256Hex, keyOf, pressMessage, renewMessage, renewSecretOf, viewMessage } from '../pane-key.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
@@ -43,8 +43,8 @@ async function serve() {
 }
 
 /** A Claude Code lead's connection: `pane` is its mod's call, `call` its model's. */
-async function lead(hello = { paneKey: 1 }) {
-  const client = await connect(at, { folder, ...hello });
+async function lead(hello = { paneKey: 1 }, options = {}) {
+  const client = await connect(at, { folder, ...hello }, options);
   await client.ask('initialize', {});
   let key;
   const pane = async (given, named = config()) => {
@@ -238,4 +238,160 @@ test('S5.2: after the service started again, a lead\'s own connection gets no ke
   assert.equal(listFile().length, 1);
   assert.deepEqual(asks('worker').given, [], 'no pass was made');
   assert.deepEqual(given, [false]);
+});
+
+// --- Spec 0048: the pane's key survives a restart of the service. The claim numbers are that spec's S11. ---
+
+const RENEWS = { paneKey: 1, renews: 1 };
+const AGAIN = { ...RENEWS, again: true, canRenew: true };
+const secretOf = key => renewSecretOf(keyOf(key));
+const renewMac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+/** A shim's check (spec 0048, S5.3), under `secret`, once per connection. */
+const shimCheck = secret => {
+  let isAnswered = false;
+  return ({ nonce, mac: sent }) => {
+    const ok = !isAnswered && typeof nonce === 'string' && sent === renewMac(secret, nonce);
+    isAnswered = true;
+    return ok;
+  };
+};
+const controls = (client, kind) => client.lines.filter(line => line.brigade === kind);
+/** The renewal the mod sends: the list's nonce, signed under the secret it works out from its old key. */
+async function renew(client, oldKey, nonce) {
+  const given = nonce ?? (await client.pane({ waiting: true })).renewNonce;
+  const answer = await client.pane({ key: true, renew: { nonce: given, mac: renewMac(secretOf(oldKey), given) } });
+  return answer;
+}
+
+test('0048 claims 1 and 3: after a restart the mod renews its key through the shim\'s check, and the shim is told the new secret before the answer', async () => {
+  const first = await serve();
+  const one = await lead(RENEWS);
+  const { key } = await one.pane({ key: true });
+  // The secret goes to the shim in a control line, before the key's answer, and is the one the mod works out.
+  const at0 = one.lines.findIndex(line => line.brigade === 'renew');
+  const atKey = one.lines.findIndex(line => line.result?.content?.[0]?.text?.includes(key));
+  assert.ok(at0 >= 0 && at0 < atKey, 'the renew line comes before the key\'s answer');
+  assert.deepEqual(controls(one, 'renew'), [{ brigade: 'renew', secret: secretOf(key) }]);
+  assert.equal('renew' in (await one.pane({ waiting: true })), false);
+
+  await first.close();
+  await serve();
+  const again = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
+  const listed = await again.pane({ waiting: true });
+  assert.equal(listed.hasKey, false);
+  assert.match(listed.renewNonce, /^[0-9a-f]{32}$/);
+  const renewed = await renew(again, key, listed.renewNonce);
+  assert.match(renewed.key, /^[0-9a-f]{64}$/);
+  assert.notEqual(renewed.key, key);
+  assert.deepEqual(controls(again, 'renew'), [{ brigade: 'renew', secret: secretOf(renewed.key) }]);
+  assert.equal(controls(again, 'check').length, 1);
+  // Show input and Allow work for a member the lead starts on the new service.
+  await again.call('start', request({ folder, name: 'worker' }));
+  const { id, given } = asks('worker');
+  const shown = await again.view(id, renewed.key);
+  assert.equal(shown.input, INPUT);
+  assert.match((await again.pane({ press: { id, decision: 'allow', nonce: shown.nonce, mac: mac(renewed.key, shown.nonce, INPUT, 'allow') } })).said, /^Allowed request/);
+  assert.deepEqual(given, [true]);
+  assert.equal('renewNonce' in (await again.pane({ waiting: true })), false, 'a connection with a key lists no nonce');
+});
+
+test('0048 claim 2: a wrong proof, a stale nonce, a second try or a shim that says no gives no key, with the renew refusal; a plain ask gets given', async () => {
+  await serve();
+  const old = 'cd'.repeat(32);
+  // A plain ask on a reconnect is refused as today, and spends no try.
+  const plain = await lead(AGAIN, { check: shimCheck(secretOf(old)) });
+  assert.equal(await plain.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+  // A wrong proof: the shim says no, and the try is spent, so the right one after it gets nothing either.
+  const wrong = await lead(AGAIN, { check: shimCheck(secretOf(old)) });
+  assert.equal(await renew(wrong, 'ef'.repeat(32)), refused(PANE_KEY_REFUSALS.renew));
+  assert.equal('renewNonce' in (await wrong.pane({ waiting: true })), false, 'no nonce after the try');
+  assert.equal(await renew(wrong, old, 'a'.repeat(32)), refused(PANE_KEY_REFUSALS.renew));
+  // A stale nonce: only the last one listed counts, and the shim is never asked.
+  const stale = await lead(AGAIN, { check: shimCheck(secretOf(old)) });
+  const early = (await stale.pane({ waiting: true })).renewNonce;
+  await stale.pane({ waiting: true });
+  assert.equal(await renew(stale, old, early), refused(PANE_KEY_REFUSALS.renew));
+  assert.equal(controls(stale, 'check').length, 0);
+  // A mac that is not 64 hex characters is never sent to the shim.
+  const odd = await lead(AGAIN, { check: shimCheck(secretOf(old)) });
+  const n = (await odd.pane({ waiting: true })).renewNonce;
+  assert.equal(await odd.pane({ key: true, renew: { nonce: n, mac: 'xyz' } }), refused(PANE_KEY_REFUSALS.renew));
+  assert.equal(controls(odd, 'check').length, 0);
+  // A shim that says no.
+  const no = await lead(AGAIN, { check: () => false });
+  assert.equal(await renew(no, old), refused(PANE_KEY_REFUSALS.renew));
+  // A connection whose shim said it holds no secret lists no nonce, and renews nothing.
+  const none = await lead({ ...RENEWS, again: true }, { check: shimCheck(secretOf(old)) });
+  assert.equal('renewNonce' in (await none.pane({ waiting: true })), false);
+  assert.equal(await renew(none, old, 'a'.repeat(32)), refused(PANE_KEY_REFUSALS.renew));
+  // No proof of the mod, as a lead's model could send it.
+  const model = await lead(AGAIN, { check: shimCheck(secretOf(old)) });
+  const m = (await model.pane({ waiting: true })).renewNonce;
+  assert.equal(await model.pane({ key: true, renew: { nonce: m, mac: renewMac(secretOf(old), m) } }, null), refused(REFUSALS.config));
+});
+
+test('0048 claim 2: a shim that does not answer the check within 5 seconds gives no key', { timeout: 20000 }, async () => {
+  await serve();
+  const old = 'cd'.repeat(32);
+  const silent = await lead(AGAIN, { check: () => undefined });
+  const started = Date.now();
+  assert.equal(await renew(silent, old), refused(PANE_KEY_REFUSALS.renew));
+  assert.ok(Date.now() - started >= 4500, 'it waited for the shim');
+});
+
+test('0048 claim 4: a second key ask on a connection that gave a key contests it, and the shim is told to forget its secret', async () => {
+  const first = await serve();
+  // A model asks first, and the mod's ask comes second: the connection is contested.
+  const one = await lead(RENEWS);
+  const { key } = await one.pane({ key: true });
+  assert.equal(await one.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+  assert.deepEqual(controls(one, 'renew'), [{ brigade: 'renew', secret: secretOf(key) }, { brigade: 'renew', secret: null }]);
+  // After a restart on a new connection, a model that renewed with the stolen key is contested by the mod's next plain ask.
+  await first.close();
+  await serve();
+  const again = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
+  const renewed = await renew(again, key);
+  assert.match(renewed.key, /^[0-9a-f]{64}$/);
+  assert.equal(await again.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+  assert.deepEqual(controls(again, 'renew').map(line => line.secret), [secretOf(renewed.key), null]);
+});
+
+test('0048 claim 5: an older shim or a reconnect with no secret gets no control line, no nonce and no key, as today', async () => {
+  await serve();
+  const older = await lead({ paneKey: 1 });
+  const { key } = await older.pane({ key: true });
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.deepEqual(controls(older, 'renew'), [], 'a shim that did not say renews gets no renew line');
+  assert.equal(await older.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+  assert.deepEqual(controls(older, 'renew'), [], 'nor a clear');
+  // canRenew from a shim that did not say renews counts for nothing.
+  const odd = await lead({ paneKey: 1, again: true, canRenew: true });
+  assert.equal('renewNonce' in (await odd.pane({ waiting: true })), false);
+  assert.equal(await odd.pane({ key: true }), refused(PANE_KEY_REFUSALS.given));
+});
+
+test('0048 claim 7: no file the service writes, its log included, holds a key or a renewal secret', async () => {
+  const first = await serve();
+  const one = await lead(RENEWS);
+  const { key } = await one.pane({ key: true });
+  await first.close();
+  await serve();
+  const again = await lead({ ...AGAIN, canRenew: { secret: secretOf(key) } }, { check: shimCheck(secretOf(key)) });
+  const odd = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
+  await odd.pane({ key: true, renew: { nonce: { x: secretOf(key) }, mac: [secretOf(key)] } });
+  await odd.pane({ key: true, renew: 'x' });
+  const good = await lead(AGAIN, { check: shimCheck(secretOf(key)) });
+  const renewed = await renew(good, key);
+  await again.pane({ waiting: true });
+  const all = [];
+  const walk = dir => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) all.push(readFileSync(path, 'latin1'));
+    }
+  };
+  walk(at.folder);
+  const text = all.join('\n');
+  for (const value of [key, secretOf(key), renewed.key, secretOf(renewed.key)]) assert.equal(text.includes(value), false);
 });

@@ -13,14 +13,21 @@
 // the decision (../pane-key.ts). The service counts it only when the HMAC holds over its own
 // SHA-256 of the input it holds at the press, and each nonce counts once. Keys and nonces live in
 // memory alone, for as long as the connection lasts.
+//
+// After a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md), a shim's
+// reconnect gets a key only by a renewal: the mod signs a nonce the list gave with the renewal secret,
+// an HMAC under its old key, and the lead's shim, which was told that secret with the old key, checks
+// the proof. The secret never comes back over the pipe. A second key ask on a connection that gave a
+// key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, pressMessage, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, pressMessage, renewSecretOf, viewMessage } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { digestOf, OWNER_ENTRY } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import type { Entry } from './owner-list.ts'
+import type { Control } from './wire.ts'
 import { requestsOf } from './panel-view.ts'
 import { refusalOf } from './seats.ts'
 import { PANE_KEY_REFUSALS, REFUSALS } from './words.ts'
@@ -30,20 +37,36 @@ export type PaneKeys = {
   call(who: Caller, engine: Args, signal: AbortSignal, meta: unknown): Promise<Answer>
   /** The connection ended: its key and nonces go. */
   release(who: Caller): void
+  /** The shim answered the renewal's check (spec 0048, S3.5). */
+  checked(who: Caller, ok: boolean): void
 }
 
 /** What one connection holds: its key once given, the nonces for presses it was sent, each for one
  *  request or entry, and the one nonce per item that its next Show input signs. */
-type Held = { key?: Buffer; isAsked: boolean; nonces: Map<string, string>; views: Map<string, string> }
+type Held = {
+  key?: Buffer
+  isAsked: boolean
+  nonces: Map<string, string>
+  views: Map<string, string>
+  /** Spec 0048: the renewal's one try is spent, the connection is contested, the last nonce listed for a renewal, and the check under way. */
+  isRenewTried?: boolean
+  isContested?: boolean
+  renewNonce?: string
+  checking?: (ok: boolean) => void
+}
+
+/** How long the shim gets to answer a renewal's check (spec 0048, S3.5). */
+const CHECK_MS = 5000
 
 /** One request or entry as the pane lists it, with no input. */
 type Listed = { id: string; is: 'request' | 'entry'; member: string; name: string; kind: string; title: string; lines: number; length: number; isCut: boolean; isKept: boolean; note?: string; why?: Entry['why'] }
 
 const NONCE_BYTES = 16
 const HEX = /^[0-9a-f]+$/
+const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members }: { folder: string; members: Pick<Members, 'ofConnection' | 'ownerEntries' | 'call'> }): PaneKeys {
+export function openPaneKeys({ folder, members, tell = () => false }: { folder: string; members: Pick<Members, 'ofConnection' | 'ownerEntries' | 'call'>; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false, nonces: new Map(), views: new Map() }).get(who) as Held)
@@ -76,7 +99,14 @@ export function openPaneKeys({ folder, members }: { folder: string; members: Pic
     if (own.key) for (const { id } of items) if (!own.views.has(id)) own.views.set(id, fresh())
     // The ids of this connection's own members, so the pane draws the members the panel draws (GRIM-292).
     const ids = members.ofConnection(who.connection).own.map(({ id }) => id)
-    return { hasKey: own.key !== undefined, items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })), own: ids }
+    // A nonce for a renewal while one may be tried here, fresh at each list (spec 0048, S3.4).
+    own.renewNonce = canRenew(who, own) ? fresh() : undefined
+    return {
+      hasKey: own.key !== undefined,
+      items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })),
+      own: ids,
+      ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
+    }
   }
 
   /** One input whole, with a fresh nonce for a press on it. Only the key opens it: the list holds no
@@ -118,6 +148,45 @@ export function openPaneKeys({ folder, members }: { folder: string; members: Pic
       : members.call(OWNER_ENTRY, who, { entry: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
   }
 
+  const canRenew = (who: Caller, own: Held) => who.mayRenew === true && !own.key && !own.isRenewTried && !own.isContested
+
+  /** A new key for the connection. Its renewal secret goes to the shim first, so it is there before the mod has the key (spec 0048, S3.2). */
+  function give(who: Caller, own: Held): Answer {
+    own.isAsked = true
+    own.key = randomBytes(KEY_BYTES)
+    if (who.takesRenew) tell(who, { brigade: 'renew', secret: renewSecretOf(own.key) })
+    return { text: JSON.stringify({ key: own.key.toString('hex') }) }
+  }
+
+  /** The shim's yes or no on a proof, or no after CHECK_MS. */
+  function check(who: Caller, own: Held, nonce: string, mac: string): Promise<boolean> {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => settle(false), CHECK_MS)
+      timer.unref?.()
+      function settle(ok: boolean) {
+        clearTimeout(timer)
+        if (own.checking === settle) own.checking = undefined
+        resolve(ok)
+      }
+      own.checking = settle
+      if (!tell(who, { brigade: 'check', nonce, mac })) settle(false)
+    })
+  }
+
+  /** Spec 0048, S3.5 and S3.6: one try, marked before anything is checked; the shim checks the proof. */
+  async function renew(who: Caller, own: Held, given: Args): Promise<Answer> {
+    const isOpen = canRenew(who, own)
+    own.isRenewTried = true
+    const meant = own.renewNonce
+    own.renewNonce = undefined
+    const { nonce, mac } = given
+    if (!isOpen || meant === undefined || nonce !== meant || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.renew }
+    if (!(await check(who, own, meant, mac))) return { refused: PANE_KEY_REFUSALS.renew }
+    // A contest or a key that came while the shim checked counts first.
+    if (own.key || own.isContested) return { refused: PANE_KEY_REFUSALS.renew }
+    return give(who, own)
+  }
+
   async function answer(who: Caller, engine: Args, signal: AbortSignal, meta: unknown): Promise<Answer> {
     const why = refusalOf(who, engine, meta)
     if (why) return { refused: why }
@@ -125,10 +194,16 @@ export function openPaneKeys({ folder, members }: { folder: string; members: Pic
     if (!pane) return { refused: PANE_KEY_REFUSALS.input }
     if (pane.key === true) {
       const own = of(who)
+      // A second ask where a key was given: someone else asked too, so the connection renews nothing (spec 0048, S4.1).
+      if (own.key) {
+        if (!own.isContested && who.takesRenew) tell(who, { brigade: 'renew', secret: null })
+        own.isContested = true
+        own.renewNonce = undefined
+        return { refused: PANE_KEY_REFUSALS.given }
+      }
+      if (pane.renew !== undefined) return renew(who, own, object(pane.renew) ?? {})
       if (own.isAsked || who.mayKeyPane !== true) return { refused: PANE_KEY_REFUSALS.given }
-      own.isAsked = true
-      own.key = randomBytes(KEY_BYTES)
-      return { text: JSON.stringify({ key: own.key.toString('hex') }) }
+      return give(who, own)
     }
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
     const viewed = object(pane.show)
@@ -151,7 +226,11 @@ export function openPaneKeys({ folder, members }: { folder: string; members: Pic
       }
     },
     release(who) {
+      held.get(who)?.checking?.(false)
       held.delete(who)
+    },
+    checked(who, ok) {
+      held.get(who)?.checking?.(ok)
     },
   }
 }

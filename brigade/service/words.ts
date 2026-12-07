@@ -225,6 +225,7 @@ export const SEAT_REFUSALS = {
 /** The refusals of the pane's key and its presses (docs/spec/0033-brigade-permission-policy.md, S5.2). */
 export const PANE_KEY_REFUSALS = {
   given: 'this connection was given its key already, and gets none again',
+  renew: 'the key was not renewed: this connection may renew it once, with a proof the lead\'s shim checks',
   noKey: 'this connection holds no key, so its presses count for nothing',
   nonce: 'nonce: not one the service gave this connection, or one used already',
   mac: 'the press is not signed with this connection\'s key over what the service holds',
@@ -530,7 +531,8 @@ export const SEAT_REFUSAL_NEXTS = {
 } as const satisfies Nexts<typeof SEAT_REFUSALS>
 
 export const PANE_KEY_REFUSAL_NEXTS = {
-  given: 'Use the key this connection was given; if it is lost, reconnect the Brigade server for a new one.',
+  given: 'Use the key this connection was given; if it is lost, start the session again for Allow in its pane.',
+  renew: 'Start the session again for Allow in its pane.',
   noKey: 'Ask for the key first, then press.',
   nonce: 'Ask for a new nonce, then press again.',
   mac: "Sign the press with this connection's key over what the service holds, then press again.",

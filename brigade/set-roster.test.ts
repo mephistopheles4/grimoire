@@ -26,7 +26,7 @@ import { recordsFolder } from './dispatch.ts'
 import { statRejection } from './roster.ts'
 import { DESCRIPTION as START_DESCRIPTION, mayHaveStarted, NAME_REASONS, nameKnown, NOT_MAIN, NOT_READ, NOT_SPELLED, NOTE_REASONS, noteNames, resolveProgram, worktreeFolder } from './start.ts'
 import { folderRefusal, NO_SERVICE, originRefusal } from './start-run.ts'
-import { hmacSha256Hex, keyOf, viewMessage } from './pane-key.ts'
+import { hmacSha256Hex, keyOf, renewMessage, renewSecretOf, viewMessage } from './pane-key.ts'
 import { ASK_FORM, ASK_NO_STOP, ASK_TYPES, MAP_NOTES, SHAPE_TAIL, STOP_KINDS, sha256Hex } from './decisions.ts'
 import { LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, commandNote, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 
@@ -691,6 +691,8 @@ function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}${SEP}p
       if (e.args.engine?.pane !== undefined) {
         w.paneCalls.push(e.args.engine.pane)
         const given = w.pane?.(e.args.engine.pane, e.args.engine.config) ?? 'Refused: no key here.'
+        // A call that never reached the service: no text comes back.
+        if (given === UNREACHED) return { value: { content: [], isError: false } }
         return { value: { content: [{ type: 'text', text: typeof given === 'string' ? given : JSON.stringify(given) }], isError: typeof given === 'string' } }
       }
       return (w.service ?? service)($, e) as any
@@ -13443,6 +13445,10 @@ test("spec 0006 C15: the poll hands the check the service's records: a carded Co
 // --- spec 0033, S5.2: Waiting on you by the pane's key ---------------------------------
 
 const PANE_KEY = 'ab'.repeat(32)
+const RENEWED_KEY = 'cd'.repeat(32)
+const RENEW_NONCE = 'b'.repeat(32)
+/** What a test's pane service gives for a call that never reached the service. */
+const UNREACHED = 'unreached: no answer'
 const WAIT_ID = '0123456789abcdef'
 const LONG_LINE = 'L'.repeat(1500)
 // A 1,500-character line, a carriage return, an escape sequence and a bidirectional override.
@@ -13453,17 +13459,29 @@ const waitItem = (over: Record<string, unknown> = {}) => ({ id: WAIT_ID, is: 're
 // the input only for a view signed with the key, with a fresh nonce for a press; and the presses kept.
 // `hasKey` false stands for a service that started again and holds no key for this connection.
 function keyService(w: World, { keyAsks = 0, item = {} as Record<string, unknown> } = {}) {
-  const s = { presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false }
+  const s = {
+    presses: [] as any[], nonces: [] as string[], views: [] as string[], keyAsks, hasKey: false, key: PANE_KEY,
+    // Spec 0048: a restarted service offers a nonce for a renewal; `renewals` are the asks it got, and `unreached` how many to drop first.
+    renewNonce: undefined as string | undefined, renewals: [] as any[], unreached: 0,
+  }
   let view = 0
   const viewNonce = () => `a${String(view).padStart(31, '0')}`
   w.pane = (given, config) => {
     if (config !== CONFIG) return 'Refused: not the mod.'
-    if (given.key === true) return s.keyAsks++ === 0 ? ((s.hasKey = true), { key: PANE_KEY }) : 'Refused: this connection was given its key already.'
-    if (given.waiting === true) return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) })] }
+    if (given.key === true && given.renew !== undefined) {
+      if (s.unreached > 0) return s.unreached--, UNREACHED
+      s.renewals.push(given.renew)
+      const { nonce, mac } = given.renew as Record<string, string>
+      const holds = !s.hasKey && nonce === s.renewNonce && mac === hmacSha256Hex(keyOf(renewSecretOf(keyOf(s.key) as Uint8Array)) as Uint8Array, renewMessage(nonce))
+      s.renewNonce = undefined
+      return holds ? ((s.hasKey = true), (s.key = RENEWED_KEY), { key: RENEWED_KEY }) : 'Refused: the key was not renewed.'
+    }
+    if (given.key === true) return s.keyAsks++ === 0 ? ((s.hasKey = true), { key: s.key }) : 'Refused: this connection was given its key already.'
+    if (given.waiting === true) return { hasKey: s.hasKey, items: [waitItem({ ...item, ...(s.hasKey ? { view: viewNonce() } : {}) })], ...(s.renewNonce ? { renewNonce: s.renewNonce } : {}) }
     if (given.show !== undefined) {
       const { id, nonce, mac } = given.show as Record<string, string>
       if (!s.hasKey) return 'Refused: this connection holds no key.'
-      if (id !== WAIT_ID || nonce !== viewNonce() || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, viewMessage(nonce, id))) return 'Refused: not signed.'
+      if (id !== WAIT_ID || nonce !== viewNonce() || mac !== hmacSha256Hex(keyOf(s.key) as Uint8Array, viewMessage(nonce, id))) return 'Refused: not signed.'
       view++
       s.views.push(nonce)
       const next = String(s.nonces.length + 1).padStart(32, '0')
@@ -13597,6 +13615,68 @@ test('0033 S5.2: a pane whose connection is new and holds no key asks at once, a
   await textOf(mounted)
   expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
   expect(s.views.length).toBe(1)
+})
+
+test('0048 claims 1 and 7: after a restart the pane renews its key with a proof its old key gives, never sending the secret, and Show input and Allow come back', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  // The service started again: no key here, and a nonce for a renewal.
+  s.hasKey = false
+  s.renewNonce = RENEW_NONCE
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(1)
+  expect(s.key).toBe(RENEWED_KEY)
+  const sent = JSON.stringify(w.paneCalls)
+  expect(sent.includes(renewSecretOf(keyOf(PANE_KEY) as Uint8Array))).toBe(false)
+  expect(sent.includes(PANE_KEY)).toBe(false)
+  await press($, `wait-show-${WAIT_ID}`)
+  await w.clock.advance(600)
+  await w.clock.settle()
+  expect(await textOf(mounted)).not.toContain('its key no longer counts')
+  expect(await mounted.find({ key: `wait-allow-${WAIT_ID}` })).toBeDefined()
+  expect(s.views.length).toBe(1)
+})
+
+test('0048 claim 8: a renewal that never reached the service keeps the old key, and the next poll renews', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  s.hasKey = false
+  s.renewNonce = RENEW_NONCE
+  s.unreached = 1
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(0)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(1)
+  expect(s.key).toBe(RENEWED_KEY)
+})
+
+test('0048 S6.4: a refused renewal leaves Allow off and says why, and the pane asks no more', async ($, on) => {
+  const { w, s } = await waitPane(on, $, 'desktop')
+  s.hasKey = false
+  s.renewNonce = 'e'.repeat(32)
+  // A nonce the service no longer holds: the renewal is refused.
+  w.pane = (orig => (given: any, config: any) => (given.waiting === true ? { ...(orig(given, config) as object), renewNonce: 'f'.repeat(32) } : orig(given, config)))(w.pane as any)
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(1)
+  expect(await textOf(mounted)).toContain('Allow and Show input are off in this pane: its key no longer counts')
+  await w.clock.advance(6000)
+  await w.clock.settle()
+  expect(s.renewals.length).toBe(1)
+})
+
+test('0048 claim 4: a pane with no key whose list says the connection has one asks once, which contests it', async ($, on) => {
+  // Another call asked first, so the pane's own ask was refused.
+  const { w, s } = await waitPane(on, $, 'desktop', { keyAsks: 1 })
+  s.hasKey = true
+  await w.clock.advance(3000)
+  await w.clock.settle()
+  const asks = () => w.paneCalls.filter(c => c.key === true && c.renew === undefined).length
+  expect(asks()).toBe(2)
+  await w.clock.advance(9000)
+  await w.clock.settle()
+  expect(asks()).toBe(2)
 })
 
 test('0033 claim 15: an input cut when held has no Allow, and a press on a pane not placed sends nothing', async ($, on) => {

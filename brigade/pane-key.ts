@@ -22,6 +22,13 @@ export const pressMessage = (nonce: string, digest: string, decision: string): s
  *  message starts with `show`, as a nonce is hex, so neither can stand in for the other. */
 export const viewMessage = (nonce: string, id: string): string => `show\n${nonce}\n${id}`
 
+/** What a renewal proof signs after a restart of the service (docs/spec/0048-pane-key-survives-a-service-restart.md,
+ *  S3.5): the word and the nonce the list gave. No press message starts with `renew`, as a nonce is hex, nor a view's. */
+export const renewMessage = (nonce: string): string => `renew\n${nonce}`
+
+/** The renewal secret of a key (spec 0048, S3.1): an HMAC under the key, so it holds nothing the key does not, in hex. */
+export const renewSecretOf = (key: Uint8Array): string => hmacSha256Hex(key, 'renew-secret')
+
 /** The SHA-256 of an input as the service holds it, in hex. */
 export const inputDigest = (input: string): string => sha256Hex(input)
 

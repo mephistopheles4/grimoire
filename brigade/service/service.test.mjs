@@ -25,6 +25,8 @@ import { nodePorts, ownConfig } from './ports.ts';
 import { run } from './processes.ts';
 import { logEnds, startService } from './service.ts';
 import { ownOptions } from './shim.ts';
+import { createHmac } from 'node:crypto';
+import { renewMessage } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { nextOf, REFUSALS } from './words.ts';
 
@@ -76,11 +78,19 @@ function shim(at, options = {}, env = process.env) {
 }
 
 function shimOf(args, env, cwd = work) {
-  const child = spawn(process.execPath, args, { cwd, env, stdio: ['pipe', 'pipe', 'inherit'], detached: !WINDOWS });
+  const child = spawn(process.execPath, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: !WINDOWS });
   shims.add(child);
   const waiting = new Map();
+  /** Every line the shim wrote to the harness, and what it wrote to standard error. */
+  const out = [];
+  let err = '';
+  child.stderr.on('data', chunk => {
+    err += chunk;
+    process.stderr.write(chunk);
+  });
   let id = 0;
   createInterface({ input: child.stdout }).on('line', line => {
+    out.push(line);
     const message = JSON.parse(line);
     waiting.get(message.id)?.(message);
     waiting.delete(message.id);
@@ -97,6 +107,8 @@ function shimOf(args, env, cwd = work) {
   return {
     child,
     ask,
+    out,
+    err: () => err,
     open: (capabilities = {}, name = 'test') => ask('initialize', { protocolVersion: '2025-06-18', capabilities, clientInfo: { name, version: '0' } }),
     close: () => new Promise(done => (child.once('exit', done), child.stdin.end())),
   };
@@ -262,7 +274,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   const member = shim(at, { member: 'abc123' });
   await member.ask('tools/list', { odd: 'é' });
   await member.ask('ping');
-  assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, paneKey: 1, member: 'abc123' });
+  assert.deepEqual(JSON.parse(seen[0]), { brigade: 'hello', version: VERSION, folder: work, paneKey: 1, renews: 1, member: 'abc123' });
   const spaced = '{ "method":"notifications/x",   "jsonrpc" : "2.0" }';
   member.child.stdin.write(`${spaced}\n`);
   await until('the last message arrives', () => seen.length === 4);
@@ -643,4 +655,78 @@ test("0017 S5.2, 0043 S3.7: a mod start is refused a name on a card, of a live s
   assert.deepEqual(await modStart({ name: 'FRESH' }), refusedAs(REFUSALS.name));
   assert.equal(harness.members.size, 1);
   await service.close();
+});
+
+test('0048 claims 3 and 6: the shim holds the renewal secret, checks a proof once a connection, takes a new secret on a reconnect only after a proof, and passes none of it on', async () => {
+  const at = place();
+  const sockets = [];
+  const hellos = [];
+  const server = net.createServer(socket => {
+    socket.on('error', () => {});
+    const own = { socket, lines: [] };
+    sockets.push(own);
+    createInterface({ input: socket }).on('line', line => {
+      const message = JSON.parse(line);
+      own.lines.push(message);
+      if (message.brigade === 'hello') hellos.push(message);
+      if (message.brigade === 'hello') return void socket.write(`${JSON.stringify({ brigade: 'welcome', version: VERSION })}
+`);
+      if (message.id !== undefined) socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} })}
+`);
+    });
+  });
+  await new Promise(done => server.listen(at.address, done));
+  const lead = shim(at);
+  const tell = line => sockets.at(-1).socket.write(`${JSON.stringify(line)}
+`);
+  const mac = (secret, nonce) => createHmac('sha256', Buffer.from(secret, 'hex')).update(renewMessage(nonce)).digest('hex');
+  /** The shim's answer to one check on the newest connection. */
+  const check = async (nonce, signed) => {
+    const own = sockets.at(-1);
+    const before = own.lines.filter(line => line.brigade === 'checked').length;
+    tell({ brigade: 'check', nonce, mac: signed });
+    await until('the shim answers the check', () => own.lines.filter(line => line.brigade === 'checked').length > before);
+    return own.lines.filter(line => line.brigade === 'checked').at(-1).ok;
+  };
+  /** The service goes, as at a restart, and the next message reaches a new connection. */
+  const reconnect = async () => {
+    sockets.at(-1).socket.destroy();
+    await sleep(100);
+    await lead.ask('ping');
+  };
+  const [s1, x, y, z] = ['1', '2', '3', '4'].map(c => c.repeat(64));
+
+  await lead.ask('ping');
+  assert.deepEqual([hellos[0].renews, hellos[0].again, hellos[0].canRenew], [1, undefined, undefined]);
+  // A first connection takes the secret it is given with the key.
+  tell({ brigade: 'renew', secret: s1 });
+  assert.equal(await check('a1', mac(x, 'a1')), false, 'a proof under another secret');
+  assert.equal(await check('a2', mac(s1, 'a2')), false, 'one check a connection');
+
+  // On a reconnect the hello says it holds a secret and carries none.
+  await reconnect();
+  assert.deepEqual([hellos[1].again, hellos[1].canRenew], [true, true]);
+  assert.equal(JSON.stringify(hellos[1]).includes(s1), false);
+  // A secret sent before any proof is dropped: the old one still checks.
+  tell({ brigade: 'renew', secret: x });
+  tell({ brigade: 'renew', secret: 'zz' });
+  assert.equal(await check('b1', mac(s1, 'b1')), true);
+  // After a proof it takes one new secret, and only one.
+  tell({ brigade: 'renew', secret: y });
+  tell({ brigade: 'renew', secret: z });
+
+  await reconnect();
+  assert.equal(hellos[2].canRenew, true);
+  assert.equal(await check('c1', mac(y, 'c1')), true, 'the secret taken after the proof');
+  // A contest clears it, and the next hello says it holds none.
+  tell({ brigade: 'renew', secret: null });
+  await reconnect();
+  assert.deepEqual([hellos[3].again, hellos[3].canRenew], [true, undefined]);
+  assert.equal(await check('d1', mac(y, 'd1')), false, 'no secret, no yes');
+
+  // None of it reached the harness or standard error.
+  for (const line of lead.out) assert.equal(/"brigade"|"secret"|"check"/.test(line), false, line);
+  for (const value of [s1, x, y, z]) assert.equal(lead.err().includes(value), false);
+  await lead.close();
+  await new Promise(done => server.close(done));
 });
