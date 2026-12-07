@@ -28,7 +28,7 @@ export const REFUSALS = {
   entry: "entry: not on the owner's list of a member this lead leads",
   noPass: 'its input was cut when held, or names no raw input, so no pass can cover it',
   harness: 'harness: not one this service can start',
-  input: 'input: exactly harness, name, repository, issue, model, effort, lead and folder, and optionally note',
+  input: 'input: exactly harness, name, repository, model, effort and folder, and optionally issue and note',
   config: "service: the Brigade service runs with another Claude Code config folder than this session's",
   depth: 'members are nested as deep as the limit allows',
   full: 'as many members are live as the limit allows',

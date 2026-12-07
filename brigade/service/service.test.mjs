@@ -194,7 +194,7 @@ test('claim 2: every installed copy starts and shares one service, and each test
   await Promise.all(Object.entries(copies).map(async ([name, root]) => {
     const lead = shimOf([join(root, 'brigade', 'service', 'main.ts')], env);
     assert.equal((await lead.open()).result?.serverInfo.version, VERSION, name);
-    const { result } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work, lead: `from-${name}` }) });
+    const { result } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'claude-code', folder: work, repository: `from-${name}/repo` }) });
     assert.equal(whyOf(result?.content[0].text), `Refused: ${NOT_MAIN}.`, name);
     await lead.close();
   }));

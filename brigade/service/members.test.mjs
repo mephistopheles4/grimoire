@@ -86,7 +86,8 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
     [{ folder: 'repo' }, /folder: not a plain absolute local path/],
     [{ folder: checkout(join(folder, 'inner')) }, /folder: not a main checkout of this repository/],
     [{ repository: 'owner/other' }, /folder: not a main checkout of this repository/],
-    [{ lead: `${note} Go on` }, /lead: 1 to 80 letters/],
+    [{ lead: 'Head Chef' }, /input: exactly harness, name, repository, model, effort and folder, and optionally issue and note/],
+    [{ issue: `${note} Go on` }, /issue: a tracker key/],
     [{ extra: note }, /input: exactly harness, name/],
   ];
   for (const [fields, words] of cases) assert.match(await run(lead, 'worker', { note, ...fields }), words);
