@@ -1,32 +1,38 @@
-# The release after the merge (spec 0040, S6 and S7).
+# The release pull request (spec 0040, S6 and S7).
 #
 # Pull requests never move the version (rule 5 of scripts/check.mjs). After
 # each push to main this job counts every first-parent commit since the last
 # release, takes the highest `release:` label among their pull requests, and
-# commits the next version into the three plugin manifests, and into each
-# changed plugin under plugins/, as one commit that GitHub signs as the app.
+# keeps one pull request open that moves the next version into the three
+# plugin manifests, and into each changed plugin under plugins/. Merging that
+# pull request, through the queue like any other, is the release.
 #
-# **No loop.** The release commit's own push starts this job again, and that
-# run finds an empty range and releases nothing. No `if:` on the actor: an app
-# that merges pull requests would skip a real release.
+# **The workflow's own token, nothing stored.** No app, no key, no secret, no
+# environment, and no bypass of the main ruleset: the token cannot push to
+# main, so the release reaches main only as a reviewed pull request.
+#
+# **One branch, one pull request.** The job makes one commit on main's head
+# and moves release/next to it by force, in one ref update; it writes no other
+# branch. GitHub keeps one open pull request per branch pair, so the job
+# retitles the open one, or opens it when none is. A release pull request left
+# open after a release landed another way is closed.
+#
+# **The required checks, by hand.** A push or a pull request made with this
+# token starts no workflow, so the job starts check, scan, audit and
+# release-label on release/next itself (workflow_dispatch, which this token
+# may start).
+#
+# **No loop.** The release's own merge starts this job again, and that run
+# finds an empty range and opens nothing. No `if:` on the actor.
 #
 # **Nothing lost.** One run at a time, and a run in progress is never
 # cancelled. GitHub cancels a run waiting behind another when a newer one
 # arrives; the newer run's range starts at the last release, so it covers the
 # cancelled one. A run whose commit is no longer main's head stops with a note.
 #
-# **A dry run until the owner signs off.** With the variable
-# RELEASE_APP_CLIENT_ID unset the job plans, prints the version and the pull
-# requests, and writes nothing (spec 0040, S8).
-#
-# **On the publishing path.** This is the one workflow that writes to main. The
-# job's own token is read-only; the app token is minted only for the commit
-# step, with `contents: write` and nothing else, so it cannot touch a workflow
-# file; the commit step also refuses a token from any app but the pinned one,
-# which guards against a wrong setting, not an attacker. The app's key and
-# client id live in the environment `release`, which only main may deploy to,
-# so a workflow on another branch cannot read them. The main ruleset lets that
-# app past its pull request rule (the owner's setting).
+# **The owner's setting.** Opening the pull request needs "Allow GitHub Actions
+# to create and approve pull requests" in the repository's Actions settings.
+# With it off the job keeps release/next current and says so in its summary.
 # docs/security/threat-model.md records the crossing.
 #
 # **By hand**, on main only, to release after the owner fixes a label that
@@ -49,15 +55,18 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    environment: release
     permissions:
-      contents: read
-      pull-requests: read
+      # contents: the release commit and the release/next ref. The main
+      # ruleset still requires a pull request, so this token cannot write main.
+      contents: write
+      pull-requests: write
+      # actions: start the required checks on release/next.
+      actions: write
       issues: read
     steps:
       # fetch-depth: 0, because the plan walks main's history back to the last
-      # release. persist-credentials: false: git only reads here, and the
-      # commit goes through the API.
+      # release. persist-credentials: false: git only reads here, and every
+      # write goes through the API.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -72,20 +81,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ github.repository_owner_id }}
         run: node scripts/release.mjs plan
-      - name: Dry run
-        if: steps.plan.outputs.release == 'true' && vars.RELEASE_APP_CLIENT_ID == ''
-        run: echo "dry run — RELEASE_APP_CLIENT_ID is not set, so nothing was written (spec 0040, S8)"
-      - name: Mint the app token
-        id: token
-        if: steps.plan.outputs.release == 'true' && vars.RELEASE_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Commit the release
-        if: steps.token.outcome == 'success'
+      - name: Open or update the release pull request
+        if: steps.plan.outputs.status == 'release' || steps.plan.outputs.status == 'nothing'
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          APP_SLUG: ${{ steps.token.outputs.app-slug }}
-        run: node scripts/release.mjs commit
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs open

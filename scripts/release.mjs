@@ -3,7 +3,8 @@
 //
 //   node scripts/release.mjs label    the bump one pull request will get (S4, S5)
 //   node scripts/release.mjs plan     what the next release holds (S6, step 1)
-//   node scripts/release.mjs commit   the release commit, through the app (S6, step 3)
+//   node scripts/release.mjs open     the release pull request, with the
+//                                     workflow's own token (S6, steps 2 and 3)
 //
 // Every input comes from the environment, which the workflows fill through
 // `env:`, never through `${{ }}` inside `run:`. The GitHub calls go through
@@ -23,12 +24,13 @@ const LABELS = new Map(LEVELS.map(l => [`release:${l}`, l]));
 export const ROOT_MANIFESTS = ['.claude-plugin/plugin.json', '.antigravity-plugin/plugin.json', '.codex-plugin/plugin.json'];
 const PLUGINS_DIR = 'plugins';
 
-// The pact's pinned Claude Code app (S6, step 2). A token minted for any other
-// app is refused before it writes.
-export const RELEASE_APP_SLUG = 'mephistos-homunculus';
-export function assertAppSlug(slug) {
-  if (slug !== RELEASE_APP_SLUG) throw new Error(`the token is for the app ${JSON.stringify(String(slug ?? ''))}, not ${RELEASE_APP_SLUG}; no release commit`);
-}
+// The one branch the release job writes (S6, step 2). It moves it by force to
+// a new commit on main's head each run, so it never touches another branch.
+export const RELEASE_BRANCH = 'release/next';
+// The workflows whose jobs the ruleset requires. A push or a pull request made
+// with the built-in token starts no workflow, so the job starts these by hand
+// on the release branch (S6, step 3).
+export const RELEASE_CHECKS = ['check.yml', 'skillspector.yml', 'zizmor.yml', 'release-label.yml'];
 
 export function bumpVersion(version, level) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version));
@@ -109,8 +111,20 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
   if (token) headers.authorization = `Bearer ${token}`;
   const call = async (url, init = {}) => {
     const r = await fetchImpl(url, { ...init, headers: { ...headers, ...init.headers } });
-    if (!r.ok) throw new Error(`GitHub answered ${r.status} for ${url.replace(base, '')}`);
+    if (!r.ok) {
+      let detail = '';
+      try {
+        detail = String((await r.json())?.message ?? '');
+      } catch {
+        // no body
+      }
+      throw Object.assign(new Error(`GitHub answered ${r.status} for ${url.replace(base, '')}${detail ? `: ${detail}` : ''}`), { status: r.status });
+    }
     return r;
+  };
+  const send = async (method, path, body) => {
+    const r = await call(`${base}${path}`, { method, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+    return r.status === 204 ? null : r.json();
   };
   const get = async path => {
     let url = `${base}${path}`;
@@ -133,10 +147,24 @@ export function makeApi({ token, repo, fetchImpl = fetch, base = 'https://api.gi
     events: n => get(`/repos/${repo}/issues/${n}/events?per_page=100`),
     pullsOf: sha => get(`/repos/${repo}/commits/${sha}/pulls?per_page=100`),
     headOf: async branch => (await get(`/repos/${repo}/branches/${encodeURIComponent(branch)}`)).commit.sha,
-    graphql: async (query, variables) => {
-      const r = await call(`${base}/graphql`, { method: 'POST', body: JSON.stringify({ query, variables }), headers: { 'content-type': 'application/json' } });
-      return r.json();
+    treeOf: async sha => (await get(`/repos/${repo}/git/commits/${sha}`)).tree.sha,
+    createTree: body => send('POST', `/repos/${repo}/git/trees`, body),
+    createCommit: body => send('POST', `/repos/${repo}/git/commits`, body),
+    // The ref of a branch, or null when the branch does not exist.
+    refOf: async branch => {
+      try {
+        return (await get(`/repos/${repo}/git/ref/heads/${branch}`)).object.sha;
+      } catch (e) {
+        if (e.status === 404) return null;
+        throw e;
+      }
     },
+    createRef: (branch, sha) => send('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha }),
+    moveRef: (branch, sha) => send('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true }),
+    openPulls: (head, branch) => get(`/repos/${repo}/pulls?state=open&head=${encodeURIComponent(head)}&base=${encodeURIComponent(branch)}&per_page=100`),
+    createPull: body => send('POST', `/repos/${repo}/pulls`, body),
+    updatePull: (n, body) => send('PATCH', `/repos/${repo}/pulls/${n}`, body),
+    dispatch: (workflow, ref) => send('POST', `/repos/${repo}/actions/workflows/${workflow}/dispatches`, { ref }),
   };
 }
 
@@ -224,25 +252,67 @@ export function message(p) {
   return { headline: `Release ${p.version}`, body: `A ${p.level} release.\n\n${lines.join('\n')}` };
 }
 
-const CREATE_COMMIT = `mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }`;
-
-// The release commit (S6, step 3). GitHub signs a commit made this way and
-// names the app as its author. A moved branch refuses it; that is a note, not
-// a failure, because the newer run releases the range.
-export async function commitRelease({ api, repo, branch = 'main', p }) {
-  const input = {
-    branch: { repositoryNameWithOwner: repo, branchName: branch },
-    expectedHeadOid: p.head,
-    message: message(p),
-    fileChanges: { additions: Object.entries(p.files).map(([path, text]) => ({ path, contents: Buffer.from(text).toString('base64') })) },
+// The release pull request's text. Merging it is the release.
+export function pullText(p) {
+  const m = message(p);
+  return {
+    title: m.headline,
+    body: `${m.body}\n\nMerging this pull request releases ${p.version}. \`release.yml\` keeps it current with \`main\` after each merge, on the branch \`${RELEASE_BRANCH}\`, and started the required checks on it by hand, because a pull request the workflow's own token opens starts none.`,
   };
-  const r = await api.graphql(CREATE_COMMIT, { input });
-  if (r.errors?.length) {
-    const live = await api.headOf(branch);
-    if (live !== p.head) return { status: 'moved', notes: [`${branch} moved to ${live.slice(0, 12)} before the release commit; the run for the newer push releases the range`] };
-    throw new Error(`createCommitOnBranch refused: ${r.errors.map(e => e.message).join('; ')}`);
+}
+
+// The release pull request (S6, steps 2 and 3), with the workflow's own token
+// alone. One commit on the run's head holds the new manifests; RELEASE_BRANCH,
+// and no other branch, moves to it in one ref update; the one open pull request
+// from that branch is retitled, or opened when there is none. A head that moved
+// in between is a note, not a failure: the run for the newer push opens the
+// release for the whole range.
+export async function openRelease({ api, repo, branch = 'main', p }) {
+  const notes = [];
+  const live = await api.headOf(branch);
+  if (live !== p.head) return { status: 'moved', notes: [`${branch} moved to ${live.slice(0, 12)} before the release pull request; the run for the newer push opens it for the range`] };
+  const m = message(p);
+  const tree = await api.createTree({
+    base_tree: await api.treeOf(p.head),
+    tree: Object.entries(p.files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })),
+  });
+  const commit = await api.createCommit({ message: `${m.headline}\n\n${m.body}`, tree: tree.sha, parents: [p.head] });
+  if (await api.refOf(RELEASE_BRANCH)) await api.moveRef(RELEASE_BRANCH, commit.sha);
+  else await api.createRef(RELEASE_BRANCH, commit.sha);
+
+  const text = pullText(p);
+  const [owner] = repo.split('/');
+  const open = (await api.openPulls(`${owner}:${RELEASE_BRANCH}`, branch)) ?? [];
+  let number = null;
+  let status;
+  if (open.length) {
+    number = open[0].number;
+    await api.updatePull(number, text);
+    status = 'updated';
+  } else {
+    try {
+      number = (await api.createPull({ ...text, head: RELEASE_BRANCH, base: branch, maintainer_can_modify: false })).number;
+      status = 'opened';
+    } catch (e) {
+      // The repository setting "Allow GitHub Actions to create and approve pull
+      // requests" is off. The branch is current; the pull request waits.
+      if (e.status !== 403) throw e;
+      notes.push(`GitHub refused to open the release pull request (${e.message}).`);
+      notes.push(`NEXT: open a pull request from ${RELEASE_BRANCH} into ${branch}, or turn on "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings (the owner's step).`);
+      status = 'branch';
+    }
   }
-  return { status: 'released', oid: r.data.createCommitOnBranch.commit.oid };
+  for (const w of RELEASE_CHECKS) await api.dispatch(w, RELEASE_BRANCH);
+  return { status, number, oid: commit.sha, notes };
+}
+
+// After a release lands by another pull request, a release pull request still
+// open carries an old bump: close it, so only a current one is ever open.
+export async function closeStale({ api, repo, branch = 'main' }) {
+  const [owner] = repo.split('/');
+  const open = (await api.openPulls(`${owner}:${RELEASE_BRANCH}`, branch)) ?? [];
+  for (const pr of open) await api.updatePull(pr.number, { state: 'closed' });
+  return open.map(pr => pr.number);
 }
 
 // ---- the command line ----
@@ -285,45 +355,64 @@ export async function main(cmd, { env = process.env, api: apiFor = makeApi, root
   const planFile = join(env.RUNNER_TEMP ?? root, 'release-plan.json');
   if (cmd === 'label') {
     const api = apiFor({ token: env.GITHUB_TOKEN, repo });
-    const number = env.PR_NUMBER ? Number(env.PR_NUMBER) : prFromQueueRef(env.QUEUE_REF);
-    const one = await labelFor(api, number, ownerIdFromEnv());
-    say(`#${number} releases as a ${one.level}${one.note ? ` (${one.note})` : ''}.`);
-    if (one.problem) {
-      say(`Refused: ${one.problem}. Remove the label, or have the owner add it.`);
-      return 1;
+    const ownerId = ownerIdFromEnv();
+    let numbers;
+    if (env.PR_NUMBER) numbers = [Number(env.PR_NUMBER)];
+    else if (env.QUEUE_REF) numbers = [prFromQueueRef(env.QUEUE_REF)];
+    else {
+      // Started by hand, as the release job starts it on its branch: judge each
+      // open pull request whose head is this commit, so a green check here can
+      // never stand for a pull request it did not read.
+      const sha = need('DISPATCH_SHA');
+      numbers = ((await api.pullsOf(sha)) ?? []).filter(p => p.state === 'open' && p.head?.sha === sha).map(p => p.number);
+      if (!numbers.length) say(`No open pull request has ${sha.slice(0, 12)} as its head: nothing to judge.`);
     }
-    return 0;
+    let code = 0;
+    for (const number of numbers) {
+      const one = await labelFor(api, number, ownerId);
+      say(`#${number} releases as a ${one.level}${one.note ? ` (${one.note})` : ''}.`);
+      if (one.problem) {
+        say(`Refused: ${one.problem}.`);
+        say('NEXT: remove the label, or have the owner add it.');
+        code = 1;
+      }
+    }
+    return code;
   }
   if (cmd === 'plan') {
     const api = apiFor({ token: env.GITHUB_TOKEN, repo });
     const p = await plan({ git: gitIn(root), api, ownerId: ownerIdFromEnv(), head: need('GITHUB_SHA'), read: readManifest(root) });
     for (const n of p.notes ?? []) say(`note: ${n}`);
+    writeFileSync(planFile, JSON.stringify(p));
+    output('status', p.status);
     if (p.status === 'blocked') {
-      say('No release: fix the labels above, then run release.yml by hand.');
-      output('release', 'false');
+      say('No release: the labels above block it.');
+      say('NEXT: fix the labels, then run release.yml by hand.');
       return 1;
     }
-    if (p.status !== 'release') {
-      output('release', 'false');
-      return 0;
-    }
+    if (p.status !== 'release') return 0;
     const m = message(p);
     say(`${m.headline}\n\n${m.body}`);
-    writeFileSync(planFile, JSON.stringify(p));
-    output('release', 'true');
     output('version', p.version);
     return 0;
   }
-  if (cmd === 'commit') {
-    assertAppSlug(env.APP_SLUG);
-    const api = apiFor({ token: need('GH_TOKEN'), repo });
+  if (cmd === 'open') {
+    const api = apiFor({ token: need('GITHUB_TOKEN'), repo });
     const p = JSON.parse(readFileSync(planFile, 'utf8'));
-    const r = await commitRelease({ api, repo, p });
-    for (const n of r.notes ?? []) say(`note: ${n}`);
-    if (r.status === 'released') say(`Released ${p.version} as ${r.oid.slice(0, 12)}.`);
+    if (p.status === 'nothing') {
+      const closed = await closeStale({ api, repo });
+      for (const n of closed) say(`Closed #${n}: a release landed since it was opened, so its bump is out of date.`);
+      return 0;
+    }
+    if (p.status !== 'release') return 0;
+    const r = await openRelease({ api, repo, p });
+    for (const n of r.notes ?? []) say(n.startsWith('NEXT:') ? n : `note: ${n}`);
+    if (r.status === 'opened') say(`Opened #${r.number} to release ${p.version}.`);
+    if (r.status === 'updated') say(`Updated #${r.number} to release ${p.version}.`);
+    if (r.status === 'branch') say(`${RELEASE_BRANCH} holds the release of ${p.version}, with no pull request yet.`);
     return 0;
   }
-  throw new Error('usage: node scripts/release.mjs label|plan|commit');
+  throw new Error('usage: node scripts/release.mjs label|plan|open');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -615,21 +615,24 @@ for (const base of ['skills', ...pluginNames.map(n => `${PLUGINS_DIR}/${n}/skill
   }
 }
 
-// 5. A branch leaves the version alone (spec 0040, S2).
+// 5. A branch leaves the version alone, unless it is a release (spec 0040, S2).
 //
 // Claude Code delivers an update only when the version field moves: "If set,
 // users only receive updates when you bump this field."
 // (code.claude.com/docs/en/plugins) Until spec 0040 each pull request moved it,
 // and that put every open pull request in conflict on the same line the moment
-// one merged. Now the release job (.github/workflows/release.yml) moves it on
-// main after each merge, by the pull request's `release:` label, and a branch
-// never touches it. This rule holds the second half.
+// one merged. Now a branch never touches it, and the one release pull request,
+// which .github/workflows/release.yml keeps open on release/next, moves it and
+// nothing else. This rule holds both halves.
 //
-// One comparison: the version at HEAD against the version at the merge base
-// with the base branch. On refs/pull/N/merge, in a merge group and on main
-// itself the merge base is main's tip, so a release that landed after the
-// branch forked moves nothing here. A branch behind a release still carries the
-// old number, which is the number at its merge base, so it passes too.
+// The version at the merge base with the base branch is what a branch may
+// carry, unless the branch, taken whole, changes nothing but manifest
+// `version` values: that is a release. A branch that mixes a version move with
+// any other change is no release, and fails, however its commits split it. In
+// a merge group each first-parent commit is one squashed pull request, judged
+// on its own, so a release queued beside other pull requests moves the mark to
+// its own version. On main itself the merge base is main's tip, so a release
+// that landed after the branch forked moves nothing here.
 //
 // A local run compares against the origin/main on disk; `git fetch origin`
 // first, or the merge base is as old as the last fetch.
@@ -661,8 +664,36 @@ if (!mergeBase) {
     `${CODEX_DIR}/plugin.json`,
     ...pluginNames.map(manifestOf),
   ];
+  // A release: it changes the three root manifests, every file it changes is
+  // one of the manifests, and each differs in the top-level `version` alone.
+  const versionOnly = ([from, to]) => {
+    const changed = (git('diff', '--name-only', '--no-renames', from, to) ?? '').split('\n').filter(Boolean);
+    if (!manifests.slice(0, 3).every(m => changed.includes(m))) return false;
+    for (const f of changed) {
+      if (!manifests.includes(f)) return false;
+      try {
+        const was = JSON.parse(git('show', `${from}:${f}`));
+        const now = JSON.parse(git('show', `${to}:${f}`));
+        if (was.version === now.version) return false;
+        if (JSON.stringify({ ...was, version: now.version }) !== JSON.stringify(now)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+  // The unit a release is judged by. In a merge group, each first-parent
+  // commit, one squashed pull request each, so a release queued beside other
+  // pull requests passes. Everywhere else, the whole branch: a release branch
+  // with any other commit on it, however split, is no release.
+  const units = process.env.GITHUB_EVENT_NAME === 'merge_group'
+    ? (git('rev-list', '--first-parent', '--reverse', `${mergeBase}..HEAD`) ?? '').split('\n').filter(Boolean).map(c => [`${c}^1`, c])
+    : [[mergeBase, git('rev-parse', 'HEAD')]];
+  const releases = units.filter(versionOnly).map(u => u[1]);
+  const last = releases.at(-1) ?? mergeBase;
+  if (releases.length) console.log(`note: ${releases.length === 1 ? 'a release commit' : `${releases.length} release commits`} since ${baseRef}; the version is compared with ${last.slice(0, 12)}`);
   for (const m of manifests) {
-    const before = git('show', `${mergeBase}:${m}`);
+    const before = git('show', `${last}:${m}`);
     if (!before) {
       // The manifest did not exist at the base: the commit that adds it, or a
       // plugin added in this branch. There is no version to compare with.
@@ -680,7 +711,7 @@ if (!mergeBase) {
     }
     if (was !== now) {
       fail(
-        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} — a pull request leaves the version alone; the release job sets it after the merge (spec 0040). Put it back to ${shown(String(was))}, and label the pull request release:minor or release:major if a patch is not enough.`,
+        `${shown(m)}: version moved from ${shown(String(was))} to ${shown(String(now))} since ${baseRef} alongside other changes — a pull request leaves the version alone, and only the release pull request, which changes nothing but manifest versions, moves it (spec 0040). Put it back to ${shown(String(was))}, and label the pull request release:minor or release:major if a patch is not enough.`,
       );
     }
   }

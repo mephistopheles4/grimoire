@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bumpVersion, setVersionText, labelState, levelOf, prFromQueueRef, lastRelease, plan, commitRelease, message, gitIn, makeApi, ROOT_MANIFESTS, assertAppSlug, main, readManifest } from '../scripts/release.mjs';
+import { bumpVersion, setVersionText, labelState, levelOf, prFromQueueRef, lastRelease, plan, openRelease, closeStale, message, gitIn, makeApi, ROOT_MANIFESTS, RELEASE_BRANCH, RELEASE_CHECKS, main, readManifest } from '../scripts/release.mjs';
 
 const OWNER = 1001;
 const AGENT = 2002;
@@ -125,18 +125,29 @@ function history() {
 
 // A fake client: each commit's pull request, each pull request's events, and
 // where main is on GitHub.
-function fakeApi({ pulls = {}, events = {}, head, graphql } = {}) {
+// The writes are recorded in `calls`, in order, as [name, ...arguments].
+function fakeApi({ pulls = {}, events = {}, head, branchRef = null, open = [], createPull } = {}) {
   const calls = [];
+  const rec = (name, value) => (...args) => {
+    calls.push([name, ...args]);
+    return value(...args);
+  };
   return {
     calls,
     pullsOf: async sha => (pulls[sha] ? [{ number: pulls[sha], merge_commit_sha: sha, merged_at: '2026-12-02T00:00:00Z' }] : []),
     pull: async n => ({ number: n, title: `pull ${n}`, merged_at: '2026-12-02T00:00:00Z' }),
     events: async n => events[n] ?? [],
     headOf: async () => head(),
-    graphql: async (q, v) => {
-      calls.push(v);
-      return graphql ? graphql(v) : { data: { createCommitOnBranch: { commit: { oid: 'f'.repeat(40) } } } };
-    },
+    treeOf: async sha => `tree-of-${sha}`,
+    refOf: async () => branchRef,
+    openPulls: async () => open,
+    createTree: rec('createTree', async () => ({ sha: 'tree-new' })),
+    createCommit: rec('createCommit', async () => ({ sha: 'f'.repeat(40) })),
+    createRef: rec('createRef', async () => ({})),
+    moveRef: rec('moveRef', async () => ({})),
+    createPull: rec('createPull', createPull ?? (async () => ({ number: 77 }))),
+    updatePull: rec('updatePull', async () => ({})),
+    dispatch: rec('dispatch', async () => null),
   };
 }
 
@@ -238,26 +249,75 @@ test('a plugin under plugins/ that changed gets its own bump, and one deleted is
   assert.match(p.notes.join('\n'), /plugins\/gone\/ changed and has no manifest now — skipped/);
 });
 
-// ---- the commit (S6, step 3) ----
+// ---- the release pull request (S6, steps 2 and 3) ----
 
-test('the release commit sends each manifest once, against the run\'s commit, with the release headline', async () => {
-  const api = fakeApi({ head: () => 'c'.repeat(40) });
-  const p = { head: 'c'.repeat(40), version: '0.306.0', level: 'minor', prs: [{ number: 1, title: 't', level: 'minor' }], files: { '.claude-plugin/plugin.json': manifestText('0.306.0') } };
-  const r = await commitRelease({ api, repo: 'o/r', p });
-  assert.equal(r.status, 'released');
-  const input = api.calls[0].input;
-  assert.equal(input.expectedHeadOid, p.head);
-  assert.equal(input.message.headline, 'Release 0.306.0');
-  assert.deepEqual(input.fileChanges.additions.map(a => a.path), ['.claude-plugin/plugin.json']);
-  assert.equal(Buffer.from(input.fileChanges.additions[0].contents, 'base64').toString(), manifestText('0.306.0'));
+const HEAD = 'c'.repeat(40);
+const releasePlan = () => ({ head: HEAD, version: '0.306.0', level: 'minor', prs: [{ number: 1, title: 't', level: 'minor' }], files: { '.claude-plugin/plugin.json': manifestText('0.306.0') } });
+const writesOf = api => api.calls.map(c => c[0]);
+
+test('C18: with no release pull request open, one commit on main\'s head, the release branch made, and the pull request opened', async () => {
+  const api = fakeApi({ head: () => HEAD });
+  const r = await openRelease({ api, repo: 'o/r', p: releasePlan() });
+  assert.equal(r.status, 'opened');
+  assert.equal(r.number, 77);
+  assert.deepEqual(writesOf(api), ['createTree', 'createCommit', 'createRef', 'createPull', ...RELEASE_CHECKS.map(() => 'dispatch')]);
+  const [, tree] = api.calls[0];
+  assert.equal(tree.base_tree, `tree-of-${HEAD}`);
+  assert.deepEqual(tree.tree, [{ path: '.claude-plugin/plugin.json', mode: '100644', type: 'blob', content: manifestText('0.306.0') }]);
+  const [, commit] = api.calls[1];
+  assert.deepEqual(commit.parents, [HEAD]);
+  assert.match(commit.message, /^Release 0\.306\.0\n\nA minor release\.\n\n- #1 \(minor\)$/);
+  assert.deepEqual(api.calls[2].slice(1), [RELEASE_BRANCH, 'f'.repeat(40)]);
+  const [, pull] = api.calls[3];
+  assert.equal(pull.title, 'Release 0.306.0');
+  assert.equal(pull.head, RELEASE_BRANCH);
+  assert.equal(pull.base, 'main');
+  assert.match(pull.body, /^A minor release\.\n\n- #1 \(minor\)\n\nMerging this pull request releases 0\.306\.0\./);
 });
 
-test('C9: a release commit refused because main moved is a note, and any other refusal fails', async () => {
-  const p = { head: 'c'.repeat(40), version: '0.306.0', level: 'patch', prs: [], files: {} };
-  const moved = fakeApi({ head: () => 'd'.repeat(40), graphql: () => ({ errors: [{ message: 'Expected branch to point to c' }] }) });
-  assert.equal((await commitRelease({ api: moved, repo: 'o/r', p })).status, 'moved');
-  const refused = fakeApi({ head: () => p.head, graphql: () => ({ errors: [{ message: 'Resource not accessible by integration' }] }) });
-  await assert.rejects(commitRelease({ api: refused, repo: 'o/r', p }), /createCommitOnBranch refused: Resource not accessible/);
+test('C18: with a release pull request open, the branch moves by force and the same pull request is retitled: one stays open', async () => {
+  const api = fakeApi({ head: () => HEAD, branchRef: 'a'.repeat(40), open: [{ number: 40 }] });
+  const r = await openRelease({ api, repo: 'o/r', p: releasePlan() });
+  assert.equal(r.status, 'updated');
+  assert.equal(r.number, 40);
+  assert.deepEqual(writesOf(api), ['createTree', 'createCommit', 'moveRef', 'updatePull', ...RELEASE_CHECKS.map(() => 'dispatch')]);
+  assert.deepEqual(api.calls[2].slice(1), [RELEASE_BRANCH, 'f'.repeat(40)]);
+  assert.equal(api.calls[3][1], 40);
+  assert.equal(api.calls[3][2].title, 'Release 0.306.0');
+});
+
+test('C19: the required checks are started by hand on the release branch', async () => {
+  const api = fakeApi({ head: () => HEAD });
+  await openRelease({ api, repo: 'o/r', p: releasePlan() });
+  assert.deepEqual(api.calls.filter(c => c[0] === 'dispatch').map(c => c.slice(1)), RELEASE_CHECKS.map(w => [w, RELEASE_BRANCH]));
+  assert.deepEqual(RELEASE_CHECKS, ['check.yml', 'skillspector.yml', 'zizmor.yml', 'release-label.yml']);
+});
+
+test('C20: with the Actions setting off the branch is current, and the run says how to open the pull request', async () => {
+  const refuse = async () => {
+    throw Object.assign(new Error('GitHub answered 403 for /repos/o/r/pulls: GitHub Actions is not permitted to create or approve pull requests.'), { status: 403 });
+  };
+  const api = fakeApi({ head: () => HEAD, createPull: refuse });
+  const r = await openRelease({ api, repo: 'o/r', p: releasePlan() });
+  assert.equal(r.status, 'branch');
+  assert.ok(writesOf(api).includes('createRef'));
+  assert.match(r.notes.at(-1), /^NEXT: open a pull request from release\/next into main, or turn on "Allow GitHub Actions to create and approve pull requests"/);
+  // Any other refusal fails the run.
+  const other = fakeApi({ head: () => HEAD, createPull: async () => { throw Object.assign(new Error('boom'), { status: 500 }); } });
+  await assert.rejects(openRelease({ api: other, repo: 'o/r', p: releasePlan() }), /boom/);
+});
+
+test('C9: when main moved before the release pull request, nothing is written', async () => {
+  const api = fakeApi({ head: () => 'd'.repeat(40) });
+  const r = await openRelease({ api, repo: 'o/r', p: releasePlan() });
+  assert.equal(r.status, 'moved');
+  assert.deepEqual(api.calls, []);
+});
+
+test('C18: a release pull request left open after a release landed another way is closed', async () => {
+  const api = fakeApi({ open: [{ number: 40 }] });
+  assert.deepEqual(await closeStale({ api, repo: 'o/r' }), [40]);
+  assert.deepEqual(api.calls, [['updatePull', 40, { state: 'closed' }]]);
 });
 
 test('the client sends no token to a next page on another host', async () => {
@@ -277,12 +337,6 @@ test('the client follows every page of a list', async () => {
   };
   const fetchImpl = async url => ({ ok: true, json: async () => pages[url].body, headers: { get: () => pages[url].link } });
   assert.deepEqual(await makeApi({ token: 't', repo: 'o/r', fetchImpl }).events(1), [1, 2, 3]);
-});
-
-test('a token minted for any app but the pinned one is refused before it writes', () => {
-  assert.doesNotThrow(() => assertAppSlug('mephistos-homunculus'));
-  assert.throws(() => assertAppSlug('mephistos-wagner'), /not mephistos-homunculus; no release commit/);
-  assert.throws(() => assertAppSlug(undefined), /no release commit/);
 });
 
 test('lastRelease finds the newest commit that moved the version', async t => {
@@ -315,6 +369,20 @@ test('C5: the label command fails on a major another account added, and passes o
   assert.equal(await main('label', { env, api: () => good }), 0);
 });
 
+test('C19: started by hand, the label command judges each open pull request whose head is the commit, and only those', async t => {
+  const sha = 'b'.repeat(40);
+  const { env } = envFor(t, { DISPATCH_SHA: sha });
+  const api = fakeApi({ events: { 5: [ev('labeled', 'release:major', AGENT)], 6: [ev('labeled', 'release:major', AGENT)] } });
+  api.pull = async n => ({ number: n, title: 't', merged_at: null });
+  api.pullsOf = async () => [
+    { number: 5, state: 'open', head: { sha } },
+    { number: 6, state: 'open', head: { sha: 'e'.repeat(40) } },
+  ];
+  assert.equal(await main('label', { env, api: () => api }), 1, 'the open pull request at this head is judged');
+  api.pullsOf = async () => [{ number: 6, state: 'open', head: { sha: 'e'.repeat(40) } }, { number: 5, state: 'closed', head: { sha } }];
+  assert.equal(await main('label', { env, api: () => api }), 0, 'one at another head, or closed, is not');
+});
+
 test('C5: a blocked plan exits non-zero and tells the workflow there is no release', async t => {
   const h = history();
   t.after(h.cleanup);
@@ -323,18 +391,34 @@ test('C5: a blocked plan exits non-zero and tells the workflow there is no relea
   const { env, out } = envFor(t, { GITHUB_SHA: a });
   const api = fakeApi({ pulls: { [a]: 1 }, events: { 1: [ev('labeled', 'release:major', AGENT)] }, head: () => a });
   assert.equal(await main('plan', { env, api: () => api, root: h.dir }), 1);
-  assert.equal(out(), 'release=false\n');
+  assert.equal(out(), 'status=blocked\n');
 });
 
-test('C6: a plan with a release tells the workflow its version and keeps the plan for the commit step', async t => {
+test('C6: a plan with a release tells the workflow its version, and the open step opens the release pull request from it', async t => {
   const h = history();
   t.after(h.cleanup);
   h.commit('base', () => h.setAll('0.305.0'));
   const a = h.commit('pull 1', () => h.write('skills/a.md', 'a\n'));
-  const { env, out, dir } = envFor(t, { GITHUB_SHA: a });
-  assert.equal(await main('plan', { env, api: () => fakeApi({ pulls: { [a]: 1 }, head: () => a }), root: h.dir }), 0);
-  assert.equal(out(), 'release=true\nversion=0.305.1\n');
+  const { env, out, dir } = envFor(t, { GITHUB_SHA: a, GITHUB_TOKEN: 't' });
+  const api = fakeApi({ pulls: { [a]: 1 }, head: () => a });
+  assert.equal(await main('plan', { env, api: () => api, root: h.dir }), 0);
+  assert.equal(out(), 'status=release\nversion=0.305.1\n');
   assert.equal(JSON.parse(readFileSync(join(dir, 'release-plan.json'), 'utf8')).version, '0.305.1');
+  assert.equal(api.calls.length, 0, 'the plan writes nothing');
+  assert.equal(await main('open', { env, api: () => api, root: h.dir }), 0);
+  assert.ok(writesOf(api).includes('createPull'));
+});
+
+test('C8: after a release the open step writes nothing but the closing of a stale release pull request', async t => {
+  const h = history();
+  t.after(h.cleanup);
+  h.commit('base', () => h.setAll('0.305.0'));
+  const r = h.commit('Release 0.305.1', () => h.setAll('0.305.1'));
+  const { env } = envFor(t, { GITHUB_SHA: r, GITHUB_TOKEN: 't' });
+  const api = fakeApi({ head: () => r });
+  assert.equal(await main('plan', { env, api: () => api, root: h.dir }), 0);
+  assert.equal(await main('open', { env, api: () => api, root: h.dir }), 0);
+  assert.deepEqual(api.calls, []);
 });
 
 test('a manifest that is a link is refused, so no other file reaches a release commit', async t => {
@@ -347,7 +431,7 @@ test('a manifest that is a link is refused, so no other file reaches a release c
   assert.equal(readManifest(h.dir)('plugins/none/.claude-plugin/plugin.json'), null);
 });
 
-// ---- the workflows (C3, C12) ----
+// ---- the workflows (C3, C12, C19) ----
 
 const workflow = name => readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', name), 'utf8');
 
@@ -357,9 +441,15 @@ test('C3: the three required workflows run for the merge queue', () => {
   }
 });
 
-test('C12: with no client id the release job mints no token and commits nothing', () => {
+test('C12: the release job holds no secret and no app, and names no environment', () => {
   const w = workflow('release.yml');
-  assert.match(w, /- name: Mint the app token\n\s+id: token\n\s+if: steps\.plan\.outputs\.release == 'true' && vars\.RELEASE_APP_CLIENT_ID != ''\n/);
-  assert.match(w, /- name: Commit the release\n\s+if: steps\.token\.outcome == 'success'\n/);
-  assert.match(w, /- name: Dry run\n\s+if: steps\.plan\.outputs\.release == 'true' && vars\.RELEASE_APP_CLIENT_ID == ''\n/);
+  assert.doesNotMatch(w, /\bsecrets\./);
+  assert.doesNotMatch(w, /\bvars\./);
+  assert.doesNotMatch(w, /^\s+environment:/m);
+  assert.doesNotMatch(w, /create-github-app-token/);
+  assert.match(w, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+});
+
+test('C19: each workflow the release job starts can be started by hand', () => {
+  for (const name of RELEASE_CHECKS) assert.match(workflow(name), /^on:\n(?:.*\n)*?  workflow_dispatch:\n/m, name);
 });

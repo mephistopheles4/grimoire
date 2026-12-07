@@ -1,5 +1,5 @@
-// Tests of scripts/check.mjs: rule 5, a branch leaves the version alone
-// (spec 0040, S2). The fixture they share, and why every case copies the tree,
+// Tests of scripts/check.mjs: rule 5, a branch leaves the version alone unless
+// it is a release (spec 0040, S2). The fixture they share, and why every case copies the tree,
 // is in check-fixture.mjs.
 
 import { test } from 'node:test';
@@ -16,7 +16,7 @@ test('C1: a skill change that leaves the version alone passes', () => {
   assertPasses(dir);
 });
 
-test('C2: moving the version fails, names the manifest and says the release job sets it', () => {
+test('C2: moving the version alongside other changes fails, names the manifest and says only the release pull request moves it', () => {
   const dir = tree();
   const git = repo(dir);
   const was = readJson(manifest(dir)).version;
@@ -24,7 +24,7 @@ test('C2: moving the version fails, names the manifest and says the release job 
   setVersion(dir, '99.0.0');
   git('commit', '-aqm', 'change the skill and bump the version');
   const r = assertFails(dir, new RegExp(`\\.claude-plugin/plugin\\.json: version moved from ${was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} to 99\\.0\\.0 since origin/main`));
-  assert.match(r.stderr, /the release job sets it after the merge/);
+  assert.match(r.stderr, /only the release pull request, which changes nothing but manifest versions, moves it/);
   assert.match(r.stderr, /release:minor or release:major/);
   // Each of the three manifests is named on its own.
   assert.match(r.stderr, /\.antigravity-plugin\/plugin\.json: version moved/);
@@ -71,4 +71,59 @@ test('a manifest the base does not have is skipped with a note', () => {
   git('commit', '-qm', 'add the Codex manifest');
   const r = assertPasses(dir);
   assert.match(r.stdout, /note: no \.codex-plugin\/plugin\.json at the base commit — version check skipped for it/);
+});
+
+// ---- the release pull request (spec 0040, S2 and S6) ----
+
+test('C17: a commit that changes nothing but the manifest versions passes as a release', () => {
+  const dir = tree();
+  const git = repo(dir);
+  setVersion(dir, '99.0.0');
+  git('commit', '-aqm', 'Release 99.0.0');
+  assert.match(assertPasses(dir).stdout, /note: a release commit since origin\/main/);
+});
+
+test('C17: a release commit that also changes another field of a manifest fails', () => {
+  const dir = tree();
+  const git = repo(dir);
+  setVersion(dir, '99.0.0');
+  writeJson(manifest(dir), { ...readJson(manifest(dir)), description: 'slipped in with the release' });
+  git('commit', '-aqm', 'Release 99.0.0, and a description');
+  assertFails(dir, /\.claude-plugin\/plugin\.json: version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
+});
+
+test('C17: in a merge group, a pull request behind the release that moves the version again fails', () => {
+  const dir = tree();
+  const git = repo(dir);
+  setVersion(dir, '99.0.0');
+  git('commit', '-aqm', 'Release 99.0.0');
+  appendFileSync(skillMd(dir), '\nOne more sentence, with a second bump.\n');
+  setVersion(dir, '99.0.1');
+  git('commit', '-aqm', 'change the skill and bump again');
+  assertFails(dir, /version moved from 99\.0\.0 to 99\.0\.1/, { GITHUB_EVENT_NAME: 'merge_group' });
+});
+
+test('C17: in a merge group, a pull request queued behind the release passes', () => {
+  // The release pull request squashed, then another one that leaves the
+  // version alone, each its own first-parent commit.
+  const dir = tree();
+  const git = repo(dir);
+  setVersion(dir, '99.0.0');
+  git('commit', '-aqm', 'Release 99.0.0');
+  appendFileSync(skillMd(dir), '\nOne more sentence, queued behind the release.\n');
+  git('commit', '-aqm', 'change the skill');
+  assertPasses(dir, { GITHUB_EVENT_NAME: 'merge_group' });
+});
+
+test('C17: a release branch with any other commit on it fails, however its commits split the change', () => {
+  // The same two commits on one branch, as a pull request or a run by hand on
+  // release/next judges them: one branch, taken whole, is no release.
+  const dir = tree();
+  const git = repo(dir);
+  setVersion(dir, '99.0.0');
+  git('commit', '-aqm', 'Release 99.0.0');
+  appendFileSync(skillMd(dir), '\nOne more sentence, pushed onto the release branch.\n');
+  git('commit', '-aqm', 'change the skill');
+  assertFails(dir, /version moved from .* to 99\.0\.0 since origin\/main alongside other changes/);
+  assertFails(dir, /alongside other changes/, { GITHUB_EVENT_NAME: 'workflow_dispatch' });
 });

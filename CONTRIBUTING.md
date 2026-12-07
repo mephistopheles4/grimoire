@@ -787,13 +787,14 @@ or none.
    renderer that owns it. The check fails on such a skill with no row, because
    a gate that quietly does nothing reads as a gate that passed. A prose-only
    skill produces no artifact and needs no row.
-3. Leave `version` alone in all three manifests. The release job,
-   `.github/workflows/release.yml`, moves it on `main` after your pull request
-   merges, and the check fails a branch that moves it ([spec
-   0040](docs/spec/0040-merge-queue-and-release-job.md)). A patch is the
-   default; label the pull request `release:minor` for a minor, and only the
-   owner sets `release:major`. The `release-label` check says which bump it
-   will get. The same holds for a change to the mod.
+3. Leave `version` alone in all three manifests. After each merge the release
+   job, `.github/workflows/release.yml`, keeps one release pull request open
+   from the branch `release/next`, which moves the version and nothing else;
+   merging it is the release. The check fails any other change that moves the
+   version ([spec 0040](docs/spec/0040-merge-queue-and-release-job.md)). A
+   patch is the default; label the pull request `release:minor` for a minor,
+   and only the owner sets `release:major`. The `release-label` check says
+   which bump it will get. The same holds for a change to the mod.
 
    The check compares with the `origin/main` on your disk, so run
    `git fetch origin` first.

@@ -1,8 +1,18 @@
 # 0040: Merge through a queue, and release after the merge
 
 A draft, for GRIM-248. Pull requests stop moving the version. They merge through
-a GitHub merge queue, and a job on `main` sets the next version after each merge,
-by the pull request's `release:` label.
+a GitHub merge queue, and a job on `main` keeps one release pull request open
+with the next version, by the merged pull requests' `release:` labels.
+
+Status: Revision 2, for GRIM-295 on 2026-12-07. Revision 1's job never
+released: it waited for an app key kept as a repository secret and a bypass of
+the `main` ruleset for that app, which the owner never wanted ("I didn't want
+tokens in the repository secrets that could leak"). Revision 2 runs the job on
+the workflow's own token, with no stored key and no bypass, and keeps one
+release pull request open that the owner merges (S2, S6, S7, S8, S9, S10). The
+head-chef lead's pick (decision 32), flagged to the owner: a rework, not a
+discard of the job; rule 5's pass for a branch that changes only versions; and
+the force-move of `release/next`, that branch only.
 
 <!-- toc -->
 
@@ -30,10 +40,19 @@ merge queue cannot help while each entry edits the same line.
 
 Rule 5 turns round. It fails when a manifest's `version` at `HEAD` differs
 from the one at the merge base with `origin/main`: the three root manifests,
-and the one under each `plugins/<name>/`. Its message says the release job sets
-the version and names the labels. A manifest the merge base does not have is
-skipped with a note, as before. Rule 6c still holds the three root manifests
-equal.
+and the one under each `plugins/<name>/`. Its message says only the release
+pull request moves the version and names the labels. A manifest the merge base
+does not have is skipped with a note, as before. Rule 6c still holds the three
+root manifests equal.
+
+**The release passes.** A branch that, taken whole from the merge base to
+`HEAD`, changes the three root manifests, changes no file but manifests, and
+changes each in its top-level `version` alone, is a release, and rule 5 judges
+the version against the release's own. A branch that mixes a version move with
+any other change fails, however its commits split it. In a merge group each
+first-parent commit is one squashed pull request, and each is judged on its
+own, so a release queued beside other pull requests passes and one queued
+behind it is held to the release's version.
 
 On `refs/pull/N/merge`, in a merge group and on `main` itself the merge base
 is the tip of `main`, so the rule compares a version with itself unless the
@@ -100,14 +119,19 @@ can set patch or minor only.
 `release.yml` runs on a push to `main` and by hand (`workflow_dispatch`, on
 `main` only), one run at a time (`concurrency: release`, never cancelling a run
 in progress). The checkout has `persist-credentials: false` and
-`fetch-depth: 0`. Its steps:
+`fetch-depth: 0`. The job runs on the workflow's own token, with
+`contents: write`, `pull-requests: write`, `actions: write` and `issues: read`.
+It names no environment, reads no secret or variable, and mints no other token.
+The `main` ruleset requires a pull request of that token as of any other, so
+the job cannot write `main`: a release reaches it only as a pull request that
+the owner merges. Its steps:
 
-1. **Plan**, with the job's read-only token: `node scripts/release.mjs plan`.
+1. **Plan**: `node scripts/release.mjs plan`. It writes nothing.
    - The last release is the newest first-parent commit on `main` that moved
      the version in `.claude-plugin/plugin.json`. Under S2 only a release
      moves it.
    - The range is every first-parent commit after it, up to `HEAD`. An empty
-     range ends the run: nothing to release.
+     range releases nothing.
    - When `main` on GitHub is no longer at this run's commit, the run ends with
      a note: the run for the newer push releases the whole range.
    - Each commit's pull request comes from `GET /repos/{repo}/commits/{sha}/pulls`;
@@ -116,36 +140,48 @@ in progress). The checkout has `persist-credentials: false` and
    - The next version is `X+1.0.0`, `X.Y+1.0` or `X.Y.Z+1`. The three root
      manifests get it; a `plugins/<name>/` manifest whose folder changed in the
      range gets its own version bumped by the same level. Only the `version`
-     value's text changes in each file.
+     value's text changes in each file. A manifest that is not a plain file,
+     such as a link, is refused.
    The plan prints the next version and each pull request with its bump, and
    writes them to the run's summary.
-2. **Token**: `actions/create-github-app-token`, pinned by commit, mints an
-   installation token for this repository with `contents: write` only, from
-   the variable `RELEASE_APP_CLIENT_ID` and the secret `RELEASE_APP_PRIVATE_KEY`.
-   It runs only when the plan found a release and the variable is set. With the
-   variable unset the run ends after the plan, as a dry run that says so. The
-   token cannot write workflow files: it has no `workflows` permission.
-   The app is the pact's pinned Claude Code app, `mephistos-homunculus`; the
-   commit step fails unless the token's `app-slug` output is that slug. That
-   guards against a wrong setting, not an attacker. The job runs in the
-   environment `release`, which holds the key and the client id and only
-   `main` may deploy to, so no workflow on another branch reads them.
-3. **Commit**: `node scripts/release.mjs commit` sends the changed manifests in
-   one GraphQL `createCommitOnBranch` call, with `expectedHeadOid` set to the
-   run's commit. GitHub signs that commit and names the app as its author. Its
-   headline is `Release <version>`, and its body lists the pull requests it
-   releases by number and bump, not by title, so no title is copied into
-   `main`'s history. A manifest that is not a plain file, such as a link, is
-   refused, and the new text must parse to the old manifest with only its
-   top-level `version` changed. When `main` moved in between, the call is refused; the run ends
-   with a note, as in step 1.
+2. **The release branch**: `node scripts/release.mjs open` checks again that
+   `main` is at the run's commit, then makes one commit whose parent is that
+   commit and whose tree changes only the planned manifests, through the Git
+   data API (GitHub signs it). Its headline is `Release <version>`, and its
+   body lists the pull requests it releases by number and bump, not by title,
+   so no title is copied into `main`'s history. The branch `release/next` moves
+   to that commit by force, in one ref update, or is made there. That branch
+   is the only one the job writes; it never moves `main` or any other branch.
+   Whatever was on `release/next` before is dropped: the branch holds the
+   job's commit alone.
+3. **The release pull request**: GitHub keeps one open pull request per head
+   and base, so the open pull request from `release/next` into `main`, when
+   there is one, is retitled `Release <version>` with the same body; when none
+   is open, the job opens it. Opening it needs the repository setting "Allow
+   GitHub Actions to create and approve pull requests" (S8). With it off,
+   GitHub refuses with 403, and the run says on a `NEXT:` line to open the
+   pull request from `release/next` by hand or turn the setting on; any other
+   refusal fails the run.
+4. **The required checks**: a push or a pull request made with the workflow's
+   own token starts no workflow, so the job starts `check.yml`,
+   `skillspector.yml`, `zizmor.yml` and `release-label.yml` on `release/next`
+   itself (`workflow_dispatch`, which that token may start). Their jobs report
+   on the branch's head commit, which is the release pull request's head, so
+   the ruleset's required checks are met there. The merge queue then runs them
+   for the merge group, as for any pull request.
 
-The job's own token has `contents: read`, `pull-requests: read` and
-`issues: read`. The app token lives in the commit step's environment only.
+When the plan finds an empty range and a release pull request is still open,
+because a release landed another way, the job closes it, so the open one is
+never out of date.
+
+`release-label`, started by hand, has no pull request in its event: it judges
+each open pull request whose head is the commit it runs on, and passes with a
+note when there is none, so its green check never stands for a pull request it
+did not read.
 
 The script's GitHub calls go through one small client that the tests replace,
 and its git reads run in a folder the tests build, so its claims are tested in
-`tests/release.test.mjs` with no network. C1 and C2 are tested in
+`tests/release.test.mjs` with no network. C1, C2 and C17 are tested in
 `tests/check-version.test.mjs`; C10 and C13 are the owner's and review's.
 
 A `plugins/<name>/` folder deleted in the range has no manifest to bump, and is
@@ -153,77 +189,85 @@ skipped with a note.
 
 ## S7. No loop, no lost release
 
-The release commit's push starts the job again. That run finds the release
-commit as the last release and an empty range, so it releases nothing. No
-`if:` on the actor is needed, and none is used: an app that merges pull
-requests would otherwise skip a real release.
+The release pull request's merge starts the job again. That run finds the
+release as the last release and an empty range, so it opens nothing. No `if:`
+on the actor is needed, and none is used.
 
 A run that GitHub cancels while it waits behind another, or that ends on a
 moved `main`, loses nothing: the next run's range starts at the last release,
-not at its own commit. One release can then carry several pull requests.
+not at its own commit, and it moves `release/next` to the release of the whole
+range. One release can then carry several pull requests. A release pull
+request that waits unmerged while more pull requests land is brought up to
+date by each run, so merging it releases everything merged before it.
 
 ## S8. The owner's steps
 
-No session changes these; they are the owner's settings (the owner's own words
-in GRIM-248). **In this order, after this change merges**, because the queue
-needs the `merge_group` triggers on `main` before it is required, and a
-release needs the app before the queue makes merges frequent:
+No session changes these; they are the owner's settings. **In this order,
+after this change merges**, because the queue needs the `merge_group` triggers
+on `main` before it is required:
 
-1. Give the app that signs releases `Contents: write`, if it lacks it, and
-   install it on this repository.
-2. Create the environment `release`, with `main` as its only deployment
-   branch, and set in it the variable `RELEASE_APP_CLIENT_ID` and the secret
-   `RELEASE_APP_PRIVATE_KEY` for that app.
-3. In the `main` ruleset, add that app as a bypass actor, so its release commit
-   can land without a pull request. **Read S9 first:** a bypass reaches every
-   token of that app, not only the release job's.
-4. In the same ruleset, turn on "Require merge queue", squash.
-5. Add `release-label` to the required checks, so a pull request with a major
+1. In the repository's Actions settings, turn on "Allow GitHub Actions to
+   create and approve pull requests". **Read S9 first.** Without it the job
+   keeps `release/next` current and the owner, or a session on the owner's
+   word, opens the pull request from it by hand.
+2. Add `release-label` to the required checks, so a pull request with a major
    the owner did not set cannot merge and block later releases (S5).
-6. Create the labels `release:patch`, `release:minor` and `release:major`.
+3. Create the labels `release:patch`, `release:minor` and `release:major`.
+4. In the `main` ruleset, turn on "Require merge queue", squash.
 
-Do steps 1, 2, 3, 5 and 6, then step 4 last. **Step 2 is the sign-off:** until
-`RELEASE_APP_CLIENT_ID` is set, every run is a dry run that prints the version
-and the pull requests it would release, so the owner reads one before the first
-release commit lands.
+Revision 1's steps are dropped: no app to install for releases, no environment
+`release`, no variable `RELEASE_APP_CLIENT_ID`, no secret
+`RELEASE_APP_PRIVATE_KEY`, and no bypass actor on the `main` ruleset. Where
+any of them was already set, the owner removes it; the job reads none.
+
+**Step 1 is the sign-off:** until the setting is on, no release pull request
+opens by itself, and each run's summary shows the version and the pull
+requests it would release.
 
 ## S9. Trade-offs
 
-- **Release cadence against queue churn.** Each release commit moves `main`
-  outside the queue, and GitHub then rebuilds the groups behind it, so their
-  checks run again. The owner asked for a release on every merge (driver:
-  "releasing updates constantly"), so the churn is accepted. A combined release
-  (S7) keeps the version moving when merges come faster than the job.
-- **The pinned app as the bypass actor, against a release-only app.** GRIM-248
-  asks for the bump "signed by the pinned app". Agents already push branches
-  and post as that app, so once it bypasses the `main` ruleset, any of its
-  installation tokens with contents write can push to `main` past the pull
-  request, the checks and review, and an agent steered by text can do it. A
-  second app, installed with `Contents: write` alone and used only by
-  `release.yml`, closes that; it costs the owner one app to create and one
-  constant, `RELEASE_APP_SLUG` in `scripts/release.mjs`, to change. This
-  change builds the pinned app, as asked, and leaves the pick to the owner
-  before S8 step 3.
-- **One identity at the boundary.** The release commit is the only write the
-  repository's CI makes to `main`, under the pinned app, with a token scoped to
-  contents and a bypass of the `main` ruleset. This change adds it to the
-  threat model as a new crossing, for the owner to accept.
+- **Release cadence against queue churn.** Each release still moves `main`
+  through the queue, and the job moves `release/next` after every merge, so
+  its checks run again each time. The owner asked for releasing often
+  (driver: "releasing updates constantly"); the release pull request lets the
+  owner pick when, so the churn is the checks on one branch, accepted.
+- **Pull requests from Actions, against opening them by hand.** The setting
+  that lets the job open the release pull request also lets any workflow
+  whose token has `pull-requests: write` open or approve one, a workflow a
+  pull request adds included. The `main` ruleset requires no approving review
+  (the threat model), so an approval opens no gate today; it would if the
+  ruleset ever required one, and then the setting must go off first. With it
+  off, the job still keeps `release/next` current and the pull request is
+  opened by hand. The pick is the owner's, at S8 step 1.
+- **One branch moved by force.** The job drops whatever is on
+  `release/next` and moves it to its own commit each run. Anyone who can push
+  can push there between runs; rule 5 then fails the release pull request,
+  because the branch taken whole no longer changes versions alone, and the
+  next run moves it back. No other branch is ever written.
+- **A wider token on `main`.** The job's token can write contents, pull
+  requests and Actions runs. It reaches `main` only as a pull request, and it
+  runs only the merged `scripts/release.mjs`, so review of that file is the
+  guard, as for every workflow on `main`.
 
 ## S10. Claims
 
 - **C1.** A pull request that changes a skill and no version passes `check`.
-- **C2.** A pull request that moves the version in any manifest fails `check`, and says the release job sets it.
+- **C2.** A pull request that moves the version in any manifest alongside any other change fails `check`, and says only the release pull request moves it.
 - **C3.** `check`, `scan` and `audit` trigger on `merge_group`.
 - **C4.** With no label the plan says patch; with `release:minor` minor; with two labels the highest.
 - **C5.** A `release:major` whose last `labeled` event is not by the owner's account fails `release-label` and fails the release run, which then writes nothing.
 - **C6.** The plan bumps from the last release over every first-parent commit since, and an empty range releases nothing.
 - **C7.** The bump changes only the `version` text in each manifest and keeps the three equal.
-- **C8.** The run after a release commit releases nothing (no loop).
-- **C9.** A run whose commit is no longer `main`'s head releases nothing and says the newer run releases the range.
+- **C8.** The run after a release releases nothing and opens no pull request (no loop).
+- **C9.** A run whose commit is no longer `main`'s head writes nothing and says the newer run releases the range.
 - **C11.** Labels changed on a merged pull request after its merge count only when the owner's account changed them.
-- **C12.** With `RELEASE_APP_CLIENT_ID` unset the run plans, prints the version and pull requests, and writes nothing.
-- **C13.** CONTRIBUTING.md and the threat model describe the new rule and the release job, not the bump.
+- **C12.** `release.yml` reads no secret or variable, names no environment and mints no token; it uses the workflow's own.
+- **C13.** CONTRIBUTING.md and the threat model describe the release pull request, not an app's commit on `main`.
 - **C14.** A merge group's head ref of any shape but `gh-readonly-queue/<base>/pr-<n>-<sha>` fails the check.
-- **C15.** The commit step refuses a token from any app but `RELEASE_APP_SLUG`, and a manifest that is a link.
+- **C15.** A manifest that is a link is refused.
 - **C16.** A plugin under `plugins/` that changed gets its own bump; one deleted is skipped with a note; a commit with no pull request is a patch.
-- **C10.** Done, by the owner, after S8: two approved pull requests that each change code merge through the queue with no hand updates, and `main` gets one release commit per run.
+- **C17.** A branch that changes the three root manifests' versions and nothing else passes `check`; one that also changes anything else fails, however its commits split it; in a merge group a pull request queued behind the release is held to the release's version.
+- **C18.** The job makes one commit on `main`'s head, moves only `release/next` to it, and keeps one release pull request open: it opens one when none is, retitles the open one otherwise, and closes one left open after a release landed another way.
+- **C19.** The job starts `check`, `scan`, `audit` and `release-label` by hand on `release/next`; `release-label` started by hand judges each open pull request whose head is its commit, and only those.
+- **C20.** With the Actions setting off, the run keeps `release/next` current and says on a `NEXT:` line how to open the pull request; any other refusal fails the run.
+- **C10.** Done, by the owner, after S8: a release pull request opens after a merge, its required checks run, and merging it through the queue moves the version on `main`, with no secret in the repository and no bypass on the `main` ruleset.
