@@ -47,5 +47,6 @@ export const ownCopyIsOld = (copy: OlderCopy, app?: unknown): string => told("Th
 /** What the lead is told of a member on an older copy. */
 export const memberCopyIsOld = (copy: OlderCopy, harness: string): string => told("This member's", copy, harness)
 
-/** What the owner reads of a Claude Code chat on an older copy. A reload of its plugins replaces the mod, and not the connection. */
-export const chatCopyIsOld = ({ version }: OlderCopy): string => `Brigade ${version} is out of date: update the grimoire plugin, then restart Claude.`
+/** What the owner reads of a Claude Code chat on an older copy. A reload of its plugins replaces the mod, and not the connection, so the fix is a restart; an update only when the restart is not enough, as the service may come from another app's newer copy. */
+export const chatCopyIsOld = ({ version, service }: OlderCopy): string =>
+  `This chat runs Brigade ${version}, older than the service's ${service}: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.`

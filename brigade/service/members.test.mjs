@@ -112,7 +112,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   const inside = await connect(at, { folder: join(worktree, 'src') });
   const byId = await connect(at, { folder: work, member: id });
 
-  assert.equal((await lead.tools()).length, 19);
+  assert.equal((await lead.tools()).length, 20);
   for (const member of [inside, byId]) {
     const tools = await member.tools();
     assert.equal(tools.length, 16);
@@ -135,7 +135,7 @@ test('claim 8: a connection from inside a live member\'s worktree, or with its i
   assert.equal((await inside.tools()).length, 16);
   assert.match(await run(inside, 'late'), /^Refused: you are a member that has ended/);
   assert.match(await inside.call('send', { member: 'helper-a', message: 'x' }), /^Refused: you are a member that has ended/);
-  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 19);
+  assert.equal((await (await connect(at, { folder: worktree })).tools()).length, 20);
 
   const stranger = await connect(at, { folder, member: 'f'.repeat(32) });
   assert.equal((await stranger.tools()).length, 16);
@@ -769,7 +769,7 @@ test("0021 claim 13: an app's chat and a member get no seat, and a Claude Code s
 
 test('GRIM-173: a chat whose copy is older than the service reads so from /brigade browser and for its pane, with what to do', { timeout: 20000 }, async t => {
   const web = await serveWeb(t);
-  const old = 'Brigade 0.0.0 is out of date: update the grimoire plugin, then restart Claude.';
+  const old = "This chat runs Brigade 0.0.0, older than the service's 0.0.1: restart Claude, and if this stays, update the grimoire plugin and restart Claude again.";
   const copy = async who => JSON.parse(await who.call('status', { engine: { copy: true } }));
   // A shim from before the app's name was sent, after the service it first met was replaced.
   const nameless = await connect(at, { folder, version: '0.0.0' });
