@@ -74,6 +74,7 @@ test('0034 S9.1, claim 13: a phone\'s words come under its tag, never under [voi
   assert.equal(joinPending(['[voice from Ana on "Kitchen"] Heard: "a"', '[voice] Heard: "b"']), '[voice from Ana on "Kitchen"] Heard: "a" | then: [voice] Heard: "b"');
   assert.equal(joinPending(['[voice] Heard: "a"', '[voice] Heard: "b"']), '[voice] Heard: "a" | then: Heard: "b"');
   assert.equal(joinPending(['[voice] Heard: "a"', '[voice from Ana on "Kitchen"] Heard: "b"']), '[voice] Heard: "a" | then: [voice from Ana on "Kitchen"] Heard: "b"');
+  assert.equal(joinPending(['[voice] a', '[voice from Ana on "Kitchen"] b', '[voice] c', '[voice] d']), '[voice] a | then: [voice from Ana on "Kitchen"] b | then: [voice] c | then: d');
   assert.deepEqual(heardOf('Heard: "a"\n'), ['[voice] a'], 'the PC\'s words keep [voice]');
 });
 

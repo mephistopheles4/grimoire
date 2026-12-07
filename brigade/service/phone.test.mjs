@@ -1112,6 +1112,23 @@ test('claim 6: a joined phone takes the mic under its tag, its samples reach the
   assert.deepEqual((await maya.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
 });
 
+test('claim 13, S9.1: a mark changed while a phone holds the mic changes the tag its next words go under', async t => {
+  const home = join(work, `home-${places}`);
+  const { pipe, heard } = await fakeListener(home);
+  t.after(() => pipe.close());
+  const { access, port } = await serve({ home });
+  const maya = await phoneWithSocket(port, 'Maya', 'Pixel');
+  t.after(() => maya.socket.destroy());
+  const [{ id }] = access.status().phones;
+  access.mark(id, true);
+  await maya.call({ tool: 'phone_take' });
+  await until(() => heard.takes.length === 1, 'the listener hears the take');
+  assert.equal(heard.takes[0], '[voice from the owner on "Pixel"]');
+  assert.equal(access.mark(id, false), true);
+  await until(() => heard.takes.length === 2, 'the listener hears the new tag');
+  assert.equal(heard.takes[1], '[voice from Maya on "Pixel"]');
+});
+
 test('claim 6, S6.7: one phone at a time holds the mic; another takes it over, and the first is told and heard no more', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
@@ -1223,8 +1240,7 @@ test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy 
   assert.match(worklet.text, /registerProcessor\('grimoire-mic'/);
   const page = await ask(port, '/', { method: 'GET' });
   const scripts = /script-src ([^;]*)/.exec(page.headers['content-security-policy'])[1];
-  assert.match(scripts, new RegExp(`^https://${ADDRESS.replaceAll('.', '\\.')}:${port}/worklet\\.js 'sha256-`));
-  assert.equal(scripts.match(/https?:/g).length, 1, 'no other address may give a script');
+  assert.match(scripts, new RegExp(`^https://${ADDRESS.replaceAll('.', '\\.')}:${port}/worklet\\.js 'sha256-[^']+'$`), 'the worklet and the page\'s own hash, and no other source');
   assert.equal((await ask(port, '/worklet.js')).status, 405, 'a POST is no way to it');
 });
 

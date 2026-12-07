@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from 'node:net';
@@ -140,6 +140,28 @@ test('claim 7, S7.6: a phone\'s words never unmute, a phone\'s take keeps a mute
   assert.equal(r.recorder.spawned.length, 1, 'unmuted at the PC while a phone holds the mic, the PC mic stays closed');
 });
 
+test('claim 7, S7.6: the person\'s mute over a lost phone\'s mute is theirs, so the phone\'s next take keeps it', async t => {
+  const { r, s } = await phoneRig(t);
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  const status = () => ask(readChannel(r.home), 'status', 1000);
+  s.send('l');
+  await until(async () => (await status()) === 'muted\n', 'the lost phone mutes', 2000);
+  await ask(readChannel(r.home), 'mute', 1000); // the person mutes at the PC as well
+  s.send('t', TAG);
+  await tick(200);
+  assert.equal(await status(), 'muted\n', 'the take keeps the person\'s mute');
+});
+
+test('S8.2: a run/phone a killed listener left is removed when the next one starts', async t => {
+  const r = rig();
+  t.after(r.cleanup);
+  writeFileSync(phonePath(r.home), JSON.stringify({ pipe: 'gone', token: '0'.repeat(64) }));
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.equal(existsSync(phonePath(r.home)), false);
+});
+
 test('a listener another app holds takes no phone', async t => {
   const r = heldRig({ source: openPhonePipe });
   t.after(r.cleanup);
@@ -149,7 +171,7 @@ test('a listener another app holds takes no phone', async t => {
   assert.equal(existsSync(phonePath(r.home)), false);
 });
 
-test('S8.2: a line the phone never answers fails once its length and the margin have passed, so the voice goes on', async t => {
+test('S8.2: a line the phone never answers fails once its length and the margin have passed, so the voice goes on', { timeout: 5000 }, async t => {
   const home = mkdtempSync(join(tmpdir(), 'phone-late-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   ensureState(home);

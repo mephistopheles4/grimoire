@@ -718,7 +718,11 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     },
     mark(id, mine) {
       const was = store.mark(id, mine)
-      if (was) changed()
+      if (!was) return was
+      // The phone that holds the mic speaks under its new tag from its next word (S9.1).
+      const phone = sound?.holder() === id ? store.list().find(p => p.id === id) : undefined
+      if (sound && phone) void sound.take(id, tagOf(phone))
+      changed()
       return was
     },
     tagOf(id) {

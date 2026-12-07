@@ -88,12 +88,12 @@ export const worthATurn = (out: string): boolean =>
   /^(Heard|interrupted|stt-dropped|say-failed|dropped|mic-muted|mic-unmuted|ready|mic-fallback|progress-due|stopped|listener error (?!waiting|ended))/m.test(out)
 
 /** Turns that pile up go as one message, in order: two prompts sent back to back could lose the second. */
-// The first keeps its own tag. A later line drops `[voice]` only when the first is also the PC's, and a phone's line
-// always keeps its tag: no one's words come under another speaker's tag (0034, S9.1).
+// The first keeps its own tag. A later line drops `[voice]` only when the line before it is also the PC's, and a
+// phone's line always keeps its tag: no one's words come under another speaker's tag (0034, S9.1).
 export const joinPending = (items: readonly string[]): string => {
   if (items.length === 1) return items[0]!
-  const isPc = items[0]!.startsWith('[voice] ')
-  return [items[0]!, ...items.slice(1).map(t => (isPc ? t.replace(/^\[voice\] /, '') : t))].join(' | then: ')
+  const isPc = (t: string) => t.startsWith('[voice] ')
+  return items.map((t, i) => (i > 0 && isPc(items[i - 1]!) ? t.replace(/^\[voice\] /, '') : t)).join(' | then: ')
 }
 
 const HEARD_LINE = /^Heard(?: \(after reply\))?: "((?:[^"\\\n]|\\["\\])*)"$/
