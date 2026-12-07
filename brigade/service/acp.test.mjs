@@ -512,7 +512,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   };
   const call = async (name, args) => whyOf((await own('tools/call', { name, arguments: args })).content[0].text);
   const tools = (await own('tools/list')).tools.map(tool => tool.name);
-  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [14, false, false]);
+  assert.deepEqual([tools.length, tools.includes('answer'), tools.includes('take_over')], [16, false, false]);
 
   const { id, request: held } = recordOf();
   assert.match(await call('answer', { request: held.id, decision: 'allow' }), /^Refused: only a lead may call this/);
