@@ -159,7 +159,7 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
           if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
           else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', name })
           restartAsked = isNewer(version, message.version)
-          if (restartAsked) send(socket, { brigade: 'restart' })
+          if (restartAsked) send(socket, { brigade: 'restart', version })
           else settle(true)
         } else if (message?.brigade === 'waits') {
           settle(true)
