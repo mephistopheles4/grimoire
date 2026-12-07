@@ -24,11 +24,11 @@ import { countsOf, MAX_SHOWN_INPUT, ownSlug, requestsOf, viewOf } from './panel-
 import type { Sources, Wanted } from './panel-view.ts'
 import type { PullRequests } from './pulls.ts'
 import type { SeatLead, Seats } from './seats.ts'
-import { PLAN_HARNESSES } from './usage.ts'
+import { PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, LEAD_REFUSALS, PANEL_REFUSALS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
 
 /** `data` is for the panel's page, beside the text for the model. */
 export type PanelAnswer = Answer & { data?: object }
@@ -150,7 +150,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
     }
     if (tool === 'panel_open_plan') {
       const { harness, isOpen } = args
-      if (!PLAN_HARNESSES.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
+      if (!PLAN_KEYS.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
       return usage.turn(harness as string, isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
     }
     const from = members.leadOf(who, meta, tool)
@@ -434,7 +434,7 @@ export function openPanel({ folder, leads, members, pullRequests, usage, web, op
       const args = (inputs ?? {}) as Args
       const given = BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page)) : { refused: PANEL_REFUSALS.notInBrowser }
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
-      return { refused: given.refused === SEAT_REFUSALS.unheard ? given.refused : refusalText(given) }
+      return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
     },
   }
 }

@@ -103,11 +103,12 @@ export const OPENED = {
   byHand: 'The page is open. Voice starts when the owner presses Start listening there.',
 }
 
+/** Each refusal says what failed, then on a line of its own what to do instead (AGENTS.md, "Every refusal names its way out"). */
 export const REFUSED = {
-  tool: 'The voice server has no such tool.',
-  input: 'Refused: the input is not what this tool takes.',
-  helper: 'Refused: a helper agent may not call this, only the chat it belongs to.',
-  form: 'Refused: the app did not say which chat this call comes from, or whether it is a helper agent of it. Tell the owner that grimoire may have to be updated.',
-  page: 'Refused: only the Incantation page may call this.',
-  failed: 'Refused: the voice server failed.',
+  tool: 'The voice server has no such tool.\nNEXT: Call a tool from its list.',
+  input: 'Refused: the input is not what this tool takes.\nNEXT: Call again with the inputs the tool lists.',
+  helper: 'Refused: a helper agent may not call this, only the chat it belongs to.\nNEXT: Leave this call to the chat you belong to.',
+  form: 'Refused: the app did not say which chat this call comes from, or whether it is a helper agent of it.\nNEXT: Tell the owner that grimoire may have to be updated.',
+  page: 'Refused: only the Incantation page may call this.\nNEXT: Leave this call to the Incantation page.',
+  failed: 'Refused: the voice server failed.\nNEXT: Try again, and tell the owner when it fails again.',
 }

@@ -38,6 +38,22 @@ After a heading change in a doc `scripts/toc.config.json` covers, or a Markdown 
 
 Beyond logs, ADRs, tests and the files loaded whole or written for people, the config leaves out head-chef's change log, each skill reference that keeps its own `## Contents` list, head-chef's `roster.md` and `starting.md`, whose text is copied into contract schedules, and eagle-eye's `CONTRACT.md`, where a table's comment markers trip the skill scanner's `P2` rule. Add a new file of any of the last three kinds there.
 
+## Refusals
+
+- **Every refusal names its way out.** Each refusal a tool, script or hook here prints says what failed and then, on a `NEXT:` line, what to do instead, as the pact cleaner's `REFUSED` and `NEXT:` lines do; a `NOTE:` line may sit between them. A hook's deny reason, which the harness shows as one text, says both in it. A new refusal comes with its next step, or the refusal test fails.
+
+The checks:
+
+- `tests/refusal-next.test.mjs` holds the Brigade service's tables of refusals, the mod's tool refusals and the send's refusals to their next steps, and drives a refusal of each skill script through its command line.
+- The service's tests, through `whyOf` in `brigade/service/stand-in.mjs`, and `brigade/set-roster.test.ts` fail any refusal they meet without one.
+- `tests/brigade-send.test.mjs` holds the send's refusals, and `tests/agent-check-guard.test.mjs` the hook's.
+
+Out of the `NEXT:` line shape, each for a reason:
+
+- Incantation's guard line: the voice page reads it whole, and it names its step in that line.
+- The listener's `listener error <reason>` words: the relay matches each as one line, and incantation's `SKILL.md` stops on it and shows it.
+- The Python workers' pipe messages: no person or model reads them.
+
 ## Head-chef and the rules it runs under
 
 Head-chef manages sessions. How the work inside a session should be done is not its concern; that comes from whatever configuration a person runs. Head-chef and the Brigade pane may read that configuration, but they never assume one, use its terms or need it installed.

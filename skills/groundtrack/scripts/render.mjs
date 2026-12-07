@@ -952,6 +952,12 @@ const named = file => {
 
 /** A line to standard error: refusals, the `ok:` line, `cannot read`. */
 const say = line => console.error(printable(line));
+/** A refusal: what failed, then on a `NEXT:` line what to do instead
+ *  (AGENTS.md, "Refusals"). */
+const refuse = (what, next) => {
+  say(what);
+  say(`NEXT: ${next}`);
+};
 /** A line to standard output: findings and the `--text` graph list. */
 const tell = line => console.log(printable(line));
 
@@ -1360,6 +1366,7 @@ function main(argv) {
   const args = argv.slice(2);
   const usage = () => {
     console.error(USAGE);
+    say('NEXT: Run it again as the usage line above shows.');
     return 2;
   };
 
@@ -1399,15 +1406,15 @@ function main(argv) {
      * that is not JSON is named with where it broke and none of its text. */
     if (e instanceof SyntaxError) {
       const at = /\(line (\d+) column (\d+)\)/.exec(e.message);
-      say(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`);
-    } else say(`cannot read ${named(file)}: ${e.code || e.name}`);
+      refuse(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`, "Fix the file's JSON there, then run the command again.");
+    } else refuse(`cannot read ${named(file)}: ${e.code || e.name}`, 'Name a flightpath file that is at that path and readable.');
     return 2;
   }
 
   const errs = check(prog, file);
   if (errs.length) {
     for (const e of errs) say(e);
-    say(`${file}: ${errs.length} refusal(s)`);
+    refuse(`${file}: ${errs.length} refusal(s)`, 'Fix the file where each line above says, then run --check again.');
     return 1;
   }
 
@@ -1421,8 +1428,9 @@ function main(argv) {
    * question the reader asked with one they did not, at exit 0 and in
    * silence, which is the failure this validator exists to refuse. */
   if (graphArg !== undefined && !wantText) {
-    say(
-      `${file}: --graph names the one graph a reading is of, and only --text is one. --check validates every graph, and the page carries every graph and offers a sheet picker over them — it does not open on a named sheet. Drop --graph, or add --text.`,
+    refuse(
+      `${file}: --graph names the one graph a reading is of, and only --text is one. --check validates every graph, and the page carries every graph and offers a sheet picker over them — it does not open on a named sheet.`,
+      'Drop --graph, or add --text.',
     );
     return 2;
   }
@@ -1432,7 +1440,7 @@ function main(argv) {
   if (graphArg !== undefined) {
     graphIndex = prog.graphs.findIndex(g => g.id === graphArg);
     if (graphIndex < 0) {
-      say(`${file}: no graph called "${graphArg}". This file has: ${prog.graphs.map(g => `"${g.id}"`).join(', ')}`);
+      refuse(`${file}: no graph called "${graphArg}". This file has: ${prog.graphs.map(g => `"${g.id}"`).join(', ')}`, 'Name one of those graphs with --graph.');
       return 1;
     }
   }
@@ -1453,7 +1461,7 @@ function main(argv) {
      * rule the skill already states for choosing a graph to draw. */
     if (prog.graphs.length > 1 && graphArg === undefined) {
       for (const g of prog.graphs) tell(`${g.id}  ${g.title}`);
-      say(`${file}: this file states ${prog.graphs.length} graphs. Name one with --graph <id>; the ids are listed above.`);
+      refuse(`${file}: this file states ${prog.graphs.length} graphs; their ids are listed above.`, 'Name one with --graph <id>.');
       return 1;
     }
     const graph = prog.graphs[graphIndex];
@@ -1462,8 +1470,9 @@ function main(argv) {
       index = graph.presets.findIndex(p => p.name === runArg);
       if (index < 0 && /^\d+$/.test(runArg)) index = Number(runArg);
       if (index < 0 || !graph.presets[index]) {
-        say(
+        refuse(
           `${file}: no run called "${runArg}" in graph "${graph.id}". That graph has: ${graph.presets.map(p => `"${p.name}"`).join(', ')}`,
+          'Name one of those runs after --text.',
         );
         return 1;
       }
@@ -1477,9 +1486,10 @@ function main(argv) {
    * requires an output path rather than choosing one. */
   if (!outPath) {
     say(
-      `${file}: name the page to write with --out. This renderer writes no page beside its input, because a page dropped next to the file it was made from is an artifact nobody asked for and nothing cleans up.`,
+      `${file}: no page was named. This renderer writes no page beside its input, because a page dropped next to the file it was made from is an artifact nobody asked for and nothing cleans up.`,
     );
     console.error(USAGE);
+    say('NEXT: Name the page to write with --out, in a scratch folder.');
     return 2;
   }
 
@@ -1488,7 +1498,7 @@ function main(argv) {
   const source = resolve(file);
   const target = resolve(outPath);
   const refuseSelf = () => {
-    say(`${file}: --out names the file being rendered. Write the page somewhere else; this would replace the program with its own drawing.`);
+    refuse(`${file}: --out names the file being rendered; this would replace the program with its own drawing.`, 'Write the page somewhere else.');
     return 2;
   };
   if (source === target) return refuseSelf();
@@ -1500,7 +1510,7 @@ function main(argv) {
   /* A page that cannot be written names the page, which is the path the
    * person chose, and not the input file, which is fine. */
   const cannotWrite = e => {
-    say(`cannot write ${named(outPath)}: ${e.code || e.name}`);
+    refuse(`cannot write ${named(outPath)}: ${e.code || e.name}`, 'Name a page in a folder you can write to.');
     return 2;
   };
   try {
@@ -1537,7 +1547,10 @@ let reading = 'groundtrack';
 try {
   process.exitCode = main(process.argv);
 } catch (e) {
-  say(`${reading}: the renderer stopped on this file (${(e && e.code) || (e instanceof Error ? e.name : 'an error')})`);
+  refuse(
+    `${reading}: the renderer stopped on this file (${(e && e.code) || (e instanceof Error ? e.name : 'an error')})`,
+    'Run --check on the file; if it stops the same way, make the file smaller or flatter, or tell the owner the kind of error above.',
+  );
   process.exitCode = 2;
 }
 

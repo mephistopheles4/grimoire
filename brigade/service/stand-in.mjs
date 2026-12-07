@@ -7,6 +7,18 @@ import { mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
+
+/** What a refusal says failed. Every refusal says what failed, then its next step on a line of its own
+ *  (AGENTS.md, "Every refusal names its way out"): this fails a refusal with no next step, or with the one
+ *  for words no table names, and gives back the rest for a test to pin. Other text comes back as it is. */
+export function whyOf(text) {
+  if (typeof text !== 'string' || !text.startsWith('Refused: ')) return text;
+  const at = text.lastIndexOf(NEXT_LINE);
+  const next = at < 0 ? '' : text.slice(at + NEXT_LINE.length);
+  if (next === '' || next.includes('\n') || next === NEXT_UNNAMED) throw new Error(`a refusal with no next step of its own: ${JSON.stringify(text)}`);
+  return text.slice(0, at);
+}
 
 /** A harness whose members do only what a test tells them, through `members.get(<name>).events`. */
 export function standIn() {
@@ -57,7 +69,11 @@ export function browser(platform = 'win32') {
       return text && JSON.parse(text);
     };
     const { token, lead } = await post('/sign-in', { code: hash.slice(1) });
-    const call = (tool, inputs = {}) => post('/call', { tool, inputs }, token);
+    // A refusal's next step is checked and cut, as for a tool's text.
+    const call = async (tool, inputs = {}) => {
+      const given = await post('/call', { tool, inputs }, token);
+      return typeof given?.refused === 'string' ? { ...given, refused: whyOf(given.refused) } : given;
+    };
     return { lead, origin, call, snapshot: async inputs => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
   };
   return { links, signIn, web: { platform, start } };
@@ -120,8 +136,8 @@ export async function connect({ address }, hello) {
     /** Asks as a newer shim does. */
     restart: () => void socket.write(`${JSON.stringify({ brigade: 'restart' })}\n`),
     ask,
-    /** The tool's text. A refusal's starts with "Refused: ". `params` go beside the tool's name and arguments. */
-    call: async (name, args = {}, params = {}) => (await ask('tools/call', { ...params, name, arguments: args })).content[0].text,
+    /** The tool's text. A refusal's starts with "Refused: ", and its next step is checked and cut (whyOf). `params` go beside the tool's name and arguments. */
+    call: async (name, args = {}, params = {}) => whyOf((await ask('tools/call', { ...params, name, arguments: args })).content[0].text),
     close: () => new Promise(done => (socket.on('close', done), socket.end())),
   };
 }

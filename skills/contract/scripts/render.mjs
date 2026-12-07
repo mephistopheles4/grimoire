@@ -56,6 +56,12 @@ const unit = u => `\\u${u.toString(16).padStart(4, '0')}`;
 const escaped = s => s.replace(UNSAFE, c => [...c].map(ch => unit(ch.charCodeAt(0)) + (ch.length > 1 ? unit(ch.charCodeAt(1)) : '')).join(''));
 /** A line to standard error: refusals and the `ok:` line. */
 const say = line => console.error(escaped(line));
+/** A refusal: what failed, then on a `NEXT:` line what to do instead
+ *  (AGENTS.md, "Refusals"). */
+const refuse = (what, next) => {
+  say(what);
+  say(`NEXT: ${next}`);
+};
 /** A line to standard output: warnings, the change list and the push-back list. */
 const tell = line => console.log(escaped(line));
 
@@ -102,19 +108,19 @@ function readJson(file, label, strip = s => s) {
     const size = statSync(file).size;
     if (size > Interview.LIMITS.bytes) {
       say(`${label}: file: larger than the limit of ${Interview.LIMITS.bytes.toLocaleString('en-US')} bytes`);
-      say(`${label}: 1 refusal(s)`);
+      refuse(`${label}: 1 refusal(s)`, `Make the ${label} smaller than the limit, then run the command again.`);
       return { code: 1 };
     }
     bytes = readFileSync(file);
   } catch (e) {
-    say(`cannot read ${named(file)}: ${e.code || e.name}`);
+    refuse(`cannot read ${named(file)}: ${e.code || e.name}`, `Check that the ${label} is at that path and readable, then run the command again.`);
     return { code: 2 };
   }
   try {
     return { bytes, value: JSON.parse(strip(bytes.toString('utf8'))) };
   } catch (e) {
     const at = e instanceof SyntaxError && /\(line (\d+) column (\d+)\)/.exec(e.message);
-    say(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`);
+    refuse(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`, `Fix the ${label}'s JSON there, then run the command again.`);
     return { code: 2 };
   }
 }
@@ -155,19 +161,19 @@ const inWorkTree = folder => {
 function newFolder(parentArg) {
   const parent = parentArg === undefined ? defaultParent() : resolve(parentArg);
   if (inWorkTree(parent)) {
-    say('render.mjs: the parent folder is inside a git work tree, where the answers could be committed. Name a folder outside any repository.');
+    refuse('render.mjs: the parent folder is inside a git work tree, where the answers could be committed.', 'Name a folder outside any repository.');
     return 2;
   }
   const folder = join(parent, `contract-interview-${randomBytes(8).toString('hex')}`);
   const fault = pathFault(folder);
   if (fault) {
-    say(`render.mjs: the scratch folder's path holds ${fault}, which could break out of its quotes in a command. Name a parent folder.`);
+    refuse(`render.mjs: the scratch folder's path holds ${fault}, which could break out of its quotes in a command.`, 'Name a parent folder whose path holds no quote mark or control character.');
     return 2;
   }
   try {
     mkdirSync(folder);
   } catch (e) {
-    say(`cannot make a folder in ${named(parent)}: ${e.code || e.name}`);
+    refuse(`cannot make a folder in ${named(parent)}: ${e.code || e.name}`, 'Name a parent folder you can write to.');
     return 2;
   }
   console.log(folder);
@@ -179,7 +185,7 @@ function newFolder(parentArg) {
  *  and never the folder. */
 function clean(folder, withDraft) {
   if (!SCRATCH.test(basename(resolve(folder)))) {
-    say('render.mjs: --clean deletes only in a scratch folder, named contract-interview- and 16 lowercase hex digits. This folder is not one.');
+    refuse('render.mjs: --clean deletes only in a scratch folder, named contract-interview- and 16 lowercase hex digits. This folder is not one.', 'Name the scratch folder that --new-folder printed.');
     return 2;
   }
   let entries;
@@ -187,7 +193,7 @@ function clean(folder, withDraft) {
     if (!lstatSync(folder).isDirectory()) throw Object.assign(new Error(), { code: 'ENOTDIR' });
     entries = readdirSync(folder);
   } catch (e) {
-    say(`cannot read ${named(folder)}: ${e.code || e.name}`);
+    refuse(`cannot read ${named(folder)}: ${e.code || e.name}`, 'Name the scratch folder that --new-folder printed.');
     return 2;
   }
   const mine = [FILES.page, FILES.answers, FILES.fill, ...(withDraft ? [FILES.draft] : [])];
@@ -222,13 +228,13 @@ function answers(draftFile, blockFile, shared) {
   const draftCheck = Interview.checkDraft(d.value, kinds, homes());
   if (draftCheck.refusals.length) {
     for (const [path, why] of draftCheck.refusals) say(`draft: ${path}: ${why}`);
-    say(`draft: ${draftCheck.refusals.length} refusal(s); check the draft with --check`);
+    refuse(`draft: ${draftCheck.refusals.length} refusal(s)`, 'Fix the draft where each line above says, and check it with --check.');
     return 1;
   }
   const { refusals } = Interview.checkBlock(b.value, d.value, kinds, { draft: sha256(d.bytes), kinds: sha256(kb) });
   if (refusals.length) {
     for (const [path, why] of refusals) say(`block: ${path}: ${why}`);
-    say(`block: ${refusals.length} refusal(s); copy the block again from the page`);
+    refuse(`block: ${refusals.length} refusal(s)`, 'Copy the block again from the page, or send it again, then run the command again.');
     return 1;
   }
   const { changes, pushback, warnings } = Interview.readBack(b.value, d.value, kinds, { ...homes(), shared });
@@ -353,7 +359,7 @@ function firstLine(file) {
 /** `--out`: check the draft, then write its page. */
 function out(draftFile, pageFile, site, shared) {
   if (!pageFile.endsWith('.html')) {
-    say('render.mjs: --out writes a page whose name ends in .html. Name another file.');
+    refuse('render.mjs: --out writes a page whose name ends in .html.', 'Name a page file that ends in .html.');
     return 2;
   }
   // lstat, not exists: a link at the target, even one to nothing, is not a
@@ -362,7 +368,7 @@ function out(draftFile, pageFile, site, shared) {
   try {
     there = lstatSync(pageFile, { throwIfNoEntry: false });
   } catch (e) {
-    say(`cannot read ${named(pageFile)}: ${e.code || e.name}`);
+    refuse(`cannot read ${named(pageFile)}: ${e.code || e.name}`, 'Name a page file in a folder you can read.');
     return 2;
   }
   if (there) {
@@ -370,11 +376,11 @@ function out(draftFile, pageFile, site, shared) {
     try {
       own = there.isFile() && firstLine(pageFile) === MARKER;
     } catch (e) {
-      say(`cannot read ${named(pageFile)}: ${e.code || e.name}`);
+      refuse(`cannot read ${named(pageFile)}: ${e.code || e.name}`, 'Name another page file.');
       return 2;
     }
     if (!own) {
-      say('render.mjs: that file exists and is not a page this script wrote, so --out leaves it. Name another file.');
+      refuse('render.mjs: that file exists and is not a page this script wrote, so --out leaves it.', 'Name another page file.');
       return 2;
     }
   }
@@ -385,7 +391,7 @@ function out(draftFile, pageFile, site, shared) {
   const { refusals, warnings } = Interview.checkDraft(read.value, kinds, h);
   if (refusals.length) {
     for (const [path, why] of refusals) say(`draft: ${path}: ${why}`);
-    say(`draft: ${refusals.length} refusal(s); check the draft with --check`);
+    refuse(`draft: ${refusals.length} refusal(s)`, 'Fix the draft where each line above says, and check it with --check.');
     return 1;
   }
   for (const [path, why] of warnings) tell(`warning: ${path}: ${why}`);
@@ -398,7 +404,7 @@ function out(draftFile, pageFile, site, shared) {
   try {
     writeFileSync(pageFile, html, { flag: there ? 'w' : 'wx' });
   } catch (e) {
-    say(`cannot write ${named(pageFile)}: ${e.code || e.name}`);
+    refuse(`cannot write ${named(pageFile)}: ${e.code || e.name}`, 'Name a page file in a folder you can write to.');
     return 2;
   }
   say(`ok: wrote ${basename(pageFile)}, ${Buffer.byteLength(html).toLocaleString('en-US')} bytes, from sha256 ${sha256(read.bytes)} — ${Interview.quoted(read.value.title, h.homes, h.fold)}`);
@@ -411,6 +417,7 @@ function main(argv) {
   const args = argv.slice(2);
   const usage = () => {
     console.error(USAGE);
+    say('NEXT: Run one of the commands above, with its arguments in that order.');
     return 2;
   };
   const flags = args.filter(a => a.startsWith('--'));
@@ -418,7 +425,7 @@ function main(argv) {
   for (const p of values) {
     const fault = pathFault(p);
     if (fault) {
-      say(`render.mjs: a path given holds ${fault}, which could break out of its quotes in a command. Name another path.`);
+      refuse(`render.mjs: a path given holds ${fault}, which could break out of its quotes in a command.`, 'Name a path that holds no quote mark or control character.');
       return 2;
     }
   }
@@ -438,7 +445,7 @@ function main(argv) {
     const { refusals, warnings } = Interview.checkDraft(draft, kinds, homes());
     if (refusals.length) {
       for (const [path, why] of refusals) say(`draft: ${path}: ${why}`);
-      say(`draft: ${refusals.length} refusal(s)`);
+      refuse(`draft: ${refusals.length} refusal(s)`, 'Fix the draft where each line above says, then check it again.');
       return 1;
     }
     for (const [path, why] of warnings) tell(`warning: ${path}: ${why}`);
@@ -464,5 +471,6 @@ try {
   process.exitCode = main(process.argv);
 } catch (e) {
   console.error(`render.mjs: the script stopped (${(e && e.code) || (e instanceof Error ? e.name : 'an error')})`);
+  console.error('NEXT: Run the command again; if it stops the same way, tell the owner the kind of error above.');
   process.exitCode = 2;
 }

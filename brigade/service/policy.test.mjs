@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { PANEL_REFUSALS, POLICY_SAYS, REFUSALS } from './words.ts';
+import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
+import { PANEL_REFUSALS, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const CONVERSATION = 'antigravity.google/conversation_id';
@@ -57,12 +57,12 @@ async function app() {
   const press = (name, args = {}) => tool(name, args, ofPanel(A));
   return {
     ...client,
-    call: async (name, args) => (await tool(name, args, ofModel(A))).content[0].text,
+    call: async (name, args) => whyOf((await tool(name, args, ofModel(A))).content[0].text),
     press,
     snapshot: async () => (await press('panel_snapshot')).structuredContent,
   };
 }
-const refusal = given => (given.isError ? given.content[0].text : `not refused: ${JSON.stringify(given)}`);
+const refusal = given => (given.isError ? whyOf(given.content[0].text) : `not refused: ${JSON.stringify(given)}`);
 
 const records = () => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8')));
 const recordOf = name => records().find(record => record.name === name);
@@ -120,7 +120,7 @@ test('claim 4: the lead\'s reason is one paragraph of 1 to 500 characters, and i
   }
   // A deny with no reason at all may come from a tool list an older service gave, which had none (GRIM-224).
   assert.equal(await lead.call('answer', { request: id, decision: 'deny' }), `Refused: ${REFUSALS.noReason}.`);
-  assert.match(REFUSALS.noReason, /^reason: .* an older Brigade service's list: reconnect/);
+  assert.match(REFUSAL_NEXTS.noReason, / an older Brigade service's list: reconnect/);
   assert.equal(await lead.call('answer', { request: id, decision: 'owner', note: 'n'.repeat(301) }), `Refused: ${REFUSALS.note}.`);
   assert.deepEqual(given, []);
   assert.match(await lead.call('answer', { request: id, decision: 'deny', reason: ` ${'x'.repeat(500)}\n` }), /^Denied request/);

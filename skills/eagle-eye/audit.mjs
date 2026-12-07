@@ -255,8 +255,11 @@ const CLAIMS = {
   req: 'requirement: if the source option is selected and the target option is not, the set of decisions is incomplete',
 };
 
-function stop(code, message) {
+/** Ends the run. A refusal says what failed, then on a `NEXT:` line what to do
+ *  instead (AGENTS.md, "Refusals"). */
+function stop(code, message, next) {
   if (message) console.error(message);
+  if (next) console.error(`NEXT: ${next}`);
   process.exit(code);
 }
 
@@ -267,6 +270,7 @@ const usage = () =>
   stop(
     EXIT.usage,
     'usage: node audit.mjs <box.json> [--sel "eagle-eye: ids"] [--json <path>] [--dry-run]\n       node audit.mjs --probe\n       node audit.mjs --provider',
+    'Run it again as one of the lines above shows.',
   );
 const KNOWN = new Set(['--json', '--dry-run', '--probe', '--provider', '--sel']);
 let boxPath;
@@ -326,6 +330,7 @@ if (override !== undefined && override !== '') {
     stop(
       EXIT.endpoint,
       `${ENDPOINT_VAR} names an address that is not loopback. Only an address in 127.0.0.0/8, or ::1, is accepted, because that URL would receive the key and the box text. Nothing was read or sent.`,
+      `Set ${ENDPOINT_VAR} to a loopback address, or leave it empty, then run the audit again.`,
     );
   }
 }
@@ -365,8 +370,8 @@ if (!boxPath) usage();
 if (misplaced) {
   stop(
     EXIT.noKey,
-    `${TYPESAFE.keyVar} holds an OpenRouter key: it starts with ${OPENROUTER_PREFIX}. Nothing was sent.\n\n` +
-      `Set that key as ${OPENROUTER.keyVar} instead, and unset ${TYPESAFE.keyVar}. ` +
+    `${TYPESAFE.keyVar} holds an OpenRouter key: it starts with ${OPENROUTER_PREFIX}. Nothing was sent.`,
+    `Set that key as ${OPENROUTER.keyVar} instead, and unset ${TYPESAFE.keyVar}. ` +
       'Then start a new session. Never paste the key into a chat.',
   );
 }
@@ -374,8 +379,8 @@ if (unknownRoute) {
   stop(
     EXIT.noKey,
     `${PROVIDER_VAR} is set, but the only route it can name is clef: ${PROVIDER_VAR}=clef runs the audit on Clef, on this machine. ` +
-      'No key was read. Nothing was sent.\n\n' +
-      `Set it to clef, or unset it to use a key. Then start a new session.`,
+      'No key was read. Nothing was sent.',
+    `Set it to clef, or unset it to use a key. Then start a new session.`,
   );
 }
 
@@ -394,10 +399,10 @@ let box;
 try {
   box = JSON.parse(readFileSync(boxPath, 'utf8'));
 } catch (e) {
-  stop(EXIT.box, `${boxPath}: cannot read it as JSON — ${e.message}`);
+  stop(EXIT.box, `${boxPath}: cannot read it as JSON — ${e.message}`, 'Name a box file that holds JSON, or fix its JSON where it says.');
 }
 if (!box || typeof box !== 'object' || !Array.isArray(box.dims) || !box.rel || typeof box.rel !== 'object') {
-  stop(EXIT.box, `${boxPath}: not a box file. It needs dims and rel. Run the renderer with --check to see what is wrong.`);
+  stop(EXIT.box, `${boxPath}: not a box file. It needs dims and rel.`, 'Run the renderer with --check to see what is wrong.');
 }
 
 // Keyed by option id, which comes from the file. A map with no prototype, so
@@ -425,7 +430,7 @@ const edges = [];
 for (const [source, entry] of Object.entries(box.rel)) {
   for (const [target, kind, why, tier = 'argued'] of entry?.rel ?? []) {
     if (!options.has(source) || !options.has(target) || !Object.hasOwn(CLAIMS, kind)) {
-      stop(EXIT.box, `${boxPath}: the edge ${source} ${kind} ${target} does not resolve. Run the renderer with --check.`);
+      stop(EXIT.box, `${boxPath}: the edge ${source} ${kind} ${target} does not resolve.`, 'Run the renderer with --check to see what is wrong.');
     }
     edges.push({ source, target, kind, why, tier });
   }
@@ -449,13 +454,13 @@ if (selCode !== undefined) {
   try {
     EagleEye.index(box);
   } catch {
-    stop(EXIT.box, `${boxPath}: a row has no chosen option. Run the renderer with --check.`);
+    stop(EXIT.box, `${boxPath}: a row has no chosen option.`, 'Run the renderer with --check to see what is wrong.');
   }
   let parsed;
   try {
     parsed = EagleEye.parseSel(box, selCode);
   } catch (e) {
-    stop(EXIT.usage, `--sel: ${e.message}`);
+    stop(EXIT.usage, `--sel: ${e.message}`, 'Copy the restore code again from the page, with its eagle-eye: prefix.');
   }
   const { selected, unmet } = EagleEye.analyse(box, parsed.sel, parsed.touched);
   const conflicts = edges.filter(
@@ -648,7 +653,7 @@ const SETUP = [
   'instead. The audit then runs on Clef: no key is charged, and nothing is sent off the machine.',
 ].join('\n');
 
-if (!provider) stop(EXIT.noKey, SETUP);
+if (!provider) stop(EXIT.noKey, SETUP, 'Ask the person to set one of the two keys as above, then start a new session; never ask for the key itself.');
 const key = route.local ? undefined : keyIn(provider);
 
 // --- Clef, on this machine ---------------------------------------------------
@@ -663,10 +668,10 @@ const CLEF_SETUP =
   "Set Clef up yourself with the pact's clef tool. Its setup downloads several GB: about 7 GB for Clef-Flash, about 22 GB for full Clef. The audit never downloads it.";
 
 function ensureClef() {
-  const nothing = why => stop(EXIT.noKey, `${why} Nothing was sent.`);
+  const nothing = (why, next) => stop(EXIT.noKey, `${why} Nothing was sent.`, next);
   const script = join(homedir(), '.pact', 'tools', 'clef.mjs');
   if (!existsSync(script)) {
-    nothing(`${PROVIDER_VAR}=clef is set, but there is no Clef tool in the pact's tools folder on this machine.`);
+    nothing(`${PROVIDER_VAR}=clef is set, but there is no Clef tool in the pact's tools folder on this machine.`, `Install the pact's clef tool, or unset ${PROVIDER_VAR} to use a key.`);
   }
   // No key and none of this tool's variables reach a script outside the
   // skill folder.
@@ -698,11 +703,11 @@ function ensureClef() {
   const state = out?.state;
   if (state === 'not-set-up') {
     const why = out.reason === 'pin-changed' ? ' after a change to its pinned files. Stop it with the clef tool first, then set it up again' : '';
-    nothing(`Clef is not set up on this machine (state: not-set-up)${why}. ${CLEF_SETUP}`);
+    nothing(`Clef is not set up on this machine (state: not-set-up)${why}. ${CLEF_SETUP}`, 'Run the audit again once Clef is set up.');
   }
-  if (state === 'failed') nothing('Clef\'s last start failed less than 10 minutes ago (state: failed). Check it with the clef tool\'s status.');
-  if (state === 'starting') nothing(`Clef is still starting after ${CLEF_WAIT_S * CLEF_CALLS} seconds (state: starting). Run the audit again in a minute.`);
-  if (state !== 'ready') nothing('The clef tool gave no answer that the audit can read.');
+  if (state === 'failed') nothing('Clef\'s last start failed less than 10 minutes ago (state: failed).', 'Check it with the clef tool\'s status.');
+  if (state === 'starting') nothing(`Clef is still starting after ${CLEF_WAIT_S * CLEF_CALLS} seconds (state: starting).`, 'Run the audit again in a minute.');
+  if (state !== 'ready') nothing('The clef tool gave no answer that the audit can read.', 'Check Clef with the clef tool\'s status.');
   // Only a port on 127.0.0.1 over plain http, with nothing else in the URL.
   let url;
   try {
@@ -723,7 +728,7 @@ function ensureClef() {
     url.search === '' &&
     url.hash === '' &&
     out.url.replace(/\/$/, '') === url.origin;
-  if (!loopbackPort) nothing('The clef tool named an address that is not a loopback port on 127.0.0.1.');
+  if (!loopbackPort) nothing('The clef tool named an address that is not a loopback port on 127.0.0.1.', 'Check Clef with the clef tool\'s status before you run the audit again.');
   return `${url.origin}/v1/systemone`;
 }
 
@@ -862,6 +867,7 @@ try {
 } catch (e) {
   if (!(e instanceof Refused)) throw e;
   console.error(`Refused: ${e.message}. Nothing was guessed, and no ranking is printed.`);
+  console.error(`NEXT: ${/HTTP 401\b/.test(e.message) ? 'Ask the person to check the key, then start a new session.' : 'Run the audit again later; if it is refused the same way, tell the person what failed.'}`);
   process.exitCode = EXIT.service;
 }
 spent();

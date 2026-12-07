@@ -15,8 +15,8 @@ import { DEFAULTS } from './names.ts';
 import { nodePorts } from './ports.ts';
 import { run } from './processes.ts';
 import { logEnds, startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mjs';
-import { REFUSALS } from './words.ts';
+import { checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
+import { nextOf, REFUSALS } from './words.ts';
 
 const LIMIT = { timeout: 60000 };
 const SECRET = 'PLANTED_SECRET_0123456789';
@@ -198,7 +198,8 @@ test('GRIM-123: a start whose member never connects answers once the wait is ove
 test('claim 17: each check of the mod\'s start refuses by its own rule before claude runs, and keeps nothing', LIMIT, async () => {
   await serve();
   const lead = await asLead();
-  const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule });
+  // The mod is given the refusal's next step with it.
+  const refuses = async (rule, more, facts) => assert.deepEqual(await modStart(lead, more, facts), { refused: rule, next: nextOf(rule) });
   await refuses(NOT_MAIN, { folder: work });
   // A session under another config folder, so perhaps another account.
   // The second is the right folder, but a path with another spelling than the start's folder may have is not opened.
@@ -230,7 +231,7 @@ test('claim 18, 0031 C1: a start in a folder Claude Code does not trust, which l
   await serve();
   const lead = await asLead();
   answers['--bg'] = () => printed(`Workspace not trusted. Run claude in ${SECRET}`, 1);
-  assert.deepEqual(await modStart(lead), { refused: NONE_STARTED });
+  assert.deepEqual(await modStart(lead), { refused: NONE_STARTED, next: nextOf(NONE_STARTED) });
   assert.equal(await lead.call('start', fields({ name: 'second' })), `Refused: ${NONE_STARTED}.`);
   assert.deepEqual(records().map(record => [record.state, record.reason]), [['failed', 'none'], ['failed', 'none']]);
   assert.deepEqual(programs().filter(p => p.startsWith('claude')), ['claude --bg', 'claude agents', 'claude agents', 'claude --bg', 'claude agents', 'claude agents']);
@@ -527,7 +528,7 @@ async function appLead() {
   const tool = (name, args, meta) => client.ask('tools/call', { _meta: meta, name, arguments: args });
   return {
     ...client,
-    call: async (name, args) => (await tool(name, args, { [CONVERSATION]: CHAT, [ROOT]: CHAT })).content[0].text,
+    call: async (name, args) => whyOf((await tool(name, args, { [CONVERSATION]: CHAT, [ROOT]: CHAT })).content[0].text),
     press: (name, args) => tool(name, args, { [CONVERSATION]: CHAT }),
   };
 }

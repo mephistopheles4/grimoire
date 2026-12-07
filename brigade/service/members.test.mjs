@@ -14,7 +14,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
-import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -802,6 +802,9 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   const second = await seated(web, TWO, { name: '' });
   await run(first.lead, 'of-one');
   await run(second.lead, 'of-two');
+  harness.members.get('of-one').events.settings('gpt-test, medium');
+  harness.members.get('of-one').events.context(35432, 100000);
+  harness.members.get('of-two').events.context(99000, 100000);
   assert.equal(page.lead, ONE);
   // The second lead's link ended the first page.
   const now = await web.signIn();
@@ -813,6 +816,8 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
   assert.deepEqual(drawn.cards.map(({ title, word, member }) => [title, word, member?.name]), [
     ['build-1', 'idle', undefined], ['left', 'working', 'left'], ['other', 'working', undefined], ['of-one', 'working', 'of-one'],
   ]);
+  assert.deepEqual(drawn.cards.map(({ settings, graph }) => [settings, graph]).at(-1), ['gpt-test, medium', { used: 35432, full: 100000 }]);
+  assert.doesNotMatch(JSON.stringify(drawn.cards), /99000/);
   assert.deepEqual(drawn.todos.map(({ text, isDone, tickedAt }) => [text, isDone, tickedAt]), [[SECRET, false, 4000], ['Two', true, undefined]]);
   assert.deepEqual(drawn.autonomy, { level: 3, setAt: 3000, goal: 'GRIM-1' });
   assert.deepEqual([drawn.decisions.toReview.entry.id, drawn.decisions.flagged.map(({ id }) => id), drawn.decisions.counts.history], ['1', ['2'], 2]);
@@ -837,7 +842,7 @@ test('0021 claim 14: the panel shows what the mod tells of each lead, with its o
 
   assert.equal(look.mock.callCount(), 0);
   const onDisk = readdirSync(at.folder, { recursive: true, withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(file.parentPath, file.name), 'utf8')).join();
-  assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat));
+  assert.ok(!onDisk.includes(SECRET) && !onDisk.includes(ONE) && !onDisk.includes(first.seat) && !onDisk.includes('35432'));
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
@@ -936,7 +941,7 @@ test('0021 claim 16: a press on a Claude Code lead goes to its mod once, and one
   t.mock.timers.tick(4999);
   await mod.lead.ask({ seat: mod.seat, state: shown({ level: { level: 3, setAt: 3000 } }) });
   t.mock.timers.tick(1);
-  assert.deepEqual(await unheard, { refused: "The lead's session did not answer, so nothing changed." });
+  assert.deepEqual(await unheard, { refused: `${SEAT_REFUSALS.unheard}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` });
   const later = mod.listen();
   await mod.lead.call('status');
   t.mock.timers.tick(10000);

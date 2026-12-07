@@ -16,7 +16,7 @@ import { quickDigest } from '../quick.ts';
 import { DEFAULTS } from './names.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
+import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mjs';
 import { configDigest } from './ports.ts';
 import { openUsage } from './usage.ts';
 import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from './words.ts';
@@ -69,7 +69,7 @@ async function app(hello = { folder }) {
   const press = (name, args = {}, id = A) => tool(name, args, ofPanel(id));
   return { ...client, greeted, read, tool, press, snapshot: async (args, id) => (await press('panel_snapshot', args, id)).structuredContent };
 }
-const refusal = given => (given.isError ? given.content[0].text : `not refused: ${JSON.stringify(given)}`);
+const refusal = given => (given.isError ? whyOf(given.content[0].text) : `not refused: ${JSON.stringify(given)}`);
 const isRefused = (given, why) => assert.equal(refusal(given), `Refused: ${why}.`);
 
 const stored = (lead, file) => JSON.parse(readFileSync(join(at.folder, 'leads', lead, `${file}.json`), 'utf8'));
@@ -638,6 +638,39 @@ test('GRIM-126: the plan is the newest one there is, without a limit whose reset
   ofMod(config, 'grimoire-market', 'plan.json', { version: 1, at: now, five_hour: passed, seven_day: passed });
   assert.deepEqual(plans(), []);
 }));
+
+test('GRIM-240: Antigravity quota reads are shared and both groups have independent choices', async t => {
+  const now = Date.parse('2026-12-06T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const hours = new Date(now + 120 * MINUTE).toISOString();
+  const week = new Date(now + 1440 * MINUTE).toISOString();
+  const bucket = (id, window, remaining_fraction, reset_time) => ({ id, window, remaining_fraction, reset_time });
+  let raw = JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { buckets: [bucket('gemini-weekly', 'weekly', 0.25, week), bucket('gemini-5h', '5h', 0.5, hours)] },
+    { buckets: [bucket('3p-weekly', 'weekly', 0.75, week), bucket('3p-5h', '5h', 1, '1970-01-01T00:00:00Z')] },
+    { buckets: [bucket('unknown-5h', '5h', 0.5, hours)] },
+  ] } } });
+  let reads = 0;
+  const { plans, turn } = openUsage({ folder: at.folder, readAgy: async () => (++reads, raw) });
+  plans();
+  plans();
+  await new Promise(setImmediate);
+  assert.equal(reads, 1);
+  assert.equal(turn('antigravity-claude-gpt', true), true);
+  assert.deepEqual(plans().filter(plan => plan.harness === 'antigravity'), [
+    { key: 'antigravity-gemini', harness: 'antigravity', name: 'Gemini', isOpen: false, readAt: now, hours: { percent: 50, resetsAt: Date.parse(hours) }, week: { percent: 75, resetsAt: Date.parse(week) } },
+    { key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', isOpen: true, readAt: now, hours: { percent: 0 }, week: { percent: 25, resetsAt: Date.parse(week) } },
+  ]);
+  raw = '{';
+  t.mock.timers.setTime(Date.parse(hours) + 1);
+  plans();
+  await new Promise(setImmediate);
+  assert.equal(reads, 2);
+  const [gemini, thirdParty] = plans().filter(plan => plan.harness === 'antigravity');
+  assert.equal(gemini.hours, undefined);
+  assert.equal(gemini.week.percent, 75, 'a failed refresh keeps an unexpired reading');
+  assert.equal(thirdParty.hours.percent, 0);
+});
 
 test('GRIM-126: the snapshot has the plan and the numbers of a lead\'s member, and the service remembers what is open', () => withConfig(async config => {
   const now = Date.now();

@@ -11,7 +11,7 @@ import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { deviceDigest, observeDir, parseSettings, readKey, ensureState, settingsPath, writeDip } from '../skills/incantation/scripts/lib.mjs';
 import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { PARTS, platformKey, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
-import { LINES, runSetup } from '../skills/incantation/scripts/setup.mjs';
+import { LINES, RUNTIME_NEXT, runSetup } from '../skills/incantation/scripts/setup.mjs';
 
 const win = process.platform === 'win32';
 const BIN = win ? 'C:\\fake\\bin' : '/fake/bin';
@@ -221,6 +221,8 @@ test('runtime plan checks all six unified parts and exits 1 without uv', async (
   noUv.remove();
   assert.equal(noUv.code, 1);
   assert.ok(noUv.lines.includes('uv not found') && noUv.lines.includes('uv is required to install and run incantation'), noUv.lines.join('\n'));
+  assert.equal(noUv.lines.at(-1), RUNTIME_NEXT.plan, 'a plan that cannot install ends with its next step');
+  assert.ok(!bare.lines.includes(RUNTIME_NEXT.plan));
 });
 
 test('runtime install fetches all shared parts with uv and refuses early without uv or disk', async () => {
@@ -238,12 +240,12 @@ test('runtime install fetches all shared parts with uv and refuses early without
 
   const noUv = await install({ pathValue: '' });
   assert.equal(noUv.code, 1);
-  assert.deepEqual(noUv.lines, ['python failed no uv']);
+  assert.deepEqual(noUv.lines, ['python failed no uv', RUNTIME_NEXT.install]);
   assert.deepEqual(noUv.log, [], 'nothing is fetched when uv is missing');
 
   const full = await install({ free: () => 0 });
   assert.equal(full.code, 1);
-  assert.deepEqual(full.lines, ['install: not enough free disk space on the home drive']);
+  assert.deepEqual(full.lines, ['install: not enough free disk space on the home drive', RUNTIME_NEXT.install]);
   assert.deepEqual(full.log, [], 'nothing is fetched when disk is full');
 });
 
@@ -259,6 +261,7 @@ test('runtime verify reports every part as not installed on an empty home, and f
   assert.equal(r.code, 1);
   const [[file]] = FILES.find(g => g.part === 'detector').files;
   assert.ok(r.lines.includes(`detector failed ${file}`), r.lines.join('\n'));
+  assert.equal(r.lines.at(-1), RUNTIME_NEXT.verify);
 });
 
 // profiles with the real sherpa engine, on the home it is handed.
