@@ -255,6 +255,19 @@ test('claim 7: a phone that sends nothing for the quiet time is lost, and the li
   assert.equal(r.recorder.spawned.length, 1, 'and opens no PC mic');
 });
 
+test('claim 7, S9.1: a new tag for a phone the listener has let go is no take: the mute and the closed mic hold', async t => {
+  const { r, s } = await phoneRig(t, { knobs: { phoneQuietMs: 300 } });
+  s.send('t', TAG);
+  await until(() => r.recorder.killed, 'the phone holds the mic', 2000);
+  const status = () => ask(readChannel(r.home), 'status', 1000);
+  await until(async () => (await status()) === 'muted\n', 'no frame for the quiet time mutes', 3000);
+  s.send('n', '[voice from Ana on "Desk"]'); // the owner changed its mark
+  await tick(200);
+  assert.equal(await status(), 'muted\n', 'the new tag lifts no mute');
+  assert.equal(readFileSync(micPath(r.home), 'utf8'), 'left\n', 'and takes no mic');
+  assert.equal(r.recorder.spawned.length, 1);
+});
+
 test('claim 7: the service going (a restart) mutes the listener, and a new one joins again', async t => {
   const { r, s } = await phoneRig(t);
   s.send('t', TAG);

@@ -961,7 +961,7 @@ async function fakeListener(home) {
   mkdirSync(run, { recursive: true });
   const token = randomBytes(32);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-phone-${randomBytes(16).toString('hex')}` : join(run, `phone-${randomBytes(4).toString('hex')}.sock`);
-  const heard = { takes: [], samples: [], leaves: 0, at: [] };
+  const heard = { takes: [], retags: [], samples: [], leaves: 0, at: [] };
   const lines = new Map();
   let client;
   let next = 0;
@@ -991,6 +991,7 @@ async function fakeListener(home) {
           client?.destroy();
           client = socket;
         } else if (type === 't') heard.takes.push(body.toString('utf8'));
+        else if (type === 'n') heard.retags.push(body.toString('utf8'));
         else if (type === 's') (heard.samples.push(Buffer.from(body)), heard.at.push(performance.now()));
         else if (type === 'l') heard.leaves++;
         else if (type === 'p' || type === 'f') settle(body.readUInt32BE(0), type === 'p' ? 'ended' : 'failed');
@@ -1125,8 +1126,12 @@ test('claim 13, S9.1: a mark changed while a phone holds the mic changes the tag
   await until(() => heard.takes.length === 1, 'the listener hears the take');
   assert.equal(heard.takes[0], '[voice from the owner on "Pixel"]');
   assert.equal(access.mark(id, false), true);
-  await until(() => heard.takes.length === 2, 'the listener hears the new tag');
-  assert.equal(heard.takes[1], '[voice from Maya on "Pixel"]');
+  await until(() => heard.retags.length === 1, 'the listener hears the new tag');
+  assert.equal(heard.retags[0], '[voice from Maya on "Pixel"]');
+  assert.equal(access.mark(id, false), true);
+  await sleep(100);
+  assert.equal(heard.retags.length, 1, 'a mark that changes nothing sends nothing');
+  assert.equal(heard.takes.length, 1, 'a new tag is never a take');
 });
 
 test('claim 6, S6.7: one phone at a time holds the mic; another takes it over, and the first is told and heard no more', async t => {

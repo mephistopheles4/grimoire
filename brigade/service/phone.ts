@@ -514,6 +514,9 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
     }
     const before = sound?.holder()
     if (!sound || !(await sound.take(phone.id, tagOf(named)))) return { refused: PHONE_SAYS.voiceOff }
+    // A mark changed while the pipe was being joined: the listener hears the tag as it is now.
+    const now = store.list().find(p => p.id === phone.id)
+    if (now && tagOf(now) !== tagOf(named)) sound.retag(phone.id, tagOf(now))
     if (before !== undefined && before !== phone.id) textTo(before, { taken: true })
     return { data: { person: named.person, isGuest: named.isGuest } }
   }
@@ -717,11 +720,12 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       return was
     },
     mark(id, mine) {
+      const before = store.list().find(p => p.id === id)
       const was = store.mark(id, mine)
       if (!was) return was
-      // The phone that holds the mic speaks under its new tag from its next word (S9.1).
-      const phone = sound?.holder() === id ? store.list().find(p => p.id === id) : undefined
-      if (sound && phone) void sound.take(id, tagOf(phone))
+      // The phone that holds the mic speaks under its new tag from its next word (S9.1). A new tag, never a take.
+      const after = store.list().find(p => p.id === id)
+      if (before && after && tagOf(before) !== tagOf(after)) sound?.retag(id, tagOf(after))
       changed()
       return was
     },

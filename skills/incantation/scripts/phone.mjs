@@ -8,7 +8,8 @@
 // whose first message is not the token, or that sends nothing in time, is dropped.
 //
 // Each message is a type byte, a 4-byte length (big-endian) and its bytes:
-//   up, service to listener     k token (32 bytes), t take (the tag of S9.1), s samples (16 kHz mono
+//   up, service to listener     k token (32 bytes), t take (the tag of S9.1), n new tag (the holder's,
+//                               after its mark changed; never a take), s samples (16 kHz mono
 //                               16-bit), l leave, p played and f failed (4-byte line id)
 //   down, listener to service   w wav (4-byte line id, then the WAV), x stop (4-byte line id)
 //
@@ -73,7 +74,7 @@ const addressOf = (home, platform, hex) => (platform === 'win32' ? `\\\\.\\pipe\
 
 /**
  * Makes the pipe and writes `run/phone`. `on` hears the client that holds it:
- * take(tag), samples(buffer), leave(), and lost() when it closes. Resolves { play, close, isJoined }.
+ * take(tag), retag(tag), samples(buffer), leave(), and lost() when it closes. Resolves { play, close, isJoined }.
  */
 export async function openPhonePipe({ home, platform = process.platform, handshakeMs = 2000, lineMarginMs = LINE_MARGIN_MS, on }) {
   const token = randomBytes(32);
@@ -117,10 +118,10 @@ export async function openPhonePipe({ home, platform = process.platform, handsha
       }
       if (client !== socket) return false;
       if (type === 's') return void on.samples(body);
-      if (type === 't') {
+      if (type === 't' || type === 'n') {
         const tag = body.toString('utf8');
         if (!TAG.test(tag)) return void socket.destroy();
-        return void on.take(tag);
+        return void (type === 't' ? on.take(tag) : on.retag?.(tag));
       }
       if (type === 'l') return void on.leave();
       if ((type === 'p' || type === 'f') && body.length === 4) {

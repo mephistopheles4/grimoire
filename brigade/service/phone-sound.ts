@@ -16,6 +16,8 @@ export type Down = { wav: Buffer; line: number } | { stop: number }
 export type PhoneSound = {
   /** The phone `id` holds the mic now, its lines named by `tag`. False when voice is off at the PC. */
   take(id: string, tag: string): Promise<boolean>
+  /** The phone that holds the mic has a new tag, after its mark changed. Never a take. */
+  retag(id: string, tag: string): void
   /** One frame of 16 kHz mono 16-bit samples, from the phone that holds the mic; from any other, nothing. */
   samples(id: string, frame: Buffer): void
   /** The phone has played a line to its end, or could not. */
@@ -133,6 +135,9 @@ export function openPhoneSound({ home, down, ended, connectMs = 2000 }: {
       holder = id
       socket.write(messageOf('t', Buffer.from(tag, 'utf8')))
       return true
+    },
+    retag(id, tag) {
+      if (id === holder && pipe && !pipe.destroyed) pipe.write(messageOf('n', Buffer.from(tag, 'utf8')))
     },
     samples(id, frame) {
       if (id === holder && frame.length % 2 === 0 && pipe && !pipe.destroyed) pipe.write(messageOf('s', frame))

@@ -1302,6 +1302,13 @@ export async function startListener(options = {}) {
       if (mutedBy !== 'person') setMuted(false, 'phone');
       writeStatus(true);
     };
+    // The holder's mark changed (S9.1): its next words go under the new tag. Never a take: a phone
+    // the listener has let go stays let go, and no mute is lifted.
+    const phoneRetags = tag => {
+      if (finished || micFrom !== 'phone' || !TAG.test(tag) || tag === phoneTag) return;
+      endTurn(phoneTag);
+      phoneTag = tag;
+    };
     const phoneSamples = body => {
       if (finished || micFrom !== 'phone') return;
       armPhoneQuiet();
@@ -1334,7 +1341,7 @@ export async function startListener(options = {}) {
     const openSource = holder ? null : options.source !== undefined ? options.source : platform === 'win32' ? openPhonePipe : null;
     if (openSource) {
       try {
-        phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, samples: phoneSamples, leave: () => phoneGone(), lost: () => phoneGone() } });
+        phonePipe = await openSource({ home, platform, handshakeMs: knobs.handshakeMs, on: { take: phoneTakes, retag: phoneRetags, samples: phoneSamples, leave: () => phoneGone(), lost: () => phoneGone() } });
       } catch {
         phonePipe = null; // no phone this time; the PC's mic works as before
       }
