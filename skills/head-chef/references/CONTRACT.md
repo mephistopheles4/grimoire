@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.39.0
+Version: 2.40.0
 Kind: skill
 Level: Thorough
 
@@ -465,6 +465,12 @@ Home: `SKILL.md`, the section "Sending and idle notices". Carries out: "Sending 
   address. Never send with Desktop's own send tool. When the message tool asks
   you to pick between sessions that share a name, or a send is refused for a
   shared name, send nothing to that name and tell the owner; never pick one.
+- A member the Brigade service started, on any harness, Claude Code
+  included, also takes a message by the service's `send`, from you or from
+  another member, and a member may send to any other. A Claude Code member
+  gets it beside its next tool call or before it stops. The service cannot
+  wake an idle one, so wake it with the message tool. `status` names the
+  live members.
 - While the Brigade pane is open, it watches each `working` member on this
   machine, and hands you one Brigade note naming any that went idle or
   stopped with no report since your last message to it. Subscribe to no

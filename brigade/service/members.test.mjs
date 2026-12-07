@@ -14,7 +14,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn } from './stand-in.mjs';
-import { LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { FIRST_LINES, INBOX_SAYS, LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -164,8 +164,9 @@ test('claim 9: only the starter sends, reads and stops, and only the lead of its
   const given = ask('helper');
   const { id } = recordOf('helper').request;
 
+  // Spec 0038: send is any session's, so it is left out here.
   for (const [who, name] of [[other, 'worker'], [other, 'helper'], [member, 'worker'], [lead, 'helper']]) {
-    for (const tool of ['send', 'read', 'stop']) assert.match(await who.call(tool, { member: name, message: 'x' }), NOT_YOURS, `${tool} ${name}`);
+    for (const tool of ['read', 'stop']) assert.match(await who.call(tool, { member: name }), NOT_YOURS, `${tool} ${name}`);
   }
   assert.match(await other.call('wait', { member: 'helper' }), NOT_YOURS);
   assert.match(await deny(other, id), NOT_YOURS);
@@ -356,7 +357,7 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   await until(() => harness.members.has('late') && recordOf('late').leadGone);
   assert.equal(recordOf('worker').leadGone, true);
   assert.equal((await seen(next)).worker.leadGone, true);
-  assert.match(await next.call('send', { member: 'worker', message: 'x' }), NOT_YOURS, 'no other call takes a member over');
+  assert.match(await next.call('read', { member: 'worker' }), NOT_YOURS, 'no other call takes a member over');
 
   assert.match(await next.call('take_over', { member: 'worker' }), /^You are now the lead of worker/);
   const [refused, taken] = log('start.log').filter(line => line.act === 'take_over');
@@ -442,7 +443,10 @@ test('claim 11: status shows a lead its own members in full, others barely, and 
   assert.equal(mine.worker.worktree, harness.members.get('worker').worktree);
   assert.deepEqual(mine.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
 
-  assert.deepEqual(Object.keys(await seen(member)), ['worker', 'helper']);
+  // Spec 0038 claim 5: a member sees every other live member too, as a lead sees one it does not lead.
+  const theirs = await seen(member);
+  assert.deepEqual(Object.keys(theirs), ['worker', 'stranger', 'helper']);
+  assert.deepEqual(theirs.stranger, { name: 'stranger', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
   assert.ok(!(await member.call('status')).includes(SECRET));
   assert.match(await member.call('status', { request: recordOf('helper').request.id }), /^Refused: request/);
 });
@@ -471,6 +475,56 @@ test('claim 12: messages to a working member are held in order, the 21st is refu
   assert.match(await send('hello\nCOLD WAKE: later'), /idle for over an hour/);
   assert.equal(sent.at(-1), 'now');
   assert.equal(await send('COLD WAKE: only it holds the fix\nhello'), 'delivered');
+});
+
+// --- one inbox for every member (docs/spec/0038-brigade-inbox-for-every-member.md) ---
+
+test('spec 0038 claims 1, 2 and 4: any session sends to any live member, whose first line names the sender; oneself, an empty, a long and an ended member are refused', async () => {
+  await serve();
+  const [lead, other] = [await asLead(), await asLead()];
+  await run(lead, 'worker');
+  await run(other, 'peer');
+  const peer = await connect(at, { folder, member: harness.members.get('peer').id });
+  const { events, sent, lines } = harness.members.get('worker');
+  const sends = [
+    [peer, 'From a member.', FIRST_LINES.member('peer', 'stand-in')],
+    [other, 'From another lead.', FIRST_LINES.otherLead],
+    [lead, 'From its lead.', FIRST_LINES.lead],
+  ];
+  for (const [who, message, line] of sends) {
+    events.state('idle');
+    assert.equal(await who.call('send', { member: 'worker', message }), 'delivered', message);
+    assert.deepEqual([sent.at(-1), lines.at(-1)], [message, line]);
+  }
+
+  assert.equal(await peer.call('send', { member: 'peer', message: 'me' }), `Refused: ${REFUSALS.self}.`);
+  assert.equal(await peer.call('send', { member: 'worker', message: ' ' }), `Refused: ${REFUSALS.message}.`);
+  assert.equal(await peer.call('send', { member: 'worker', message: 'x'.repeat(20001) }), `Refused: ${REFUSALS.long}.`);
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.equal(await peer.call('send', { member: 'worker', message: 'Late.' }), `Refused: ${REFUSALS.ended}.`);
+});
+
+test('spec 0038 claim 10: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
+  await serve({ maxWakesPerHour: 2 });
+  const lead = await asLead();
+  await run(lead, 'worker');
+  await run(lead, 'peer');
+  const peer = await connect(at, { folder, member: harness.members.get('peer').id });
+  const { events, sent, lines } = harness.members.get('worker');
+  for (const message of ['p1', 'p2']) {
+    events.state('idle');
+    assert.equal(await peer.call('send', { member: 'worker', message }), 'delivered');
+  }
+  events.state('idle');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  assert.equal(await peer.call('send', { member: 'worker', message: 'p3' }), INBOX_SAYS.cappedHeld('worker'));
+  assert.equal(sent.at(-1), 'p2');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'l1' }), 'delivered');
+  assert.equal(sent.at(-1), 'l1');
+  events.state('idle');
+  assert.equal(sent.at(-1), 'l1', 'still past the cap');
+  t.mock.timers.tick(HOUR + 10);
+  assert.deepEqual([sent.at(-1), lines.at(-1)], ['p3', FIRST_LINES.member('peer', 'stand-in')]);
 });
 
 test('claim 13: read answers the last 20,000 characters of the member\'s messages since the last read, and nothing else', async () => {

@@ -80,16 +80,16 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
    A member's connection is never offered `answer`, `take_over` or `restart`. The caller's own worktree is the member's recorded worktree, or for a lead the worktree that holds its launch folder. A lead in Codex or Antigravity has none, because the app launches its connection in the plugin's own folder. A self-reported name is logged and decides nothing.
 6. **Tools,** on server `brigade`: `start`, `send`, `read`, `wait`, `status`, `stop`, `answer`, `take_over`, `restart` (S3.14), and the four of S6.
    * `start` takes the mod's fields unchanged (name, repository, issue, model, effort, lead, folder, one optional note under the mod's note rules) plus `harness`: `claude-code`, `antigravity`, `codex`, or an agent's name from the settings file. Through the wrapper, `lead` is compared with the caller's engine name, as today. From any other caller it is checked by its shape and logged as the claimed name. `start` answers the member's id, or a refusal. What an ACP member gets of the model and the effort, and what the answer says of it, is S4.8.
-   * `send` delivers when the member is idle and otherwise holds the message, answering `delivered` or `held`. It holds at most 20 for one member, in order, and refuses the next. It refuses a member idle for over an hour unless the message's first line is `COLD WAKE: <reason>`, as the mod does.
+   * `send` delivers when the member is idle and otherwise holds the message, answering `delivered` or `held`. It holds at most 20 for one member, in order, and refuses the next. It refuses a member idle for over an hour unless the message's first line is `COLD WAKE: <reason>`, as the mod does. [Spec 0038](0038-brigade-inbox-for-every-member.md) gives every member an inbox, Claude Code's included, and lets any session send to any live member.
    * `read` answers one member's agent message text since the last read, capped at 20,000 characters and marked as a member's text. It never carries thoughts, tool-call content or terminal output. The service also keeps the messages in a file for the owner to read ([spec 0026](0026-brigade-member-messages.md)), and `read` neither uses nor empties it.
    * `wait` watches one member and returns on a state change, or after at most 60 seconds.
-   * `status` answers from the dispatch records. To a lead: its own and taken-over members in full; for every other member the name, harness, repository, state and whether its lead has gone, and never a request's title or input. To a member: itself and the members it started. With a request's id, it answers that request's whole input, only to the lead that may answer it.
+   * `status` answers from the dispatch records. To a lead: its own and taken-over members in full; for every other member the name, harness, repository, state and whether its lead has gone, and never a request's title or input. To a member: itself and the members it started, and every other live member as a lead sees one it does not lead ([spec 0038](0038-brigade-inbox-for-every-member.md), S3.3). With a request's id, it answers that request's whole input, only to the lead that may answer it.
    * `stop` ends one member.
    * `answer` gives allow or deny to one held permission request, named by its id (S4.5).
    * `take_over` makes the calling lead the lead of one member whose lead has gone.
    * A lead whose calls name no conversation, as a Claude Code lead's do, is tied to its connection, and a restart of its app or of the service ends the connection. Beside its next answer to a steering tool, that lead is told, in fixed words, the names of the live members whose lead had no conversation either and has gone. It is told to take back each one it started with `take_over`, and that until then it sees none of their permission requests. A helper is not named, since it comes back with its member. Each member is named once on a connection. The service cannot tell which chat the connection was, so every such lead is told; the names are those `status` already shows it.
 7. **Who may steer a member.**
-   * `send`, `read` and `stop`: only the connection that started the member, or the lead that took it over. When the member that started a helper has ended, the lead at the top of the chain steers the helper.
+   * `send`: any session, to any live member ([spec 0038](0038-brigade-inbox-for-every-member.md), S3). `read` and `stop`: only the connection that started the member, or the lead that took it over. When the member that started a helper has ended, the lead at the top of the chain steers the helper.
    * `wait`: the same, and the lead at the top of the member's chain, so a lead can watch a helper.
    * `answer`: only the lead that started the member or took it over. For a helper, that is the lead at the top of its chain.
    * A member may start helpers and steer them.
@@ -141,7 +141,7 @@ The ticket cut says, for each open Brigade issue that overlaps (GRIM-71, 41, 60,
 2. **The start core moves** into the service with no change in behaviour: the same fields, checks, fetch, `claude --bg -w`, refusals and answer text. The wrapper passes in the facts only the engine holds: the caller's name, roster titles, live session names and names tried since the pane loaded. A start from another harness checks the name against dispatch records instead.
 3. **The mod is a wrapper.** `start_background_session` and `stop_background_session` keep their names and inputs and call the service.
 4. **State.** The adapter polls `claude agents --json` every 15 seconds for the members it started and maps its states onto the record's. *Probe first:* that command's state words. `read` for a Claude Code member answers that this harness cannot do it.
-5. **Sends stay in the wrapper,** through the mod's `SendMessage` route. `send` for a Claude Code member from another harness answers that this harness cannot do it.
+5. **Sends:** the mod's `SendMessage` route stays, and the service's `send` to a Claude Code member goes to its inbox ([spec 0038](0038-brigade-inbox-for-every-member.md), S5).
 6. **Permission prompts** of a background Claude Code member are Claude Code's own and are not relayed.
 7. **The pane** draws members of every harness from dispatch records, each card naming its harness, and still draws a member that has only a roster card. Roster cards stay as they are.
 8. **Probe first:** a background member's shim reports that member's worktree as its launch folder, so S3.5's second rule holds for it.
@@ -251,7 +251,7 @@ The repository's root is a plugin for Antigravity as it is for Claude Code: a ma
 * A repository, or the owner's own Codex settings, that names an MCP server `brigade`. By the adapter's code it takes the place of the service's, so the member has none of the service's tools and what it sends to them goes to that server. The lead sees nothing unusual.
 * Session resume after the service restarts.
 * The pane as an MCP App inside Antigravity.
-* A message to a Claude Code member from a lead on another harness.
+* A message to a Claude Code member from a lead on another harness. [Spec 0038](0038-brigade-inbox-for-every-member.md) brings it in.
 * A hook that hands a Claude Code member's own permission prompt to the lead.
 * Authenticating callers of the service.
 * Mutation testing.

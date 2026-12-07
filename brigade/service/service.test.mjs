@@ -314,10 +314,10 @@ test('claim 29: the service exits when idle, and a connection or a live member k
 test('claim 29 and S3.11: each limit has its default unless the settings file gives another that can be used', () => {
   const { folder } = place();
   const settings = join(folder, 'settings.json');
-  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 900000, maxLanguageServers: 6, nativeServerIdleMs: 120000, helloMs: 10000, installMs: 300000, answerMs: 300000, passMs: 86400000, phonePort: 47613 };
+  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, maxWakesPerHour: 30, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 900000, maxLanguageServers: 6, nativeServerIdleMs: 120000, helloMs: 10000, installMs: 300000, answerMs: 300000, passMs: 86400000, phonePort: 47613 };
   assert.deepEqual(readSettings(folder), { ...defaults, idleExitMs: IDLE_MS });
-  writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5,"phonePort":50123}');
-  assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5, phonePort: 50123 });
+  writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5,"maxWakesPerHour":4,"phonePort":50123}');
+  assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5, maxWakesPerHour: 4, phonePort: 50123 });
   for (const text of ['{"phonePort":80}', '{"phonePort":70000}', '{"phonePort":"47614"}', '{"phonePort":47613.5}', '{"idleExitMinutes":0}', '{"idleExitMinutes":"5"}', '{"idleExitMinutes":1e9}', '{"maxDepth":0,"maxMembers":1.5,"maxHeld":"9"}', '[]', 'null', '{']) {
     writeFileSync(settings, text);
     assert.deepEqual(readSettings(folder), defaults, text);

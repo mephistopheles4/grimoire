@@ -122,9 +122,15 @@ test('C1, C4: the start argv is the fixed one with the fixed member settings, an
 test('spec 0033 S3.1: the member settings are the fixed hook and backstop, one argument, with nothing of a member in them', () => {
   assert.deepEqual(JSON.parse(S.MEMBER_SETTINGS), {
     permissions: { denyInsteadOfPrompting: true },
-    hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'permission_request', timeout: 420, input: { session: '${session_id}', agent: '${agent_id}', tool: '${tool_name}', input: '${tool_input}' } }] }] },
+    hooks: {
+      PermissionRequest: [{ matcher: '*', hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'permission_request', timeout: 420, input: { session: '${session_id}', agent: '${agent_id}', tool: '${tool_name}', input: '${tool_input}' } }] }],
+      // Spec 0038 claim 11: its inbox, beside each tool's result and in place of a stop.
+      PostToolUse: [{ matcher: '*', hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'inbox_hand_off', timeout: 3, input: { event: 'tool', session: '${session_id}', agent: '${agent_id}' } }] }],
+      Stop: [{ hooks: [{ type: 'mcp_tool', server: 'plugin:grimoire:brigade', tool: 'inbox_hand_off', timeout: 3, input: { event: 'stop', session: '${session_id}', agent: '${agent_id}' } }] }],
+    },
   });
   assert.equal(S.PERMISSION_REQUEST, 'permission_request');
+  assert.equal(S.INBOX_HAND_OFF, 'inbox_hand_off');
   // The same for every start: no name, lead, issue or note reaches it.
   const other = S.startArgv({ ...GOOD, name: 'other-1', issue: '77', lead: 'Someone else', note: 'Build from the spec.' }, 'claude');
   assert.equal(other[other.indexOf('--settings') + 1], S.MEMBER_SETTINGS);

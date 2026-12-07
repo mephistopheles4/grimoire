@@ -75,6 +75,8 @@ export type DispatchRecord = {
   config?: string
   /** The id a Codex member's agent gave its session. A chat with that id is the member's own, and no lead. */
   session?: string
+  /** A Claude Code member started with the hooks that hand it its inbox (docs/spec/0038-brigade-inbox-for-every-member.md, S5). One started before has none. */
+  inbox?: true
   request?: Request
   answered: Answered[]
 }
@@ -124,6 +126,7 @@ const isRecord = shape({
   'job?': v => typeof v === 'string' && JOB.test(v),
   'config?': v => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
   'session?': isSession,
+  'inbox?': v => v === true,
   // A record saved before spec 0033 has none of the last four (S3.5).
   'request?': shape({ id: text, kind: text, title: text, input: text, inputLength: count, options: each(text), 'harness?': text, 'deadline?': count, 'lines?': count, 'digest?': text }),
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),

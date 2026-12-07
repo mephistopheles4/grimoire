@@ -206,7 +206,8 @@ test('claim 7: two chats on one connection, and two on two, see and steer their 
     assert.deepEqual(lines.find(line => line.name === 'ofa'), { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
     assert.equal(await who.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`);
     assert.equal(await who.call('status', { request: waiting }, ofChat(id)), `Refused: ${REFUSALS.request}.`);
-    for (const tool of ['send', 'read', 'wait', 'stop']) assert.equal(await who.call(tool, { member: 'ofa', message: 'x' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`, tool);
+    // Spec 0038: send is any session's.
+    for (const tool of ['read', 'wait', 'stop']) assert.equal(await who.call(tool, { member: 'ofa', message: 'x' }, ofChat(id)), `Refused: ${REFUSALS.notYours}.`, tool);
     assert.equal(await who.call('take_over', { member: 'ofa' }, ofChat(id)), `Refused: ${REFUSALS.leadConnected}.`);
   }
   assert.match(await one.call('status', { request: waiting }, ofChat(A)), /npm test/);
