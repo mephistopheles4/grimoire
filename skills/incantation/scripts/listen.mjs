@@ -1339,7 +1339,7 @@ export async function startListener(options = {}) {
       }
     };
 
-    // The PC's mic: the recorder, opened at the start and again when the person unmutes here after a phone left.
+    // The PC's mic: the recorder, opened at the start.
     const openRecorder = () => {
       const made = recorder.spawn(recorder.path, captureArgs(platform, listing.row, device.id));
       child = made;

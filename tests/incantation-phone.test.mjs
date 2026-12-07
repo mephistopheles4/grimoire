@@ -109,12 +109,16 @@ test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s word
 test('claim 15: a line\'s handle ends on the PC\'s player alone, and its stop reaches the phone', async t => {
   const { r, s } = await phoneRig(t);
   await r.opens();
-  const spoken = say(readChannel(r.home), 'A line.', 3000, true);
+  const spoken = say(readChannel(r.home), 'A line.', 3000);
   await until(() => r.player.plays.length === 1, 'the line plays on the PC', 3000);
   const line = s.wavs.find(w => w.wav.toString() === 'RIFF-made-up-audio');
   assert.ok(line, 'and was sent down before');
+  assert.equal(await spoken, 'speaking\n');
+  assert.equal(await r.status(), 'speaking\n', 'the line is playing');
   r.player.plays[0].end();
-  assert.match(await spoken, /^(played|speaking)\n$/, 'the PC\'s player ended it, with no word from the phone');
+  await tick(50);
+  // The service never answers a `w`: a handle that waited on the phone would still be speaking here.
+  assert.equal(await r.status(), 'listening\n', 'the PC\'s player ended it, with no word from the phone');
   // A barge-in from the phone cuts the next line on the PC and on the phone.
   assert.equal(await say(readChannel(r.home), 'A long answer for Ana.', 3000), 'speaking\n');
   await until(() => r.player.plays.length === 2, 'the second line plays', 3000);
@@ -149,8 +153,28 @@ test('claim 18: the PC\'s mic and two phones talking at once each reach the chat
   assert.equal(r.recorder.killed, false);
 });
 
+test('claim 18: a turn whose words are slower to find still comes in before a turn that ended after it', async t => {
+  // The PC's turn ends first and its words take 600 ms; Ana's ends later and her words come at once.
+  const slow = [
+    () => new Promise(resolve => setTimeout(() => resolve('From the PC.'), 600)),
+    () => 'From Ana.',
+  ];
+  const { r } = await phoneRig(t, { engineOptions: { text: () => (slow.shift() ?? (() => 'hello there'))() } });
+  await r.opens();
+  for (let i = 0; i < 15; i++) {
+    r.push(3163);
+    r.phone(3163);
+  }
+  r.push(1000, 15);
+  await tick(150);
+  r.phone(1000, 15);
+  await tick(900);
+  const said = [await wait(r.home), await wait(r.home)].join('\n---\n');
+  assert.deepEqual([...said.matchAll(/^Heard: "(.*)"$/gm)].map(m => m[1]), ['From the PC.', 'From Ana.']);
+});
+
 test('claim 18, S8.3: a person heard by the PC\'s mic and their phone at once comes in once, under the phone\'s tag', async t => {
-  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Ship the build now.', 'Ship the build now.', 'Something else.') } });
+  const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Ship the build now.', 'Ship the build now.', 'Ship the build now.', 'Something else.') } });
   await r.opens();
   for (let i = 0; i < 15; i++) {
     r.push(3163);
@@ -164,6 +188,10 @@ test('claim 18, S8.3: a person heard by the PC\'s mic and their phone at once co
   const once = await wait(r.home);
   assert.match(once, /^from \[voice from Ana on "Kitchen"\]$/m);
   assert.equal([...once.matchAll(/Ship the build now/g)].length, 1, 'one delivery, once');
+  // The same words said again later, on the phone alone, are a new turn: the match needs the overlap too.
+  r.phoneTurn();
+  await tick(200);
+  assert.match(await wait(r.home), /^from \[voice from Ana on "Kitchen"\]\nHeard: "Ship the build now\."$/m);
   // The next turn, from the PC alone, still comes in.
   r.turn();
   await tick(200);
@@ -173,6 +201,7 @@ test('claim 18, S8.3: a person heard by the PC\'s mic and their phone at once co
 });
 
 test('claim 7: a phone closing, going quiet, or the service going changes nothing at the PC; a quiet phone is told to the service with its number', async t => {
+  assert.equal(KNOBS.phoneQuietMs, 5000, 'a phone is let go after 5 s with no frame');
   const { r, s } = await phoneRig(t, { knobs: { phoneQuietMs: 300 } });
   await r.opens(1);
   s.close(1);

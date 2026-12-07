@@ -4,7 +4,7 @@
 //
 // The Brigade service brings each phone's sound here and takes this listener's lines to the phones. The
 // listener makes the pipe at its start, with a name and a 256-bit token that are new each time, and
-// writes both to `run/phone`, with `"page": 1` and `"pipe": 2`, and deletes the file when it ends. The
+// writes both to `run/phone`, with `"page": 1` and `"pipe_version": 2`, and deletes the file when it ends. The
 // service reads that file, joins the pipe and sends the token first, then `v` with its pipe version.
 // Nothing is written to a client before its token and version match, and one that sends anything else
 // first, or nothing in time, is dropped.
