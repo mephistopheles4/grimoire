@@ -69,13 +69,16 @@ export type DispatchRecord = {
   reason?: FailedReason
   /** The program the service runs for it, for a harness that has one. */
   child?: { pid: number; startedAt: number; program: string }
-  /** The job id of a Claude Code member, which `claude stop` takes. */
+  /**
+   * The job id of a Claude Code member started before the move to ACP (docs/spec/0043-brigade-claude-on-acp.md, S8).
+   * No start writes one now: such a record loads as ended, and the pane matches it to a card's `bgId`.
+   */
   job?: string
-  /** Which Claude Code config folder the job is in, as a digest of its path: each has sessions of its own. */
+  /** Unused: which Claude Code config folder an old record's job was in, as a digest. Nothing reads it, and the loader keeps it so that such a record still loads. */
   config?: string
   /** The id an ACP member's agent gave its session, which a resume opens again (docs/spec/0041-brigade-resume-acp-member.md, S3). For Codex it is also the chat the owner can open, which belongs to the member, not to a lead. */
   session?: string
-  /** A Claude Code member started with the hooks that hand it its inbox (docs/spec/0042-brigade-inbox-for-every-member.md, S5). One started before has none. */
+  /** Unused: a Claude Code member started with the inbox hooks before the move to ACP (docs/spec/0042-brigade-inbox-for-every-member.md, S5). Nothing reads it, and the loader keeps it so that such a record still loads. */
   inbox?: true
   request?: Request
   answered: Answered[]

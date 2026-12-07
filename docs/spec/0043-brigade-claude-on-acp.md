@@ -374,8 +374,10 @@ hooks (P6), and anything on macOS or Linux.
    settings in the terminal and desktop pane, as a Codex card's do.
 4. **The head chef.** `SKILL.md`, its references and its contract describe one
    start for every harness: no `claude --bg`, no job id, no `claude attach`, no
-   `claude agents`, and `send` reaches a Claude Code member. The contract's
-   version goes up, and `athanor run scan` runs on the skill.
+   `claude agents`, and `send` reaches a Claude Code member. `athanor run
+   scan` runs on the skill. The contract's version goes up in the pull
+   request, to 2.42.0; the plugin's goes up with the release label at the
+   merge (the lead's pick, decision 721).
 5. **The quiet note, the send reminder and `send.ts`** treat a Claude Code
    member as they treat a Codex member, from its dispatch record.
 
@@ -610,8 +612,9 @@ Stacked pull requests, bottom first; each keeps `athanor run check` green.
    job-id stop; with GRIM-105 on main, the inbox's Claude hooks too.
 3. **The mod and the pane** (S7.1 to S7.3, S7.5). Claim 11.
 4. **The head chef and the docs** (S7.4, S9.3 to S9.5, S9.7): the skill, its
-   contract, `docs/security/`, and the notes in specs 0017, 0031 and 0033
-   that point here. Claim 12.
+   contract, `docs/security/`, and the notes in specs 0017, 0031, 0033 and
+   0042 that point here. Claim 12. The contract's version goes up in its pull
+   request; the plugin's goes up with the release label at the merge.
 
 Each ticket's base is the branch of the one before: 1b on 1, 2 on 1b, 3 on 2, 4 on 3.
 Tickets 3 and 4 may be built while 2 is still open, on 1's branch, and are

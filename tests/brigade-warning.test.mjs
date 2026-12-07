@@ -19,10 +19,10 @@ if (major < 24) {
 
 const { TITLE, RISKS, ALSO, WORDING, versionOf, isAcknowledged } = await import('../brigade/warning-text.ts');
 
-test("the warning's wording is pinned as the head-chef contract gives it at 2.11.0", () => {
+test("the warning's wording is pinned as the head-chef contract gives it at 2.42.0", () => {
   assert.equal(TITLE, 'Head chef is on. Two things to know:');
   assert.deepEqual(RISKS, [
-    'Every background session it starts is on Remote Control, so any device signed in to your account can read and drive it.',
+    'Every background session it starts asks for Remote Control, so any device signed in to your account can read and drive it.',
     'Those sessions trust any message that claims to come from it, and any comment on their issue made as you.',
   ]);
   assert.equal(

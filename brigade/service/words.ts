@@ -340,7 +340,7 @@ export const FAILED = {
   start: 'the harness did not start it',
   abandoned: 'the call was interrupted before the harness started it',
   // These two are of records from before the move to ACP (docs/spec/0043-brigade-claude-on-acp.md, S8), which a start no longer writes.
-  claude: 'Not started: claude did not run, did not exit 0, or printed no job id. It may have started: tell the owner, who can check `claude agents`, and retry nothing.',
+  claude: 'Not started: a start from before Claude Code members moved to ACP did not say it started. It may have started as a background session outside the brigade: tell the owner, and retry nothing.',
   none: 'claude did not start it: no session, worktree or branch with its name exists',
   signIn: 'the harness did not start it: the owner may have to sign in to it',
   model: 'its harness does not offer that model',
@@ -582,7 +582,7 @@ const AGAIN_ELSEWHERE = 'Its worktree and branch stay, so start it again under a
 export const FAILED_NEXTS = {
   start: 'Start it again, and tell the owner when it fails again.',
   abandoned: 'Start it again.',
-  claude: 'Tell the owner, who can check `claude agents`, and retry nothing.',
+  claude: 'Tell the owner, who can look for it among their Claude Code sessions, and retry nothing.',
   none: 'Start it again.',
   signIn: 'Ask the owner to sign in to the harness, then start it again.',
   model: AGAIN_ELSEWHERE,
