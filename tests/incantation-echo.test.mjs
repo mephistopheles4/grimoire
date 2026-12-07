@@ -183,13 +183,15 @@ test('claim 9: the pumped player starts ffplay on the first mic frame', () => {
 test('claim 9: the pumped player runs the lead ahead of the mic from the first frame on', async () => {
   const written = [];
   const child = fakeChild(d => written.push(d));
-  const player = makeStreamPlayer({ ffplay: 'ffplay', exists: always, spawn: () => child, timers: false, leadMs: 300 });
+  // A mic's frames come 30 ms apart; all at one moment they are a burst, whose excess is not written (GRIM-294).
+  let t = 0;
+  const player = makeStreamPlayer({ ffplay: 'ffplay', exists: always, spawn: () => child, timers: false, leadMs: 300, now: () => t });
   player.play(wav(new Array(24000).fill(1000), OUT_RATE));
   player.pump(30);
   const bytes = () => written.reduce((n, d) => n + d.length, 0);
   await new Promise(r => setImmediate(r));
   assert.equal(bytes(), ((330 * OUT_RATE) / 1000) * 2, 'the first frame writes the frame and the 300 ms lead');
-  for (let i = 0; i < 10; i++) player.pump(30);
+  for (let i = 0; i < 10; i++) (t += 30), player.pump(30);
   await new Promise(r => setImmediate(r));
   assert.equal(bytes(), ((630 * OUT_RATE) / 1000) * 2, 'each frame after adds exactly its length, so the lead holds');
   player.close();
@@ -513,9 +515,11 @@ test('0012 claim 7: with no output at all each line settles failed once', async 
 test('0012 claims 2 and 8: the Windows watcher\'s words reach the player, and the reference is the capture\'s only while it holds what is sounding', async () => {
   const feed = new RefFeed();
   const kids = [];
+  let t = 0; // each frame moves it 30 ms, as a mic does
   const output = makeOutput({
     refFeed: feed,
     ffplay: 'ffplay',
+    now: () => t,
     home: HOME,
     platform: 'win32',
     env: ENV,
@@ -532,6 +536,7 @@ test('0012 claims 2 and 8: the Windows watcher\'s words reach the player, and th
   // One frame: ffplay says it pulls, the capture sends 9s, and the player's line is 5s.
   const frame = async () => {
     feed.clear();
+    t += 30;
     output.stream.pump(30);
     kids.at(-1).stderr.write(statsLine('1.00', 0));
     script.stdout.write(Buffer.from(new Int16Array(480).fill(9).buffer));
@@ -546,6 +551,7 @@ test('0012 claims 2 and 8: the Windows watcher\'s words reach the player, and th
   await word('closed');
   assert.equal(output.loopback.active, false);
   feed.clear();
+  t += 30;
   output.stream.pump(30);
   assert.deepEqual([...new Set(feed.buf)], [5], 'the player\'s samples while nothing is captured');
   await word('open');

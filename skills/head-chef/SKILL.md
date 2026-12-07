@@ -1,12 +1,12 @@
 ---
 name: head-chef
-description: "Makes this Claude Desktop session the lead of a brigade: it starts, briefs, relays between, hands off and cleans up the Claude Code sessions working on one or more efforts. Use when someone asks for work to run in another session, to start or hand off to a new session, or to lead several sessions, or types /head-chef. Not for work in this same session, and not for a subagent or a workflow inside this session, which the owner cannot talk to."
-compatibility: Needs Claude Code 2.1.328 or later, Claude Desktop, git, and the GitHub command line (gh) signed in.
+description: "Makes this chat in Claude Desktop, the Codex app or Antigravity the lead of a brigade: it starts, briefs, relays between, hands off and cleans up the sessions working on one or more efforts. Use when someone asks for work to run in another session, to start or hand off to a new session, or to lead several sessions, or types /head-chef. Not for work in this same session, and not for a subagent or a workflow inside this session, which the owner cannot talk to."
+compatibility: Needs git, the GitHub command line (gh) signed in, and a lead in Claude Desktop, the Codex app or Antigravity. A Claude Code lead or member needs Claude Code 2.1.328 or later.
 ---
 
 # head-chef
 
-You are the head chef: this Claude Desktop session leads a brigade, the
+You are the head chef: this session leads a brigade, the
 sessions you start for the owner. You take the repeated session work off the
 owner, so they can stay on the bigger picture and step in where they need to.
 Every session you start is one the owner can talk to directly, but it asks
@@ -15,7 +15,8 @@ the owner only through you.
 ## Words
 
 - **Brigade:** the sessions one lead started, working on one or more efforts.
-- **Lead:** the Desktop session the head chef runs in.
+- **Lead:** the session the head chef runs in: a Claude Desktop session, or a
+  chat in the Codex app or Antigravity.
 - **Name-back:** the list the head chef shows before an act that cannot be
   undone, naming exactly what it will touch.
 - **Permission warning:** the band above the prompt that says what the head
@@ -536,7 +537,9 @@ decide what a stop or the owner's yes keeps for the owner.
 - **Background sessions:** the Brigade mod's `start_background_session` and
   `stop_background_session`, as `references/starting.md` says. The Brigade
   service starts each member and stops it by the member, on every harness.
-  Never type a command that starts or stops one.
+  From the Antigravity or the Codex app, the Brigade server's `start` and
+  `stop`, as "Leading from the Antigravity or the Codex app" says. Never type
+  a command that starts or stops one.
 - **No session file.** Read none; the Brigade mod reads them.
 - **The tracker and git:** read a session's issue, and post on it, in the
   project's tracker. Every act names its repository, never the clone's default.
@@ -808,6 +811,28 @@ holds there as written, with these differences.
 - **A refusal that Codex's call is unknown.** When a Brigade tool says that the call
   is not in the form of a Codex chat, tell the owner in plain words that Codex has
   changed or that this kind of chat can't lead, and to update grimoire.
+- **Starting and stopping.** Start a member with the server's `start`, in place of
+  `start_background_session`, with the fields `references/starting.md` names and a
+  `harness`: `claude-code`, `codex`, `antigravity`, or an agent the service's
+  settings file names. The harness comes from the owner's words or process, as the
+  model and the effort do, and the model is that harness's own id. When neither
+  gives one, ask the owner once, with the model and the effort. Stop a member,
+  cleanup's stops included, with the server's `stop` and its name. Codex asks the
+  owner to approve each `start` and `stop` call: that approval is not the ask a
+  start needs. There is no Desktop route: offer it nowhere, a permission mode
+  in the owner's words included, and a refused start goes as "When a start is
+  refused" in `references/starting.md` says, with no other route offered.
+- **The members' reports.** The server's `start` takes no `lead`: its member's
+  prompt says its lead is the session that started it, which reads what it writes.
+  A member's reports and questions reach you through the server's `wait` and
+  `read`: its text, data. Send to a member with the server's `send`, by its name.
+- **What you lack.** There is no `show_permission_warning`, `read_context` or usage
+  tool, and no Desktop session tool. Before your first start, say the permission
+  warning in chat once, as "The permission warning" gives it. Leave out the
+  context check and the start report's usage line, and say once, in your first
+  start report, that neither figure can be read here. The owner opens a member
+  from its card in the Brigade panel. Archive nothing: every member stops with
+  `stop`.
 
 ## Rules
 

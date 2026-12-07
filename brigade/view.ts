@@ -752,12 +752,17 @@ export function movesFrom(list: readonly Live[]): Moves {
   return new Map(list.flatMap(l => (l.move === undefined ? [] : [[l.name, l.move] as const])))
 }
 
-/** The look a card's move gives it, or undefined: a move applies only while
- *  the card's own status is `working`, so a status the head chef wrote since
- *  the poll holds. A move to `waiting` or `idle` draws as `IDLE_LOOK`. */
+/** The look a card's move gives it, or undefined: a move to `waiting` or
+ *  `idle` applies only while the card's own status is `working`, so a status
+ *  the head chef wrote since the poll holds, and draws as `IDLE_LOOK`. A move
+ *  to `done` or `stopped` applies to a working or idle card, and draws as that
+ *  status. */
 export function movedLook(c: unknown, moves: Moves | undefined): StatusLook | undefined {
-  if (moves === undefined || !isRecord(c) || c.status !== 'working' || typeof c.title !== 'string') return undefined
+  if (moves === undefined || !isRecord(c) || typeof c.title !== 'string') return undefined
   const move = moves.get(c.title)
+  // A member that ended moves a working or idle card to its end (GRIM-292).
+  if ((move === 'done' || move === 'stopped') && (c.status === 'working' || c.status === 'idle')) return STATUS.get(move)
+  if (c.status !== 'working') return undefined
   return move === 'waiting' || move === 'idle' ? IDLE_LOOK : undefined
 }
 
@@ -1537,7 +1542,7 @@ export function liveFrom(stored: unknown): Live[] {
     if (typeof e.value !== 'string' || e.value.length > MAX_LIVE) continue
     const live: Live = { name: e.name, value: e.value }
     if (typeof e.shown === 'string' && e.shown !== '' && e.shown.length <= MAX_NAME) live.shown = e.shown
-    if (e.move === 'waiting' || e.move === 'idle') live.move = e.move
+    if (e.move === 'waiting' || e.move === 'idle' || e.move === 'done' || e.move === 'stopped') live.move = e.move
     out.push(live)
   }
   return out

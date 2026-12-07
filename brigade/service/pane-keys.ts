@@ -74,7 +74,9 @@ export function openPaneKeys({ folder, members }: { folder: string; members: Pic
     for (const id of own.views.keys()) if (!items.some(item => item.id === id)) own.views.delete(id)
     // With the key, each item gets a nonce for its Show input, the same one until it is used.
     if (own.key) for (const { id } of items) if (!own.views.has(id)) own.views.set(id, fresh())
-    return { hasKey: own.key !== undefined, items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })) }
+    // The ids of this connection's own members, so the pane draws the members the panel draws (GRIM-292).
+    const ids = members.ofConnection(who.connection).own.map(({ id }) => id)
+    return { hasKey: own.key !== undefined, items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })), own: ids }
   }
 
   /** One input whole, with a fresh nonce for a press on it. Only the key opens it: the list holds no
