@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const { chatLink, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } = await import('../brigade/dispatch.ts');
+const { chatLink, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder, scopedMembers } = await import('../brigade/dispatch.ts');
 const { openFiles } = await import('../brigade/service/files.ts');
 
 const NOW = Date.now();
@@ -152,4 +152,34 @@ test("a roster card takes its member's state when no session file can give one, 
   // The service runs a Claude Code member as any other (docs/spec/0043-brigade-claude-on-acp.md, S7.3).
   assert.deepEqual(said('claude'), { value: 'not answering' });
   assert.equal(memberWord(members.find(m => m.name === 'claude'), NOW), 'not answering');
+});
+
+test('GRIM-292: a working or idle card whose member ended moves to that end, as the panel groups it (spec 0032, S3.3 pick 3)', async () => {
+  save({ name: 'ended', state: 'done' });
+  save({ name: 'halted', state: 'stopped' });
+  const { members } = await load();
+  const said = (title, status) => liveOf({ title, status }, members, NOW);
+  assert.deepEqual(said('ended', 'working'), { value: 'done', move: 'done' });
+  assert.deepEqual(said('ended', 'idle'), { value: 'done', move: 'done' });
+  assert.deepEqual(said('halted', 'idle'), { value: 'stopped', move: 'stopped' });
+  // A card already finished keeps its own status.
+  assert.deepEqual(said('ended', 'done'), { value: 'done' });
+  assert.deepEqual(said('halted', 'done'), { value: 'stopped' });
+});
+
+test('GRIM-292: the pane keeps the members the panel keeps: its own, and one left behind that a card is about; with no list yet, all', async () => {
+  const mine = save({ name: 'mine' });
+  save({ name: 'other', lead: 'c-other' });
+  const left = save({ name: 'carded', leadGone: true, state: 'done' });
+  save({ name: 'stray', leadGone: true, state: 'done' });
+  const { members } = await load();
+  assert.equal(members.find(m => m.name === 'carded').leadGone, true);
+  assert.equal('leadGone' in members.find(m => m.name === 'mine'), false);
+  const cards = [{ title: 'carded' }];
+  assert.deepEqual(scopedMembers(cards, members, new Set([mine.id]), NOW).map(m => m.id), [mine.id, left.id]);
+  assert.equal(scopedMembers(cards, members, undefined, NOW), members);
+  // What the pane then draws: the two counts the panel draws, not the other lead's or the stray.
+  const scoped = scopedMembers(cards, members, new Set([mine.id]), NOW);
+  assert.deepEqual(memberCards(cards, scoped, NOW).map(({ member }) => member.name), ['mine']);
+  assert.deepEqual(liveOf({ title: 'carded', status: 'idle' }, scoped, NOW), { value: 'done', move: 'done' });
 });

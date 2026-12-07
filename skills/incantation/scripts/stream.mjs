@@ -72,6 +72,12 @@ const GAP_MS = 100;
 const FULL_KB = 92;
 // How long an output may take to open, and a line may stay undecided past its end.
 const WAIT_MS = 3000;
+// How far past the lead the audio waiting in ffplay may run (GRIM-294). A mic that stalls and then
+// hands over what it held in one burst (a phone's on a busy network, a busy listener's) pumps the
+// stalled time all at once, after the output already played it as silence. Written, it would wait in
+// ffplay for good, and every later line would sound that much after the levels drawn for it.
+// A mic clock that runs fast against the wall clock trims a little silence the same way.
+const SLACK_MS = 150;
 
 /** The session's player. `play(wav, heard)` queues a line and returns { done, stop }
  *  like the old player. `heard` is what sounds and `wav`, of the same length, is
@@ -98,6 +104,9 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   const lines = [];
   const t0 = now();
   let written = 0; // samples at OUT_RATE of stream time used since t0
+  // When this ffplay, playing in real time, runs out of what it was given: the clock time, or null
+  // before its first write. It knows nothing of ffplay's own start, so it never counts more waiting than there is.
+  let playsTill = null;
   let released = 0; // of those, handed to onWrite as due to play
   const pending = [];
   const finishing = new Set();
@@ -155,6 +164,7 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   // that is in use once the mic is open. On macOS, opening a Bluetooth headset's
   // mic switches its output, and an ffplay started before that played nothing.
   const start = () => {
+    playsTill = null;
     const f = { child: null, from: now(), fed: !everStarted, pulled: false, printed: false, noStats: false, waiting: 0, low: 0, lowAt: 0, roseAt: 0, readAt: 0 };
     cur = f;
     try {
@@ -192,8 +202,20 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
   // Writes the stream up to `at()` plus the lead.
   const tick = () => {
     if (dead) return;
-    const due = Math.floor(((at() + leadMs) * OUT_RATE) / 1000) - written;
+    let due = Math.floor(((at() + leadMs) * OUT_RATE) / 1000) - written;
     if (due <= 0) return;
+    // A burst that would put more than the lead and the slack in front of the speaker passes as
+    // stream time not written: the output played it as silence while the mic was still. A line keeps
+    // its every sample; it comes on as the burst ends. The reference gets that silence too.
+    const t = now();
+    const waiting = playsTill === null ? 0 : Math.max(0, Math.floor(((playsTill - t) * OUT_RATE) / 1000));
+    const skip = Math.min(due, waiting + due - Math.floor(((leadMs + SLACK_MS) * OUT_RATE) / 1000));
+    if (cur?.fed && skip > 0) {
+      written += skip;
+      pending.push(new Int16Array(skip));
+      due -= skip;
+      if (due <= 0) return;
+    }
     checkOpen(cur);
     if (stale && !lineStarted()) {
       const old = cur;
@@ -221,7 +243,10 @@ export function makeStreamPlayer({ ffplay, cwd, spawn = nodeSpawn, exists = exis
       }
     }
     written += due;
-    if (cur?.fed) cur.child.stdin.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
+    if (cur?.fed) {
+      cur.child.stdin.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
+      playsTill = Math.max(playsTill ?? t, t) + (due * 1000) / OUT_RATE;
+    }
     // The reference gets each sample when it is due to play, not when it is
     // written ahead: written ahead, it ran the lead's length early.
     pending.push(ref);

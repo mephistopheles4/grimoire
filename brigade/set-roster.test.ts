@@ -1947,13 +1947,13 @@ for (const surface of SURFACES) {
     const text = await groupsOf(m)
     const at = (s: string) => text.indexOf(s)
     // Working holds work-one, need-one and need-two (3), in roster order; Waiting on you counts the one to-do.
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
     expect(text.includes('▾ Waiting on you 1')).toBe(true)
-    expect(at('▾ Working 3')).toBeLessThan(at('work-one'))
+    expect(at('▾ Working and idle 3')).toBeLessThan(at('work-one'))
     expect(at('work-one')).toBeLessThan(at('need-one'))
     expect(at('need-one')).toBeLessThan(at('need-two'))
     expect(at('▾ Waiting on you 1')).toBeLessThan(at('look at it'))
-    expect(at('look at it')).toBeLessThan(at('▾ Working 3'))
+    expect(at('look at it')).toBeLessThan(at('▾ Working and idle 3'))
     expect((await groupText(m, 'Waiting on you')).includes('need-one')).toBe(false)
   })
 }
@@ -2010,8 +2010,8 @@ for (const surface of SURFACES) {
     // The tree was drawn, not refused: its section bars are there, in order.
     const at = (s: string) => text.indexOf(s)
     expect(text.startsWith('▾ Waiting on you 0')).toBe(true)
-    expect(at('▾ Waiting on you 0')).toBeLessThan(at('▾ Working 3'))
-    expect(at('▾ Working 3')).toBeLessThan(at('work-one'))
+    expect(at('▾ Waiting on you 0')).toBeLessThan(at('▾ Working and idle 3'))
+    expect(at('▾ Working and idle 3')).toBeLessThan(at('work-one'))
     expect(at('work-one')).toBeLessThan(at('need-one'))
     expect(at('need-one')).toBeLessThan(at('need-two'))
     expect(at('need-two')).toBeLessThan(at('▸ Done and stopped 2'))
@@ -2097,14 +2097,14 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-working' })
     const text = await groupsOf(m)
-    expect(text.includes('▸ Working 3')).toBe(true)
+    expect(text.includes('▸ Working and idle 3')).toBe(true)
     expect(text.includes('work-one')).toBe(false)
     expect(text.includes('need-one')).toBe(false)
     expect(text.includes('▾ Waiting on you 0')).toBe(true)
     await m.press({ key: 'grp-waiting' })
     const both = await groupsOf(m)
     expect(both.includes('▸ Waiting on you 0')).toBe(true)
-    expect(both.includes('▸ Working 3')).toBe(true)
+    expect(both.includes('▸ Working and idle 3')).toBe(true)
   })
 
   test(`${surface}: Done and stopped starts folded each time the pane opens`, async ($, on) => {
@@ -2121,7 +2121,7 @@ for (const surface of SURFACES) {
     await w.clock.settle()
     const text = await groupsOf(m)
     expect(text.includes('▸ Done and stopped 2')).toBe(true)
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
   })
 
   test(`${surface}: a second /brigade while the pane is open folds Done and stopped too`, async ($, on) => {
@@ -2203,7 +2203,7 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-finished' })
     const text = await textOf(m)
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
     expect(text.includes('▾ Done and stopped 2')).toBe(true)
     expect(text.includes('odd-')).toBe(false)
     expect(text.includes('__proto__')).toBe(false)
@@ -4623,7 +4623,7 @@ test('desktop, C8: counts, the strip and the heading agree with what a waiting d
   await act(m, 'desktop', 'dismiss-0-asker')
   const text = await textOf(m)
   expect(text.startsWith('2 sessions')).toBe(true)
-  expect(text.includes('▾ Working 2')).toBe(true)
+  expect(text.includes('▾ Working and idle 2')).toBe(true)
   expect(text.includes('◐ 1 working  ○ 1 idle')).toBe(true)
 })
 
@@ -4962,7 +4962,8 @@ for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`#560 C5 ${surface}: a roster planted in plugin state, past the file check, with a hostile link draws no link button and no Link, so there is nothing to press`, async ($, on) => {
-    const HOSTILE = { cards: [], todos: [{ id: 't1', text: 'Look', link: 'https://github.com.evil.example/o/r/pull/18' }, { id: 't2', text: 'Look', link: 7 }] }
+    // Spec 0047: a look-alike host is a plain link now, drawn host first; userinfo is refused by every rule.
+    const HOSTILE = { cards: [], todos: [{ id: 't1', text: 'Look', link: 'https://github.com@evil.example/o/r/pull/18' }, { id: 't2', text: 'Look', link: 7 }] }
     await grouped(on, $, { cards: [], todos: [] }, (key, value) => (key === 'roster' ? HOSTILE : value))
     const m = await mountOn($, surface)
     const all = await nodes(m)
@@ -5036,23 +5037,26 @@ test('#567 C2: the registered set_roster schema takes the anchored shapes by the
   await start($)
   await brigade($)
   const link = w.schemas.get('set_roster').properties.todos.items.properties.link
-  expect(link.maxLength).toBe(210)
+  expect(link.maxLength).toBe(400)
   // The engine's validators may read a pattern with or without the unicode flag.
   for (const flags of ['', 'u']) {
     const re = new RegExp(link.pattern, flags)
     for (const ok of [COMMENT_LINK, PR_COMMENT_LINK, REVIEW_LINK, REVIEW_COMMENT_LINK, ISSUE_LINK, PR_LINK]) expect(re.test(ok), `${flags} ${ok}`).toBe(true)
-    for (const bad of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x', 'https://github.com/o/r/pull/1#issuecomment-5#issuecomment-6']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
+    // Spec 0047: each of these is no GitHub link, but a whole https address, so the schema takes it as a plain link.
+    for (const plain of ['https://github.com/o/r/issues/1#issuecomment-0', 'https://github.com/o/r/issues/1#pullrequestreview-5', 'https://github.com/o/r/pull/1#x', 'https://github.com/o/r/pull/1#issuecomment-5#issuecomment-6']) expect(re.test(plain), `${flags} ${plain}`).toBe(true)
+    for (const bad of ['https://github.com/o/r/pull/1#issuecomment-5 ', 'http://github.com/o/r/pull/1', 'https://user@github.com/o/r/pull/1']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
   }
   const r = await call($, { cards: [], todos: ANCHORED.todos })
   expect(r.ok).toBe(true)
   expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual(ANCHORED.todos.map(t => t.link))
-  // The one named exception: the pattern takes `..` in the name, and the tool's check (parseLink) refuses it.
+  // The pattern takes `..` in the name and parseLink refuses it as a GitHub link; since spec 0047 the whole
+  // address is a plain link, so the tool keeps it, and the pane draws it host first, with no pill.
   expect(new RegExp(link.pattern).test('https://github.com/o/a..b/issues/1')).toBe(true)
   const dots = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/a..b/issues/1' }] })
-  expect(dots.ok).toBe(false)
-  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/r/issues/1#issuecomment-0' }] })
+  expect(dots.ok).toBe(true)
+  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://github.com/o/r/issues/1#issuecomment-0 ' }] })
   expect(refused.ok).toBe(false)
-  expect(refused.text).toContain('link is not a github.com issue, pull request or comment link, or a Linear identifier')
+  expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
   expect(refused.text).not.toContain('issuecomment-0')
 })
 
@@ -5082,19 +5086,19 @@ test('the-pact#580 C1: the schema takes a Linear identifier and the tool keeps i
   await start($)
   await brigade($)
   const link = w.schemas.get('set_roster').properties.todos.items.properties.link
-  expect(link.maxLength).toBe(210)
+  expect(link.maxLength).toBe(400)
   for (const flags of ['', 'u']) {
     const re = new RegExp(link.pattern, flags)
     for (const ok of ['PACT-12', 'GRIM-1', 'A1B2C3D4E5-987654321', PR_LINK, ISSUE_LINK]) expect(re.test(ok), `${flags} ${ok}`).toBe(true)
-    for (const bad of ['pact-12', 'PACT-', 'PACT-012', 'PACT-12 ', 'ABCDEFGHIJK-1', 'PACT-1234567890', 'https://linear.app/acme/issue/PACT-12']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
+    for (const bad of ['pact-12', 'PACT-', 'PACT-012', 'PACT-12 ', 'ABCDEFGHIJK-1', 'PACT-1234567890', 'linear.app/acme/issue/PACT-12']) expect(re.test(bad), `${flags} ${bad}`).toBe(false)
   }
   const ok = await call($, LINEAR_TODOS)
   expect(ok.ok).toBe(true)
   expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual(['PACT-12', 'GRIM-3', undefined])
-  for (const bad of ['pact-12', 'PACT-012', 'https://linear.app/acme/issue/PACT-12']) {
+  for (const bad of ['pact-12', 'PACT-012', 'linear.app/acme/issue/PACT-12']) {
     const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: bad }] })
     expect(refused.ok).toBe(false)
-    expect(refused.text).toContain('link is not a github.com issue, pull request or comment link, or a Linear identifier')
+    expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
     expect(refused.text).not.toContain(bad)
   }
 })
@@ -5157,6 +5161,79 @@ test('the-pact#580 C3: a slug read that fails draws plain label text and runs no
   expect(visitKeys(all)).toEqual([])
   expect(await textOf(m)).toContain('PACT-12')
   expect(w.procs).toEqual([])
+})
+
+// --- spec 0047, claims 4 and 6: a plain https link draws with its host first and opens on a press ---
+
+const PLAIN_TODOS = {
+  cards: [],
+  todos: [
+    { id: 't1', text: 'Read the ticket', link: 'https://example.atlassian.net/browse/ABC-12' },
+    { id: 't2', text: 'Read the issue', link: 'https://gitlab.com/group/sub/project/-/issues/4' },
+  ],
+}
+const PLAIN_ADDRESS = 'https://example.atlassian.net/browse/ABC-12'
+const PLAIN_ADDRESS_2 = 'https://gitlab.com/group/sub/project/-/issues/4'
+
+test('spec 0047, claim 4: set_roster keeps a Jira and a GitLab link; a refused link fails the call and is never echoed', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await brigade($)
+  const ok = await call($, PLAIN_TODOS)
+  expect(ok.ok).toBe(true)
+  expect(JSON.parse(w.text(FILE) ?? 'null').todos.map((t: any) => t.link)).toEqual([PLAIN_ADDRESS, PLAIN_ADDRESS_2])
+  // One refusal shows the tool passes it on without the value; the roster rules test holds every kind of bad link.
+  const refused = await call($, { cards: [], todos: [{ id: 't1', text: 'x', link: 'https://u@jira.example/x' }] })
+  expect(refused.ok).toBe(false)
+  expect(refused.text).toContain('link is not an https address, a GitHub link or a tracker key')
+  expect(refused.text).not.toContain('jira.example')
+})
+
+test('spec 0047, claim 6 desktop: a plain link draws a press button keyed by place, id and a digest of its address, labelled with its host first', async ($, on) => {
+  const w = await grouped(on, $, PLAIN_TODOS)
+  withSlug(w, undefined)
+  const m = await mountOn($, 'desktop')
+  const all = await nodes(m)
+  expect(visitKeys(all)).toEqual([visitKey(0, 't1', PLAIN_ADDRESS), visitKey(1, 't2', PLAIN_ADDRESS_2)])
+  expect(all.some(n => n.type === 'Link')).toBe(false)
+  const text = await textOf(m)
+  expect(text).toContain('example.atlassian.net/browse/ABC-12')
+  expect(text).toContain('gitlab.com/group/sub/project/-/issues/4')
+})
+
+test('spec 0047, claim 4 desktop: a look-alike of github.com draws as a plain link with its whole host first, and no pill', async ($, on) => {
+  const lookAlike = 'https://github.com.evil.example/o/r/pull/18'
+  await grouped(on, $, { cards: [], todos: [{ id: 't1', text: 'Look', link: lookAlike }] })
+  const m = await mountOn($, 'desktop')
+  const all = await nodes(m)
+  // A pull request pill would key its press by the rebuilt github.com address; this one keys the look-alike's own.
+  expect(visitKeys(all)).toEqual([visitKey(0, 't1', lookAlike)])
+  expect(await textOf(m)).toContain('github.com.evil.example/o/r/pull/18')
+})
+
+for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
+  test(`spec 0047, claim 6 ${surface}: a plain link draws as the engine's Link on its checked address`, async ($, on) => {
+    const w = await grouped(on, $, PLAIN_TODOS)
+    const m = await mountOn($, surface)
+    const all = await nodes(m)
+    expect(visitKeys(all)).toEqual([])
+    expect(all.filter(n => n.type === 'Link').map(l => l.props.href)).toEqual([PLAIN_ADDRESS, PLAIN_ADDRESS_2])
+    expect(w.procs).toEqual([])
+  })
+}
+
+// A press drawn for another address is the view's visitPlain test (tests/brigade-view.test.mjs): the engine
+// takes no press of a button it did not draw.
+test('spec 0047, claim 6 desktop: pressing a plain link runs the host opener with exactly its address', async ($, on) => {
+  const w = await grouped(on, $, PLAIN_TODOS)
+  const m = await mountOn($, 'desktop')
+  await nodes(m)
+  await m.press({ key: visitKey(0, 't1', PLAIN_ADDRESS) })
+  expect(w.procs).toEqual([['explorer.exe', PLAIN_ADDRESS]])
+  expect(w.ghCalls).toEqual([])
+  expect(w.toasts).toEqual([])
+  await m.press({ key: visitKey(1, 't2', PLAIN_ADDRESS_2) })
+  expect(w.procs).toEqual([['explorer.exe', PLAIN_ADDRESS], ['explorer.exe', PLAIN_ADDRESS_2]])
 })
 
 test('the-pact#580 C4 desktop: pressing a Linear link runs the host opener with exactly the built address and nothing else, and shows no toast on a finished run', async ($, on) => {
@@ -5546,7 +5623,7 @@ for (const surface of SURFACES) {
     await call($, { cards: ALL.cards.map(c => (c.title === 'work-one' ? { ...c, status: 'idle' } : c)), todos: [] })
     await w.clock.settle()
     const text = await textOf(m)
-    expect(text.includes('▾ Working 3')).toBe(true)
+    expect(text.includes('▾ Working and idle 3')).toBe(true)
     expect(text.indexOf('▾ Working')).toBeLessThan(text.indexOf('work-one'))
   })
 
@@ -5688,7 +5765,7 @@ for (const surface of SURFACES) {
     const m = await mountOn($, surface)
     await m.press({ key: 'grp-working' })
     const text = await textOf(m)
-    expect(text.includes('▸ Working 3 · 3 reports')).toBe(true)
+    expect(text.includes('▸ Working and idle 3 · 3 reports')).toBe(true)
     expect(text.includes('▾ Waiting on you 0')).toBe(true)
     expect(text.includes('Waiting on you 0 ·')).toBe(false)
   })
@@ -5825,7 +5902,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       for (const one of wanted) expect([one, text.includes(one)]).toEqual([one, true])
       return text
     }
-    const text = await draws('4 sessions', 'Working 4', 'acp-alone', 'some-agent · o/r · ISSUE-7', 'Antigravity · ')
+    const text = await draws('4 sessions', 'Working and idle 4', 'acp-alone', 'some-agent · o/r · ISSUE-7', 'Antigravity · ')
     expect(text.split('Claude Code · ').length).toBe(3)
     expect(text.split('acp-carded').length).toBe(2)
     // The member with a record and no session file takes its state from the record, and moves as a waiting one.
@@ -5835,13 +5912,13 @@ for (const surface of ['terminal', 'desktop'] as const) {
     putRecord(w, 3, { name: 'acp-alone', harness: 'some-agent', state: 'done' })
     await w.clock.advance(10000)
     await w.clock.settle()
-    await draws('Working 3', 'Done and stopped 1')
+    await draws('Working and idle 3', 'Done and stopped 1')
     expect(`${text}${JSON.stringify(w.states)}`.includes('SECRET')).toBe(false)
 
     w.put(`${SERVICE_RECORDS}${SEP}${'4'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
     await w.clock.advance(10000)
     await w.clock.settle()
-    await draws("Cannot read the Brigade service's records.", 'Working 3')
+    await draws("Cannot read the Brigade service's records.", 'Working and idle 3')
   })
 }
 
@@ -5859,7 +5936,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await brigade($)
     await w.clock.settle()
     const m = await mountOn($, surface)
-    expect((await textOf(m)).includes('Working 3')).toBe(true)
+    expect((await textOf(m)).includes('Working and idle 3')).toBe(true)
     const drawn = (await m.findAll({})) as Drawn[]
     const marks = (glyph: string) => drawn.filter(n => n.type === 'Text' && n.text === glyph && n.props.color === 'suggestion').length
     // The terminal draws the status glyph on every card; a desktop draws the circle on every card.
@@ -6071,6 +6148,46 @@ const awayPane = async (on: On, $: any, surface: 'terminal' | 'desktop') => {
 }
 const BUSY = ['busy-card', 'busy-alone']
 
+test('GRIM-292 C1 and C6: a working card whose member is done counts under Done and stopped, and Dismiss all takes it too', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card'), card('ended-card')], todos: [] }) } })
+  })
+  putRecord(w, 1, { name: 'ended-card', harness: 'some-agent', state: 'done' })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  await w.clock.advance(10000)
+  await w.clock.settle()
+  const text = await textOf(m)
+  expect([text.includes('Working and idle 1'), text.includes('Done and stopped 1')]).toEqual([true, true])
+  await m.press({ key: 'grp-finished' })
+  await m.press({ key: 'dismissall' })
+  expect((await textOf(m)).includes('ended-card')).toBe(false)
+  expect(JSON.parse(w.states.filter(([k]) => k === 'dismissed').at(-1)?.[1] ?? '[]')).toEqual(['ended-card'])
+})
+
+test('GRIM-292 C3: once the service lists its own members, the pane draws them and none of another lead\'s', async ($, on) => {
+  const w = world(on, w => {
+    w.dirs(BRIGADE)
+    w.dirs(SERVICE_RECORDS)
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('busy-card')], todos: [] }) } })
+  })
+  w.pane = given => (given.waiting === true ? { hasKey: false, items: [], own: [AWAY_ID(1)] } : 'Refused: no.')
+  putRecord(w, 1, { name: 'mine-alone', harness: 'some-agent', state: 'working' })
+  putRecord(w, 2, { name: 'theirs-alone', harness: 'some-agent', state: 'working', lead: 'OTHER' })
+  await start($)
+  await brigade($)
+  await w.clock.settle()
+  const m = await mountOn($, 'desktop')
+  await w.clock.advance(13000)
+  await w.clock.settle()
+  const text = await textOf(m)
+  expect([text.includes('mine-alone'), text.includes('theirs-alone')]).toEqual([true, false])
+})
+
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`GRIM-170 claims 1 and 5, ${surface}: one press on a finished member's row puts it away, and it is back when it works again and stays when it then ends`, async ($, on) => {
     const { w, m, shown, poll } = await awayPane(on, $, surface)
@@ -6218,7 +6335,7 @@ test('a card finds its session by Desktop id whatever the head chef titled it, a
     await $.session.receive({ origin: { kind: 'peer' }, text: `<cross-session-message from="${from}">\nnews\n</cross-session-message>` })
   }
   expect((await groupText(mounted, 'Working')).includes('news')).toBe(true)
-  expect((await groupsOf(mounted)).includes('Working 4 · 2 reports')).toBe(true)
+  expect((await groupsOf(mounted)).includes('Working and idle 4 · 2 reports')).toBe(true)
   // A card whose Desktop id no file holds is not found, even by a file named like it.
   liveRows(w, [idRow({ hostSessionId: 'local_ffffffff-0000' }), idRow({ name: 'delta', hostSessionId: undefined, sessionId: S2 })])
   await poll(w)
@@ -6270,7 +6387,7 @@ for (const surface of SURFACES) {
     expect(legendOf(nodes)).toBe('◐ 3 working  ○ 1 idle')
     expect(warnMarks(nodes)).toBe(1)
     expect((await groupText(mounted, 'Working')).includes(FULL)).toBe(true)
-    expect(await groupsOf(mounted)).toContain('▾ Working 4')
+    expect(await groupsOf(mounted)).toContain('▾ Working and idle 4')
     if (surface === 'desktop') expect(imageBy(nodes, /^Status:/)?.props.alt).toBe('Status: 3 working, 1 idle')
     else expect(nodes.filter(n => n.type === 'Text' && n.text === '◐').length).toBe(3)
     for (const status of ['busy', 'shell']) {
@@ -6342,7 +6459,7 @@ for (const surface of SURFACES) {
     expect(legendOf(nodes)).toBe('◐ 1 working  ○ 1 idle  ✓ 1 done')
     if (surface === 'desktop') expect(imageBy(nodes, /^Status:/)?.props.alt).toBe('Status: 1 working, 1 idle, 1 done')
     expect(warnMarks(nodes)).toBe(1)
-    expect((await groupsOf(m)).includes('▾ Working 2')).toBe(true)
+    expect((await groupsOf(m)).includes('▾ Working and idle 2')).toBe(true)
     expect((await textOf(m)).toLowerCase().includes('needs you')).toBe(false)
   })
 }

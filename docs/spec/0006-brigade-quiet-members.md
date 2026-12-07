@@ -444,11 +444,15 @@ reads them (AGENTS.md rule: no head-chef contract change). The note still
 holds only checked titles and counts; the `docs/security/brigade.md` rows
 widen from "session" to "session or dispatch record".
 
-**Steered.** The pane draws every member the service on this machine runs
-with no roster card, whichever lead started it, and the watch notes the same
-ones. With two leads on one machine, each is named members the other steers.
-The records name their lead by the service's connection, which the pane
-cannot match to its own session, so this is taken over a missed stop.
+**Steered.** The records name their lead by the service's connection, which
+the pane cannot match to its own session. So the pane once drew every member
+the service on this machine runs with no roster card, whichever lead started
+it, and the watch noted the same ones. Since GRIM-292 the service's list of
+what waits on the owner, which the pane polls every 3 seconds, names the ids
+of the connection's own members. The pane and the watch then keep those, and
+a member left behind that a roster card is about, as the panel does (spec
+0021, S5). Until that list first answers, or with an older service that sends
+no ids, they keep every member, as before.
 
 **Claims.**
 

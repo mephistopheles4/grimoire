@@ -77,6 +77,16 @@ function asks(name, fields = {}) {
   return { id: recordOf(name).request?.id, given };
 }
 
+test('GRIM-292: the list names the ids of this connection\'s own members, and none of another\'s', async () => {
+  await serve();
+  const one = await lead();
+  const two = await lead();
+  await one.call('start', request({ folder, name: 'mine' }));
+  await two.call('start', request({ folder, name: 'theirs' }));
+  assert.deepEqual((await one.pane({ waiting: true })).own, [recordOf('mine').id]);
+  assert.deepEqual((await two.pane({ waiting: true })).own, [recordOf('theirs').id]);
+});
+
 test('claim 17: a connection gets one key, on its first ask, never again; another connection gets its own', async () => {
   await serve();
   const one = await lead();

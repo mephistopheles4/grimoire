@@ -94,11 +94,12 @@ export function lookOf({ word, group, settings, member }) {
 }
 
 /** The Sessions groups' titles, by key, in the order both surfaces draw them
- *  (S3.3, 1).
+ *  (S3.3, 1). The second counts idle cards beside working ones, and says so,
+ *  so its count reads the same on the pane and the panel (GRIM-292).
  *  @type {ReadonlyMap<string, string>} */
 export const SESSION_GROUPS = new Map([
   ['waiting', 'Waiting on you'],
-  ['working', 'Working'],
+  ['working', 'Working and idle'],
   ['finished', 'Done and stopped'],
 ])
 

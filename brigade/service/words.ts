@@ -319,7 +319,7 @@ export const leftToTakeBack = (names: readonly string[]): string =>
 export const RESTART_SAYS = {
   /** Beside `initialize` while a restart waits. */
   waits: (version: string, newer: string | undefined): string =>
-    `A newer version of the Brigade service${newer ? `, ${newer},` : ''} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
+    `A newer ${newer ? `version of the Brigade service, ${newer},` : 'copy of the Brigade service'} is installed, and this one, ${version}, goes on serving: its restart waits until no member is live. The restart tool says what restarting now would end; restart only on the owner's word.`,
   none: (version: string): string => `The Brigade service is version ${version}, and no newer copy of the plugin has asked it to restart. Nothing to restart.`,
   ends: (ending: readonly { name: string; hasUnread: boolean; resumes?: boolean }[], starts: number, open: number): string => {
     const unread = ending.filter(({ hasUnread }) => hasUnread).map(({ name }) => name)
@@ -335,7 +335,7 @@ export const RESTART_SAYS = {
     ].join(' ')
   },
   ask: (version: string, newer: string | undefined, ends: string): string =>
-    `The Brigade service is version ${version}, and ${newer ? `version ${newer}` : 'a newer version'} is installed. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
+    `The Brigade service is version ${version}, and ${newer ? `version ${newer}` : 'a newer copy'} is installed. Nothing restarts until you call restart again with confirm yes. ${ends} Tell the owner this, and confirm only on their own words.`,
   now: (newer: string | undefined, ends: string): string =>
     `The Brigade service restarts now${newer ? ` as version ${newer}` : ''}. ${ends} Your next call reaches the new service.`,
 } as const

@@ -12,14 +12,14 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { recordsFolder } from '../dispatch.ts';
 import { NAME_REASONS, NOT_MAIN, NOTE_REASONS } from '../start.ts';
-import { isNewer } from './copies.ts';
+import { copyPrint, isNewer } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
 import { run } from './processes.ts';
@@ -342,6 +342,63 @@ test('claim 30: a newer shim gets a restarted service of its version when no mem
   assert.deepEqual((await older.ask('tools/list')).result.tools.map(t => t.name), TOOLS);
   assert.equal((await older.open()).result.serverInfo.version, VERSION);
   await Promise.all([older.close(), newer.close()]);
+});
+
+test('GRIM-273: a copy\'s print changes with what a file of it says, and not with a file written again the same', () => {
+  const copy = join(work, `copy-${places++}`);
+  mkdirSync(join(copy, 'voice'), { recursive: true });
+  writeFileSync(join(copy, 'service.ts'), 'one');
+  writeFileSync(join(copy, 'voice', 'phone.js'), 'two');
+  writeFileSync(join(copy, 'voice', 'phone.test.mjs'), 'a test');
+  const first = copyPrint(copy);
+  writeFileSync(join(copy, 'voice', 'phone.js'), 'two');
+  assert.equal(copyPrint(copy), first, 'the same words, written again');
+  writeFileSync(join(copy, 'voice', 'phone.test.mjs'), 'another test');
+  assert.equal(copyPrint(copy), first, 'a test is no part of what the service runs');
+  mkdirSync(join(copy, 'node_modules', 'pkg'), { recursive: true });
+  writeFileSync(join(copy, 'node_modules', 'pkg', 'index.js'), 'installed');
+  assert.equal(copyPrint(copy), first, 'installed packages are no part of the copy');
+  writeFileSync(join(copy, 'voice', 'phone.js'), 'three');
+  const changed = copyPrint(copy);
+  assert.notEqual(changed, first);
+  renameSync(join(copy, 'voice', 'phone.js'), join(copy, 'voice', 'page.js'));
+  assert.notEqual(copyPrint(copy), changed, 'a file moved is a change');
+});
+
+test('GRIM-273: a service whose own copy changed on disk at the same version says a restart waits, and ends for it once no member lives', LIMIT, async () => {
+  const at = place();
+  const harness = standIn();
+  // The print the service reads: as started, unread, changing at every look, or rewritten and still.
+  let print = 'as started';
+  let looks = 0;
+  const read = () => {
+    looks++;
+    if (print === 'unread') throw new Error('a file is held');
+    return print === 'changing' ? `changing ${looks}` : print;
+  };
+  const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), copy: { print: read, lookMs: 50 } });
+  const lead = await connect(at, { folder: work });
+  await lead.call('start', request({ folder: checkout(join(work, 'copy-waits')), name: 'keeper' }));
+  const nothing = 'The Brigade service is version 0.0.2, and no newer copy of the plugin has asked it to restart. Nothing to restart.';
+  await sleep(200);
+  assert.equal(await lead.call('restart'), nothing);
+  // A print that can't be read, and one that has not held still, restart nothing.
+  for (const state of ['unread', 'changing']) {
+    print = state;
+    const from = looks;
+    await until(`a few looks at a print ${state}`, () => looks >= from + 4);
+    assert.equal(await lead.call('restart'), nothing, state);
+  }
+
+  print = 'rewritten';
+  await until('the restart waits', async () => /^The Brigade service is version 0\.0\.2, and a newer copy is installed\. Nothing restarts until you call restart again with confirm yes\. It ends these members, and each loses its lead: keeper\./.test(await lead.call('restart')));
+  assert.ok(await answers(at), 'it serves while a member lives');
+  const same = shim(at, { version: '0.0.2' });
+  assert.match((await same.open()).result.instructions, /A newer copy of the Brigade service is installed, and this one, 0\.0\.2, goes on serving: its restart waits until no member is live\./);
+  await lead.call('stop', { member: 'keeper' });
+  assert.equal(await old.done, 'copy');
+  assert.ok(lead.told.includes('bye'), 'its connections are told it ends for a restart');
+  await same.close();
 });
 
 test('spec 0020, claim 1: an app that can show the Brigade panel still gets it from the service that replaces its own', LIMIT, async () => {

@@ -1,5 +1,5 @@
 import {
-  AHEAD_MS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
+  AHEAD_MS, PR_NUMBER, PR_STATES, REPO, SESSION_ID, foldsCase, linearUrl, linkUrl, oneLine, parseLinear, parseLink, parsePlainLink, pathKey, placeSummary, projectFolder, sepOf, sessionRow, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import type { GhPr, LinkParts, Move, SessionRow, StatAnswer } from './roster.ts'
@@ -752,12 +752,17 @@ export function movesFrom(list: readonly Live[]): Moves {
   return new Map(list.flatMap(l => (l.move === undefined ? [] : [[l.name, l.move] as const])))
 }
 
-/** The look a card's move gives it, or undefined: a move applies only while
- *  the card's own status is `working`, so a status the head chef wrote since
- *  the poll holds. A move to `waiting` or `idle` draws as `IDLE_LOOK`. */
+/** The look a card's move gives it, or undefined: a move to `waiting` or
+ *  `idle` applies only while the card's own status is `working`, so a status
+ *  the head chef wrote since the poll holds, and draws as `IDLE_LOOK`. A move
+ *  to `done` or `stopped` applies to a working or idle card, and draws as that
+ *  status. */
 export function movedLook(c: unknown, moves: Moves | undefined): StatusLook | undefined {
-  if (moves === undefined || !isRecord(c) || c.status !== 'working' || typeof c.title !== 'string') return undefined
+  if (moves === undefined || !isRecord(c) || typeof c.title !== 'string') return undefined
   const move = moves.get(c.title)
+  // A member that ended moves a working or idle card to its end (GRIM-292).
+  if ((move === 'done' || move === 'stopped') && (c.status === 'working' || c.status === 'idle')) return STATUS.get(move)
+  if (c.status !== 'working') return undefined
   return move === 'waiting' || move === 'idle' ? IDLE_LOOK : undefined
 }
 
@@ -965,6 +970,23 @@ export function visitLinear(todos: ReadonlyArray<{ id: string; link?: unknown }>
   const item = todos[place]
   if (item === undefined || slug(item.id) !== slugged) return undefined
   return linearPress(item.link, slugValue, word)
+}
+
+/** A plain link button's press (spec 0047, S4.3): the to-do's link parsed again
+ *  from the roster as it is now, and its checked address kept only if the
+ *  button's digest is the one of that address. A GitHub link, a tracker key, a
+ *  refused address and a link changed since the draw give undefined. */
+export function plainPress(link: unknown, word: unknown): string | undefined {
+  const address = parsePlainLink(link)?.url
+  return address !== undefined && word === linkDigest(address) ? address : undefined
+}
+
+/** A plain link button's whole press: the to-do at the pressed place, found only
+ *  if its id still folds to the slug the button was drawn with, then `plainPress`. */
+export function visitPlain(todos: ReadonlyArray<{ id: string; link?: unknown }>, place: number, slugged: string, word: unknown): string | undefined {
+  const item = todos[place]
+  if (item === undefined || slug(item.id) !== slugged) return undefined
+  return plainPress(item.link, word)
 }
 
 /** A pull request row: the card it comes from, its place in the roster, its
@@ -1537,7 +1559,7 @@ export function liveFrom(stored: unknown): Live[] {
     if (typeof e.value !== 'string' || e.value.length > MAX_LIVE) continue
     const live: Live = { name: e.name, value: e.value }
     if (typeof e.shown === 'string' && e.shown !== '' && e.shown.length <= MAX_NAME) live.shown = e.shown
-    if (e.move === 'waiting' || e.move === 'idle') live.move = e.move
+    if (e.move === 'waiting' || e.move === 'idle' || e.move === 'done' || e.move === 'stopped') live.move = e.move
     out.push(live)
   }
   return out

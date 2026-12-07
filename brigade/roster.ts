@@ -108,10 +108,21 @@ export const TODO_LINK = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38}
  *  the number. */
 export const LINEAR_ID = /^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$/
 
-/** What the to-do tool's `link` schema takes: a github.com link (`TODO_LINK`) or a
- *  Linear identifier (`LINEAR_ID`), each anchored on its own, so the whole value
- *  must be one of the two. `parseLink` and `parseLinear` hold the same checks. */
-export const TODO_LINK_ANY = `${TODO_LINK.source}|${LINEAR_ID.source}`
+/** A plain link (spec 0047, S4.2): any other `https:` address, as the whole
+ *  string. The host is lower case, two or more labels of letters, digits and
+ *  hyphens, the last starting with a letter, so no IP literal; no userinfo and no
+ *  port can pass. What follows the host starts with `/`, `?` or `#` and holds
+ *  printable ASCII but a space, `"`, `<`, `>`, `\`, a backtick, `{`, `|` or `}`.
+ *  `parsePlainLink` also holds it to `MAX_LINK` and to the address WHATWG `URL`
+ *  gives back, which the pattern alone (the tool's schema) does not. */
+const HOST_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+export const PLAIN_LINK = new RegExp(`^https://(?:${HOST_LABEL}\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?:[/?#][!#-;=?-\\[\\]-_a-z~]*)?$`)
+
+/** What the to-do tool's `link` schema takes: a github.com link (`TODO_LINK`), a
+ *  tracker identifier (`LINEAR_ID`) or a plain link (`PLAIN_LINK`), each anchored
+ *  on its own, so the whole value must be one of the three. `parseLink`,
+ *  `parseLinear` and `parsePlainLink` hold the same checks and more. */
+export const TODO_LINK_ANY = `${TODO_LINK.source}|${LINEAR_ID.source}|${PLAIN_LINK.source}`
 
 /** A Linear workspace's URL slug (the-pact#580), read from the environment and
  *  checked here, case-sensitively: 1 to 64 lower-case letters, digits and
@@ -119,10 +130,10 @@ export const TODO_LINK_ANY = `${TODO_LINK.source}|${LINEAR_ID.source}`
  *  can pass, so the slug cannot move the address off linear.app or add a path. */
 export const LINEAR_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 
-/** The longest link the pattern allows is 203 characters (a pull request review
- *  with a 39-character owner, a 100-character name, a 7-digit number and a
- *  12-digit id); the field's cap is a little above it. */
-export const MAX_LINK = 210
+/** The longest GitHub link the pattern allows is 203 characters (a pull request
+ *  review with a 39-character owner, a 100-character name, a 7-digit number and a
+ *  12-digit id); a plain link (spec 0047, S4.2) may be longer, up to this cap. */
+export const MAX_LINK = 400
 
 /** What a link's fragment points at: a comment, a review, or a review comment. */
 export type LinkAnchor = { kind: 'comment' | 'review' | 'reviewcomment'; id: string }
@@ -197,6 +208,34 @@ export function linearUrl(p: LinearParts | undefined, slug: unknown): string | u
 /** A Linear link's label: the identifier alone, with no workspace. */
 export function linearLabel(p: LinearParts): string {
   return `${p.key}-${p.number}`
+}
+
+/** What a plain link parses to (spec 0047, S4.2): the address to open, which is
+ *  the one checked, its host, and the label drawn for it. */
+export type PlainParts = { url: string; host: string; label: string }
+
+/** How much of a plain link's path its label shows; the host is always whole. */
+const PLAIN_PATH_SHOWN = 40
+
+/** A plain link's parts, or undefined for anything that is a GitHub link or a
+ *  tracker identifier, fails `PLAIN_LINK` or `MAX_LINK`, or that WHATWG `URL`
+ *  reads as another address. Only a missing `/` after a bare host is added, as
+ *  `URL` adds it; every other difference refuses, so the address opened is the one
+ *  checked. The label is the host in full, then the path's start. */
+export function parsePlainLink(v: unknown): PlainParts | undefined {
+  if (typeof v !== 'string' || v.length > MAX_LINK || !PLAIN_LINK.test(v)) return undefined
+  if (parseLink(v) !== undefined || parseLinear(v) !== undefined) return undefined
+  let url: URL
+  try {
+    url = new URL(v)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '') return undefined
+  if (url.href !== v && url.href !== `${v}/`) return undefined
+  const path = url.pathname === '/' ? '' : url.pathname
+  const shown = path.length > PLAIN_PATH_SHOWN ? `${path.slice(0, PLAIN_PATH_SHOWN - 1)}…` : path
+  return { url: url.href, host: url.hostname, label: `${url.hostname}${shown}` }
 }
 
 /** Whether a value is a whole number from 0 to 2^53 - 1. */
@@ -276,7 +315,9 @@ function todo(i: number, v: unknown): Checked<Todo> {
   if (session.value !== undefined) out.session = session.value
   // Fixed words: the value is never echoed.
   if (f.value.link !== undefined) {
-    if (parseLink(f.value.link) === undefined && parseLinear(f.value.link) === undefined) return { error: `${where} link is not a github.com issue, pull request or comment link, or a Linear identifier` }
+    if (parseLink(f.value.link) === undefined && parseLinear(f.value.link) === undefined && parsePlainLink(f.value.link) === undefined) {
+      return { error: `${where} link is not an https address, a GitHub link or a tracker key` }
+    }
     out.link = f.value.link as string
   }
   return { value: out }
@@ -819,8 +860,10 @@ export function sessionRow(text: string): SessionRow | undefined {
 }
 
 /** What the poll does to a working card: `waiting` moves it to Waiting on you;
- *  `idle` keeps it under Working with the idle look. */
-export type Move = 'waiting' | 'idle'
+ *  `idle` keeps it under Working with the idle look. A working or idle card
+ *  whose member ended moves to `done` or `stopped`, under Done and stopped, as
+ *  the panel's `lookOf` groups it (spec 0032, S3.3 pick 3; GRIM-292). */
+export type Move = 'waiting' | 'idle' | 'done' | 'stopped'
 
 /** Each card's rows at one poll, by card title: a card with a Desktop id takes
  *  the one row holding it, and falls back to its title only when no file

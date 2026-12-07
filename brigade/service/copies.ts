@@ -2,7 +2,29 @@
 // or a lead is told of an older one (docs/spec/0017-brigade-service.md, S3.14). Each app
 // updates its own copy. Nothing here asks the network for the newest version.
 
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { CLAUDE_CODE } from './names.ts'
+
+/**
+ * A print of what one copy's folder says: its files' paths and words, tests and installed packages left out. An app
+ * can rewrite its copy in place at the same version, so a service compares this, and not its version, with the copy
+ * it started from (GRIM-273).
+ */
+export function copyPrint(folder: string): string {
+  const hash = createHash('sha256')
+  const files = (readdirSync(folder, { recursive: true, withFileTypes: true }) as import('node:fs').Dirent[])
+    .filter(entry => entry.isFile() && !/\.test\.[^.]+$/.test(entry.name))
+    .map(entry => join(entry.parentPath, entry.name))
+    .filter(path => !relative(folder, path).split(/[\\/]/).includes('node_modules'))
+    .sort()
+  for (const path of files) {
+    const words = readFileSync(path)
+    hash.update(`${relative(folder, path).replaceAll('\\', '/')}\0${words.length}\0`).update(words)
+  }
+  return hash.digest('hex')
+}
 
 /** The longest text that is read as a version. */
 const MAX_VERSION = 20
