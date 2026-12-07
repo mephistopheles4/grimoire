@@ -1013,7 +1013,7 @@ test('issue 504: a roster file holding phase loads with the key dropped, and a t
 const { parseLink, linkUrl, linkLabel } = roster;
 // the-pact#580: the Linear forms, and the words that refuse a link of neither kind.
 const { parseLinear, linearSlug, linearUrl, linearLabel, LINEAR_ID, LINEAR_SLUG, TODO_LINK_ANY } = roster;
-const LINK_REFUSED = 'to-do 1 link is not a github.com issue, pull request or comment link, or a Linear identifier';
+const LINK_REFUSED = 'to-do 1 link is not an https address, a GitHub link or a tracker key';
 const GOOD_LINKS = [
   'https://github.com/mephistopheles4/grimoire/issues/560',
   'https://github.com/o/r/pull/18',
@@ -1049,6 +1049,22 @@ const BAD_LINKS = [
   'https://github.com/ö/r/issues/1', 'https://claude.ai/code/session_abc', 'https://github.com/o/r/issues/1'.padEnd(211, 'x'),
   '', 7, null, undefined, ['https://github.com/o/r/issues/1'], { href: 'https://github.com/o/r/issues/1' },
 ];
+// Spec 0047, claim 4: the refused GitHub shapes above that are whole https addresses on a
+// lower-case host, with no userinfo, port or IP host, and that URL reads back unchanged.
+// Each is still no GitHub link (no pill), and is now a plain link. Every other entry of
+// BAD_LINKS stays refused: another scheme, an upper-case scheme or host, userinfo, a port,
+// `..`, white space, a hidden or non-ASCII character, and a value that is not text.
+const NOW_PLAIN = [
+  'https://github.com.evil.example/o/r/issues/1', 'https://evil.example/https://github.com/o/r/issues/1',
+  'https://github.com/o/r/issues/1?x=1', 'https://github.com/o/r/issues/1#', 'https://github.com/o/r/issues/1/',
+  'https://github.com/o/r/issues/1/foo', 'https://github.com/o/r/commit/abc', 'https://github.com/o/r/discussions/1',
+  'https://github.com/o/r/issues/0', 'https://github.com/o/r/issues/007', 'https://github.com/o/r/issues/12345678',
+  'https://github.com/o/.github/issues/1', 'https://github.com/o/-x/issues/1', 'https://github.com/o/a..b/issues/1',
+  'https://github.com/o//issues/1', 'https://github.com//r/issues/1', 'https://github.com/-o/r/issues/1',
+  'https://github.com/o_x/r/issues/1', `https://github.com/${'a'.repeat(40)}/r/issues/1`, `https://github.com/o/${'r'.repeat(101)}/issues/1`,
+  'https://claude.ai/code/session_abc', 'https://github.com/o/r/issues/1'.padEnd(211, 'x'),
+];
+
 // #567 C1: the anchored refusals. Each is a near-miss of an accepted shape.
 const BAD_ANCHORED = [
   'https://github.com/o/r/issues/1#', 'https://github.com/o/r/issues/1#issuecomment-', 'https://github.com/o/r/issues/1#issuecomment',
@@ -1095,12 +1111,12 @@ test('#567 C1: each near-miss of an anchored shape is refused, and #560\'s "any 
   assert.equal(parseLink('https://github.com/o/r/issues/1#discussion_r5'), undefined);
 });
 
-test('#567 C8: the longest accepted link is 203 characters, MAX_LINK is 210, and a roster from the older skill is accepted', () => {
+test('#567 C8, spec 0047: the longest GitHub link is 203 characters, MAX_LINK is 400 for plain links, and a roster from the older skill is accepted', () => {
   const longest = `https://github.com/${'a'.repeat(39)}/${'r'.repeat(100)}/pull/9999999#pullrequestreview-999999999999`;
   assert.equal(longest.length, 203);
   assert.ok(parseLink(longest));
   assert.equal(linkUrl(parseLink(longest)), longest);
-  assert.equal(roster.MAX_LINK, 210);
+  assert.equal(roster.MAX_LINK, 400);
   const longestIssue = `https://github.com/${'a'.repeat(39)}/${'r'.repeat(100)}/issues/9999999#issuecomment-999999999999`;
   assert.equal(longestIssue.length, 200);
   assert.ok(parseLink(longestIssue));
@@ -1246,7 +1262,8 @@ test('#560 C3: a to-do may carry link from the file and from the tool; any other
   }
   assert.equal('link' in checkRoster(todo({})).value.todos[0], false);
   // JSON has no undefined: a link left out is no link, which the line above holds.
-  for (const link of BAD_LINKS.filter(l => l !== undefined)) {
+  // Spec 0047: a refused GitHub shape that is still a whole https address is a plain link now.
+  for (const link of BAD_LINKS.filter(l => l !== undefined && !NOW_PLAIN.includes(l))) {
     for (const source of ['file', 'tool']) {
       const r = checkRoster(todo({ link }), true, source);
       assert.equal(r.error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
@@ -1277,14 +1294,17 @@ test('the-pact#580: a Linear identifier is the whole string, a key of 2 to 10 ch
   for (const id of GOOD_LINEAR) assert.equal(parseLink(id), undefined, id);
 });
 
-test('the-pact#580: the tool schema pattern takes a github.com link or a Linear identifier, whole, and nothing else', () => {
-  assert.equal(TODO_LINK_ANY, `${roster.TODO_LINK.source}|${LINEAR_ID.source}`);
+test('the-pact#580, spec 0047: the tool schema pattern takes a github.com link, a Linear identifier or a plain https link, whole, and nothing else', () => {
+  assert.equal(TODO_LINK_ANY, `${roster.TODO_LINK.source}|${LINEAR_ID.source}|${roster.PLAIN_LINK.source}`);
   for (const flags of ['', 'u']) {
     const re = new RegExp(TODO_LINK_ANY, flags);
     for (const ok of [...GOOD_LINEAR, ...GOOD_LINKS, ...ANCHORED.map(a => a[0])]) assert.equal(re.test(ok), true, `${flags} ${ok}`);
-    for (const bad of BAD_LINEAR.filter(b => typeof b === 'string')) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
+    for (const ok of [...GOOD_PLAIN, ...NOW_PLAIN.filter(l => l.length <= 400)]) assert.equal(re.test(ok), true, `${flags} ${ok}`);
+    for (const bad of BAD_LINEAR.filter(b => typeof b === 'string' && !LINEAR_PLAIN.includes(b))) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
+    for (const bad of BAD_PLAIN_PATTERN) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
     // An alternative never lets text ride in front of or behind the other one.
-    for (const bad of ['xPACT-12', 'PACT-12x', 'PACT-12https://github.com/o/r/issues/1', 'https://github.com/o/r/issues/1PACT-12', 'PACT-12\nPACT-13']) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
+    // (`https://github.com/o/r/issues/1PACT-12` is one whole https address, so a plain link since spec 0047.)
+    for (const bad of ['xPACT-12', 'PACT-12x', 'PACT-12https://github.com/o/r/issues/1', 'PACT-12\nPACT-13', 'PACT-12https://jira.example/x', 'https://jira.example/x\nPACT-12']) assert.equal(re.test(bad), false, `${flags} ${JSON.stringify(bad)}`);
   }
 });
 
@@ -1293,8 +1313,72 @@ test('the-pact#580: a to-do may carry a Linear identifier from the file and from
   for (const link of GOOD_LINEAR) {
     for (const source of ['file', 'tool']) assert.equal(checkRoster(todo(link), true, source).value?.todos[0].link, link, `${link} ${source}`);
   }
-  for (const link of BAD_LINEAR.filter(b => typeof b === 'string')) {
+  for (const link of BAD_LINEAR.filter(b => typeof b === 'string' && !LINEAR_PLAIN.includes(b))) {
     for (const source of ['file', 'tool']) assert.equal(checkRoster(todo(link), true, source).error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
+  }
+});
+
+// --- spec 0047: a plain https link ------------------------------------------------------------
+
+const { parsePlainLink } = roster;
+// Claim 4: a Jira browse link, a GitLab issue, a GitHub page that is not an issue or pull
+// request, a bare host (URL adds its `/`), a query and a fragment, and a punycode host.
+const GOOD_PLAIN = [
+  'https://example.atlassian.net/browse/ABC-12', 'https://gitlab.com/group/sub/project/-/issues/4',
+  'https://github.com/o/r/blob/main/README.md', 'https://jira.example', 'https://docs.example/a?b=1&c=2#d',
+  'https://xn--p1ai.example/x', `https://h.example/${'p'.repeat(382)}`,
+];
+// The Linear page address in BAD_LINEAR: no Linear identifier, but a plain link.
+const LINEAR_PLAIN = ['https://linear.app/acme/issue/PACT-12'];
+// Claim 5, refused by the pattern itself: another scheme, userinfo, a port, an IP host, an
+// upper-case or one-label host, a host with no `/`, `?` or `#` after it, and the characters
+// left out of the path.
+const BAD_PLAIN_PATTERN = [
+  'http://jira.example/x', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'HTTPS://jira.example/x',
+  'https://user@jira.example/x', 'https://user:pw@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x',
+  'https://[::1]/x', 'https://Jira.example/x', 'https://localhost/x', 'https://jira.example.', 'https://jira.example\\x',
+  'https://jira.example/a b', 'https://jira.example/a"b', 'https://jira.example/<x>', 'https://jira.example/a`b',
+  'https://jira.example/{x}', 'https://jira.example/a|b', 'https://jira.example/a\nb', 'https://jira.example/\u{200B}',
+  'https://jira.exämple/x', 'https://-a.example/x', 'https://a-.example/x', ' https://jira.example/x', 'https://jira.example/x ',
+];
+// Claim 5, refused after the pattern: over 400 characters, and an address URL reads as another.
+const BAD_PLAIN_AFTER = [
+  `https://h.example/${'p'.repeat(383)}`, 'https://h.example/a/../b', 'https://h.example/a/./b', 'https://h.example/%2e%2e/b',
+  "https://h.example/q?a='1'",
+];
+
+test('spec 0047, claim 4: a plain link opens the address checked, and its label is its host in full, then the start of its path', () => {
+  for (const link of [...GOOD_PLAIN, ...NOW_PLAIN, ...LINEAR_PLAIN]) {
+    const p = parsePlainLink(link);
+    assert.ok(p, link);
+    assert.ok(p.url === link || p.url === `${link}/`, link);
+    assert.ok(p.label.startsWith(p.host), link);
+  }
+  assert.deepEqual(parsePlainLink('https://example.atlassian.net/browse/ABC-12'), {
+    url: 'https://example.atlassian.net/browse/ABC-12', host: 'example.atlassian.net', label: 'example.atlassian.net/browse/ABC-12',
+  });
+  assert.deepEqual(parsePlainLink('https://jira.example'), { url: 'https://jira.example/', host: 'jira.example', label: 'jira.example' });
+  assert.equal(parsePlainLink(`https://h.example/${'p'.repeat(60)}`).label, `h.example/${'p'.repeat(38)}…`);
+  // A long host is never cut.
+  const host = `${'a'.repeat(63)}.${'b'.repeat(63)}.example`;
+  assert.ok(parsePlainLink(`https://${host}/${'p'.repeat(60)}`).label.startsWith(`${host}/`));
+});
+
+test('spec 0047, claim 7: a GitHub link and a tracker identifier are never plain links, so each keeps its own pill or label', () => {
+  for (const link of [...GOOD_LINKS, ...ANCHORED.map(a => a[0]), ...GOOD_LINEAR]) assert.equal(parsePlainLink(link), undefined, link);
+});
+
+test('spec 0047, claim 5: the plain link refusals, by the pattern and after it, fail the roster in the fixed words and never echo the value', () => {
+  const todo = link => JSON.stringify({ cards: [], todos: [{ id: 't1', text: 'Read it', link }] });
+  for (const link of [...BAD_PLAIN_PATTERN, ...BAD_PLAIN_AFTER, 7, null, ['https://jira.example/x']]) {
+    assert.equal(parsePlainLink(link), undefined, JSON.stringify(link));
+    for (const source of ['file', 'tool']) {
+      const r = checkRoster(todo(link), true, source);
+      assert.equal(r.error, LINK_REFUSED, `${JSON.stringify(link)} ${source}`);
+    }
+  }
+  for (const link of [...GOOD_PLAIN, ...NOW_PLAIN, ...LINEAR_PLAIN]) {
+    for (const source of ['file', 'tool']) assert.equal(checkRoster(todo(link), true, source).value?.todos[0].link, link, `${link} ${source}`);
   }
 });
 
