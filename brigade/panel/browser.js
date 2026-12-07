@@ -16,7 +16,18 @@ function connectHost() {
   const PATIENCE = 30_000;
   /** How many calls in a row may fail before the page says that it has ended: about half a minute. */
   const MAX_MISSES = 12;
-  const LINKS = ['https://github.com/', 'https://linear.app/'];
+  // Spec 0047, S4.3: any https address with a named host, no userinfo and no port, read back
+  // unchanged. The service builds each address from a checked parse; this is the page's own check.
+  const isLink = url => {
+    if (typeof url !== 'string' || !url.startsWith('https://')) return false;
+    try {
+      const u = new URL(url);
+      const last = u.hostname.split('.').at(-1) ?? '';
+      return u.protocol === 'https:' && u.username === '' && u.password === '' && u.port === '' && u.href === url && u.hostname.includes('.') && /^[a-z]/.test(last);
+    } catch {
+      return false;
+    }
+  };
   const JOINS = 'A Claude Code lead joins when you type /brigade browser in its chat.';
   const words = {
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
@@ -106,7 +117,7 @@ function connectHost() {
       return answer;
     },
     canSend: () => false,
-    isLink: url => typeof url === 'string' && LINKS.some(start => url.startsWith(start)),
+    isLink,
     opened,
     leave,
   };

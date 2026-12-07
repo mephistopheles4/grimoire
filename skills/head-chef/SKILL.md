@@ -774,7 +774,9 @@ or the step is in one comment or review, and the issue or pull request link
 otherwise. Take a comment's address only from a comment you or a member posted
 on that issue or pull request, as read back from GitHub through `gh`. When the
 step is on a Linear item, give its identifier alone, such as `PACT-12`, as the
-`link`; `references/roster.md` has its shape.
+`link`. When it is on any other page, such as a Jira or GitLab issue, give that
+page's whole `https://` address as the `link`. `references/roster.md` has the
+shapes.
 
 ## Leading from the Antigravity or the Codex app
 
