@@ -76,6 +76,7 @@ const WAIT_MS = 3000;
 // hands over what it held in one burst (a phone's on a busy network, a busy listener's) pumps the
 // stalled time all at once, after the output already played it as silence. Written, it would wait in
 // ffplay for good, and every later line would sound that much after the levels drawn for it.
+// A mic clock that runs fast against the wall clock trims a little silence the same way.
 const SLACK_MS = 150;
 
 /** The session's player. `play(wav, heard)` queues a line and returns { done, stop }

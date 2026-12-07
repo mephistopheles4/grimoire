@@ -74,13 +74,16 @@ test('GRIM-294: after the mic stalls and catches up in a burst, the voice from t
   let r;
   const now = () => r?.t ?? 0; // the rig's clock, which starts at 0
   const out = speaker(now);
-  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn: out.spawn, now, timers: false, leadMs: LEAD_MS });
+  // The canceller's reference, at 16 kHz: it is handed out as the stream is due to play, skipped time as silence.
+  let reference = 0;
+  const stream = makeStreamPlayer({ ffplay: 'ffplay', exists: () => true, spawn: out.spawn, now, timers: false, leadMs: LEAD_MS, onWrite: s => (reference += s.length) });
   r = rig({ engineOptions: { synth: () => wavOf([0, 1], [8000, 2]) }, output: { stream, loopback: { active: false, close() {} }, close() {} } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
+  let pumped = 0;
   const frames = async (n, { burst = false } = {}) => {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++, pumped++) {
       r.recorder.child.stdout.write(frame(1000));
       if (!burst) r.t += FRAME_MS;
       await tick(0);
@@ -106,4 +109,23 @@ test('GRIM-294: after the mic stalls and catches up in a burst, the voice from t
   const lateMs = out.heard - shown;
   // The digits run up to the lead ahead of the speaker, and a bucket is 250 ms.
   assert.ok(lateMs < LEAD_MS + 250 + 2 * FRAME_MS, `the voice came ${lateMs} ms after the levels showed it`);
+
+  // The skip passes stream time alone: every loud sample of the line reaches the speaker.
+  const loud = () => out.queue.filter(s => s !== 0).length;
+  for (let i = 0; i < 200 && loud() < 2 * OUT_RATE; i++) await frames(1);
+  assert.equal(loud(), 2 * OUT_RATE, 'the whole line is written, none of it skipped');
+  // A stall and a burst in the middle of a line skip none of it either: the rest comes on after the burst.
+  // The first line ends on the mic's clock, so frames go on while the second waits its turn.
+  let second = null;
+  spoken(r, 'All green again.').then(answer => (second = answer));
+  for (let i = 0; i < 200 && second === null; i++) await frames(1);
+  assert.equal(second, 'speaking\n');
+  await frames(50); // into the line's loud part
+  r.t += 2000;
+  out.drain();
+  await frames(Math.round(2000 / FRAME_MS), { burst: true });
+  for (let i = 0; i < 300 && loud() < 4 * OUT_RATE; i++) await frames(1);
+  assert.equal(loud(), 4 * OUT_RATE, 'the second line is written whole through the burst');
+  // And the reference stays on the mic's clock: one frame of 16 kHz samples for each frame pumped.
+  assert.ok(Math.abs(reference - pumped * FRAME_MS * 16) <= FRAME_MS * 16, `the reference holds ${reference} samples for ${pumped} frames`);
 });
