@@ -486,6 +486,8 @@ export function openPhoneAccess(options: PhoneOptions): PhoneAccess {
       sound?.leave(phone.id)
       return { data: {} }
     }
+    // A joined phone shows the code, to share the room as the PC's popup does (S6.1). It goes to that phone alone.
+    if (tool === 'phone_share') return code === undefined ? { refused: PHONE_SAYS.failed } : { data: { code } }
     if (typeof tool !== 'string' || !PAGE_CALLS.has(tool)) {
       counted('refused: call')
       return { refused: PHONE_SAYS.call }

@@ -15,3 +15,8 @@
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
 .host { max-width: 640px; margin: 0 auto 8px; }
+/* Sharing the room from a joined phone: the QR code and the code, as the PC's popup draws them (S6.1). */
+.phone-share { margin-top: 10px; }
+.phone-share svg { display: block; width: 184px; height: 184px; border-radius: 4px; background: #fff; }
+.phone-share .join-code { margin: 8px 0 0; }
+.phone-share .join-code .line { font-weight: 600; letter-spacing: 0.08em; }

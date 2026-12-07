@@ -935,10 +935,10 @@ test('S4.1: the app\'s page and a phone\'s page have no QR button and no multipl
 // --- the phone's Join (docs/spec/0034-incantation-from-a-phone.md, S6.1) ---
 
 /** The phone's page, not joined: `hash` is what its address holds after '#'. */
-async function openOnPhone(hash, view = { state: 'ready' }) {
+async function openOnPhone(hash, view = { state: 'ready' }, answers = {}) {
   const sent = [];
   const kept = new Map();
-  const address = { hash, pathname: '/', search: '' };
+  const address = { hash, pathname: '/', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
   const around = window => Object.assign(window, {
     localStorage: { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value), removeItem: name => kept.delete(name) },
     location: address,
@@ -946,7 +946,7 @@ async function openOnPhone(hash, view = { state: 'ready' }) {
     AbortSignal: { timeout: () => undefined },
     fetch: async (path, { body }) => {
       sent.push({ path, body: JSON.parse(body) });
-      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : { data: view };
+      const given = path === '/join' ? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : answers[JSON.parse(body).tool] ?? { data: view };
       return { status: 200, ok: true, json: async () => given };
     },
   });
@@ -978,6 +978,49 @@ test('0034 claim 14: a joined phone shows who hosts the session, from its view',
   await submit();
   await settle();
   assert.match(page.body.textContent, /Hosted by Ali/);
+});
+
+test('GRIM-276, S6.1: a joined phone shares the room: Share this room shows the QR code of its address with this on\'s code, and the code', async () => {
+  const { page, sent, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, { phone_share: { data: { code: 'WXYZ-2345' } } });
+  field('join-person').value = 'Maya';
+  await submit();
+  const press = async words => {
+    const button = page.body.all().find(node => node.tag === 'button' && node.textContent === words);
+    for (const act of button.listeners.get('click')) await act({});
+    await settle();
+    return button;
+  };
+  const panel = page.getElementById('phone-share');
+  assert.notEqual(panel.getAttribute('hidden'), null, 'nothing shown before the press');
+  const button = await press('Share this room');
+  assert.deepEqual(sent.filter(one => one.body?.tool === 'phone_share').map(one => one.path), ['/call']);
+  assert.equal(panel.getAttribute('hidden'), null);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  const qr = new Function(`${readFileSync(new URL('../brigade/voice/qr.js', import.meta.url), 'utf8')}; return { qrModules, qrPath };`)();
+  const picture = panel.all().find(node => node.tag === 'svg');
+  assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')), 'the QR code carries this address and the code after #');
+  assert.match(panel.textContent, /Code WXYZ-2345/);
+  await press('Share this room');
+  assert.notEqual(panel.getAttribute('hidden'), null, 'a second press hides it');
+  assert.ok(!panel.all().some(node => node.tag === 'svg'), 'and takes the QR code off the page');
+  assert.ok(!page.body.textContent.includes('WXYZ-2345'), 'and the code as text');
+});
+
+test('GRIM-276: when the computer gives no code, the phone shows nothing to scan and says why, until a press that gets one', async () => {
+  const answers = { phone_share: { refused: 'Multiplayer is off at the computer.' } };
+  const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready' }, answers);
+  field('join-person').value = 'Maya';
+  await submit();
+  const button = page.body.all().find(node => node.tag === 'button' && node.textContent === 'Share this room');
+  for (const act of button.listeners.get('click')) await act({});
+  await settle();
+  assert.notEqual(page.getElementById('phone-share').getAttribute('hidden'), null);
+  assert.match(page.body.textContent, /Multiplayer is off at the computer\./, 'the reason the computer gave');
+  answers.phone_share = { data: { code: 'WXYZ-2345' } };
+  for (const act of button.listeners.get('click')) await act({});
+  await settle();
+  assert.equal(page.getElementById('phone-share').getAttribute('hidden'), null, 'a later press that gets a code shows it');
+  assert.doesNotMatch(page.body.textContent, /Multiplayer is off/, 'and clears the reason');
 });
 
 test('S6.1: with no code in the address the phone asks for it, and sends what was typed', async () => {
