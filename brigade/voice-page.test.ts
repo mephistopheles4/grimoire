@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { levelsFile, startFile } from './mic-view.ts'
-import { PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
+import { PAGE_MIC_SAYS, PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
 import { NO_HOLDER } from './voice-relay.ts'
 
 // The Incantation page in a browser, as the owner meets it in a chat
@@ -57,6 +57,8 @@ function world(on: On, { hasPane = false } = {}) {
     startRefused: false, // the service refuses a `started`
     order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
+    runs: [] as string[][], // what the mod ran and waited for
+    runExit: 0, // the exit code of each run
   }
   w.clock = mock.clock(on)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
@@ -80,6 +82,10 @@ function world(on: On, { hasPane = false } = {}) {
     })
     yield { stream: 'stdout', text: out }
     return { value: { code: 0, signal: null } } as any
+  })
+  on('process.run', (_$, e: any) => {
+    w.runs.push([...e.argv])
+    return { value: { exitCode: w.runExit, stdout: '', stderr: '', isStdoutTruncated: false } } as any
   })
   on('prompt.submit', (_$, e: any) => {
     w.submits.push(e.text)
@@ -279,6 +285,25 @@ describe('the Incantation page', () => {
     expect(w.skills.map((one: any) => one.args)).toEqual(['', 'mute', 'browser now', 'observe browser'])
     w.isOld = true
     expect((await typed($, 'browser')).text).toBe('The Brigade service is being updated. Try again when no member is running.')
+    await finish($, w, band)
+  })
+
+  test('0044 S7.3, claim 13: `page-mic on` and `off`, typed at this computer, run the listener to keep it; all else changes nothing', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const norm = (path: string | undefined) => path?.replaceAll('\\', '/')
+    const script = `${ROOT}/skills/incantation/scripts/listen.mjs`.replaceAll('\\', '/')
+    expect((await typed($, 'page-mic on')).text).toBe(PAGE_MIC_SAYS.on)
+    expect((await typed($, ' PAGE-MIC  Off ')).text).toBe(PAGE_MIC_SAYS.off)
+    expect(w.runs.map(argv => [argv[0], norm(argv[1]), argv[2]])).toEqual([['node', script, 'page-mic-on'], ['node', script, 'page-mic-off']])
+    expect((await typed($, 'page-mic on', 'bridge')).text).toBe(PAGE_MIC_SAYS.elsewhere)
+    expect(w.runs.length).toBe(2)
+    w.runExit = 1
+    expect((await typed($, 'page-mic on')).text).toBe(PAGE_MIC_SAYS.failed)
+    // Not the command: on to the skill, as before.
+    for (const args of ['page-mic', 'page-mic maybe']) await typed($, args)
+    expect(w.skills.map((one: any) => one.args)).toEqual(['page-mic', 'page-mic maybe'])
+    expect(w.asked).toEqual([])
     await finish($, w, band)
   })
 

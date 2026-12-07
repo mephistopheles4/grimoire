@@ -5,9 +5,10 @@
 
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -630,7 +631,7 @@ function upgrade(origin, { ticket, path = '/sound', host, from = origin, key = r
 
 const texts = frames => frames.filter(f => f.opcode === 0x1).map(f => JSON.parse(f.payload.toString('utf8')));
 async function until(check, what, ms = 2000) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (check()) return;
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await check()) return;
   assert.fail(`not in time: ${what}`);
 }
 
@@ -909,4 +910,109 @@ test('claim 6: a ticket older than 30 seconds, or of another page, is refused; a
   assert.equal(taken.taken, true);
   assert.match(taken.said(), /^HTTP\/1\.1 101 /);
   taken.socket.destroy();
+});
+
+// --- the page's take and let-go in a real Chrome, with a made-up mic (0044, S11 ticket 2): on CI, where Chrome is installed, this fails rather than skips when it finds none ---
+
+const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+const chrome = CHROMES.find(path => path && existsSync(path));
+const IN_CHROME = { timeout: 120_000, skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+
+/** A headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. Answers what opens a tab. */
+async function chromeWithMic(t) {
+  assert.ok(chrome, 'the runner has a Chrome');
+  // One of its own, for Chrome leaves the file with its port behind.
+  const profile = mkdtempSync(join(work, 'profile-'));
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const gone = new Promise(done => child.once('exit', done));
+  t.after(() => (child.kill(), gone));
+  let lines = [];
+  for (const end = Date.now() + 30000; !lines[1] && Date.now() < end; await sleep(100)) {
+    try {
+      lines = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+    } catch {
+      // It is not there yet, or Chrome is still writing it.
+    }
+  }
+  const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
+  await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
+  let last = 0;
+  const tell = (method, params = {}, sessionId) =>
+    new Promise(done => {
+      const id = ++last;
+      socket.addEventListener('message', function hear({ data }) {
+        const message = JSON.parse(data);
+        if (message.id !== id) return;
+        socket.removeEventListener('message', hear);
+        done(message.result ?? {});
+      });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  return async url => {
+    const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
+    await tell('Page.enable', {}, sessionId);
+    // Keeps each mic track the page is given, to read whether it was stopped. DevTools' own script runs outside the page's policy.
+    await tell('Page.addScriptToEvaluateOnNewDocument', { source: 'window.tracks = []; const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async c => { const s = await asked(c); window.tracks.push(...s.getTracks()); return s; };' }, sessionId);
+    await tell('Page.navigate', { url }, sessionId);
+    const run = async expression => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
+    return { run, close: () => tell('Target.closeTarget', { targetId }) };
+  };
+}
+
+test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by itself, sends 20 ms frames, plays a line, and stops every track within 2 seconds of a phone\'s take and of voice ending', IN_CHROME, async t => {
+  const { mod, pipe, links, run, on, off } = await servePageMic();
+  // The listener's loudness stays fresh, as a running one keeps it.
+  const fresh = setInterval(() => on(), 1000);
+  t.after(() => clearInterval(fresh));
+  const openTab = await chromeWithMic(t);
+  // The page signed in by servePageMic is not Chrome's: a new link for Chrome's own.
+  await mod({ open: { session: CHAT } });
+  const tab = await openTab(links.at(-1).href);
+  const tracks = () => tab.run('window.tracks.map(track => track.readyState)');
+  await until(() => pipe.takes() === 1, 'the page takes the mic', 15_000);
+  await until(() => pipe.heard.samples.length >= 5, 'frames from the made-up mic', 5_000);
+  assert.ok(pipe.heard.samples.every(frame => frame.length === 640), '20 ms of 16 kHz 16-bit samples each');
+  assert.deepEqual(await tracks(), ['live']);
+  assert.match(await tab.run('document.body.innerText'), /The mic is this page\./);
+  // A line plays in the page with no press, as it holds the mic (GRIM-266); a short silent WAV.
+  const wav = Buffer.alloc(44 + 3200);
+  wav.write('RIFF', 0, 'latin1');
+  wav.writeUInt32LE(36 + 3200, 4);
+  wav.write('WAVEfmt ', 8, 'latin1');
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24);
+  wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36, 'latin1');
+  wav.writeUInt32LE(3200, 40);
+  pipe.line(1, wav);
+  await until(() => pipe.heard.played.length === 1, 'the line is reported', 5_000);
+  assert.deepEqual(pipe.heard.played, [['p', 1]]);
+
+  // A phone takes the mic: the listener writes `phone`, and the page is told to let go.
+  writeFileSync(join(run, 'mic'), 'phone\n');
+  pipe.refuse(1);
+  const at = Date.now();
+  await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after a phone\'s take', 2_000);
+  assert.ok(Date.now() - at <= 2_000);
+  const sent = pipe.heard.samples.length;
+  await sleep(500);
+  assert.equal(pipe.heard.samples.length, sent, 'nothing more goes up');
+  assert.equal(pipe.takes(), 1, 'no take while a phone holds the mic');
+
+  // ffmpeg holds it again: the page takes it back by itself (S4.4), and lets go when voice ends.
+  rmSync(join(run, 'mic'));
+  await until(() => pipe.takes() === 2, 'the page takes the mic again', 5_000);
+  await until(async () => (await tracks()).at(-1) === 'live', 'a new live track', 5_000);
+  clearInterval(fresh);
+  off();
+  const ending = Date.now();
+  await until(async () => (await tracks()).every(state => state === 'ended'), 'every track stopped after voice ended', 2_000);
+  assert.ok(Date.now() - ending <= 2_000);
+  await until(() => pipe.heard.types.at(-1) === 'l', 'the page left', 2_000);
+  await tab.close();
 });
