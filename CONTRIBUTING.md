@@ -275,7 +275,7 @@ any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
 hand a key to a runner. A new test that needs the service uses the fake.
 
-Two rules about what goes in there:
+Three rules about what goes in there:
 
 **Never commit an artifact as a fixture.** `scripts/check.mjs` and
 `scripts/build-pages.mjs` both walk the whole tree for every suffix
@@ -284,6 +284,18 @@ A broken fixture fails the check, and a valid one is rendered and published to
 the public site. Read the artifact the skill already ships, or write the
 malformed one to a temporary directory at run time. `tests/render.test.mjs` and
 `tests/groundtrack-render.test.mjs` both do this.
+
+**Wait for the event, not for a time.** A test that sleeps a fixed time and
+then checks passes or fails on how busy the runner is. Wait for what you check
+with `until` from `tests/wait.mjs`, which polls up to a deadline; check that a
+process has ended with `untilEnded`, never once right after the act, since
+Windows reports a child's exit late; and put a socket under `shortTmp()`, since
+macOS caps a socket path at 104 bytes. Import them rather than copy them. A
+sleep stays only where the time is the claim ("nothing arrives within 300 ms"),
+with a comment saying so. A bound on time, a `timeoutMs` or a deadline that is a
+claim, names in a comment what it guards and the slowest pass seen, and keeps
+about ten times that; raising one to pass a red test cites the measured times
+(GRIM-301).
 
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside
