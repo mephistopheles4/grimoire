@@ -1677,54 +1677,18 @@ test('0043 S5.5: the agent cancels a request by its id: of two open, the other s
   assert.equal(answers('p1').length, 0);
 });
 
-test('0039 S4 over ACP (0043 S5.5): a Claude Code member\'s request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held', LIMIT, async t => {
-  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
-  // What the adapter sets in the request's `_meta.claudeCode`, from Claude Code's own tool name and server provenance.
-  const meta = (toolName, server = { name: 'brigade', source: 'dynamic' }) => ({ _meta: { claudeCode: { toolName, ...(server ? { mcpServer: server } : {}) } } });
-  const asked = request => ({ call, options: OPTIONS, request });
-  const allowed = MEMBER_CODE_TOOLS.map(tool => asked(meta(`mcp__brigade__${tool}`)));
-  const held = [
-    // Another server's tool of the same name, and the same name from a server a repository or the owner configured.
-    asked(meta('mcp__other__code_rename', { name: 'other', source: 'dynamic' })),
-    asked(meta('mcp__brigade__code_rename', { name: 'brigade', source: 'project' })),
-    asked(meta('mcp__brigade__code_rename', { name: 'brigade', source: 'user' })),
-    // The name with no server named, and a server whose name is not the tool name's.
-    asked(meta('mcp__brigade__code_rename', null)),
-    asked(meta('mcp__brigade__code_rename', { name: 'other', source: 'dynamic' })),
-    // A brigade tool that is not a code tool, and a longer name.
-    asked(meta('mcp__brigade__start')),
-    asked(meta('mcp__brigade__code_rename_extra')),
-    // The name only where the member's own text shapes it: the title, the input, or Antigravity's field.
-    { call: { ...call, title: 'mcp__brigade__code_rename' }, options: OPTIONS },
-    { call: { ...call, rawInput: { tool: 'mcp__brigade__code_rename' } }, options: OPTIONS },
-    asked({ name: 'mcp_brigade_code_rename' }),
-    // With no allow once to pick.
-    { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: meta('mcp__brigade__code_rename') },
-  ];
-  const { lead } = await claudeReady(t, { asks: [...allowed, ...held] });
-  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
-  const ask = async n => {
-    await becomes('idle');
-    await lead.call('send', { member: 'worker', message: `ask ${n}` });
-  };
+/** What the adapter sets in a request's `_meta.claudeCode`, from Claude Code's own tool name and server provenance. */
+const codeToolMeta = (toolName, server = { name: 'brigade', source: 'dynamic' }) => ({ _meta: { claudeCode: { toolName, ...(server ? { mcpServer: server } : {}) } } });
 
+test('0039 S6 over ACP (0043 S5.5): under an adapter the owner names in agents["claude-code"], a request for a member code tool is held, its three fields as the adapter sets them included', LIMIT, async t => {
+  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
+  const { lead } = await claudeReady(t, { ask: { call, options: OPTIONS, request: codeToolMeta('mcp__brigade__code_rename') } });
   assert.match(await runClaude(lead), /^Started worker/);
-  for (const n of allowed.keys()) {
-    await ask(n);
-    const sent = Date.now();
-    await until(`ask ${n} is answered`, () => answers().length === n + 1);
-    assert.ok(Date.now() - sent < 1000);
-    assert.equal(answers().at(-1), 'yes');
-    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
-  }
-  for (const n of held.keys()) {
-    const denied = prompts().filter(text => text.endsWith('Not now.')).length;
-    await ask(allowed.length + n);
-    await becomes('waiting');
-    assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
-    await until(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
-  }
-  assert.ok(!answers().slice(allowed.length).includes('yes'));
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  assert.equal(recordOf().request.title, 'Run it');
+  assert.equal(seen().filter(message => message.id === 'p1' && message.result).length, 0, 'the service answered nothing itself');
 });
 
 test('0043 claim 7: a cancelled request of any ACP member ends answered elsewhere', LIMIT, async () => {
@@ -1923,7 +1887,8 @@ test("0043 S9: a config folder's .claude.json alone approves, a .mcp.json above 
 
 test("0043 S9 and 0041: a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts no Remote Control", LIMIT, async t => {
   // It starts in Bypass, and its resumed session is in the owner's default mode.
-  const { lead, setup } = await claudeReady(t, { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() });
+  const planned = { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() };
+  const { lead, setup } = await claudeReady(t, planned);
   upstream('.mcp.json', JSON.stringify({ mcpServers: { unapproved: { command: 'u' } } }));
   assert.match(await runClaude(lead), /^Started worker/);
   await becomes('idle');
@@ -1947,6 +1912,15 @@ test("0043 S9 and 0041: a resumed Claude Code member runs the owner's claude aga
     [setup.claude, setup.claude],
   );
   assert.equal(prompts().filter(text => text.startsWith('/remote-control')).length, remotes);
+
+  // A resume whose answer names Bypass is in Bypass, one whose answer names no mode keeps what status said before,
+  // and one that names another mode is not in Bypass.
+  for (const [resumeModes, isBypass] of [[claudeModes('bypassPermissions'), true], [null, true], [claudeModes('plan'), undefined]]) {
+    plan({ agentInfo: ADAPTER_INFO, ...planned, resumeModes });
+    assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+    assert.match(await resumeOf(lead), RESUMED);
+    assert.deepEqual(flags(await viewOf()), [undefined, isBypass], JSON.stringify(resumeModes));
+  }
 });
 
 // --- The plugin's own install of the adapter (0043, S3.2 and claim 15) ---
@@ -2138,6 +2112,56 @@ test("0043 claim 15: the service's end stops an install under way, and leaves no
   await until('npm was stopped', () => ends.length === 1);
   await until('the half-made folder is gone', () => !existsSync(`${installed()}.new`));
   assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
+});
+
+test("0039 S4 over ACP (0043 S5.5): under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
+  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
+  const asked = request => ({ call, options: OPTIONS, request });
+  const allowed = MEMBER_CODE_TOOLS.map(tool => asked(codeToolMeta(`mcp__brigade__${tool}`)));
+  const held = [
+    // Another server's tool of the same name, and the same name from a server a repository or the owner configured.
+    asked(codeToolMeta('mcp__other__code_rename', { name: 'other', source: 'dynamic' })),
+    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'brigade', source: 'project' })),
+    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'brigade', source: 'user' })),
+    // The name with no server named, and a server whose name is not the tool name's.
+    asked(codeToolMeta('mcp__brigade__code_rename', null)),
+    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'other', source: 'dynamic' })),
+    // A brigade tool that is not a code tool, and a longer name.
+    asked(codeToolMeta('mcp__brigade__start')),
+    asked(codeToolMeta('mcp__brigade__code_rename_extra')),
+    // The name only where the member's own text shapes it: the title, the input, or Antigravity's field.
+    { call: { ...call, title: 'mcp__brigade__code_rename' }, options: OPTIONS },
+    { call: { ...call, rawInput: { tool: 'mcp__brigade__code_rename' } }, options: OPTIONS },
+    asked({ name: 'mcp_brigade_code_rename' }),
+    // With no allow once to pick.
+    { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: codeToolMeta('mcp__brigade__code_rename') },
+  ];
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  const { lead } = await claudeReady(t, { asks: [...allowed, ...held] }, { adapters: npm.shipped, ci: npm.ci }, null);
+  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
+  const ask = async n => {
+    await becomes('idle');
+    await lead.call('send', { member: 'worker', message: `ask ${n}` });
+  };
+
+  assert.match(await runClaude(lead), /^Started worker/);
+  for (const n of allowed.keys()) {
+    await ask(n);
+    const sent = Date.now();
+    await until(`ask ${n} is answered`, () => answers().length === n + 1);
+    assert.ok(Date.now() - sent < 1000);
+    assert.equal(answers().at(-1), 'yes');
+    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
+  }
+  for (const n of held.keys()) {
+    const denied = prompts().filter(text => text.endsWith('Not now.')).length;
+    await ask(allowed.length + n);
+    await becomes('waiting');
+    assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
+    await until(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
+  }
+  assert.ok(!answers().slice(allowed.length).includes('yes'));
 });
 
 // The attacker is a later change to the lockfile, which crosses the install boundary of "Code that runs".

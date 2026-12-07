@@ -314,7 +314,14 @@ hooks (P6), and anything on macOS or Linux.
      member code tools and a server named `brigade` of `source: 'dynamic'`, the
      session's own; a title, an input or a server of that name from a
      repository or a settings file is held (the lead's pick, decision 722,
-     flagged for the owner; the source value is not measured live).
+     flagged for the owner). The allow keys on `source: 'dynamic'`, which is
+     inferred from the SDK's documentation and not yet measured live. It holds
+     only under the plugin's own install of the adapter: under an adapter the
+     owner names in `agents["claude-code"]`, every such request is held, as
+     spec 0039, S6 has it for an agent the owner names. A test copy's service
+     allows as an installed copy's does: 0039 claim 10's reason no longer holds,
+     because a test copy's member calls its own service with its own id (the
+     lead's pick, flagged for the owner).
 6. **The card's figures** are an ACP member's: context from `usage_update`
    (M7), tokens burned from a prompt's answer or, failing that,
    `usage_update` (P4), model and effort from `configOptions`.
