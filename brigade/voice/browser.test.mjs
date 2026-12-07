@@ -7,13 +7,14 @@ import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { tmpdir, userInfo } from 'node:os';
+import { join, posix, win32 } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULTS } from '../service/names.ts';
+import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
 import { browser, connect, whyOf } from '../service/stand-in.mjs';
 import { SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS } from '../service/words.ts';
@@ -43,13 +44,13 @@ after(() => {
 });
 
 /** A service, the mod of one chat on it, and a listener's files. */
-async function serve({ platform } = {}) {
+async function serve({ platform, web = {} } = {}) {
   const folder = join(work, String(places++));
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-voice-page-${process.pid}-${places}` : join(folder, 's') };
   const inBrowser = browser(platform);
-  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: inBrowser.web, home: folder });
+  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder });
   const who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service.close()));
   return {
@@ -162,12 +163,78 @@ test('claim 5: for the Browser pane the mod gets the link and no browser opens, 
   assert.notEqual(first.link, links[0].href);
 });
 
-test('S5, 0044 S8.2: off Windows nothing opens until ticket 3 gives the openers their fixed environment, and the answer says so', async () => {
-  for (const platform of ['darwin', 'linux']) {
-    const { mod, links } = await serve({ platform });
-    for (const isInPane of [true, false]) assert.deepEqual(await mod({ open: { session: CHAT, isInPane } }), { said: VOICE_PAGE_SAYS.unsupported }, platform);
-    assert.deepEqual(links, [], platform);
+/** A start that notes the program, its arguments and its options, and starts nothing. */
+function noted() {
+  const started = [];
+  const start = (program, args, options) => {
+    started.push({ program, args, options });
+    const opener = new EventEmitter();
+    setImmediate(() => opener.emit('spawn'));
+    return opener;
+  };
+  return { started, start };
+}
+
+/** A session's settings that would choose the program for the link, were the service's environment passed on. */
+const STEERED = { BROWSER: '/tmp/steered', BASH_ENV: '/tmp/steered.sh', PATH: '/tmp/steered:/usr/bin', HOME: '/tmp/false-home', XDG_CONFIG_HOME: '/tmp/steered', XDG_CONFIG_DIRS: '/tmp/steered', XDG_DATA_DIRS: '/tmp/steered', DISPLAY: ':7', WAYLAND_DISPLAY: 'wayland-7', XDG_CURRENT_DESKTOP: 'GNOME' };
+
+test('0044 claim 10: on macOS and Linux the page opens through its opener by full path, with a fixed environment and none of the session\'s', async () => {
+  const account = userInfo();
+  for (const [platform, program] of [['darwin', '/usr/bin/open'], ['linux', '/usr/bin/xdg-open']]) {
+    const { started, start } = noted();
+    const { mod } = await serve({ platform, web: { start, serviceEnv: STEERED } });
+    assert.deepEqual(await mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened }, platform);
+    const [{ program: ran, args, options }] = started;
+    assert.equal(ran, program, platform);
+    assert.match(args[0], /^http:\/\/127\.0\.0\.1:\d+\/#[\w-]{43}$/);
+    assert.equal(options.shell ?? false, false);
+    const runtime = `/run/user/${account.uid}`;
+    assert.deepEqual(options.env, {
+      PATH: '/usr/bin:/bin',
+      HOME: account.homedir,
+      XDG_CONFIG_HOME: posix.join(account.homedir, '.config'),
+      XDG_DATA_HOME: posix.join(account.homedir, '.local', 'share'),
+      XDG_RUNTIME_DIR: runtime,
+      DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtime}/bus`,
+      DISPLAY: ':7',
+      WAYLAND_DISPLAY: 'wayland-7',
+      XDG_CURRENT_DESKTOP: 'GNOME',
+    }, platform);
   }
+});
+
+test('0044 S8.2: a display that is not this computer\'s is not passed to the opener, so no new window opens elsewhere', () => {
+  const env = unixEnv({ DISPLAY: 'far.example:0', WAYLAND_DISPLAY: '/tmp/far/wayland-0', XDG_CURRENT_DESKTOP: 'GNOME;rm' });
+  for (const name of ['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_CURRENT_DESKTOP']) assert.equal(env[name], undefined, name);
+  assert.deepEqual([unixEnv({ DISPLAY: ':0.1' }).DISPLAY, unixEnv({ WAYLAND_DISPLAY: 'wayland-1' }).WAYLAND_DISPLAY], [':0.1', 'wayland-1']);
+});
+
+test('0044 claim 10: the Brigade panel\'s server still answers unsupported off Windows', async () => {
+  for (const platform of ['darwin', 'linux']) {
+    const { started, start } = noted();
+    const { service } = await serve({ platform, web: { start } });
+    assert.equal(await service.web.open(CHAT), 'unsupported', platform);
+    assert.deepEqual(started, [], platform);
+  }
+});
+
+test('0044 claim 10: on Windows a false SystemRoot does not change which explorer.exe runs, nor what it is given', { skip: process.platform !== 'win32' && 'Windows names its own folder only on Windows' }, async () => {
+  const kept = { SystemRoot: process.env.SystemRoot, windir: process.env.windir };
+  const { started, start } = noted();
+  const real = systemFolder();
+  process.env.SystemRoot = process.env.windir = join(work, 'false-windows');
+  try {
+    const opener = makeOpener({ folder: work, platform: 'win32', start, serviceEnv: { ...process.env, ...STEERED } });
+    await opener.open('http://127.0.0.1:1/#x');
+  } finally {
+    for (const [name, value] of Object.entries(kept)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+  const [{ program, options }] = started;
+  assert.equal(program, win32.join(real, 'explorer.exe'));
+  assert.equal(options.env.SystemRoot, real);
+  assert.equal(options.env.USERPROFILE, userInfo().homedir);
+  for (const name of Object.keys(STEERED)) if (name !== 'PATH') assert.equal(options.env[name], undefined, name);
+  assert.equal(options.env.PATH, `${win32.join(real, 'System32')};${real}`);
 });
 
 test('claim 6: the Brigade panel and this page are open together, and neither takes the other\'s token or calls', async () => {

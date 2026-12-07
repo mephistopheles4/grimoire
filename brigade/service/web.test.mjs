@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
-import { connect } from './stand-in.mjs';
+import { connect, WINDOWS_FOLDER } from './stand-in.mjs';
 import { WEB_SAYS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -25,15 +25,12 @@ const MINUTE = 60000;
 const LEAD = '0b8f2c1e-0000-4000-8000-000000000001';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
-const systemRoot = process.env.SystemRoot;
-process.env.SystemRoot ??= 'C:\\Windows';
 const services = [];
 let places = 0;
 
 afterEach(() => Promise.all(services.splice(0).map(service => service.close())));
 
 after(() => {
-  if (systemRoot === undefined) delete process.env.SystemRoot;
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -49,7 +46,7 @@ async function serve({ answer = async () => ({}), program = EXITS_1, platform = 
     opened.push({ path, args, options });
     return spawn(program[0], program[1] ?? args, options);
   };
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, ...(answer ? { answer } : {}) } });
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, web: { platform, start, windowsFolder: WINDOWS_FOLDER, ...(answer ? { answer } : {}) } });
   services.push(service);
   const open = () => service.web.open(LEAD);
   return {
@@ -286,7 +283,7 @@ test('claim 3: the opener is explorer.exe by its full path, with the address as 
   const { at, opened, link } = await serve();
   const { port, code } = await link();
   const [{ path, args, options }] = opened;
-  assert.equal(path, `${process.env.SystemRoot}\\explorer.exe`);
+  assert.equal(path, `${WINDOWS_FOLDER}\\explorer.exe`);
   assert.deepEqual(args, [`http://127.0.0.1:${port}/#${code}`]);
   assert.equal(options.shell ?? false, false);
   assert.equal(options.cwd, at.folder);

@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.13.0
+Version: 0.14.0
 Kind: skill
 Level: Thorough
 
@@ -133,8 +133,9 @@ the greeting says which, so the person can keep it, switch or mute
 
 **The hint after its name** (*Proposed*): the words it takes, as the description
 lists them, which Claude Code shows after a typed `/incantation`, from the
-frontmatter line `argument-hint`. It also has `browser`, `browser off` and
-`browser on`, which the mod answers, so the skill never gets them.
+frontmatter line `argument-hint`. It also has `browser`, `browser off`,
+`browser on`, `page-mic on` and `page-mic off`, which the mod answers, so the
+skill never gets them (`page-mic` is *Proposed*, spec 0044).
 
 **Trigger** (**Decided**): the person's typed slash command. It is kept in
 the frontmatter, `disable-model-invocation: true`, so the model never invokes it on its own.
@@ -165,7 +166,10 @@ wanted.
   opens the mic, and no tool it has there opens the mic or undoes its mute.
   *Proposed*.
 - It speaks only through its own listener: nothing else touches the speaker or
-  the mic. **Decided**. The earlier limit on reading its own settings file is
+  the mic. **Decided**. In a Claude Code chat whose Incantation page is open in a
+  browser, that page may hold the mic and play the lines; the listener still
+  does all the hearing, and the page plays only what the listener hands it, so
+  this holds (*Proposed*, spec 0044). The earlier limit on reading its own settings file is
   removed. While a line plays the listener turns other programs' sound down a
   little and then puts it back (**Decided**: "when you are talking, the whole
   audio should be going a little lower", 2026-12-03); when it can't on this
