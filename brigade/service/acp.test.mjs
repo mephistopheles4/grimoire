@@ -1587,12 +1587,15 @@ test("0043 claim 7: a Claude Code member's request is held, denied with a reason
   assert.match(await lead.call('answer', { request: held.id, decision: 'allow' }), /^Refused: Only the owner allows/);
   const REASON = 'Run the unit tests alone.';
   assert.match(await lead.call('answer', { request: held.id, decision: 'deny', reason: REASON }), /^Denied request/);
-  await until('the agent has its answer', async () => (await lead.call('read', { member: 'worker' })).includes('chose no'));
+  // A read gives what is new since the last: one can hold both of the agent's answers.
+  let heard = '';
+  const hear = async () => (heard += await lead.call('read', { member: 'worker' }));
+  await until('the agent has its answer', async () => (await hear()).includes('chose no'));
   await until('the reason is its next message', () => prompts().at(-1)?.endsWith(`Your lead denied Run the tests. Its reason, in its own words: ${REASON}`));
   await becomes('idle');
 
   // The agent cancels the next one, as Claude Code does when it is answered elsewhere or its turn is cancelled.
-  await until('the agent has said back the reason', async () => (await lead.call('read', { member: 'worker' })).includes('Its reason'));
+  await until('the agent has said back the reason', async () => (await hear()).includes('Its reason'));
   await lead.call('send', { member: 'worker', message: 'cancelled' });
   await becomes('waiting');
   const cancelled = recordOf().request;
