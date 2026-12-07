@@ -66,6 +66,8 @@ export type Events = {
   withdrawn(ask: Ask): void
   /** Whether its mode is one in which it asks nobody, so that no request of it reaches its lead (0043, S3.8). */
   bypass(isOn: boolean): void
+  /** Whether the adapter itself started Remote Control for it, once its answer has come, however late (0043, S4.3). */
+  remote(isOn: boolean): void
   /** Something of its harness's failed that ends nothing: the service log keeps the text of `problem`, and nothing else does. */
   logged(what: string, problem: unknown): void
   /** The member failed, and unless the reason is `stop` its program has ended. The service log keeps the text of `problem`. */
@@ -187,6 +189,8 @@ type Member = {
   asks: { request: Request; answer: Ask['answer']; source?: Ask; connection?: string; drop?: () => void }[]
   /** Its mode is one in which it asks nobody (0043, S3.8). In memory alone. */
   isBypass?: boolean
+  /** Whether Remote Control started for it, once known (0043, S4.3). In memory alone, and never its address. */
+  isRemote?: boolean
   /** It was idle when it first asked, so it goes back to that. */
   wasIdle?: boolean
   held: string[]
@@ -330,6 +334,16 @@ const MAX_READ = 20000
 const WAIT_MS = 50000
 const MAX_ANSWERED = 1000
 const SHOWN_ANSWERED = 10
+
+/**
+ * One kept answer as `status` shows it. A request the agent cancelled is kept as denied by `elsewhere`, which an
+ * older service can load (0043, S8.3), and nobody denied it: it is shown as what it was.
+ */
+const shownAnswer = (answered: Answered) => ({
+  ...answered,
+  ...(answered.who === 'elsewhere' && answered.answer === 'deny' ? { answer: ELSEWHERE } : {}),
+  at: new Date(answered.at).toISOString(),
+})
 const DAY_MS = 24 * 60 * 60 * 1000
 const HEARTBEAT_MS = 30000
 /** How often the messages of a member that writes are written to their file. */
@@ -756,6 +770,10 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
       member.isBypass = isOn
       wake(member)
     },
+    remote: isOn => {
+      member.isRemote = isOn
+      wake(member)
+    },
     logged: (what, problem) => files.error(what, problem, member.record.id),
     failed: (reason, problem) => {
       if (reason !== 'stop') member.running = undefined
@@ -1086,11 +1104,12 @@ export function openMembers({ folder, version, settings, harnesses, legacy, chan
       leadGone,
       ...(record.reason ? { reason: FAILED[record.reason] } : {}),
       ...(member.isBypass && isLive(record) ? { mode: BYPASS_SAYS } : {}),
+      ...(member.isRemote !== undefined && isLive(record) ? { remoteControl: member.isRemote ? 'started' : 'did not start' } : {}),
       ...(member.olderCopy ? { olderCopy: memberCopyIsOld(member.olderCopy, record.harness) } : {}),
       heldMessages: member.held.length,
       ...(asked ? { request: who.member ? { id: asked.id } : asked } : {}),
       ...(listed.length > 0 ? { ownerList: listed.map(({ id, kind, title, note, why, at }) => ({ id, kind, title, ...(note ? { note } : {}), why, at: new Date(at).toISOString() })) } : {}),
-      answered: record.answered.slice(-SHOWN_ANSWERED).map(a => ({ ...a, at: new Date(a.at).toISOString() })),
+      answered: record.answered.slice(-SHOWN_ANSWERED).map(shownAnswer),
       ...(steers(who, member) ? rejoinView(member) : {}),
     }
   }

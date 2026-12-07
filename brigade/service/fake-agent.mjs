@@ -8,7 +8,9 @@
 // first turn says two paragraphs round a tool call. Later ones do what the
 // message's last line says. A prompt `/remote-control <name>` gets what
 // `plan.remote` names, or by default the answer Claude Code's adapter gives, and
-// is no turn of the member's (docs/spec/0043-brigade-claude-on-acp.md, S4.3).
+// is no turn of the member's (docs/spec/0043-brigade-claude-on-acp.md, S4.3). One
+// answered `late` holds back every message after it until it is answered, as the
+// adapter queues a prompt behind the turn it runs.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
@@ -88,13 +90,27 @@ const whenMade = (name, then) => {
   const timer = setInterval(() => existsSync(join(folder, name)) && (clearInterval(timer), then()), 30);
 };
 
-/** The adapter's own answer to `/remote-control <name>`, or what `plan.remote` makes of it: a tool call or usage in its turn, other text, an error or no answer. */
+/** The messages that came while a late answer was due, handled once it is given. */
+let queued;
+
+/** The adapter's own answer to `/remote-control <name>`, or what `plan.remote` makes of it: a tool call, usage or a change of mode in its turn, other text, an error, a late answer or no answer. */
 function remote(id, name) {
-  const { hangs, error, tool, usage, text } = plan.remote ?? {};
+  const { hangs, error, tool, usage, mode, text, late } = plan.remote ?? {};
   if (hangs) return;
+  if (late && queued === undefined) {
+    queued = [];
+    return void setTimeout(() => {
+      const lines = queued;
+      queued = null;
+      remote(id, name);
+      queued = undefined;
+      for (const line of lines) onLine(line);
+    }, late);
+  }
   if (error) return write({ id, error: { code: -32603, message: error } });
   if (tool) update({ sessionUpdate: 'tool_call', toolCallId: 'r1', status: 'completed', title: 'a skill', rawInput: 'x' });
   if (usage) update({ sessionUpdate: 'usage_update', used: 10, size: 100 });
+  if (mode) update({ sessionUpdate: 'current_mode_update', currentModeId: mode });
   say(text ?? `Remote Control is active. Continue this session from claude.ai/code or the Claude mobile app:\n\nhttps://claude.ai/code/session_${name}\n\nRun /remote-control off to disconnect.`);
   write({ id, result: { stopReason: 'end_turn' } });
 }
@@ -139,7 +155,9 @@ const acts = {
   },
 };
 
-createInterface({ input: process.stdin }).on('line', line => {
+createInterface({ input: process.stdin }).on('line', line => (queued ? queued.push(line) : onLine(line)));
+
+function onLine(line) {
   const message = JSON.parse(line);
   note(message);
   const { id, method, params } = message;
@@ -180,4 +198,4 @@ createInterface({ input: process.stdin }).on('line', line => {
   }
   // The answer to the permission request.
   if (method === undefined && id === 'p1' && !isAskingIdle) acts.say(`chose ${message.result.outcome.optionId}`);
-});
+}

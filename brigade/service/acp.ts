@@ -420,6 +420,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
     agent.newParagraph()
     agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
       ({ usage }) => {
+        agent.capture?.end?.()
         const { totalTokens, cachedReadTokens } = object(usage)
         const total = tokenCount(totalTokens)
         const cached = cachedReadTokens === undefined ? 0 : tokenCount(cachedReadTokens)
@@ -429,6 +430,7 @@ async function openAgent([program, ...args]: string[], { id, input, worktree, si
         events.state('idle')
       },
       async problem => {
+        agent.capture?.end?.()
         isPrompted = false
         // When the program itself ended, that is the news, below.
         if (isStopped || problem instanceof AgentEnded) return
@@ -519,9 +521,11 @@ const REMOTE_ON = 'Remote Control is active.'
 const REMOTE_ADDRESS = 'https://claude.ai/'
 
 /**
- * Sends `/remote-control <name>` and says whether the adapter itself started Remote Control (0043, S4.3). That
- * answer is kept nowhere. A turn of anything else, such as a repository's own command of that name, is the
- * member's, and its updates go where any turn's do. An error's text goes to the service log alone.
+ * Sends `/remote-control <name>` and says whether the adapter itself started Remote Control within `ms`
+ * (0043, S4.3). The turn's updates are held until its own answer, however late it comes: the adapter's answer is
+ * then kept nowhere, and a turn of anything else, such as a repository's own command of that name, is the
+ * member's, and its updates count as they would have. A late answer of the adapter's changes what `status` says,
+ * not the start's answer. An error's text goes to the service log alone.
  */
 async function remoteControl(agent: Agent, name: string, ms: number, signal: AbortSignal, events: Events): Promise<boolean> {
   const capture: Capture = { text: '', isOther: false, held: [] }
@@ -533,11 +537,20 @@ async function remoteControl(agent: Agent, name: string, ms: number, signal: Abo
       return false
     },
   )
-  const isAnswered = await Promise.race([answered, sleep(ms, false, { signal, ref: false }).catch(() => false)])
-  agent.capture = undefined
-  const isAdapters = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && capture.text.includes(REMOTE_ADDRESS)
-  if (!isAdapters) for (const apply of capture.held) apply()
-  return isAdapters
+  let isDone = false
+  const finish = (isAnswered: boolean) => {
+    if (isDone) return false
+    isDone = true
+    if (agent.capture === capture) agent.capture = undefined
+    const isAdapters = isAnswered && !capture.isOther && capture.text.startsWith(REMOTE_ON) && capture.text.includes(REMOTE_ADDRESS)
+    if (!isAdapters) for (const apply of capture.held) apply()
+    events.remote(isAdapters)
+    return isAdapters
+  }
+  // An agent that answers a later prompt first runs its turns side by side, so what was held may be that prompt's.
+  capture.end = () => void finish(false)
+  const settled = answered.then(finish)
+  return Promise.race([settled, sleep(ms, false, { signal, ref: false }).catch(() => false)])
 }
 
 /** Runs `work`, and gives up on it when the time is up or the signal comes. */
@@ -624,7 +637,10 @@ type Agent = {
 }
 
 /** A turn's updates, held until it is known whose turn it was: its text, whether it had a tool call or usage, and each update's effect. */
-type Capture = { text: string; isOther: boolean; held: (() => void)[] }
+type Capture = { text: string; isOther: boolean; held: (() => void)[]; end?: () => void }
+
+/** The updates that change the session's mode or settings, which a capture does not hold. */
+const SETTING = new Set<unknown>(['current_mode_update', 'config_option_update'])
 
 /** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
 type Heard = (kind: unknown, fields: Message) => void
@@ -715,13 +731,20 @@ function talk(child: ChildProcess, ended: Promise<AgentEnded>, events: Events, h
     if (isCall && (fields.status === 'completed' || fields.status === 'failed')) calls.delete(id)
     else if (isCall) calls.set(id, { ...calls.get(id), ...fields })
     const { capture } = agent
-    if (isOwn && capture) {
+    // A change of the session's mode or settings is no part of what the turn says, so it counts at once.
+    if (isOwn && capture && !SETTING.has(kind)) {
       const { type, text } = object(fields.content)
       if (isCall || kind === 'usage_update') capture.isOther = true
       if (kind === 'agent_message_chunk' && type === 'text' && typeof text === 'string') capture.text += text
-      capture.held.push(() => tell(kind, isOwn, fields))
+      // Told later, if at all, as it would have been now.
+      capture.held.push(() => live(kind, isOwn, fields))
       return
     }
+    live(kind, isOwn, fields)
+  }
+
+  /** An update of the session's, or another's, as it counts for the member: its state, then what it tells. */
+  function live(kind: unknown, isOwn: boolean, fields: Message): void {
     if (isOwn) heard(kind, fields)
     tell(kind, isOwn, fields)
   }

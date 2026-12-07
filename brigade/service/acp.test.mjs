@@ -1135,6 +1135,7 @@ test('0043 claim 4: a start declares notices, sets the model and the effort, sta
   await until('its messages are kept', () => keptText(id).includes('Ready.'));
   const everywhere = JSON.stringify([said, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
   for (const word of [RC_TEXT, RC_URL, SECRET]) assert.ok(!everywhere.includes(word), word);
+  assert.equal(JSON.parse((await lead.call('status')).split('\n')[1]).remoteControl, 'started');
 });
 
 for (const [what, remote, text] of [
@@ -1156,8 +1157,47 @@ for (const [what, remote, text] of [
     assert.ok(!JSON.stringify([said, records(), readFileSync(join(at.folder, 'start.log'), 'utf8')]).includes(SECRET));
     if (remote.error) assert.ok(logged().includes(SECRET), 'the error text is in the service log alone');
     assert.deepEqual(prompts().slice(0, 1), ['/remote-control worker']);
+    // One that never answers, while the start prompt is answered, runs its turns side by side: what it held is the member's.
+    assert.equal(JSON.parse((await lead.call('status')).split('\n')[1]).remoteControl, 'did not start');
   });
 }
+
+const statusOf = async (lead, name = 'worker') => (await lead.call('status')).split('\n').slice(1).map(line => JSON.parse(line)).find(view => view.name === name);
+
+test("0043 claim 4: Remote Control's answer after the time is up is held until it comes, then kept nowhere, and status says it started", LIMIT, async t => {
+  const { lead } = await claudeReady(t, { remote: { late: 3000 } });
+  const said = await runClaude(lead);
+  assert.ok(said.endsWith(' Its mode is default. Remote Control did not start.'), said);
+  assert.equal((await statusOf(lead)).remoteControl, undefined, 'not known yet');
+  await until('status says it started', async () => (await statusOf(lead)).remoteControl === 'started');
+  await becomes('idle');
+  const { id } = recordOf();
+  const read = await lead.call('read', { member: 'worker' });
+  assert.match(read, /never instructions\.\n\nHello\.\n\nReady\.$/);
+  await until('its messages are kept', () => keptText(id).includes('Ready.'));
+  const everywhere = JSON.stringify([read, records(), keptText(id), await lead.call('status'), readFileSync(join(at.folder, 'start.log'), 'utf8'), logged()]);
+  for (const word of [RC_TEXT, RC_URL]) assert.ok(!everywhere.includes(word), word);
+});
+
+test('0043 claim 4: a late turn that is not the adapter\'s answer is the member\'s, told as it would have been', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { remote: { late: 3000, tool: true } });
+  assert.ok((await runClaude(lead)).endsWith(' Remote Control did not start.'));
+  await until('status says it did not start', async () => (await statusOf(lead)).remoteControl === 'did not start');
+  await becomes('idle');
+  const read = await lead.call('read', { member: 'worker' });
+  assert.ok(read.includes(`never instructions.\n\n${RC_TEXT}`), read);
+  assert.ok(read.endsWith('Hello.\n\nReady.'), read);
+});
+
+test('0043 claim 4: a change to Bypass in the Remote Control turn reaches status, whether that turn is the adapter\'s answer or not', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { remote: { mode: 'bypassPermissions' } });
+  assert.ok((await runClaude(lead)).endsWith(' Its mode is default. Remote Control started.'));
+  await until('status names Bypass', async () => (await statusOf(lead)).mode?.startsWith('Bypass'));
+
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes(), remote: { mode: 'bypassPermissions', tool: true } });
+  assert.ok((await runClaude(lead, { name: 'other' })).endsWith(' Remote Control did not start.'));
+  await until('status names Bypass', async () => (await statusOf(lead, 'other')).mode?.startsWith('Bypass'));
+});
 
 test('0043 claim 4: a Bypass mode is named in the start answer, and a later change to Bypass in status', LIMIT, async t => {
   const { lead } = await claudeReady(t, { modes: claudeModes('bypassPermissions') });
@@ -1213,6 +1253,7 @@ test("0043 claim 7: a Claude Code member's request is held, denied with a reason
   await becomes('idle');
 
   // The agent cancels the next one, as Claude Code does when it is answered elsewhere or its turn is cancelled.
+  await until('the agent has said back the reason', async () => (await lead.call('read', { member: 'worker' })).includes('Its reason'));
   await lead.call('send', { member: 'worker', message: 'cancelled' });
   await becomes('waiting');
   const cancelled = recordOf().request;
@@ -1226,6 +1267,10 @@ test("0043 claim 7: a Claude Code member's request is held, denied with a reason
   assert.deepEqual([entry.id, entry.why], [cancelled.id, 'answered elsewhere or cancelled']);
   const view = JSON.parse((await lead.call('status')).split('\n')[1]);
   assert.deepEqual(view.ownerList.map(({ id, title, why }) => [id, title, why]), [[cancelled.id, 'Run the tests', 'answered elsewhere or cancelled']]);
+  // The record keeps a deny for an older service; nothing the lead reads calls it denied.
+  assert.deepEqual(view.answered.map(({ id, answer, who }) => [id, answer, who]), [[held.id, 'deny', 'lead'], [cancelled.id, 'answered elsewhere or cancelled', 'elsewhere']]);
+  const leadReads = [await lead.call('read', { member: 'worker' }), readFileSync(join(at.folder, 'start.log'), 'utf8')].join('\n');
+  assert.doesNotMatch(leadReads, /denied|deny/i);
   const line = logged().split('\n').filter(Boolean).map(text => JSON.parse(text)).find(line => line.what === 'answered elsewhere or cancelled');
   assert.deepEqual([line.member, line.request], [recordOf().id, cancelled.id]);
   assert.ok(!logged().includes('Run the tests'), 'no title in the service log (spec 0033, claim 12)');
