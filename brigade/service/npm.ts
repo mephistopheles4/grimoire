@@ -21,8 +21,8 @@ function npmEntry(): string | undefined {
 // the settings say to leave out.
 const FLAGS = ['--no-dry-run', '--no-package-lock-only', '--no-usage', '--no-global', '--location=project', '--save', '--save-prod', '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error', '--no-color']
 
-/** How a run of npm ended. `stopped`: by the time limit or from outside, so a package may be half there. */
-export type NpmEnd = { end: 'done' | 'noNpm' } | { end: 'failed' | 'stopped'; problem: Error }
+/** How a run of npm ended. `stopped`: by the time limit or from outside, so a package may be half there. `isIntegrity`: a package's hash was not the lockfile's. */
+export type NpmEnd = { end: 'done' | 'noNpm' } | { end: 'failed' | 'stopped'; problem: Error; isIntegrity: boolean }
 
 /** How `npm ci` installs a lockfile: as `install` does, but with nothing saved, and with no optional package, however the settings include one. */
 const CI_FLAGS = [...FLAGS.filter(flag => !flag.startsWith('--save')), '--include=prod', '--omit=optional']
@@ -50,7 +50,7 @@ function runNpm(folder: string, args: string[], timeout: number, signal: AbortSi
       if (!problem) resolve({ end: 'done' })
       // On Windows a program ended from outside has an exit code too. npm says why when it fails
       // by itself; other text can be a warning of Node's.
-      else resolve({ end: typeof problem.code === 'number' && /^npm error/m.test(errors) ? 'failed' : 'stopped', problem })
+      else resolve({ end: typeof problem.code === 'number' && /^npm error/m.test(errors) ? 'failed' : 'stopped', problem, isIntegrity: /\bEINTEGRITY\b/.test(errors) })
     })
     const kill = () => void npm.kill('SIGKILL')
     signal.addEventListener('abort', kill)

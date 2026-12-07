@@ -1,11 +1,12 @@
 // The plugin's own install of an ACP adapter (docs/spec/0043-brigade-claude-on-acp.md, S3.2).
-// The plugin carries the adapter's package.json and lockfile, under names no package manager
-// acts on in the plugin itself, and the service installs them into its own data folder, outside
-// every repository, with `npm ci`: exactly the packages the lockfile names, each by its hash, with
-// no install script and no optional package.
+// The plugin carries the adapter's package.json and lockfile under names no package manager acts
+// on in the plugin itself, since check rule 6 refuses a manifest or lockfile in the tree, and the
+// service installs them into its own data folder, outside every repository, with `npm ci`: exactly
+// the packages the lockfile names, each by its hash, with no install script and no optional package.
 
-import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Noted } from './files.ts'
 import { npmCi } from './npm.ts'
 
 /** How long an install may take before the start is refused. */
@@ -23,7 +24,7 @@ const FILES = [
 const DONE = 'installed-lock.json'
 
 export type AdapterInstall = {
-  /** The install's own file the harness runs. It is there only once the install is whole. */
+  /** The install's own file the harness runs. It is there only once an install is whole. */
   entry: string
   /**
    * Installs the adapter unless the plugin's lockfile is installed already, and says whether it ran an install that
@@ -32,6 +33,9 @@ export type AdapterInstall = {
   ensure(): Promise<'installed' | 'present' | 'failed'>
 }
 
+/** How a failed install ended, for the service log's one fixed line: npm's own end, or `replace` when the new copy could not take the old one's place. */
+type Failed = 'failed' | 'stopped' | 'noNpm' | 'replace'
+
 type Options = {
   /** The folder of the plugin with the adapter's two files. */
   from: string
@@ -39,13 +43,20 @@ type Options = {
   to: string
   /** The adapter's file to run, in `to`. */
   entry: string
+  /** The service's end, which stops npm at once. */
+  signal: AbortSignal
+  /** Writes a line to the service log. */
+  noted: (line: Noted) => void
   ms?: number
   /** Here for the tests. */
   ci?: typeof npmCi
 }
 
-export function adapterInstall({ from, to, entry, ms = INSTALL_MS, ci = npmCi }: Options): AdapterInstall {
+export function adapterInstall({ from, to, entry, signal, noted, ms = INSTALL_MS, ci = npmCi }: Options): AdapterInstall {
   const file = join(to, entry)
+  /** Where an install is made, beside the one in use, which members started earlier may still run from. */
+  const made = `${to}.new`
+  const old = `${to}.old`
   let running: Promise<boolean> | undefined
 
   const read = (path: string) => {
@@ -55,25 +66,51 @@ export function adapterInstall({ from, to, entry, ms = INSTALL_MS, ci = npmCi }:
       return undefined
     }
   }
-  const isPresent = () => {
+  const isWhole = (folder: string) => {
     const shipped = read(join(from, FILES[1][0]))
-    const done = read(join(to, DONE))
-    return shipped !== undefined && done !== undefined && shipped.equals(done) && statSync(file, { throwIfNoEntry: false })?.isFile() === true
+    const done = read(join(folder, DONE))
+    return shipped !== undefined && done !== undefined && shipped.equals(done) && statSync(join(folder, entry), { throwIfNoEntry: false })?.isFile() === true
   }
+  const remove = (folder: string) => rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
 
   async function install(): Promise<boolean> {
+    let failed: Failed = 'failed'
+    let isIntegrity = false
     try {
-      // npm takes what is left of a run cut short for a package that is there.
-      rmSync(to, { recursive: true, force: true, maxRetries: 5 })
-      mkdirSync(to, { recursive: true })
-      for (const [shipped, named] of FILES) copyFileSync(join(from, shipped), join(to, named))
-      const ran = await ci(to, ms, new AbortController().signal)
-      if (ran.end !== 'done' || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(ran.end)
-      writeFileSync(join(to, DONE), readFileSync(join(to, FILES[1][1])))
+      // What is left of a run cut short, npm would take for whole.
+      remove(made)
+      remove(old)
+      mkdirSync(made, { recursive: true })
+      for (const [shipped, named] of FILES) copyFileSync(join(from, shipped), join(made, named))
+      // A signal that has come already would not end npm.
+      const ran = signal.aborted ? ({ end: 'stopped', isIntegrity: false } as const) : await ci(made, ms, signal)
+      if (ran.end !== 'done') {
+        failed = ran.end
+        isIntegrity = 'isIntegrity' in ran && ran.isIntegrity
+        throw new Error(ran.end)
+      }
+      writeFileSync(join(made, DONE), readFileSync(join(made, FILES[1][1])))
+      if (!isWhole(made)) throw new Error('not whole')
+      // The old copy steps aside only now. Windows refuses to move a folder that a program holds a file of open:
+      // then the old one stays, and this start is refused.
+      failed = 'replace'
+      if (statSync(to, { throwIfNoEntry: false })) renameSync(to, old)
+      try {
+        renameSync(made, to)
+      } catch (problem) {
+        renameSync(old, to)
+        throw problem
+      }
+      try {
+        remove(old)
+      } catch {
+        // The new copy is in place: the next install removes this one first.
+      }
       return true
     } catch {
-      // Nothing half made stays for the next start to take for whole.
-      rmSync(to, { recursive: true, force: true, maxRetries: 5 })
+      // Nothing half made stays, and the service log says how it ended, in its own fixed words alone.
+      remove(made)
+      noted({ what: 'adapter install', end: failed, integrity: isIntegrity ? 'yes' : 'no' })
       return false
     }
   }
@@ -81,7 +118,7 @@ export function adapterInstall({ from, to, entry, ms = INSTALL_MS, ci = npmCi }:
   return {
     entry: file,
     async ensure() {
-      if (!running && isPresent()) return 'present'
+      if (!running && isWhole(to)) return 'present'
       running ??= install().finally(() => (running = undefined))
       return (await running) ? 'installed' : 'failed'
     },

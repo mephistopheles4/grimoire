@@ -16,6 +16,8 @@ import type { Inputs } from '../start.ts'
 import { adapterInstall, SHIPPED } from './adapters.ts'
 import type { AdapterInstall } from './adapters.ts'
 import { checkoutRefusal, isInside } from './checkout.ts'
+import { openFiles } from './files.ts'
+import type { Noted } from './files.ts'
 import type { Adapter, Ask, Events, Running } from './members.ts'
 import { CLAUDE_CODE, MEMBER_VARIABLE, SERVER_NAME, VERSION } from './names.ts'
 import type { Settings } from './names.ts'
@@ -83,6 +85,9 @@ export const envFor = (session?: string): RunOptions['env'] => ({
  */
 export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: string; installMs?: number; ci?: typeof npmCi }
 
+/** The service log of the data folder, for a failed install's one line. */
+const notedIn = (data: string) => (line: Noted) => openFiles(data).noted(line)
+
 /** The adapter's own file, in the folder its lockfile installs to. */
 const CLAUDE_ENTRY = join('node_modules', '@agentclientprotocol', 'claude-agent-acp', 'dist', 'index.js')
 
@@ -90,11 +95,13 @@ const CLAUDE_ENTRY = join('node_modules', '@agentclientprotocol', 'claude-agent-
 export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci }: AcpOptions = {}): Map<string, Adapter> {
   const { codex: command = [], [CLAUDE_CODE]: claudeCommand = [], ...others } = agents
   const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
-  const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, ms: installMs, ci })
+  // The service's end stops an install under way.
+  const closing = new AbortController()
+  const claudeInstall = adapterInstall({ from: join(adapters, CLAUDE_CODE), to: join(data, 'adapters', CLAUDE_CODE), entry: CLAUDE_ENTRY, signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
   return new Map([
     ['antigravity', antigravity(home)],
     ['codex', codex(home, command, join(data, 'tmp'))],
-    [CLAUDE_CODE, claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall)],
+    [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, claudeInstall), close: () => closing.abort() }],
     ...named,
   ])
 }
@@ -174,24 +181,26 @@ const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
  * `owner` is the owner's command for the adapter, and empty when they named none: then the member runs the plugin's
  * own install of it, made at the first start that finds none (S3.2). The member runs the owner's own Claude Code,
  * found as the mod's start finds it (S3.4), and keeps the git settings (S3.6). The owner's command is checked before
- * the folder, so that an install that is not there yet is what a start says; the plugin's install runs after every
- * other check, so a start that would be refused fetches nothing.
+ * the folder, so that an install that is not there yet is what a start says. The plugin's install is the start's last
+ * step, after every check, the worktree's name and the service's own on the limits, the name and the note, so a start
+ * that would be refused fetches nothing.
  */
 function claudeCode(home: string, owner: readonly string[], runs: typeof run, remoteMs: number, plugins: AdapterInstall): Adapter {
   const command = owner.length > 0 ? owner : [process.execPath, plugins.entry]
   /** The inputs of each start whose refusal ran an install. */
   const installedFor = new WeakSet<Inputs>()
-  async function commandRefusal(folder: string, input: Inputs): Promise<string | undefined> {
-    if (owner.length > 0) return claudeFileRefusal(command, folder) ?? (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home)
-    const why = (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home)
-    if (why) return why
+  async function prepare(folder: string, input: Inputs): Promise<string | undefined> {
     const done = await plugins.ensure()
     if (done === 'failed') return REFUSALS.claudeInstall
     if (done === 'installed') installedFor.add(input)
     return claudeFileRefusal(command, folder)
   }
   return acpAdapter(command, {
-    commandRefusal,
+    commandRefusal: async folder =>
+      owner.length > 0
+        ? (claudeFileRefusal(command, folder) ?? (await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home))
+        : ((await claudeProgramRefusal(folder, runs)) ?? claudeTrustRefusal(folder, home)),
+    ...(owner.length > 0 ? {} : { prepare }),
     said: input => (installedFor.has(input) ? "The plugin's adapter was installed first." : undefined),
     keepsGit: true,
     withheld: EXECUTABLE,
@@ -358,6 +367,8 @@ type Own = {
   folderRefusal?: (folder: string) => string | undefined
   /** Its rule on the command the owner named for it, after the folder's. It is given the start's inputs, as `said` is. */
   commandRefusal?: (folder: string, input: Inputs) => Promise<string | undefined> | string | undefined
+  /** What a start does last, once every check, the service's own too, has passed, such as an install; it may refuse the start still. */
+  prepare?: (folder: string, input: Inputs) => Promise<string | undefined>
   /** What the start's answer says first, for the inputs its refusal passed. */
   said?: (input: Inputs) => string | undefined
   /** The mode its members start in where it offers that one. With none they start in its own. */
@@ -402,12 +413,14 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     }
   }
 
+  const { prepare } = own
   return {
     async refusal(input) {
       const { folder, name, repository } = input
       const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder, input) : programOf(command, folder) ? undefined : REFUSALS.program)
       return (await checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? (await commandRefusal()) ?? (await nameRefusal(folder, name))
     },
+    ...(prepare && { prepare: (input: Inputs) => prepare(input.folder, input) }),
 
     async start({ id, input, worktree, signal }, events) {
       const program = programOf(command, input.folder)

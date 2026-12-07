@@ -152,8 +152,11 @@ export type StartLine = {
   outcome: string
 }
 
-/** A line of the service log that is no failure. It holds no input, title, reason or note. */
-export type Noted = { what: string; member?: string; surface?: string; request?: string }
+/**
+ * A line of the service log that is no failure. It holds no input, title, reason or note. `end` and `integrity` are a
+ * failed adapter install's, in fixed words (0043, S3.2).
+ */
+export type Noted = { what: string; member?: string; surface?: string; request?: string; end?: string; integrity?: 'yes' | 'no' }
 
 export type Files = {
   /** Every dispatch record on disk. A file there that is none is left alone. */

@@ -112,25 +112,52 @@ hooks (P6), and anything on macOS or Linux.
    and the tool texts keep it.
 2. **The plugin manages the adapter** (revision 4, the owner's ask, relayed by
    the lead: no user runs an npm line or edits settings by hand).
-   - **What ships.** The plugin carries `brigade/adapters/claude-code/`, a
-     `package.json` naming `@agentclientprotocol/claude-agent-acp` at exactly
-     0.115.0 and a `package-lock.json` that pins the whole tree, each package
-     with its `integrity` hash. Nothing else of the adapter is in the plugin.
+   - **What ships.** The plugin carries `brigade/adapters/claude-code/`,
+     with `adapter-package.json`, naming `@agentclientprotocol/claude-agent-acp`
+     at exactly 0.115.0, and `adapter-package-lock.json`, which pins the whole
+     tree, each package with its sha512 `integrity` and a `resolved` address
+     under `https://registry.npmjs.org/`, with no link, git or file source and
+     no install script. The two keep these names in the plugin because check
+     rule 6 refuses a `package.json` or a lockfile anywhere in the repository;
+     the service copies them under npm's names, `package.json` and
+     `package-lock.json`. Nothing else of the adapter is in the plugin. A test
+     holds the lockfile to this shape, and its root dependencies to
+     `adapter-package.json`'s.
    - **Where it goes.** `<data folder>/adapters/claude-code/`, in the
-     service's own data folder, outside every repository. The service copies
-     the two files there and runs `npm ci --ignore-scripts --omit=optional`
-     through `npm.ts` (spec 0017, S6.6: npm of the service's own Node, no
-     shell, the owner's registry settings kept). `npm ci` installs only what
-     the lockfile names and fails on any hash that does not match.
-     `--omit=optional` leaves out the Claude Code the adapter brings, which a
-     member does not run (S3.4).
-   - **When.** At the first Claude Code start that finds no install of the
-     plugin's version there, before the worktree is made; again after a
-     plugin update changes the lockfile (the copied lockfile differs). One
-     install runs at a time; a second start waits for it. An install that
-     fails or passes 5 minutes refuses the start with `claudeInstall`, removes
-     the half-made folder, and the next start tries again. The start's answer
-     says when it installed the adapter.
+     service's own data folder, outside every repository. The service makes
+     each install in a folder beside it, `claude-code.new`: it copies the two
+     files there under npm's names and runs `npm ci --ignore-scripts
+     --include=prod --omit=optional` through `npm.ts` (spec 0017, S6.6: npm of
+     the service's own Node, no shell, the owner's registry settings kept).
+     `npm ci` installs only what the lockfile names and fails on any hash that
+     does not match. `--omit=optional` leaves out the Claude Code the adapter
+     brings, which a member does not run (S3.4). Once the adapter's entry file
+     is there, the service writes `installed-lock.json`, a copy of the
+     lockfile it installed, and only then moves the old folder aside to
+     `claude-code.old`, the new one into its place, and removes the old one.
+     Members started earlier keep running the copy they loaded. When Windows
+     refuses the move, because a program holds a file of the old folder open,
+     the old folder stays in place, the new one is removed and the start is
+     refused with `claudeInstall`. A `.new` or `.old` folder left by a service
+     that stopped mid-way is removed before the next install.
+   - **When.** At a Claude Code start whose `installed-lock.json` is missing
+     or differs from the plugin's lockfile: the first start, and the first
+     after a plugin update changes the lockfile. The install is the start's
+     last step: the folder, the program, the trust and the worktree's name are
+     checked first, then the service's own checks on depth, the member count,
+     the name and the note, so a start that would be refused fetches nothing.
+     The service's checks run again once the install is done, before the
+     record is made, so a start that waited still keeps to the limit. One
+     install runs at a time; a second start waits for it, and both say it ran.
+     An install that fails or passes 5 minutes refuses the start with
+     `claudeInstall` and leaves the folder in use as it was, and the next start
+     tries again. The service's end stops an install under way. A failed
+     install writes one line to `service.log`, in fixed words alone: how it
+     ended (`failed`, `stopped`, `noNpm`, or `replace` when the move failed)
+     and whether a hash did not match (`integrity`, `yes` or `no`); no npm
+     text and no address. The start's answer says when it installed the
+     adapter. A resume never installs: it runs the install a start made,
+     and fails when there is none, so the next start installs it.
    - **The owner's setting wins.** When `settings.json` names
      `agents["claude-code"]`, the service runs that command under S3.3's rule
      and installs nothing. No tool writes that file.
@@ -509,11 +536,15 @@ adapter, as one did for the first probe, it stops and asks the lead.
 15. With no `agents["claude-code"]`, the first Claude Code start installs the
     plugin's lockfile into `<data folder>/adapters/claude-code/` with
     `npm ci --ignore-scripts --omit=optional`, runs it, and says so; a later
-    start installs nothing; a changed lockfile installs again; an install
-    that fails or times out refuses with `claudeInstall` and leaves no
-    half-made folder; two starts at once run one install; with
-    `agents["claude-code"]` set, nothing is installed and that command runs.
-    Tests use a stand-in npm and a local package, with nothing fetched.
+    start installs nothing; a changed lockfile installs again, beside the
+    copy in use, which stays until the new one is whole; an install that
+    fails or times out refuses with `claudeInstall`, leaves the copy in use
+    as it was and no half-made folder, and writes one fixed `service.log`
+    line; a start refused for its name, its worktree or a full brigade runs
+    no npm; the service's end stops an install; two starts at once run one
+    install; with `agents["claude-code"]` set, nothing is installed and that
+    command runs. The shipped lockfile has S3.2's shape. Tests run npm
+    against a local registry, with nothing fetched.
 16. (Live, by the building session) The plugin's lockfile installs from the
     registry on a clean data folder of a test copy of the service, and a
     hash changed in a copy of the lockfile makes `npm ci` fail.

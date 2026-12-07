@@ -1774,7 +1774,9 @@ const INSTALLED_FIRST = "The plugin's adapter was installed first.";
  */
 async function adapterRegistry(t) {
   const registry = await openRegistry(work);
-  const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1' };
+  // npm fetches a package whose hash is not the lockfile's three times, then all over again, waiting between: about two
+  // minutes before it fails. With no retry it fails at once.
+  const own = { registry: registry.url, cache: join(at.folder, 'npm-cache'), userconfig: join(work, 'no-npmrc'), globalconfig: join(work, 'no-global-npmrc'), noproxy: '127.0.0.1', fetch_retries: '0' };
   // Settings a session that npm started can leave in the environment. The install keeps to the lockfile all the same.
   const theirs = { ignore_scripts: 'false', include: 'optional', dry_run: 'true', package_lock_only: 'true', global: 'true' };
   const before = { ...process.env };
@@ -1806,6 +1808,15 @@ async function adapterRegistry(t) {
   return { registry, shipped, ship, publish, runs, ci };
 }
 
+/** The service log's lines of a failed install: how npm ended, and whether a hash did not match. */
+const installLines = () =>
+  logged()
+    .split('\n')
+    .filter(Boolean)
+    .map(line => JSON.parse(line))
+    .filter(line => line.what === 'adapter install')
+    .map(({ end, integrity }) => [end, integrity]);
+
 /** Whether any install script ran anywhere in the service's data folder. */
 const scriptRan = () => readdirSync(at.folder, { recursive: true }).some(path => path.endsWith(MARK));
 const installedVersion = () => JSON.parse(readFileSync(join(installed(), 'node_modules', ADAPTER_PACKAGE, 'package.json'), 'utf8')).version;
@@ -1817,7 +1828,8 @@ test("0043 claim 15: with no agents[\"claude-code\"], the first start installs t
 
   const said = await runClaude(lead);
   assert.ok(said.startsWith('Started worker: ') && said.includes(` ${INSTALLED_FIRST} `), said);
-  assert.deepEqual(npm.runs, [installed()]);
+  // npm runs in a folder beside the one it ends up in.
+  assert.deepEqual(npm.runs, [`${installed()}.new`]);
   assert.equal(installedVersion(), '0.115.0');
   assert.equal(seen()[0].member, recordOf().id, "the installed adapter's file is what ran");
   assert.ok(!existsSync(join(installed(), 'node_modules', 'fake-optional')), 'no optional package, though the settings include them');
@@ -1843,18 +1855,118 @@ test('0043 claim 15: an install that fails, or runs past its time, refuses with 
   // Its next step is claim 1's.
   const refusal = `Refused: ${REFUSALS.claudeInstall}.`;
   assert.equal(await runClaude(lead), refusal);
-  assert.deepEqual([npm.runs.length, existsSync(installed()), records(), seen()], [1, false, [], []]);
+  assert.deepEqual([npm.runs.length, existsSync(installed()), existsSync(`${installed()}.new`), records(), seen()], [1, false, false, [], []]);
+  assert.deepEqual(installLines(), [['failed', 'yes']]);
 
   // npm waits on the registry past the install's time.
   npm.ship(entry);
   npm.registry.held = new Promise(() => {});
   assert.equal(await runClaude(lead), refusal);
-  assert.deepEqual([npm.runs.length, existsSync(installed()), records(), seen()], [2, false, [], []]);
+  assert.deepEqual([npm.runs.length, existsSync(installed()), existsSync(`${installed()}.new`), records(), seen()], [2, false, false, [], []]);
+  assert.deepEqual(installLines(), [['failed', 'yes'], ['stopped', 'no']]);
+  // One fixed line each: nothing of npm's own text, the registry's address or the lockfile.
+  const lines = logged().split('\n').filter(line => line.includes('adapter install'));
+  assert.deepEqual(lines.map(line => Object.keys(JSON.parse(line)).sort()), [['at', 'end', 'integrity', 'what'], ['at', 'end', 'integrity', 'what']]);
+  assert.ok(!/npm (error|ERR)|EINTEGRITY|127\.0\.0\.1|sha512/.test(logged()), logged());
 
   npm.registry.held = undefined;
   const said = await runClaude(lead);
   assert.ok(said.startsWith('Started worker: ') && said.includes(INSTALLED_FIRST), said);
   assert.equal(npm.runs.length, 3);
+});
+
+test('0043 claim 15: a new install goes in beside the old one and takes its place once whole; a failed one leaves the old one to its members', LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
+  assert.match(await runClaude(lead), /^Started worker/);
+  await becomes('idle');
+
+  npm.ship({ ...npm.publish('0.115.1'), integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
+  assert.equal(await runClaude(lead, { name: 'second' }), `Refused: ${REFUSALS.claudeInstall}.`);
+  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.115.0', false, false]);
+  await lead.call('send', { member: 'worker', message: 'say still here' });
+  await readUntil(lead, 'still here');
+
+  // While the next one installs, the old one stays where it is.
+  npm.ship(npm.publish('0.115.2'));
+  let release;
+  npm.registry.held = new Promise(resolve => (release = resolve));
+  const third = runClaude(lead, { name: 'third' });
+  await until('npm asks for the new package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
+  assert.equal(installedVersion(), '0.115.0');
+  release();
+  assert.ok((await third).includes(INSTALLED_FIRST));
+  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.115.2', false, false]);
+});
+
+test('0043 claim 15: a start refused for its name, a worktree that is there or a full brigade runs no npm, and one that waited on an install still keeps to the limit', LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
+  await serve(setup.harnesses(null, { adapters: npm.shipped, ci: npm.ci }), { ...DEFAULTS, maxMembers: 3 });
+  const lead = await connect(at, { folder });
+  assert.match(await runClaude(lead), /^Started worker/);
+  // A start that passed every check would install this one.
+  npm.ship(npm.publish('0.115.1'));
+  assert.match(await runClaude(lead), /^Refused: name: /);
+  mkdirSync(join(folder, '.claude', 'worktrees', 'there'), { recursive: true });
+  assert.match(await runClaude(lead, { name: 'there' }), /^Refused: name: /);
+  assert.equal(npm.runs.length, 1);
+  // This one passed every check, and installed the lockfile shipped since.
+  assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
+  assert.equal(npm.runs.length, 2);
+
+  // Two starts for the last place wait on one install: the place is checked again once it is done.
+  npm.ship(npm.publish('0.115.2'));
+  let release;
+  npm.registry.held = new Promise(resolve => (release = resolve));
+  const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'fourth' })];
+  await until('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('0.115.2.tgz')));
+  release();
+  const said = await Promise.all(both);
+  assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.full}.`, 'started'].sort(), said.join(' | '));
+  assert.equal(npm.runs.length, 3);
+
+  npm.ship(npm.publish('0.115.3'));
+  assert.ok((await runClaude(lead, { name: 'fifth' })).startsWith(`Refused: ${REFUSALS.full}`));
+  assert.equal(npm.runs.length, 3);
+});
+
+test("0043 claim 15: the service's end stops an install under way, and leaves no half-made folder", LIMIT, async t => {
+  const npm = await adapterRegistry(t);
+  npm.ship(npm.publish('0.115.0'));
+  npm.registry.held = new Promise(() => {});
+  const ends = [];
+  const ci = (...args) => npm.ci(...args).then(end => (ends.push(end.end), end));
+  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci }, null);
+  // The lead's call is not answered: the service ends its connection.
+  void runClaude(lead).catch(() => {});
+  await until('npm asks for the package', () => npm.registry.asked.some(path => path.endsWith('.tgz')));
+  await open.at(-1).close();
+  await until('npm was stopped', () => ends.length === 1);
+  await until('the half-made folder is gone', () => !existsSync(`${installed()}.new`));
+  assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
+});
+
+// The attacker is a later change to the lockfile, which crosses the install boundary of "Code that runs".
+test("0043 S3.2: the plugin's lockfile pins every package to the registry by its sha512, with no link, git or file source and no install script", () => {
+  const shipped = join(import.meta.dirname, '..', 'adapters', 'claude-code');
+  const manifest = JSON.parse(readFileSync(join(shipped, 'adapter-package.json'), 'utf8'));
+  const lock = JSON.parse(readFileSync(join(shipped, 'adapter-package-lock.json'), 'utf8'));
+  assert.deepEqual(manifest.dependencies, { [ADAPTER_PACKAGE]: '0.115.0' });
+  assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
+  const entries = Object.entries(lock.packages).filter(([path]) => path !== '');
+  assert.ok(entries.length > 0 && entries.every(([path]) => path.startsWith('node_modules/')));
+  for (const [path, entry] of entries) {
+    assert.match(entry.integrity ?? '', /^sha512-[A-Za-z0-9+/]{86}==$/, path);
+    assert.ok(typeof entry.resolved === 'string' && entry.resolved.startsWith('https://registry.npmjs.org/'), path);
+    assert.ok(!entry.link && !entry.hasInstallScript, path);
+    assert.ok(!/^(git|file|link)[+:]|^github:/.test(entry.resolved) && !/^(git|file|link)[+:]/.test(entry.version ?? ''), path);
+  }
+  assert.equal(lock.packages[`node_modules/${ADAPTER_PACKAGE}`].version, '0.115.0');
 });
 
 test('0043 claim 15: two starts at once run one install, and both wait for it', LIMIT, async t => {
