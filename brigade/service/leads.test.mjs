@@ -449,7 +449,8 @@ test('claim 6: two conversations on one connection steer their own members alone
     assert.deepEqual((await seen(app, params)).ofa, { name: 'ofa', harness: 'stand-in', repository: 'owner/repo', state: 'waiting', leadGone: false });
     assert.match(await app.call('status', { request: waiting }, params), /^Refused: request/);
     assert.match(await app.call('answer', { request: waiting, decision: 'deny', reason: 'Go another way.' }, params), /^Refused: you did not start/);
-    for (const tool of ['send', 'read', 'wait', 'stop']) assert.match(await app.call(tool, { member: 'ofa', message: 'x' }, params), /^Refused: you did not start/, tool);
+    // send is any session's to any live member (spec 0042, S3.1).
+    for (const tool of ['read', 'wait', 'stop']) assert.match(await app.call(tool, { member: 'ofa', message: 'x' }, params), /^Refused: you did not start/, tool);
     assert.match(await app.call('take_over', { member: 'ofa' }, params), /^Refused: that member's lead is still connected/);
   }
   assert.equal((await seen(app, from(A.toUpperCase()))).ofa.starter, 'you');

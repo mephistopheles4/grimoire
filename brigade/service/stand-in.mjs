@@ -30,14 +30,16 @@ export function standIn() {
     async start({ id, input, worktree }, events) {
       if (this.problem) throw this.problem;
       mkdirSync(join(worktree, 'src'), { recursive: true });
-      const member = { id, input, worktree, events, sent: [], stops: 0, problem: undefined, onStop: () => {} };
+      // `lines` has the first line of each message sent, which names its sender.
+      const member = { id, input, worktree, events, sent: [], lines: [], stops: 0, problem: undefined, onStop: () => {} };
       members.set(input.name, member);
       return {
         child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' },
-        send: async message => {
+        send: async (message, firstLine) => {
           if (member.problem instanceof Error) throw member.problem;
           if (member.problem) await member.problem;
           member.sent.push(message);
+          member.lines.push(firstLine);
         },
         stop: async () => {
           member.stops++;

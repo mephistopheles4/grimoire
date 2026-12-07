@@ -14,6 +14,7 @@ None yet.
 ## All specs
 
 - [0043-brigade-claude-on-acp](0043-brigade-claude-on-acp.md) — a draft: a Claude Code member runs as an ACP child of the Brigade service through the Claude ACP adapter, which the plugin installs pinned by its lockfile unless the owner names one, on the owner's own Claude Code, and every Claude-only path (`claude --bg`, job ids, the `claude agents` poll, the permission hook) goes
+- [0042-brigade-inbox-for-every-member](0042-brigade-inbox-for-every-member.md) — a draft: every Brigade member has one inbox, Claude Code's included, and any session sends to any live member; a Claude Code member gets its messages beside its next tool call or before it stops
 - [0041-brigade-resume-acp-member](0041-brigade-resume-acp-member.md) — a draft: the lead resumes a stopped Antigravity or Codex member from its own ACP session, and a restart the owner confirmed resumes its members by itself
 - [0040-merge-queue-and-release-job](0040-merge-queue-and-release-job.md) — a draft: pull requests leave the version alone and merge through a merge queue; a job on main releases after each merge by the pull request's `release:` label, and only the owner's account sets a major
 - [0039-brigade-code-tools-allowed](0039-brigade-code-tools-allowed.md) — a draft: a member runs the service's eight code tools with no permission request, by an allow rule in a Claude Code member's start settings and by the service's own allow of an Antigravity member's request
