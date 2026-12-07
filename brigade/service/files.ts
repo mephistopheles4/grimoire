@@ -73,7 +73,7 @@ export type DispatchRecord = {
   job?: string
   /** Which Claude Code config folder the job is in, as a digest of its path: each has sessions of its own. */
   config?: string
-  /** The id a Codex member's agent gave its session. A chat with that id is the member's own, and no lead. */
+  /** The id an ACP member's agent gave its session, which a resume opens again (docs/spec/0041-brigade-resume-acp-member.md, S3). For Codex it is also the chat the owner can open, which belongs to the member, not to a lead. */
   session?: string
   request?: Request
   answered: Answered[]
@@ -129,9 +129,9 @@ const isRecord = shape({
   answered: each(shape({ id: text, answer: v => v === 'allow' || v === 'deny' || v === 'owner', at: count, who: text, 'surface?': v => v === 'app panel' || v === 'pane', 'reasonLength?': count })),
 })
 
-/** One line of the start log: a start or a takeover, refused or not, or a step of a request to rejoin (docs/spec/0038-brigade-rejoin.md, S5.6). */
+/** One line of the start log: a start, a takeover or a resume (docs/spec/0041-brigade-resume-acp-member.md, S4.6), refused or not, or a step of a request to rejoin (docs/spec/0038-brigade-rejoin.md, S5.6). */
 export type StartLine = {
-  act: 'start' | 'take_over' | 'rejoin'
+  act: 'start' | 'take_over' | 'rejoin' | 'resume'
   /** A request to rejoin, by its id. */
   request?: string
   /** Who decided a request to rejoin. */
@@ -170,7 +170,21 @@ export type Files = {
   noted(line: Noted): void
   /** Removes the records and the messages of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
+  /** Writes the members a confirmed restart ends, for the next service to resume (0041, S6.1). Whether it was written. */
+  saveResumes(resumes: Resume[]): boolean
+  /** Reads and deletes what an earlier service left of them. A file that is malformed or older than 10 minutes answers none. */
+  takeResumes(): Resume[]
 }
+
+/** One member a confirmed restart ends, to be resumed by the next service (0041, S6). */
+export type Resume = { id: string; session: string }
+
+/** How long a list of members to resume counts after a restart wrote it (0041, S6.2). */
+const RESUMES_MS = 10 * 60 * 1000
+const isResumes = shape({
+  at: count,
+  members: each(shape({ id: v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v), session: isSession })),
+})
 
 /** The most of a problem's text that a line of the service log keeps: its end, where a program says why. */
 const MAX_LOGGED = 4000
@@ -187,6 +201,7 @@ export function openFiles(folder: string): Files {
   const records = join(folder, 'records')
   const said = join(folder, 'messages')
   const startLog = join(folder, 'start.log')
+  const resumes = join(folder, 'resume.json')
   const serviceLog = join(folder, 'service.log')
   mkdirSync(records, { recursive: true })
   mkdirSync(said, { recursive: true })
@@ -267,6 +282,27 @@ export function openFiles(folder: string): Files {
       const old = load().filter(record => !isLive(record) && record.stateAt < Date.now() - KEPT_MS)
       for (const { id } of old) for (const place of [said, records]) rmSync(join(place, `${id}.json`), { force: true })
       return old.map(({ id }) => id)
+    },
+    saveResumes(members) {
+      try {
+        writeFileSync(resumes, JSON.stringify({ at: Date.now(), members }))
+        return true
+      } catch (problem) {
+        error('resumes', problem)
+        return false
+      }
+    },
+    takeResumes() {
+      try {
+        const size = statSync(resumes, { throwIfNoEntry: false })?.size
+        if (size === undefined) return []
+        const kept = size <= MAX_RECORD_BYTES ? JSON.parse(readFileSync(resumes, 'utf8')) : undefined
+        return isResumes(kept) && Date.now() - kept.at <= RESUMES_MS ? (kept.members as Resume[]) : []
+      } catch {
+        return []
+      } finally {
+        rmSync(resumes, { force: true })
+      }
     },
   }
 }
