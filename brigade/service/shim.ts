@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { renewMessage } from '../pane-key.ts'
+import { nextRenewSecret, renewMessage } from '../pane-key.ts'
 import { NO_SERVICE } from '../start-run.ts'
 import { isNewer } from './copies.ts'
 import { MEMBER_VARIABLE, ownPlace, VERSION } from './names.ts'
@@ -149,9 +149,9 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
       const socket = net.connect(place.address)
       let settled = false
       let ended = false
-      // Spec 0048, S5.2 and S5.3: a reconnect takes a new secret only right after a check it answered yes, and answers one check.
+      // Spec 0048, S5.2 and S5.3: only a first connection takes a secret from the service; a reconnect answers one check,
+      // and after a yes works out the next secret itself, so a stand-in on the pipe can plant none.
       const isFirst = !hadService
-      let isProven = false
       let isCheckAnswered = false
       const settle = (reached: boolean) => {
         if (settled) return
@@ -185,16 +185,13 @@ export function runShim({ member, host, place = ownPlace(), version = VERSION }:
         } else if (message?.brigade === 'waits') {
           settle(true)
         } else if (message?.brigade === 'renew') {
-          // Never passed on. `null` forgets the secret at any time; a new one is taken only where S5.2 says.
+          // Never passed on. `null` forgets the secret at any time; a new one is taken on a first connection only.
           if (message.secret === null) secret = undefined
-          else if (typeof message.secret === 'string' && HEX_64.test(message.secret) && (isFirst || isProven)) {
-            secret = message.secret
-            isProven = false
-          }
+          else if (isFirst && typeof message.secret === 'string' && HEX_64.test(message.secret)) secret = message.secret
         } else if (message?.brigade === 'check') {
           const ok = !isCheckAnswered && secret !== undefined && proofHolds(secret, message.nonce, message.mac)
           isCheckAnswered = true
-          if (ok) isProven = true
+          if (ok && secret !== undefined) secret = nextRenewSecret(secret, message.nonce as string)
           send(socket, { brigade: 'checked', ok })
         } else if (message?.brigade === 'bye') {
           ended = true

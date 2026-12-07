@@ -21,7 +21,7 @@
 // key contests it: the shim forgets its secret, so a key a model asked first for ends at the restart.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { KEY_BYTES, pressMessage, renewSecretOf, viewMessage } from '../pane-key.ts'
+import { KEY_BYTES, keyTagOf, pressMessage, renewSecretOf, viewMessage } from '../pane-key.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
 import { digestOf, OWNER_ENTRY } from './members.ts'
@@ -106,6 +106,8 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
       items: items.map(({ input: _, ...rest }) => ({ ...rest, ...(own.key ? { view: own.views.get(rest.id) } : {}) })),
       own: ids,
       ...(own.renewNonce ? { renewNonce: own.renewNonce } : {}),
+      // So the pane can tell whether the key it holds is this connection's (spec 0048, S4.2).
+      ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
     }
   }
 
@@ -148,13 +150,15 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
       : members.call(OWNER_ENTRY, who, { entry: item.id, decision, surface: 'pane' }, signal, meta, 'owner')
   }
 
-  const canRenew = (who: Caller, own: Held) => who.mayRenew === true && !own.key && !own.isRenewTried && !own.isContested
+  // A contested connection holds a key, so `!own.key` covers it; the try is spent once a renewal is asked.
+  const canRenew = (who: Caller, own: Held) => who.mayRenew === true && !own.key && !own.isRenewTried
 
-  /** A new key for the connection. Its renewal secret goes to the shim first, so it is there before the mod has the key (spec 0048, S3.2). */
-  function give(who: Caller, own: Held): Answer {
+  /** A new key for the connection. On a first ask its renewal secret goes to the shim first, so it is there before the mod has
+   *  the key (spec 0048, S3.2); after a renewal the shim and the mod work out the next secret themselves (S3.7). */
+  function give(who: Caller, own: Held, isRenewal = false): Answer {
     own.isAsked = true
     own.key = randomBytes(KEY_BYTES)
-    if (who.takesRenew) tell(who, { brigade: 'renew', secret: renewSecretOf(own.key) })
+    if (who.takesRenew && !isRenewal) tell(who, { brigade: 'renew', secret: renewSecretOf(own.key) })
     return { text: JSON.stringify({ key: own.key.toString('hex') }) }
   }
 
@@ -182,9 +186,7 @@ export function openPaneKeys({ folder, members, tell = () => false }: { folder: 
     const { nonce, mac } = given
     if (!isOpen || meant === undefined || nonce !== meant || typeof mac !== 'string' || !MAC_HEX.test(mac)) return { refused: PANE_KEY_REFUSALS.renew }
     if (!(await check(who, own, meant, mac))) return { refused: PANE_KEY_REFUSALS.renew }
-    // A contest or a key that came while the shim checked counts first.
-    if (own.key || own.isContested) return { refused: PANE_KEY_REFUSALS.renew }
-    return give(who, own)
+    return give(who, own, true)
   }
 
   async function answer(who: Caller, engine: Args, signal: AbortSignal, meta: unknown): Promise<Answer> {

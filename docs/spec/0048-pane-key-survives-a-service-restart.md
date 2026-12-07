@@ -1,10 +1,12 @@
 # 0048: The pane's key survives a restart of the Brigade service
 
-A draft, revision 3, on the sensitive route. Its approval is the owner's.
-Revision 2 takes in the first round of the spec pair and the security pair, and
-revision 3 the security pair's second and final round. Each finding and what was
-done with it is on GRIM-309. No lens has read revision 3's changes. S9 holds the
-points for the owner.
+Revision 4, on the sensitive route. The owner approved revision 2. Revision 2
+takes in the first round of the spec pair and the security pair, revision 3 the
+security pair's second and final round, and revision 4 the first Test round of
+the security pair and the QA pair on the build. The lead took revisions 3 and 4
+over the approved revision 2 as its own pick, flagged for the owner. Each
+finding and what was done with it is on GRIM-309. S9 holds the points for the
+owner.
 
 Request: GRIM-309. The lead's words: "the Brigade pane keeps its Allow button
 after a service restart, and the pane loads the newest plugin version after an
@@ -52,9 +54,11 @@ session to allow a member's request, and that also ends the lead's context.
 
 A reconnected connection gets a key only through a proof that the mod which
 held the key before is asking. The proof is an HMAC under a renewal secret that
-the mod works out from its key and that the lead's shim was given with that
-key. The shim checks the proof itself, so the secret never crosses the pipe
-after it is given and never travels as a tool call's argument. Nobody writes it
+the mod works out from its first key and that the lead's shim was given with
+that key; after each proof the shim says yes to, the shim and the mod each move
+the secret on (S3.7). The shim checks the proof itself, so the secret crosses
+the pipe once, on the shim's first connection, and never travels as a tool
+call's argument. Nobody writes it
 anywhere. A connection where anyone but the mod may hold the key renews nothing
 (S4).
 
@@ -64,12 +68,13 @@ anywhere. A connection where anyone but the mod may hold the key renews nothing
    `renew-secret`, as 64 lower-case hex characters. Whoever holds the key can
    work it out, and no one else, so it adds no new value to anything a model
    could see: in spec 0033's open case the model already holds the key.
-2. **Given with the key.** When the service gives a connection a key, on the
-   first ask as today or by a renewal (S3.5), it first writes the shim a control
-   line on the same connection, `{ brigade: 'renew', secret }`, and only then the
-   key's answer, `{ key }`, as today. The mod works out the secret from the key
-   (S6.1). The service writes the control line only to a shim whose hello said
-   `renews: 1` (S5.1).
+2. **Given with the first key.** When the service gives a connection a key on a
+   plain ask, it first writes the shim a control line on the same connection,
+   `{ brigade: 'renew', secret }`, and only then the key's answer, `{ key }`, as
+   today. The mod works out the secret from the key (S6.1). The service writes
+   the control line only to a shim whose hello said `renews: 1` (S5.1), and
+   writes none for a key a renewal gives (S3.7). The shim takes it only on its
+   first connection (S5.2).
 3. **On a reconnect.** A shim that holds a secret says so in its hello:
    `again: true, renews: 1, canRenew: true`. The hello holds no secret. The
    service keeps `canRenew` on the caller. `mayKeyPane` stays false on a
@@ -77,7 +82,10 @@ anywhere. A connection where anyone but the mod may hold the key renews nothing
 4. **The nonce.** While a connection has `canRenew`, no key, no renewal tried,
    and is not contested, the waiting list's answer carries `renewNonce`: 16
    random bytes, hex, fresh at each list and good only until the next one. A
-   nonce is no secret.
+   nonce is no secret. While the connection holds a key, the list carries
+   `keyTag`: the first 16 hex characters of HMAC-SHA-256 under the key of
+   `key-tag`, so the mod can tell whether the key it holds is this connection's
+   (S4.2). The tag gives no one the key.
 5. **The ask.** The mod asks `{ key: true, renew: { nonce, mac } }`, where `mac`
    is the HMAC-SHA-256 under the secret of `renew\n<nonce>`. No press or view
    message starts with `renew`, so none can stand in for it. The service marks
@@ -94,14 +102,15 @@ anywhere. A connection where anyone but the mod may hold the key renews nothing
    start the session again for Allow. Its words are fixed and never echo what
    was sent. A plain `{ key: true }` on a reconnected connection is refused with
    `given`, as today.
-7. **Each secret counts once.** A renewal gives a new key, and so a new secret,
-   which the shim takes in place of the old one (S5.2) before the key's answer is
-   written.
+7. **Each secret counts once.** After the shim answers a check yes, it replaces
+   its secret with HMAC-SHA-256 under the old secret of `next\n<nonce>`, in hex,
+   and the mod does the same when its renewal gives a key (S6.1). Nobody sends
+   the next secret, so a program that saw the nonce and the proof on the pipe
+   cannot know it.
 8. **Lifetime.** The secret lives in the shim's process memory, and the key it
    comes from in the mod's module memory. A reload of the mod loses the key. The
-   end of the session's shim loses the secret. A restart of the service between
-   the new secret's control line and the key's answer leaves the shim and the
-   mod with different secrets. In each case the pane is as it is today: Allow is
+   end of the session's shim loses the secret. A renewal whose answer is lost
+   after the shim said yes leaves the shim and the mod with different secrets. In each case the pane is as it is today: Allow is
    off until the session starts again.
 
 ## S4. A contested connection renews nothing
@@ -122,8 +131,10 @@ after every restart.
    So a key the model holds on a connection where the mod's ask also lands is
    contested, and that key ends at the next restart, as it does today. A restart
    between the model's ask and the mod's does not split them: on the new
-   connection the model's renewal gives a key the mod does not hold, the list
-   then says so, and the mod's ask contests it.
+   connection the model's renewal gives a key the mod does not hold, the list's
+   `keyTag` then differs from the mod's key's, and the mod's ask contests it.
+   The same holds after a restart of the lead's shim, where a model may ask
+   first on a first connection while the mod still holds the old key.
 3. **The cost.** A model that asks second on a connection whose key is the
    mod's also contests it. The mod keeps its key for this connection, but after
    the next restart it has no Allow, as today. That is a denial of service no
@@ -137,16 +148,16 @@ after every restart.
    said so, since an older shim would pass an unknown line on to Claude Code.
 2. **The `renew` line.** The shim handles it before any line is passed on, at
    every point of a connection's life, settled or not, and never writes it to
-   Claude Code. On a first connection, and on a reconnect only right after it
-   answered a `check` with `ok: true` on that same connection, a `secret` of 64
-   lower-case hex characters replaces the one it holds. `null` clears it at any
-   time. Anything else is dropped and changes nothing. So a service that has
-   not seen a proof made with the old secret cannot plant a new one.
+   Claude Code. On its first connection only, a `secret` of 64 lower-case hex
+   characters replaces the one it holds. `null` clears it at any time. Anything
+   else, and any secret on a reconnect, is dropped and changes nothing. So a
+   program that answers on the pipe at a restart cannot plant a secret, even
+   by replaying a proof it saw.
 3. **The `check` line.** The shim works out the HMAC under its secret of
    `renew\n<nonce>`, compares it with `mac` in constant time, and answers
    `{ brigade: 'checked', ok }` on the same connection. It answers one check per
    connection; a second gets `ok: false`. With no secret, it answers
-   `ok: false`.
+   `ok: false`. After `ok: true` it moves its secret on (S3.7).
 4. **On a reconnect** it sends `canRenew: true` with `again: true` when it holds
    a secret.
 5. It writes nothing of a `renew` or `check` line, or of its hello, to standard
@@ -154,18 +165,22 @@ after every restart.
 
 ## S6. The mod
 
-1. It works out the secret from the key when it needs it (S3.1), in module
-   memory only, and never sends the secret.
+1. It works out the first secret from its first key (S3.1), and moves it on
+   after each renewal that gives a key (S3.7). It holds the secret in module
+   memory only, and never sends it. A key a contest ask gets renews nothing.
 2. **When it asks.** Whenever it would ask for a key again (`keyGone` today,
    from the poll, a Show input or a press), it first reads the waiting list.
    When the list offers a `renewNonce` and the mod holds a key, it sends the
    renewal ask (S3.5); otherwise today's plain ask. And when the list says the
    connection has a key while the mod holds none, it sends one plain ask each
-   time the list turns from no key to a key.
+   time the list turns from no key to a key; when the list's `keyTag` differs
+   from its own key's, it asks again as for a lost key. One such run goes at a
+   time: a second caller waits for it, and the poll leaves the key alone while
+   one is under way.
 3. **When it lets go.** It drops the old key once a renewal ask reaches the
    service, whatever the answer, and keeps the new key when one comes back. An
-   ask that does not reach the service (`askPane` gives nothing) keeps the old
-   key for the next poll.
+   ask that does not reach the service (`askPane` gives nothing), the list's
+   included, keeps the old key for the next poll.
 4. When the renewal is refused, the pane says Allow is off and why, with the
    words it uses today for a lost key. Those words are the pane's, not a tool's
    refusal.
@@ -236,8 +251,9 @@ after every restart.
   adds nothing to that.
 - **A stand-in on the pipe** during a restart sees the hello, which holds no
   secret. It can send the shim `check` lines, but without the secret it learns
-  only no. It cannot plant a secret (S5.2). It can clear one, which only leaves
-  Allow off. A stand-in that relays between the shim and the real service sees
+  only no. It cannot plant a secret (S5.2), even by replaying the mod's proof
+  as a check, and the next secret is never sent (S3.7). It can clear one, which
+  only leaves Allow off. A stand-in that relays between the shim and the real service sees
   the new key's answer, as a stand-in at a session's start sees the first key
   at the base: the same open class.
 - **Nothing new is written to disk.**
@@ -279,17 +295,18 @@ Each claim names the test that fails without it.
 1. After a restart, a lead whose shim and mod come from this version gets a new
    key at the mod's next poll, and Show input and Allow work for the members it
    starts or takes back on the new service, with no restart of the lead
-   session. *A two-service test through a real shim in
-   `brigade/service/pane-keys.test.mjs`, and S12's live run.*
+   session, and again after a second restart. *A test through a real shim and
+   real services in `brigade/service/service.test.mjs`, `pane-keys.test.mjs`,
+   and S12's live run.*
 2. On a reconnected connection, a renewal ask with a wrong `mac`, a stale
    `nonce`, a second try, a shim that answers no or does not answer, or on a
    contested connection gives no key and is refused with `renew`'s words and
    `NEXT:` line; a plain key ask is refused with `given`'s. *`pane-keys.test.mjs`;
    `tests/refusal-next.test.mjs` for the new refusal.*
-3. The shim takes a new secret before the key's answer reaches the mod, and on
-   a reconnect takes one only right after a `check` it answered yes. A `renew`
-   line from a service that saw no proof leaves its secret as it was. *The
-   shim's tests, by the order of lines on the socket.*
+3. The shim takes its first secret before the key's answer reaches the mod,
+   takes none on a reconnect, and after a `check` it answered yes moves its
+   secret on as the mod does; the old secret then proves nothing. *The shim's
+   tests, by the order of lines on the socket, and `pane-keys.test.mjs`.*
 4. A second key ask on a connection that gave a key clears the shim's secret,
    and that connection renews nothing after a restart. A model that renewed on
    a new connection is contested by the mod's next ask. *`pane-keys.test.mjs`,
@@ -305,8 +322,11 @@ Each claim names the test that fails without it.
    writes, and a service test that searches the data folder and `service.log`
    for the hex after a run that renewed, refused, and threw in the hello and
    the renewal paths.*
-8. A mod whose renewal ask never reached the service keeps its key and renews
-   at the next poll. *A mod test.*
+8. A mod whose renewal ask, or whose list in a renewal, never reached the
+   service keeps its key and renews at the next poll. Two callers that find the
+   key gone at once renew once. *Mod tests.*
+9. A mod whose key's tag differs from the list's `keyTag` asks once, which
+   contests the connection, and says Allow is off. *A mod test.*
 
 ## S12. Verification, rollback and stop
 
