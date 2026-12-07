@@ -12176,18 +12176,30 @@ const twinWorld = (on: On, rows: { ref: string; type: string }[]) => {
 }
 const TWIN = [{ ref: 'rem222', type: 'remote_control' }, { ref: 'loc111', type: 'bg' }]
 
-test('GRIM-41: a message and an idle subscription to a twin name reach the local row', async ($, on) => {
-  const { sent } = twinWorld(on, TWIN)
+// GRIM-298: the hook never rewrites the send, so auto mode judges what the lead wrote.
+test('GRIM-298: a message and an idle subscription to a twin name are refused, naming the local row; the lead sends that row itself', async ($, on) => {
+  const { w, sent } = twinWorld(on, TWIN)
+  await start($)
+  await brigade($)
+  const r: any = await sendTo($, { message: 'go on' })
+  expect(String(r.deny)).toMatch(/nothing was sent.*lists twice.*\nNEXT: .*member id.*`send`.*"session-a \[loc111\]"/)
+  expect(String(((await sendTo($, { notify_when_idle: true })) as any).deny)).toMatch(/nothing subscribed/)
+  expect(sent).toEqual([])
+  await sendTo($, { message: 'go on', to: 'session-a [loc111]' })
+  expect(sent.map(e => e.to)).toEqual(['session-a [loc111]'])
+  await turnEnd($)
+  expect(reminders(w).length).toBe(1)
+})
+
+test('GRIM-298: a send to a name with one row goes on with its input unchanged', async ($, on) => {
+  const { sent } = twinWorld(on, [{ ref: 'loc111', type: 'bg' }])
   await start($)
   await brigade($)
   await sendTo($, { message: 'go on' })
-  await sendTo($, { notify_when_idle: true })
-  expect(sent.map(e => e.to)).toEqual(['session-a [loc111]', 'session-a [loc111]'])
-  expect(sent[0].message).toBe('go on')
-  expect(sent[1].notify_when_idle).toBe(true)
+  expect(sent.map(e => e.to)).toEqual(['session-a'])
 })
 
-test('GRIM-41: a twin split over two pages of the session list reaches the local row', async ($, on) => {
+test('GRIM-41: a twin split over two pages of the session list is refused, naming the local row', async ($, on) => {
   const w = world(on)
   w.verdict = { decision: 'allow' }
   const sent: any[] = []
@@ -12203,8 +12215,9 @@ test('GRIM-41: a twin split over two pages of the session list reaches the local
   })
   await start($)
   await brigade($)
-  await sendTo($, { message: 'go on' })
-  expect(sent.map(e => e.to)).toEqual(['session-a [loc111]'])
+  const r: any = await sendTo($, { message: 'go on' })
+  expect(String(r.deny)).toMatch(/"session-a \[loc111\]"/)
+  expect(sent).toEqual([])
 })
 
 test('GRIM-41: a session list that fails passes the send on as sent', async ($, on) => {
