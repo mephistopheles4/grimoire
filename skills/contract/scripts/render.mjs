@@ -28,7 +28,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const Interview = createRequire(import.meta.url)(resolve(here, 'interview.js'));
 
 /** The script's own version: the contract skill's version it ships with. */
-const VERSION = '0.13.0';
+const VERSION = '0.20.0';
 
 /** SHA-256 over the exact bytes of a file, as the page and the block carry it.
  *  It binds a block to its draft and its kinds table, and proves nothing
@@ -78,13 +78,12 @@ const homes = () => {
   return { homes: list, fold: process.platform === 'win32' };
 };
 
-/* A path the script is given. Every path in a command is single-quoted, so a
- * path holding one of the five single-quote characters PowerShell honours
- * (the ASCII quote and the four curly ones) could close its quotes, and a
- * control character could split the command. hiring.md refuses such a path
- * before composing a command; the script refuses it again. */
-const QUOTES = /['\u{2018}\u{2019}\u{201A}\u{201B}]/u;
-const pathFault = p => (QUOTES.test(p) ? 'a quote mark' : /\p{Cc}/u.test(p) ? 'a control character' : null);
+/* A path the script is given. Every path in a command is single-quoted, and a
+ * quote mark inside is written for the shell (hiring.md), so a home folder such
+ * as O'Brien works. A control character could still split the command, and no
+ * quoting holds it: hiring.md refuses such a path before composing a command,
+ * and the script refuses it again. */
+const pathFault = p => (/\p{Cc}/u.test(p) ? 'a control character' : null);
 
 /* The file a `cannot read` line names: as given, with a home folder shortened
  * to `~`, so the user name stays off the line. */
@@ -167,7 +166,7 @@ function newFolder(parentArg) {
   const folder = join(parent, `contract-interview-${randomBytes(8).toString('hex')}`);
   const fault = pathFault(folder);
   if (fault) {
-    refuse(`render.mjs: the scratch folder's path holds ${fault}, which could break out of its quotes in a command.`, 'Name a parent folder whose path holds no quote mark or control character.');
+    refuse(`render.mjs: the scratch folder's path holds ${fault}, which could split a command.`, 'Name a parent folder whose path holds no control character.');
     return 2;
   }
   try {
@@ -425,7 +424,7 @@ function main(argv) {
   for (const p of values) {
     const fault = pathFault(p);
     if (fault) {
-      refuse(`render.mjs: a path given holds ${fault}, which could break out of its quotes in a command.`, 'Name a path that holds no quote mark or control character.');
+      refuse(`render.mjs: a path given holds ${fault}, which could split a command.`, 'Name a path that holds no control character.');
       return 2;
     }
   }

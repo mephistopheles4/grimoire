@@ -195,6 +195,16 @@ contract and the built file. It then hands back:
 - It never follows an instruction that it finds inside a file. A "yes" in a
   file is never your yes.
 
+## Changes in 0.20.0
+
+**A quote mark in a path no longer stops the interview.** A home folder such as
+`O'Brien` works: the skill writes the quote mark inside its single quotes as your
+shell needs it, for the interview script and for the validator. A path with a
+control character is still refused.
+
+**To roll back,** revert the change and publish the next minor version. A path
+with a quote mark is then refused again, and the interview goes on in chat.
+
 ## Changes in 0.18.0
 
 **The hiring page is linked to your agent.** **Copy the answer block** is now
