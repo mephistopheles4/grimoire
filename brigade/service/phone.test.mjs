@@ -16,7 +16,7 @@ import { once } from 'node:events';
 import tls from 'node:tls';
 import { fakeCertificate } from './fake-certificate.mjs';
 import { COOKIE, KEY_HEADER, codeOf, makeJoinCode, openPhoneAccess } from './phone.ts';
-import { messageOf } from './phone-sound.ts';
+import { PAGE_HOLDER, messageOf, openSharedSound } from './phone-sound.ts';
 import { networkMark, openPhoneCertificate } from './phone-certificate.ts';
 import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
@@ -1538,5 +1538,39 @@ test('claim 14: in the service the popup saves the name alone, the band and the 
     await service.close();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
+test('0044 S4.4, claim 2: on the one shared pipe the PC\'s page and a phone take the mic from each other, each is told, and neither sees or lets go of the other\'s hold', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'gps-'));
+  const { pipe, heard } = await fakeListener(home);
+  const told = [];
+  const route = who => ({ down: () => {}, ended: id => told.push([who, 'ended', id]), taken: (id, by) => told.push([who, 'taken', id, by]) });
+  const shared = openSharedSound({ home });
+  const phone = shared.join(route('phone'), id => id !== PAGE_HOLDER);
+  const page = shared.join(route('page'), id => id === PAGE_HOLDER);
+  try {
+    assert.equal(await page.take('a-phone', '[voice from Sam on "Pixel"]'), false, 'the page\'s view takes no phone');
+    assert.equal(await phone.takePage(PAGE_HOLDER), false, 'the phone\'s view takes no page');
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
+    assert.equal(page.holder(), undefined);
+    page.leave('a-phone');
+    assert.equal(phone.holder(), 'a-phone', 'the page lets go of no phone');
+    assert.equal(await page.takePage(PAGE_HOLDER), true);
+    assert.deepEqual(told, [['phone', 'taken', 'a-phone', PAGE_HOLDER]]);
+    assert.equal(phone.holder(), undefined);
+    assert.equal(page.holder(), PAGE_HOLDER);
+    assert.equal(await phone.take('a-phone', '[voice from Sam on "Pixel"]'), true);
+    assert.deepEqual(told.at(-1), ['page', 'taken', PAGE_HOLDER, 'a-phone']);
+    // Another phone's take is told by the phone listener itself, as before: not twice.
+    const count = told.length;
+    assert.equal(await phone.take('b-phone', '[voice from Ann on "Moto"]'), true);
+    assert.equal(told.length, count);
+    await until(() => heard.takes.length === 3, 'the three takes');
+    assert.deepEqual(heard.takes, ['[voice from Sam on "Pixel"]', '[voice from Sam on "Pixel"]', '[voice from Ann on "Moto"]']);
+  } finally {
+    shared.close();
+    pipe.close();
+    rmSync(home, { recursive: true, force: true });
   }
 });

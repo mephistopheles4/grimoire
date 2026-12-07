@@ -127,6 +127,8 @@ export function openPageSound({ sound, counted = () => {}, now = Date.now, limit
       if (open && !open.destroyed) return no(409, 'busy')
       socket.write(acceptOf(request.headers['sec-websocket-key'] as string, given))
       open = socket
+      // http's server keeps a socket half open: a page whose end closed with no close frame has gone all the same.
+      socket.once('end', () => socket.destroy())
       socket.once('close', () => {
         if (open !== socket) return
         open = undefined
