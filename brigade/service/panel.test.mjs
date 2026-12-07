@@ -100,7 +100,7 @@ test('claim 1: a client that cannot show the panel gets what it got before, and 
   const stranger = await connect(at, { folder, member: 'nobody' });
   const ofMember = TODAY.filter(name => name !== 'answer' && name !== 'take_over' && name !== 'restart');
   for (const [who, params, tools] of [[lead, { capabilities: {} }, TODAY], [member, UI, ofMember], [stranger, UI, ofMember]]) {
-    assert.deepEqual((await who.ask('initialize', params)).capabilities, { tools: {} });
+    assert.deepEqual((await who.ask('initialize', params)).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await who.tools(), tools);
     for (const method of ['resources/list', 'resources/read']) assert.equal((await who.ask(method, { uri: PAGE })).error.code, -32601);
     for (const name of [...OF_LEAD, ...OF_PAGE]) assert.equal((await who.ask('tools/call', { ...ofModel(A), name, arguments: {} })).error.code, -32602, name);
@@ -114,7 +114,7 @@ test('claim 1: an app is told of the panel and its tools, and server/discover is
   assert.equal((await early.ask('server/discover')).error.code, -32601);
   assert.equal((await early.ask('resources/list')).error.code, -32601);
   for (const capabilities of [UI.capabilities, { 'com.google.antigravity/ui': {} }]) {
-    assert.deepEqual((await early.ask('initialize', { capabilities })).capabilities, { tools: {}, resources: {} });
+    assert.deepEqual((await early.ask('initialize', { capabilities })).capabilities, { tools: { listChanged: true }, resources: {} });
   }
   assert.deepEqual(await early.tools(), [...TODAY, ...OF_LEAD, ...OF_PAGE]);
 });

@@ -559,7 +559,7 @@ export function statRejection(message: string): StatAnswer {
 /** Where the file may go: `existing` is the file there now, which a writer
  *  must still find to be its own kind, a roster or a summary, before it
  *  overwrites it. */
-export type Placed = { file: string; existing?: { size: number } } | { refused: string }
+export type Placed = { file: string; existing?: { size: number } } | { refused: string; ofFile?: true }
 
 // The folders below the config folder, in order, for each kind of file the
 // mod writes: the lead's roster, and each session's usage summary in a folder
@@ -567,7 +567,8 @@ export type Placed = { file: string; existing?: { size: number } } | { refused: 
 // the mod may create the rest.
 // The decision log and the owner's marks (spec 402) each take a folder of
 // their own beside `usage`.
-type Place = 'roster' | 'summary' | 'decisions' | 'marks' | 'plan'
+// The decision archive's parts (spec 0036) take one more, `archive`.
+type Place = 'roster' | 'summary' | 'decisions' | 'marks' | 'plan' | 'archive'
 const FOLDERS = (plugin: string, place: Place) =>
   place === 'roster' || place === 'plan' ? ['plugins', 'data', plugin, 'brigade'] : ['plugins', 'data', plugin, 'brigade', place === 'summary' ? 'usage' : place]
 
@@ -630,6 +631,16 @@ export function placeMarks(config: string, plugin: string, sessionId: string, st
   return placeFile(config, plugin, sessionId, stat, 'marks')
 }
 
+/** Decides whether part `n` of a session's decision archive may be read or
+ *  written (spec 0036, S3): the same rule, with the walk going into `archive`
+ *  and the file named `<session id>.<n>.json`, `n` a whole number from 1. A
+ *  refusal of the file itself, not a plain file or a stat that fails, carries
+ *  `ofFile`, so the writer can pass that part by. */
+export function placeArchive(config: string, plugin: string, sessionId: string, n: number, stat: (path: string) => Promise<StatAnswer>): Promise<Placed> {
+  if (!Number.isSafeInteger(n) || n < 1 || n > 999_999_999) return Promise.resolve({ refused: 'path: the archive part is not a whole number from 1' })
+  return placeFile(config, plugin, sessionId, stat, 'archive', n)
+}
+
 /** Decides whether the plan file, which every session writes, may be written:
  *  the same rule, beside the rosters under a name that is no session id. */
 export function placePlan(config: string, plugin: string, stat: (path: string) => Promise<StatAnswer>): Promise<Placed> {
@@ -642,8 +653,9 @@ async function placeFile(
   sessionId: string,
   stat: (path: string) => Promise<StatAnswer>,
   place: Place,
+  part?: number,
 ): Promise<Placed> {
-  const leaf = `${sessionId}.json`
+  const leaf = part === undefined ? `${sessionId}.json` : `${sessionId}.${part}.json`
   if (place !== 'plan' && !SESSION_ID.test(sessionId)) return { refused: 'path: the session id is not the engine\'s shape' }
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(plugin)) return { refused: 'path: the plugin\'s data id is not of its shape' }
   const sep = sepOf(config)
@@ -666,8 +678,10 @@ async function placeFile(
   const file = `${at}${sep}${leaf}`
   const s = await stat(file)
   if ('missing' in s) return { file }
-  if ('failed' in s) return { refused: `path: the ${place} file could not be read (${s.failed})` }
-  if (s.found.kind !== 'file') return { refused: `path: the ${place} path is not a plain file` }
+  // Only an archive part's refusal of its own file is marked as the file's.
+  const ofFile = part === undefined ? {} : { ofFile: true as const }
+  if ('failed' in s) return { refused: `path: the ${place} file could not be read (${s.failed})`, ...ofFile }
+  if (s.found.kind !== 'file') return { refused: `path: the ${place} path is not a plain file`, ...ofFile }
   return { file, existing: { size: s.found.size } }
 }
 

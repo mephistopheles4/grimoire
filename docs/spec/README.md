@@ -13,6 +13,9 @@ None yet.
 
 ## All specs
 
+- [0037-incantation-introduces-itself](0037-incantation-introduces-itself.md) — a draft: the voice gives its name, Wisp, in one short clause of the greeting, and the person can rename it by voice after a say-back; the name is kept in incantation's settings
+- [0034-incantation-from-a-phone](0034-incantation-from-a-phone.md) — revision 8 after ticket 1's review, with the owner's yes to its boundary (decisions 521 and 538), not yet merged: a multiplayer voice session on the same Wi-Fi, switched on at the PC by the popup beside **Stop voice** or `/incantation phone on`, only on a network Windows marks Private; anyone on it joins with the join code that the QR code carries or that they type, and each line says who spoke
+- [0036-decision-log-archive](0036-decision-log-archive.md) — approved by the lead, not yet merged: a full decision log moves its oldest unread entries to an archive the Decisions tab still draws, so the lead never drops to level 1 for a full log
 - [0035-voice-page-shows-who-said-what](0035-voice-page-shows-who-said-what.md) — approved by the lead, not yet merged: the voice page in a browser shows the owner's heard lines with the chat's, in one list that says who said each and where it came from, and the creature keeps its head at the top middle while it hears and goes into thinking more slowly
 - [0033-brigade-permission-policy](0033-brigade-permission-policy.md) — approved by the lead, not yet merged: every member's permission prompt, Claude Code's included, goes to the lead, who denies it with a reason or passes it to the owner; only the owner allows, and a prompt nobody answers is denied after 5 minutes
 - [0032-brigade-shared-view](0032-brigade-shared-view.md) — a draft: the Brigade pane and the Brigade panel take which cards show, their groups, words, Dismiss and the level's words from one shared file, each keeping its own drawing, and the pane gets an Open in browser button

@@ -1,0 +1,77 @@
+// Which network the phone listener may listen on (docs/spec/0034-incantation-from-a-phone.md, S4.2):
+// the interface of the default route with the lowest metric, when it is one Ethernet or Wi-Fi
+// adapter that is not virtual, and Windows marks its network Private. One PowerShell call reads it
+// all; it takes no secret and no argument from the network.
+
+import { execFile } from 'node:child_process'
+import { hostname, networkInterfaces } from 'node:os'
+import { join } from 'node:path'
+import type { Network } from './phone.ts'
+
+/** One default route, as the script reads it. */
+export type Route = { metric: number; address: string; media: string; isVirtual: boolean; isHardware: boolean; profile: string }
+
+const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+
+export const NETWORK_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  "$rows = foreach ($r in @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4)) {",
+  '  $i = Get-NetIPInterface -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4',
+  "  $a = Get-NetAdapter -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue",
+  "  $ip = Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' } | Select-Object -First 1",
+  "  $p = Get-NetConnectionProfile -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue",
+  '  [pscustomobject]@{ metric = [int]$r.RouteMetric + [int]$i.InterfaceMetric; address = "$($ip.IPAddress)"; media = "$($a.PhysicalMediaType)"; isVirtual = [bool]$a.Virtual; isHardware = [bool]$a.HardwareInterface; profile = "$($p.NetworkCategory)" }',
+  '}',
+  'ConvertTo-Json -Compress -InputObject @($rows)',
+].join('\n')
+
+const MEDIA = new Set(['802.3', 'Native 802.11'])
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
+
+/** This computer's name as it goes into the certificate, or undefined when it cannot be one. */
+export function localNameOf(name: string): string | undefined {
+  const lower = name.toLowerCase()
+  return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(lower) ? lower : undefined
+}
+
+/** The one network to listen on, from the default routes, or why there is none (S4.2, S4.4). */
+export function pickNetwork(rows: unknown, name: string): Network {
+  const routes = (Array.isArray(rows) ? rows : []).filter(
+    (row): row is Route => typeof row === 'object' && row !== null && Number.isFinite((row as Route).metric),
+  )
+  const lowest = Math.min(...routes.map(({ metric }) => metric))
+  const first = routes.filter(({ metric }) => metric === lowest)
+  // None, or two of the same metric.
+  if (first.length !== 1) return { refused: 'adapter' }
+  const [route] = first
+  if (!MEDIA.has(route.media) || route.isVirtual || !route.isHardware) return { refused: 'adapter' }
+  if (route.profile !== 'Private') return { refused: 'public' }
+  const local = localNameOf(name)
+  if (!IPV4.test(route.address) || local === undefined) return { refused: 'unread' }
+  return { address: route.address, name: local }
+}
+
+/** Reads the network on Windows. Elsewhere there is none: phone access is for Windows only (S4.8). */
+export function readNetwork(platform = process.platform): Promise<Network> {
+  if (platform !== 'win32') return Promise.resolve({ refused: 'unsupported' })
+  return new Promise(resolve => {
+    execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', NETWORK_SCRIPT], { timeout: 5000, windowsHide: true }, (problem, stdout) => {
+      if (problem) return resolve({ refused: 'unread' })
+      try {
+        resolve(pickNetwork(JSON.parse(stdout), hostname()))
+      } catch {
+        resolve({ refused: 'unread' })
+      }
+    })
+  })
+}
+
+/** Changes when an IPv4 address of this computer does. */
+export function interfacesNow(): string {
+  return JSON.stringify(
+    Object.entries(networkInterfaces())
+      .flatMap(([name, addresses]) => (addresses ?? []).filter(({ family }) => family === 'IPv4').map(({ address }) => `${name}=${address}`))
+      .sort(),
+  )
+}

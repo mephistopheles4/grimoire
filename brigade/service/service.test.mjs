@@ -299,11 +299,11 @@ test('claim 29: the service exits when idle, and a connection or a live member k
 test('claim 29 and S3.11: each limit has its default unless the settings file gives another that can be used', () => {
   const { folder } = place();
   const settings = join(folder, 'settings.json');
-  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 900000, maxLanguageServers: 6, nativeServerIdleMs: 120000, helloMs: 10000, installMs: 300000, answerMs: 300000, passMs: 86400000 };
+  const defaults = { idleExitMs: 600000, maxDepth: 2, maxMembers: 8, maxHeld: 20, agents: {}, languageServers: true, errorsAfterEdits: true, errorsAfterEditMs: 2500, languageServerIdleMs: 900000, maxLanguageServers: 6, nativeServerIdleMs: 120000, helloMs: 10000, installMs: 300000, answerMs: 300000, passMs: 86400000, phonePort: 47613 };
   assert.deepEqual(readSettings(folder), { ...defaults, idleExitMs: IDLE_MS });
-  writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5}');
-  assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5 });
-  for (const text of ['{"idleExitMinutes":0}', '{"idleExitMinutes":"5"}', '{"idleExitMinutes":1e9}', '{"maxDepth":0,"maxMembers":1.5,"maxHeld":"9"}', '[]', 'null', '{']) {
+  writeFileSync(settings, '{"maxDepth":3,"maxMembers":1,"maxHeld":5,"phonePort":50123}');
+  assert.deepEqual(readSettings(folder), { ...defaults, maxDepth: 3, maxMembers: 1, maxHeld: 5, phonePort: 50123 });
+  for (const text of ['{"phonePort":80}', '{"phonePort":70000}', '{"phonePort":"47614"}', '{"phonePort":47613.5}', '{"idleExitMinutes":0}', '{"idleExitMinutes":"5"}', '{"idleExitMinutes":1e9}', '{"maxDepth":0,"maxMembers":1.5,"maxHeld":"9"}', '[]', 'null', '{']) {
     writeFileSync(settings, text);
     assert.deepEqual(readSettings(folder), defaults, text);
   }
@@ -390,6 +390,18 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   await until('the new service answers', () => answers(at));
   assert.equal((await newer.open()).result.serverInfo.version, VERSION);
   await newer.close();
+});
+
+test('GRIM-224: the service says its tools can change, and tells a session that reached it again to list them anew', LIMIT, async () => {
+  const at = place();
+  const service = await startService({ place: at, version: '0.10.0', settings: DEFAULTS });
+  const first = await connect(at, { folder: work });
+  await first.ask('initialize');
+  // A shim that a service served before reaches a new one with `again`: its session holds the old service's list.
+  const again = await connect(at, { folder: work, again: true });
+  await again.ask('tools/list');
+  assert.deepEqual([first.notified, again.notified], [[], ['notifications/tools/list_changed']]);
+  await service.close();
 });
 
 const OLD = /This session's grimoire plugin is version 0\.9\.0, older than the Brigade service's 0\.10\.0\./;

@@ -131,7 +131,7 @@ test("S4.1 and claim 2: a Codex client that shows no page gets the seventeen too
   let lead;
   for (const capabilities of [{}, ANTIGRAVITY, { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html'] } } }]) {
     lead = await connect(at, { folder });
-    assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: {} });
+    assert.deepEqual((await lead.ask('initialize', { ...GREETING, capabilities })).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await lead.tools(), TODAY);
     assert.deepEqual(await hinted(lead), ['read', 'wait', 'status', ...LOOKS]);
     assert.equal((await lead.ask('resources/list')).error.code, -32601);
@@ -220,7 +220,7 @@ const PICK = { source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a'
 test("claims 2 and 12: the app gets the panel, with the thread entry, the docked form, the hints, and each of its tools but the browser's", async () => {
   await serve();
   const lead = await app();
-  assert.deepEqual(lead.greeted.capabilities, { tools: {}, resources: {} });
+  assert.deepEqual(lead.greeted.capabilities, { tools: { listChanged: true }, resources: {} });
   const { tools } = await lead.ask('tools/list');
   assert.deepEqual(tools.map(({ name }) => name), [...TODAY, ...OF_LEAD, ...OF_PANEL]);
   const { title, inputSchema, _meta } = tools.find(({ name }) => name === 'open_brigade');
@@ -262,7 +262,7 @@ test('claim 2: a member and a stranger get no panel, whatever their client can s
   await run(lead, 'worker', ofChat(C));
   for (const member of [harness.members.get('worker').id, 'nobody']) {
     const who = await connect(at, { folder, member });
-    assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: {} });
+    assert.deepEqual((await who.ask('initialize', { ...GREETING, capabilities: PAGES })).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await who.tools(), TODAY.filter(name => name !== 'answer' && name !== 'take_over' && name !== 'restart'));
     assert.deepEqual(await hinted(who), LOOKS);
     assert.equal((await who.ask('resources/read', { uri: PAGE })).error.code, -32601);

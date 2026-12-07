@@ -20,6 +20,8 @@ export const REFUSALS = {
   ownerOnly: "only the owner answers an entry on the owner's list",
   notKept: "the input of this entry was not kept after the service restarted, so it cannot be shown or allowed: it can only be left",
   reason: 'reason: what the member should do instead, 1 to 500 characters in one paragraph',
+  noReason:
+    "reason: missing; give what the member should do instead, 1 to 500 characters in one paragraph. If your tool list shows no reason for answer, it is an older Brigade service's list: reconnect the Brigade server (in Claude Code, /mcp) to list the tools again",
   note: 'note: text of at most 300 characters',
   entryDecision: 'decision: allow or leave',
   entry: "entry: not on the owner's list of a member this lead leads",
@@ -117,6 +119,18 @@ export const VOICE_PAGE_SAYS = {
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
   tool: 'The Incantation page has no such tool here.',
+} as const
+
+/** What a phone is told (docs/spec/0034-incantation-from-a-phone.md, S7.8): fixed lines only. */
+export const PHONE_SAYS = {
+  name: 'A name may hold only letters, digits, spaces and hyphens, up to 32 characters, and may not be "owner", "the owner" or "you", nor look like them.',
+  full: 'As many phones have joined as this computer takes. Ask the owner to disconnect one.',
+  code: 'That is not the code. Scan the QR code on the computer again, or type the code it shows.',
+  tries: 'Too many wrong codes from this phone. Wait a minute, then scan the QR code on the computer again.',
+  call: 'The Incantation page has no such call on a phone.',
+  unmute: 'Unmute the mic at the computer.',
+  noSound: 'Talking from a phone comes in a later version.',
+  failed: 'The computer did not answer. Try again.',
 } as const
 
 /** Why the mod of a Claude Code lead, or a press for one, was refused (docs/spec/0021-brigade-panel-browser.md, S5). */

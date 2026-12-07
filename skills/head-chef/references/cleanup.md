@@ -64,10 +64,12 @@ stopped one. What the cleaner kept for a recovery is its own promise.
 
 ## Removing a stopped session for good
 
-After its worktree has gone, or after saving what it holds, the owner runs
-`claude rm <id>` by hand. `claude rm` deletes the worktree with whatever is
-left in it. It keeps the transcript; what
-it keeps of the job's own store is not checked.
+A cleaner the owner's instructions name may also take a stopped session off
+Claude Code's session list once its worktree has gone; that is its own
+promise, and step 3 is how you run it. Where none does, the owner runs
+`claude rm <id>` by hand, after its worktree has gone or after saving what it
+holds. `claude rm` deletes the worktree with whatever is left in it. It keeps
+the transcript; what it keeps of the job's own store is not checked.
 
 ## What never happens
 

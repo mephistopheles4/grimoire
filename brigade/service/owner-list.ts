@@ -3,7 +3,7 @@
 // for display and never reads it as an allow. The file is read once, at the service's start; from
 // then on the list in memory is the one that counts, so a rewrite of the file changes nothing.
 // An entry's input and title, which is part of the input, live in memory alone and never reach the
-// file, so after a restart an entry has neither, and no Allow.
+// file, so after a restart an entry has neither, and no Allow. An entry goes when its member ends.
 
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -38,6 +38,8 @@ export type OwnerList = {
   add(entry: Entry): void
   /** Takes one entry off the list, and answers it. */
   take(id: string): Entry | undefined
+  /** Takes every entry of a member that ended off the list: nothing is left to allow, and nobody to tell. */
+  ended(member: string): void
 }
 
 export const FILE = 'owner-list.json'
@@ -120,6 +122,13 @@ export function openOwnerList(folder: string, files: Pick<Files, 'error' | 'note
       list = list.filter(entry => entry !== found)
       write()
       return found
+    },
+    ended(member) {
+      const kept = list.filter(entry => entry.member !== member)
+      if (kept.length === list.length) return
+      list = kept
+      files.noted({ what: 'owner list: the entries of a member that ended went', member })
+      write()
     },
   }
 }

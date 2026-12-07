@@ -126,7 +126,14 @@ export const SETTINGS_KEYS = {
   // Does other sound go down while a line plays? Written only when it is false
   // (docs/spec/0018, S7), so an older grimoire still reads everyone else's settings.
   dip: v => typeof v === 'boolean',
+  // The voice's own name, given in the greeting (docs/spec/0037). Absent until the person renames it.
+  name: v => isName(v),
 };
+
+// The name the greeting gives when the settings hold none.
+export const DEFAULT_NAME = 'Wisp';
+// 1 to 24 characters: words of letters, joined by one space, hyphen or apostrophe (0037, S3.2).
+export const isName = v => typeof v === 'string' && v.length <= 24 && /^\p{L}[\p{L}\p{M}]*(?:[ '-]\p{L}[\p{L}\p{M}]*)*$/u.test(v);
 export const SETTINGS_DEFAULTS = { endOfSpeechMs: 1500 };
 
 // The settings, checked whole, or Error('settings'). Every key must be known
@@ -178,6 +185,15 @@ export function writeDip(home, on) {
   const settings = JSON.parse(readText(settingsPath(home)));
   delete settings.dip;
   if (!on) settings.dip = false;
+  writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+// Sets the voice's name in the settings, and leaves every other key as it
+// stands (0037, S4.2). The caller checks the name with isName first.
+export function writeName(home, name) {
+  readSettings(home);
+  const settings = JSON.parse(readText(settingsPath(home)));
+  settings.name = name;
   writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
 }
 

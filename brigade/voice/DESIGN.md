@@ -65,7 +65,7 @@ I5. **Each state has its own shape, motion and colours** (0029, S2). The colours
 
 With reduced motion it is one still picture for each state. In a pane under 420 px high it has no empty place and is faint all over. Where the browser can't draw it, it and its place are not there (0029, S5). It is hidden from a screen reader.
 
-I6. **The three buttons are signs:** a microphone, a speaker and a red square, each 22 px in a button of 40 px. A muted one has a slash through the sign and is filled in with `solid`, so it differs by more than the slash. A button that is off has a dashed border, and its sign stays readable. The words are the button's name for a screen reader, and a small label above it for the pointer and the keyboard. The pointer can go onto the label, and Escape puts it away.
+I6. **The three buttons are signs:** a microphone, a speaker and a red square (and on this computer's page in a browser a fourth, I36), each 22 px in a button of 40 px. A muted one has a slash through the sign and is filled in with `solid`, so it differs by more than the slash. A button that is off has a dashed border, and its sign stays readable. The words are the button's name for a screen reader, and a small label above it for the pointer and the keyboard. The pointer can go onto the label, and Escape puts it away.
 
 I7. **The buttons** stand under the creature's place: `Mute the mic` or `Unmute the mic`, `Mute the voice` or `Unmute the voice`, and at the right edge `Stop voice`. A button changes its name and its sign only when the server's answer says so. **Stop** works with one press. It is red, because it ends something, and it is never off while the mic may be open.
 
@@ -157,6 +157,10 @@ I33. **What was said** takes the place of **What the chat said** on the page of 
 I34. **Each line says who and where** on a small line of 12 px, with a drawn sign, over its words: `You · PC mic` with a microphone, `You · phone` or the person's name with `· phone` and a phone, and `Chat` with a speech bubble. A thin line stands between two lines. A screen reader reads the who and where first. `You` names the mic, not a voice: the PC's mic hears whoever is in the room and a call's far side, so the label says where a line came from and proves nothing of who spoke.
 
 I35. **The newest line of each speaker** is in `text`, the older ones in `soft`. A speaker is one source, name and phone together, so two people on phones are two speakers. A heard line that is one of the lost lines (I20) also has `May not have reached the chat` under it, with the warning sign.
+
+I36. **Multiplayer voice** ([spec 0034](../../docs/spec/0034-incantation-from-a-phone.md), S4.6) is a fourth button with a QR sign, before **Stop voice**, on this computer's page in a browser alone; a phone's copy of the page has none. It opens a popover: the title and the switch on one row, the amber caution box, and when the switch is on the QR code, the address with **Copy**, the join code in `text` and who has joined; **Close** at the foot. With multiplayer on the button is marked `live`, and a notice under the buttons says it is on, with **Turn off**. Escape and a press outside close the popover, by X3.
+
+I37. **What the owner approved in the prototype**, against the panel's rules: the switch slides its knob (against X6), is green when on (against K2) and is 26 px high (against F6); the phone's Join fields use 16 px text, so a phone's browser does not zoom in (against T2). These are kept as approved; a change to them goes back to the owner.
 
 ## What goes wrong
 

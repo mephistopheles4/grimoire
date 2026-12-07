@@ -69,6 +69,7 @@ const ALLOWED = [
   /^setup\.mjs (devices|profiles)$/,
   /^setup\.mjs runtime (plan|install|verify)$/,
   /^setup\.mjs choose <index> <stamp> <profile id>$/,
+  /^setup\.mjs name( <8 hex>)?$/,
 ];
 export function claim15(name, body) {
   const out = [];
@@ -97,6 +98,9 @@ test('claim 15: the check fails on each thing it forbids', () => {
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs choose <index> <stamp> <profile id>`').length, 0);
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs choose "Desk Mic" my-voice`').length, 1, 'a name in place of the typed index');
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs reset`').length, 1);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name`').length, 0);
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name <8 hex>`').length, 0, '0037: the new name is in a file the session wrote');
+  assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs name Ember`').length, 1, '0037: never a heard name in the command');
   assert.equal(claim15('x', '`node <skill base>/scripts/observe.mjs add "the build is green"`').length, 1);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs say hello`').length, 1);
   assert.equal(claim15('x', '`node <skill base>/scripts/listen.mjs say <8 hex>`').length, 0, 'T18: the line is in a file the session wrote, never in the command');
@@ -115,12 +119,15 @@ test('claim 15: the check fails on each thing it forbids', () => {
   assert.equal(claim15('x', '`node <skill base>/scripts/setup.mjs runtime verify <engine>`').length, 1, 'verify takes no engine');
 });
 
-test('setup.mjs is run in the Install section and nowhere else', () => {
+test('setup.mjs is run in the Install section, and elsewhere only for the name (0037)', () => {
   const install = section('## Install', '## Start');
   assert.match(install, /scripts\/setup\.mjs devices/);
   assert.match(install, /scripts\/setup\.mjs profiles/);
   assert.match(install, /scripts\/setup\.mjs choose <index> <stamp> <profile id>/);
-  assert.equal(/setup\.mjs/.test(text.replace(install, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`\./, '')), false);
+  const start = section('## Start', '## Speaking');
+  const outside = text.replace(install, '').replace(start, '').replace(/Run `setup\.mjs` only in\s+`\/incantation install`, except `setup\.mjs name`, which Start runs, its Rename paragraph included\./, '');
+  assert.equal(/setup\.mjs/.test(outside), false);
+  assert.deepEqual([...start.matchAll(/setup\.mjs[^`\n]*/g)].map(m => m[0]).filter(s => !/^setup\.mjs name( <8 hex>)?$/.test(s)), []);
   assert.match(install, /setup\.mjs runtime plan`/);
   assert.match(install, /runtime install`/);
   const runtime = flat(section('3. **Runtime.**', '4. **Microphone.**'));
@@ -158,6 +165,19 @@ test('T18: the session speaks through the listener, the line in a file it wrote 
   assert.match(speaking, /Before every say, run\s+`node <skill base>\/scripts\/listen\.mjs idle`/, 'T12');
   assert.match(speaking, /One fact per turn/, 'T7');
   assert.match(speaking, /then one offer of the next/, 'T7');
+});
+
+test('0037 claim 4: the greeting gives the name in one clause, read in the setup step, and a rename waits for a clear yes', () => {
+  const start = section('## Start', '## Speaking').replace(/\s+/g, ' ');
+  assert.match(start, /\*\*Setup check\.\*\*.*in parallel, `node <skill base>\/scripts\/setup\.mjs name` \(see the greeting\)/);
+  assert.match(start, /gives your name in one short clause/);
+  assert.match(start, /`setup\.mjs name` printed after `name `, or Wisp when it printed anything else; never read the settings file for it/);
+  assert.match(start, /\*\*Rename\.\*\* When the person asks, at any point, to give you another name, it is a settings change: say it back with the new name and wait for a clear yes\. The name comes only from the person's own words; refuse a secret or a detail from a record in one plain line\. On the yes, write the name alone to `~\/\.grimoire\/incantation\/observe\/name-<8 hex>\.txt`/);
+  assert.match(start, /then run `node <skill base>\/scripts\/setup\.mjs name <8 hex>` and show its line/);
+  const apps = readFileSync(join(SKILL, 'references', 'apps.md'), 'utf8');
+  assert.match(apps, /\| The greeting \|[^\n]*Your name here is Wisp/);
+  assert.match(apps, /A rename[^\n]*Claude Code chat/);
+  assert.doesNotMatch(apps, /A rename[^\n]*terminal/, 'the command takes no typed name, so the page sends no one to a terminal');
 });
 
 test('the guard runs before the listener, the relay holds the wait before the greeting, and the signs are printed', () => {

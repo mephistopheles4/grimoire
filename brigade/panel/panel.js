@@ -638,12 +638,16 @@
     const [no, noWord, noing] = isEntry ? ['leave', 'Leave', 'Leaving'] : ['deny', 'Deny', 'Denying'];
     const deny = () => button(doing === noing ? doing : noWord, answer(no, noing), { key: no, off: !isSet || isWaiting(place), firm: true, 'aria-describedby': `who-${id}` });
     const why = one.why === 'passed' ? 'The lead passed it to you; it was denied.' : 'Nobody answered it in time; it was denied.';
+    // An entry says first what became of it, so it never reads as a prompt still open.
+    const heading = !isEntry ? `${name} asks for permission` : `${one.why === 'passed' ? 'Passed to you' : 'Timed out'}: ${name} asked for permission`;
+    // The service keeps no title on disk, so an entry from before its restart has none.
+    const isUntitled = isEntry && one.isKept === false;
 
     return h('li', { key: id, id: `request-${id}`, class: 'request', tabindex: '-1' },
       h('div', { class: 'row' },
-        h('h4', { id: `who-${id}`, class: 'grow any' }, isEntry ? `${name} asked for permission` : `${name} asks for permission`),
+        h('h4', { id: `who-${id}`, class: 'grow any' }, heading),
         loaded !== undefined && isWhole && h('span', { 'data-request': id }, deny())),
-      h('p', { class: 'any' }, title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
+      h('p', { class: 'any' }, isUntitled ? h('span', { class: 'soft' }, 'Its title was not kept when the Brigade service started again.') : title.node, ' ', h('span', { class: 'soft small' }, '(', kind.node, ')')),
       isEntry && h('p', { key: 'why', class: 'small soft' }, why),
       isEntry && one.note && h('p', { key: 'note', class: 'small any' }, "The lead's note: ", plainly(id, 'note', one.note).node),
       h('div', { class: 'input' }, body.node, !isWhole && h('p', { class: 'cut' }, `The first ${many(input.length)} of ${many(fullLength)} characters.`)),
