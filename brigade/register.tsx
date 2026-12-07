@@ -4414,8 +4414,9 @@ export const register: Register = on => {
   // the turn's end (the writer's turn.complete hook, above) adds one fixed
   // note if the last send or decision came after the last set_roster. It
   // reminds only, never writes the roster. First, a lead's send to a name that
-  // lists twice is readdressed to its row on this machine, or refused
-  // (send.ts, GRIM-41); a listing that fails passes the send on as sent, and
+  // lists twice is refused (send.ts, GRIM-41); the hook never rewrites the
+  // send's input, which auto mode judges (GRIM-298). A listing that fails
+  // passes the send on as sent, and
   // the engine judges the name. After that, a lead's message to a member idle
   // for over an hour is refused (send.ts, GRIM-86) unless it opens with the wake
   // line (GRIM-87); no usable time passes it
@@ -4423,13 +4424,11 @@ export const register: Register = on => {
   // `.catch` on this hook: a retry of a failed send would send the message
   // twice.
   on('tool.call', { tool: SEND_TOOL }, async ($, e, next) => {
-    let call = e
     try {
       const to = (e as { to?: unknown }).to
       if (e.agentId === undefined && timers.length > 0 && needsListing(to)) {
         const found = await resolveListed(to, async cursor => (await $.tool.call({ tool: 'ListAgents', ...(cursor === undefined ? {} : { cursor }) })).result)
         if (found.deny !== undefined) return { deny: found.deny }
-        if (found.to !== undefined) call = { ...e, to: found.to }
       }
     } catch {
       // The send goes on as sent.
@@ -4445,7 +4444,7 @@ export const register: Register = on => {
     } catch {
       // The send goes on as sent.
     }
-    const r = await next(call)
+    const r = await next(e)
     try {
       if (e.agentId === undefined && sendsMessage(e)) {
         if (timers.length > 0) tally(owedRoster, 'send')

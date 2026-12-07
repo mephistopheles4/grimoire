@@ -4,12 +4,15 @@
 // listed on this machine and as a Remote Control row, under one name
 // (docs/spec/0043-brigade-claude-on-acp.md, M4, M6 and S7.5). A message to a
 // member through the service's own `send` is the service's to check, from the
-// member's dispatch record, whatever its harness. This reads the message tool's own structured listing and
-// readdresses a send to the one row on this machine; a shared shape it can see
-// that is not that twin is refused with fixed words. A plugin's listing may
-// hold no Remote Control row at all (the lead's own Remote Control off), so a
-// lone local row is addressed by its ref too, and a row the listing does not
-// hold cannot be refused.
+// member's dispatch record, whatever its harness, and the lead reaches such a
+// member there, by its member id. This reads the message tool's own structured
+// listing and never readdresses a send (GRIM-298): auto mode judges the input
+// the lead wrote, and blocked every message whose `to` the hook had changed. A
+// name that lists twice is refused. The twin, a session on this machine and its
+// Remote Control row, is refused with the `name [ref]` of its row here, for the
+// lead to send itself; any other shared shape it can see is refused with fixed
+// words. A lone row passes on as sent, and a row the listing does not hold
+// cannot be refused.
 //
 // It also holds the cold check (GRIM-86): a message to a member idle for over
 // an hour is refused, because it would make the member re-read its whole
@@ -37,16 +40,29 @@ const REF = /^[A-Za-z0-9_-]{1,80}$/
 /** The most pages of one listing read for a send. */
 export const MAX_PAGES = 10
 
+/** The first half of each refusal's next step: a member the service runs is
+ *  never reached by its name in this tool (GRIM-298). */
+const BY_ID = "For a member the Brigade service runs, send by its member id with the service's `send`"
+
 // Each refusal says what failed, then its next step on a line of its own (AGENTS.md, "Every refusal names its way out").
 const refusal = (why: string) =>
-  `Brigade: nothing was sent and nothing subscribed. ${why}\nNEXT: Send nothing to that name by a ref; tell the owner which name it is, so they can stop or rename the extra session, then send again.`
+  `Brigade: nothing was sent and nothing subscribed. ${why}\nNEXT: ${BY_ID}. For any other session, send nothing to that name by a ref; tell the owner which name it is, so they can stop or rename the extra session, then send again.`
+
+/** A name the twin refusal may quote: one line, no quote mark, not too long. */
+const QUOTABLE = /^[^\n\r"\u0000-\u001f\u007f]{1,300}$/
+
+/** A session on this machine listed twice, as itself and as its Remote Control
+ *  row. The lead sends to its row on this machine itself, so the tool's input
+ *  is what the lead wrote. */
+export const refuseTwin = (name: string, ref: string): string =>
+  `Brigade: nothing was sent and nothing subscribed. That name lists twice: a session on this machine and its Remote Control row.\nNEXT: ${BY_ID}. For any other session, send to "${name} [${ref}]", its row on this machine.`
 
 export const REFUSE_TWO_LOCAL = refusal('Two sessions on this machine have that name.')
 export const REFUSE_MANY = refusal('Three or more rows have that name.')
 export const REFUSE_NO_LOCAL = refusal('More than one row has that name and none is on this machine.')
 export const REFUSE_UNKNOWN = refusal('Two rows have that name and they are not one session on this machine with its Remote Control row.')
 export const REFUSE_PARTIAL =
-  'Brigade: nothing was sent and nothing subscribed. Two rows have that name and the session list could not be read in full.\nNEXT: Send nothing to that name by a ref; send again shortly, and if it is refused again, tell the owner the session list is incomplete.'
+  `Brigade: nothing was sent and nothing subscribed. Two rows have that name and the session list could not be read in full.\nNEXT: ${BY_ID}. For any other session, send nothing to that name by a ref; send again shortly, and if it is refused again, tell the owner the session list is incomplete.`
 
 /** Whether `to` is a bare session name: no ref, no address, not a fixed word. */
 export const needsListing = (to: unknown): to is string =>
@@ -65,11 +81,12 @@ export const listedCursor = (result: unknown): string | undefined => {
   return /^\([^\n]*call again with [^\n]*?cursor="([0-9a-f]{1,64})" for the next page/m.exec(listing)?.[1]
 }
 
-export type Resolved = { to?: string; deny?: string }
+/** A send is refused with `deny`, or passes on as sent. Nothing readdresses it. */
+export type Resolved = { deny?: string }
 
 /** What to do with a send to `name`, given every page of the listing read for
- *  it and whether pages were left unread: `to` readdresses it, `deny` refuses
- *  it, and neither passes it on as sent, for the engine to judge. */
+ *  it and whether pages were left unread: `deny` refuses it, and none passes it
+ *  on as sent, for the engine to judge. */
 export const resolveSend = (name: string, pages: readonly unknown[], unread: boolean): Resolved => {
   const rows: Record<string, unknown>[] = []
   let partial = unread
@@ -89,20 +106,15 @@ export const resolveSend = (name: string, pages: readonly unknown[], unread: boo
     }
   }
   const isLocal = (r: Record<string, unknown>) => typeof r.type === 'string' && LOCAL.has(r.type)
-  const byRef = (r: Record<string, unknown> | undefined): string | undefined =>
-    typeof r?.ref === 'string' && REF.test(r.ref) ? `${name} [${r.ref}]` : undefined
-  if (rows.length < 2) {
-    const to = !partial && rows[0] !== undefined && isLocal(rows[0]) ? byRef(rows[0]) : undefined
-    return to === undefined ? {} : { to }
-  }
+  if (rows.length < 2) return {}
   if (rows.length > 2) return { deny: REFUSE_MANY }
   const local = rows.filter(isLocal)
   if (local.length === 2) return { deny: REFUSE_TWO_LOCAL }
   if (rows.every(r => typeof r.type === 'string' && AWAY.has(r.type))) return { deny: REFUSE_NO_LOCAL }
-  const to = byRef(local[0])
-  if (local.length !== 1 || !rows.some(r => r.type === REMOTE) || to === undefined) return { deny: REFUSE_UNKNOWN }
+  const ref = local[0]?.ref
+  if (local.length !== 1 || !rows.some(r => r.type === REMOTE) || typeof ref !== 'string' || !REF.test(ref) || !QUOTABLE.test(name)) return { deny: REFUSE_UNKNOWN }
   if (partial) return { deny: REFUSE_PARTIAL }
-  return { to }
+  return { deny: refuseTwin(name, ref) }
 }
 
 /** What to do with a send to `name`, from the listing read page by page.
