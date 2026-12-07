@@ -27,7 +27,7 @@ const CONVERSATION = 'antigravity.google/conversation_id';
 const ROOT = 'antigravity.google/root_conversation_id';
 const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
-const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
+const TODAY = ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
 const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_plan', 'panel_open_browser', 'panel_mic_command'];
 
@@ -98,7 +98,7 @@ test('claim 1: a client that cannot show the panel gets what it got before, and 
   await run(lead, 'worker', {});
   const member = await connect(at, { folder, member: harness.members.get('worker').id });
   const stranger = await connect(at, { folder, member: 'nobody' });
-  const ofMember = TODAY.filter(name => name !== 'answer' && name !== 'take_over' && name !== 'restart');
+  const ofMember = TODAY.filter(name => !['answer', 'take_over', 'admit', 'restart'].includes(name));
   for (const [who, params, tools] of [[lead, { capabilities: {} }, TODAY], [member, UI, ofMember], [stranger, UI, ofMember]]) {
     assert.deepEqual((await who.ask('initialize', params)).capabilities, { tools: { listChanged: true } });
     assert.deepEqual(await who.tools(), tools);

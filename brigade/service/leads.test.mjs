@@ -427,7 +427,7 @@ test('claim 5: a subagent may call no steering tool, also when it names its pare
   const { request: waiting, given } = waitsOn('worker');
   const args = { start: request({ folder, name: 'second' }), answer: { request: waiting, decision: 'deny', reason: 'Go another way.' } };
   for (const params of [from(B, A), { _meta: { [ROOT]: A } }]) {
-    for (const tool of ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over']) {
+    for (const tool of ['start', 'send', 'read', 'wait', 'status', 'stop', 'answer', 'take_over', 'rejoin', 'admit', 'report']) {
       assert.match(await lead.call(tool, args[tool] ?? { member: 'worker', message: 'x' }, params), /^Refused: a subagent/, tool);
     }
   }
