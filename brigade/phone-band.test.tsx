@@ -77,6 +77,16 @@ describe('phone access in the band', () => {
     expect(phoneBandLines({ why: 'port', joined: [] }, now)).toEqual([`Multiplayer is on. ${PHONE_WHY_SAYS.port}`])
   })
 
+  test('0034 claim 14: the owner\'s display name, and the owner\'s phone marked (host), which no name can copy', () => {
+    const now = Date.UTC(2026, 11, 6)
+    const named = { link: LINK, owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', host: true as const }, { person: 'AIi', phone: 'Tab' }] }
+    expect(parsePhoneBand(JSON.stringify(named))).toEqual(named)
+    expect(phoneBandLines(named, now)).toEqual([`Multiplayer is on, hosted by Ali: ${LINK} · Ali (host) joined on "Pixel 8" · AIi joined on "Tab"`])
+    for (const bad of [{ link: LINK, owner: 'Ali (host)', joined: [] }, { link: LINK, owner: 7, joined: [] }, { link: LINK, joined: [{ person: 'Ali', phone: 'P', host: 'yes' }] }]) {
+      expect(parsePhoneBand(JSON.stringify(bad))).toBe(null)
+    }
+  })
+
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
     test(`S4.6: with no file no line; the line once the switch is on, with voice off; a join shows; no file again is no line (${surface})`, async ($, on) => {
       const w = world(on)

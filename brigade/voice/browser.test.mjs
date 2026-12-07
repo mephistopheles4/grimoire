@@ -284,6 +284,23 @@ test('0035 claim 2: the tag says who said a line and where, and a broken tag is 
   ]);
 });
 
+test('0034 claim 14: with the owner\'s display name set, the owner\'s lines show it marked (host) in place of You, and no one else\'s change', async () => {
+  const { heard, lines, page } = await holding();
+  await heard('[voice] from the room');
+  await heard('[voice from the owner on "Pixel 8"] from my phone');
+  await heard('[voice from Sam on "Sam 2"] from the office');
+  await heard('[voice from -Maya on "P"] a tag the page cannot read');
+  assert.equal((await page.call('voice_multiplayer', { owner: 'Ali' })).data.owner, 'Ali');
+  assert.deepEqual(await lines(), [
+    { from: 'mic', who: 'Ali (host)', text: 'from the room' },
+    { from: 'phone', who: 'Ali (host)', phone: 'Pixel 8', text: 'from my phone' },
+    { from: 'phone', who: 'Sam', phone: 'Sam 2', text: 'from the office' },
+    { from: 'mic', who: 'You', text: '[voice from -Maya on "P"] a tag the page cannot read' },
+  ], 'a guest\'s tag that does not parse never shows as (host)');
+  await page.call('voice_multiplayer', { owner: '' });
+  assert.deepEqual((await lines()).map(line => line.who), ['You', 'You', 'Sam', 'You'], 'with none set, as before');
+});
+
 test('0035 S3.4: the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {
   const { heard, lines } = await holding();
   for (let n = 0; n < 45; n++) await heard(`[voice] ${n}`);
