@@ -7,6 +7,9 @@
 //   voice_start                 is not sent: a phone cannot start voice (S7.6).
 //   opened                      waits until the person has joined.
 //   canShare                    is false: a phone's page has no QR button (S4.1).
+//   voice_mute mute and unmute  while this phone holds the mic, its own mute: it sends silence (S8.3).
+// It also brings the phone's mic and speaker (S8): **Use this phone** opens the mic, at that press only,
+// sends 16 kHz samples from /worklet.js on one WebSocket, and plays the lines the computer sends back.
 function connectHost() {
   'use strict';
 
@@ -36,6 +39,7 @@ function connectHost() {
   function forget() {
     key = undefined;
     localStorage.removeItem('key');
+    localStorage.removeItem('guest');
   }
 
   // --- Join (S6.1) ---
@@ -77,6 +81,8 @@ function connectHost() {
           if (typeof given.key === 'string') {
             key = given.key;
             localStorage.setItem('key', key);
+            // A guest is asked who is speaking at Use this phone (S6.1).
+            if (given.isGuest === true) localStorage.setItem('guest', 'yes');
             form.remove();
             return done();
           }
@@ -95,16 +101,188 @@ function connectHost() {
 
   const opened = key === undefined ? join() : Promise.resolve();
 
+  // --- The phone's mic and speaker (S8) ---
+
+  // `lost` and `voiceOff` are copies of PHONE_SAYS.noSocket and PHONE_SAYS.voiceOff in brigade/service/words.ts: keep them the same.
+  const SAYS = {
+    provider: "What you say here, with your name and this phone's name, goes into the chat on the computer, which sends it to its AI provider.",
+    mic: 'This phone could not open its mic. Allow the mic for this page, then press Use this phone again.',
+    lost: 'This phone lost its line to the computer. Press Use this phone again.',
+    voiceOff: 'Voice is off. Start it in a chat at the computer.',
+    taken: 'Another phone has the mic now. Press Use this phone to take it back.',
+    ended: 'Voice ended at the PC.',
+  };
+  /** The mic while this phone holds it: the audio graph, the socket, its own mute and the lines playing. */
+  const sound = { isMine: false, isMuted: false, isBusy: false, ctx: undefined, stream: undefined, socket: undefined, plays: new Map() };
+  const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
+  const asked = el('div', {}, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint' }, 'Leave it empty to stay a guest.'));
+  const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
+  const leaveButton = el('button', { class: 'button', type: 'button', hidden: '' }, 'Stop using this phone');
+  const holds = el('p', { class: 'soft', 'aria-live': 'polite' });
+  const bad = el('p', { class: 'bad', role: 'alert' });
+  const bar = el('section', { class: 'phone-mic', 'aria-label': "This phone's mic" }, el('p', { class: 'hint' }, SAYS.provider), asked, useButton, leaveButton, holds, bad);
+
+  const shown = (node, isShown) => (isShown ? node.removeAttribute('hidden') : node.setAttribute('hidden', ''));
+  function drawBar() {
+    shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
+    shown(useButton, !sound.isMine);
+    shown(leaveButton, sound.isMine);
+    useButton.setAttribute('aria-disabled', String(sound.isBusy));
+  }
+
+  /** Lets go of the mic on this phone: the mic, the socket and what plays, and says why. */
+  function release(why) {
+    const { ctx, stream, socket } = sound;
+    Object.assign(sound, { isMine: false, isMuted: false, ctx: undefined, stream: undefined, socket: undefined });
+    sound.plays.clear();
+    stream?.getTracks().forEach(track => track.stop());
+    if (socket) {
+      socket.onclose = null;
+      socket.close();
+    }
+    ctx?.close().catch(() => {});
+    if (why !== undefined) bad.textContent = why;
+    drawBar();
+  }
+
+  const tell = value => sound.socket?.readyState === WebSocket.OPEN && sound.socket.send(JSON.stringify(value));
+
+  /** One line from the computer: a 4-byte line number, then its WAV. */
+  function play(data) {
+    const ctx = sound.ctx;
+    if (!ctx || data.byteLength < 5) return;
+    const line = new DataView(data).getUint32(0);
+    ctx.decodeAudioData(data.slice(4)).then(buffer => {
+      if (sound.ctx !== ctx) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      sound.plays.set(line, source);
+      // A line stopped by the computer is not reported: the computer already counts it as cut.
+      source.onended = () => sound.plays.delete(line) && tell({ played: line });
+      source.start();
+    }, () => tell({ failed: line }));
+  }
+
+  function heard({ data }) {
+    if (data instanceof ArrayBuffer) return play(data);
+    let said;
+    try {
+      said = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (Number.isInteger(said?.stop)) {
+      const source = sound.plays.get(said.stop);
+      sound.plays.delete(said.stop);
+      source?.stop();
+    }
+    if (said?.taken === true) release(SAYS.taken);
+    if (said?.ended === true) release(SAYS.ended);
+  }
+
+  /** **Use this phone** (S8.1): the mic opens here, at this press only, with the browser's echo canceller and noise suppression. */
+  async function use() {
+    if (sound.isBusy || sound.isMine) return;
+    sound.isBusy = true;
+    bad.textContent = '';
+    drawBar();
+    // Made in the press, so the browser lets it play.
+    const ctx = new AudioContext();
+    let stream;
+    let socket;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      await ctx.audioWorklet.addModule('/worklet.js');
+      const mic = new AudioWorkletNode(ctx, 'grimoire-mic');
+      const unheard = ctx.createGain();
+      unheard.gain.value = 0;
+      ctx.createMediaStreamSource(stream).connect(mic).connect(unheard).connect(ctx.destination);
+      const answer = await post('/ticket', {}, { signal: AbortSignal.timeout(PATIENCE) });
+      const { ticket } = answer.ok ? await answer.json() : {};
+      if (typeof ticket !== 'string') throw new Error('ticket');
+      // The ticket goes as the socket's protocol, never in its address (S6.3).
+      socket = new WebSocket(`wss://${location.host}/socket`, [ticket]);
+      socket.binaryType = 'arraybuffer';
+      await new Promise((done, failed) => {
+        socket.onopen = done;
+        socket.onerror = failed;
+        socket.onclose = failed;
+      });
+      Object.assign(sound, { ctx, stream, socket });
+      socket.onmessage = heard;
+      socket.onerror = null;
+      socket.onclose = () => release(SAYS.lost);
+      // While muted here the phone sends silence, so the computer knows it is still there (S8.3).
+      mic.port.onmessage = ({ data }) => socket.readyState === WebSocket.OPEN && socket.send(sound.isMuted ? new ArrayBuffer(data.byteLength) : data);
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      socket?.close();
+      ctx.close().catch(() => {});
+      sound.isBusy = false;
+      return release(stream ? SAYS.lost : SAYS.mic);
+    }
+    const name = localStorage.getItem('guest') === 'yes' ? person.value.trim() : '';
+    const taken = await ask('phone_take', name ? { person: name } : {});
+    sound.isBusy = false;
+    if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
+    if (taken.data.isGuest === false) localStorage.removeItem('guest');
+    sound.isMine = true;
+    drawBar();
+  }
+
+  async function stopUsing() {
+    release('');
+    await ask('phone_leave', {});
+  }
+
+  useButton.addEventListener('click', () => void use());
+  leaveButton.addEventListener('click', () => void stopUsing());
+
+  /** A view of the page, as this phone has it: its own mute while it holds the mic, and who holds it (S6.7). */
+  function seen(given) {
+    const mic = given?.data?.phoneMic;
+    if (mic && mic.isMine === false && sound.isMine && !sound.isBusy) release(SAYS.taken);
+    holds.textContent = mic && typeof mic.who === 'string' ? `${mic.who} has the mic.` : sound.isMine ? 'This phone has the mic.' : '';
+    if (sound.isMine && sound.isMuted && given?.data?.mic) given.data.mic = { ...given.data.mic, word: 'muted' };
+    return given;
+  }
+
+  opened.then(() => {
+    document.getElementById('page').before(bar);
+    drawBar();
+  });
+
+  // --- whose session it is (S6.8.3) ---
+
+  let hostLine;
+  /** Shows `Hosted by <name>` above the page, from a voice_view answer's host. */
+  function showHost(host) {
+    if (typeof host !== 'string' || !(host === 'the owner' || NAME.test(host))) return;
+    if (!hostLine) {
+      hostLine = el('p', { class: 'host small soft', translate: 'no' });
+      document.getElementById('page').before(hostLine);
+    }
+    hostLine.textContent = `Hosted by ${host}`;
+  }
+
   async function ask(tool, inputs) {
     if (key === undefined) return { hasEnded: true };
     // A phone cannot start voice: say so here, as the listener refuses it.
-    if (tool === 'voice_start') return { refused: 'Voice is off. Start it in a chat at the computer.' };
+    if (tool === 'voice_start') return { refused: SAYS.voiceOff };
+    // While this phone holds the mic, its mute is its own: it sends silence, and the computer's mic is not touched.
+    if (tool === 'voice_mute' && sound.isMine && (inputs?.act === 'mute' || inputs?.act === 'unmute')) {
+      sound.isMuted = inputs.act === 'mute';
+      return { data: {} };
+    }
     try {
       const answer = await post('/call', { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });
       const given = answer.ok ? await answer.json() : {};
       misses = 0;
-      if (answer.status !== 401) return given;
+      if (tool === 'voice_view') showHost(given?.data?.host);
+      if (answer.status !== 401) return tool === 'voice_view' ? seen(given) : given;
       forget();
+      release('');
       return { hasEnded: true };
     } catch (problem) {
       return problem.name !== 'TimeoutError' && ++misses >= MAX_MISSES ? { hasEnded: true } : {};

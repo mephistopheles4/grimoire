@@ -37,8 +37,15 @@ const frame = amp => {
   return b;
 };
 
+// macOS caps a unix socket path at 104 bytes, and the phone pipe's socket sits in the home's run folder, some 70 bytes below the temp folder.
+// So on darwin a temp folder over 32 bytes (the default one is longer) is swapped for /tmp; a short one, as a test sets in TMPDIR, is kept.
+export const shortTmp = () => {
+  const dir = tmpdir();
+  return process.platform === 'darwin' && dir.length > 32 ? '/tmp' : dir;
+};
+
 export function makeHome(overrides = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'incantation-home-'));
+  const home = mkdtempSync(join(shortTmp(), 'incantation-home-'));
   ensureState(home);
   const settings = { engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: STAMP }, recorder: RECORDER, endOfSpeechMs: 300, ...overrides };
   writeWhole(settingsPath(home), JSON.stringify(settings));
@@ -132,6 +139,8 @@ export function rig(options = {}) {
       dip: options.dip,
       aec: options.aec,
       pipe: options.pipe,
+      // No phone pipe unless a test opens one (docs/spec/0034, S8.3), on every platform alike.
+      source: options.source ?? null,
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
       ppid: options.ppid ?? (() => 1234),
