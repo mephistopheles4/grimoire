@@ -257,6 +257,17 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  test('`browser default` opens the page in the default browser even beside a Browser pane', async ($, on) => {
+    const w = world(on, { hasPane: true })
+    const band = await chat($, w)
+    expect((await typed($, ' Browser  DEFAULT ')).text).toBe(OPENED)
+    expect(w.called).toEqual([])
+    expect(w.asked).toEqual([{ open: { session: w.sid } }])
+    expect((await typed($, 'browser default', 'bridge')).text).toBe('Type it on the computer: it opens a browser there.')
+    expect(w.asked.length).toBe(1)
+    await finish($, w, band)
+  })
+
   test('claim 5: without one of the pane\'s tools, or when one refuses, the default browser opens once', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
