@@ -27,6 +27,8 @@
   const isBrowser = host.app === undefined;
   // Multiplayer voice: only on the page a Claude Code chat opened at this computer, whose script has it (docs/spec/0034-incantation-from-a-phone.md, S4.1).
   const multi = isBrowser && host.canShare !== false && typeof createMultiplayer === 'function' ? createMultiplayer({ h, fill, call: host.call, render: () => render() }) : undefined;
+  // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (docs/spec/0044-incantation-hears-through-the-page.md, S4).
+  const pageMic = isBrowser && host.canShare !== false && typeof createPageMic === 'function' ? createPageMic({ call: host.call, changed: () => render() }) : undefined;
 
   // --- what the page knows ---
 
@@ -104,6 +106,8 @@
       if (hasEnded) end();
       else if (data && data.isOn !== isOn) {
         isOn = data.isOn;
+        // Heard also while the page is hidden, so the mic goes within 2 seconds of voice ending (0044, S4.6).
+        pageMic?.voiceIs(isOn === true);
         poll();
       } else if (Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
     }
@@ -184,6 +188,7 @@
       }
     }
     if (given.state === 'over' && was && was.state !== 'over') speak(whyOver(given.why));
+    pageMic?.see(given);
   }
 
   /** How many of the lines said are new. Only a full list drops its first ones. The Brigade service has a copy (browser.ts). */
@@ -411,7 +416,14 @@
         multi?.button(),
         signButton('stop', 'Stop voice', stop, {})),
       multi?.notice(),
+      pageMicLine(),
       noteAt('mutes'), noteAt('stop'));
+  }
+
+  /** Whether this page holds the mic, or why not, and what to do (0044, S4.2 and S7.2). */
+  function pageMicLine() {
+    const said = pageMic?.line();
+    return said && h('p', { key: 'page-mic', class: 'small soft page-mic', role: 'status' }, said.text, said.next ? ` ${said.next}` : '');
   }
 
   // --- what went wrong (I20) ---
