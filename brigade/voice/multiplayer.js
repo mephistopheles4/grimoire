@@ -27,7 +27,13 @@ function createMultiplayer(given) {
     h('path', { d: 'M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 18.5v2M18.5 14h2' }),
   ];
 
+  // A name of S6.1: what the owner's display name and each person's name may hold.
+  const NAME = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,31}$/u;
+
   let state = { isOn: false, joined: [] }; // the newest answer
+  let typed = ''; // the field Your name, as the owner types it (S6.8.1)
+  let isTyping = false; // the field holds what the owner typed, not yet saved
+  let nameSaid = ''; // why the last Save did not save
   let busy = false;
   let said = ''; // what went wrong with the last press
   let copied = false;
@@ -49,7 +55,10 @@ function createMultiplayer(given) {
     if (typeof data?.isOn !== 'boolean') return false;
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
-    state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, joined };
+    const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
+    state = { isOn: data.isOn, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined };
+    // The field opens with the saved name, and keeps what the owner is typing.
+    if (!isTyping) typed = owner ?? '';
     return true;
   }
 
@@ -66,6 +75,21 @@ function createMultiplayer(given) {
     const { data, refused } = await call('voice_multiplayer', { isOn: !state.isOn });
     busy = false;
     if (!take(data)) said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
+    redraw();
+  }
+
+  /** Saves the field as the owner's display name (S6.8.1): the name alone, with no change to the switch. */
+  async function save() {
+    if (busy) return;
+    busy = true;
+    nameSaid = '';
+    redraw();
+    const { data, refused } = await call('voice_multiplayer', { owner: typed.trim() });
+    busy = false;
+    if (take(data)) {
+      isTyping = false;
+      typed = state.owner ?? '';
+    } else nameSaid = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
   }
 
@@ -120,6 +144,20 @@ function createMultiplayer(given) {
             h('li', {}, 'They scan the QR code, or open the address and type the code, and talk to this session. Each time you turn it on, the code is new.'),
             h('li', {}, 'Their words steer the chat, and the chat can run commands on this PC.'),
             h('li', {}, 'Each line they say comes in with their name. Only a phone you mark as yours speaks as you.'))),
+        h('div', { key: 'owner', class: 'owner' },
+          h('label', { for: 'owner-name' }, 'Your name'),
+          h('div', { class: 'owner-row' },
+            h('input', {
+              id: 'owner-name', class: 'find', autocomplete: 'off', maxlength: '32', placeholder: 'the owner', value: typed,
+              oninput: event => {
+                typed = event.target.value;
+                isTyping = true;
+              },
+              onkeydown: event => event.key === 'Enter' && save(),
+            }),
+            h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
+          h('p', { class: 'small soft' }, 'People in the session see this name. Your lines count as yours whatever it is.'),
+          nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
         isOn && !why && link && code(link),
@@ -127,7 +165,8 @@ function createMultiplayer(given) {
           h('h3', {}, 'Joined'),
           h('ul', {}, joined.length === 0
             ? h('li', { class: 'soft small' }, 'Nobody yet. Each person who joins shows here with their name.')
-            : joined.map(({ person, phone }, i) => h('li', { key: `p${i}` }, h('span', { class: 'who', dir: 'auto' }, `${person} on “${phone}”`)))),
+            // `(host)` holds brackets, which no name can: a look-alike name never reads as the owner (S6.8.3).
+            : joined.map(({ person, phone, host }, i) => h('li', { key: `p${i}` }, h('span', { class: 'who', dir: 'auto' }, `${person}${host === true ? ' (host)' : ''} on “${phone}”`)))),
           joined.length > 0 && h('p', { class: 'small soft' }, 'To disconnect one, or to mark your own phone, type /incantation phones in the chat.')),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),

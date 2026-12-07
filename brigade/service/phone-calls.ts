@@ -49,8 +49,15 @@ export function openPhoneCalls(access: PhoneAccess, failed: (what: string, probl
   }
 }
 
+/**
+ * The names people read for the joined phones: a phone marked **This is me** goes by the owner's display name, when one
+ * is set, with `host`, which the band and the popup draw as `(host)`, a mark no name can hold (S6.8.3).
+ */
+export const shownPhones = (status: PhoneStatus, owner: string | undefined): { person: string; phone: string; host?: true }[] =>
+  status.phones.map(({ person, phone, mine }) => (mine && owner ? { person: owner, phone, host: true } : { person, phone }))
+
 /** The band's file (S4.6): what `status` says while the switch is on, with names alone, and no file while it is off. Written whole by a rename. */
-export function writePhoneBand(home: string, status: PhoneStatus | undefined): void {
+export function writePhoneBand(home: string, status: PhoneStatus | undefined, owner?: string): void {
   const path = phoneFile(home)
   if (!status?.isOn) {
     rmSync(path, { force: true })
@@ -61,7 +68,8 @@ export function writePhoneBand(home: string, status: PhoneStatus | undefined): v
     ...(status.link ? { link: status.link } : {}),
     ...(status.why ? { why: status.why } : {}),
     ...(status.endsAt !== undefined ? { endsAt: status.endsAt } : {}),
-    joined: status.phones.map(({ person, phone }) => ({ person, phone })),
+    ...(owner ? { owner } : {}),
+    joined: shownPhones(status, owner),
   }
   const temp = `${path}.${process.pid}.tmp`
   writeFileSync(temp, JSON.stringify(band))

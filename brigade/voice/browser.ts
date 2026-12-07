@@ -38,15 +38,22 @@ export type VoiceBrowserOptions = {
   failed(what: string, problem: unknown): void
   /** Here for the tests. */
   home?: string
-  /** Multiplayer voice for this computer's page (docs/spec/0034-incantation-from-a-phone.md, S4.1): what it is now, or it turned on or off, as the page draws it. */
-  multiplayer?(isOn: boolean | undefined): Promise<Multiplayer>
+  /**
+   * Multiplayer voice for this computer's page (docs/spec/0034-incantation-from-a-phone.md, S4.1): what it is now, or it
+   * turned on or off, or the owner's display name saved (S6.8.1), as the page draws it; or why the name was not saved.
+   */
+  multiplayer?(change: { isOn?: boolean; owner?: string }): Promise<Multiplayer | { refused: string }>
+  /** The owner's display name, or undefined for none (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
+  ownerName?(): string | undefined
 }
 
 /** What the popup draws of phone access: names alone, no address or key of a phone. */
 export type Multiplayer = {
   /** The join code, for this computer's page alone (docs/spec/0034-incantation-from-a-phone.md, S6.1). */
   code?: string
-  isOn: boolean; link?: string; why?: string; joined: { person: string; phone: string }[] }
+  /** The owner's display name, which the popup's field opens with (S6.8.1). */
+  owner?: string
+  isOn: boolean; link?: string; why?: string; joined: { person: string; phone: string; host?: true }[] }
 
 /** How long a page's call waits for voice to start or end, and how often it looks. */
 const NEXT_MS = 9 * 1000
@@ -60,6 +67,11 @@ type PageAnswer = { data: object } | { refused: string }
 export type Line = { from: 'mic' | 'phone' | 'chat'; who: string; phone?: string; text: string }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
 type Chat = { connection: string; chat: string }
+
+/** What a phone's page says the owner is called with no display name set (docs/spec/0034-incantation-from-a-phone.md, S6.8.3). */
+export const NO_OWNER_NAME = 'the owner'
+/** The longest display name the page takes: S6.1's 32, with room for no more. */
+const MAX_OWNER = 64
 
 /** The newest lines the list keeps, and the most of one line (0035, S3.4). */
 const MAX_LINES = 40
@@ -94,7 +106,7 @@ export function heardLine(text: string): Line {
   return { from: 'mic', who: 'You', text }
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, ownerName = () => undefined }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -166,17 +178,28 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
     })
   }
 
+  /**
+   * The owner's lines under the owner's display name, when one is set, marked `(host)`, which no name can hold (0034,
+   * S6.8.3). No other name can be `You`: S6.1 refuses it.
+   */
+  function named(kept: Line[]): Line[] {
+    const name = ownerName()
+    return name ? kept.map(line => (line.who === 'You' && line.from !== 'chat' ? { ...line, who: `${name} (host)` } : line)) : kept
+  }
+
   function view(isPhone: boolean): PageAnswer {
     const mic = readMic(home)
+    // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
+    const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
     if (!mic) {
       lines = []
-      return { data: { state: 'ready' } }
+      return { data: { state: 'ready', ...host } }
     }
     // Only the page that the holder opened gets the list (0035, S3.6); a phone never does, as it holds
     // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
     const isHolders = !isPhone && isSame(pageOpener, holder)
     if (isHolders) add()
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines }), missed: [], notices: [] } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host } }
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
@@ -197,8 +220,14 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer }
         return isOnNow() || (chat !== undefined && askStart(chat, home)) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
       case 'voice_multiplayer':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
+      {
+        const { owner } = (inputs ?? {}) as Args
         if (!multiplayer || (isOn !== undefined && typeof isOn !== 'boolean')) return { refused: VOICE_PAGE_SAYS.tool }
-        return { data: await multiplayer(isOn as boolean | undefined) }
+        // The name alone, or the switch alone: one press changes one thing (S6.8.1).
+        if (owner !== undefined && (typeof owner !== 'string' || owner.length > MAX_OWNER || isOn !== undefined)) return { refused: VOICE_PAGE_SAYS.tool }
+        const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }) })
+        return 'refused' in answer ? answer : { data: answer }
+      }
       default:
         return { refused: VOICE_PAGE_SAYS.tool }
     }

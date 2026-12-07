@@ -26,6 +26,8 @@ export type Key = { cookie: string; header: string }
 
 export const PHONES_FILE = 'phones.json'
 export const BAD_FILE = 'phones.json.bad'
+/** The owner's display name, alone (S6.8.2). */
+export const OWNER_FILE = 'phone-owner.json'
 
 /** A key not used for this long is refused (S6.4). */
 export const UNUSED_MS = 90 * 24 * 60 * 60 * 1000
@@ -47,6 +49,13 @@ const LOOKS_LATIN: Record<string, string> = { а: 'a', е: 'e', һ: 'h', о: 'o'
 /** A name as letters alone, lower case, with each lookalike letter read as the Latin one it looks like. */
 const lettersOf = (name: string) =>
   [...name.toLowerCase()].map(letter => LOOKS_LATIN[letter] ?? letter).filter(letter => /\p{L}/u.test(letter)).join('')
+
+/** A name as S6.8.4 compares two: one form, lower case, look-alike letters read as Latin, letters and digits alone. */
+export const foldName = (name: string): string =>
+  [...name.normalize('NFKC').toLowerCase()].map(letter => LOOKS_LATIN[letter] ?? letter).filter(letter => /[\p{L}\p{N}]/u.test(letter)).join('')
+
+/** The label a guest with no name gets, folded: the owner's display name may not be one (S6.8.1). */
+const GUEST_LABEL = /^guest\d*$/
 
 /**
  * A name as typed, folded to one form (NFKC, so wide letters read as plain ones), trimmed and with its spaces run together;
@@ -87,15 +96,24 @@ export type PhoneStore = {
   join(person: string, phone: string, address: string, now: number): { phone: Phone; key: Key } | null
   /** The phone whose key this is, while it is used within 90 days, or undefined. Marks it seen. */
   find(key: Partial<Key>, now: number): Phone | undefined
-  /** Gives a guest their name (S6.1). */
+  /** Gives a guest their name (S6.1). Undefined for an empty name, or one that is the owner's display name (S6.8.4). */
   rename(id: string, person: string): Phone | undefined
+  /** The owner's display name, or undefined for none (S6.8). */
+  owner(): string | undefined
+  /**
+   * Sets the owner's display name, as `nameOf` gave it; '' clears it. Refused when it is a guest's label, or the
+   * same as the name of a joined phone not marked **This is me** (S6.8.4).
+   */
+  setOwner(name: string): 'set' | 'guest' | 'taken'
+  /** Whether a person's name is the same as the owner's display name (S6.8.4). */
+  isOwners(person: string): boolean
   /** Sets or clears **This is me**. Answers whether that phone is there. */
   mark(id: string, mine: boolean): boolean
   /** Refuses that phone's key from now on. Answers whether it was there. */
   disconnect(id: string): boolean
   /** Forgets every phone, and keeps the file. */
   clear(): void
-  /** Deletes `phones.json` and any `phones.json.bad` (S6.5). */
+  /** Deletes `phones.json`, any `phones.json.bad` and `phone-owner.json` (S6.5). */
   erase(): void
 }
 
@@ -103,6 +121,8 @@ export type PhoneStore = {
 export function openPhoneStore(folder: string): PhoneStore {
   const file = join(folder, PHONES_FILE)
   let phones: Phone[] = read()
+  const ownerFile = join(folder, OWNER_FILE)
+  let owner = readOwner()
   let guests = phones.reduce((most, { person, isGuest }) => (isGuest ? Math.max(most, Number(/\d+$/.exec(person)?.[0] ?? 0)) : most), 0)
 
   function read(): Phone[] {
@@ -115,6 +135,19 @@ export function openPhoneStore(folder: string): PhoneStore {
     renameSync(file, join(folder, BAD_FILE))
     return []
   }
+
+  /** A file that does not read counts as no name (S6.8.2). */
+  function readOwner(): string | undefined {
+    try {
+      const { name } = JSON.parse(readFileSync(ownerFile, 'utf8')) as { name?: unknown }
+      const read = nameOf(name)
+      return read ? read : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  const isOwners = (person: string) => owner !== undefined && foldName(person) === foldName(owner)
 
   function write(): void {
     mkdirSync(folder, { recursive: true })
@@ -149,12 +182,27 @@ export function openPhoneStore(folder: string): PhoneStore {
     },
     rename(id, person) {
       const found = phones.find(phone => phone.id === id)
-      if (!found || person === '') return undefined
+      if (!found || person === '' || (!found.mine && isOwners(person))) return undefined
       found.person = person
       found.isGuest = false
       write()
       return { ...found }
     },
+    owner: () => owner,
+    setOwner(name) {
+      if (name !== '' && GUEST_LABEL.test(foldName(name))) return 'guest'
+      if (name !== '' && phones.some(phone => !phone.mine && foldName(phone.person) === foldName(name))) return 'taken'
+      if (name === '') rmSync(ownerFile, { force: true })
+      else {
+        mkdirSync(folder, { recursive: true })
+        const next = `${ownerFile}.${process.pid}.tmp`
+        writeFileSync(next, JSON.stringify({ name }))
+        renameSync(next, ownerFile)
+      }
+      owner = name === '' ? undefined : name
+      return 'set'
+    },
+    isOwners,
     mark(id, mine) {
       const found = phones.find(phone => phone.id === id)
       if (!found) return false
@@ -177,8 +225,10 @@ export function openPhoneStore(folder: string): PhoneStore {
     },
     erase() {
       phones = []
+      owner = undefined
       rmSync(file, { force: true })
       rmSync(join(folder, BAD_FILE), { force: true })
+      rmSync(ownerFile, { force: true })
     },
   }
 }
