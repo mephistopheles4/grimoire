@@ -124,8 +124,8 @@ tests, `claude plugin test .`, with the same Claude Code. On Linux the case
 that builds a junction does not run: junctions exist only on Windows.
 `brigade` runs the tests of the Brigade service and the voice server, every
 `brigade/service/*.test.mjs` and `brigade/voice/*.test.mjs`, which CI runs on
-macOS and Windows. All of them run in the Linux container; the two cases that
-need Chrome skip there. The check fails when a workflow runs a test file, or
+macOS and Windows. All of them run in the Linux container, the ones that need
+Chrome included: the image has Chromium. The check fails when a workflow runs a test file, or
 `claude plugin test`, that no command in `athanor.json` runs, so a test CI
 gains always has a local route (GRIM-185).
 
@@ -402,7 +402,7 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `brigade/voice/server.test.mjs` calls the voice server as an app, its model and its page do, with a clock of its own and the listener in `brigade/voice/stand-in.mjs`, which speaks the lines of spec 0023's S4.2. Some tests there start `brigade/voice/main.ts` and the skill's listener with an empty home folder, where the listener ends at its settings. `tests/brigade-voice.test.mjs` brings them into the check, runs the server with the skill's own listener on the made-up mic of `tests/incantation-listen-fixture.mjs`, where the Brigade service's mute and stop reach it too, and starts it by the line in `mcp_config.json` and by the one in `.codex-plugin/mcp.json`. No test opens a microphone.
 `tests/brigade-panel.test.mjs` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
 sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
-That one is skipped where there is no Chrome, as in the container, and fails in CI when Chrome is missing.
+That one is skipped where there is no Chrome, and fails in CI when Chrome is missing. The container has Chromium, so it runs there.
 `tests/incantation-page.test.mjs` does the same for the voice page, and once on the voice server itself with its made-up listener.
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it, and lets the processor draw the creature there.
 `tests/incantation-creature.test.mjs` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mjs`.
@@ -415,7 +415,7 @@ mod's nine modules above, `brigade/browser-panel.ts`, `brigade/start-run.ts`, `b
 Node can strip their types. The page link's seam is `run` in `skills/eagle-eye/lib/page-link.mjs`, one command with its arguments. `skills/contract/scripts/page-link.mjs` is a copy: change both, or a test fails. `tests/page-link.test.mjs`
 brings its own start of the browser, so no window opens, and its own output and input. The server it talks to is the real process. Half of the
 tests play the page over HTTP. The other half drive headless Chrome on eagle-eye's page, the contract skill's page and two small ones, and are
-skipped where there is no Chrome, as in the container. When you change how a page is opened, or the script that is added to it, also open a
+skipped where there is no Chrome; the container has Chromium, so they run there. When you change how a page is opened, or the script that is added to it, also open a
 made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mjs`
 renders it through the interview script's `--out`, runs the page's own
