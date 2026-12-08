@@ -1,9 +1,8 @@
 # 0049: Wisp settings, unified transcript, Phonon dash cleanup, and group multiplayer voice
 
 Request: GRIM-313 (including GRIM-225 and layer-boundary simplification).
-Revision 3: resolves all Design round 2 (`executability-lens`, `unstated-lens`,
-`adversarial-lens`, `data-lens`) findings and finalizes test/security-doc
-updates prior to sub-issue split and stacked PR execution.
+Revision 3: Incorporates Design reviews (`executability-lens`, `unstated-lens`,
+`adversarial-lens`, `data-lens`) and PR #923 Test round 1 alignments.
 
 Changes and extends:
 - [spec 0034](0034-incantation-from-a-phone.md) (group room counting via
@@ -17,7 +16,7 @@ Changes and extends:
   rename/presets/cues)
 - `docs/security/threat-model.md` (amends `:130`, `:148` `"seven names"` ->
   eight + off-voice `settings.json`/`preview`, `:157` default-browser UI scope,
-  `:197` / `:241` `0023` V7 `lines`/`wisp` note)
+  `:211-213` `0023` V7 `lines`/`wisp` note)
 - `docs/security/brigade.md` (amends `"Seven names"` -> `"Eight names"`,
   records `setup.mjs` / `phonon-worker.py` / `makePlayer` off-voice surface,
   `familiarName` and `room: group*` provider flows, `Browser-pane` `wisp` read,
@@ -90,7 +89,7 @@ App), Codex (MCP App), and LAN multiplayer rooms. Four gaps block everyday use:
 | Interaction capability | User renames familiar, picks preset, previews cues, toggles group switches, and views unified transcript across browser/Antigravity/Codex at 300 px+ width; full keyboard & screen-reader support | Kept Wisp Settings solo-clean by keeping group switches and compact `Your name` in the Multiplayer popover |
 | Compatibility | Existing `settings.json` omits default keys (`Reset to Wisp` + default room toggles stay `main`-compatible); `voice.ts` `over` returns zero words; `1-on-1` `serve()` delivery lines stay unchanged | Omit optional `settings.json` keys equal to defaults |
 | Maintainability | Zero new dependencies; `brigade/` obeys `scripts/check.mjs` rule 6b (no relative imports outside `brigade/`/`hooks/`); `SKILL.md` stays `< 500` lines | Pure constants + cached reader live in `brigade/voice/settings.ts` (parity-tested against `lib.mjs`); writes/off-voice previews run `setup.mjs` over stdin with forwarded `env` |
-| Security | `WISP_PATCH_KEYS` 6-key allowlist (never `recorder`/`pageMic`), cleaned-only persistence, local fixed error strings (nothing raw in `service.log`), PC-only preview audio (never LAN guest phones), `!isPhone` & `isInPaneNow()` guards, explicit guest-phone & `| then:` exclusion on group confirmations | Chose honest single-sentence workstation warning + threat-model doc updates over brittle per-speaker voice ACLs |
+| Security | `WISP_PATCH_KEYS` 6-key allowlist (never `recorder`/`pageMic`), cleaned-only persistence, local fixed error strings (nothing raw in `service.log`), PC-only preview audio (never LAN guest phones), `!isPhone` & `isInPaneNow` guards, explicit guest-phone & `| then:` exclusion on group confirmations | Chose honest single-sentence workstation warning + threat-model doc updates over brittle per-speaker voice ACLs |
 | Performance efficiency | `settings.json` cache keyed by `{ mtimeMs, ctimeMs, size, ino }` + write invalidation; off-voice preview skips ASR workers and uses single-flight lock | Single-flight preview lock prevents concurrent Python TTS spawns |
 
 ## S3. Module 1 — Phonon em-dash normalization (`phonon-emdash`)
@@ -100,7 +99,7 @@ App), Codex (MCP App), and LAN multiplayer rooms. Four gaps block everyday use:
 Add pure speech-text normalization before Phonon synthesizes audio in both:
 - `normalizeSpeech(text)` exported from
   `skills/incantation/scripts/engines/sherpa.mjs` and called inside
-  `synthesize(text)` before `phonon.say(normalized)` (`sherpa.mjs:179`), and
+  `synthesize(text)` before `phonon.say(clean)` (`sherpa.mjs:203`), and
 - `normalize_spoken_text(text)` inside
   `skills/incantation/scripts/engines/phonon-worker.py` (with `isinstance(text, str)`
   guard), called directly before `tts.synth(text, voice=voice)`.
@@ -108,27 +107,29 @@ Add pure speech-text normalization before Phonon synthesizes audio in both:
 Displayed text in **What was said** (`lines` / `said` / `spoken`) stays
 unmodified; only the string passed to TTS is normalized.
 
-Normalization rules (preserving `\n` inside multi-sentence text via `[ \t]*`):
-1. Punctuation before an em dash (`U+2014`) or horizontal bar (`U+2015`):
+Normalization rules (normalizing `\r\n` / `\r` to `\n` first, preserving `\n`
+via `[ \t]*`):
+1. Strip trailing dash immediately before a closing quote (`"Wait—"` ->
+   `"Wait"`, `"Really?—"` -> `"Really?"`):
+   `[ \t]*[—―]+(?=[ \t]*["”'’](?:$|[\s,.;:!?]))` -> `""`. Opening quotes
+   immediately before letters stay separated as `, "`.
+2. Punctuation before an em dash (`U+2014`) or horizontal bar (`U+2015`):
    `([,.;:!?])[ \t]*[—―]+[ \t]*` -> `\1 `.
-2. Punctuation or closing quote after a dash:
-   `[ \t]*[—―]+[ \t]*([,.;:!?])` -> `\1`, and trailing dash immediately before
-   a closing quote `["”'’]` strips the dash (`"Wait—"` -> `"Wait"`).
-3. Strip leading/trailing dashes (`^[ \t]*[—―]+[ \t]*` with `/gm` so leading
-   dashes on line 2+ do not become `", "`, and `[ \t]*[—―]+[ \t]*$` with `/gm`).
-4. Replace remaining mid-clause em dashes or horizontal bars
-   (`[ \t]*[—―]+[ \t]*`) with `, `.
-5. Replace whitespace-bounded en dashes (`[ \t]+–[ \t]+`, `U+2013`) separating
-   clauses with `, `, keeping hyphenated compounds (`one-on-one`) and
-   unspaced ranges (`2–4`, `1-2`) untouched.
+3. Punctuation after a dash: `[ \t]*[—―]+[ \t]*([,.;:!?])` -> `\1`.
+4. Strip leading/trailing em dashes (`^[ \t]*[—―]+[ \t]*`,
+   `[ \t]*[—―]+[ \t]*$`) and standalone en-dash lines (`^[ \t]*\u2013[ \t]*$`)
+   with `/gm`.
+5. Replace remaining mid-clause em dashes (`[ \t]*[—―]+[ \t]*`) and spaced en
+   dashes (`[ \t]+\u2013[ \t]+`) with `, `, keeping hyphenated compounds
+   (`one-on-one`) and unspaced ranges (`2–4`, `1-2`) untouched.
 6. Collapse repeated horizontal spaces/tabs `[ \t]{2,}` to `' '` and trim lines.
 
 **Retired profile & empty post-normalization handling:**
 - In `sherpa.mjs` `synthesize(text)`: keep `if (typeof text !== 'string' || !text || !phononVoice) return null;`
   BEFORE normalization so retired/invalid profiles still return `null`
   (`tests/incantation-sherpa.test.mjs:203-209`). If non-empty input normalizes to
-  `""` (e.g. `"—"`), return a valid 16 kHz mono silent WAV
-  (`wav16(new Int16Array(160), 16000)`, 10 ms silence) rather than `null` so
+  `""` (e.g. `"—"` or `" – "`), return a valid 16 kHz mono silent WAV
+  (`wav16(new Float32Array(160), 16000)`, 10 ms silence) rather than `null` so
   `listen.mjs` `speakOne` does not emit `'say-failed'`.
 - In `phonon-worker.py`: if `not normalize_spoken_text(text).strip()`, write
   `{"ok": True, "rate": tts.sample_rate, "pcm": ""}` cleanly without calling
@@ -136,8 +137,8 @@ Normalization rules (preserving `\n` inside multi-sentence text via `[ \t]*`):
 
 ### S3.2 Spoken-prose contract & line budget
 
-Update `skills/incantation/references/CONTRACT.md`, `SKILL.md` (currently 498
-lines; must stay `< 500` lines per `tests/incantation-skill.test.mjs:364`),
+Update `skills/incantation/references/CONTRACT.md`, `SKILL.md` (`497` lines; must
+stay `< 500` lines per `tests/incantation-skill.test.mjs:364`),
 `references/contract.changelog.md`, and `references/apps.md` so spoken lines
 avoid em dashes. To keep `SKILL.md` `< 500` lines across Modules 1, 3, and 4,
 condense verbose prose examples cleanly into `references/apps.md` and
@@ -162,7 +163,7 @@ unchanged; add separate transcript types:
    always matches `isLost` even for multi-line turns (`from: 'mic'`, `who: 'You'`,
    sliced to `MAX_LINE_CHARS`, `slice(-MAX_LINES)`).
 4. In `show(line, answer)` (`L409`), **after** its early-return guard
-   (`if (hasFailed || PLAYED.includes(answer)) return` at `L411`), append
+   (`if (!hasFailed && !PLAYED.includes(answer)) return` at `L411`), append
    `{ from: 'chat', who: 'Chat', text: line.slice(0, MAX_LINE_CHARS) }` and
    `slice(-MAX_LINES)`. (Module 3 maps `'chat'` `who` dynamically.)
 5. Clear `transcript = []` on `voice_start` and inside `finish()` (`L507`). When
@@ -276,7 +277,7 @@ Presets (`FAMILIAR_PRESETS`):
    - Expose `reload()` and `preview(text)` on `Voice` (`voice.ts:83-102`).
    - Add `'voice_settings'` to `page()` phone refusals (`browser.ts:384`), gate
      `wisp` behind `!isPhone` in BOTH `view(isPhone)` `ready` (`L236`) and `on`
-     (`L246`), refuse mutations/previews when `isInPaneNow()` returns `true`
+     (`L246`), refuse mutations/previews when `isInPaneNow` is `true`
      (matching `0044` Q1), serialize via `inTurn` queue, and update strict
      `deepEqual` assertions in `browser.test.mjs:84, 89, 91, 269`.
    - Standardize refusal mapping: `browser.ts` returns `{ refused: <message with NEXT:> }`
@@ -296,9 +297,11 @@ Presets (`FAMILIAR_PRESETS`):
        records the phrase in `recentCueEcho` (`4 s` on `clock()`), normalizes via
        `normalizeSpeech`, synthesizes via live `engine.synthesize`, and plays
        **PC-only**: via `output` when `micFrom === 'pc'` (NEVER calling
-       `phonePipe.send`!), or `phonePipe.playPcOnly(wav)` (new helper targeting
-       `'page'` hearer ID ONLY — NEVER broadcasting `'w'` frames to joined LAN
-       guest `phone?.id`!). Never updates `spoken`, `said`, `plays`, or `asked`.
+       `phonePipe.send`!), or `phonePipe.playPcOnly(wav)` using a new down-frame
+       `'z'` (`id` + `wav`, sent by `skills/incantation/scripts/phone.mjs` and
+       routed inside `brigade/service/phone-sound.ts` strictly to `'page'`
+       hearer ID — NEVER broadcasting `'w'` frames to joined LAN guest
+       `phone?.id`!). Never updates `spoken`, `said`, `plays`, or `asked`.
    - Add `reloadMic(home)` (best-effort if listener up) and `previewMic(text, home)`
      (`patienceMs: 15_000`, checks `ping` on socket failure so an older running
      listener returns `"Restart voice to preview cues."` rather than spawning a
@@ -334,7 +337,7 @@ Presets (`FAMILIAR_PRESETS`):
    - In Claude Code: `setup.mjs name <8 hex>` calls best-effort `reload` on any
      live listener channel after `writeName`, AND `listen.mjs` `reload` tracks
      `lastSettingsName` and queues a whitelisted `WAIT_LINE` notice (`name <cleaned>`
-     verified by `isName`, handled in `voice-relay.ts` `worthATurn`) on mid-session
+     verified by `isName`, handled in `brigade/voice-relay.ts` `worthATurn`) on mid-session
      rename when `voice_settings` saves from the browser.
    - Update `skills/incantation/references/apps.md:21-22`, `CONTRACT.md:111,190`,
      and `tests/incantation-skill.test.mjs:170-181`.
@@ -375,7 +378,7 @@ Presets (`FAMILIAR_PRESETS`):
 ### S6.1 Counting 2+ people across service, `SharedSound`, and listener
 
 1. A room has **2+ people** when `1 (host) + count(joined phones where mine !== true) >= 2`.
-2. Keep `PIPE_VERSION = 2`. Add `room: 1` to `run/phone` in `phone.mjs:194`.
+2. Keep `PIPE_VERSION = 2`. Add `room: 1` to `run/phone` in `skills/incantation/scripts/phone.mjs:194`.
 3. Add `room(peers: number): void` and `syncRoom(): void` on `PhoneSound`,
    `openPhoneSound`, and `openSharedSound.join` (`phone-sound.ts:311-351`):
    - `openPhoneSound` tracks `latestPeers`, writes `'u'` (`4-byte uint32BE`) ONLY
@@ -492,8 +495,8 @@ guest-phone-free `<name>, yes` say-back + `tools.ts:23` `YES` (C16).
    `unified-transcript` -> `wisp-settings` -> `group-multiplayer`), `gh stack link`,
    marked Ready together after Test lenses & all checks pass.
 3. **Rollback:** Reset Wisp settings AND reset room switches (`nameGatedCues: true`,
-   `proactiveGroup: false`, or remove the 5 keys from `settings.json`) before
-   reverting code to `main`, since older `main` listeners reject unknown keys.
+   (`preset`, `cues`, `customCues`, `nameGatedCues`, `proactiveGroup`) from
+   `settings.json`) first, because older `main` listeners reject unknown keys.
 4. **Stop:** Release Linear claim with `Backlog`/`Todo` comment if blocked.
 
 ## S9. Needs a human
@@ -507,7 +510,7 @@ guest-phone-free `<name>, yes` say-back + `tools.ts:23` `YES` (C16).
    read-only refusal in Browser pane (`isInPaneNow`); `room: 1` flag (`PIPE_VERSION = 2`);
    PC-only preview routing; strict guest-phone-excluding `<name>, yes` group say-back rule.
 2. **Owner PR-review & pre-merge confirmations:** approve `docs/security/threat-model.md`
-   (`:130`, `:148`, `:157`, `:197`, `:241`), `docs/security/brigade.md` edits, and
+   (`:130`, `:148`, `:157`, `:211-213`), `docs/security/brigade.md` edits, and
    `CONTRACT.md` `*Proposed*` clauses; review client `PARTS.over` retention vs
    default-browser `voice_settings` trade-offs; run manual browser/IDE + Windows
    `record-brigade-stats.mjs` smoke checks before merge.

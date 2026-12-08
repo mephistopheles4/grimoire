@@ -99,10 +99,10 @@ unmeant words, and often shows what the person really wanted.
   carries `progress-due`, in everyday words. It is exempt from the gate.
 - Never speak an id, hash, issue or PR number, path or other long identifier.
   Say what the thing is ("the last commit on this branch") and put the id in chat.
-- Keep each spoken line short, plain from the start (what it does, then why),
+- Keep each spoken line short, plain from the start (in everyday words, then why),
   and free of em dashes: use commas or periods instead.
 - Never end a line on a list of options: put the choice first or ask one
-  question, giving a casual recommendation and why so the person can push back.
+  question with a casual recommendation and why so the person can push back.
 
 ## Words and style
 

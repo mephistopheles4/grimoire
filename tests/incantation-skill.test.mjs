@@ -362,6 +362,9 @@ test('the tuning file is marked a starting point and holds none of the fixed rul
 
 test('the skill is under 500 lines and its frontmatter holds only the keys the check allows', () => {
   assert.ok(text.split('\n').length < 500);
+  assert.match(text, /free of em dashes/);
+  assert.match(readFileSync(join(SKILL, 'references/CONTRACT.md'), 'utf8'), /free of em dashes/);
+  assert.match(readFileSync(join(SKILL, 'references/apps.md'), 'utf8'), /avoiding em dashes/);
   const front = /^---\n([\s\S]*?)\n---\n/.exec(text)[1];
   const keys = [...front.matchAll(/^([A-Za-z-]+):/gm)].map(m => m[1]);
   assert.deepEqual(keys, ['name', 'description', 'argument-hint', 'disable-model-invocation']);

@@ -22,12 +22,14 @@ export { VOICES, isProfile };
 /** Normalizes em dashes, horizontal bars, and spaced en dashes before Phonon TTS synthesis. */
 export function normalizeSpeech(text) {
   if (typeof text !== 'string') return '';
-  let clean = text
+  const clean = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]*[\u2014\u2015]+(?=[ \t]*["\u201d'\u2019](?:$|[\s,.;:!?]))/g, '')
     .replace(/([,.;:!?])[ \t]*[\u2014\u2015]+[ \t]*/g, '$1 ')
-    .replace(/[ \t]*[\u2014\u2015]+(?=[ \t]*["\u201d'\u2019])/g, '')
     .replace(/[ \t]*[\u2014\u2015]+[ \t]*([,.;:!?])/g, '$1')
     .replace(/^[ \t]*[\u2014\u2015]+[ \t]*/gm, '')
     .replace(/[ \t]*[\u2014\u2015]+[ \t]*$/gm, '')
+    .replace(/^[ \t]*\u2013[ \t]*$/gm, '')
     .replace(/[ \t]*[\u2014\u2015]+[ \t]*/g, ', ')
     .replace(/[ \t]+\u2013[ \t]+/g, ', ');
   return clean
