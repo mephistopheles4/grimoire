@@ -71,6 +71,9 @@ const FRAMES = {
   three: [NOOR, SAM, YOU],
   seven: [YOU, SAM, NOOR, KAI, MIA, TEO, JO],
   scripts: [LAYLA, JO],
+  'phone-other': [NOOR],
+  'phone-mine': [{ ...SAM, me: true }],
+  'phone-two': [NOOR, HOST, { ...SAM, me: true }],
 };
 
 // --- the rule for the letters ---
@@ -95,7 +98,7 @@ function labels(speakers) {
 }
 /** The words a screen reader gets, in place of the letters. */
 function sentence(speakers) {
-  const names = speakers.map(one => (one.from === 'mic' ? (one.host ? `${one.who}, on the PC mic` : 'you, on the PC mic') : `${one.who}, on a phone`));
+  const names = speakers.map(one => (one.from === 'mic' ? (one.host ? `${one.who}, on the PC mic` : isPhone ? 'the PC mic' : 'you, on the PC mic') : one.me ? 'you' : `${one.who}, on a phone`));
   const list = names.length > 1 ? `${names.slice(0, -1).join('; ')} and ${names.at(-1)}` : names[0];
   return `Hearing ${list}.`;
 }
@@ -103,6 +106,12 @@ function sentence(speakers) {
 // --- the stand-in for the app and the server, as in states.html ---
 const HEARD = 'Fix it where the page reads it. The table comes from the harbor office.';
 const chatSaid = text => ({ from: 'chat', who: 'Wisp', text });
+const PHONE_TALK = [
+  { from: 'chat', who: 'Wisp', text: 'Hi. I’m listening. What shall we look at?' },
+  { from: 'mic', who: 'Lee Park (host)', text: 'Look at the tide table for Ost Harbor. It’s off by an hour since the clocks changed.' },
+  { from: 'phone', who: 'You', phone: 'Pixel', text: 'Fix it where the page reads it. The table comes from the harbor office.' },
+  { from: 'phone', who: 'Noor', phone: 'iPhone', text: 'And add a test for the last Sunday in October.' },
+];
 const TALK = [
   chatSaid('Hi. I’m listening. What shall we look at?'),
   { from: 'mic', who: 'You', text: 'Look at the tide table for Ost Harbor. It’s off by an hour since the clocks changed.' },
@@ -110,10 +119,11 @@ const TALK = [
   { from: 'phone', who: 'Sam', phone: 'Pixel', text: HEARD },
 ];
 const name = asked.get('state');
+const isPhone = asked.get('as') === 'phone';
 const fixed = name && FRAMES[name];
 let step = 0;
 const speakersNow = () => (fixed ?? SCRIPT[step % SCRIPT.length]);
-let view = name in FRAMES && { state: 'on', mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' }, heard: '', said: [], lines: TALK, missed: [], notices: [] };
+let view = name in FRAMES && { state: 'on', mic: { stamp: 1, word: 'hearing', digits: '0'.repeat(24), voice: 'on' }, heard: '', said: [], lines: isPhone ? PHONE_TALK : TALK, missed: [], notices: [] };
 
 let syllables = 0;
 function nextDigit(word) {
@@ -141,8 +151,18 @@ function connectHost() {
     async call(tool) {
       if (tool === 'voice_view') return { data: view };
       if (tool === 'voice_next') return forever;
+      if (tool === 'voice_multiplayer') return { data: { isOn: true, joined: [] } };
       return { data: {} };
     },
+    ...(isPhone && {
+      canSend: () => false,
+      canShare: false,
+      door: () => ({ off: false }),
+      // The phone's own button, as phone.js draws it, lit: this phone is in the room.
+      button: h => h('button', { key: 'phone', type: 'button', class: 'button icon-button share live', 'aria-label': 'This phone' },
+        h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3' })),
+        h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone')),
+    }),
   };
 }
 
@@ -200,13 +220,15 @@ function place() {
 
 // --- the gallery ---
 const frame = (state, caption, height, width, scheme) =>
-  `<figure><figcaption>${caption}, ${scheme}</figcaption><iframe title="${caption}, ${scheme}" width="${width}" height="${height}" src="?state=${state}&scheme=${scheme}"></iframe></figure>`;
+  `<figure><figcaption>${caption}, ${scheme}</figcaption><iframe title="${caption}, ${scheme}" width="${width}" height="${height}" src="?state=${state}&scheme=${scheme}${state.startsWith('phone') ? '&as=phone' : ''}"></iframe></figure>`;
 const pair = (state, caption, height = 640, width = 400) => ['light', 'dark'].map(scheme => frame(state, caption, height, width, scheme)).join('');
 const GROUPS = [
   ['Live', 'Made-up voices, 2.4 seconds a step: nobody, Sam, Sam and you at once, you, nobody, Noor, Noor and Sam, Sam. The chips come and go with the word, and nothing else moves.',
     pair('live', 'Who is speaking, as it changes')],
   ['Who', 'You on this PC’s mic are the mic sign: the PC’s mic hears whoever is in the room, so it names a place, not a person (I34). With the owner’s display name set, the host gets letters.',
     pair('one', 'Sam on a phone'), pair('you', 'You on the PC mic'), pair('two', 'Sam and you at once'), pair('host', 'The host named, and Noor'), pair('three', 'Three at once')],
+  ['On a phone', 'A joined phone’s page draws the same chips. Its own person is their own letters, not a mic sign; the PC’s mic is still the mic sign, or the host’s letters.',
+    pair('phone-other', 'Sam’s phone, hearing Noor', 760, 390), pair('phone-mine', 'Sam’s phone, hearing Sam', 760, 390), pair('phone-two', 'Sam’s phone, three at once', 760, 390)],
   ['Hard cases', 'Two people whose letters match get their first names. Letters come from the name as typed, in any script.',
     pair('clash', 'Sam and Sara'), pair('scripts', 'Arabic, and a hyphen and a lower case'), pair('seven', 'Seven at once, the most there can be')],
   ['Sizes', 'The home is 36% of the pane high, from 120 to 264 px; what does not fit is one count. Under 420 px high there is no home, and the chips stand in the row after the word.',
@@ -215,9 +237,12 @@ const GROUPS = [
 
 if (view) {
   document.documentElement.style.colorScheme = asked.get('scheme') ?? 'light dark';
+  if (isPhone) document.write('<link rel="stylesheet" href="phone.css">');
+  else document.write('<link rel="stylesheet" href="wisp-settings.css"><link rel="stylesheet" href="multiplayer.css">');
   document.write(`<canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
-    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
+    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', ...(isPhone ? [] : ['qr.js', 'wisp-settings.js', 'multiplayer.js']), 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
   addEventListener('load', () => {
+    if (isPhone) document.body.classList.add('touch');
     new MutationObserver(place).observe(document.getElementById('page'), { childList: true, subtree: true, characterData: true });
     addEventListener('resize', place);
     setInterval(place, 250);
