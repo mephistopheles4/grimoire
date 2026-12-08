@@ -341,7 +341,7 @@
   function draw() {
     now = Date.now();
     wakeAt = Infinity;
-    root.setAttribute('class', [hasBand() && 'on', isLoose && 'loose', areTipsAway && 'quiet'].filter(Boolean).join(' '));
+    root.setAttribute('class', [hasBand() && 'on', isLoose && 'loose', areTipsAway && 'quiet', view?.inPane === true && 'in-pane'].filter(Boolean).join(' '));
     fill(root, [popOut(), page()].flat(9).filter(Boolean));
   }
 
