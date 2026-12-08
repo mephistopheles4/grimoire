@@ -404,7 +404,7 @@ test('claim 13: page-mic-off and page-mic-on write the setting, with no listener
   assert.equal(readSettings(r.home).pageMic, true);
 });
 
-test('0049 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
+test('0050 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
   const { r } = await pageRig(t);
   const { previewMic } = await import('../brigade/service/mic.ts');
   const { openPhoneSound } = await import('../brigade/service/phone-sound.ts');
@@ -433,7 +433,7 @@ test('0049 claim C6: live preview uses z PC-only frame on page mic and phone-sou
   await sayP;
 });
 
-test('0049 claims C6 & C8: live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
+test('0050 claims C6 & C8: live reload emits name notice (when !holder) and refreshes cues; preview enforces muted/busy/holder guards and voice-relay accepts name', async t => {
   const { reloadMic, previewMic } = await import('../brigade/service/mic.ts');
   const { readAsk } = await import('../skills/incantation/scripts/holder.mjs');
   const { worthATurn } = await import('../brigade/voice-relay.ts');

@@ -1389,7 +1389,7 @@ test('S6.1, claim 13: a guest is asked Who\'s speaking? at Use this phone, and t
   assert.ok(named.page.getElementById('phone-person').closest('[hidden]'), 'a named person is not asked');
 });
 
-test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {
+test('0050 claims C7 & C9: Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {
   let wispState = { installed: true, name: 'Wisp', preset: 'wisp', cues: ['Mm-hmm.', 'One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
   const calls = [];
   const { page, server, app, find, press } = await openInBrowser(listening({ wisp: wispState }));

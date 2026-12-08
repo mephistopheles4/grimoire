@@ -945,7 +945,7 @@ test('0050 claim C2: batched and multi-line lost deliveries keep missed entries 
   assert.deepEqual(view.lines.map(l => l.text), ['blocker', 'part one part two', 'z'.repeat(4000)]);
 });
 
-test('0049 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
+test('0050 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
   const home = mkdtempSync(join(tmpdir(), 'gbv-wisp-'));
   mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
   const settingsFile = join(home, '.grimoire', 'incantation', 'settings.json');

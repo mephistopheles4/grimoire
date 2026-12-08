@@ -352,7 +352,7 @@ test('0050 claim C1: phonon-worker.py runtime loop normalizes spoken text and sh
   assert.equal(out.trim(), 'ok');
 });
 
-test('0049 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
+test('0050 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
   const f = fixture();
   try {
     let addonLoaded = false;

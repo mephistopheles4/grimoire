@@ -140,7 +140,7 @@ export const waitLines = out =>
 // answers. The text goes to the listener in memory, over 127.0.0.1, and nowhere else.
 export const SAY_REPLIES = ['speaking', 'say-failed', 'say-held', 'say-refused', 'say-busy', 'say-no-player'];
 
-// The instant acknowledgement (W3, W6, S5.2; docs/spec/0049, S5.2): Wisp-native cues.
+// The instant acknowledgement (W3, W6, S5.2; docs/spec/0050, S5.2): Wisp-native cues.
 export const SPINNERS = WISP_CUES;
 const cueKey = text => String(text).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
@@ -1349,7 +1349,7 @@ export async function startListener(options = {}) {
         const heardWav = leadSilence(wav);
         let handle = null;
         try {
-          // PC-only playback: never broadcast to LAN guest phones (docs/spec/0049, S5.3).
+          // PC-only playback: never broadcast to LAN guest phones (docs/spec/0050, S5.3).
           handle = micFrom === 'page' && phonePipe?.isJoined() ? phonePipe.playPcOnly(heardWav) : playHere(wav, heardWav);
         } catch {
           handle = null;
