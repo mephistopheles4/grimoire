@@ -1737,7 +1737,10 @@ if (process.env.GRIMOIRE_IN_TEST) {
       // nearest package.json has no "type" key. The repository has no root
       // package.json, so the flag is a guard for a checkout nested under one.
       // The same flag is in the "fast" command of athanor.json.
-      execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', ...tests], {
+      // --test-timeout: no test here needs 5 minutes, and node's own default is none, so a hung test held the whole
+      // step with no name in the log until the job's limit; four Linux runs on 2026-12-07 sat 6 hours in
+      // brigade/voice/browser.test.mjs that way (GRIM-331). A test that sets its own timeout keeps it.
+      execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', '--test-timeout=300000', ...tests], {
         cwd: root,
         env: { ...process.env, GRIMOIRE_IN_TEST: '1' },
         stdio: 'inherit',

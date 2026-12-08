@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULTS } from './names.ts';
+import { until } from './wait.mjs';
 import { startService } from './service.ts';
 import { connect, WINDOWS_FOLDER } from './stand-in.mjs';
 import { WEB_SAYS } from './words.ts';
@@ -436,15 +437,9 @@ async function browser(t) {
   // Whole only when the port is digits and the path is the browser's: a file read while Chrome writes it has held a
   // part of that, and the socket below then failed with "Invalid URL" on Windows (GRIM-331).
   const whole = () => /^\d+$/.test(lines[0] ?? '') && /^\/devtools\/browser\/[\w-]+$/.test(lines[1] ?? '');
-  // A cold Chrome on a Windows runner has taken more than 30 s to write it.
-  for (const end = Date.now() + 90000; !whole() && Date.now() < end; await sleep(100)) {
-    try {
-      lines = readFileSync(portFile, 'utf8').split(/\r?\n/);
-    } catch {
-      // It is not there yet, or Chrome is still writing it.
-    }
-  }
-  assert.ok(whole(), `Chrome wrote its debugging port within 90 s: ${JSON.stringify(lines.slice(0, 2))}`);
+  // A cold Chrome on a Windows runner has taken more than 30 s to write it; 90 s bounds a hang. A read that throws
+  // finds the file not there yet, and `until` counts that as not yet.
+  await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`, 90000, 100);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
   let last = 0;
@@ -471,7 +466,9 @@ async function browser(t) {
        */
       async shows(wanted) {
         let text = '';
-        for (const end = Date.now() + 60000; !text.startsWith(wanted) && Date.now() < end; await sleep(50)) text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim();
+        const read = async () => (text = ((await run('document.getElementById("panel")?.innerText')) ?? '').replace(/\s+/g, ' ').trim()).startsWith(wanted);
+        // On a timeout the comparison below says what the page showed instead.
+        await until(read, `the page shows ${wanted}`, 60000, 50).catch(() => {});
         assert.equal(text.slice(0, wanted.length), wanted);
       },
       /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere. */

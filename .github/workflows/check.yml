@@ -77,6 +77,8 @@ concurrency:
 
 jobs:
   linux:
+    # About 3x its p90, room left for the Incantation runtime steps; a hang ends here, not at 6 h (GRIM-331).
+    timeout-minutes: 30
     # Pinned, not ubuntu-latest, as `linux-mod` is.
     runs-on: ubuntu-24.04
     # Named, so a step runs with pipefail and a failed command before `tee`
@@ -221,6 +223,8 @@ jobs:
           "$HOME/.grimoire/incantation/runtime/py/bin/python" -I tests/incantation-dip-live.py skills/incantation/scripts/engines/dip-worker.py
 
   linux-mod:
+    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 20
     # Pinned, not ubuntu-latest, because the Claude Code fetch below names a
     # platform package: linux, x64, glibc.
     runs-on: ubuntu-24.04
@@ -326,6 +330,8 @@ jobs:
         run: claude plugin test .
 
   macos:
+    # About 3x its p90; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 25
     # Full tier only (FULL, at the top).
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # Apple Silicon only.
@@ -485,6 +491,8 @@ jobs:
           '
 
   windows-service:
+    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 25
     # Full tier only (FULL, at the top).
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-2025
@@ -508,6 +516,8 @@ jobs:
         run: node --test brigade/service/service.test.mjs brigade/service/members.test.mjs brigade/service/acp.test.mjs brigade/service/code.test.mjs brigade/service/code-change.test.mjs brigade/service/code-look.test.mjs brigade/service/code-scope.test.mjs brigade/service/code-typescript.test.mjs brigade/service/edits-check.test.mjs brigade/service/local-files.test.mjs brigade/service/codex.test.mjs brigade/service/leads.test.mjs brigade/service/mic.test.mjs brigade/service/pulls.test.mjs brigade/service/panel.test.mjs brigade/service/web.test.mjs brigade/service/phone.test.mjs brigade/voice/server.test.mjs brigade/voice/qr.test.mjs
 
   windows-mod:
+    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 25
     # Full tier only (FULL, at the top).
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # Pinned, because the fetch below names a platform package: windows, x64.
@@ -571,6 +581,7 @@ jobs:
   # and could merge in that time. As `check (fast)` it never satisfies the
   # ruleset.
   check:
+    timeout-minutes: 5
     name: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)' }}
     if: always()
     needs: [linux, linux-mod, macos, windows-service, windows-mod]
