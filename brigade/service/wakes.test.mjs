@@ -416,8 +416,11 @@ test('C5, C6 & C7: status({ note }) guards across hosts/siblings/non-strings, va
   const wakeId = w.structuredContent.wake?.id;
   assert.ok(wakeId);
 
-  // Wrong-connection panel_wake_sent is ignored while lead owns cur.connection.
-  await leadOther.ackWake(wakeId, 'refused', A);
+  // Wrong-connection panel_wake_sent ('silent') must NOT clear lead's active cur.connection.
+  await leadOther.ackWake(wakeId, 'silent', A);
+  await lead.ackWake(wakeId, 'refused', A);
+  const wStillOwned = await lead.nextWake(A);
+  assert.equal(wStillOwned.structuredContent.wake?.id, wakeId, 'wrong-connection silent ack must not clear entry.current');
   await lead.ackWake(wakeId, 'silent', A);
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
@@ -754,7 +757,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   assert.deepEqual(await pdAfterSilent, {});
   wakes.release({ connection: 'c4' });
 
-  // ping() preserves recheckPrsOnIdle while inFlight / inside prPollMs!
+  // ping() preserves recheckPrsOnIdle AND unsettled pending member still wakes at idleDebounceMs (not delayed by 60s prPollMs)!
   const E = '0a1b2c3d-0000-4000-8000-00000000000e';
   const sigE = new AbortController().signal;
   plant(E, 'roster', { cards: [card({ title: 'pr-e', repo: 'owner/r1', pr: '1' })], todos: [] });
@@ -762,10 +765,19 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
   const peHold = wakes.next('c5', E, sigE);
   await tickMs(100); // poll ran while inFlight=1 -> set recheckPrsOnIdle=true without firing wake
   wakes.activity(E, 'end');
+  const fastMember = { id: 'e'.repeat(32), name: 'fast-m', harness: 'stand-in', repository: 'owner/r1', worktree: work, starter: `c5:${E}`, lead: `c5:${E}`, depth: 1, state: 'working', stateAt: Date.now(), heartbeat: Date.now(), answered: [] };
+  wakes.onMemberMove(fastMember, undefined, 'working', `c5:${E}`, 'antigravity');
+  fastMember.state = 'idle';
+  wakes.onMemberMove(fastMember, 'working', 'idle', `c5:${E}`, 'antigravity');
   await tickMs(50);
-  wakes.ping(E); // resets lastActivityAt BEFORE 100ms debounce, MUST keep recheckPrsOnIdle!
+  wakes.ping(E); // resets lastActivityAt BEFORE 100ms debounce, MUST keep recheckPrsOnIdle & still wake fast-m after 100ms (not 60s)!
+  await tickMs(150);
+  const wFastMember = await peHold;
+  assert.match(wFastMember.wake?.text ?? '', /fast-m \(member e{32}\) went idle/);
+  wakes.sent('c5', E, wFastMember.wake.id, 'taken');
+  const pePr = wakes.next('c5', E, sigE);
   await tickMs(60_500);
-  const wE = await peHold;
+  const wE = await pePr;
   assert.match(wE.wake?.text ?? '', /pr-e PR 1 has failed checks/);
   wakes.sent('c5', E, wE.wake.id, 'taken');
   wakes.release({ connection: 'c5' });

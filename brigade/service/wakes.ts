@@ -279,13 +279,14 @@ export function openWakes({
     const hasReadyMember = [...entry.pendingMembers.values()].some(m => m.settledAt <= now)
     const hasPendingPr = entry.pendingPr !== undefined
     if (!hasReadyMember && !hasPendingPr) {
-      if (entry.recheckPrsOnIdle && !entry.pollingPrs) {
-        if (entry.inFlight > 0) return undefined
-        const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
-        return Math.max(activityRemaining, minPrDueIn(entry))
-      }
       const soonest = [...entry.pendingMembers.values()].reduce((min, m) => Math.min(min, m.settledAt), Infinity)
-      return soonest === Infinity ? undefined : Math.max(0, soonest - now)
+      const memberSoonest = soonest === Infinity ? undefined : Math.max(0, soonest - now)
+      if (entry.recheckPrsOnIdle && !entry.pollingPrs && entry.inFlight === 0) {
+        const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
+        const recheckDelay = Math.max(activityRemaining, minPrDueIn(entry))
+        return memberSoonest === undefined ? recheckDelay : Math.min(recheckDelay, memberSoonest)
+      }
+      return memberSoonest
     }
     const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
     if (entry.inFlight > 0) return undefined

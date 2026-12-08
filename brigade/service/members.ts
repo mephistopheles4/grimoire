@@ -902,7 +902,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       members.delete(record.id)
       return { refused: REFUSALS.record }
     }
-    wakes?.onMemberMove(record, undefined, 'starting', ownerLeadKey(member), who.host)
+    wakes?.onMemberMove(record, undefined, 'starting', ownerLeadKey(member), who.member ? undefined : who.host)
 
     member.isStarting = true
     let more: string | undefined
@@ -1500,7 +1500,7 @@ export function openMembers({ folder, version, settings, harnesses, changed, rej
       log(REFUSALS.record)
       return { refused: REFUSALS.record }
     }
-    wakes?.onMemberMove(record, before.state, 'starting', ownerLeadKey(member), who?.host)
+    wakes?.onMemberMove(record, before.state, 'starting', ownerLeadKey(member), who?.member ? undefined : who?.host)
     member.isStarting = true
     changed()
     let why: string | undefined
