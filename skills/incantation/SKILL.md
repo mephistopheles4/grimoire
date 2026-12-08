@@ -93,7 +93,7 @@ unmeant words, and often shows what the person really wanted.
 - Talk not aimed at the session gets no answer.
 - Speak unasked only past the gate in the tuning file.
 - After anything heard, the listener itself says a short spinner word right
-  away ("Combobulating.", "One sec."), a different one each time, so there is
+  away ("Mm-hmm.", "One sec."), a different one each time, so there is
   never a silent gap. Speak no acknowledgement of your own on top of it.
 - While you work, speak a short progress line at a steady beat, when a delivery
   carries `progress-due`, in everyday words. It is exempt from the gate.

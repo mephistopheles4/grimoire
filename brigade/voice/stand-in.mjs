@@ -3,6 +3,8 @@
 // heard line is made up. Time is the test's: it runs on mocked timers.
 
 import { EventEmitter } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { createInterface } from 'node:readline';
@@ -90,7 +92,7 @@ export function standInListener() {
       return void it.end('stopped');
     }
     if (ask.do === 'say' && ask.end && !ask.text.startsWith('Voice is off.')) return void (it.playing = ask.id);
-    answer(ask.id, { ...MUTES, idle: 'idle', working: it.isHolding ? 'held' : 'working', say: ask.end ? 'played' : 'speaking' }[ask.do] ?? ask.do);
+    answer(ask.id, { ...MUTES, idle: 'idle', working: it.isHolding ? 'held' : 'working', reload: 'reloaded', preview: 'previewed', say: ask.end ? 'played' : 'speaking' }[ask.do] ?? ask.do);
   });
   return it;
 }
@@ -113,14 +115,14 @@ export const metaOf = {
 };
 
 /** A connection of an app to a voice server, with the listeners that it started. */
-export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null } = {}) {
+export async function connection({ app = 'antigravity', isMember = false, capabilities = app === 'codex' ? PAGES : ANTIGRAVITY, guard = 'ok', listen, readMic = () => null, home = join(tmpdir(), 'voice-standin-empty'), applySettings, previewOffVoice } = {}) {
   const listeners = [];
   const state = { guard };
   const start = () => {
     listeners.push(standInListener());
     return listeners.at(-1).program;
   };
-  const server = openServer({ isCodex: app === 'codex', isMember, listen: listen ?? start, guard: async () => state.guard, readMic });
+  const server = openServer({ isCodex: app === 'codex', isMember, home, listen: listen ?? start, guard: async () => state.guard, readMic, ...(applySettings ? { applySettings } : {}), ...(previewOffVoice ? { previewOffVoice } : {}) });
   let last = 0;
   const ask = async (method, params = {}) => {
     const { result, error } = await server.answer({ jsonrpc: '2.0', id: ++last, method, params });
@@ -160,6 +162,7 @@ export async function connection({ app = 'antigravity', isMember = false, capabi
         next: () => tool('voice_next'),
         sent: (line, how) => tool('voice_sent', { line, how }),
         view: () => tool('voice_view'),
+        settings: (args = {}) => tool('voice_settings', args),
         mute: act => tool('voice_mute', { act }),
         stop: () => tool('voice_stop'),
       };

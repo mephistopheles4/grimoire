@@ -10,6 +10,7 @@
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (docs/spec/0037)
 
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,11 +18,12 @@ import { execFile } from 'node:child_process';
 import { findUv, installRuntime, planRuntime, verifyRuntime } from './runtime/install.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
-import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanText, isName, observeDir, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
+import { makePlayer } from './player.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, cleanCueText, cleanText, isName, observeDir, patchSettings, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify | name [<8 hex>]\nNEXT: Run it again as the usage line above shows.',
+  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> | runtime plan | install | verify | name [<8 hex>] | settings --stdin | preview --stdin\nNEXT: Run it again as the usage line above shows.',
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
@@ -34,6 +36,8 @@ export const LINES = {
   saved: 'setup: saved. Run /incantation in a session.',
   name: "setup: that name can't be used.\nNEXT: Use 1 to 24 letters, with one space, hyphen or apostrophe between words.",
   unset: 'setup: there are no usable settings yet.\nNEXT: Run /incantation install first.',
+  patch: 'setup: that settings change is out of range.\nNEXT: Check the name, preset, or cue text and try again.',
+  preview: 'setup: could not preview that cue.\nNEXT: Check that the voice runtime is installed and try again.',
 };
 
 // The next step after a runtime command that ends in a failure, under its own lines.
@@ -85,7 +89,7 @@ const runListing = cwd => (file, args) =>
     }),
   );
 
-// The keys a fresh choose keeps: the dip turned off, and the voice's name. Read on
+// The keys a fresh choose keeps: dip, name, and Wisp settings. Read on
 // their own, since settings from an older setup may be refused as a whole.
 function kept(home) {
   let old;
@@ -94,7 +98,111 @@ function kept(home) {
   } catch {
     return {};
   }
-  return { ...(old?.dip === false ? { dip: false } : {}), ...(isName(old?.name) ? { name: old.name } : {}) };
+  const keep = {};
+  if (old?.dip === false) keep.dip = false;
+  for (const k of ['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup']) {
+    if (Object.hasOwn(old ?? {}, k) && SETTINGS_KEYS[k](old[k])) keep[k] = old[k];
+  }
+  return keep;
+}
+
+const MAX_STDIN = 65_536;
+const PREVIEW_TIMEOUT_MS = 20_000;
+
+async function readStdin(o) {
+  if (typeof o.stdinText === 'string') {
+    if (Buffer.byteLength(o.stdinText, 'utf8') > MAX_STDIN) throw new Error('patch');
+    return o.stdinText;
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > MAX_STDIN) throw new Error('patch');
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function settingsCommand(args, o) {
+  if (args.length !== 1 || args[0] !== '--stdin') return { lines: [LINES.usage], code: 2 };
+  let given;
+  try {
+    given = JSON.parse(await readStdin(o));
+  } catch {
+    return { lines: [LINES.patch], code: 1 };
+  }
+  try {
+    patchSettings(o.home, given);
+  } catch (e) {
+    if (e?.message === 'settings') return { lines: [LINES.unset], code: 1 };
+    if (e?.message === 'patch') return { lines: [LINES.patch], code: 1 };
+    throw e;
+  }
+  return { lines: ['settings ok'], code: 0 };
+}
+
+async function previewCommand(args, o, platform) {
+  if (args.length !== 1 || args[0] !== '--stdin') return { lines: [LINES.usage], code: 2 };
+  let given;
+  try {
+    given = JSON.parse(await readStdin(o));
+  } catch {
+    return { lines: [LINES.patch], code: 1 };
+  }
+  if (given === null || typeof given !== 'object' || Array.isArray(given) || typeof given.text !== 'string' || given.text.length > 128) {
+    return { lines: [LINES.patch], code: 1 };
+  }
+  const cleaned = cleanCueText(given.text);
+  const len = Array.from(cleaned).length;
+  if (len < 1 || len > 28) return { lines: [LINES.patch], code: 1 };
+  let settings;
+  try {
+    settings = readSettings(o.home);
+  } catch (e) {
+    if (e?.message === 'settings') return { lines: [LINES.unset], code: 1 };
+    throw e;
+  }
+  const loader = o.loadEngine ?? loadEngine;
+  let engine;
+  let handle;
+  let timer;
+  const stopAll = () => {
+    try { handle?.stop(); } catch {}
+    try { engine?.close?.(); } catch {}
+  };
+  const onSignal = () => {
+    stopAll();
+    process.exit(1);
+  };
+  process.once('SIGTERM', onSignal);
+  process.once('SIGINT', onSignal);
+  try {
+    const run = async () => {
+      engine = await loader(settings.engine, { ...settings, home: o.home, platform, arch: o.arch ?? process.arch, env: o.env ?? process.env, ttsOnly: true });
+      const wav = await engine.synthesize(cleaned);
+      if (!wav) return { lines: [LINES.preview], code: 1 };
+      const player = o.player ?? makePlayer({ platform, recorder: settings.recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
+      handle = player.play(wav);
+      const played = await handle.done;
+      return played ? { lines: ['preview ok'], code: 0 } : { lines: [LINES.preview], code: 1 };
+    };
+    const timed = new Promise(resolve => {
+      timer = setTimeout(() => {
+        stopAll();
+        resolve({ lines: [LINES.preview], code: 1 });
+      }, o.previewTimeoutMs ?? PREVIEW_TIMEOUT_MS);
+    });
+    return await Promise.race([run(), timed]);
+  } catch {
+    return { lines: [LINES.preview], code: 1 };
+  } finally {
+    clearTimeout(timer);
+    process.off('SIGTERM', onSignal);
+    process.off('SIGINT', onSignal);
+    stopAll();
+  }
 }
 
 // `setup.mjs name [<8 hex>]` (0037, S4): with nothing more, the current name;
@@ -102,7 +210,7 @@ function kept(home) {
 // session wrote with its file tool, so the person's words never reach a shell.
 // The file is read once and deleted whatever the result; the name is checked,
 // then written, every other key kept.
-function nameCommand(args, home) {
+async function nameCommand(args, home) {
   if (!args.length) {
     let name = DEFAULT_NAME;
     try {
@@ -131,7 +239,29 @@ function nameCommand(args, home) {
     if (e?.message === 'settings') return { lines: [LINES.unset], code: 1 };
     throw e;
   }
+  await notifyReload(home);
   return { lines: [`name ${name}`], code: 0 };
+}
+
+function notifyReload(home) {
+  let ch;
+  try {
+    ch = JSON.parse(readText(join(runDir(home), 'listen.json'), 256) ?? '');
+  } catch {
+    return Promise.resolve();
+  }
+  if (!Number.isInteger(ch?.port) || ch.port < 1 || ch.port > 65535 || typeof ch?.token !== 'string' || !/^[0-9a-f]{64}$/.test(ch.token)) {
+    return Promise.resolve();
+  }
+  return new Promise(done => {
+    const socket = connect({ host: '127.0.0.1', port: ch.port }, () => socket.write(`reload ${ch.token}\n`));
+    const t = setTimeout(() => socket.destroy(), 1000);
+    socket.on('error', () => {});
+    socket.on('close', () => {
+      clearTimeout(t);
+      done();
+    });
+  });
 }
 
 // Everything a test replaces comes in through `o`: the platform, the PATH
@@ -140,9 +270,11 @@ function nameCommand(args, home) {
 export async function runSetup(argv, o) {
   const platform = o.platform ?? process.platform;
   const [command, ...args] = argv;
-  if (!['devices', 'profiles', 'choose', 'runtime', 'name'].includes(command)) return { lines: [LINES.usage], code: 2 };
-  // Start runs `name` on every start, so it makes no folder: before install it writes nothing.
+  if (!['devices', 'profiles', 'choose', 'runtime', 'name', 'settings', 'preview'].includes(command)) return { lines: [LINES.usage], code: 2 };
+  // Start runs `name` on every start, and `settings`/`preview` must refuse pre-install with zero mkdir.
   if (command === 'name') return nameCommand(args, o.home);
+  if (command === 'settings') return settingsCommand(args, o);
+  if (command === 'preview') return previewCommand(args, o, platform);
   try {
     ensureState(o.home);
   } catch {

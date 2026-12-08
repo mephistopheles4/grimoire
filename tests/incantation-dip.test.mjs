@@ -12,7 +12,7 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { DIP_WORKER, liftWav, makeDip } from '../skills/incantation/scripts/dip.mjs';
 import { main, waitLines } from '../skills/incantation/scripts/listen.mjs';
-import { readSettings, settingsPath } from '../skills/incantation/scripts/lib.mjs';
+import { FAMILIAR_PRESETS, readSettings, settingsPath } from '../skills/incantation/scripts/lib.mjs';
 import { OUT_RATE, makeStreamPlayer, wavSamples } from '../skills/incantation/scripts/stream.mjs';
 import { cli, rig, spoken, texts, tick, until, wait } from './incantation-listen-fixture.mjs';
 
@@ -275,7 +275,7 @@ test('0018 claim 7: a person who starts to speak while the sound goes down is no
 test('0018 claim 7: a spinner word and a muted voice make no dip', async t => {
   const dip = fakeDip();
   const { r } = await started(t, { dip });
-  await until(() => r.engine.spun === 10, 'the spinner words are made', LIMIT);
+  await until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'the spinner words are made', LIMIT);
   r.turn();
   await until(() => r.player.spinners.length === 1, 'a spinner word', LIMIT);
   assert.match(await wait(r.home), /Heard/);

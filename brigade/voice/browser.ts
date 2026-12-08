@@ -12,7 +12,7 @@ import { homedir } from 'node:os'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller } from '../service/members.ts'
-import { askStart, readMic, readMicFrom, readPageMic, readSpoken, stopMic, writeMicCommand } from '../service/mic.ts'
+import { askStart, previewMic, readMic, readMicFrom, readPageMic, readSpoken, reloadMic, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
@@ -22,6 +22,8 @@ import { REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAG
 import { browserVoicePage } from './page.ts'
 import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
+import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
+import { REFUSED } from './tools.ts'
 
 export type VoiceBrowser = {
   /** Answers one call of a mod, with what its `engine` input holds. */
@@ -44,6 +46,8 @@ export type VoiceBrowserOptions = {
   failed(what: string, problem: unknown): void
   /** Here for the tests. */
   home?: string
+  applySettings?: typeof applyWispPatch
+  previewOffVoice?: typeof runOffVoicePreview
   /**
    * Multiplayer voice for this computer's page (docs/spec/0034-incantation-from-a-phone.md, S4.1): what it is now, or it
    * turned on or off, or the owner's display name saved (S6.8.1), or a joined phone removed by its handle (S4.6), as the page
@@ -134,7 +138,7 @@ export function heardLine(text: string): Line {
   return { from: 'mic', who: 'You', text }
 }
 
-export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, ownerName = () => undefined, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, ownerName = () => undefined, folder, sound, platform = opener.platform, pageMicDefaults = PAGE_MIC_DEFAULTS, counted }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** When the page last asked, or was opened. */
@@ -152,6 +156,14 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
   let spokenSeen: string[] = []
   /** The holder's voice has ended: a heard line that comes after its `ended` is kept nowhere until the next `started`. */
   let isOver = false
+  /** Serializes Wisp settings writes and previews. */
+  let settingsTurn: Promise<unknown> = Promise.resolve()
+  let isPreviewing = false
+  function settingsInTurn<T>(fn: () => Promise<T>): Promise<T> {
+    const next = settingsTurn.then(fn, fn)
+    settingsTurn = next.catch(() => {})
+    return next
+  }
 
   /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (0044, S7.1). */
   let isInPaneNow = false
@@ -223,17 +235,23 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
    */
   function named(kept: Line[]): Line[] {
     const name = ownerName()
+    const chatName = readWispSettings(home ?? homedir()).name
     const isOwners = (line: Line) => line.who === 'You' && line.from !== 'chat' && !(line.from === 'mic' && line.text.startsWith('[voice from '))
-    return name ? kept.map(line => (isOwners(line) ? { ...line, who: `${name} (host)` } : line)) : kept
+    return kept.map(line => {
+      if (line.from === 'chat') return { ...line, who: chatName }
+      if (name && isOwners(line)) return { ...line, who: `${name} (host)` }
+      return line
+    })
   }
 
   function view(isPhone: boolean): PageAnswer {
     const mic = readMic(home)
     // A phone's page says whose session it is (docs/spec/0034-incantation-from-a-phone.md, S6.8.3).
     const host = isPhone ? { host: ownerName() ?? NO_OWNER_NAME } : {}
+    const wisp = isPhone ? {} : { wisp: readWispSettings(home ?? homedir()) }
     if (!mic) {
       lines = []
-      return { data: { state: 'ready', ...host } }
+      return { data: { state: 'ready', ...host, ...wisp } }
     }
     // Only the page that the holder opened gets the list (0035, S3.6); a phone never does, as it holds
     // what the owner said (docs/spec/0034-incantation-from-a-phone.md, S10).
@@ -243,7 +261,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
     // The listener's pipe version is not this service's (docs/spec/0034-incantation-from-a-phone.md, S8.2, claim 19): every page says so.
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home), ...(isHolders && { lines: named(lines) }), missed: [], notices: [], ...host, ...own, ...versions, ...wisp } }
   }
 
   /** A refusal of the page's mic, with its next step (0044, S5.4 and S8.4). */
@@ -298,6 +316,41 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
         if (remove !== undefined && !(typeof remove === 'string' && REF.test(remove))) return { refused: VOICE_PAGE_SAYS.tool }
         const answer = await multiplayer({ ...(isOn !== undefined && { isOn: isOn as boolean }), ...(owner !== undefined && { owner: owner as string }), ...(remove !== undefined && { remove: remove as string }) })
         return 'refused' in answer ? answer : { data: answer }
+      }
+      case 'voice_settings': {
+        if (isPhone) return { refused: VOICE_PAGE_SAYS.tool }
+        const action = validateWispAction((inputs ?? {}) as Args)
+        if (!action) return { refused: REFUSED.input }
+        const targetHome = home ?? homedir()
+        if (action.kind === 'read') return { data: { wisp: readWispSettings(targetHome) } }
+        if (isInPaneNow) return { refused: REFUSED.settingsPane }
+        if (action.kind === 'preview') {
+          if (isPreviewing) return { refused: REFUSED.previewBusy }
+          isPreviewing = true
+          return settingsInTurn(async () => {
+            try {
+              if (isOnNow()) {
+                const live = await previewMic(action.text, targetHome)
+                if ('ok' in live) return { data: { previewed: true } }
+                if (live.status === 'voice-muted') return { refused: REFUSED.previewMuted }
+                if (live.status === 'busy') return { refused: REFUSED.previewBusy }
+                if (live.status === 'older-listener') return { refused: REFUSED.previewOlder }
+                if (live.status !== 'no-listener') return { refused: REFUSED.previewFailed }
+              }
+              const off = await previewOffVoice(targetHome, action.text)
+              return off.ok ? { data: { previewed: true } } : { refused: off.unset ? REFUSED.settingsUnset : REFUSED.previewFailed }
+            } finally {
+              isPreviewing = false
+            }
+          })
+        }
+        return settingsInTurn(async () => {
+          const payload = action.kind === 'reset' ? { reset: true } : action.patch
+          const res = await applySettings(targetHome, payload)
+          if (!res.ok) return { refused: res.unset ? REFUSED.settingsUnset : REFUSED.failed }
+          if (isOnNow()) await reloadMic(targetHome)
+          return { data: { wisp: res.wisp } }
+        })
       }
       default:
         return { refused: VOICE_PAGE_SAYS.tool }
@@ -381,7 +434,7 @@ export function openVoiceBrowser({ opener, answered, failed, home, multiplayer, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: body => (['voice_multiplayer', 'voice_sound'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true)),
+    page: body => (['voice_multiplayer', 'voice_sound', 'voice_settings'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true)),
     close: () => {
       lines = []
       pageSound.close()

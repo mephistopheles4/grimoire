@@ -6,7 +6,7 @@
 // code is a path from qr.js. Names are what each person typed.
 function createMultiplayer(given) {
   'use strict';
-  const { h, fill, call, render } = given;
+  const { h, fill, call, render, onOpen } = given;
 
   const LOOK_MS = 5000;
   // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the band and the replies use; here they say "in the chat".
@@ -185,23 +185,23 @@ function createMultiplayer(given) {
           'Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer the chat, which can run commands on this PC.'),
         !isOn && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
         isOn && why && h('p', { key: 'blocked', class: 'blocked' }, WHY[why]),
+        h('div', { key: 'owner', class: 'owner' },
+          h('label', { for: 'owner-name' }, 'Your name'),
+          h('div', { class: 'owner-row' },
+            h('input', {
+              id: 'owner-name', class: 'find', autocomplete: 'off', maxlength: '32', placeholder: 'the owner', value: typed,
+              oninput: event => {
+                typed = event.target.value;
+                isTyping = true;
+              },
+              onkeydown: event => event.key === 'Enter' && save(),
+            }),
+            h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
+          h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
+          nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
         isOn && !why && link && code(link),
         isOn && !why && joinedList(joined),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
-      h('div', { key: 'owner', class: 'owner' },
-        h('label', { for: 'owner-name' }, 'Your name'),
-        h('div', { class: 'owner-row' },
-          h('input', {
-            id: 'owner-name', class: 'find', autocomplete: 'off', maxlength: '32', placeholder: 'the owner', value: typed,
-            oninput: event => {
-              typed = event.target.value;
-              isTyping = true;
-            },
-            onkeydown: event => event.key === 'Enter' && save(),
-          }),
-          h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
-        h('p', { class: 'small soft' }, 'People who join see this name until you clear it. Changing it does not change which lines count as yours.'),
-        nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
     ];
   }
@@ -229,6 +229,7 @@ function createMultiplayer(given) {
   pop.addEventListener('toggle', event => {
     document.getElementById('multiplayer-button')?.setAttribute('aria-expanded', String(event.newState === 'open'));
     if (event.newState === 'open') {
+      onOpen?.();
       place();
       look();
     }
@@ -238,10 +239,13 @@ function createMultiplayer(given) {
   look();
 
   return {
+    close() {
+      if (isOpen()) pop.hidePopover();
+    },
     /** The QR button, beside Stop voice: it shows when multiplayer is on. */
     button: () =>
       h('button', {
-        key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share${state.isOn ? ' live' : ''}`,
+        key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${state.isOn ? ' live' : ''}`,
         'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onclick: () => pop.togglePopover(),
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),

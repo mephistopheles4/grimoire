@@ -403,3 +403,32 @@ test('claim 13: page-mic-off and page-mic-on write the setting, with no listener
   assert.equal(await run('page-mic-on'), 'page-mic-on\n');
   assert.equal(readSettings(r.home).pageMic, true);
 });
+
+test('0049 claim C6: live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {
+  const { r } = await pageRig(t);
+  const { previewMic } = await import('../brigade/service/mic.ts');
+  const { openPhoneSound } = await import('../brigade/service/phone-sound.ts');
+  const got = { page: [], phone: [] };
+  const ps = openPhoneSound({
+    home: r.home,
+    down: (id, msg) => got[id]?.push(msg),
+    dropped: () => {},
+    ended: () => {},
+    muted: () => {},
+  });
+  t.after(() => ps.close());
+  assert.equal(await ps.takePage('page'), true);
+  assert.equal(await ps.take('phone', TAG), true);
+  // Trigger preview over TCP channel: must send `z` down-frame (strictly to page, zero to phone).
+  const previewP = previewMic('One sec.', r.home, 5000);
+  await until(() => got.page.length === 1, 'page received preview WAV', 2000);
+  assert.equal(got.phone.length, 0, 'guest phone receives zero preview WAVs');
+  ps.played('page', got.page[0].line, true);
+  assert.deepEqual(await previewP, { ok: true });
+  // Confirm normal `say` sends `w` to both page and phone (sanity contrast).
+  const sayP = say(readChannel(r.home), 'Hello room.');
+  await until(() => got.phone.length === 1, 'phone received normal say WAV', 2000);
+  assert.ok(got.page.length >= 2);
+  ps.played('page', got.page.at(-1).line, true);
+  await sayP;
+});

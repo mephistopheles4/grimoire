@@ -351,3 +351,44 @@ test('0049 claim C1: phonon-worker.py runtime loop normalizes spoken text and sh
   const out = execFileSync(py, ['-c', runner], { encoding: 'utf8', timeout: 5000 });
   assert.equal(out.trim(), 'ok');
 });
+
+test('0049 claim C6: makeEngine({ ttsOnly: true }) skips ASR addon load and close() closes phononWorker cleanly', async () => {
+  const f = fixture();
+  try {
+    let addonLoaded = false;
+    let stdinEnded = false;
+    let killed = false;
+    const spawn = (...args) => {
+      const child = fakeSpawn()(...args);
+      const origEnd = child.stdin.end.bind(child.stdin);
+      child.stdin.end = (...a) => {
+        stdinEnded = true;
+        return origEnd(...a);
+      };
+      child.kill = () => {
+        killed = true;
+        child.exitCode = 0;
+        return true;
+      };
+      return child;
+    };
+    const engine = makeEngine({
+      profile: 'everly',
+      home: f.home,
+      ttsOnly: true,
+      load: () => {
+        addonLoaded = true;
+        return fakeAddon([]);
+      },
+      spawn,
+    });
+    const wav = await engine.synthesize('One sec.');
+    assert.equal(wav.toString('latin1', 0, 4), 'RIFF');
+    assert.equal(addonLoaded, false, 'ttsOnly does not load sherpa-onnx ASR addon');
+    engine.close();
+    assert.equal(stdinEnded, true, 'close() ends phonon worker stdin');
+    assert.equal(killed, true, 'close() kills phonon worker child');
+  } finally {
+    f.remove();
+  }
+});

@@ -81,14 +81,18 @@ test('claim 1: the page gets what the listener\'s files say, and nothing with no
   const { mod, signIn, run, on, off } = await serve();
   assert.deepEqual(await mod({ open: { session: CHAT } }), { said: VOICE_PAGE_SAYS.opened });
   const { call } = await signIn();
-  assert.deepEqual(await call('voice_view'), { data: { state: 'ready' } });
+  const ready1 = await call('voice_view');
+  assert.equal(ready1.data.state, 'ready');
+  assert.equal(ready1.data.wisp.name, 'Wisp');
   on('hearing', 'muted');
   writeFileSync(join(run, 'spoken'), JSON.stringify({ from: 0, lines: ['Two tests failed.'] }));
   const { data } = await call('voice_view');
   assert.ok(Math.abs(data.mic.stamp - Date.now()) < 5000);
-  assert.deepEqual({ ...data, mic: { ...data.mic, stamp: 0 } }, { state: 'on', mic: { stamp: 0, word: 'hearing', digits: DIGITS, voice: 'muted' }, heard: '', said: ['Two tests failed.'], missed: [], notices: [], micFrom: 'pc' });
+  assert.deepEqual({ ...data, mic: { ...data.mic, stamp: 0 }, wisp: undefined }, { state: 'on', mic: { stamp: 0, word: 'hearing', digits: DIGITS, voice: 'muted' }, heard: '', said: ['Two tests failed.'], missed: [], notices: [], micFrom: 'pc', wisp: undefined });
   off();
-  assert.deepEqual(await call('voice_view'), { data: { state: 'ready' } });
+  const ready2 = await call('voice_view');
+  assert.equal(ready2.data.state, 'ready');
+  assert.equal(ready2.data.wisp.name, 'Wisp');
 });
 
 test('0034 claim 19: voice_view says versions while the listener\'s pipe version is not the service\'s, and not otherwise', async () => {
@@ -266,7 +270,7 @@ test('claim 6: the Brigade panel and this page are open together, and neither ta
   assert.equal(await service.web.open(CHAT), 'opened');
   const panel = await signIn();
   assert.notEqual(voice.origin, panel.origin);
-  assert.deepEqual(await voice.call('voice_view'), { data: { state: 'ready' } });
+  assert.equal((await voice.call('voice_view')).data.state, 'ready');
   assert.ok(await panel.snapshot({}));
   for (const tool of ['panel_snapshot', 'panel_set_autonomy', 'voice_sent', 'open_voice', 'say', 'voice_control', 'status', 'toString', undefined]) {
     assert.deepEqual(await voice.call(tool), { refused: VOICE_PAGE_SAYS.tool }, String(tool));
@@ -315,7 +319,7 @@ test('S3.4: a page that waits for voice does not hold up a restart', async () =>
 // --- Spec 0035: the heard lines of the chat that holds voice (S3). Its claims are 0035's S7. ---
 
 const SPOKEN = lines => JSON.stringify({ from: 0, lines });
-const chatLine = text => ({ from: 'chat', who: 'Chat', text });
+const chatLine = text => ({ from: 'chat', who: 'Wisp', text });
 const micLine = text => ({ from: 'mic', who: 'You', text });
 
 /** A service whose mod holds voice in CHAT, with a page that mod opened and a listener on. */
@@ -1223,4 +1227,20 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   await sleep(30);
   assert.equal(seen.mics, 2, 'the second refusal waits 10 seconds');
   mic.voiceIs(false);
+});
+
+test('0049 claim C6: browser voice_settings blocks writes/previews in Browser pane, refuses phones, and allows reads', async () => {
+  const { mod, service } = await serve();
+  // Browser pane open: read succeeds, write & preview refused.
+  const { link } = await mod({ open: { session: CHAT, isInPane: true } });
+  assert.ok(link);
+  const { origin, hash } = new URL(link);
+  const post = async (path, body, token) => (await fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })).json();
+  const { token } = await post('/sign-in', { code: hash.slice(1) });
+  assert.equal((await post('/call', { tool: 'voice_settings', inputs: {} }, token)).data.wisp.name, 'Wisp');
+  assert.match((await post('/call', { tool: 'voice_settings', inputs: { name: 'Pip' } }, token)).refused, /Browser pane/);
+  assert.match((await post('/call', { tool: 'voice_settings', inputs: { preview: 'One sec.' } }, token)).refused, /Browser pane/);
+  // Phone listener refuses voice_settings and omits wisp from voice_view.
+  assert.deepEqual(await service.voice.page({ tool: 'voice_settings', inputs: {} }), { refused: VOICE_PAGE_SAYS.tool });
+  assert.equal((await service.voice.page({ tool: 'voice_view', inputs: {} })).data.wisp, undefined);
 });

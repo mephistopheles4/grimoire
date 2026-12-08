@@ -27,23 +27,25 @@ export const SKILL = join(import.meta.dirname, '..', '..', 'skills', 'incantatio
 const script = (name: string) => join(SKILL, 'scripts', name)
 
 /** Where the scripts run, and not where the app was started: the folder of Incantation's state, or the home folder while there is none. */
-function workingFolder(): string {
-  const state = join(homedir(), '.grimoire', 'incantation')
-  return existsSync(state) ? state : homedir()
+function workingFolder(home = homedir()): string {
+  const state = join(home, '.grimoire', 'incantation')
+  return existsSync(state) ? state : home
 }
 
 const PATIENCE_MS = 5000
 const GUARD_MS = 10_000
 const KILL_MS = 3000
 
+const envWithHome = (home?: string) => (home ? { ...process.env, HOME: home, USERPROFILE: home } : process.env)
+
 /** Opens the mic. */
-export const runListener = (): Program =>
-  spawn(process.execPath, [script('listen.mjs'), 'start', 'pipe'], { cwd: workingFolder(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+export const runListener = (home?: string): Program =>
+  spawn(process.execPath, [script('listen.mjs'), 'start', 'pipe'], { cwd: workingFolder(home), env: envWithHome(home), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
 
 /** The setup check: `ok`, or the one line that says what is missing. */
-export function runGuard(): Promise<string> {
+export function runGuard(home?: string): Promise<string> {
   return new Promise(done => {
-    const child = spawn(process.execPath, [script('guard.mjs')], { cwd: workingFolder(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: GUARD_MS })
+    const child = spawn(process.execPath, [script('guard.mjs')], { cwd: workingFolder(home), env: envWithHome(home), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: GUARD_MS })
     let out = ''
     child.stdout.setEncoding('utf8').on('data', chunk => (out += chunk))
     const end = () => done(/^(ok|guard: .{1,400})\n?$/.test(out) ? out.trim() : 'guard: the check could not be run.')

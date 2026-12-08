@@ -276,3 +276,106 @@ test('profiles with the sherpa engine lists everly when all six runtime parts ar
   const r = await runSetup(['profiles'], { home, pathValue: BIN, startDir: home, fs });
   assert.deepEqual([r.lines, r.code], [['everly everly (phonon)'], 0]);
 });
+
+test('0049 claim C4: setup settings --stdin enforces 6-key allowlist, omits defaults on write/reset, refuses pre-install without mkdir, and kept() preserves Wisp keys on choose', async t => {
+  // Pre-install: refuses without creating ~/.grimoire/incantation.
+  const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-setup-pre-'));
+  t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
+  const pre = await runSetup(['settings', '--stdin'], { home: emptyHome, stdinText: JSON.stringify({ name: 'Pip' }) });
+  assert.equal(pre.code, 1);
+  assert.equal(existsSync(join(emptyHome, '.grimoire')), false, 'pre-install settings patch creates no folder');
+
+  // Install via choose, then patch valid Wisp keys.
+  const r = await setup(['choose', '1', STAMP, 'everly']);
+  t.after(r.remove);
+  const patched = await runSetup(['settings', '--stdin'], {
+    home: r.home,
+    stdinText: JSON.stringify({
+      name: 'Pip',
+      preset: 'playful',
+      cues: ['Percolating.', 'Right away!'],
+      customCues: [{ text: '  On\u200B  it now!  ', on: true }],
+      nameGatedCues: false,
+      proactiveGroup: true,
+    }),
+  });
+  assert.equal(patched.code, 0);
+  const saved = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
+  assert.equal(saved.name, 'Pip');
+  assert.equal(saved.preset, 'playful');
+  assert.deepEqual(saved.cues, ['Percolating.', 'Right away!']);
+  assert.deepEqual(saved.customCues, [{ text: 'On it now!', on: true }]);
+  assert.equal(saved.nameGatedCues, false);
+  assert.equal(saved.proactiveGroup, true);
+
+  // Reject disallowed keys (recorder, pageMic, engine, profile, device, endOfSpeechMs, dip, __proto__).
+  for (const bad of [
+    { recorder: RECORDER },
+    { pageMic: false },
+    { engine: 'sherpa' },
+    { profile: 'everly' },
+    { dip: false },
+    { reset: false },
+    { reset: true, name: 'Pip' },
+    { customCues: [{ text: 'x'.repeat(129), on: true }] },
+    { customCues: [{ text: 'x'.repeat(29), on: true }] },
+    { customCues: [{ text: 'Same', on: true }, { text: 'same', on: false }] },
+    { cues: ['Combobulating.'] },
+  ]) {
+    const res = await runSetup(['settings', '--stdin'], { home: r.home, stdinText: JSON.stringify(bad) });
+    assert.equal(res.code, 1, `should refuse ${JSON.stringify(bad)}`);
+  }
+
+  // A second choose preserves all explicit Wisp keys via kept(home).
+  const again = await runSetup(['choose', '0', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  assert.equal(again.code, 0);
+  const afterChoose = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
+  assert.equal(afterChoose.name, 'Pip');
+  assert.equal(afterChoose.preset, 'playful');
+  assert.deepEqual(afterChoose.customCues, [{ text: 'On it now!', on: true }]);
+  assert.equal(afterChoose.nameGatedCues, false);
+  assert.equal(afterChoose.proactiveGroup, true);
+
+  // Reset to Wisp omits default optional keys so older main listeners can still read settings.json.
+  const reset = await runSetup(['settings', '--stdin'], { home: r.home, stdinText: JSON.stringify({ reset: true }) });
+  assert.equal(reset.code, 0);
+  const afterReset = JSON.parse(readFileSync(settingsPath(r.home), 'utf8'));
+  for (const k of ['name', 'preset', 'cues', 'customCues', 'nameGatedCues', 'proactiveGroup']) {
+    assert.equal(Object.hasOwn(afterReset, k), false, `default key ${k} omitted after reset`);
+  }
+});
+
+test('0049 claim C6: setup preview --stdin refuses pre-install without mkdir and synthesizes+plays off-voice via ttsOnly closing engine', async t => {
+  const emptyHome = mkdtempSync(join(tmpdir(), 'incantation-preview-pre-'));
+  t.after(() => rmSync(emptyHome, { recursive: true, force: true }));
+  const pre = await runSetup(['preview', '--stdin'], { home: emptyHome, stdinText: JSON.stringify({ text: 'One sec.' }) });
+  assert.equal(pre.code, 1);
+  assert.equal(existsSync(join(emptyHome, '.grimoire')), false);
+
+  const r = await setup(['choose', '1', STAMP, 'everly']);
+  t.after(r.remove);
+  let closed = false;
+  let played = 0;
+  let gotTtsOnly = false;
+  const res = await runSetup(['preview', '--stdin'], {
+    home: r.home,
+    stdinText: JSON.stringify({ text: 'One sec.' }),
+    loadEngine: async (_name, opts) => {
+      gotTtsOnly = opts.ttsOnly === true;
+      return {
+        synthesize: async text => Buffer.from(`RIFF${text}`),
+        close: () => { closed = true; },
+      };
+    },
+    player: {
+      play: () => {
+        played++;
+        return { done: Promise.resolve(true), stop: () => {} };
+      },
+    },
+  });
+  assert.equal(res.code, 0);
+  assert.equal(gotTtsOnly, true);
+  assert.equal(played, 1);
+  assert.equal(closed, true);
+});
