@@ -47,13 +47,110 @@ This half is not a light install. It runs a background service, opens your mic, 
 starts sessions for you, across Claude Code, Codex and Antigravity. Read
 [what it runs](#what-it-runs-on-your-machine) before you install it.
 
+## <img src="docs/brand/contract/contract-mark-solid.svg" width="32" align="absmiddle" alt=""> [contract](skills/contract)
+
+**Agree the terms first. The prompt is build output.**
+
+Use it when you want a skill, an agent or a CLAUDE.md of your own, even if you've
+never written one. contract interviews you one question at a time and writes your
+answers down as a contract, the way a hiring interview ends in a job offer. Then it
+generates the file from the contract and checks it with
+`claude plugin validate --strict`.
+
+When what you built goes wrong, you change the contract and generate the file again,
+so you always know which line came from which decision. It never installs what it
+builds. Not for a one-off prompt.
+
+More: [the questions, the levels and the marks](skills/contract/references/template.md),
+and [the skill's own contract](skills/contract/references/CONTRACT.md), which its
+`SKILL.md` is generated from.
+
+## <img src="docs/brand/eagle-eye/eagle-eye-mark-solid.svg" width="32" align="absmiddle" alt=""> [eagle-eye](skills/eagle-eye)
+
+**A decision is made once it has been seen against the whole system.**
+
+Use it when three or more decisions are open and one choice changes what's possible
+in another. Picking the cheap database changes what the deployment can be, which
+changes who can be on call. Asked one at a time, those questions hide the thing you
+need to see.
+
+eagle-eye draws a **morphological box**: one row per decision, one cell per option,
+and a line wherever two options rule each other out or need each other. Then it
+renders a page that reads any combination back to you. Not for two choices that don't
+touch each other.
+
+**Live: [the decision to publish this repository][eagle-demo].**
+
+The seven findings, why every line carries a grade of evidence, and the renderer's
+flags are in [its README](skills/eagle-eye).
+
+## <img src="docs/brand/groundtrack/groundtrack-mark-solid.svg" width="32" align="absmiddle" alt=""> [groundtrack](skills/groundtrack)
+
+**A reader who did not write a change cannot see its shape.**
+
+Use it when a plan is made or the work is done and someone else has to understand it.
+A change arrives as a list of files, and a plan as a list of tickets. Neither says what
+calls what, what each part hands back, where it can break, or what it needs to work.
+
+groundtrack writes one call graph with recorded traces through it, and renders a
+self-contained page you can step through with a cursor. It also prints the same graph
+as an indented tree if you ask. Not for a conversation, because there's nothing
+lasting to check the graph against.
+
+**Live: [a pull request, stepped through][track-demo]**, and
+[a larger one with 88 nodes][track-complex]. Every published page is in
+[the gallery][gallery].
+
+The three channels, what a layer redraws, the page's controls, and the stated limit
+of its honesty check are in [its README](skills/groundtrack).
+
+## <img src="docs/brand/head-chef/head-chef-mark-solid.svg" width="32" align="absmiddle" alt=""> [head-chef](skills/head-chef)
+
+**Lead the sessions; let them do the work.**
+
+Use it when you want work to run in another session, or want to lead several at once,
+from Claude Desktop, the Codex app or Antigravity. head-chef starts each session with
+its model and effort set and points it at its issue, which holds the brief. It takes
+the sessions' reports, passes messages between them, and cleans a session up when you
+say yes in chat. It never counts a message from another session as your yes. Not for
+work in the same session.
+
+`/brigade` opens the Brigade pane: one row per session, the pull requests, and the
+decisions the lead took, with a slider for how far it may go on its own. On Desktop a
+chip under the prompt sets that too.
+
+> [!WARNING]
+> A session can't tell a forged sender from the lead, and the lead can act on your own
+> words in its chat: merge, close, edit or label an issue or a pull request, file an
+> issue, post a comment. A warning above the prompt says so before its first launch in
+> a lead. Read [the skill's README](skills/head-chef) before you install.
+
+More: [what it does, what counts as your yes, and what cleanup reports back](skills/head-chef),
+and [the pane's views, the autonomy levels and the usage files](docs/brigade-pane.md).
+
+## <img src="docs/brand/incantation/incantation-mark-solid.svg" width="32" align="absmiddle" alt=""> [incantation](skills/incantation)
+
+**A familiar at your shoulder. Think out loud together.**
+
+Use it when you'd rather talk a problem through than type it: pair with your session
+while your hands are busy, and let it speak up only when something needs you. Friends
+can join the conversation from their phones.
+
+You talk, and it answers in short plain turns. Before it changes anything it says the
+change back to you, and it acts on your yes. Hearing and speaking run on your own
+machine, with the local speech models `Parakeet` and `Phonon`.
+
+Setup and details are in [its README](skills/incantation). It comes with grimoire; if
+you installed the older `incantation@mephistopheles4` plugin, uninstall it.
+
+---
+
 **See it before you install anything.** The [gallery][gallery] holds every page
 eagle-eye and groundtrack have drawn. Start with [a live decision grid][eagle-demo]
 about whether to publish this repository: click an option and watch the rest
 recolour. eagle-eye drew it, about itself.
 
 - [Install](#install): [just the skills](#just-the-skills) or [the whole grimoire](#the-whole-grimoire)
-- The skills: [contract](#contract), [eagle-eye](#eagle-eye), [groundtrack](#groundtrack), [head-chef](#head-chef), [incantation](#incantation)
 - Before you rely on it: [what it runs on your machine](#what-it-runs-on-your-machine)
 
 ## Install
@@ -360,106 +457,6 @@ with the plugin closes.
 Tried on Windows with the command lines of Claude Code 2.1.337, Codex 0.173 and
 Antigravity 1.5.24, and with the Antigravity app. On Linux only the service's part was
 tried, in no app.
-
-</details>
-
----
-
-## <img src="docs/brand/contract/contract-mark-solid.svg" width="32" align="absmiddle" alt=""> [contract](skills/contract)
-
-**Agree the terms first. The prompt is build output.**
-
-Use it when you want a skill, an agent or a CLAUDE.md of your own, even if you've
-never written one. contract interviews you one question at a time and writes your
-answers down as a contract, the way a hiring interview ends in a job offer. Then it
-generates the file from the contract and checks it with
-`claude plugin validate --strict`.
-
-When what you built goes wrong, you change the contract and generate the file again,
-so you always know which line came from which decision. It never installs what it
-builds. Not for a one-off prompt.
-
-More: [the questions, the levels and the marks](skills/contract/references/template.md),
-and [the skill's own contract](skills/contract/references/CONTRACT.md), which its
-`SKILL.md` is generated from.
-
-## <img src="docs/brand/eagle-eye/eagle-eye-mark-solid.svg" width="32" align="absmiddle" alt=""> [eagle-eye](skills/eagle-eye)
-
-**A decision is made once it has been seen against the whole system.**
-
-Use it when three or more decisions are open and one choice changes what's possible
-in another. Picking the cheap database changes what the deployment can be, which
-changes who can be on call. Asked one at a time, those questions hide the thing you
-need to see.
-
-eagle-eye draws a **morphological box**: one row per decision, one cell per option,
-and a line wherever two options rule each other out or need each other. Then it
-renders a page that reads any combination back to you. Not for two choices that don't
-touch each other.
-
-**Live: [the decision to publish this repository][eagle-demo].**
-
-The seven findings, why every line carries a grade of evidence, and the renderer's
-flags are in [its README](skills/eagle-eye).
-
-## <img src="docs/brand/groundtrack/groundtrack-mark-solid.svg" width="32" align="absmiddle" alt=""> [groundtrack](skills/groundtrack)
-
-**A reader who did not write a change cannot see its shape.**
-
-Use it when a plan is made or the work is done and someone else has to understand it.
-A change arrives as a list of files, and a plan as a list of tickets. Neither says what
-calls what, what each part hands back, where it can break, or what it needs to work.
-
-groundtrack writes one call graph with recorded traces through it, and renders a
-self-contained page you can step through with a cursor. It also prints the same graph
-as an indented tree if you ask. Not for a conversation, because there's nothing
-lasting to check the graph against.
-
-**Live: [a pull request, stepped through][track-demo]**, and
-[a larger one with 88 nodes][track-complex]. Every published page is in
-[the gallery][gallery].
-
-The three channels, what a layer redraws, the page's controls, and the stated limit
-of its honesty check are in [its README](skills/groundtrack).
-
-## <img src="docs/brand/head-chef/head-chef-mark-solid.svg" width="32" align="absmiddle" alt=""> [head-chef](skills/head-chef)
-
-**Lead the sessions; let them do the work.**
-
-Use it when you want work to run in another session, or want to lead several at once,
-from Claude Desktop, the Codex app or Antigravity. head-chef starts each session with
-its model and effort set and points it at its issue, which holds the brief. It takes
-the sessions' reports, passes messages between them, and cleans a session up when you
-say yes in chat. It never counts a message from another session as your yes. Not for
-work in the same session.
-
-`/brigade` opens the Brigade pane: one row per session, the pull requests, and the
-decisions the lead took, with a slider for how far it may go on its own. On Desktop a
-chip under the prompt sets that too.
-
-> [!WARNING]
-> A session can't tell a forged sender from the lead, and the lead can act on your own
-> words in its chat: merge, close, edit or label an issue or a pull request, file an
-> issue, post a comment. A warning above the prompt says so before its first launch in
-> a lead. Read [the skill's README](skills/head-chef) before you install.
-
-More: [what it does, what counts as your yes, and what cleanup reports back](skills/head-chef),
-and [the pane's views, the autonomy levels and the usage files](docs/brigade-pane.md).
-
-## <img src="docs/brand/incantation/incantation-mark-solid.svg" width="32" align="absmiddle" alt=""> [incantation](skills/incantation)
-
-**A familiar at your shoulder. Think out loud together.**
-
-Use it when you'd rather talk a problem through than type it: pair with your session
-while your hands are busy, and let it speak up only when something needs you. Friends
-can join the conversation from their phones.
-
-You talk, and it answers in short plain turns. Before it changes anything it says the
-change back to you, and it acts on your yes. Hearing and speaking run on your own
-machine, with the local speech models `Parakeet` and `Phonon`.
-
-Setup and details are in [its README](skills/incantation). It comes with grimoire; if
-you installed the older `incantation@mephistopheles4` plugin, uninstall it.
 
 ---
 
