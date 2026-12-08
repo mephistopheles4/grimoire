@@ -1,6 +1,6 @@
 # Spec: the voice page shows who is speaking
 
-Status: Revision 1, a draft. The owner approved the look on the prototype, `brigade/voice/speakers.html` (decision 16, as the lead passed it on). In force when the owner merges it.
+Status: Revision 1, approved by the lead (decision 17, the head-chef lead’s pick at level 3, for the owner’s review). The owner approved the look on the prototype, `brigade/voice/speakers.html` (decision 16, as the lead passed it on). In force when the owner merges it.
 
 Request: GRIM-220, step 2. It builds on [spec 0034](0034-incantation-from-a-phone.md), revision 15 (every mic open at once, each turn tagged by its device), and on [spec 0035](0035-voice-page-shows-who-said-what.md) (who said a line, from its tag). It adds one field to `voice_view` and one file the listener writes. It changes no heard word's road.
 
@@ -79,4 +79,4 @@ Two phones joined under the same person and phone name share one tag (0034, S9.1
 
 ## S8. Questions for the owner
 
-1. **Names to every phone (S4).** Each joined phone sees the names of the others while they speak. Drafted: yes, as the feature's point.
+1. **Names to every phone (S4).** Each joined phone sees the names of the others while they speak. Decided yes: every joined phone may see the names of the people speaking, and no heard word, tag or phone's name goes with them. This is the head-chef lead’s flagged pick at level 3, not the owner’s answer (decision 17); the owner reviews it at the merge.
