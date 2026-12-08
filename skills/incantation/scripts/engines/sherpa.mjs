@@ -19,6 +19,24 @@ import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } f
 
 export { VOICES, isProfile };
 
+/** Normalizes em dashes, horizontal bars, and spaced en dashes before Phonon TTS synthesis. */
+export function normalizeSpeech(text) {
+  if (typeof text !== 'string') return '';
+  let clean = text
+    .replace(/([,.;:!?])[ \t]*[\u2014\u2015]+[ \t]*/g, '$1 ')
+    .replace(/[ \t]*[\u2014\u2015]+(?=[ \t]*["\u201d'\u2019])/g, '')
+    .replace(/[ \t]*[\u2014\u2015]+[ \t]*([,.;:!?])/g, '$1')
+    .replace(/^[ \t]*[\u2014\u2015]+[ \t]*/gm, '')
+    .replace(/[ \t]*[\u2014\u2015]+[ \t]*$/gm, '')
+    .replace(/[ \t]*[\u2014\u2015]+[ \t]*/g, ', ')
+    .replace(/[ \t]+\u2013[ \t]+/g, ', ');
+  return clean
+    .split('\n')
+    .map(line => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .join('\n')
+    .trim();
+}
+
 const RATE = 16_000;
 
 /** A test's addon, given as `load`, answers in the listener's thread as a worker would: one recognizer each. */
@@ -177,10 +195,12 @@ export function makeEngine({ profile, home = homedir(), platform = process.platf
       asr?.close();
     },
     async synthesize(text) {
-      if (typeof text !== 'string' || !text) return null;
+      if (typeof text !== 'string' || !text || !phononVoice) return null;
+      const clean = normalizeSpeech(text);
+      if (!clean) return wav16(new Float32Array(160), 16000);
       try {
         loadModels();
-        const r = await phonon.say(text);
+        const r = await phonon.say(clean);
         if (!r) return null;
         const pcm = Buffer.from(r.pcm, 'base64');
         const samples = new Float32Array(pcm.length / 2);

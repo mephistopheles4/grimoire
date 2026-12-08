@@ -4,6 +4,24 @@
 # {"ok": false}). Exits when stdin closes, so it ends with the listener.
 # Offline: the model and the voice are read from the runtime's own folder, the
 # Hugging Face layout under HF_HOME, which the installer fills from pinned files.
+import re
+
+
+def normalize_spoken_text(text):
+    """Strip em dashes, horizontal bars, and spaced en dashes before TTS synthesis."""
+    if not isinstance(text, str):
+        return ""
+    s = re.sub(r"([,.;:!?])[ \t]*[\u2014\u2015]+[ \t]*", r"\1 ", text)
+    s = re.sub(r"[ \t]*[\u2014\u2015]+(?=[ \t]*[\"\u201d'\u2019])", "", s)
+    s = re.sub(r"[ \t]*[\u2014\u2015]+[ \t]*([,.;:!?])", r"\1", s)
+    s = re.sub(r"^[ \t]*[\u2014\u2015]+[ \t]*", "", s, flags=re.MULTILINE)
+    s = re.sub(r"[ \t]*[\u2014\u2015]+[ \t]*$", "", s, flags=re.MULTILINE)
+    s = re.sub(r"[ \t]*[\u2014\u2015]+[ \t]*", ", ", s)
+    s = re.sub(r"[ \t]+\u2013[ \t]+", ", ", s)
+    return "\n".join(re.sub(r"[ \t]{2,}", " ", line).strip() for line in s.split("\n")).strip()
+
+
+# --- runtime ---
 import onnxruntime
 
 onnxruntime.disable_telemetry_events()
@@ -23,10 +41,13 @@ out.flush()
 
 for line in sys.stdin:
     try:
-        text = json.loads(line)["text"]
-        a = tts.synth(text, voice=voice)
-        pcm = (np.clip(a, -1.0, 1.0) * 32767).astype("<i2").tobytes()
-        reply = {"ok": True, "rate": tts.sample_rate, "pcm": base64.b64encode(pcm).decode("ascii")}
+        text = normalize_spoken_text(json.loads(line)["text"])
+        if not text:
+            reply = {"ok": True, "rate": tts.sample_rate, "pcm": ""}
+        else:
+            a = tts.synth(text, voice=voice)
+            pcm = (np.clip(a, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+            reply = {"ok": True, "rate": tts.sample_rate, "pcm": base64.b64encode(pcm).decode("ascii")}
     except Exception:
         reply = {"ok": False}
     out.write(json.dumps(reply) + "\n")
