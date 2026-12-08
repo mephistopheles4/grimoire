@@ -1,0 +1,42 @@
+# Lint athanor's check image, tests/container/Dockerfile, with hadolint
+# (GRIM-340). The gate that matters is DL3008: an `apt-get install` whose
+# package carries no version, which would let a rebuild take whatever Debian
+# has that day. Every other rule hadolint reports at warning or above fails
+# the job too.
+#
+# Hadolint runs from its own image, pinned by digest, so a moved tag cannot
+# change the linter without a reviewed change. Dependabot does not watch this
+# pin: it reaches the runner through a `run:` line. To bump it, read the new
+# tag's digest from `docker buildx imagetools inspect hadolint/hadolint:<tag>`.
+
+name: hadolint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('hadolint-pr-{0}', github.event.pull_request.number) || format('hadolint-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # v2.14.0. The Dockerfile goes in on stdin, so the container sees no
+      # other file and needs no mount. Two rules are ignored, both about the
+      # Claude Code step: DL3003, because its `cd` lives and ends inside one
+      # RUN; and DL4006, because its one pipe ends in `sha512sum -c`, whose own
+      # exit status fails the step when the hash does not match.
+      - name: Lint the Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e hadolint --failure-threshold warning --ignore DL3003 --ignore DL4006 - < tests/container/Dockerfile
