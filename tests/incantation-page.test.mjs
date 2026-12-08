@@ -560,7 +560,9 @@ async function openInBrowser(view, options = {}) {
     voice_stop: () => ({ data: {} }),
     voice_start: () => ({ data: {} }),
     // Multiplayer voice (docs/spec/0034-incantation-from-a-phone.md): what the service says of phone access, and what a press makes it.
-    voice_multiplayer: ({ isOn, owner }) => {
+    voice_multiplayer: ({ isOn, owner, remove }) => {
+      // Remove (S4.6, revision 16): the phone with that handle goes, and the answer comes when the test says.
+      if (typeof remove === 'string') return new Promise(done => (server.removing = () => done({ data: (server.multi = { ...server.multi, joined: server.multi.joined.filter(one => one.ref !== remove) }) })));
       // The owner's display name (S6.8.1): this stand-in refuses Maya, as a joined guest's name.
       if (typeof owner === 'string') {
         if (owner === 'Maya') return { refused: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.' };
@@ -855,10 +857,11 @@ test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voic
   const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
   // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
   // GRIM-276: with the QR code open the bar is taller, and on a short phone the page still has one scroll.
-  const sharing = '<button class="button">Share this room</button><div class="phone-share"><svg viewBox="0 0 37 37"><path d="M0 0h1v1H0z"/></svg><p class="join-code">Code <span class="line">ABCD-EFGH</span></p><p class="small soft">Scan it with another phone.</p></div>';
+  const sharing = '<div class="phone-share"><svg viewBox="0 0 37 37"><path d="M0 0h1v1H0z"/></svg><p class="join-code">Code <span class="line">ABCD-EFGH</span></p><p class="small soft">Scan it with another phone.</p></div>';
   const page = share => `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
-    + '<canvas id="creature"></canvas><p class="host small soft">Hosted by Ali</p>'
-    + `<section class="phone-mic"><p class="hint">Where your words go.</p><button class="button main">Stop using this phone</button><p class="soft">This phone has the mic.</p>${share}</section>`
+    + '<canvas id="creature"></canvas>'
+    // Revision 16: the phone's own controls are a popover beside Stop, out of the page's flow, so the page alone has the height.
+    + `<div class="pop phone-pop" popover><section class="phone-mic"><div class="phone-top"><h2>This phone</h2><p class="host small soft">Hosted by Ali</p></div><button class="button main">Use this phone</button><p class="holds small soft">This phone has the mic.</p><p class="hint small soft">Where your words go.</p><div class="phone-share-row"><button class="text-button share">Share this room</button></div>${share}</section></div>`
     + `<main id="page" class="on"><div class="band"><span class="state">Listening</span></div><div class="rest"><div class="home"></div><ol class="lines">${lines}</ol></div></main>`
     + '<script>const d = document.scrollingElement, l = document.querySelector(".lines");'
     + 'document.body.dataset.seen = JSON.stringify({ page: d.scrollHeight > d.clientHeight, lines: l.scrollHeight > l.clientHeight });</script>';
@@ -894,7 +897,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi who has the code can join while it is on\.They scan the QR code, or open the address and type the code, and talk to this session\. Each time you turn it on, the code is new\.Their words steer the chat, and the chat can run commands on this PC\./);
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer the chat, which can run commands on this PC\.Turn it on/, 'revision 16: the warning is one sentence');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -908,29 +911,40 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/', 'S10: Copy puts the address alone in the clipboard, which can be synced off this computer');
   assert.match(pop.textContent, /https:\/\/192\.168\.1\.23:47613\/CopiedCode ABCD-EFGHScan it with the phone's camera: the code comes with it\..*JoinedNobody yet\./);
-  assert.match(seen(), /Multiplayer is on\. People on this Wi-Fi who have the code can join this session at https:\/\/192\.168\.1\.23:47613\/ and talk to it\. Nobody has joined yet\.Turn off/, 'S4.6: the page says so too');
+  assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
   assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
-  server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8' }, { person: '\u202eevil', phone: 'x' }] };
+  server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef' }, { person: '\u202eevil', phone: 'x', ref: 'fedcba9876543210' }] };
   pop.hidePopover();
   pop.showPopover();
   await settle();
-  assert.match(pop.textContent, /JoinedMaya on “Pixel 8”/);
-  assert.ok(!pop.all().some(node => node.tag === 'button' && node.textContent === 'Disconnect'), 'Disconnect stays a typed command (S4.1)');
-  await press('Turn off');
+  assert.match(pop.textContent, /Joined2MayaPixel 8Remove/);
+  const removes = pop.all().filter(node => node.tag === 'button' && node.textContent === 'Remove');
+  assert.equal(removes.length, 2);
+  assert.equal(removes[0].getAttribute('aria-label'), 'Remove Maya on “Pixel 8”');
+  removes[0].onclick({ detail: 1, preventDefault() {} });
+  await settle();
+  assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', remove: '0123456789abcdef' }, 'the handle alone');
+  assert.match(pop.textContent, /MayaPixel 8Removing/, 'the row says so until the answer comes');
+  server.removing();
+  await settle();
+  assert.doesNotMatch(pop.textContent, /Maya/);
+  assert.match(pop.textContent, /Joined1/);
+  assert.match(pop.textContent, /They can join again with the code. Turn Multiplayer off and on for a new one./, 'Remove does not change the code, and the popup says so');
+  await pressIn(pop, 'switch');
   assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: false });
   assert.doesNotMatch(seen(), /Multiplayer is on/);
 });
 
 test("0034 claim 14: the popup's Your name opens with the saved name, saves the name alone, says why one was not saved, and marks the owner's phone (host)", async () => {
   const { server, page, press, callsOf } = await openInBrowser(listening());
-  server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', host: true }, { person: 'AIi', phone: 'Tab' }] };
+  server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', host: true, ref: '0123456789abcdef' }, { person: 'AIi', phone: 'Tab', ref: 'fedcba9876543210' }] };
   await press('Multiplayer voice');
   const pop = popOf(page);
   const field = page.getElementById('owner-name');
   assert.equal(field.value, 'Ali', 'the field opens with the saved name');
   assert.equal(field.getAttribute('placeholder'), 'the owner');
   assert.match(pop.textContent, /Your nameSavePeople who join see this name until you clear it\. Changing it does not change which lines count as yours\./);
-  assert.match(pop.textContent, /JoinedAli \(host\) on “Pixel 8”AIi on “Tab”/, "S6.8.3: (host) marks the owner's phone, and no look-alike");
+  assert.match(pop.textContent, /Joined2Ali \(host\)Pixel 8RemoveAIiTabRemove/, "S6.8.3: (host) marks the owner's phone, and no look-alike");
   field.value = 'Maya';
   field.oninput({ target: field });
   await pressIn(pop, 'Save');
@@ -1140,7 +1154,8 @@ async function openWithMic({ guest = false, answers = {}, joined = true } = {}) 
     for (const act of node.listeners.get('click')) act({});
     for (let i = 0; i < 4; i++) await settle();
   };
-  const bar = () => opened.page.body.all().find(node => node.tag === 'section');
+  // Revision 16: the phone's own controls are in its popover.
+  const bar = () => opened.page.getElementById('phone-pop');
   const calls = tool => sent.filter(one => one.path === '/call' && one.body.tool === tool);
   const join = async () => {
     const form = opened.page.body.all().find(node => node.tag === 'form');
@@ -1201,7 +1216,8 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.equal(socket.url, 'wss://192.168.1.23:47613/socket');
   assert.deepEqual([...socket.protocols], ['t'.repeat(43)], 'the ticket goes as the protocol, not in the address');
   assert.equal(page.calls('phone_take').length, 1);
-  assert.ok(page.button('Stop using this phone'), 'the press is now Stop using this phone');
+  assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic, so its press is gone');
+  assert.match(page.bar().textContent, /This phone has the mic./, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(socket.sent.at(-1), frame);
@@ -1215,7 +1231,8 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
   assert.equal(page.mic.asked.length, 1, 'the mic opened with no press of Use this phone');
   assert.equal(page.audio.contexts.length, 1, 'the sound made in the press of Join is the one used');
   assert.equal(page.calls('phone_take').length, 1);
-  assert.ok(page.button('Stop using this phone'), 'the phone holds the mic');
+  assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic');
+  assert.match(page.bar().textContent, /This phone has the mic./, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(page.sockets[0].sent.at(-1), frame);
@@ -1237,7 +1254,8 @@ test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends s
   assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [0, 0], 'the mute set before the take holds');
-  await page.click('Stop using this phone');
+  await page.press('Leave the room');
+  for (let i = 0; i < 4; i++) await settle();
   await page.click('Use this phone');
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(page.sockets[1].sent.at(-1))], [0, 0], 'and holds after letting go and taking the mic again');
@@ -1294,12 +1312,21 @@ test('S8.5, claim 7: voice ending at the PC, another phone taking the mic, or a 
   assert.equal(page.mic.stopped, 1);
 });
 
-test('S8.3: Stop using this phone lets go of the mic, and a refused take closes what it opened', async () => {
-  const page = await openWithMic();
+test("S8.3, revision 16: on a phone the page's Stop is the door: it leaves the room and lets go of the mic, voice goes on at the PC, and a refused take closes what it opened", async () => {
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  assert.equal(page.find('Stop voice'), undefined, 'a phone has no Stop voice');
+  assert.equal(page.find('Leave the room').getAttribute('aria-disabled'), 'true', 'off while this phone is not in the room');
   await page.click('Use this phone');
-  await page.click('Stop using this phone');
+  assert.equal(page.find('Leave the room').getAttribute('aria-disabled'), null, 'on while it is');
+  assert.match(page.find('This phone').getAttribute('class'), /\blive\b/, 'and the button beside it is lit');
+  await page.press('Leave the room');
+  for (let i = 0; i < 4; i++) await settle();
   assert.equal(page.calls('phone_leave').length, 1);
+  assert.equal(page.calls('voice_stop').length, 0, 'the computer is not asked to stop voice');
   assert.equal(page.mic.stopped, 1);
+  assert.ok(page.button('Use this phone'), 'and can come back in');
   const off = await openWithMic({ answers: { phone_take: { refused: 'Voice is off. Start it in a chat at the computer.' } } });
   await off.click('Use this phone');
   assert.match(off.bar().textContent, /Voice is off\. Start it in a chat at the computer\./);

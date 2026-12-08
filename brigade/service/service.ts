@@ -4,6 +4,7 @@
 // it holds no member.
 
 import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -148,6 +149,9 @@ export async function startService({ place, version, settings, harnesses = new M
   let voice: VoiceBrowser
   let phone: PhoneAccess
   let phoneCalls: PhoneCalls
+  // The popup's handle of each joined phone, for as long as the service runs: random, so no store id reaches the page (0034, S4.6).
+  const phoneRefs = new Map<string, string>()
+  const refOf = (id: string): string => phoneRefs.get(id) ?? (phoneRefs.set(id, randomBytes(8).toString('hex')), phoneRefs.get(id) as string)
   let sound: SharedSound
   let finish: (why: Ended) => void
   const done = new Promise<Ended>(resolve => (finish = resolve))
@@ -291,12 +295,15 @@ export async function startService({ place, version, settings, harnesses = new M
     opener, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
     // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (0044, S6.5).
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
-    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names alone go to the page,
+    // The popup's switch (docs/spec/0034-incantation-from-a-phone.md, S4.1): names and a handle alone go to the page,
     // and the join code, which this page alone gets (S6.1).
-    multiplayer: async ({ isOn, owner }) => {
+    multiplayer: async ({ isOn, owner, remove }) => {
       // The owner's display name, from this page alone (S6.8.1).
       const refused = owner === undefined ? undefined : phone.setOwnerName(owner)
       if (refused) return refused
+      // Remove (S4.6, revision 16): the phone with that handle is disconnected, as `/incantation phone disconnect` does; an unknown handle removes nothing.
+      const removed = remove === undefined ? undefined : [...phoneRefs].find(([, ref]) => ref === remove)?.[0]
+      if (removed !== undefined) { phone.disconnect(removed); phoneRefs.delete(removed) }
       const status = isOn === undefined ? phone.status() : isOn ? await phone.on() : await phone.off()
       const code = phone.joinCode()
       return {
@@ -305,7 +312,7 @@ export async function startService({ place, version, settings, harnesses = new M
         ...(status.link && code ? { code } : {}),
         ...(status.why ? { why: status.why } : {}),
         ...(phone.ownerName() ? { owner: phone.ownerName() } : {}),
-        joined: shownPhones(status, phone.ownerName()),
+        joined: shownPhones(status, phone.ownerName()).map((shown, i) => ({ ...shown, ref: refOf(status.phones[i].id) })),
       }
     },
     ownerName: () => phone.ownerName(),
