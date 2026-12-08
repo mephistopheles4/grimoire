@@ -178,6 +178,10 @@ test('0037 claim 4: the greeting gives the name in one clause, read in the setup
   assert.match(apps, /\| The greeting \|[^\n]*\[voice\] ready … · name <name>/);
   assert.match(apps, /A rename[^\n]*Wisp settings/);
   assert.doesNotMatch(apps, /A rename[^\n]*terminal/, 'the command takes no typed name, so the page sends no one to a terminal');
+  for (const retired of ['Combobulating.', 'Clauding.', 'Julienning.']) {
+    assert.ok(!text.includes(retired), `SKILL.md omits retired cue ${retired}`);
+    assert.ok(!contract.includes(retired), `CONTRACT.md omits retired cue ${retired}`);
+  }
 });
 
 test('the guard runs before the listener, the relay holds the wait before the greeting, and the signs are printed', () => {

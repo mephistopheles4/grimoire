@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -16,6 +16,7 @@ import {
   readWispSettings as libReadWispSettings,
   settingsPath,
 } from '../skills/incantation/scripts/lib.mjs';
+import { SPINNERS } from '../skills/incantation/scripts/listen.mjs';
 import {
   DEFAULT_NAME as B_DEFAULT_NAME,
   FAMILIAR_PRESETS as B_FAMILIAR_PRESETS,
@@ -32,6 +33,7 @@ test('0049 claim C4: brigade/voice/settings.ts matches lib.mjs constants, preset
   assert.deepEqual(B_FAMILIAR_PRESETS, FAMILIAR_PRESETS);
   assert.deepEqual(B_WISP_PATCH_KEYS, WISP_PATCH_KEYS);
   assert.equal(WISP_CUES.length, 12);
+  assert.deepEqual(SPINNERS, WISP_CUES);
   for (const retired of ['Combobulating.', 'Clauding.', 'Julienning.']) {
     assert.ok(!WISP_CUES.includes(retired), `retired cue absent: ${retired}`);
   }
@@ -53,6 +55,7 @@ test('0049 claim C4: readWispSettings handles pre-install, valid, corrupt, and s
   // Pre-install: ENOENT returns installed: false + defaults, without creating any directory.
   const preLib = libReadWispSettings(home);
   const preBrigade = bReadWispSettings(home);
+  assert.equal(existsSync(join(home, '.grimoire')), false, 'pre-install read creates no directory');
   assert.deepEqual(preBrigade, preLib);
   assert.equal(preBrigade.installed, false);
   assert.equal(preBrigade.name, 'Wisp');
@@ -77,19 +80,26 @@ test('0049 claim C4: readWispSettings handles pre-install, valid, corrupt, and s
     proactiveGroup: true,
   };
   writeFileSync(path, JSON.stringify(base));
-  invalidateWispSettingsCache(home);
+  // No manual invalidateWispSettingsCache: stat-cache must detect creation from ENOENT.
   assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
   assert.equal(bReadWispSettings(home).installed, true);
   assert.equal(bReadWispSettings(home).name, 'Pip');
   assert.equal(bReadWispSettings(home).preset, 'crisp');
 
-  // Corrupt JSON returns installed: true, corrupt: true + defaults without throwing.
+  // Overwrite with different size WITHOUT invalidating cache: stat-cache must refresh automatically.
+  writeFileSync(path, JSON.stringify({ ...base, name: 'Nova', preset: 'playful' }));
+  assert.equal(bReadWispSettings(home).name, 'Nova');
+  assert.equal(bReadWispSettings(home).preset, 'playful');
+
+  // Corrupt JSON returns installed: true, corrupt: true + defaults without throwing (still without manual invalidate).
   writeFileSync(path, '{bad json');
-  invalidateWispSettingsCache(home);
   const corruptBrigade = bReadWispSettings(home);
   const corruptLib = libReadWispSettings(home);
   assert.deepEqual(corruptBrigade, corruptLib);
   assert.equal(corruptBrigade.installed, true);
   assert.equal(corruptBrigade.corrupt, true);
   assert.equal(corruptBrigade.name, 'Wisp');
+  // Explicit invalidation still works cleanly.
+  invalidateWispSettingsCache(home);
+  assert.equal(bReadWispSettings(home).corrupt, true);
 });

@@ -1407,9 +1407,16 @@ test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   const pop = page.getElementById('wisp-settings');
   assert.ok(pop.matches(':popover-open'));
 
-  // Add a custom cue and verify sibling toggle + remove buttons (never nested).
+  // Name Save updates familiar name.
+  const nameInput = page.getElementById('wisp-name');
+  nameInput.value = 'Nova';
+  nameInput.oninput({ target: nameInput });
+  await pressIn(pop, 'Save');
+  assert.equal(wispState.name, 'Nova');
+
+  // Add a custom cue (including a hidden char rendered via showHidden) and verify sibling toggle + remove buttons (never nested).
   const cueInput = page.getElementById('wisp-custom-cue');
-  cueInput.value = 'On it now!';
+  cueInput.value = 'On it\u200B now!';
   cueInput.oninput({ target: cueInput });
   await pressIn(pop, 'Add');
   const customWrap = pop.querySelector('.custom-cue');
@@ -1419,13 +1426,35 @@ test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   assert.equal(toggles.length, 1);
   assert.equal(dels.length, 1);
   assert.equal(toggles[0].querySelector('.cue-del'), null, 'remove button is a sibling, never nested');
+  assert.match(toggles[0].textContent, /\\u\{200B\}/, 'hidden chars rendered via showHidden()');
 
-  // Selecting Crisp preset resets starter cues while keeping customCues untouched.
-  pop.all().find(el => el.getAttribute('data-preset') === 'crisp').onclick();
+  // Toggle and remove custom cue, then verify 8-custom-cue cap.
+  toggles[0].onclick();
+  await settle();
+  assert.equal(wispState.customCues[0].on, false);
+  dels[0].onclick();
+  await settle();
+  assert.deepEqual(wispState.customCues, []);
+  for (let i = 1; i <= 8; i++) {
+    const ci = page.getElementById('wisp-custom-cue');
+    ci.value = `Cue ${i}`;
+    ci.oninput({ target: ci });
+    await pressIn(pop, 'Add');
+  }
+  assert.equal(wispState.customCues.length, 8);
+  const ci9 = page.getElementById('wisp-custom-cue');
+  ci9.value = 'Cue 9';
+  ci9.oninput({ target: ci9 });
+  await pressIn(pop, 'Add');
+  assert.equal(wispState.customCues.length, 8, 'enforces 8 custom cue max');
+  assert.match(pop.textContent, /8 custom cues/i);
+
+  // Keyboard radiogroup ArrowRight moves preset from Wisp -> Crisp while keeping customCues untouched.
+  pop.all().find(el => el.getAttribute('data-preset') === 'wisp').onkeydown({ key: 'ArrowRight', preventDefault() {} });
   await settle();
   assert.deepEqual(wispState.preset, 'crisp');
   assert.deepEqual(wispState.cues, ['One sec.', 'On it.', 'Checking.']);
-  assert.deepEqual(wispState.customCues, [{ text: 'On it now!', on: true }]);
+  assert.equal(wispState.customCues.length, 8);
 
   // Preview cue & Reset to Wisp.
   await pressIn(pop, 'Preview cue');
@@ -1434,11 +1463,43 @@ test('0049 claims C7 & C9: Wisp settings popover edits name/presets/custom cues 
   assert.equal(wispState.preset, 'wisp');
   assert.deepEqual(wispState.customCues, []);
 
-  // Compact Your name (.owner) sits inside .pop-body directly above .code in Multiplayer popover.
-  server.multi = { isOn: true, link: 'https://192.168.1.5:23456', code: 'ABCD-1234', owner: 'Ayman', joined: [] };
+  // Escape closes popover and restores focus to trigger button.
+  for (const fn of pop.listeners.get('keydown') ?? []) fn({ key: 'Escape', preventDefault() {} });
+  assert.equal(pop.matches(':popover-open'), false, 'Escape closes Wisp settings');
+  assert.equal(page.activeElement, page.getElementById('wisp-settings-button'), 'Escape restores focus to trigger');
+
+  // Re-open, then verify pre-install notice & disabled radiogroup arrow key does not fire voice_settings.
+  await press('Wisp settings');
+  const callsBeforeDisabled = calls.length;
+  server.view = listening({ wisp: { ...wispState, installed: false } });
+  await settle();
+  // Trigger a view refresh by toggling or checking pre-install directly on a fresh pre-install page.
+  const pre = await openInBrowser(listening({ wisp: { installed: false, name: 'Wisp', preset: 'wisp', cues: [], customCues: [], nameGatedCues: true, proactiveGroup: false } }));
+  const preCalls = [];
+  pre.app.tools.voice_settings = inputs => (preCalls.push(inputs), { data: { wisp: pre.server.view.wisp } });
+  await pre.press('Wisp settings');
+  const prePop = pre.page.getElementById('wisp-settings');
+  assert.match(prePop.textContent, /not set up yet/i);
+  const preCount = preCalls.length;
+  prePop.all().find(el => el.getAttribute('data-preset') === 'wisp').onkeydown({ key: 'ArrowRight', preventDefault() {} });
+  await settle();
+  assert.equal(preCalls.length, preCount, 'ArrowRight ignored when installed: false');
+
+  // C8: Renaming 'chat' speaker label adds 0 newer lines in page.js isSameLine.
+  const renamePage = await openInBrowser(listening({ lines: [{ from: 'chat', who: 'Wisp', text: 'Hello.' }] }));
+  renamePage.page.window.innerHeight = -100;
+  renamePage.server.view = listening({ lines: [{ from: 'chat', who: 'Pip', text: 'Hello.' }] });
+  await renamePage.passed(500);
+  assert.doesNotMatch(renamePage.seen(), /newer line/, 'chat label rename does not count as newer unread line');
+
+  // Compact Your name (.owner) sits inside .pop-body directly above .code in Multiplayer popover (and stays visible when off).
   await press('Multiplayer voice');
   assert.equal(pop.matches(':popover-open'), false, 'opening Multiplayer closes Wisp settings');
   const multiPop = page.getElementById('multiplayer');
+  assert.ok(multiPop.querySelector('.owner'), '.owner visible even when Multiplayer is off');
+  server.multi = { isOn: true, link: 'https://192.168.1.5:23456', code: 'ABCD-1234', owner: 'Ayman', joined: [] };
+  await press('Multiplayer voice');
+  await press('Multiplayer voice');
   const bodyKids = multiPop.querySelector('.pop-body').kids;
   const ownerIdx = bodyKids.findIndex(el => el.getAttribute('class')?.includes('owner'));
   const codeIdx = bodyKids.findIndex(el => el.getAttribute('class')?.includes('code'));

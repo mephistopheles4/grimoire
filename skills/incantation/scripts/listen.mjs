@@ -642,7 +642,7 @@ export async function startListener(options = {}) {
       // goes missing unsaid). Every other notice, a quiet stretch and a dropped
       // count included, rides in the next such delivery, so silence costs the
       // session no turn.
-      if (!queue.ready(now) && !notices.has('ready') && !notices.has('progress-due') && notices.get('stt-dropped') !== 'urgent') {
+      if (!queue.ready(now) && !notices.has('ready') && !notices.has('progress-due') && !notices.has('name') && notices.get('stt-dropped') !== 'urgent') {
         clearTimeout(rateTimer);
         const at = queue.nextAt(now);
         if (at !== null) rateTimer = setTimeout(serve, Math.max(at - now, 0) + 5);
@@ -675,6 +675,7 @@ export async function startListener(options = {}) {
         lines.push(notices.get('ready'));
       }
       if (dropped) lines.push(`dropped ${dropped}`);
+      if (notices.has('name')) lines.push(notices.get('name'));
       for (const n of ['stt-dropped', 'say-failed', 'dip-none', 'mic-muted', 'mic-unmuted', 'interrupted', 'progress-due']) if (notices.has(n)) lines.push(n);
       notices.clear();
       const w = waiter;
@@ -1315,10 +1316,12 @@ export async function startListener(options = {}) {
       }
       settings = next;
       const nextName = settings.name ?? DEFAULT_NAME;
-      if (nextName !== lastSettingsName && isName(nextName)) {
+      if (!holder && nextName !== lastSettingsName && isName(nextName)) {
         lastSettingsName = nextName;
         notices.set('name', `name ${nextName}`);
         serve();
+      } else if (isName(nextName)) {
+        lastSettingsName = nextName;
       }
       makeSpinners().catch(() => {});
     };

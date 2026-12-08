@@ -314,6 +314,8 @@ test('0049 claim C4: setup settings --stdin enforces 6-key allowlist, omits defa
     { pageMic: false },
     { engine: 'sherpa' },
     { profile: 'everly' },
+    { device: { index: 0, stamp: STAMP } },
+    { endOfSpeechMs: 1000 },
     { dip: false },
     { reset: false },
     { reset: true, name: 'Pip' },
@@ -325,6 +327,8 @@ test('0049 claim C4: setup settings --stdin enforces 6-key allowlist, omits defa
     const res = await runSetup(['settings', '--stdin'], { home: r.home, stdinText: JSON.stringify(bad) });
     assert.equal(res.code, 1, `should refuse ${JSON.stringify(bad)}`);
   }
+  const protoRes = await runSetup(['settings', '--stdin'], { home: r.home, stdinText: '{"__proto__":{"x":1}}' });
+  assert.equal(protoRes.code, 1, 'should refuse raw JSON __proto__ key');
 
   // A second choose preserves all explicit Wisp keys via kept(home).
   const again = await runSetup(['choose', '0', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });

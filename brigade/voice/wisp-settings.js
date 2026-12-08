@@ -136,7 +136,7 @@ function createWispSettings(given) {
 
   function onPresetKey(event, idx) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (!step) return;
+    if (!step || busy || !state.installed) return;
     event.preventDefault();
     const nextIdx = (idx + step + PRESETS.length) % PRESETS.length;
     const p = PRESETS[nextIdx];

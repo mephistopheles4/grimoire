@@ -6,7 +6,7 @@ import { after, afterEach, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -946,60 +946,108 @@ test('0050 claim C2: batched and multi-line lost deliveries keep missed entries 
 });
 
 test('0049 claims C6 & C8: voice_settings enforces app-only, fits() validation, live reload/rename sync, and live/off-voice preview guards', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'gbv-wisp-'));
+  mkdirSync(join(home, '.grimoire', 'incantation'), { recursive: true });
+  const settingsFile = join(home, '.grimoire', 'incantation', 'settings.json');
+  const writeName = name => writeFileSync(settingsFile, JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0123456789abcdef' }, recorder: process.platform === 'win32' ? 'C:\\fake\\ffmpeg.exe' : '/fake/ffmpeg', ...(name === 'Wisp' ? {} : { name }) }));
+  writeName('Wisp');
   let currentName = 'Wisp';
   let offPreviews = [];
+  let releaseOffPreview = null;
+  let micElsewhere = false;
   const fakeWisp = () => ({ installed: true, name: currentName, preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false });
   const app = await connection({
+    home,
+    readMic: () => (micElsewhere ? 'listening' : null),
     applySettings: async (_home, patch) => {
       if (patch.reset) currentName = 'Wisp';
       else if (patch.name) currentName = patch.name;
+      writeName(currentName);
       return { ok: true, wisp: fakeWisp() };
     },
     previewOffVoice: async (_home, text) => {
       offPreviews.push(text);
+      if (releaseOffPreview) await new Promise(res => { releaseOffPreview = res; });
       return { ok: true, unset: false };
     },
   });
-  // open_voice includes Familiar name.
-  assert.match(await app.model(A).open(), /Familiar name: Wisp\./);
-  const page = await app.page(A);
+  try {
+    // open_voice includes Familiar name.
+    assert.match(await app.model(A).open(), /Familiar name: Wisp\./);
+    const page = await app.page(A);
 
-  // Model cannot call voice_settings.
-  const byModel = await app.call('voice_settings', { key: page.key }, app.marks.model(A));
-  assert.equal(byModel.isError, true);
+    // Model cannot call voice_settings.
+    const byModel = await app.call('voice_settings', { key: page.key }, app.marks.model(A));
+    assert.equal(byModel.isError, true);
 
-  // Invalid shapes & mutual exclusion refused by fits().
-  for (const bad of [
-    { reset: false },
-    { reset: true, name: 'Pip' },
-    { preview: 'One sec.', name: 'Pip' },
-    { customCues: [{ text: 'ok', on: true, extra: 1 }] },
-    { recorder: '/bin/sh' },
-  ]) {
-    const res = await app.call('voice_settings', { key: page.key, ...bad }, app.marks.page(A));
-    assert.equal(res.isError, true, JSON.stringify(bad));
+    // Invalid shapes & mutual exclusion refused by fits().
+    for (const bad of [
+      { reset: false },
+      { reset: true, name: 'Pip' },
+      { preview: 'One sec.', name: 'Pip' },
+      { customCues: [{ text: 'ok', on: true, extra: 1 }] },
+      { recorder: '/bin/sh' },
+    ]) {
+      const res = await app.call('voice_settings', { key: page.key, ...bad }, app.marks.page(A));
+      assert.equal(res.isError, true, JSON.stringify(bad));
+    }
+
+    // Off-voice preview refused when another session holds the mic (`elsewhere`).
+    micElsewhere = true;
+    assert.match(await page.settings({ preview: 'One sec.' }), /another chat or app/i);
+    micElsewhere = false;
+
+    // Concurrent off-voice preview refused (`previewBusy`).
+    releaseOffPreview = () => {};
+    const firstPrev = page.settings({ preview: 'One sec.' });
+    await settle();
+    assert.match(await page.settings({ preview: 'On it.' }), /busy speaking or previewing/i);
+    releaseOffPreview();
+    releaseOffPreview = null;
+    assert.deepEqual(await firstPrev, { previewed: true });
+    assert.deepEqual(offPreviews, ['One sec.']);
+
+    // Live voice: patch triggers listener reload, relabels existing 'chat' rows dynamically, and emits `· name changed to Pip` once before `· line`.
+    await page.start();
+    const relayed = relay(page);
+    await settle();
+    await app.listener.deliver('ready 900 voice made-up');
+    assert.match(bodies(relayed)[0], /ready 900 voice made-up · name Wisp$/);
+    await app.model(A).working(relayed.lines[0].id);
+    await app.model(A).say('Hi, I am Wisp.', relayed.lines[0].id);
+    assert.equal((await page.view()).lines.at(-1).who, 'Wisp');
+
+    // Non-holder chat cannot call voice_settings while voice is active in chat A.
+    const pageB = await app.page(B);
+    assert.deepEqual(await pageB.settings({ name: 'Other' }), { state: 'elsewhere' });
+
+    assert.equal((await page.settings({ name: 'Pip' })).wisp.name, 'Pip');
+    assert.ok(app.listener.verbs().includes('reload'));
+    assert.equal((await page.view()).lines.at(-1).who, 'Pip', 'existing chat rows relabel dynamically');
+
+    await app.listener.deliver('Heard: "Check the logs."');
+    await settle();
+    assert.match(relayed.lines.at(-1).text, /· name changed to Pip · line \d+-[a-z0-9]+$/);
+
+    // Subsequent delivery does not repeat `· name changed to Pip`.
+    await app.listener.deliver('Heard: "Now run tests."');
+    await settle();
+    assert.doesNotMatch(relayed.lines.at(-1).text, /name changed to/);
+
+    app.listener.answers.preview = 'voice-muted';
+    assert.match(await page.settings({ preview: 'One sec.' }), /muted/i);
+    app.listener.answers.preview = 'busy';
+    assert.match(await page.settings({ preview: 'One sec.' }), /busy/i);
+    app.listener.answers.preview = 'previewed';
+    assert.deepEqual(await page.settings({ preview: 'One sec.' }), { previewed: true });
+
+    // Closing voice refuses preview (`previewClosing`).
+    app.listener.answers.say = () => undefined;
+    await app.listener.deliver('Heard: "stop"');
+    await settle();
+    assert.match(await page.settings({ preview: 'One sec.' }), /closing|stopping/i);
+  } finally {
+    app.close();
+    rmSync(home, { recursive: true, force: true });
   }
-
-  // Off-voice preview works when idle.
-  assert.deepEqual(await page.settings({ preview: 'One sec.' }), { previewed: true });
-  assert.deepEqual(offPreviews, ['One sec.']);
-
-  // Live voice: patch triggers listener reload and live preview uses listener.
-  await page.start();
-  const relayed = relay(page);
-  await settle();
-  await app.listener.deliver('ready 900 voice made-up');
-  assert.match(bodies(relayed)[0], /ready 900 voice made-up · name Wisp$/);
-  await app.model(A).working(relayed.lines[0].id);
-
-  assert.equal((await page.settings({ name: 'Pip' })).wisp.name, 'Pip');
-  assert.ok(app.listener.verbs().includes('reload'));
-
-  app.listener.answers.preview = 'voice-muted';
-  assert.match(await page.settings({ preview: 'One sec.' }), /muted/i);
-  app.listener.answers.preview = 'busy';
-  assert.match(await page.settings({ preview: 'One sec.' }), /busy/i);
-  app.listener.answers.preview = 'previewed';
-  assert.deepEqual(await page.settings({ preview: 'One sec.' }), { previewed: true });
-  app.close();
 });
