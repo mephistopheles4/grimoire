@@ -401,10 +401,12 @@ Presets (`FAMILIAR_PRESETS`):
    (default OFF), and `"Phones marked \"This is me\" stay one-on-one."` inside
    `.pop-body`. Update `tests/incantation-page.test.mjs:900` caution match.
 2. Replace existing multi-clause caution copy with one concise plain sentence:
-   > Anyone on this Wi-Fi with the code can join, hear this room and the chat,
-   > and steer ${familiarName}, which can run commands within your configured
-   > tool limits; on a personal laptop, private accounts and files outside those
-   > limits stay exposed.
+   > Anyone on this Wi-Fi with the code can join and talk to ${familiarName},
+   > which can run commands on this PC.
+
+   GRIM-326, by the owner's ask by voice that the warning be one short, friendly
+   sentence: it drops what joining lets a person hear (spec 0034 S10 and the
+   popup's own lines say it) and the tool-limit and personal-laptop clauses.
 3. No per-speaker voice-layer permission gates inside `listen.mjs`, `phone.ts`,
    or `voice.ts`.
 

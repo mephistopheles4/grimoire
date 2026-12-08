@@ -941,7 +941,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Wisp, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed\.Turn it on/, '0050 S6.2: concise workstation warning');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join and talk to Wisp, which can run commands on this PC\.Turn it on/, '0050 S6.2: concise workstation warning');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -1671,7 +1671,7 @@ test('0050 claim C11: Multiplayer popover reads live view.wisp, toggles group sw
   await press('Multiplayer voice');
   const pop = popOf(page);
   const caution = pop.querySelector('.caution').textContent;
-  assert.equal(caution, 'Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Pip, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed.');
+  assert.equal(caution, 'Anyone on this Wi-Fi with the code can join and talk to Pip, which can run commands on this PC.');
   assert.doesNotMatch(caution, /\bpact\b|autonomy/i, 'zero private config jargon in caution');
   assert.match(pop.textContent, /Phones marked "This is me" stay one-on-one\./);
 
