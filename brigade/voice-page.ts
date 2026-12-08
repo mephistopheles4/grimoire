@@ -44,6 +44,8 @@ export const SHOW_TOOL = 'mcp__ccd_view__show_pane'
 
 /** In `$.store`, so for every chat: `true` when the page does not open by itself. */
 const PAGE_OFF = 'voicePageOff'
+/** True once `/incantation browser default` was typed: Open page and the page that opens with voice then go to the default browser too, until `/incantation browser` (GRIM-326). */
+const IN_DEFAULT = 'voicePageInDefault'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 
@@ -125,6 +127,15 @@ export async function openVoicePage($: EngineInterface, inDefault = false): Prom
   return answer.said ?? BROWSER_SAYS.updating
 }
 
+/** Whether the owner last chose the default browser over the Browser pane. */
+export async function isInDefault($: EngineInterface): Promise<boolean> {
+  try {
+    return (await $.store.get(IN_DEFAULT)) === true
+  } catch {
+    return false
+  }
+}
+
 /** Voice has started in this chat: a page that is there goes on, and with none one opens. After a reload voice only goes on, so `mayOpen` is false: a page the owner closed stays closed. */
 export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promise<void> {
   const at = await place($)
@@ -132,7 +143,7 @@ export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promi
   const answer = await ask($, at, { started: { session: at.id } })
   // An older service says nothing of a page.
   if (!mayOpen || answer === undefined || 'refused' in answer || answer.isThere !== false) return
-  if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($)
+  if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($, await isInDefault($))
 }
 
 /** Whether an Incantation page is open in a browser. No answer is a no: the band is then the only sign that the mic is on. */
@@ -158,7 +169,14 @@ export async function takeStart($: EngineInterface, home: string, now: number): 
 const isHere = (origin: { kind?: string } | undefined) => origin?.kind === 'composer' || origin?.kind === 'sdk'
 
 async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
-  if (asked === 'open' || asked === 'default') return isHere(origin) ? openVoicePage($, asked === 'default') : BROWSER_SAYS.elsewhere
+  if (asked === 'open' || asked === 'default') {
+    if (!isHere(origin)) return BROWSER_SAYS.elsewhere
+    // The owner's last choice of where the page goes is kept for the band's Open page and for voice's start. Unkept, it still opens.
+    try {
+      await $.store.set(IN_DEFAULT, asked === 'default')
+    } catch {}
+    return openVoicePage($, asked === 'default')
+  }
   try {
     await $.store.set(PAGE_OFF, asked === 'off')
     return VOICE_SAYS[asked]

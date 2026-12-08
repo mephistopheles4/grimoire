@@ -148,6 +148,8 @@ I29. Closing the page ends nothing, so no sentence says that it does. Before the
 
 I30. After **Start listening** the words under the button are `The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.` They go when voice is on. After voice the page is back at `Voice is ready`, with no reason, because the chat has it.
 
+I30a. **The pop-out sign** ([spec 0044](../../docs/spec/0044-incantation-hears-through-the-page.md), S7.1, GRIM-326) shows only on the page in Claude Desktop's Browser pane. It is the box with an arrow pointing out of it, the size of the band's text, right after the mic's state in the band's `small` `soft` line, with no button frame or padding. Its name and tip are `Open in your browser`. With no band (voice ready or over), it sits on its own `small` `soft` line at the top of the page. A press opens this page in the default browser, and the pane's copy ends. The pane's settings refusal points to it: `Wisp settings can't be changed in the Browser pane.` with the next step `Use the pop-out sign beside the mic's state to move this page to your browser.`
+
 I31. When the sign-in is over the heading is `This page has ended`, and below it `Press Open page in the chat’s mic band, or type /incantation browser. If voice is on, it stays on.` There is no button.
 
 I32. Where the page names what does not answer, it is the Brigade service: `The Brigade service does not answer. The mic may still be open. To be sure, look at the mic band in the chat. The page keeps trying.`

@@ -941,7 +941,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Wisp, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed\.Turn it on/, '0050 S6.2: concise workstation warning');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone on this Wi-Fi with the code can join and talk to Wisp, which can run commands on this PC\.Turn it on/, '0050 S6.2: concise workstation warning');
   const toggle = pop.all().find(node => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some(node => node.tag === 'svg'), 'no code while it is off');
@@ -1844,7 +1844,7 @@ test('0050 claim C11: Multiplayer popover reads live view.wisp, toggles group sw
   await press('Multiplayer voice');
   const pop = popOf(page);
   const caution = pop.querySelector('.caution').textContent;
-  assert.equal(caution, 'Anyone on this Wi-Fi with the code can join, hear this room and the chat, and steer Pip, which can run commands within your configured tool limits; on a personal laptop, private accounts and files outside those limits stay exposed.');
+  assert.equal(caution, 'Anyone on this Wi-Fi with the code can join and talk to Pip, which can run commands on this PC.');
   assert.doesNotMatch(caution, /\bpact\b|autonomy/i, 'zero private config jargon in caution');
   assert.match(pop.textContent, /Phones marked "This is me" stay one-on-one\./);
 
@@ -1937,4 +1937,56 @@ test('0051 claim 4: on a phone its own person is you, and the PC\'s mic is the P
   const root = page.getElementById('page');
   assert.deepEqual(chips(root), ['M', MIC_SIGN, 'S']);
   assert.deepEqual(groupOf(root), ['Hearing you; the PC mic and Sam, on a phone.']);
+});
+
+// GRIM-326: a second press on a popover's own button closes it. A real click on that button first light-dismisses
+// the popover at pointerdown, then fires click; the stand-in has no light dismiss, so the test plays it.
+const pressAgain = async (button, pop) => {
+  button.onpointerdown?.({});
+  pop.hidePopover();
+  button.onclick({ detail: 1, preventDefault() {} });
+  await settle();
+};
+
+test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
+  const pc = await openInBrowser(listening());
+  for (const [label, id] of [['Multiplayer voice', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {
+    await pc.press(label);
+    const pop = pc.page.getElementById(id);
+    assert.equal(pop.matches(':popover-open'), true, `${label} opens`);
+    await pressAgain(pc.find(label), pop);
+    assert.equal(pop.matches(':popover-open'), false, `${label} closes on a second press`);
+    pc.find(label).onclick({ detail: 1, preventDefault() {} });
+    await settle();
+    assert.equal(pop.matches(':popover-open'), true, `${label} opens again on a third`);
+    pop.hidePopover();
+  }
+  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const phone = await openWithMic({ answers: { voice_view: on } });
+  await phone.passed(3000);
+  const pop = phone.page.getElementById('phone-pop');
+  const button = phone.page.getElementById('phone-button');
+  if (pop.matches(':popover-open')) pop.hidePopover(); // joining may open it to show the next press
+  button.onclick({});
+  await settle();
+  assert.equal(pop.matches(':popover-open'), true, 'the phone sheet opens');
+  await pressAgain(button, pop);
+  assert.equal(pop.matches(':popover-open'), false, 'the phone sheet closes on a second press');
+});
+
+test("0044 S7.1, GRIM-326: the pop-out link sits in the band beside the mic's state, on the page in the Browser pane alone, and its press calls voice_popout", async () => {
+  const plain = await openInBrowser(listening());
+  assert.equal(plain.page.body.all().some(node => node.getAttribute?.('class') === 'popout'), false, 'none outside the pane');
+  const pane = await openInBrowser(listening({ inPane: true }));
+  const calls = [];
+  pane.app.tools.voice_popout = inputs => (calls.push(inputs), { data: { said: 'Opening this page in your browser.' } });
+  const link = pane.page.body.all().find(node => node.getAttribute?.('class') === 'popout');
+  assert.equal(link.getAttribute('aria-label'), 'Open in your browser');
+  assert.equal(link.getAttribute('title'), 'Open in your browser', 'its tip');
+  assert.ok(link.kids.some(node => node.tag === 'svg'), 'the box-and-arrow sign, no words');
+  assert.equal(link.parent.kids.at(-1), link, 'inline, right after the mic text');
+  assert.match(link.parent.textContent, /^The mic is open $/);
+  link.onclick({ detail: 1, preventDefault() {} });
+  await settle();
+  assert.deepEqual(calls, [{}]);
 });
